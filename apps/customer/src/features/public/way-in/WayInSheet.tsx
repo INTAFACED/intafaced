@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Icon, Key, Lines, ShortAddress, Skel } from '@intafaced/ui/app';
 import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { IDENTITY_AUTH_OUTER_LOGIN } from '@intafaced/contracts/identity-auth-procedures';
 import { betaRooms } from '../../../app/beta-volt';
 import { currentReturnLocation, navigate } from '../../../app/location';
 import { safeReturnTo } from '../../../app/navigation';
 import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
 import { useVenueMarketStatesIf } from '../../../data/venue-market-states';
 import { callAs } from '../../../shared/api';
-import { useWhenSet } from '../../../shared/outside';
+import { useMounted, useWhenSet } from '../../../shared/outside';
 import { usePractice } from '../../../shared/practice';
 import { practiceCopy } from '../../../shared/practice-copy';
 import { usePreferences } from '../../../shared/preferences';
@@ -16,10 +17,11 @@ import { clockTime } from '../../../shared/time';
 import { held, useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { VerificationTradingChecks } from '../../account';
-import { ConnectedUntil, WalletProvider, YourWallet, type ConnectedWallet } from '../../protocol';
+import { ConnectedUntil, WalletByItself, WalletProvider, YourWallet, type ConnectedWallet } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../../trade';
 import { publicAuthHref } from '../auth-context';
+import { validAuthSession } from '../sign-in-answer';
 import { FrozenByYou } from '../FrozenByYou';
 import { RecoveryCodeUsed } from '../RecoveryCodeUsed';
 import { AboutYou, type AboutAnswers } from './AboutYou';
@@ -28,14 +30,16 @@ import { TestMoney } from './TestMoney';
 import { wayInCopy } from './way-in-copy';
 import { SoFar, WayInFoot, WayInFrame, WayInRefusal } from './WayInFrame';
 
-type Step = SignInCard | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
+type Step = SignInCard | 'outer' | 'about' | 'signedIn' | 'ownWallet' | 'wallet' | 'done' | 'checks';
 const TITLES = {
+  outer: 'startTitle',
   start: 'startTitle',
   code: 'codeTitle',
   second: 'secondTitle',
   device: 'deviceTitle',
   about: 'aboutTitle',
   signedIn: 'startTitle',
+  ownWallet: 'startTitle',
   wallet: 'walletTitle',
   done: 'allSet',
   checks: 'aboutTitle',
@@ -44,10 +48,12 @@ const CARD: Partial<Record<Step, number>> = { start: 1, code: 2, about: 3, walle
 
 export default function WayInSheet({ way }: { way: WayIn }) {
   const { t } = wayInCopy.useCopy();
-  const { userId, renew } = useSession();
+  const { api, userId, renew, commit, restoring } = useSession();
   // The market list says to somebody without an account whether the beta trades with practice money.
   useVenueMarketStatesIf(userId === null && betaRooms() !== undefined);
-  const [step, setStep] = useState<Step>(way.step);
+  const [step, setStep] = useState<Step>(way.step === 'start' ? 'outer' : way.step);
+  const [byOuterLogin, setByOuterLogin] = useState(false);
+  const mounted = useMounted();
   const [signUp, setSignUp] = useState<SignUpTicket | null>(way.step === 'about' ? way.signUp : null);
   const [codeAt, setCodeAt] = useState<number | null>(null);
   const [aboutAt, setAboutAt] = useState<number | null>(null);
@@ -66,6 +72,19 @@ export default function WayInSheet({ way }: { way: WayIn }) {
     closeWayIn({ changed: userId !== null });
     if (back && back !== currentReturnLocation()) navigate(back, onSignIn);
   };
+
+  /** Whoever passed the login in front of the beta is in with one press. Everybody else gets the ordinary card. */
+  useWhenSet(step === 'outer' && !restoring ? api : null, async (from) => {
+    const answer = await from.call(IDENTITY_AUTH_OUTER_LOGIN, {}).catch(() => null);
+    if (!mounted.current) return;
+    if (!answer?.ok || 'next' in answer.data) return setStep('start');
+    const { opened, ...session } = answer.data;
+    if (!validAuthSession(session)) return setStep('start');
+    commit(session);
+    setByOuterLogin(true);
+    setStep(opened ? 'ownWallet' : 'signedIn');
+  });
+  const toDesk = () => leave(returnTo ?? (location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH));
 
   const checked = (at: number | null) => (at === null ? t('checked') : t('checkedAt', { time: clockTime(at, timeZone) }));
   const settled = [
@@ -93,7 +112,9 @@ export default function WayInSheet({ way }: { way: WayIn }) {
       card={CARD[step]}
       onClose={() => (userId ? leave() : closeWayIn())}
     >
-      {step === 'start' || step === 'code' || step === 'second' || step === 'device' ? (
+      {step === 'outer' ? (
+        <Skel rows={2} />
+      ) : step === 'start' || step === 'code' || step === 'second' || step === 'device' ? (
         <SignInStep
           email={signUp?.email ?? (way.step === 'start' ? way.email : undefined)}
           back={back}
@@ -136,7 +157,9 @@ export default function WayInSheet({ way }: { way: WayIn }) {
           }}
         />
       ) : step === 'signedIn' ? (
-        <SignedIn left={left} onDone={() => leave()} onSecurity={() => leave('/uc/safe')} />
+        <SignedIn left={left} onDone={() => (byOuterLogin ? setStep('ownWallet') : leave())} onSecurity={() => leave('/uc/safe')} />
+      ) : step === 'ownWallet' ? (
+        <WalletByItself onDone={toDesk} onAsk={() => setStep('wallet')} />
       ) : step === 'checks' ? (
         <VerificationTradingChecks
           disabled={!userId}

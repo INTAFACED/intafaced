@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
+// What a tester did and what the venue told them is read only here. The public board gets a title that calls a builder and names nothing.
+const PRIVATE_REPO = 'INTAFACED/project-state';
 const REPORT_LABELS = Object.freeze(['bug', 'beta']);
 const STAGE_WORDS = {
   signedUp: 'signed up',
@@ -40,6 +42,9 @@ const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/be
 
 export const REPORTS_PER_DAY = 10;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const FOR_THE_BUILDER = 'A builder is called by a public issue that names only this number. Whoever repairs it closes both.';
+// A report from before 24 December 2026 has `issue`, a public number: it counts as filed, and nothing more is written there.
+const isFiled = (had) => Boolean(had?.kept ?? had?.issue);
 const idleLine = (row) => `- \`${row.accountId}\` at "${stageOf(row)}": ${row.stuck}`;
 
 export function planReports({ rows, front = [], filed = {}, now = Date.now(), opened = {} }) {
@@ -47,7 +52,7 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
   const record = {};
   const idle = [];
   for (const g of front) {
-    if (!g.report || filed[g.key]?.issue) continue;
+    if (!g.report || isFiled(filed[g.key])) continue;
     const seen = `- Seen: ${g.viewers} tester(s), ${g.times} time(s), first ${g.first}, last ${g.last}`;
     actions.push(
       g.kind === 'identity'
@@ -55,13 +60,13 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
             kind: 'open',
             key: g.key,
             title: `beta: a tester's identity call failed: ${g.call} answered ${g.status}${g.code ? ` ${g.code}` : ''}`,
-            body: `The beta's public front saw an identity call fail (tooling/beta/beta-front.mjs), signed in or out.\n\n- Call: \`${g.call}\`\n- Answered: ${g.status}${g.code ? ` \`${g.code}\`` : ''}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+            body: `The beta's public front saw an identity call fail (tooling/beta/beta-front.mjs), signed in or out.\n\n- Call: \`${g.call}\`\n- Answered: ${g.status}${g.code ? ` \`${g.code}\`` : ''}\n${seen}\n\n${READ_ON_BOX}\n\n${FOR_THE_BUILDER}\n\n${marker(g.key)}\n`,
           }
         : {
             kind: 'open',
             key: g.key,
             title: `beta: the app crashed on ${g.where}: ${g.error}`,
-            body: `The beta app's page sent an uncaught ${g.error === 'rejection' ? 'promise rejection' : 'error'} (tooling/beta/beta-front.mjs BEACON_PATH).\n\n- Room: \`${g.where}\`\n- Words: ${quoted(g.message)}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+            body: `The beta app's page sent an uncaught ${g.error === 'rejection' ? 'promise rejection' : 'error'} (tooling/beta/beta-front.mjs BEACON_PATH).\n\n- Room: \`${g.where}\`\n- Words: ${quoted(g.message)}\n${seen}\n\n${READ_ON_BOX}\n\n${FOR_THE_BUILDER}\n\n${marker(g.key)}\n`,
           },
     );
   }
@@ -71,21 +76,23 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
     if (row.stuck && row.stuckKind !== 'idle') {
       record[key] = row.stuckSince;
       const had = filed[key];
-      if (!had?.issue)
+      const said = isFiled(had) && had.stuckSince === row.stuckSince;
+      if (!said && had?.kept)
+        actions.push({
+          kind: 'comment',
+          key,
+          kept: had.kept,
+          call: had.call,
+          body: `Seen STUCK again.\n\n${stuckFacts(row)}\n`,
+          record: { ...had, stuckSince: row.stuckSince },
+        });
+      else if (!said)
         actions.push({
           kind: 'open',
           key,
           title: `beta: tester ${row.accountId.slice(0, 8)} is stuck at "${stageOf(row)}"`,
-          body: `A beta tester is STUCK (tooling/beta/beta-testers.mjs).\n\n${stuckFacts(row)}\n\n${READ_ON_BOX}\n\n${marker(key)}\n`,
+          body: `A beta tester is STUCK (tooling/beta/beta-testers.mjs).\n\n${stuckFacts(row)}\n\n${READ_ON_BOX}\n\n${FOR_THE_BUILDER}\n\n${marker(key)}\n`,
           record: { stuckSince: row.stuckSince },
-        });
-      else if (had.stuckSince !== row.stuckSince)
-        actions.push({
-          kind: 'comment',
-          key,
-          issue: had.issue,
-          body: `Seen STUCK again.\n\n${stuckFacts(row)}\n`,
-          record: { ...had, stuckSince: row.stuckSince },
         });
     } else {
       record[key] = null;
@@ -93,7 +100,7 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
     }
     for (const h of row.help ?? []) {
       const helpKey = `help:${h.id}`;
-      if (filed[helpKey]?.issue) continue;
+      if (isFiled(filed[helpKey])) continue;
       actions.push({
         kind: 'open',
         key: helpKey,
@@ -106,7 +113,9 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
           `- Stage reached: ${stageOf(row)}${row.stuck ? ` (STUCK: ${row.stuck})` : ''}`,
           `- Last call: ${row.lastAction ? `${row.lastAction.call} answered ${row.lastAction.status} at ${row.lastAction.at}` : 'none'}`,
           '',
-          `The tester's own words stay on the box (this repo is public). ${READ_ON_BOX}`,
+          `The tester's own words stay on the box. ${READ_ON_BOX}`,
+          '',
+          FOR_THE_BUILDER,
           '',
           marker(helpKey),
           '',
@@ -120,7 +129,7 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
     const key = `idle:${day}`;
     const had = filed[key];
     const accounts = idle.map((r) => r.accountId);
-    if (!had?.issue)
+    if (!isFiled(had))
       actions.push({
         kind: 'open',
         key,
@@ -139,11 +148,11 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
       });
     else {
       const fresh = idle.filter((r) => !(had.accounts ?? []).includes(r.accountId));
-      if (fresh.length)
+      if (fresh.length && had.kept)
         actions.push({
           kind: 'comment',
           key,
-          issue: had.issue,
+          kept: had.kept,
           body: `Idle since:\n\n${fresh.map(idleLine).join('\n')}\n`,
           record: { ...had, accounts: [...(had.accounts ?? []), ...fresh.map((r) => r.accountId)] },
         });
@@ -163,7 +172,9 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
   return { actions: allowed, now: record, held };
 }
 
-export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 })) {
+const gh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 });
+
+export function ghDeps(sh = gh, repo = REPORT_REPO, labels = REPORT_LABELS) {
   const run = (args, input) => {
     const r = sh(args, input);
     if (r.status !== 0)
@@ -180,7 +191,7 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
         'issue',
         'list',
         '-R',
-        REPORT_REPO,
+        repo,
         '--state',
         'all',
         '--label',
@@ -192,10 +203,13 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
       ]);
       return JSON.parse(out || '[]').find((i) => String(i.body).includes(marker(key)))?.number ?? null;
     },
-    open({ key, title, body }) {
-      const labels = key?.startsWith('idle:') ? ['beta'] : REPORT_LABELS;
+    titled(title) {
+      const out = run(['issue', 'list', '-R', repo, '--state', 'all', '--search', `"${title}" in:title`, '--json', 'number,title']);
+      return JSON.parse(out || '[]').find((i) => i.title === title)?.number ?? null;
+    },
+    open({ title, body }) {
       const out = run(
-        ['issue', 'create', '-R', REPORT_REPO, ...labels.flatMap((l) => ['--label', l]), '--title', title, '--body-file', '-'],
+        ['issue', 'create', '-R', repo, ...labels.flatMap((l) => ['--label', l]), '--title', title, '--body-file', '-'],
         body,
       );
       const n = Number(out.trim().match(/\/issues\/(\d+)\s*$/)?.[1]);
@@ -203,11 +217,30 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
       return n;
     },
     comment({ issue, body }) {
-      run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
+      run(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], body);
     },
     close({ issue, body }) {
-      run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
-      run(['issue', 'close', String(issue), '-R', REPORT_REPO]);
+      run(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], body);
+      run(['issue', 'close', String(issue), '-R', repo]);
+    },
+  };
+}
+
+/** Files a report: the facts in the private repository, then one public issue that calls a builder to it and says nothing else. */
+export function reportDeps(sh = gh) {
+  const facts = ghDeps(sh, PRIVATE_REPO, ['beta']);
+  const board = ghDeps(sh);
+  return {
+    open(a) {
+      const kept = facts.find(a.key) ?? facts.open(a);
+      if (a.key.startsWith('idle:')) return { kept };
+      // builders.mjs reads the kind of report from the hidden marker, and starts with a tester who asked for help
+      const title = `Repair project-state#${kept}`;
+      return { kept, call: board.titled(title) ?? board.open({ title, body: `${marker(`${a.key.split(':')[0]}:`)}\n` }) };
+    },
+    comment({ kept, call, body }) {
+      facts.comment({ issue: kept, body });
+      if (call) board.comment({ issue: call, body: 'Seen again.\n' });
     },
   };
 }
@@ -236,21 +269,21 @@ export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
   const save = () => writePrivate(file, doc);
   for (const a of plan.actions) {
     if (a.kind === 'open') {
-      const issue = deps.find(a.key) ?? deps.open(a);
+      const at = deps.open(a);
       doc.opened.count += 1;
-      doc.filed[a.key] = { ...a.record, issue };
-      lines.push(`reports: ${a.key} is issue #${issue}`);
+      doc.filed[a.key] = { ...a.record, ...at };
+      lines.push(`reports: ${a.key} is project-state#${at.kept}`);
     } else {
       deps.comment(a);
       doc.filed[a.key] = a.record;
-      lines.push(`reports: ${a.key} commented on #${a.issue}`);
+      lines.push(`reports: ${a.key} commented on project-state#${a.kept}`);
     }
     save();
   }
   if (plan.held.length)
     lines.push(`reports: daily cap of ${REPORTS_PER_DAY} new issues reached; held for a later day: ${plan.held.join(', ')}`);
   for (const [key, since] of Object.entries(plan.now))
-    if (doc.filed[key]?.issue && since === null && doc.filed[key].stuckSince !== null)
+    if (isFiled(doc.filed[key]) && since === null && doc.filed[key].stuckSince !== null)
       doc.filed[key] = { ...doc.filed[key], stuckSince: null };
   save();
   return lines;
@@ -265,7 +298,7 @@ async function main(argv) {
   if (helpUnread) console.log(`reports: help requests not read: ${helpUnread}`);
   if (argv.includes('--dry'))
     return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
-  for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
+  for (const line of runReports({ rows, front, file: reportsPath(root), deps: reportDeps() })) console.log(line);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {

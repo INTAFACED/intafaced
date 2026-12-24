@@ -1,6 +1,6 @@
 # ADR: the fill business key stays
 
-`trade.fill:<fillId>` belongs to the custodial layer, off at launch (OWNER 226); the first rule holds for every key at launch. Decision owner: repo owner (money key).
+`trade.fill:<fillId>` belongs to the custodial layer and our own order book, which left the code on 23 December 2026 and wait in git at the tag `before-purge-2026-12-22` (project-state decision PR #5488); the first rule holds for every key at launch. Decision owner: repo owner (money key).
 
 - A key's derivation never changes once posts exist under it: a changed key posts history a second time. `fillIdFor(marketId, sequence)` stays as is; do not add an engine epoch.
 - svc-trade's order store decides what a fill posts. `order.filled` carries match identity only; never post money from the event alone.

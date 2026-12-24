@@ -122,8 +122,8 @@ export interface Who {
   name: string | null;
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
-  /** The one step that gets them going again: start the session, change the network, connect the wallet. */
-  next?: { words: string; start(): Promise<void> };
+  /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
+  next?: { words: string; wallet?: true; start(): Promise<void> };
 }
 
 export interface Account {
@@ -141,6 +141,10 @@ export interface Account {
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
   unread?: readonly 'withdrawable'[];
+  /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
+  inTrading?: Dec | null;
+  /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
+  forCoins?: { all: Dec; free: Dec };
 }
 
 export type Side = 'long' | 'short';
@@ -337,6 +341,8 @@ export type Range = '1D' | '1W' | '1M' | '3M' | '1Y' | 'ALL';
 export interface Point {
   t: Time;
   v: number; // for drawing only
+  /** Some prices since the point before are missing, so nobody knows the way from there to here. Leave it open: a line across would be a guess. */
+  gap?: true;
 }
 /** Why the account is worth more or less than at the start of the range. The parts carry their sign (fees and withdrawals are negative) and add up to `to - from`. */
 export interface Change {
@@ -344,6 +350,8 @@ export interface Change {
   to: Dec;
   deposits: Dec;
   withdrawals: Dec;
+  /** To and from their own sub-accounts and vaults, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
+  apart?: Dec;
   trading: Dec;
   coins: Dec;
   funding: Dec;
@@ -465,6 +473,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
+  /**
+   * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
+   * `share` is 0.1 %. Stops, targets and orders that wait for a price stay where they are. `Preview.moves` holds the exact prices.
+   */
+  | { do: 'move orders'; market: MarketId; side?: 'buy' | 'sell'; by: { in: 'share' | 'price'; amount: Dec } }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string });
@@ -493,6 +506,13 @@ export interface Preview {
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
+  /**
+   * For `move orders`: each order that moves, from its price to the new one, in the order in which they are sent. What stays where it is,
+   * and why, stands in `problems`. `ifStop` is what is lost or made at the stops once all of them fill, and `ifStopNow` is the same where
+   * they are now. Null: one of them has no stop, or it can't be told.
+   */
+  moves?: readonly { order: string; side: 'buy' | 'sell'; size: Dec; from: Dec; to: Dec }[];
+  ifStopNow?: Dec | null;
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
@@ -634,6 +654,14 @@ export type Outcome =
   /** It may have gone out. The market stays held until the engine knows, and nothing sends it again. */
   | { result: 'unanswered'; words: string };
 
+/** Between the press and the answer. An engine that takes it always says `left`: until then a screen says that nothing is sent. */
+export interface Underway {
+  /** The person gives it up. Before `left` nothing goes out any more, and the answer says so (`next.stopped`). After it this changes nothing. */
+  stop: AbortSignal;
+  /** It is leaving now. It can't be taken back, and only its answer ends it. */
+  left(): void;
+}
+
 /**
  * A market that takes no new order, because the last one may still arrive. It survives a reload and holds in every tab.
  * It ends only when the exchange shows the order or says that it can never come, never because time has passed.
@@ -696,19 +724,31 @@ export interface Plug {
   markets: Live<readonly Market[]>;
   quotes: Live<Readonly<Record<MarketId, Quote>>>;
   quote(market: MarketId): Live<Quote>;
-  /** `group` joins levels, for example "10". */
-  book(market: MarketId, group?: Dec): Live<Book>;
+  /**
+   * `group` joins levels, for example "10". Whose book is asked for stands in front, and its prices are the freshest. `beside`: this one only
+   * stands next to the market that somebody trades, and takes nothing from it.
+   */
+  book(market: MarketId, group?: Dec, beside?: boolean): Live<Book>;
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   candles(market: MarketId, step: Step): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /**
+   * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
+   * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
+   */
+  lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;
 
   account: Live<Account>;
-  /** Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. */
+  /**
+   * Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. A day by the quarter of an hour, a week by
+   * the half hour, a month by two hours, and never a moment that was guessed.
+   */
   worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
+  /** `unknown` when the prices of the time in which the range begins are missing: a sum from another moment would be called "today" and be another day's. */
   change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
-  /** The same from the start of the range until a moment in it, from the nearest moment that was recorded. Null: nothing was recorded yet. */
+  /** The same from the start of the range until a moment in it: the one at which `daily.away` begins, or the nearest that is known. Null: none is. */
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
@@ -749,6 +789,11 @@ export interface Plug {
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */
   lasts?(draft: Draft): Lasts | null;
+  /**
+   * How far from their entry this person usually puts a stop, as a share of it: "0.009" is 0.9%. Null: their own past stops aren't steady,
+   * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
+   */
+  usualStop?: Live<Dec | null>;
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
@@ -760,8 +805,8 @@ export interface Plug {
    * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller.
    */
   review(draft: Draft): Promise<Reviewed | Refused>;
-  /** Sending the same `Reviewed` twice is one order. */
-  send(reviewed: Reviewed): Promise<Outcome>;
+  /** Sending the same `Reviewed` twice is one order. Once the review is over nothing leaves any more: a send that hasn't left by then is refused. */
+  send(reviewed: Reviewed, underway?: Underway): Promise<Outcome>;
 
   /**
    * "Paste your address and see your own positions." The product opens again on that public account, read only:

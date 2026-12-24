@@ -52,6 +52,7 @@ import {
   type UserVenueScheduledCancel,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueOwnMove,
   type UserVenueFastWithdrawal,
   type UserVenueWithdrawalTerms,
   type UserVenueAssetRoute,
@@ -424,6 +425,7 @@ interface AccountState {
   readonly deposits: Set<string>;
   readonly arrivals: UserVenueArrival[];
   readonly departures: UserVenueDeparture[];
+  readonly ownMoves: UserVenueOwnMove[];
   readonly leverage: Map<string, { leverageBps: number; marginMode: VenueMarginMode }>;
   readonly subAccounts: Map<string, UserVenueSubAccount>;
   readonly transfers: Map<string, UserVenueTransfer>;
@@ -572,6 +574,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const { scheduledCancel: _dropped, ...rest } = this.venue;
     this.venue =
       minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs, ...(firesPerDay !== undefined ? { firesPerDay } : {}) } };
+  }
+
+  private readonly scheduledCancelListeners = new Set<() => void>();
+
+  onScheduledCancel(listener: () => void): () => void {
+    this.scheduledCancelListeners.add(listener);
+    return () => {
+      this.scheduledCancelListeners.delete(listener);
+    };
+  }
+
+  hasScheduledCancels(): boolean {
+    for (const state of this.accounts.values()) {
+      if (state.scheduled.cancelsAt !== null) return true;
+    }
+    return false;
   }
 
   runScheduledCancels(): number {
@@ -1057,6 +1075,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     this.up();
     return this.asOf([...this.account(account).departures]);
+  }
+
+  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
+    this.up();
+    return this.asOf([...this.account(account).ownMoves]);
   }
 
   bookDeficit(
@@ -3663,6 +3686,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         deposits: new Set(),
         arrivals: [],
         departures: [],
+        ownMoves: [],
         leverage: new Map(),
         subAccounts: new Map(),
         transfers: new Map(),
@@ -4125,6 +4149,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       case 'schedule_cancel':
         state.scheduled = { ...state.scheduled, cancelsAt: intent.time === null ? null : new Date(intent.time) };
+        if (intent.time !== null) {
+          for (const listener of this.scheduledCancelListeners) listener();
+        }
         return accepted(null, null);
       case 'cancel_order': {
         const cloid = cloidOf(intent.clientOrderKey);
@@ -4329,6 +4356,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         const to = this.balance(into ? subState : state, intent.asset);
         from.free = sub(from.free, intent.amount);
         to.free = add(to.free, intent.amount);
+        const moved = { moveId: `own-move:${prepared.nonce}`, with: 'sub_account', asset: intent.asset, amount: intent.amount } as const;
+        const movedAt = this.clock();
+        state.ownMoves.push({ ...moved, direction: into ? 'out' : 'in', place: intent.subAccount, movedAt });
+        subState.ownMoves.push({ ...moved, direction: into ? 'in' : 'out', place: state.owner, movedAt });
         state.transfers.set(prepared.nonce, {
           nonce: prepared.nonce,
           subAccount: intent.subAccount,
@@ -4394,8 +4425,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       case 'vault_transfer': {
         const vault = this.vaultOf(intent.vault);
         const free = this.balance(state, intent.asset);
+        const moved = {
+          moveId: `own-move:${prepared.nonce}`,
+          with: 'vault',
+          asset: intent.asset,
+          place: vault.address,
+          movedAt: now,
+        } as const;
         if (intent.direction === 'deposit') {
           free.free = sub(free.free, intent.amount);
+          state.ownMoves.push({ ...moved, direction: 'out', amount: intent.amount });
           const held = state.vaults.get(vault.address);
           state.vaults.set(vault.address, {
             equity: add(held?.equity ?? ZERO, intent.amount),
@@ -4420,6 +4459,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         const leaderShare = compare(gain, ZERO) > 0 ? div(mul(gain, parseAmount(String(vault.profitShareBps))), BPS, 'floor') : ZERO;
         const credited = sub(intent.amount, leaderShare);
         free.free = add(free.free, credited);
+        state.ownMoves.push({ ...moved, direction: 'in', amount: credited });
         const equity = sub(held.equity, intent.amount);
         if (compare(equity, ZERO) === 0) state.vaults.delete(vault.address);
         else state.vaults.set(vault.address, { ...held, equity, costBasis: sub(held.costBasis, basisOut) });

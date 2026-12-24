@@ -112,6 +112,7 @@ export interface CoreWriterOptions {
   readonly rpcUrl: string;
   readonly evm?: { readonly token: string; readonly decimals: number };
   readonly pollMs?: number;
+  readonly maxIdleMs?: number;
   readonly log?: (line: Record<string, unknown>) => void;
 }
 
@@ -161,28 +162,45 @@ export function startCoreWriter(opts: CoreWriterOptions): () => void {
       }
     },
   };
+  const baseMs = opts.pollMs ?? 500;
+  const maxIdleMs = opts.maxIdleMs ?? (opts.pollMs !== undefined ? baseMs : Math.max(baseMs, 4_000));
+  let delayMs = baseMs;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void tick().then(schedule);
+    }, delayMs);
+    timer.unref?.();
+  };
   const tick = async () => {
     if (running) return;
     running = true;
+    let active = false;
     try {
       const head = await client.getBlockNumber();
-      if (head < fromBlock) return;
-      const logs = await client.getLogs({ address: CORE_WRITER, event: RAW_ACTION, fromBlock, toBlock: head });
-      const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
-      const { taken, skipped } = takeCoreWriterLogs(
-        opts.sim,
-        complete.map((l) => ({
-          transactionHash: l.transactionHash ?? '',
-          logIndex: l.logIndex ?? 0,
-          user: l.args.user ?? '',
-          data: l.args.data ?? '0x',
-          removed: l.removed,
-        })),
-      );
-      for (const ref of taken) log({ msg: 'test-venue.core-writer.taken', label: 'TEST', ref });
-      for (const s of skipped) log({ msg: 'test-venue.core-writer.skipped', label: 'TEST', ...s });
-      fromBlock = nextFromBlock;
-      if (evm) {
+      if (head >= fromBlock) {
+        const logs = await client.getLogs({ address: CORE_WRITER, event: RAW_ACTION, fromBlock, toBlock: head });
+        if (logs.length > 0) active = true;
+        const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
+        const { taken, skipped } = takeCoreWriterLogs(
+          opts.sim,
+          complete.map((l) => ({
+            transactionHash: l.transactionHash ?? '',
+            logIndex: l.logIndex ?? 0,
+            user: l.args.user ?? '',
+            data: l.args.data ?? '0x',
+            removed: l.removed,
+          })),
+        );
+        for (const ref of taken) log({ msg: 'test-venue.core-writer.taken', label: 'TEST', ref });
+        for (const s of skipped) log({ msg: 'test-venue.core-writer.skipped', label: 'TEST', ...s });
+        fromBlock = nextFromBlock;
+      }
+      if (evm && opts.sim.evmCreditsOwed().length > 0) {
+        active = true;
         const paid = await payEvmCredits({
           sim: opts.sim,
           payer,
@@ -197,10 +215,13 @@ export function startCoreWriter(opts: CoreWriterOptions): () => void {
       log({ msg: 'test-venue.core-writer.unread', label: 'TEST', error: err instanceof Error ? err.message : String(err) });
     } finally {
       running = false;
+      delayMs = active ? baseMs : Math.min(delayMs * 2, maxIdleMs);
     }
   };
-  const timer = setInterval(() => void tick(), opts.pollMs ?? 500);
-  timer.unref?.();
-  void tick();
-  return () => clearInterval(timer);
+  void tick().then(schedule);
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
 }

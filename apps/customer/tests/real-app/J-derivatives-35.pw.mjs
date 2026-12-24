@@ -28,7 +28,7 @@ import { confirmArm, confirmDrop, confirmMove } from './venue-exits.mjs';
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
 // "J-derivatives-35 #<n>", run in order on one TEST person. The limit is the person's own setting, kept by svc-trade
-// (src/venue/daily-loss-limit.ts): today's loss is the venue's own realised result on its fills, and every opening order
+// (src/venue/daily-loss-limit.ts): today's loss is the venue's own result, closed and open, and every opening order
 // is judged against it at the door's prepare, before anything is signed. A close, a stop and a cancel are reduce-only or
 // open nothing, so the limit never holds them. Nothing here moves through INTAFACED: the ledger posts nothing.
 //
@@ -81,7 +81,10 @@ const shown = (v) => {
 const nextUtcMidnight = (sinceIso) => new Date(Date.parse(sinceIso) + DAY_MS).toISOString();
 const positionOf = async (owner) => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === SYMBOL) ?? null;
 const openOrders = async (owner) => (await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === SYMBOL);
-/** Today's loss from the TEST venue's own fills since svc-trade's start of day: realised results less every fee (each in USDC on this perp). */
+/**
+ * Today's loss from the TEST venue's own record since svc-trade's start of day: realised results less every fee (each in USDC on this
+ * perp), funding, and what the open position lost. This account opened everything today.
+ */
 async function venueLoss(owner, since) {
   let result = 0n;
   for (const f of (await venueRecord(owner, '/fills', { since: new Date(Date.parse(since)).toISOString() })).value) {
@@ -89,6 +92,9 @@ async function venueLoss(owner, since) {
     if (f.realisedPnl !== null) result += toUnits(f.realisedPnl);
     result -= toUnits(f.venueFee) + toUnits(f.builderFee);
   }
+  for (const paid of (await venueRecord(owner, '/funding-payments', { since: new Date(Date.parse(since)).toISOString() })).value)
+    result += toUnits(paid.amount);
+  for (const p of (await venueRecord(owner, '/positions')).value) result += toUnits(p.unrealisedPnl);
   return result < 0n ? -result : 0n;
 }
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
@@ -265,7 +271,7 @@ test(`${J} #1 opens Risk rules: the daily loss limit off; turning it on offers "
   expect((await limitView()).active).toBeNull();
 });
 
-test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trades that lose more than that: today's realised loss from the venue, with its as-of time, against the limit; once reached, a warning on the desk naming both figures; an opening order still goes after a confirm that names the limit`, async ({
+test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trades that lose more than that: today's loss from the venue, open position included, with its as-of time, against the limit; once reached, a warning on the desk naming both figures; an opening order still goes after a confirm that names the limit`, async ({
   page,
   stepPicture,
 }) => {
@@ -304,7 +310,7 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   await continueInWallet(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.3 ETH: Filled on the venue.', { timeout: 15_000 });
 
-  // Today's loss is the venue's own realised result less every fee: more than the TEST 100 USDC limit, and the figure
+  // Today's loss is the venue's own closed and open result, less every fee and funding: more than the TEST 100 USDC limit, and the figure
   // svc-trade counts is the venue's to the last unit.
   const view = await limitView();
   const onVenue = await venueLoss(owner, view.today.since);
@@ -312,9 +318,11 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   expect(toUnits(view.today.loss)).toBe(onVenue);
   expect(view.today.reached).toBe(true);
 
-  // The desk warns, naming both figures.
+  // The desk warns, naming both figures. An open loss counts too, so the warning can stand there from before the close: it comes to the
+  // figure after it by itself.
   const warning = page.getByTestId('daily-loss-desk');
   await expect(warning).toHaveAttribute('data-state', 'advisory', { timeout: 20_000 });
+  await expect(warning).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
   const lossNow = await warning.getAttribute('data-loss');
   expect(lossNow).toBe((await limitView()).today.loss);
   expect(toUnits(lossNow)).toBe(await venueLoss(owner, view.today.since));
@@ -348,7 +356,7 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   const read = await limitView();
   expect(shownLoss).toBe(read.today.loss);
   expect(toUnits(shownLoss)).toBe(await venueLoss(owner, read.today.since));
-  await expect(today).toContainText(`Today’s realised loss from`);
+  await expect(today).toContainText(`Today’s loss from`);
   await expect(today).toContainText(`${shown(shownLoss)} USDC of your 100 USDC limit.`);
   await expect(today).toContainText('As of');
   await expect(today).toHaveAttribute('data-as-of', /^\d{4}-\d{2}-\d{2}T/);

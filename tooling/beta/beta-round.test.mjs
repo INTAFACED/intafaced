@@ -7,6 +7,7 @@ import os from 'node:os';
 import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
+import { parse } from 'yaml';
 import {
   BETA_SLOT,
   READY_WAIT_MS,
@@ -23,6 +24,7 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
+import { ALL_ROOMS, betaMayPass } from '../ci/phase.mjs';
 
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
@@ -65,9 +67,11 @@ function fakes(
     buildExit = () => 0,
     newer = false,
     pricesMissing = false,
+    doorShuts = true,
+    at = '2026-11-23T09:00:00Z',
   } = {},
 ) {
-  let clock = Date.parse('2026-11-23T09:00:00Z');
+  let clock = Date.parse(at);
   let current = head;
   let calls = 0;
   let before = 0;
@@ -101,7 +105,7 @@ function fakes(
     },
     run: async (_p, cmd, args) => {
       const step = cmd === 'pnpm' ? 'install' : (['launch', 'build', 'switch'].find((name) => args.includes(name)) ?? 'stop');
-      if (step === 'switch') fs.writeFileSync(args.at(-1), '');
+      if (step === 'switch' && doorShuts) fs.writeFileSync(args.at(-1), '');
       look(step);
       if (step === 'switch') return switches;
       if (step === 'install' && current === installFails) return 1;
@@ -242,7 +246,9 @@ test('an update runs the very build its walks passed on, and compiles one itself
     runs = [{ id: 7, run_number: 9, event: 'push', conclusion: 'success' }],
     fails = null,
     same = false,
+    early = true,
   } = {}) => ({
+    early,
     walksOf: () => runs,
     gitWith: (_cwd, ...args) => ({ status: same || args[2] === args[3] ? 0 : 1 }),
     runWith: async (_p, cmd, args) => {
@@ -257,7 +263,8 @@ test('an update runs the very build its walks passed on, and compiles one itself
   const refusals = [
     { head: THIRD },
     { runs: [] },
-    { runs: [{ id: 7, event: 'push', conclusion: 'failure' }] },
+    { runs: [{ id: 7, event: 'push', conclusion: 'failure' }], early: false },
+    { runs: [{ id: 7, event: 'workflow_dispatch', conclusion: 'success' }] },
     { fails: 'timeout' },
     { fails: 'tar' },
   ];
@@ -272,7 +279,8 @@ test('an update runs the very build its walks passed on, and compiles one itself
   assert.equal(await takeTestedBuild(paths, NEW, taking({ same: true })), true, 'nor is a version that leaves the services alone');
   assert.deepEqual([asked, has('packages/db/dist/index.js'), noted()], [[], 'old', OLD]);
 
-  assert.equal(await takeTestedBuild(paths, NEW, taking()), true);
+  const going = [{ id: 7, run_number: 9, event: 'push', conclusion: null }];
+  assert.equal(await takeTestedBuild(paths, NEW, taking({ runs: going })), true, 'until the launch its other walks may still be going');
   assert.deepEqual(asked, ['download 7', 'unpack']);
   assert.deepEqual(['packages/db/dist/index.js', 'services/svc-ledger/dist/index.js', 'crates/svc-tax/dist/svc-tax'].map(has), [
     'tested',
@@ -556,6 +564,7 @@ test("the beta moves only to main's newest version that passed everything, never
 const runsOf = (journeys, ci = journeys) => {
   const list = (rows) =>
     rows.map(([number, sha, conclusion]) => ({
+      id: number,
       run_number: number,
       head_sha: sha,
       status: conclusion ? 'completed' : 'in_progress',
@@ -568,7 +577,7 @@ const runsOf = (journeys, ci = journeys) => {
 };
 
 // Catches: a version that broke a walk, or CI, reaching testers.
-test("provenHead: main's newest version that passed the walks and CI, whatever is still running or red after it", () => {
+test("provenHead: from the launch main's newest version that passed the walks and CI, whatever is still running or red after it", async () => {
   const journeys = [
     [50, 'e', null],
     [40, 'd', 'failure'],
@@ -581,15 +590,106 @@ test("provenHead: main's newest version that passed the walks and CI, whatever i
     [8, 'b', 'success'],
     [7, 'a', 'success'],
   ];
-  const got = provenHead(runsOf(journeys, ci), 'a');
+  const strict = { early: false, jobsOf: async () => [] };
+  const got = await provenHead(runsOf(journeys, ci), 'a', strict);
   assert.deepEqual([got.sha, got.run], ['b', 20]);
   for (const missing of [[], [[9, 'c', null]], [[9, 'c', 'cancelled']]])
-    assert.equal(provenHead(runsOf([[30, 'c', 'success']], missing)).sha, null, 'CI has to have passed too');
+    assert.equal((await provenHead(runsOf([[30, 'c', 'success']], missing), null, strict)).sha, null, 'CI has to have passed too');
   const rerun = runsOf([
     [31, 'c', 'failure'],
     [30, 'c', 'success'],
   ]);
-  assert.equal(provenHead(rerun).sha, null, 'the newest run on a version speaks for it');
+  assert.equal((await provenHead(rerun, null, strict)).sha, null, 'the newest run on a version speaks for it');
+});
+
+const WALKED = [
+  ['Build the stack once', 'success'],
+  ...host.SHORT_WALKS.map((name) => [name, 'success']),
+  ['Journeys (shard 1 of 51)', null],
+];
+const CHECKED = [
+  [host.CI_FIRST, 'success'],
+  [host.CI_BUILD, 'success'],
+  ['Tests (1/4)', 'success'],
+  ['Rust', 'skipped'],
+  ['Money rooms (2/6)', 'success'],
+  ['Money rooms (3/6)', 'success'],
+  ['Money rooms (4/6)', 'failure'],
+  ['Perp desk frame (1/14)', null],
+  ['Money browser checks', 'failure'],
+];
+const jobsAs = (rows) => rows.map(([name, conclusion]) => ({ name, conclusion }));
+const but = (rows, name, conclusion) => rows.map((row) => (row[0] === name ? [name, conclusion] : row));
+
+// Catches: a version on the beta whose short walk or a fast check is red, still going, or was never started, and a version
+// that waits for the long walks again.
+test('until the launch a version is ready once its short walks and fast checks passed, and never before', async () => {
+  const runs = runsOf([[30, 'c', null]], [[9, 'c', 'failure']]);
+  const ready = async (walks, ci, early = true) =>
+    (await provenHead(runs, null, { early, jobsOf: async ({ id }) => ((rows) => rows && jobsAs(rows))(id === 30 ? walks : ci) })).sha;
+  assert.equal(await ready(WALKED, CHECKED), 'c');
+  assert.equal(await ready(WALKED, CHECKED, false), null, 'from the launch it waits for all of it');
+  for (const name of host.SHORT_WALKS)
+    for (const ended of ['failure', 'cancelled', 'skipped', null])
+      assert.equal(await ready(but(WALKED, name, ended), CHECKED), null, `${name} ${ended}`);
+  assert.equal(await ready(WALKED.slice(0, 2), CHECKED), null, 'one of the two walks never started');
+  for (const name of [host.CI_FIRST, host.CI_BUILD, 'Tests (1/4)', 'Money rooms (2/6)', 'Money rooms (3/6)'])
+    for (const ended of ['failure', 'timed_out', null])
+      assert.equal(await ready(WALKED, but(CHECKED, name, ended)), null, `${name} ${ended}`);
+  assert.equal(await ready(WALKED, CHECKED.slice(0, 1)), null, 'the rest of CI is not even there yet');
+  assert.equal(await ready(null, CHECKED), null, 'the jobs could not be read');
+  assert.equal(await ready(WALKED, null), null);
+
+  // A short walk that failed and then passed: on a second try of the run, or in a new run on the same version.
+  const [walk] = host.SHORT_WALKS;
+  const again = async (runsNow, early) =>
+    (
+      await provenHead(runsNow, null, {
+        early,
+        jobsOf: async ({ id }, { every } = {}) =>
+          id === 9 ? jobsAs(CHECKED) : [...jobsAs(WALKED), ...(id === 30 && every ? jobsAs([[walk, 'failure']]) : [])],
+      })
+    ).sha;
+  for (const early of [true, false]) {
+    const ci = [[9, 'c', 'success']];
+    assert.equal(await again(runsOf([[30, 'c', 'success']], ci), early), null, 'a second try does not clear it');
+    const anew = [
+      [31, 'c', 'success'],
+      [30, 'c', 'failure'],
+    ];
+    assert.equal(await again(runsOf(anew, ci), early), null, 'nor does a new run');
+    assert.equal(await again(runsOf([[31, 'c', 'success']], ci), early), 'c');
+  }
+});
+
+// Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
+test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
+  const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
+  const { short, journeys } = read('real-app-journeys.yml');
+  assert.deepEqual(
+    short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on)),
+    host.SHORT_WALKS,
+  );
+  for (const { file } of short.strategy.matrix.walk)
+    assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
+  assert.equal(short.if, "github.ref == 'refs/heads/main'");
+  assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
+  const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
+  assert.equal(takes(short), takes(journeys));
+  const ci = Object.values(read('ci.yml'));
+  const named = (name) => ci.find((job) => job.name === name);
+  assert.ok(named(host.CI_FIRST) && named(host.CI_BUILD));
+  // Main runs each room on its own, and the two that a pull request waits for hold the beta back too.
+  const rooms = ALL_ROOMS.map((part) => named('Money rooms (${{ matrix.part }}/6)').name.replace('${{ matrix.part }}', part));
+  assert.deepEqual(
+    rooms.filter((name) => !betaMayPass(name)),
+    ['Money rooms (2/6)', 'Money rooms (3/6)'],
+  );
+  // None waits for more than the first job, so none is started so late that its absence could be missed.
+  const first = Object.entries(read('ci.yml')).find(([, job]) => job.name === host.CI_FIRST)[0];
+  assert.deepEqual([named(host.CI_BUILD).needs].flat(), [first]);
+  const later = ci.filter((job) => [job.needs ?? []].flat().some((need) => need !== first)).map((job) => job.name);
+  assert.deepEqual(later, []);
 });
 
 // Catches: a version counting as proven while one of its machines never sent its report: `provenHead` reads only how the
@@ -626,28 +726,35 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
 });
 
 // Catches: a re-run of the served version's checks taking the beta back to an older version.
-test('provenHead never goes past the version served', () => {
-  const got = provenHead(
+test('provenHead never goes past the version served', async () => {
+  const got = await provenHead(
     runsOf([
       [50, 'e', 'failure'],
       [40, 'd', null],
       [30, 'c', 'success'],
     ]),
     'd',
+    { early: false, jobsOf: async () => [] },
   );
   assert.equal(got.sha, 'd');
   assert.match(got.why, /none after it on main has passed everything yet/);
 });
 
-// Catches: the beta sleeping through a version whose CI ended after its walks.
+// Catches: the beta sleeping through a version whose CI ended after its walks, or, until the launch, waiting for a whole run,
+// and taking what it last knew of a run for its state now.
 test('a new version wakes the beta when the last of its checks passes, and only then', async () => {
   let runs = runsOf([[30, 'c', 'success']]);
-  const look = host.provenLook(async (p) => ({
-    status: 200,
-    tag: null,
-    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }),
-  }));
-  await look.mark();
+  const jobs = {};
+  let status = 200;
+  const ask = async (p, tag) => {
+    const [, id] = /runs\/(\d+)\/jobs/.exec(p) ?? [];
+    const body = id
+      ? { total_count: jobs[id]?.length ?? 0, jobs: jobsAs(jobs[id] ?? []) }
+      : { workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] };
+    const now = JSON.stringify(body);
+    return tag === now ? { status: 304, tag, body: '' } : { status, tag: now, body: status === 200 ? now : '' };
+  };
+  const look = host.provenLook(ask, () => ({ served: 'c', fits: () => true }));
   assert.equal(await look.finished(), false);
   const walked = [
     [40, 'd', 'success'],
@@ -663,10 +770,153 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), false, "a pull request's run is not main's, whatever its branch is called");
   runs = runsOf(walked);
   assert.equal(await look.finished(), true);
+  assert.equal(await look.finished(), false, 'its round was started already');
+
+  runs = runsOf([[50, 'e', null], ...walked], [[51, 'e', null], ...walked]);
+  Object.assign(jobs, { 50: WALKED, 51: but(CHECKED, 'Tests (1/4)', null) });
+  assert.equal(await look.finished(), false, 'a fast check of it still runs');
+  jobs[51] = CHECKED;
+  status = 502;
+  assert.equal(await look.finished(), false, 'the news did not come through');
+  status = 200;
+  assert.equal(await look.finished(), true, 'the rest of both runs goes on behind it');
+  const same = host.provenLook(ask, () => ({ served: 'e', fits: () => true }));
+  assert.equal(await same.finished(), false, 'the version it serves is no news');
+});
+
+// Catches: a short walk that failed and passed on its next try, taken for passed because GitHub's list of the newest tries leaves
+// the failed one out, and a beta that stops because an answer it didn't need never came.
+test('asking about several versions at once still finds the try that failed, and only waits for the answers it needs', async () => {
+  const versions = [
+    [40, 'd', null],
+    [30, 'c', null],
+    [20, 'b', null],
+    [10, 'a', 'success'],
+  ];
+  const runs = runsOf(
+    versions,
+    versions.map(([n, sha]) => [n + 1, sha, 'success']),
+  );
+  const tried = (n, conclusion) => [{ name: host.SHORT_WALKS[0], run_attempt: n, conclusion }];
+  const again = (n) => jobsAs(WALKED).map((j) => ({ ...j, run_attempt: n }));
+  const asked = [];
+  const ask = async (p) => {
+    const [, id, filter] = /runs\/(\d+)\/jobs\?filter=(\w+)/.exec(p) ?? [];
+    if (!id) return { status: 200, body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }) };
+    asked.push(`${id} ${filter}`);
+    if (id === '20') throw new Error('no answer');
+    const walks = { 40: filter === 'all' ? [...tried(1, 'failure'), ...again(2)] : again(2), 30: again(1) }[id];
+    return { status: 200, body: JSON.stringify({ total_count: walks.length, jobs: walks }) };
+  };
+  const stray = [];
+  const onStray = (e) => stray.push(e);
+  process.on('unhandledRejection', onStray);
+  const takes = [];
+  const look = host.provenLook(ask, () => ({ served: 'a', fits: (sha) => takes.push(sha) }));
+  assert.equal(await look.finished(), true);
+  await new Promise((r) => setImmediate(r));
+  process.off('unhandledRejection', onStray);
+  assert.deepEqual(takes, ['c'], 'd failed once, so it is passed over');
+  assert.deepEqual(stray, []);
+  assert.deepEqual(
+    asked.filter((a) => a.startsWith('30')),
+    ['30 latest'],
+    'a run of one try is asked about once',
+  );
+});
+
+// Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
+// screens alone with them, and an ask for a move that waits all the same.
+test('services restart at most once in 15 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:00:00Z');
+  const minutes = (n) => at + n * 60_000;
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, restartedAt: new Date(at).toISOString() }));
+  const changed = { [NEW]: ['apps/customer/src/next/a.tsx', 'packages/ui/src/b.tsx', 'services/svc-pay/src/c.test.ts'] };
+  const gitWith = (_cwd, ...args) =>
+    args[0] === 'merge-base'
+      ? { status: args[2] === NEW && args[3] === THIRD ? 0 : 1 }
+      : { status: 0, stdout: (changed[args.at(-1)] ?? []).join('\n') };
+  const runs = runsOf([
+    [30, THIRD, 'success'],
+    [20, NEW, 'success'],
+    [10, OLD, 'success'],
+  ]);
+  const takes = async (now, more = {}) => {
+    const fits = host.mayTake(paths, OLD, { gitWith, now, ...more });
+    const { sha, waits } = await provenHead(runs, OLD, { early: false, jobsOf: async () => [], fits });
+    return [sha, waits];
+  };
+  for (const file of [
+    'services/svc-pay/src/c.ts',
+    'packages/contracts/src/a.ts',
+    'apps/customer/deployment/x.json',
+    'tooling/scripts/a.mjs',
+  ]) {
+    changed[THIRD] = [...changed[NEW], file];
+    assert.deepEqual(await takes(minutes(14)), [NEW, THIRD], file);
+  }
+  assert.deepEqual(await takes(minutes(15)), [THIRD, null], 'the services have run long enough');
+  assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
+  askMove(paths, { sha: NEW });
+  fs.rmSync(paths.moveNow);
+  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'the first version that holds what was asked for');
+  fs.rmSync(paths.wanted);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
+  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'a beta that is down has nobody to disturb');
+
+  const recorded = async (doorShuts) => {
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
+    const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, doorShuts });
+    const end = await round(paths, io);
+    return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
+  };
+  const shut = await recorded(true);
+  const until = Date.parse(shut.served.restartedAt) + host.SERVICES_REST_MS;
+  assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
+  assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
+  assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
+});
+
+// Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
+// version that broke testers or never came up, every 15 minutes.
+test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
+  for (const broke of ['held', 'refused']) {
+    const paths = home();
+    const passed = [
+      [20, NEW, 'success'],
+      [10, OLD, 'success'],
+    ];
+    const start = broke === 'held' ? NEW : OLD;
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: start }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: start }));
+    if (broke === 'held') askBack(paths, { sha: OLD, bad: NEW });
+    const at = async (minute, head, more = {}) => {
+      const { io } = fakes(paths, { head, at: new Date(Date.parse('2026-11-23T09:00:00Z') + minute * 60_000).toISOString(), ...more });
+      const git = (cwd, ...args) =>
+        args[0] === 'diff'
+          ? { status: 0, stdout: 'services/svc-pay/src/a.ts' }
+          : args[0] === 'merge-base'
+            ? { status: 1 }
+            : io.git(cwd, ...args);
+      const proven = (served, { fits }) => provenHead(runsOf(passed), served, { early: false, jobsOf: async () => [], fits });
+      const end = await round(paths, { ...io, git, proven });
+      return [end.state, end.sha, (broke === 'held' ? end.held?.bad : end.refused?.sha) ?? null, end.rests?.sha ?? null];
+    };
+    const fails = { state: 'refused', ok: false, lines: ['FAIL x'] };
+    const away = ['up', OLD, NEW, null];
+    assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
+    assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
+    assert.deepEqual(await at(30, OLD), away, `${broke}, after it`);
+    passed.unshift([30, THIRD, 'success']);
+    assert.deepEqual(await at(60, OLD), ['up', THIRD, null, null], 'main moved past it');
+  }
 });
 
 test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {
-  const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]));
+  const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]), { jobsOf: async () => [] });
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
   fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));

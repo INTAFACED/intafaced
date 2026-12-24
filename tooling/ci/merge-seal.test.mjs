@@ -82,6 +82,11 @@ test('CI: green only when every job the change needs ran and none is red', () =>
     assert.equal(ci([file], everything), 'pass', file);
   }
   assert.equal(ci(null, noRooms), 'fail');
+  // Until the launch the new front waits for its own tests and not for today's screens.
+  const next = ['apps/customer/src/next/live/act.ts'];
+  assert.equal(ci(next, BASE), 'fail', "the new front's own tests never ran");
+  assert.equal(ci(next, [...BASE, job('Tests (next)')]), 'pass');
+  assert.equal(ci(next, [...BASE, job('Tests (next)')], false), 'fail', "at the launch it needs today's screens too");
   for (const file of ['apps/customer/tests/real-app/J-identity-01.pw.mjs', 'apps/customer/src/shared/api.test.ts'])
     assert.equal(ci([file], noRooms), 'pass', `none of them loads ${file}`);
   assert.equal(
@@ -219,7 +224,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
 });
 
 // Catches: two changes to one file, or to one money service, each green alone, merging untested together; and a finished
-// change checked again because something else changed (Nino, 22 Dec 2026, project-state#5338).
+// change checked again because something else changed (the owner, 22 Dec 2026, project-state#5338).
 test('main moved: only the same file holds a change, and for money, sign-in and permissions the code around it', async () => {
   const main =
     (filename, ahead_by = 1) =>

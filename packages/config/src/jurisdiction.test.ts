@@ -131,7 +131,7 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
   });
 });
 
-describe('the US is blocked at launch on the per-country switch (OWNER 237)', () => {
+describe('the US is blocked at launch on the per-country switch', () => {
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const everyModuleAndPlane = Object.values(MODULES).flatMap((m) => m.planes.map((plane) => ({ module: m.id, plane })));
 
@@ -177,12 +177,12 @@ describe('effectiveRuleFor: a region-wide block decides the effective rule (#114
 });
 
 /**
- * OWNER 258 (1), "All like you recommend": the launch default for blocked places is Hyperliquid's own restricted list,
+ * The owner's launch default for blocked places is Hyperliquid's own restricted list,
  * terms clause 1.6 (https://app.hyperliquid.xyz/terms, "Last updated on June 15, 2026", read 9 Nov 2026): (a) residence
  * or location in the US or Ontario, Canada; (b) sanctioned territories; (c) citizens of sanctioned territories,
  * regardless of their location. Sub-country rows are ISO 3166-2 codes on the same per-country switch.
  */
-describe('sub-country rows and citizenship (Hyperliquid terms 1.6, OWNER 258)', () => {
+describe('sub-country rows and citizenship (Hyperliquid terms 1.6)', () => {
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const SUB_LISTED = parseScreeningList('QM-01:TEST subdivision row,QN:TEST country row', 'counsel-memo-TEST');
   const q = { module: 'trade' as const, plane: 'fiat' as const, kycTier: 'institutional' as const, screeningFailClosed: false };

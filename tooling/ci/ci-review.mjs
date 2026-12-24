@@ -146,13 +146,20 @@ export function tierOf(diff) {
   return { model: 'claude-haiku-5-5', effort: 'medium', turns: 18, budget: 2 };
 }
 
-// The owner's decisions: the ones on main that match this diff, and the project-state ones it cites
+// The owner's decisions, all from project-state: the standing ones that match this diff, and the ones it cites
 
 export const relevantDecisions = (diff, entries) => {
   const files = sectionsOf(diff).map(pathOf);
   const all = files.some((f) => f.startsWith('tooling/ci/ci-review/'));
   const text = `${files.join('\n')}\n${diff}`;
-  return entries.filter((e) => all || new RegExp(e.match, 'im').test(text)).map((e) => e.text);
+  const matches = (pattern) => {
+    try {
+      return new RegExp(pattern, 'im').test(text);
+    } catch {
+      return true; // a pattern that doesn't read leaves its decision in, and stops no review
+    }
+  };
+  return entries.filter((e) => all || matches(e.match)).map((e) => e.text);
 };
 
 export const citedDecisions = (diff) => [
@@ -174,13 +181,25 @@ export const decisionText = (p) =>
     ? p.body
     : null;
 
+const privately = () => ({ authorization: `Bearer ${process.env.PROJECT_STATE_READ_TOKEN}` });
+
+// The decisions that stand are private like the ones a diff cites, so they are read from project-state's main. Without them
+// there is no review: a change they free would fail, and nobody would see why.
+export async function standingDecisions(fetch = githubFetch) {
+  const res = await fetch('/repos/INTAFACED/project-state/contents/product/ci-review-decisions.json', {
+    headers: { ...privately(), accept: 'application/vnd.github.raw+json' },
+  });
+  const entries = res.ok ? (await res.json()).entries : null;
+  if (!entries?.length) throw new Error(`the owner's standing decisions could not be read (HTTP ${res.status})`);
+  return entries;
+}
+
 async function readDecisions(numbers) {
-  const token = process.env.PROJECT_STATE_READ_TOKEN;
   const out = [];
   for (const n of numbers) {
     const res = await githubFetch('/graphql', {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: { ...privately(), 'content-type': 'application/json' },
       body: JSON.stringify({ query: DECISION, variables: { n: Number(n) } }),
     });
     const got = res.ok ? await res.json() : null;
@@ -416,8 +435,8 @@ async function review(dir) {
   };
 
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
-  const decisions = JSON.parse(read('owner-decisions.json')).entries;
-  const brief = read(briefFor()).replace('<!-- RELEVANT_OWNER_DECISIONS -->', relevantDecisions(diff, decisions).join('\n'));
+  const standing = relevantDecisions(diff, await standingDecisions());
+  const brief = read(briefFor()).replace('<!-- RELEVANT_OWNER_DECISIONS -->', () => standing.join('\n'));
   const name = passName(pull.number, brief, diff);
   const before = await passedBefore(repo, name).catch((e) => void console.log(`no earlier PASS is known: ${e.message}`));
   if (before) return decide({ verdict: 'PASS', findings: [`note: this same diff already passed (${before})`], cleared: [] }, 'carried');
@@ -451,7 +470,7 @@ async function review(dir) {
     if (none.spent) appendFileSync(GITHUB_OUTPUT, 'down=true\n');
     throw new Error(`no verdict, so nothing about this commit is decided; re-run the job (${none.error})`);
   }
-  const secret = record.map((r) => r.text ?? '').join('\n');
+  const secret = [...standing, ...record.map((r) => r.text ?? '')].join('\n');
   const show = (list) => list.map((t) => withoutPrivateWords(t, secret, diff).replace(/\s+/g, ' '));
   const verdict = answers.some((a) => a.verdict === 'FAIL') ? 'FAIL' : 'PASS';
   if (verdict === 'PASS') appendFileSync(GITHUB_OUTPUT, `pass=${name}\n`);

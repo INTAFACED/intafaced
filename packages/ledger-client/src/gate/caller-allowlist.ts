@@ -29,12 +29,9 @@ export const LEDGER_POST_ALLOWLIST = {
   'svc-ops': {},
   'svc-p2p': {},
   'svc-pay': {},
-  'svc-token': {},
   'svc-trade': {
     builderFeeEarn: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-poster.ts'),
     builderFeeReceive: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-collect.ts'),
-    feeShareBudgetFund: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
-    feeShareOwe: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     ownFundsMove: g('treasury', 'services/svc-trade/src/builder-fee/own-funds-sweep.ts'),
   },
 } as const satisfies Record<string, Grants>;

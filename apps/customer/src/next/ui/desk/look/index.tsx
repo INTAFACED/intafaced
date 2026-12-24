@@ -131,12 +131,15 @@ export function Window({
   children,
   kind = '',
   busy = false,
+  stop,
   close,
 }: {
   title: string;
   children: ReactNode;
   kind?: string;
   busy?: boolean;
+  /** What Escape and the cross do while an answer is awaited. Never silence. */
+  stop?: (() => void) | undefined;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -161,11 +164,19 @@ export function Window({
           dialog.style.setProperty(k, v + 'px');
     };
     stand();
-    window.addEventListener('resize', stand);
+    // The desk moves its boxes after it has heard the new size, so the window looks again once that is drawn.
+    let drawn = 0;
+    const resized = () => {
+      stand();
+      cancelAnimationFrame(drawn);
+      drawn = requestAnimationFrame(() => (drawn = requestAnimationFrame(stand)));
+    };
+    window.addEventListener('resize', resized);
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
     el?.focus();
     return () => {
-      window.removeEventListener('resize', stand);
+      window.removeEventListener('resize', resized);
+      cancelAnimationFrame(drawn);
       dialog.close();
     };
   }, [kind]);
@@ -176,9 +187,19 @@ export function Window({
       className={'window ' + kind}
       onCancel={(e) => {
         e.preventDefault();
-        if (busy || performance.now() - escaped < 80) return;
+        if (performance.now() - escaped < 80) return;
         escaped = performance.now();
-        close();
+        if (busy) stop?.();
+        else close();
+      }}
+      // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
+      // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
+      onClose={() => {
+        if (!ref.current || ref.current.open) return;
+        if (busy) {
+          ref.current.showModal();
+          stop?.();
+        } else close();
       }}
       onClick={(e) => {
         if (!busy && e.target === ref.current) {
@@ -191,7 +212,7 @@ export function Window({
         <div className="title">
           <b>{title}</b>
           <i className="grow" />
-          {!busy && <Tool name="close" label="Dismiss" click={close} />}
+          {!busy ? <Tool name="close" label="Dismiss" click={close} /> : stop && <Tool name="close" label="Stop" click={stop} />}
         </div>
       )}
       {children}

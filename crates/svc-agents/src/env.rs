@@ -328,15 +328,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     for k in ["PAY_URL", "BANK_URL"] {
         o.blank_url(k);
     }
-    if let Some(raw) = o.f.blank("LIVE_TRADE_COPY_LEADER_PLANE_OPEN") {
-        let v = if raw == "true" {
-            Ok(Json::str("true"))
-        } else {
-            Err("Invalid input: expected \"true\"".to_owned())
-        };
-        o.checked("LIVE_TRADE_COPY_LEADER_PLANE_OPEN", v);
-    }
-    o.blank_string("LIVE_TRADE_COPY_LEADER_IDS", false, None);
     match o.f.get("AGENTS_FEE_ASSET_ID") {
         None => o.issue("AGENTS_FEE_ASSET_ID", REQUIRED_STRING),
         Some(_) => o.opt_nonempty("AGENTS_FEE_ASSET_ID", true),

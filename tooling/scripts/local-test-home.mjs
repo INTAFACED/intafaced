@@ -3,7 +3,7 @@
  * a TEST partner balance, one TEST notice, and one inbox row. Called by local-test-seed.mjs `home` and `status`, after
  * its guard passed.
  *
- * Nothing here touches our ledger (OWNER 226: the TEST wallet, venue and partner balances come from the labelled TEST
+ * Nothing here touches our ledger (the TEST wallet, venue and partner balances come from the labelled TEST
  * adapters). Founder a's TEST wallet is a key kept only in the stack's state folder (mode 600), funded on the stack's
  * TEST chain once. Its TEST venue funds are paid in by the TEST venue's own deposit control under one fixed reference, so
  * a second run credits nothing. Founder a's and founder b's bank money is held at the TEST partner bank: each is paid

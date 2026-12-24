@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The beta's public front (docs/runbooks/beta-link.md): what the Cloudflare Tunnel reaches, behind Cloudflare Access.
+ * The beta's public front: what the Cloudflare Tunnel reaches, behind Cloudflare Access.
  * No dependencies.
  *
  *   127.0.0.1:6211 -> 127.0.0.1:6210  the Customer app, served to https://beta.intafaced.com
@@ -44,7 +44,7 @@
  *
  * While the beta switches to a new version (`pause` is there), this front holds what the app asks, for seconds, and sends it
  * once the new version answers: nothing is lost, and nothing is sent twice, because nothing held was ever sent. Whoever hangs up
- * meanwhile is forgotten. When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
+ * meanwhile is forgotten, and a call that would wait longer than the app does is answered with "not sent" and never sent (#17295). When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
  * down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
@@ -55,7 +55,7 @@
  * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix.
+ * what a builder must fix, in the private repository.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -69,16 +69,24 @@
  * address, so with their own sign-in and the beta's services, until they press "Back to the beta" or its two days are over.
  * It lives in their own cookie (TRY_COOKIE), so nobody else meets it. Its files go out under the headers the beta gives its
  * own, which keep the page from any real exchange, and what fails in it is never logged as a fault of the beta.
+ * A preview of the new screens opens them for whoever has its link and is signed in (project-state decision PR #5554): what the
+ * server's answer to a sign-in says about the front is told here as the preview needs it. The list on the server stays as it is.
+ *
+ * The one click (project-state decision PR #5549, point 6): when the app asks `auth.outerLogin`, the front checks the
+ * Access token's own signature, audience and end (outerLoginReader) and answers for the visitor with a ticket svc-identity
+ * takes as their sign-in. Every other use of the token here only reads it, so nothing else may sign anybody in. A token
+ * that doesn't pass, a service token or a browser that asked for the full way (FULL_WAY_PATH) gets the ordinary sign-in.
  */
 import fs from 'node:fs';
 import http from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, verify } from 'node:crypto';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { createGzip } from 'node:zlib';
+import { outerLoginKey } from '../scripts/short-way-in.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -123,10 +131,14 @@ function viewerEmailFromAccess(headers) {
   return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
 }
 
-function accessClaims(headers) {
+function accessToken(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
-  const jwt = String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
-  const payload = jwt.split('.')[1];
+  return String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
+}
+
+/** What the token says about itself. Nobody has checked its signature here: never sign anybody in with it. */
+function accessClaims(headers) {
+  const payload = accessToken(headers).split('.')[1];
   if (!payload) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
@@ -134,6 +146,74 @@ function accessClaims(headers) {
   } catch {
     return null;
   }
+}
+
+/** The Access application in front of `host`, as cloudflared's own settings name it. Null: this machine has none. */
+export function accessAppOf(text, host = APP_PUBLIC_HOST) {
+  for (const rule of String(text)
+    .split(/^\s*-\s+hostname:\s*/m)
+    .slice(1)) {
+    const team = /^\s*teamName:\s*["']?([a-z0-9-]+)["']?\s*$/m.exec(rule)?.[1];
+    const audiences = /^\s*audTag:(.*(?:\n\s*-\s.*)*)/m.exec(rule)?.[1]?.match(/[0-9a-f]{64}/g);
+    if (rule.split(/\s/)[0] === host && team && audiences) return { issuer: `https://${team}.cloudflareaccess.com`, audiences };
+  }
+  return null;
+}
+
+const CERTS_KEPT_MS = 60 * 60_000;
+const CERTS_AGAIN_MS = 60_000;
+const CLOCK_SLACK_S = 60;
+
+async function fetchCerts(issuer) {
+  const res = await fetch(`${issuer}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+  if (!res.ok) throw new Error(`the outer login's keys answered ${res.status}`);
+  return (await res.json()).keys;
+}
+
+/**
+ * The address that passed the outer login, proven: signed by the login's published key, made for this app, not over.
+ * Null for anything else, a login whose keys can't be read among it.
+ */
+export function outerLoginReader({ app, certs = fetchCerts, now = () => Date.now() }) {
+  let kept = { at: 0, keys: new Map() };
+  let asking = null;
+  const ask = () =>
+    (asking ??= certs(app().issuer)
+      .then((keys) => {
+        const rsa = keys.filter((key) => key.kty === 'RSA' && typeof key.kid === 'string');
+        kept = { at: now(), keys: new Map(rsa.map((key) => [key.kid, createPublicKey({ key, format: 'jwk' })])) };
+      })
+      .finally(() => (asking = null)));
+  const keyOf = async (kid) => {
+    const age = now() - kept.at;
+    if (age > CERTS_KEPT_MS || (!kept.keys.has(kid) && age > CERTS_AGAIN_MS)) await ask();
+    return kept.keys.get(kid);
+  };
+  return async (headers) => {
+    const [head, body, signature, more] = accessToken(headers).split('.');
+    if (!head || !body || !signature || more !== undefined || !app()) return null;
+    try {
+      const { alg, kid } = JSON.parse(Buffer.from(head, 'base64url').toString('utf8'));
+      const key = alg === 'RS256' && typeof kid === 'string' ? await keyOf(kid) : undefined;
+      if (!key || !verify('RSA-SHA256', Buffer.from(`${head}.${body}`), key, Buffer.from(signature, 'base64url'))) return null;
+      const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+      const at = now() / 1000;
+      const ours = claims.iss === app().issuer && [].concat(claims.aud).some((one) => app().audiences.includes(one));
+      const inTime = Number.isFinite(claims.exp) && claims.exp > at && !(claims.nbf > at + CLOCK_SLACK_S);
+      return ours && inTime && typeof claims.email === 'string' && viewerToken(claims.email) ? claims.email.trim().toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  };
+}
+
+const OUTER_LOGIN_CALL = 'auth.outerLogin';
+const TICKET_SECONDS = 30;
+
+/** What svc-identity's outer-login.ts reads. */
+export function outerLoginTicket(key, email, now = Date.now()) {
+  const body = Buffer.from(JSON.stringify({ email, exp: Math.floor(now / 1000) + TICKET_SECONDS })).toString('base64url');
+  return `${body}.${createHmac('sha256', key).update(`outer-login:${body}`).digest('base64url')}`;
 }
 
 const TEST_DOMAIN = 'local-test.invalid';
@@ -247,7 +327,9 @@ function withoutAccessCookie(cookie) {
   const kept = String(cookie)
     .split(';')
     .map((p) => p.trim())
-    .filter((p) => p && !/^CF_Authorization=/i.test(p) && ![TOUR_COOKIE, TRY_COOKIE].some((own) => p.startsWith(`${own}=`)));
+    .filter(
+      (p) => p && !/^CF_Authorization=/i.test(p) && ![TOUR_COOKIE, TRY_COOKIE, FULL_WAY_COOKIE].some((own) => p.startsWith(`${own}=`)),
+    );
   return kept.length ? kept.join('; ') : null;
 }
 
@@ -565,11 +647,16 @@ const TOUR_OFF_PATH = '/__tour/off';
 const TOUR_SCRIPT_PATH = '/__tour/tour.js';
 const TOUR_CODE_PATH = '/__tour/code';
 const TOUR_DAYS = 7;
+const FULL_WAY_COOKIE = 'intafaced_full_way';
+/** Brings the full way in back for this browser: e-mail code, About you, passkey. SHORT_WAY_PATH ends it. */
+export const FULL_WAY_PATH = '/__beta/full-way';
+export const SHORT_WAY_PATH = '/__beta/short-way';
 
-const tourOn = (headers) =>
+const cookieOn = (headers, name) =>
   String(headers.cookie ?? '')
     .split(';')
-    .some((p) => p.trim() === `${TOUR_COOKIE}=1`);
+    .some((p) => p.trim() === `${name}=1`);
+const tourOn = (headers) => cookieOn(headers, TOUR_COOKIE);
 
 function tourNext(url) {
   const next = new URL(String(url ?? '/'), 'http://front.invalid').searchParams.get('next');
@@ -628,6 +715,7 @@ if(document.body)start();else addEventListener('DOMContentLoaded',start);
 }
 
 const TRY_COOKIE = 'intafaced_try';
+const TRY_FRONT_PATH = '/__beta/try-front.js';
 export const TRY_DAYS = 2;
 const TRY_FILE = /^(?:\/[\w-][\w.-]*)+\.(\w+)$/;
 const TRY_TYPES = {
@@ -658,14 +746,42 @@ export function readTry(dir, name) {
   }
 }
 
-const tryOf = (dir, headers) => readTry(dir, /(?:^|;\s*)intafaced_try=([^;]+)/.exec(String(headers.cookie ?? ''))?.[1]);
+/**
+ * The page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), set before its first script reads
+ * it. Once for each time the link is opened: a visitor gets a no from the server and signs in on today's screens, and a page that
+ * asked again each time would load for ever.
+ */
+const tryFrontScript = ({ front, opened }) =>
+  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${front === 'next' ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
 
-/** A narrow tab on the left edge, inside the margin every screen keeps there: along the bottom it covered the phone's own bar. */
-function tryPage({ name, site }) {
-  const cut = 'overflow:hidden;text-overflow:ellipsis';
-  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/20px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+/** The server's answer to a sign-in, with the front this preview shows. Every other answer passes as it came. */
+function tellFront(text, front) {
   try {
-    return fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
+    const body = JSON.parse(text);
+    const signedIn = [].concat(body).flatMap((one) => (typeof one?.result?.data?.accessToken === 'string' ? [one.result.data] : []));
+    for (const session of signedIn) {
+      if (front === 'next') session.front = front;
+      else delete session.front;
+    }
+    return signedIn.length > 0 ? JSON.stringify(body) : text;
+  } catch {
+    return text;
+  }
+}
+
+function tryOf(dir, headers) {
+  const [, name, opened] = /(?:^|;\s*)intafaced_try=([^;.]+)(?:\.(\w+))?/.exec(String(headers.cookie ?? '')) ?? [];
+  const found = readTry(dir, name);
+  return found && { ...found, opened: opened ?? '' };
+}
+
+/** A narrow tab on the left edge, inside the margin every screen keeps there (the new desk keeps 15 px): along the bottom it covered the phone's own bar. */
+function tryPage({ name, site, front }) {
+  const cut = 'overflow:hidden;text-overflow:ellipsis';
+  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/15px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+  try {
+    const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
+    return front ? html.replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_FRONT_PATH}"></script>`) : html;
   } catch {
     return null;
   }
@@ -723,15 +839,42 @@ function statusReader(file, cacheMs) {
   };
 }
 
-// The app gives up on an answer after 15 s; a pause left behind by a crash must not hold the beta for ever.
+/** Which login stands before the app, read again when cloudflared's settings change. */
+function accessAppReader(file) {
+  let read = { at: null, app: null };
+  return () => {
+    const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? null;
+    if (at !== read.at) read = { at, app: at === null ? null : accessAppOf(fs.readFileSync(file, 'utf8')) };
+    return read.app;
+  };
+}
+
+// A pause left behind by a crash must not hold the beta for ever.
 const PAUSE_MOST_MS = 60_000;
 
-/** Waits while the beta switches versions. False when whoever asked is gone by then: what they asked is never sent. */
-export async function doorOpen(file, gone, pollMs = 50) {
+/**
+ * How long a call may be held. The app gives up on most answers after 15 s (`shared/api.ts`), on a few after 10 s and on renewing a
+ * sign-in after 5 s (`session-restore.ts`), so it is answered well before that. A page and its files have a browser that waits.
+ */
+export function heldAtMost(url) {
+  if (!String(url ?? '').startsWith('/api/')) return Infinity;
+  return identityCallsOf(url).includes('auth.refresh') ? 3_500 : 8_000;
+}
+/** The app reads `sent: false` as proof that nothing went out, and knows the code (`NOT_SENT` in `shared/api.ts`). */
+const NOT_SENT = JSON.stringify({
+  code: 'edge.not_sent',
+  message: 'A new version is just starting, so this was not sent. Try again in a moment.',
+  sent: false,
+});
+
+/** Waits while the beta switches versions. What is `gone` (whoever asked hung up) or `late` is never sent, also when the door opens just then. */
+async function doorOpen(file, gone, mostMs = Infinity, pollMs = 50) {
+  const since = performance.now();
   for (;;) {
-    if (gone()) return false;
+    if (gone()) return 'gone';
+    if (performance.now() - since >= mostMs) return 'late';
     const shut = fs.statSync(file, { throwIfNoEntry: false });
-    if (!shut || Date.now() - shut.mtimeMs > PAUSE_MOST_MS) return true;
+    if (!shut || Date.now() - shut.mtimeMs > PAUSE_MOST_MS) return 'open';
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
@@ -809,15 +952,30 @@ export function frontApp({
   eventsFile = path.join(dir, 'front-events.log'),
   answersFile = path.join(dir, 'answers.json'),
   pauseFile = path.join(dir, 'pause'),
+  heldMost = heldAtMost,
   mailUpstream = MAIL.upstream,
+  secretsFile = path.join(dir, 'state', 'secrets.json'),
+  tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
+  certs = fetchCerts,
 } = {}) {
-  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile });
+  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile });
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
   const refusalOf = refusalFrom(invited);
+  const secrets = statusReader(secretsFile, cacheMs);
+  const accessApp = accessAppReader(tunnelFile);
+  const outerLogin = outerLoginReader({ app: accessApp, certs });
+  /** The body `auth.outerLogin` is asked with. Whatever the visitor wrote there is dropped. */
+  const outerLoginBody = async (req) => {
+    const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
+    if (!email || !secrets()?.internal) return Buffer.from('{}');
+    const { recordInvited } = await import('./beta-invited.mjs');
+    recordInvited(invitedFile, viewerToken(email), new Date(), email);
+    return Buffer.from(JSON.stringify({ ticket: outerLoginTicket(outerLoginKey(secrets()), email) }));
+  };
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
@@ -833,7 +991,7 @@ export function frontApp({
       const found = readTry(dir, wanted);
       if (!found && wanted !== 'off') return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
       asked.searchParams.delete('try');
-      const cookie = `${TRY_COOKIE}=${found ? wanted : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
+      const cookie = `${TRY_COOKIE}=${found ? `${wanted}.${Date.now().toString(36)}` : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
       return send(res, 302, 'text/plain; charset=utf-8', '', { location: asked.pathname + asked.search, 'set-cookie': cookie });
     }
     const tried = tryOf(dir, req.headers);
@@ -842,6 +1000,7 @@ export function frontApp({
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
     }
+    if (tried?.front && pathname === TRY_FRONT_PATH) return send(res, 200, TRY_TYPES.js, tryFrontScript(tried));
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -849,6 +1008,14 @@ export function frontApp({
       return send(res, 302, 'text/plain; charset=utf-8', '', {
         location: on ? tourNext(req.url) : `${PUBLIC_ORIGIN}/`,
         'set-cookie': cookie,
+      });
+    }
+    if (pathname === FULL_WAY_PATH || pathname === SHORT_WAY_PATH) {
+      req.resume();
+      const full = pathname === FULL_WAY_PATH;
+      return send(res, 302, 'text/plain; charset=utf-8', '', {
+        location: `${PUBLIC_ORIGIN}/`,
+        'set-cookie': `${FULL_WAY_COOKIE}=${full ? '1' : ''}; Path=/; Max-Age=${full ? TOUR_DAYS * 86400 : 0}; SameSite=Lax; Secure`,
       });
     }
     const tour = tourOn(req.headers);
@@ -944,7 +1111,12 @@ export function frontApp({
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
-    if (!(await doorOpen(pauseFile, () => res.destroyed))) return;
+    const door = await doorOpen(pauseFile, () => res.destroyed, heldMost(req.url));
+    if (door === 'gone') return;
+    if (door === 'late') {
+      req.resume();
+      return send(res, 503, 'application/json; charset=utf-8', NOT_SENT, { 'retry-after': '5' });
+    }
     const page = wantsPage(req);
     const read = status();
     const hold = holdOf(read);
@@ -956,7 +1128,8 @@ export function frontApp({
     const identityCall = who ? identityCallOf(req.url) : null;
     const failed = (status, code) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
-    if (page) delete headers['accept-encoding'];
+    const signIn = tried?.front && /^(?:auth|webauthn)\./.test(identityCallOf(req.url) ?? '');
+    if (page || signIn) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
         const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
@@ -976,13 +1149,20 @@ export function frontApp({
             failed(ur.statusCode, size <= ADDRESS_CALL_MAX_BYTES ? errorCodeOf(Buffer.concat(seenBytes).toString('utf8')) : null),
           );
         }
-        if (!html) {
+        const answer = signIn && ur.statusCode === 200 && !ur.headers['content-encoding'];
+        if (!html && !answer) {
           res.writeHead(ur.statusCode ?? 502, out);
           return void ur.pipe(res);
         }
         const chunks = [];
         ur.on('data', (c) => chunks.push(c));
+        ur.on('error', () => res.destroy());
         ur.on('end', () => {
+          if (answer) {
+            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front);
+            res.writeHead(200, { ...out, 'content-length': Buffer.byteLength(told) });
+            return res.end(told);
+          }
           // /walk-away reads the real exchange, so it stays the beta's own.
           const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
@@ -999,6 +1179,13 @@ export function frontApp({
       });
       return up;
     };
+    if (req.method === 'POST' && identityCallsOf(req.url).includes(OUTER_LOGIN_CALL)) {
+      req.resume();
+      const body = await outerLoginBody(req);
+      headers['content-type'] = 'application/json';
+      headers['content-length'] = String(body.length);
+      return void forward().end(body);
+    }
     if (!viewer) return void req.pipe(forward());
     const chunks = [];
     let size = 0;
@@ -1023,7 +1210,7 @@ export function frontApp({
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-    if (!(await doorOpen(pauseFile, () => socket.destroyed))) return;
+    if ((await doorOpen(pauseFile, () => socket.destroyed)) !== 'open') return;
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
       const headers = appRequestHeaders(req.headers, { upgrade: true, peer: req.socket.remoteAddress });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];

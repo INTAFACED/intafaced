@@ -92,7 +92,7 @@ pub fn every(
     if at_boot && !stop.load(Ordering::SeqCst) {
         run();
     }
-    let step = Duration::from_millis(50);
+    let step = Duration::from_millis(500);
     loop {
         let started = Instant::now();
         while started.elapsed() < period {

@@ -811,7 +811,7 @@ export const controlledOperationSchema = z.discriminatedUnion('service', [
   z
     .object({
       service: z.literal('svc-trade'),
-      kind: z.enum(['order.place', 'order.increase', 'strategy.start', 'algo.child', 'copy.mirror']),
+      kind: z.enum(['order.place', 'order.increase', 'strategy.start', 'algo.child']),
       userId: id,
     })
     .strict(),

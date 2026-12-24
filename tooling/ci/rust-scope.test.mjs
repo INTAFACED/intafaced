@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   BASE_MTIME_SEC,
   CI_PARTS,
@@ -13,6 +15,7 @@ import {
   parseListedTests,
   partArgs,
   partInfo,
+  partsWithTests,
   scopeArgs,
   shardSlice,
   syncRustMtimes,
@@ -135,17 +138,21 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
       assert.equal(owners.length, SHARDS[c] ?? 1, `${c} owned by its exact shard count`);
     }
   }
-  assert.deepEqual(partArgs('svc-bank-1', ['--workspace'], graph), ['-p', 'svc-bank']);
-  assert.deepEqual(partArgs('svc-bank-3', ['--workspace'], graph), ['-p', 'svc-bank']);
+  assert.deepEqual(partArgs('svc-ledger-1', ['--workspace'], graph), ['-p', 'svc-ledger']);
+  assert.deepEqual(partArgs('svc-ledger-2', ['--workspace'], graph), ['-p', 'svc-ledger']);
   assert.deepEqual(partArgs('rest', ['--workspace'], graph), ['-p', 'service-kit', '-p', 'svc-tax'], 'never --workspace');
-  assert.deepEqual(partArgs('svc-bank-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
+  // Catches: a part left out that holds a test of the change, now that only the parts with one get a machine.
+  assert.deepEqual(partsWithTests(['--workspace'], graph), CI_PARTS);
+  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-tax', graph), graph), ['rest']);
+  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-bank', graph), graph), ['svc-bank', 'svc-ledger-1', 'svc-ledger-2']);
+  assert.deepEqual(partArgs('svc-ledger-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
   assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
   assert.throws(() => partArgs('svc-gone', ['--workspace'], graph), /no part svc-gone/);
   const renamed = graph.map((c) => (c.name === 'svc-agents' ? { ...c, name: 'svc-agent' } : c));
   assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-agents/, 'a renamed crate is never dropped silently');
 
-  assert.deepEqual(partInfo('svc-bank-1'), { crate: 'svc-bank', shard: 1, shards: 3, cacheGroup: 'svc-bank', saveCache: true });
-  assert.deepEqual(partInfo('svc-bank-2'), { crate: 'svc-bank', shard: 2, shards: 3, cacheGroup: 'svc-bank', saveCache: false });
+  assert.deepEqual(partInfo('svc-ledger-1'), { crate: 'svc-ledger', shard: 1, shards: 2, cacheGroup: 'svc-ledger', saveCache: true });
+  assert.deepEqual(partInfo('svc-ledger-2'), { crate: 'svc-ledger', shard: 2, shards: 2, cacheGroup: 'svc-ledger', saveCache: false });
   assert.deepEqual(partInfo('rest'), { crate: null, shard: 1, shards: 1, cacheGroup: 'rest', saveCache: true });
 
   const sample = parseListedTests('b::t2: test\na::t1: test\na::t2: test\nc::t1: test\n4 tests, 0 benchmarks\nignored: benchmark\n');
@@ -204,6 +211,25 @@ test('syncRustMtimes restores exact mtimes for unchanged files and fails closed 
     assert.equal(legacy.failClosed, true);
     assert.equal(legacy.changed, 3);
     assert.ok(statSync(join(dir, 'Cargo.toml')).mtimeMs / 1000 >= 1_800_000_402);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: the ledger's and the bank's tests left out while every job reads green, because the list of parts could not be made.
+test('a run stops when nobody can say which Rust parts hold a test of the change', () => {
+  const ci = readFileSync(fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url)), 'utf8');
+  const step = /name: Which Rust parts hold a test of this change\n[^]*?\n {8}run: \|\n((?: {10}.*\n)+)/.exec(ci)[1];
+  const dir = mkdtempSync(join(tmpdir(), 'rust-parts-'));
+  try {
+    const run = (node) => {
+      writeFileSync(join(dir, 'node'), `#!/bin/sh\n${node}\n`, { mode: 0o755 });
+      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: join(dir, 'out'), RUST_CRATES: 'crates/svc-ledger' };
+      return spawnSync('bash', ['-e', '-c', step], { env, encoding: 'utf8' }).status;
+    };
+    for (const broken of ['exit 1', 'true', 'echo "[]"']) assert.notEqual(run(broken), 0, broken);
+    assert.equal(run(`echo '["rest","svc-ledger-1"]'`), 0);
+    assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'parts=["rest","svc-ledger-1"]\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

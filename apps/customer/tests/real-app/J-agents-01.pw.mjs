@@ -32,7 +32,7 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
 // J-agents-01, in the running app (docs/roadmap/journeys.json): find an agent, check what it may do, and run it once.
 // One test per step, titled "J-agents-01 #<n>", run in order on one verified TEST account whose payment method is the
-// TEST partner bank: its money is held at the partner (`testPartner.set({ custody: 'off' })`, OWNER 226), funded there
+// TEST partner bank: its money is held at the partner (`testPartner.set({ custody: 'off' })`), funded there
 // with TEST USDT. INTAFACED keeps no prepaid balance for it. The usage window is recorded once in our ledger as owed by
 // the person (`charge:earned:agents:…`), equal to the stated window cost, and collected once from the partner balance
 // (`charge:collected:partner-reserve:test:…`, keyed on the partner's own payment id); a retried request id charges once,

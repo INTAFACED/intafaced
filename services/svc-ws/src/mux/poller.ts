@@ -7,6 +7,8 @@ import type { TickerHub, TickerRow } from './ticker-hub.js';
 const CANDLE_POLL_BUCKETS = 2;
 
 const CANDLE_POLL_LIMIT = CANDLE_POLL_BUCKETS + 1;
+const UNLISTED_RETRY_MS = 2_000;
+const CANDLE_JITTER_MS = 50;
 
 export interface MuxPollerOptions {
   readonly tickerPollMs: number;
@@ -25,13 +27,18 @@ export class MuxPoller {
   readonly #log: HubLogger;
   readonly #clock: () => number;
 
-  #timers: ReturnType<typeof setInterval>[] = [];
+  #started = false;
+  #tickerTimer: ReturnType<typeof setInterval> | null = null;
+  #flushTimer: ReturnType<typeof setInterval> | null = null;
+  #candleTimer: ReturnType<typeof setInterval> | null = null;
+  #unsubTickers: (() => void) | null = null;
+  #unsubCandles: (() => void) | null = null;
   #tickerBusy = false;
   #candlesBusy = false;
   readonly #candleSeeds = new Map<string, Promise<void>>();
   readonly #lastCandleAttemptAt = new Map<string, number>();
   readonly #candleLast = new Map<string, { at: number; candles: readonly WireCandle[] | null }>();
-  #unlisted: ReadonlySet<string> = new Set();
+  readonly #unlistedAt = new Map<string, number>();
   #tickerLast: { at: number; rows: readonly TickerRow[] | null } | null = null;
 
   constructor(
@@ -49,21 +56,81 @@ export class MuxPoller {
     this.#clock = options.clock ?? Date.now;
   }
 
+  #syncTickers(): void {
+    if (this.#started && this.#tickers.connections > 0) {
+      if (!this.#tickerTimer) {
+        this.#tickerTimer = setInterval(() => void this.tickTickers(), this.#options.tickerPollMs);
+        this.#tickerTimer.unref?.();
+      }
+      if (!this.#flushTimer) {
+        this.#flushTimer = setInterval(() => this.#tickers.flush(this.#clock()), this.#options.flushMs);
+        this.#flushTimer.unref?.();
+      }
+      return;
+    }
+    if (this.#tickerTimer) {
+      clearInterval(this.#tickerTimer);
+      this.#tickerTimer = null;
+    }
+    if (this.#flushTimer) {
+      clearInterval(this.#flushTimer);
+      this.#flushTimer = null;
+    }
+  }
+
+  #candlesNeeded(): boolean {
+    return (
+      this.#candles.connections > 0 || this.#candles.hasRetainedIdle || this.#candleLast.size > 0 || this.#lastCandleAttemptAt.size > 0
+    );
+  }
+
+  #syncCandles(): void {
+    if (this.#started && this.#candlesNeeded()) {
+      if (!this.#candleTimer) {
+        this.#candleTimer = setInterval(() => void this.tickCandles(), this.#options.candlePollMs);
+        this.#candleTimer.unref?.();
+      }
+      return;
+    }
+    if (this.#candleTimer) {
+      clearInterval(this.#candleTimer);
+      this.#candleTimer = null;
+    }
+  }
+
   start(): void {
-    if (this.#timers.length > 0) return;
-    const every = (fn: () => void, ms: number) => {
-      const timer = setInterval(fn, ms);
-      timer.unref?.();
-      this.#timers.push(timer);
-    };
-    every(() => void this.tickTickers(), this.#options.tickerPollMs);
-    every(() => this.#tickers.flush(this.#clock()), this.#options.flushMs);
-    every(() => void this.tickCandles(), this.#options.candlePollMs);
+    if (this.#started) return;
+    this.#started = true;
+    if (typeof this.#tickers.onConnectionsChange === 'function') {
+      this.#unsubTickers = this.#tickers.onConnectionsChange(() => this.#syncTickers());
+      this.#syncTickers();
+    } else {
+      this.#tickerTimer = setInterval(() => void this.tickTickers(), this.#options.tickerPollMs);
+      this.#tickerTimer.unref?.();
+      this.#flushTimer = setInterval(() => this.#tickers.flush(this.#clock()), this.#options.flushMs);
+      this.#flushTimer.unref?.();
+    }
+    if (typeof this.#candles.onConnectionsChange === 'function') {
+      this.#unsubCandles = this.#candles.onConnectionsChange(() => this.#syncCandles());
+      this.#syncCandles();
+    } else {
+      this.#candleTimer = setInterval(() => void this.tickCandles(), this.#options.candlePollMs);
+      this.#candleTimer.unref?.();
+    }
   }
 
   stop(): void {
-    for (const timer of this.#timers) clearInterval(timer);
-    this.#timers = [];
+    this.#started = false;
+    this.#unsubTickers?.();
+    this.#unsubTickers = null;
+    this.#unsubCandles?.();
+    this.#unsubCandles = null;
+    if (this.#tickerTimer) clearInterval(this.#tickerTimer);
+    if (this.#flushTimer) clearInterval(this.#flushTimer);
+    if (this.#candleTimer) clearInterval(this.#candleTimer);
+    this.#tickerTimer = null;
+    this.#flushTimer = null;
+    this.#candleTimer = null;
   }
 
   async tickTickers(): Promise<void> {
@@ -72,9 +139,23 @@ export class MuxPoller {
     try {
       await this.#directory.refresh();
       const raw = await this.#tickerSource.fetch();
+      const checkAt = this.#clock();
       const unlisted = () => raw.filter((ticker) => this.#directory.idForSymbol(ticker.symbol) === null).map((ticker) => ticker.symbol);
-      if (unlisted().some((symbol) => !this.#unlisted.has(symbol))) await this.#directory.refresh(true);
-      this.#unlisted = new Set(unlisted());
+      const before = unlisted();
+      if (
+        before.some((symbol) => {
+          const seenAt = this.#unlistedAt.get(symbol);
+          return seenAt === undefined || checkAt - seenAt >= UNLISTED_RETRY_MS;
+        })
+      ) {
+        await this.#directory.refresh(true);
+      }
+      const after = new Set(unlisted());
+      for (const symbol of this.#unlistedAt.keys()) if (!after.has(symbol)) this.#unlistedAt.delete(symbol);
+      for (const symbol of after) {
+        const seenAt = this.#unlistedAt.get(symbol);
+        if (seenAt === undefined || checkAt - seenAt >= UNLISTED_RETRY_MS) this.#unlistedAt.set(symbol, checkAt);
+      }
       const rows: TickerRow[] = [];
       for (const ticker of raw) {
         const market = this.#directory.idForSymbol(ticker.symbol);
@@ -105,6 +186,7 @@ export class MuxPoller {
   }
 
   async demandCandle(marketId: string, interval: MuxInterval): Promise<void> {
+    this.#syncCandles();
     const key = `${marketId}|${interval}`;
     const inFlight = this.#candleSeeds.get(key);
     if (inFlight) return inFlight;
@@ -126,8 +208,10 @@ export class MuxPoller {
       await Promise.all(this.#candles.activeKeys.map(({ marketId, interval }) => this.pollCandle(marketId, interval)));
       const horizon = this.#clock() - 2 * this.#options.candlePollMs;
       for (const [key, entry] of this.#candleLast) if (entry.at < horizon) this.#candleLast.delete(key);
+      for (const [key, at] of this.#lastCandleAttemptAt) if (at < horizon) this.#lastCandleAttemptAt.delete(key);
     } finally {
       this.#candlesBusy = false;
+      if (this.#unsubCandles) this.#syncCandles();
     }
   }
 
@@ -137,7 +221,7 @@ export class MuxPoller {
     if (inFlight) return inFlight;
     const now = this.#clock();
     const last = this.#lastCandleAttemptAt.get(key);
-    if (last !== undefined && now - last < this.#options.candlePollMs) return Promise.resolve();
+    if (last !== undefined && now - last < Math.max(0, this.#options.candlePollMs - CANDLE_JITTER_MS)) return Promise.resolve();
     this.#lastCandleAttemptAt.set(key, now);
     const run = (async () => {
       try {

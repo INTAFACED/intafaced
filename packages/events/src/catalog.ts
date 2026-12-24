@@ -127,21 +127,6 @@ export const kycRejected = defineEvent(
   'A KYC case was rejected with a listed reason code. svc-notify sends the reason and a resubmit link (flow kyc_resubmit) where vendor.email is configured.',
 );
 
-export const kycInfoRequested = defineEvent(
-  'identity',
-  'kyc_info',
-  'requested',
-  1,
-  z.object({
-    userId: userIdSchema,
-    caseId: kycCaseIdSchema,
-    version: z.number().int().min(1),
-    reasonCode: z.string().min(1).max(64),
-    requestedAt: z.string().datetime({ offset: true }),
-  }),
-  'Compliance asked for more information on a KYC case. The case waits for the customer; nothing is approved or rejected.',
-);
-
 export const SECURITY_FACTOR_CHANGES = [
   'totp_added',
   'totp_removed',
@@ -224,85 +209,6 @@ export const staffAccountFrozen = defineEvent(
     since: z.string().datetime({ offset: true }),
   }),
   "Staff froze a customer's account on the console: every agent permission kept for them is revoked and their scheduled agent orders stop (J-ops-console-04 #1).",
-);
-
-export const STAFF_CHANGED_FIELDS = ['status', 'roleIds', 'displayName', 'email', 'permissions'] as const;
-export const STAFF_CHANGE_CAUSES = ['approval', 'invite_accepted'] as const;
-
-const staffChangeCommon = {
-  staffId: z.string().min(1).max(128),
-  actorId: z.string().min(1).max(128),
-  changedFields: z
-    .array(z.enum(STAFF_CHANGED_FIELDS))
-    .max(STAFF_CHANGED_FIELDS.length)
-    .refine((fields) => new Set(fields).size === fields.length, 'a field is named twice'),
-  version: z.string().regex(/^(?:0|[1-9]\d*)$/),
-  at: z.string().datetime({ offset: true }),
-  roleId: z.string().min(1).max(128).optional(),
-  roleVersion: z
-    .string()
-    .regex(/^(?:0|[1-9]\d*)$/)
-    .optional(),
-};
-
-type StaffChangeShape = {
-  readonly cause: string;
-  readonly changedFields: readonly string[];
-  readonly roleId?: string;
-  readonly roleVersion?: string;
-};
-
-function staffRoleRedefineRule(redefineAllowed: boolean) {
-  return (payload: StaffChangeShape, ctx: z.RefinementCtx): void => {
-    const permissionsOnly = payload.changedFields.length === 1 && payload.changedFields[0] === 'permissions';
-    const hasRole = payload.roleId !== undefined || payload.roleVersion !== undefined;
-    if (permissionsOnly && !(redefineAllowed && payload.cause === 'approval')) {
-      ctx.addIssue({ code: 'custom', path: ['changedFields'], message: 'a permissions-only change is a role redefine update' });
-    } else if (permissionsOnly && (payload.roleId === undefined || payload.roleVersion === undefined)) {
-      ctx.addIssue({ code: 'custom', path: ['roleId'], message: 'a permissions-only update names the role and its version' });
-    } else if (!permissionsOnly && hasRole) {
-      ctx.addIssue({ code: 'custom', path: ['roleId'], message: 'roleId and roleVersion are only on a permissions-only update' });
-    }
-  };
-}
-
-const staffChangeByApproval = z.object({
-  ...staffChangeCommon,
-  cause: z.literal('approval'),
-  approvalId: z.string().min(1).max(128),
-});
-
-const staffChangeByInviteAccepted = z.object({
-  ...staffChangeCommon,
-  cause: z.literal('invite_accepted'),
-  approvalId: z.undefined().optional(),
-});
-
-export const staffCreated = defineEvent(
-  'identity',
-  'staff',
-  'created',
-  1,
-  staffChangeByApproval.superRefine(staffRoleRedefineRule(false)),
-  'A named person was invited as staff under a four-eyes approval (OPS-admin-access-03). They hold no access until they accept.',
-);
-
-export const staffUpdated = defineEvent(
-  'identity',
-  'staff',
-  'updated',
-  1,
-  z.discriminatedUnion('cause', [staffChangeByApproval, staffChangeByInviteAccepted]).superRefine(staffRoleRedefineRule(true)),
-  "A staff member's status, roles or permissions changed (OPS-admin-access-03): accepted an invite, or under a four-eyes approval was disabled, given or lost a role, or had a role of theirs redefined.",
-);
-
-export const staffDeleted = defineEvent(
-  'identity',
-  'staff',
-  'deleted',
-  1,
-  staffChangeByApproval.superRefine(staffRoleRedefineRule(false)),
-  'A staff record was removed under a four-eyes approval (OPS-admin-access-03). The customer account, if any, is untouched.',
 );
 
 export const ledgerTxPosted = defineEvent(
@@ -432,15 +338,6 @@ export const quantOrderFilled = defineEvent(
   'A paper strategy run filled an order under a fill alert. svc-notify writes one inbox notice per event id.',
 );
 
-export const orderAccepted = defineEvent(
-  'matching',
-  'order',
-  'accepted',
-  1,
-  z.object({ orderId: engineOrderIdSchema, marketId: z.string(), sequence: z.number().int() }),
-  'Engine admitted an order to the book.',
-);
-
 export const orderFilled = defineEvent(
   'matching',
   'order',
@@ -458,38 +355,6 @@ export const orderFilled = defineEvent(
     takerAccountId: z.string().min(1).optional(),
   }),
   'A match occurred. svc-trade turns this into a tradeFill ledger recipe.',
-);
-
-export const orderCancelled = defineEvent(
-  'matching',
-  'order',
-  'cancelled',
-  1,
-  z.object({
-    orderId: engineOrderIdSchema,
-    marketId: z.string(),
-    remainingQty: amountSchema,
-    sequence: z.number().int(),
-    reason: z.string().min(1).optional(),
-  }),
-  'Order left the book — svc-trade releases the ledger hold.',
-);
-
-export const orderTriggered = defineEvent(
-  'matching',
-  'order',
-  'triggered',
-  1,
-  z.object({
-    orderId: engineOrderIdSchema,
-    marketId: z.string(),
-    sequence: z.number().int(),
-    triggerBy: z.enum(['last', 'mark', 'index']),
-    stopPrice: amountSchema,
-    referencePrice: amountSchema,
-    ts: z.string().datetime({ offset: true }),
-  }),
-  'A stop order fired. svc-trade records when and at what price, so the order says why it went to the book.',
 );
 
 export const orderUpdated = defineEvent(
@@ -963,125 +828,11 @@ export const p2pRemarkCaseOpened = defineEvent(
   'A party to a P2P order reported a sensitive remark in its payment note; a case was opened. Sent once per case.',
 );
 
-export const p2pChatMessageSent = defineEvent(
-  'p2p',
-  'chat_message',
-  'sent',
-  1,
-  z.object({
-    tradeId: z.string().guid(),
-    messageId: z.string().guid(),
-    senderId: userIdSchema,
-    recipientId: userIdSchema,
-    sentAt: z.string().datetime({ offset: true }),
-  }),
-  'A trade chat message was sent. Carries no message text; the recipient reads it in the order chat.',
-);
-
-export const p2pDisputeEscalated = defineEvent(
-  'p2p',
-  'dispute',
-  'escalated',
-  1,
-  z.object({
-    disputeId: z.string().guid(),
-    tradeId: z.string().guid(),
-    buyerId: userIdSchema,
-    sellerId: userIdSchema,
-    escalatedBy: z.string().min(1),
-    escalatedAt: z.string().datetime({ offset: true }),
-  }),
-  'A dispute was escalated to the next review level. Escrow stays locked; both parties are told.',
-);
-
-export const p2pQuoteExpired = defineEvent(
-  'p2p',
-  'quote',
-  'expired',
-  1,
-  z.object({
-    quoteId: z.string().guid(),
-    userId: userIdSchema,
-    expiredAt: z.string().datetime({ offset: true }),
-  }),
-  'A P2P quote passed its firm window unaccepted. Nothing is bound; the requester is told to re-quote.',
-);
-
-export const COPY_SKIP_REASON_IDS = [
-  'paused',
-  'stopped',
-  'lead_stopped',
-  'platform_paused',
-  'risk_control',
-  'insufficient_funds',
-  'max_copy_total',
-  'copy_slippage_exceeded',
-  'per_contract_cap',
-  'daily_cap',
-  'position_closed',
-  'refused',
-] as const;
-
-export const COPY_STOP_REASON_IDS = ['follower', 'lead_stopped', 'risk_control', 'permission_ended'] as const;
-
-const copyReasonIdSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z][a-z0-9_]*$/);
-const copyFollowIdSchema = z
+const recurringRuleIdSchema = z
   .string()
   .min(1)
   .max(64)
   .regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
-
-export const copySkipped = defineEvent(
-  'trade',
-  'copy',
-  'skipped',
-  1,
-  z.object({
-    followId: copyFollowIdSchema,
-    followerId: userIdSchema,
-    leaderId: userIdSchema,
-    leaderFillId: engineFillIdSchema,
-    reason: z.enum(COPY_SKIP_REASON_IDS),
-    skippedAt: z.string().datetime({ offset: true }),
-  }),
-  'A follow did not copy one leader fill. svc-trade writes the skip row first and publishes after commit; there is one per follow and leader fill, so consumers dedupe on (followId, leaderFillId). The follower is told the reason.',
-);
-
-export const copyFailed = defineEvent(
-  'trade',
-  'copy',
-  'failed',
-  1,
-  z.object({
-    followId: copyFollowIdSchema,
-    followerId: userIdSchema,
-    leaderId: userIdSchema,
-    leaderFillId: engineFillIdSchema,
-    reason: copyReasonIdSchema,
-    failedAt: z.string().datetime({ offset: true }),
-  }),
-  'A copy order was placed for a leader fill and did not complete. No funds move on this event; consumers dedupe on (followId, leaderFillId). The reason is an open id because order refusals grow with the engine; a consumer words the ids it knows and gives a general notice for the rest. The follower is told the reason.',
-);
-
-export const copyStopped = defineEvent(
-  'trade',
-  'copy',
-  'stopped',
-  1,
-  z.object({
-    followId: copyFollowIdSchema,
-    followerId: userIdSchema,
-    leaderId: userIdSchema,
-    reason: z.enum(COPY_STOP_REASON_IDS),
-    closeOnly: z.boolean(),
-    stoppedAt: z.string().datetime({ offset: true }),
-  }),
-  'A follow stopped copying new leader fills. With closeOnly it still mirrors closes of what it already holds. A stop is one-way (close-only can only become left), so consumers dedupe on (followId, closeOnly). The follower is told the reason.',
-);
 
 export const recurringBuySuspended = defineEvent(
   'trade',
@@ -1089,7 +840,7 @@ export const recurringBuySuspended = defineEvent(
   'paused',
   1,
   z.object({
-    ruleId: copyFollowIdSchema,
+    ruleId: recurringRuleIdSchema,
     userId: userIdSchema,
     slot: z.number().int().min(0),
     asset: z.string().regex(/^[A-Z0-9]{2,20}$/),
@@ -1253,21 +1004,6 @@ export const venueExitFailed = defineEvent(
   'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
 
-export const projectionUpdated = defineEvent(
-  'indexer',
-  'projection',
-  'updated',
-  1,
-  z.object({
-    marketId: z.string().min(1).max(64),
-    sequence: z.number().int(),
-    fromSequence: z.number().int(),
-    bids: z.array(z.tuple([z.string(), z.string()])),
-    asks: z.array(z.tuple([z.string(), z.string()])),
-  }),
-  'Indexer projection as market-data absolute totals. Empty arrays are empty, not a live $0 book. Venue ABI is not invented here.',
-);
-
 export const personalTransferPosted = defineEvent(
   'bank',
   'personal_transfer',
@@ -1284,41 +1020,6 @@ export const personalTransferPosted = defineEvent(
     postedAt: z.string().datetime({ offset: true }),
   }),
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
-);
-
-export const personalRefundPosted = defineEvent(
-  'bank',
-  'personal_refund',
-  'posted',
-  1,
-  z.object({
-    refundId: z.string().min(1).max(128),
-    origTransferId: z.string().min(1).max(128),
-    refunderUserId: userIdSchema,
-    refundeeUserId: userIdSchema,
-    amount: amountSchema,
-    assetId: assetIdSchema,
-    ledgerTxId: z.string().min(1).max(128),
-    postedAt: z.string().datetime({ offset: true }),
-  }),
-  'A personal refund posted. svc-notify writes pay.refund_posted for both parties.',
-);
-
-export const personalDisputeUpdated = defineEvent(
-  'bank',
-  'personal_dispute',
-  'updated',
-  1,
-  z.object({
-    disputeId: z.string().min(1).max(128),
-    activityId: z.string().min(1).max(128),
-    userId: userIdSchema,
-    counterpartyUserId: userIdSchema.nullable(),
-    status: z.string().min(1).max(32),
-    sequence: z.number().int().min(1),
-    changedAt: z.string().datetime({ offset: true }),
-  }),
-  'A personal Pay dispute changed state. svc-notify writes pay.dispute_changed for the opener and the counterparty.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();
@@ -1521,15 +1222,6 @@ export const custodyAuditEntryPayloadSchema = z
   });
 export type CustodyAuditEntryPayload = z.infer<typeof custodyAuditEntryPayloadSchema>;
 
-export const payCustodyAuditCreated = defineEvent(
-  'pay',
-  'custody_audit',
-  'created',
-  1,
-  custodyAuditEntryPayloadSchema,
-  'A wallet or custody action (withdrawal, address change, limit change, freeze, policy change) was recorded for the append-only audit log behind /custody-ops. Deduplicated by entryKey.',
-);
-
 export const payDepositCreditPostedPayloadSchema = z
   .object({
     depositId: z.string().guid(),
@@ -1596,15 +1288,6 @@ export const payWithdrawalStatusUpdatedPayloadSchema = z
   });
 export type PayWithdrawalStatusUpdatedPayload = z.infer<typeof payWithdrawalStatusUpdatedPayloadSchema>;
 
-export const payWithdrawalStatusUpdated = defineEvent(
-  'pay',
-  'withdrawal_status',
-  'updated',
-  1,
-  payWithdrawalStatusUpdatedPayloadSchema,
-  'A customer withdrawal moved to a new status (requested, held, broadcast, settled, failed and the rest of ENGINE W-1). One event per move; deduplicated by (withdrawalId, seq).',
-);
-
 export const EVENT_CATALOG = {
   xpEarned,
   rankUpdated,
@@ -1613,16 +1296,12 @@ export const EVENT_CATALOG = {
   kycApproved,
   kycSubmitted,
   kycRejected,
-  kycInfoRequested,
   securityFactorChanged,
   deathNoticeCreated,
   deathNoticeConfirmed,
   selfFreezeApplied,
   supportAccountFrozen,
   staffAccountFrozen,
-  staffCreated,
-  staffUpdated,
-  staffDeleted,
   ledgerTxPosted,
   ledgerReconciliationFailed,
   ledgerReconciliationRunFailed,
@@ -1636,19 +1315,12 @@ export const EVENT_CATALOG = {
   coreOpsRestoreStarted,
   coreOpsRestoreCompleted,
   coreOpsRestoreFailed,
-  payCustodyAuditCreated,
   payDepositCreditPosted,
-  payWithdrawalStatusUpdated,
   buybackExecuted,
   supportTicketResolved,
   quantOrderFilled,
   personalTransferPosted,
-  personalRefundPosted,
-  personalDisputeUpdated,
-  orderAccepted,
   orderFilled,
-  orderCancelled,
-  orderTriggered,
   orderUpdated,
   fillSettled,
   positionUpdated,
@@ -1675,12 +1347,6 @@ export const EVENT_CATALOG = {
   p2pOfferPaused,
   p2pTraderPosted,
   p2pRemarkCaseOpened,
-  p2pChatMessageSent,
-  p2pDisputeEscalated,
-  p2pQuoteExpired,
-  copySkipped,
-  copyFailed,
-  copyStopped,
   recurringBuySuspended,
   venueDelistingScheduled,
   venueRiskAlerted,
@@ -1689,7 +1355,6 @@ export const EVENT_CATALOG = {
   walletArrivalConfirmed,
   venueProfitLockReady,
   venueExitFailed,
-  projectionUpdated,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;
@@ -1697,10 +1362,6 @@ export type EventName = keyof EventCatalog;
 export type PayloadOf<K extends EventName> = z.infer<EventCatalog[K]['schema']>;
 
 export const ALL_EVENTS: readonly EventDef[] = Object.values(EVENT_CATALOG);
-
-export function eventBySubject(s: string): EventDef | undefined {
-  return ALL_EVENTS.find((e) => e.subject === s);
-}
 
 export type SocketClass = 'A' | 'B' | 'C';
 
@@ -1712,48 +1373,6 @@ export interface WiringSocket {
 }
 
 export const WIRING_SOCKETS: readonly WiringSocket[] = [
-  {
-    event: 'staffCreated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the OPS-admin-access-03 contracts PR. svc-identity publishes it from an outbox row in the staff change transaction (svc-identity PR, next). The staff record is a durable row the console reads through contracts, so nothing waits on the event.',
-  },
-  {
-    event: 'staffCreated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No subscriber yet (OPS-admin-access-03): the console re-reads the roster through contracts and the audit entry is written in the same transaction, so no one is promised anything off this stream. A record ahead of its reader.',
-  },
-  {
-    event: 'staffUpdated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the OPS-admin-access-03 contracts PR. svc-identity publishes it from an outbox row in the staff change transaction (svc-identity PR, next). The staff record is a durable row the console reads through contracts, so nothing waits on the event.',
-  },
-  {
-    event: 'staffUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No subscriber yet (OPS-admin-access-03): the console re-reads the roster through contracts and the audit entry is written in the same transaction, so no one is promised anything off this stream. A record ahead of its reader.',
-  },
-  {
-    event: 'staffDeleted',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the OPS-admin-access-03 contracts PR. svc-identity publishes it from an outbox row in the staff change transaction (svc-identity PR, next). The staff record is a durable row the console reads through contracts, so nothing waits on the event.',
-  },
-  {
-    event: 'staffDeleted',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No subscriber yet (OPS-admin-access-03): the console re-reads the roster through contracts and the audit entry is written in the same transaction, so no one is promised anything off this stream. A record ahead of its reader.',
-  },
   {
     event: 'deathNoticeCreated',
     missing: 'subscriber',
@@ -1783,32 +1402,11 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
       'No subscriber yet: svc-notify writes the reject notice with the reason and resubmit link in its own PR, so no mail is promised; the customer reads the reason and the resubmit action on /verification. svc-identity publishes it from the case history row after commit (I-kyc-compliance-01).',
   },
   {
-    event: 'kycInfoRequested',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the I-kyc-compliance-01 events PR. svc-identity publishes it from an outbox row after the case transition commits (svc-identity PR, next). The case is a durable row that /verification and the compliance queue read.',
-  },
-  {
-    event: 'kycInfoRequested',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No subscriber yet: svc-notify writes the information-request notice in its own PR. No publisher exists yet either, so no customer is promised a notice.',
-  },
-  {
-    event: 'projectionUpdated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Publisher waits on a non-zero INDEXER_VENUE_ADDRESS emitting the existing chain/evm/abi.ts surface (socket.clob-contracts). Zero venue / blank RPC is indexer.stream_unwired on the tRPC stream door — Chain.vue names that refuse. This subject is not a licence to invent a venue ABI. Empty deltas stay empty.',
-  },
-  {
     event: 'buybackExecuted',
     missing: 'publisher',
     class: 'A',
     reason:
-      'Publisher waits on a buyback ledger recipe. svc-token refuse-closes recordBuyback with token.buyback_tokens_unmoved rather than emit buybackExecuted for a buy that did not happen — no existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
+      'Publisher waits on a buyback ledger recipe. The token server that would publish it left the code until its turn (project-state decision PR #5314). No existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
   },
 
   {
@@ -1896,25 +1494,11 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
       'No consumer is owed: the restore record is durable and the admin /restore room reads it. The subject exists so the audit trail and a later notice can follow without polling.',
   },
   {
-    event: 'projectionUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'NATS fan-out is unbuilt until a venue emits. svc-ws ingestIndexerStream applies market-data deltas or no-ops indexer.stream_unwired — it does not subscribe this subject. Chain.vue reads tRPC stream and names indexer.stream_unwired. Empty stays empty; no invented book.',
-  },
-  {
     event: 'buybackExecuted',
     missing: 'subscriber',
     class: 'A',
     reason:
-      "No service consumes buybackExecuted. The flywheel it would describe is not a live buy — svc-token refuse-closes until a buyback ledger recipe exists — so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
-  },
-  {
-    event: 'orderAccepted',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      "svc-matching announces admission to the book; svc-trade consumes only orderFilled and orderCancelled, because acceptance moves no money and releases no hold, and svc-trade already knows it submitted the order. svc-ws publishes book depth from the engine's own snapshots rather than by replaying acceptances. Genuinely nothing to do with it today.",
+      "No service consumes buybackExecuted. The flywheel it would describe is not a live buy (no buyback ledger recipe exists), so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
   },
   {
     event: 'protocolAccountCreated',
@@ -1966,123 +1550,11 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
       "Same reason as p2pDisputeResolved and recorded in svc-notify's wiring comment: the payload names a trade and an outcome, not a user, so nothing can address a notification from it. The outcome it reports is also published on a subject that does carry both parties, so no user-visible fact depends on a consumer here.",
   },
   {
-    event: 'personalRefundPosted',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the PP-send-request-18 events PR. svc-bank publishes it through its outbox in the same transaction as the state change (svc-bank PR, next). Money state never waits on it.',
-  },
-  {
-    event: 'personalRefundPosted',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify writes the refund notice in the PP-send-request-18 svc-notify PR, idempotent by event id. No publisher exists yet, so no user is promised a receipt by this event today.',
-  },
-  {
-    event: 'personalDisputeUpdated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the PP-send-request-18 events PR. svc-bank publishes it through its outbox in the same transaction as the state change (svc-bank PR, next). Money state never waits on it.',
-  },
-  {
-    event: 'personalDisputeUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify writes the dispute-status notice in the PP-send-request-18 svc-notify PR, idempotent by event id. No publisher exists yet, so no user is promised a receipt by this event today.',
-  },
-  {
-    event: 'p2pChatMessageSent',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the P-trade-orders-23 events PR. svc-p2p publishes it through its outbox in the same transaction as the state change (svc-p2p PR, next). Nothing reads it yet, so nothing is waiting on it.',
-  },
-  {
-    event: 'p2pChatMessageSent',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify turns it into the chat-waiting notice in the P-trade-orders-23 svc-notify PR, idempotent by event id. Until then no publisher exists either, so no user is promised a notice.',
-  },
-  {
     event: 'p2pTradeReminderSent',
     missing: 'subscriber',
     class: 'A',
     reason:
       "svc-p2p publishes it from its reminder outbox (P-trade-orders-15, J-p2p-02 #2), and the seller sees the reminder on the order itself. svc-notify turns it into the seller's inbox notice in its own PR, idempotent by tradeId and n; until then no inbox notice is promised.",
-  },
-  {
-    event: 'p2pDisputeEscalated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the P-trade-orders-23 events PR. svc-p2p publishes it through its outbox in the same transaction as the state change (svc-p2p PR, next). Nothing reads it yet, so nothing is waiting on it.',
-  },
-  {
-    event: 'p2pDisputeEscalated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify turns it into the appeal-status notice to both parties in the P-trade-orders-23 svc-notify PR, idempotent by event id. Until then no publisher exists either, so no user is promised a notice.',
-  },
-  {
-    event: 'p2pQuoteExpired',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the P-trade-orders-23 events PR. svc-p2p publishes it through its outbox in the same transaction as the state change (svc-p2p PR, next). Nothing reads it yet, so nothing is waiting on it.',
-  },
-  {
-    event: 'p2pQuoteExpired',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify turns it into the re-quote notice in the P-trade-orders-23 svc-notify PR, idempotent by event id. Until then no publisher exists either, so no user is promised a notice.',
-  },
-  {
-    event: 'copyFailed',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the J-copy-bots-otc-03 events PR. svc-trade publishes it after the failure row commits (svc-trade PR, next). Nothing reads it yet, so nothing is waiting on it.',
-  },
-  {
-    event: 'copyFailed',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'svc-notify turns it into the copy failure notice in the J-copy-bots-otc-03 svc-notify change, idempotent on (followId, leaderFillId). Until then no publisher exists either, so no user is promised a notice.',
-  },
-  {
-    event: 'payCustodyAuditCreated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'svc-pay publishes it from its outbox when the audit producers land (W-security-accounts-05, service PR). The entry is a durable row keyed by entryKey, so nothing depends on the event existing yet.',
-  },
-  {
-    event: 'payCustodyAuditCreated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'The append-only audit store that /custody-ops reads subscribes in the service PR for W-security-accounts-05. Producers keep the entry as a durable row first, so an entry published before its consumer exists is replayed, not lost.',
-  },
-  {
-    event: 'payWithdrawalStatusUpdated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the W-withdraw-06 events PR. svc-pay publishes one per move from its outbox in the W-withdraw-06 service PR, next. The withdrawal row is the record, so nothing depends on the event existing yet.',
-  },
-  {
-    event: 'payWithdrawalStatusUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'The customer notice of a withdrawal move subscribes in a later svc-notify change, idempotent on (withdrawalId, seq). The customer reads the status from svc-pay meanwhile, so nobody is promised a notice.',
   },
 ];
 

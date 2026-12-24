@@ -18,6 +18,29 @@ describe('customer transport boundary', () => {
     expect(seen[0]!.headers['content-type']).toBeUndefined();
     expect(seen[1]!.headers['content-type']).toBe('application/json');
   });
+  // Catches: a transfer asked for again while a new version starts, called "not sent" although the first one may have gone
+  // through, so its screen makes a new one (#17295). Each answer by itself is right.
+  it('a write that went nowhere says so, but not once the same write is without an answer', async () => {
+    const answers = ['not sent', 'lost', 'not sent', 'done', 'not sent'];
+    const api = createApiClient({
+      fetch: async () => {
+        const next = answers.shift();
+        if (next === 'lost') throw new Error('TEST: the app gave up on it');
+        return next === 'done'
+          ? new Response('{}')
+          : new Response(JSON.stringify({ code: 'edge.not_sent', message: 'TEST', sent: false }), { status: 503 });
+      },
+    });
+    const press = async () => {
+      const result = await api.rest('/spaces/transfer', z.unknown(), { method: 'POST', body: { id: 'TEST-1', amount: '5' } });
+      return result.ok ? 'done' : [result.reason, result.messageCopy?.key];
+    };
+    expect(await press()).toEqual(['error', 'notSent']);
+    expect(await press()).toEqual(['uncertain', 'connectionUncertain']);
+    expect(await press()).toEqual(['uncertain', 'gatewayUncertain']);
+    expect(await press()).toBe('done');
+    expect(await press()).toEqual(['error', 'notSent']);
+  });
   it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
     const answer = (body: Record<string, unknown>) =>
       createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/submit', z.unknown(), {

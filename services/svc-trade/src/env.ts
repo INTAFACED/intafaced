@@ -30,6 +30,8 @@ const schema = serviceEnvSchema
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /** How long the week's profit that a profit lock read stands before it is read again (src/venue/profit-lock.ts). 0 reads it on every pass. */
+      TRADE_PROFIT_LOCK_READ_EVERY_MS: z.coerce.number().int().min(0).default(0),
       /** How often one listed market's day of hourly candles is read ahead (src/venue/venue-day-lines.ts). Blank reads none ahead. */
       TRADE_VENUE_DAY_LINES_PACE_MS: z.string().default(''),
       /** NO DEFAULT trade.wallet_watch_unset */
@@ -192,47 +194,9 @@ const schema = serviceEnvSchema
       /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
 
-      /** Copy fee-share law (trade.copy / D-S-03 / D26-P0-02). JSON or empty.
-       * NO DEFAULT */
-      TRADE_COPY_FEE_SHARE_LAW: z.string().default(''),
-
-      /** Copy jurisdiction allowlist (trade.copy / D-S-03 / D26-P0-15).
-       * NO DEFAULT */
-      TRADE_COPY_JURISDICTION_LAW: z.string().default(''),
-
-      /** Verification level a follower needs to copy (CB-copy-03): basic, full or institutional.
-       * NO DEFAULT trade.copy_tier_unset */
-      TRADE_COPY_MIN_TIER: z.string().default(''),
-
-      /** How long, in whole seconds (0 to one year), a rejected lead applicant waits from the decision before applying again (CB-copy-12, J-copy-bots-otc-10 #4).
-       * NO DEFAULT trade.copy_lead_reapply_wait_unset */
-      TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: z.string().default(''),
-
-      /** The least USDC a lead applicant's own venue account must hold, as the venue reports it, in a decimal string (CB-copy-12, J-copy-bots-otc-04 #1). Read from the account the person's own wallet signed for through the user-venue door; INTAFACED holds none of it.
-       * NO DEFAULT trade.copy_lead_balance_threshold_unset */
-      TRADE_COPY_LEAD_MIN_VENUE_USDC: z.string().default(''),
-
-      TRADE_COPY_LEAD_MISSION_MIN_USDC: z.string().default(''),
-
-      TRADE_COPY_LEAD_DAILY_BUY_CAP: z.string().default(''),
-
-      TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: z.string().default(''),
-
-      /** The smallest most-in-total a follow may have, in the quote asset (CB-copy-06, J-copy-bots-otc-02 #2).
-       * NO DEFAULT */
-      TRADE_COPY_MIN_INVESTMENT: z.string().default(''),
-
-      TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES: z.string().default(''),
-
       TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: z.string().default(''),
 
       TRADE_SIGNAL_WEBHOOK_DAYS: z.string().default(''),
-
-      TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
-
-      /** Copy lead-page metric definitions (CB-copy-02). JSON or empty.
-       * NO DEFAULT */
-      TRADE_COPY_METRIC_DEFINITIONS: z.string().default(''),
 
       /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
        * NO DEFAULT */

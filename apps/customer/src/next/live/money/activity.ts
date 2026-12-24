@@ -11,6 +11,7 @@ const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
   in: 'money',
   out: 'money',
   own: 'money',
+  apart: 'money',
   swap: 'money',
   spot: 'trades',
   perp: 'trades',
@@ -19,6 +20,7 @@ const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
 export interface Row extends Line {
   readonly group: NonNullable<ActivityAsk['what']>;
   readonly put: Scaled;
+  readonly apart: Scaled;
   readonly closed: Scaled;
   readonly paid: Scaled;
   readonly cost: Scaled;
@@ -46,6 +48,7 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
   return moved.map((one) => {
     const parts = one.unsaid ? null : partsOf(one, price);
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
+    const apart = parts ? parts.apart : ZERO;
     const [closed, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
     const trade = isTrade(one) ? tradeAt(one) : undefined;
     return {
@@ -58,14 +61,15 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       state: one.state,
       more: one.more,
       asset: one.asset,
-      effect: parts ? str(sumOf([put, closed, paid, cost])) : null,
+      effect: parts ? str(sumOf([put, apart, closed, paid, cost])) : null,
       fee: parts ? str(-cost) : null,
       where: one.where,
-      ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' ? { move: one.id } : {}),
+      ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' && one.kind !== 'apart' ? { move: one.id } : {}),
       ...(trade ? { trade } : {}),
       ...(one.proof ? { proof: one.proof } : {}),
       group: GROUP[one.kind],
       put,
+      apart,
       closed,
       paid,
       cost,
@@ -81,15 +85,17 @@ export function sumsOf(rows: readonly Row[]): Sums {
   const [closed, funding, fees] = [total((one) => one.closed), total((one) => one.paid), total((one) => one.cost)];
   const into = total((one) => (one.put > ZERO ? one.put : ZERO));
   const out = total((one) => (one.put < ZERO ? one.put : ZERO));
+  const apart = total((one) => one.apart);
   const earned = sumOf([closed, funding, fees]);
   return {
     in: str(into),
     out: str(out),
+    ...(apart === ZERO ? {} : { apart: str(apart) }),
     closed: str(closed),
     funding: str(funding),
     fees: str(fees),
     earned: str(earned),
-    net: str(sumOf([into, out, earned])),
+    net: str(sumOf([into, out, apart, earned])),
     lines: rows.length,
   };
 }
@@ -162,7 +168,9 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
   });
   const unread = hits.filter((one) => one.effect === null).length;
   return {
-    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
+    lines: hits
+      .slice(0, many)
+      .map(({ group: _g, put: _p, apart: _a, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
     sums: sumsOf(hits),
     gaps:
       unread > 0
@@ -323,7 +331,7 @@ export function statementsOf({ moments }: Past): Statement[] {
     const [a, b] = [before(Date.UTC(year, month)), running ? last : before(Date.UTC(year, month + 1))];
     // nothing was recorded in that month, so it stands in the next one
     if (a.t === b.t && !running) continue;
-    const { from, to, deposits, withdrawals, trading, coins, funding, fees } = changeOf(a, b);
+    const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
     out.unshift({
       id: `${year}-${String(month + 1).padStart(2, '0')}`,
       name: `${NAMES[month]} ${year}`,
@@ -333,6 +341,7 @@ export function statementsOf({ moments }: Past): Statement[] {
       start: from,
       in: deposits,
       out: withdrawals,
+      ...(apart === undefined ? {} : { apart }),
       trading,
       coins,
       funding,
@@ -402,6 +411,7 @@ export const statementFile = (one: Statement): string =>
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
+    ...(one.apart === undefined ? [] : [['To and from sub-accounts and vaults, not counted here', one.apart]]),
     ['Trading', one.trading],
     ['Coins', one.coins],
     ['Funding', one.funding],

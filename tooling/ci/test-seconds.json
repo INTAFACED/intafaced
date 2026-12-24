@@ -32,7 +32,6 @@
     "@intafaced/svc-protocol": 110,
     "@intafaced/svc-quant": 7,
     "@intafaced/svc-support": 9,
-    "@intafaced/svc-token": 9,
     "@intafaced/svc-trade": 192,
     "@intafaced/svc-ws": 5,
     "@intafaced/telemetry": 1,

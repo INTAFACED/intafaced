@@ -11,7 +11,7 @@ import { setPartner } from './partner.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 
 // J-home-ia-01 #1 #2 #3, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on the
-// launch model (OWNER 226): INTAFACED holds none of the money. Tests titled "J-home-ia-01 #<n>" prove a whole step; #4 to
+// launch model: INTAFACED holds none of the money. Tests titled "J-home-ia-01 #<n>" prove a whole step; #4 to
 // #9 are in J-home-ia-01.pw.mjs.
 //
 // TEST setup (beforeAll, not a step), the journey's start: one verified TEST person with one TEST browser wallet, funded

@@ -3,30 +3,6 @@ import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
 export const side = z.enum(['buy', 'sell']);
 export const source = z.object({ kind: z.literal('book'), symbol: z.string(), asOf: z.string() });
-export const copyFollowSchema = z.object({
-  followId: z.string(),
-  leaderId: z.string().nullable(),
-  leaderRef: z.string().nullable().optional(),
-  permittedMarkets: z.array(z.string()),
-  maxNotionalPerOrder: decimalSchema,
-  maxAggregateExposure: decimalSchema,
-  fixedOrderSize: decimalSchema.nullable().optional(),
-  sizingMode: z.enum(['fixed_amount', 'smart_sync']).optional(),
-  maxPerMarket: decimalSchema.nullable().optional(),
-  maxPerDay: decimalSchema.nullable().optional(),
-  reserve: z.object({ asset: z.string(), amount: decimalSchema, released: z.boolean() }).nullable().optional(),
-  maxLoss: decimalSchema.nullable(),
-  currentExposure: decimalSchema,
-  remainingExposure: decimalSchema,
-  expiresAt: z.string(),
-  region: z.string(),
-  feeShareKilled: z.boolean(),
-  sessionKeyGranted: z.boolean(),
-  sessionKeyRevoked: z.boolean(),
-  relationshipState: z.string(),
-  newIntentFenced: z.boolean(),
-  createdAt: z.string().optional(),
-});
 export const otcQuoteSchema = z.object({
   quoteId: z.string(),
   side,
@@ -132,10 +108,4 @@ export const convertPairsSchema = z.object({
 });
 export type ConvertPairs = z.infer<typeof convertPairsSchema>;
 
-export const copyActionSchema = z.object({
-  followId: z.string(),
-  relationshipState: z.string(),
-  newIntentFenced: z.boolean(),
-  disposition: z.string(),
-});
 export const adlDisclosureSchema = z.object({ version: z.string(), copy: z.string(), acknowledged: z.boolean() });

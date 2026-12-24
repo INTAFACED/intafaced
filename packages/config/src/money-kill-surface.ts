@@ -35,8 +35,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'trade.otc.accept',
   'trade.otc.settle',
   'trade.algo.createTwap',
-  'trade.copy.follow',
-  'trade.copy.planMirror',
   'pay.payment.create',
   'pay.payment.authorize',
   'pay.payment.capture',
@@ -49,7 +47,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'bank.earn.withdraw',
   'bank.spaces.create',
   'p2p.disputes.open',
-  'token.feeDiscount.publish',
   'agents.session.open',
   'agents.run.complete',
 ] as const;
@@ -109,22 +106,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/trade/trpc/algo.createTwap',
     what: 'schedule a TWAP algo (future places)',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.follow',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.follow',
-    what: 'follow a copy-trading leader (mirror risk)',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.planMirror',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.planMirror',
-    what: 'plan a copy mirror place',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
@@ -272,14 +253,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'p2p' },
   },
   {
-    id: 'token.feeDiscount.publish',
-    module: 'token',
-    method: 'POST',
-    path: '/api/token/trpc/feeDiscount.publish',
-    what: 'publish the fee discount table (changes what a customer pays)',
-    control: { kind: 'edge-module', module: 'token' },
-  },
-  {
     id: 'agents.session.open',
     module: 'agents',
     method: 'POST',
@@ -345,7 +318,7 @@ export function assertCustodialMoneyKillsComplete(): readonly string[] {
     if (control.kind === 'ledger-freeze' && id !== 'ledger') {
       failures.push(`${id}: only ledger may use ledger-freeze`);
     }
-    if (control.kind === 'not-deployed' && (id === 'trade' || id === 'pay' || id === 'bank' || id === 'p2p' || id === 'token')) {
+    if (control.kind === 'not-deployed' && (id === 'trade' || id === 'pay' || id === 'bank' || id === 'p2p')) {
       failures.push(`${id}: live money module must not be classified not-deployed`);
     }
   }

@@ -3,6 +3,7 @@ import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
 import { ASKING, FRONT_MEMORY } from './front';
+import { NEXT_COIN, NEXT_PATHS } from './next-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -87,7 +88,10 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
   // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
   var asking = false;
   try {
-    asking = localStorage.getItem('${FRONT_MEMORY}') === 'next';
+    // only where the new front has a page: everything else is today's app (next-paths.ts)
+    var path = location.pathname.replace(/(.)\\/+$/, '$1');
+    var coin = path.indexOf('${NEXT_COIN}') === 0 && path.indexOf('/', ${NEXT_COIN.length}) < 0;
+    asking = (coin || ${JSON.stringify(NEXT_PATHS)}.indexOf(path) >= 0) && localStorage.getItem('${FRONT_MEMORY}') === 'next';
   } catch (e) {}
   if (asking) {
     // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree
@@ -158,6 +162,31 @@ function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scrip
 }
 
 /**
+ * The way from the new front to the old one, file by file, or null when no file of the new front loads the old one, not even
+ * later. Two fronts in one page are two sign-ins, and each one's renewal ends the other's: every order is refused.
+ */
+export function wayToTheOldFront(bundle: Rolldown.OutputBundle): string[] | null {
+  const holds = (name: string, front: RegExp) => {
+    const file = bundle[name];
+    return file?.type === 'chunk' && file.moduleIds.some((id) => front.test(id));
+  };
+  const from = new Map<string, string | null>();
+  for (const name of Object.keys(bundle)) if (holds(name, NEXT_FRONT)) from.set(name, null);
+  // a Map also walks what is added on the way
+  for (const name of from.keys()) {
+    if (holds(name, OLD_FRONT)) {
+      const way: string[] = [];
+      for (let at: string | null | undefined = name; at; at = from.get(at)) way.unshift(at);
+      return way;
+    }
+    const file = bundle[name];
+    if (file?.type !== 'chunk') continue;
+    for (const next of [...file.imports, ...file.dynamicImports]) if (!from.has(next)) from.set(next, name);
+  }
+  return null;
+}
+
+/**
  * One file for what the old front starts with, as before the new one existed, and one for what both fronts start with,
  * so that opening the new front never brings an old module or sheet along.
  */
@@ -218,6 +247,8 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       const { sheets, scripts } = oldFrontFiles(bundle);
       const isApp = Object.values(bundle).some((chunk) => chunk.type === 'chunk' && chunk.moduleIds.some((id) => PAGE.test(id)));
       if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
+      const way = wayToTheOldFront(bundle);
+      if (way) return this.error(`home-boot: opening the new front would start the old one too: ${way.join(' -> ')}`);
       const source = small(bootScript(sheets.map((name) => base + name)));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });

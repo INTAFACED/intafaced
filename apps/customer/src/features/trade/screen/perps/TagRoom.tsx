@@ -70,12 +70,14 @@ export function TagRoom({ host, lines, showsRange }: { host: ChartHost | null; l
       if (!beyond || beyond.length === 0) {
         atEdge.current.widest = 0;
       } else {
+        let widest = 0;
         let end: number | null = null;
         for (const tag of beyond) {
           if (tag.hidden) continue;
           end ??= host.element.getBoundingClientRect().left + plot;
-          atEdge.current.widest = Math.max(atEdge.current.widest, end - tag.getBoundingClientRect().left);
+          widest = Math.max(widest, end - tag.getBoundingClientRect().left);
         }
+        atEdge.current.widest = widest;
       }
     }
     const drawn: string[] = [];

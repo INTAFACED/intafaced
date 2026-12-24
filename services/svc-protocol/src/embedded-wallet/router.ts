@@ -25,6 +25,7 @@ import {
   createEmbeddedWallet,
   embeddedWalletStatus,
   recordProviderOutcome,
+  signerTicketOf,
   type EmbeddedProviderOutcomeLine,
   type EmbeddedWalletDeps,
   type EmbeddedWalletRow,
@@ -80,7 +81,7 @@ export function embeddedWalletTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Protocol request failed', cause: err });
 }
 
-const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
+const embeddedWalletOut = (row: EmbeddedWalletRow, signerTicket?: string | null) => ({
   address: row.address,
   providerWalletId: row.providerWalletId,
   provider: row.provider,
@@ -88,6 +89,7 @@ const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   createdAt: row.createdAt.toISOString(),
   test: row.test,
   holdsKey: false as const,
+  ...(signerTicket ? { signerTicket } : {}),
 });
 
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
@@ -108,10 +110,10 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   return router({
     status: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_STATUS, ({ ctx }) =>
       guarded(async () => {
-        const { provider, wallet } = await embeddedWalletStatus(deps, ctx.principal.userId);
+        const { provider, wallet, signerTicket } = await embeddedWalletStatus(deps, ctx.principal.userId);
         return {
           provider,
-          wallet: wallet ? embeddedWalletOut(wallet) : null,
+          wallet: wallet ? embeddedWalletOut(wallet, signerTicket) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
         };
@@ -130,7 +132,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           { userId: ctx.principal.userId, passkey: input.passkey, forwarded: forwardedPrincipalHeaders(ctx) },
           now(),
         );
-        return { wallet: embeddedWalletOut(row), created };
+        return { wallet: embeddedWalletOut(row, await signerTicketOf(deps, row)), created };
       }),
     ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { str, ZERO } from '../../../data/decimal';
+import { between, type BetweenIn } from './between';
+import { ofCandles } from './closes';
+import { ago, d, DAY, input, iso, moved, NOW, past } from './month.testkit';
+import { changeOf, holed, madeOf, unread, within } from './past';
+
+/** What a BTC cost at the end of each day. The month's one futures trade ran from 15 to 10 days ago. */
+const ENDS: Record<number, string> = { 15: '90000', 14: '90500', 13: '90600', 12: '90700', 11: '90800' };
+const btc = (without: readonly number[] = []) => {
+  const days = Array.from({ length: 25 }, (_, i) => 24 - i).filter((left) => !without.includes(left));
+  const at = (left: number) => ENDS[left] ?? '91000';
+  const rows = days.map((left) => ({
+    openAt: iso(ago(left + 1)),
+    openPrice: at(left + 1),
+    highPrice: '92000',
+    lowPrice: '90000',
+    closePrice: at(left),
+    baseVolume: '1',
+  }));
+  return [ofCandles(rows, DAY, NOW)];
+};
+const month: BetweenIn = { now: NOW, made: input.made, drift: ZERO, open: [], moved, closes: () => btc(), every: DAY };
+const days = (more: Partial<BetweenIn> = {}) =>
+  new Map(between({ ...month, ...more }).map((one) => [(NOW - one.at) / DAY, str(d('18.8') - one.until)]));
+
+describe('the time between two records of the exchange', () => {
+  // Catches: a trade, its fee or its funding counted on the wrong side of a moment. The sum over the whole month would still be right.
+  it('knows what trading had made at each close, to the last digit', () => {
+    const made = days();
+    // 0.01 bought at 90,000 for a fee of 0.41, and 0.37 of funding twelve days ago
+    expect([15, 14, 13, 12, 11, 10].map((left) => made.get(left))).toEqual(['-0.41', '4.59', '5.59', '6.22', '7.22', '18.8']);
+    expect([17, 5].map((left) => made.get(left))).toEqual(['0', '18.8']);
+
+    const { moments } = past({ made: between(month) });
+    expect(moments.length).toBeGreaterThan(24);
+    for (const one of moments) {
+      const { from, to, deposits, withdrawals, trading, coins, funding, fees } = changeOf(moments[0]!, one);
+      expect([deposits, withdrawals, trading, coins, funding, fees].reduce((sum, part) => sum + d(part), ZERO)).toBe(d(to) - d(from));
+    }
+  });
+
+  // Catches: a missing price filled in from a neighbour, and a list that lacks a trade used all the same. Both draw a line that looks right.
+  it('leaves a moment out where a price or a trade is missing, or where the exchange’s record says something else', () => {
+    // the candles were only read from the one on that ended 12 days ago
+    const short = days({ closes: () => btc([24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13]) });
+    expect([14, 13, 12].map((left) => short.get(left))).toEqual([undefined, undefined, '6.22']);
+    expect(short.get(5)).toBe('18.8');
+
+    const records = month.made.map((one) => one.at);
+    expect(between({ ...month, moved: moved.filter((one) => one.id !== 'BTC-PERP-15') }).map((one) => one.at)).toEqual(records);
+    const other = input.made.map((one) => (one.at === ago(11) ? { ...one, until: one.until + d('50') } : one));
+    const beside = days({ made: other });
+    expect([14, 12, 10].map((left) => beside.has(left))).toEqual([false, false, false]);
+    expect(beside.has(8)).toBe(true);
+  });
+
+  // Catches: what they made since their last visit counted from another moment than the one that is named beside it.
+  it('counts from the moment they last looked, at the prices they saw', () => {
+    const at = ago(12.3);
+    const made = between({ ...month, seen: { at, price: () => d('90650') } });
+    expect(str(d('18.8') - made.find((one) => one.at === at)!.until)).toBe('6.09');
+  });
+});
+
+describe('a time that nobody knows', () => {
+  it('leaves the line open after a hole', () => {
+    const hour = 3_600_000;
+    const line = [0, 1, 3, 3.5].map((t) => ({ t: t * hour, v: 1 }));
+    expect(holed(line, 1.1 * hour).map((one) => one.gap ?? false)).toEqual([false, false, true, false]);
+  });
+
+  // Catches: the sum of nine days called a week, or that of three days called a month, because nothing nearer was known.
+  it('says why it doesn’t know what a range brought when its beginning is missing', () => {
+    expect(within(past(), '1W')[0]!.t).toBe(ago(9));
+    expect(unread(past(), '1W')).toBe('Some prices of that time are missing.');
+    expect(unread(past({ made: between(month) }), '1W')).toBeNull();
+    expect(unread(past({ known: [{ from: ago(7), words: 'Not listed before then.' }] }), '1M')).toBe('Not listed before then.');
+    // the account is younger than the range: before its first record there was nothing
+    expect(
+      unread(
+        past({
+          made: madeOf([
+            [
+              { at: iso(ago(3)), value: '18.8' },
+              { at: iso(NOW), value: '18.8' },
+            ],
+          ]),
+        }),
+        '1M',
+      ),
+    ).toBeNull();
+  });
+});

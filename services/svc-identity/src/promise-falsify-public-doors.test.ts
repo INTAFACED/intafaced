@@ -146,7 +146,6 @@ async function mountDoors(auth: MemorySubAccountAuth): Promise<FastifyInstance> 
   const router = createIdentityRouter(auth as unknown as AuthService, {} as RankService, {
     registrationOpen: true,
     actionApprovals: stubActionApprovals(),
-    programmeDepth: 5,
   });
   const app = Fastify({ logger: false });
   retainRawBody(app);

@@ -1,6 +1,7 @@
 import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
+import { NOT_ASKED_AGAIN, shortWayIn } from '../short-way-in.mjs';
 
 import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS, TEST_CHAIN_ID } from '../local-test-facts.mjs';
 
@@ -70,6 +71,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
   rust: true,
   env: () => ({
     ...c('svc-bank', PORTS.bank),
+    ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_bank', secrets),
     TEST_AGE_DOOR: 'on',
     LEDGER_URL: urlOf('ledger'),
@@ -92,8 +94,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_WINDOW_MINUTES: '30',
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
-    BANK_DEPOSIT_ADDRESS_CAP: '3',
-    BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS: '30',
     BANK_TEST_PARTNER: 'test',
     ...(PUBLIC_ORIGIN
       ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }

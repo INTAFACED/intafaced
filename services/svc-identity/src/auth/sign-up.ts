@@ -184,7 +184,7 @@ const EXPIRED = 'This sign-up has expired. Enter your email again.';
 export async function finishSignUp(
   deps: SignUpDeps,
   { ticket, details: input }: { readonly ticket: SignUpTicket; readonly details: SignUpDetails },
-  create: (tx: Queryable, account: SignUpAccount) => Promise<string>,
+  create: CreateAccount,
 ): Promise<{ userId: string; account: SignUpAccount }> {
   const now = deps.now();
   if (!deps.subjectKey || deps.subjectKey.length < 32) {
@@ -209,22 +209,50 @@ export async function finishSignUp(
     throw err;
   }
   const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(input.password), country };
-  const birth = deps.birthDateKey ? sealBirthDate(deps.birthDateKey, input.dateOfBirth.trim()) : null;
+  const write = accountWriter(deps, input, now);
 
   const userId = await transaction(
     deps.sql,
     async (tx) => {
       await openFlow(tx, held, now);
-      const id = await create(tx, account);
-      await tx`UPDATE users SET email_verified_at = ${now} WHERE id = ${id}`;
-      if (birth)
-        await tx`INSERT INTO birth_dates (user_id, ciphertext, nonce, created_at) VALUES (${id}, ${birth.ciphertext}, ${birth.nonce}, ${now})`;
-      await tx`UPDATE profiles SET account_type = ${input.accountType} WHERE user_id = ${id}`;
+      const id = await write(tx, await create(tx, account));
       await tx`UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}, user_id = ${id} WHERE id = ${ticket.flowId}`;
       return id;
     },
     { isolation: 'read committed' },
   );
+  return { userId, account };
+}
+
+type CreateAccount = (tx: Queryable, account: SignUpAccount) => Promise<string>;
+
+function accountWriter(deps: SignUpDeps, input: Pick<SignUpDetails, 'dateOfBirth' | 'accountType'>, now: Date) {
+  const birth = deps.birthDateKey ? sealBirthDate(deps.birthDateKey, input.dateOfBirth.trim()) : null;
+  return async (tx: Queryable, id: string): Promise<string> => {
+    await tx`UPDATE users SET email_verified_at = ${now} WHERE id = ${id}`;
+    if (birth)
+      await tx`INSERT INTO birth_dates (user_id, ciphertext, nonce, created_at) VALUES (${id}, ${birth.ciphertext}, ${birth.nonce}, ${now})`;
+    await tx`UPDATE profiles SET account_type = ${input.accountType} WHERE user_id = ${id}`;
+    return id;
+  };
+}
+
+/**
+ * An account for an address that passed the outer login. The TEST person's answers go through the same age, country and
+ * list checks as anybody's, so a blank list refuses here too. It has no password; a password reset gives it one.
+ */
+export async function openOuterLoginAccount(
+  deps: SignUpDeps,
+  { email, person }: { readonly email: string; readonly person: { readonly country: string; readonly dateOfBirth: string } },
+  create: CreateAccount,
+): Promise<{ userId: string; account: SignUpAccount }> {
+  const now = deps.now();
+  const details: SignUpDetails = { ...person, email, password: '', usPerson: false, accountType: 'individual' };
+  const country = assertEligible(deps, details, now);
+  const handle = `trader_${randomBytes(6).toString('hex')}`;
+  const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(randomBytes(32).toString('base64url')), country };
+  const write = accountWriter(deps, details, now);
+  const userId = await transaction(deps.sql, async (tx) => write(tx, await create(tx, account)), { isolation: 'read committed' });
   return { userId, account };
 }
 

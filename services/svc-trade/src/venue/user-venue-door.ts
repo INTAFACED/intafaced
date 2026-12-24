@@ -97,7 +97,7 @@ import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PlacingKind, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
@@ -451,6 +451,7 @@ export type UserVenueDoorCode =
   | 'trade.daily_loss_limit_reached'
   | 'trade.daily_loss_unreadable'
   | 'trade.cool_down_active'
+  | 'trade.trading_done'
   | 'trade.cool_down_unreadable'
   | 'trade.trade_limit_reached'
   | 'trade.trade_limit_unreadable'
@@ -722,6 +723,11 @@ export interface UserVenueDoorDeps {
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   readonly guards?: ActionGuards;
+  readonly readCacheMs?: {
+    readonly markets?: number;
+    readonly tickers?: number;
+    readonly candles?: number;
+  };
 }
 
 export interface BuilderFeeDiscounts {
@@ -1048,11 +1054,24 @@ async function eachOrder(
   return { ...intent, orders };
 }
 
+async function eachOrderSequential(
+  intent: VenueIntent,
+  fn: (order: PlaceUserOrderIntent) => Promise<PlaceUserOrderIntent | void>,
+): Promise<VenueIntent> {
+  if (intent.kind === 'place_order') return (await fn(intent)) ?? intent;
+  if (intent.kind === 'replace_order') return { ...intent, order: (await fn(intent.order)) ?? intent.order };
+  if (intent.kind !== 'place_orders') return intent;
+  const orders: PlaceUserOrderIntent[] = [];
+  for (const order of intent.orders) orders.push((await fn(order)) ?? order);
+  return { ...intent, orders };
+}
+
 /** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so an entry's exits and a reversal's open carry the first order's. */
-async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
-  if (intent.kind !== 'place_orders') return eachOrder(intent, fn);
+async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1], sequential = false): Promise<VenueIntent> {
+  const walk = sequential ? eachOrderSequential : eachOrder;
+  if (intent.kind !== 'place_orders') return walk(intent, fn);
   const [first, ...rest] = intent.orders;
-  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return eachOrder(intent, fn);
+  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return walk(intent, fn);
   const paid = (await fn(first)) ?? first;
   return { ...intent, orders: [paid, ...rest.map((order) => ({ ...order, builderFee: paid.builderFee }))] };
 }
@@ -1610,11 +1629,56 @@ export class UserVenueDoor {
     });
   }
 
+  private venueMarketsCache: { readonly at: number; readonly read: AsOf<readonly UserVenueMarket[]> } | null = null;
+  private venueMarketsInFlight: Promise<AsOf<readonly UserVenueMarket[]>> | null = null;
+  private publicTickersCache: {
+    readonly at: number;
+    readonly answer: {
+      readonly venueId: string;
+      readonly value: Record<string, VenueTickerRow>;
+      readonly asOf: Date;
+      readonly test: boolean;
+    };
+  } | null = null;
+  private publicTickersInFlight: Promise<{
+    readonly venueId: string;
+    readonly value: Record<string, VenueTickerRow>;
+    readonly asOf: Date;
+    readonly test: boolean;
+  }> | null = null;
+  private readonly candlesCache = new Map<
+    string,
+    { readonly at: number; readonly answer: AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean } }
+  >();
+  private readonly candlesInFlight = new Map<
+    string,
+    Promise<AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean }>
+  >();
+
+  private async readVenueMarkets(venue: UserVenue, nowMs: number): Promise<AsOf<readonly UserVenueMarket[]>> {
+    const ttlMs = this.deps.readCacheMs?.markets ?? 0;
+    if (ttlMs > 0 && this.venueMarketsCache && nowMs >= this.venueMarketsCache.at && nowMs - this.venueMarketsCache.at < ttlMs) {
+      return this.venueMarketsCache.read;
+    }
+    if (this.venueMarketsInFlight) return this.venueMarketsInFlight;
+    const p = venue
+      .markets(null)
+      .then((read) => {
+        if (ttlMs > 0) this.venueMarketsCache = { at: this.deps.now().getTime(), read };
+        return read;
+      })
+      .finally(() => {
+        if (this.venueMarketsInFlight === p) this.venueMarketsInFlight = null;
+      });
+    this.venueMarketsInFlight = p;
+    return p;
+  }
+
   async markets() {
     const venue = await this.venue();
     const now = this.deps.now();
     const [read, shown, board] = await Promise.all([
-      venue.markets(null),
+      this.readVenueMarkets(venue, now.getTime()),
       this.deps.listings.shown(venue.venue.id, now),
       this.deps.maintenanceBoard ? this.deps.maintenanceBoard() : Promise.resolve(null),
     ]);
@@ -1880,9 +1944,34 @@ export class UserVenueDoor {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
+    const ttlMs = this.deps.readCacheMs?.candles ?? 0;
+    const key = `${venue.venue.id}|${read.symbol}|${read.interval}|${read.limit}|${read.since?.getTime() ?? ''}|${read.openBefore?.getTime() ?? ''}`;
+    const nowMs = this.deps.now().getTime();
+    if (ttlMs > 0) {
+      const cached = this.candlesCache.get(key);
+      if (cached && nowMs >= cached.at && nowMs - cached.at < ttlMs) return cached.answer;
+    }
+    const pending = this.candlesInFlight.get(key);
+    if (pending) return pending;
     const { limit, since, openBefore } = read;
     const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
-    return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
+    const p = venue
+      .candles(read.symbol, read.interval, query)
+      .then((res) => {
+        const answer = { ...res, test: isTestVenue(venue.venue) };
+        if (ttlMs > 0) {
+          this.candlesCache.delete(key);
+          this.candlesCache.set(key, { at: this.deps.now().getTime(), answer });
+          const oldest = this.candlesCache.keys().next().value;
+          if (this.candlesCache.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.candlesCache.delete(oldest);
+        }
+        return answer;
+      })
+      .finally(() => {
+        if (this.candlesInFlight.get(key) === p) this.candlesInFlight.delete(key);
+      });
+    this.candlesInFlight.set(key, p);
+    return p;
   }
 
   async chartMarkets() {
@@ -2027,6 +2116,25 @@ export class UserVenueDoor {
    * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
+    const ttlMs = this.deps.readCacheMs?.tickers ?? 0;
+    const nowMs = this.deps.now().getTime();
+    if (ttlMs > 0 && this.publicTickersCache && nowMs >= this.publicTickersCache.at && nowMs - this.publicTickersCache.at < ttlMs) {
+      return this.publicTickersCache.answer;
+    }
+    if (this.publicTickersInFlight) return this.publicTickersInFlight;
+    const p = this.readPublicTickers()
+      .then((answer) => {
+        if (ttlMs > 0) this.publicTickersCache = { at: this.deps.now().getTime(), answer };
+        return answer;
+      })
+      .finally(() => {
+        if (this.publicTickersInFlight === p) this.publicTickersInFlight = null;
+      });
+    this.publicTickersInFlight = p;
+    return p;
+  }
+
+  private async readPublicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
@@ -2359,7 +2467,7 @@ export class UserVenueDoor {
   private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
     if (!group) return;
     const { entry, exits } = group;
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === entry.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === entry.symbol);
     if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
     const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
     if (held && (held.side === 'long') === (entry.side === 'sell') && held.size >= entry.amount) {
@@ -2931,7 +3039,6 @@ export class UserVenueDoor {
     });
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     let admittedIntent: VenueIntent = finalIntent;
-    let riskWarnings: RiskAdmitted = new RiskAdmitted([]);
     await checkAll([
       eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
       this.assertIdentityAdmits(principal.userId, finalIntent).then((gates) => {
@@ -2940,12 +3047,9 @@ export class UserVenueDoor {
       eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)).then((admitted) => {
         admittedIntent = admitted;
       }),
-      this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts }).then((admitted) => {
-        riskWarnings = admitted;
-      }),
     ]);
     finalIntent = admittedIntent;
-    const { warnings } = riskWarnings;
+    const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
     await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
     let prepared: PreparedVenueAction;
@@ -2966,6 +3070,7 @@ export class UserVenueDoor {
         finalIntent,
         async (order) =>
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
+        true,
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
@@ -3298,26 +3403,9 @@ export class UserVenueDoor {
     const { principal, venue, account, intent, caller } = check;
     if (caller?.agentAccount) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
-    let daily: RiskAdmitted['warnings'] = [];
-    let cooling: RiskAdmitted['warnings'] = [];
-    let trades: RiskAdmitted['warnings'] = [];
-    await checkAll([
-      this.deps.dailyLoss
-        ? this.deps.dailyLoss.admit(ask).then((w) => {
-            daily = w;
-          })
-        : Promise.resolve(),
-      this.deps.coolDown
-        ? this.deps.coolDown.admit(ask).then((w) => {
-            cooling = w;
-          })
-        : Promise.resolve(),
-      this.deps.tradeLimit
-        ? this.deps.tradeLimit.admit(ask).then((w) => {
-            trades = w;
-          })
-        : Promise.resolve(),
-    ]);
+    const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
+    const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
+    const trades = this.deps.tradeLimit ? await this.deps.tradeLimit.admit(ask) : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
@@ -3662,7 +3750,6 @@ export class UserVenueDoor {
     if (!row.signature) {
       try {
         const venue = await this.venue();
-        let admitted: RiskAdmitted = new RiskAdmitted([]);
         await checkAll([
           this.assertWalletConnectionLive({
             userId: principal.userId,
@@ -3672,19 +3759,17 @@ export class UserVenueDoor {
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared.intent),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
-          this.dailyLossAdmits({
-            principal,
-            venue,
-            account: row.prepared.account,
-            intent: row.prepared.intent,
-            caller,
-          }).then((r) => {
-            admitted = r;
-          }),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
           this.assertWithdrawalRouteStands(venue, row.prepared.account, row.prepared.intent),
         ]);
+        const admitted = await this.dailyLossAdmits({
+          principal,
+          venue,
+          account: row.prepared.account,
+          intent: row.prepared.intent,
+          caller,
+        });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
         await caller?.beforeFirstSend?.(row.prepared);
         const claim = await this.marketClaim(venue, row, caller);
@@ -3895,10 +3980,16 @@ export class UserVenueDoor {
       for (const { clientOrderKey } of prepared.intent.orders)
         out.push({ venueClientOrderId: venueClientOrderId(prepared.venueId, clientOrderKey), clientOrderKey });
     }
+    // A changed order rests under the key of its change, not under the one that it was placed with.
+    for await (const { prepared } of this.signedOrders(principal, account, 'replace_order')) {
+      if (prepared.intent.kind !== 'replace_order') continue;
+      const { clientOrderKey } = prepared.intent.order;
+      out.push({ venueClientOrderId: venueClientOrderId(prepared.venueId, clientOrderKey), clientOrderKey });
+    }
     return out;
   }
 
-  private async *signedOrders(principal: Principal, account: UserVenueAccount, kind: 'place_order' | 'place_orders') {
+  private async *signedOrders(principal: Principal, account: UserVenueAccount, kind: PlacingKind) {
     let after: StoredVenueAction | null = null;
     for (;;) {
       const rows: readonly StoredVenueAction[] = await this.deps.store.listSignedOrders(

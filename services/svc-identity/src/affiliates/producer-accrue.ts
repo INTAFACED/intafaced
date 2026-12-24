@@ -98,7 +98,6 @@ export function registerAffiliateProducerAccrue(app: FastifyInstance, deps: Affi
         law: deps.accrualTierLaw ?? { published: false },
         frozenBeneficiaryIds: frozen,
         maxDepth,
-        mode: 'durable',
       });
       const inserted = await deps.accruals.saveRows(out.rows);
       const stored = await deps.accruals.listByFeeEvent(body.feeEventId);

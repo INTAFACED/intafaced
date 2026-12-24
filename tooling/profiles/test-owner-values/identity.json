@@ -146,11 +146,6 @@
       "value": "{\"maxLifetimeHours\":\"48\",\"ceilings\":{\"withdrawal\":{\"USDT\":\"5000\",\"USDC\":\"5000\"}}}",
       "note": "A TEST limit override policy: an override lasts at most 48 hours, and one above 5000 USDT or USDC needs the other founder (J-ops-console-04 #12)."
     },
-    "IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS": {
-      "service": "identity",
-      "value": "600",
-      "note": "Ten minutes after sign-up to attach a referrer through a link, so a new invitee attaches and an older account is refused (J-campaigns-05)."
-    },
     "IDENTITY_SIGNIN_CHALLENGE_AFTER_FAILURES": {
       "service": "identity",
       "value": "500",
@@ -165,11 +160,6 @@
       "service": "identity",
       "value": "120",
       "note": "A TEST lifetime: a sign-in challenge is good for two minutes."
-    },
-    "IDENTITY_REFERRAL_CODE_LENGTH": {
-      "service": "identity",
-      "value": "8",
-      "note": "Eight characters per short referral code."
     },
     "IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE": {
       "service": "identity",
@@ -360,16 +350,6 @@
       "service": "identity",
       "value": "{\"tiers\":[{\"id\":\"base\",\"burst\":60,\"refillPerMinute\":1200},{\"id\":\"sandbox\",\"burst\":30,\"refillPerMinute\":600},{\"id\":\"user\",\"burst\":75,\"refillPerMinute\":1200}],\"grantCeilingPerMinute\":6000}",
       "note": "TEST: live keys spend from a bucket of 60 that refills 1,200 a minute, sandbox keys 30 and 600, all of one account's keys together 75 and 1,200 (the per-user budget), and a reviewer may grant one key up to 6,000 a minute, so J-developer-06 can spend a burst, see the 429 and have a request granted in part, and J-cex-spot-15 #7 can spend the per-user budget across two keys. `LOCAL_STACK_IDENTITY_RATE_LIMITS=off` on a restart leaves it blank, so the not-set banner and refusals can be seen, and no key is issued (J-developer-06 #1 #5, J-cex-spot-15 #7)."
-    },
-    "IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES": {
-      "service": "identity",
-      "value": "2",
-      "note": "TEST: two qualified invitees (introduced directly, verification approved) let a person apply as a partner (J-campaigns-07 #1)."
-    },
-    "IDENTITY_PARTNER_REAPPLY_DAYS": {
-      "service": "identity",
-      "value": "30",
-      "note": "TEST: a rejected partner applicant may apply again thirty days after the decision (J-campaigns-07 #3)."
     },
     "IDENTITY_PARTNER_PROGRAMME_DEPTH": {
       "service": "identity",

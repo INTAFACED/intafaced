@@ -15,7 +15,6 @@ import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { createApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { busCopyNotices } from './copy/copy-notices.js';
 import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
@@ -33,19 +32,16 @@ import { VenueStatements } from './venue/venue-statements.js';
 import { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { registerLeadCheck } from './copy/lead-api.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
+import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
-import { LeadDesk, parseLeadMinVenueUsdc, parseLeadReapplyWait } from './copy/lead-applications.js';
-import { parseLeadDailyBuyCap, parseLeadPairHolding } from './copy/lead-trading.js';
-import { leadFollowing, leadVenueUsdc } from './copy/lead-conditions.js';
 import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
 import { registerSignalIntake } from './signals/intake-rest.js';
 import { createLiveTierClient } from './signals/live-tier.js';
-import { PlatformPauseDesk, sameSymbol } from './copy/platform-pauses.js';
+import { PlatformPauseDesk, sameSymbol } from './controls/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
@@ -112,10 +108,7 @@ import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
 import { VenueAlgoOrders } from './venue/venue-algo.js';
 import { SqlVenueAlgoStore } from './venue/venue-algo-store.js';
 import { routingReport } from './venue/routing-report.js';
-import { claimReader, wireBuilderFees } from './builder-fee/wire.js';
-import { runVenueFeeShares } from './copy/venue-fee-share.js';
-import { SqlVenueFeeShareStore } from './copy/venue-fee-share-store.js';
-import { sqlCopyShares } from './copy/my-copy-fees.js';
+import { wireBuilderFees } from './builder-fee/wire.js';
 import { VenueRefusalError, isTestVenue } from '@intafaced/venue-contracts';
 import {
   parseDataTerms,
@@ -133,33 +126,16 @@ import { sqlVenueAdlAcks } from './venue/venue-adl-acks.js';
 import { currentRiskForMarkets } from './admin/risk.js';
 import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
-import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
-import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { startHistoryJobs } from './spot/history-jobs.js';
 import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { parseCopyFeeShareLawJson, parseCopyJurisdictionLawJson } from './copy/fee-share-law.js';
-import { parseCopyMetricDefinitionsJson } from './copy/leader-profile.js';
-import { parseCopyMinTier } from './copy/follow-gate.js';
-import { parseCopyMinInvestment, parseCopyOwnerDay } from './copy/follow-rules.js';
-import { CopyService } from './copy/copy-service.js';
-import { CopyError } from './copy/errors.js';
-import { loadGridPolicy } from './grid/policy.js';
-import { VenueGrid } from './grid/venue-grid.js';
-import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
-import { SqlCopyFollowStore } from './copy/follow-store.js';
-import { SqlMirrorEventLog } from './copy/mirror-events.js';
-import { sqlLeaderDirectory } from './copy/leader-directory.js';
-import { sqlFollowResultMeta } from './copy/follow-result.js';
-import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
-import { parseCopyPlaceMirrorFlag } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
@@ -254,15 +230,6 @@ const trade = new TradeService(sql, {
   bus,
   feeSchedule,
 });
-const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
-const copyJurisdictionLaw = parseCopyJurisdictionLawJson(env.TRADE_COPY_JURISDICTION_LAW);
-const copyMetricDefinitions = parseCopyMetricDefinitionsJson(env.TRADE_COPY_METRIC_DEFINITIONS);
-const copyMinTier = parseCopyMinTier(env.TRADE_COPY_MIN_TIER);
-const copyMinInvestment = parseCopyMinInvestment(env.TRADE_COPY_MIN_INVESTMENT);
-const copyOwnerDay = parseCopyOwnerDay(env.TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES);
-const copyStore = new SqlCopyFollowStore(sql);
-const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date(), feeShareLaw: copyFeeShareLaw });
-registerLeadCheck(app, { read: (userId) => leaderDirectory.leadListing(userId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 const stepUp = createStepUpCheck({
   service: 'svc-trade',
   skip: betaShortcuts().skipConfirm,
@@ -313,7 +280,6 @@ const supportLinkDeps = {
 registerSupportVenueLinks(app, supportLinkDeps);
 registerSupportLinkedRecords(app, supportLinkDeps);
 const {
-  agentAccountStore,
   agentAccountValues,
   agentAccounts,
   agentOrders,
@@ -377,8 +343,7 @@ const platformPauses = new PlatformPauseDesk({
   sql,
   approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
   now: () => new Date(),
-  leaderUserIdByRef: (leaderRef) => leaderDirectory.resolveLeaderId(undefined, leaderRef).catch(() => null),
-  // Bots and copies run on the venue's markets, most of which are not in our own list.
+  // Bots run on the venue's markets, most of which are not in our own list.
   marketIdBySymbol: async (symbol) => {
     const own = await trade.marketBySymbol(symbol);
     if (own || !userVenue) return own?.id ?? null;
@@ -426,6 +391,7 @@ const venueBalanceWatch = userVenue
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
       publishFill: async (userId, fill) => {
+        marginUseWatch.filled(fill);
         await bus.publish('venueOrderFilled', { ...fill, userId }, { idempotencyKey: `${fill.fillKey}:${userId}` });
       },
       now: () => new Date(),
@@ -444,6 +410,7 @@ const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ e
 const marginUseWatch = new MarginUseWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
   store: new SqlMarginUseStore(sql),
   keepForMarginHistory: (account, read) => venueMarginSamples.keep(account, read),
   publish: async (w) => {
@@ -451,11 +418,11 @@ const marginUseWatch = new MarginUseWatch({
   },
   levels: marginUseLevelsSet,
   now: () => new Date(),
-  pace: new AccountPace(
-    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
-      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
-    () => new Date(),
-  ),
+  // A look for a position weighs what the balance watch's glance at an account does, and most accounts are due only once an hour.
+  restPerMinute:
+    2 *
+    (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
 });
 const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
@@ -473,6 +440,7 @@ const venueProfitLocks = userVenue
         .map((a) => a.trim().toLowerCase())
         .filter((a) => a !== ''),
       now: () => new Date(),
+      readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
 const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
@@ -494,6 +462,32 @@ if (venueProtections && protectionEngineMs > 0) {
     ])
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, protectionEngineMs).unref();
+}
+const ownRuleWatch =
+  userVenue && env.TRADE_AGENT_KEY_SEED.trim() !== ''
+    ? new OwnRuleWatch({
+        door: userVenue,
+        limits: dailyLossStore,
+        coolDowns: coolDownStore,
+        keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
+        now: () => new Date(),
+      })
+    : null;
+if (ownRuleWatch && protectionEngineMs > 0) {
+  // It counts whole days, so it has a turn of its own and never holds up a stop.
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    ownRuleWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tick_failed', message: String(err) })}\n`),
       )
       .finally(() => {
         busy = false;
@@ -598,82 +592,7 @@ await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
-const venueCopy =
-  userVenue && agentOrders
-    ? new VenueCopy({
-        venue: () => userVenue.venue(),
-        orders: agentOrders,
-        accounts: agentAccountStore,
-        actions: userVenueStore,
-        bindings: new SqlVenueFollowStore(sql),
-        copyStore,
-        placedMirrors: sqlPlacedMirrors(sql),
-        resultMeta: sqlFollowResultMeta(sql),
-        slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-        admitCopy: (principal, businessId, payload, parent) =>
-          trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
-      })
-    : null;
-const copy = new CopyService(ledger, {
-  ...(venueCopy ? { venueFollows: venueCopy } : {}),
-  ...(venueCopy
-    ? {
-        myCopyFees: {
-          copiedFills: (followerId: string) => venueCopy.copiedFills(followerId),
-          venueLabel: () => venueCopy.venueLabel(),
-          shares: sqlCopyShares(sql),
-          leadName: (leaderId: string) => leaderDirectory.listingName(leaderId),
-          now: () => new Date(),
-        },
-      }
-    : {}),
-  stepUp,
-  platformPauses: readPlatformPauses,
-  notices: busCopyNotices(bus),
-  accountAdmission: tradingControls,
-  feeShareLaw: copyFeeShareLaw,
-  jurisdictionLaw: copyJurisdictionLaw,
-  metricDefinitions: copyMetricDefinitions,
-  minTier: copyMinTier,
-  minInvestment: copyMinInvestment,
-  ownerDay: copyOwnerDay,
-  store: copyStore,
-  directory: leaderDirectory,
-  ...(venueCopy
-    ? {
-        placeFollowerOrder: (principal, input) => venueCopy.placeMirror(principal, input),
-        flattenCopyPosition: async (principal, input) => {
-          const flattened = await venueCopy.flatten(principal, input);
-          if (!flattened)
-            throw new CopyError('This follow has no account on the venue, so there is nothing to close', 'trade.copy_unavailable');
-          return flattened;
-        },
-        copyClose: venueCopy.closePort(),
-        copiedPositions: async (input) => (await venueCopy.positions(input)) ?? [],
-        listLeaderFillsSince: (leaderId, after, limit) => venueCopy.leaderFillsSince(leaderId, after, limit),
-        lookupLeaderFill: async (fillId, leaderId) =>
-          isVenueLeaderFillId(fillId) && leaderId ? venueCopy.leaderFill(fillId, leaderId) : null,
-        inspectMarket: (symbol: string) => venueCopy.inspectMarket(symbol).catch(() => null),
-      }
-    : {}),
-  sql,
-  mirrorEvents: new SqlMirrorEventLog(sql),
-});
-const venueGridTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const venueGrid = userVenue
-  ? new VenueGrid({
-      door: userVenue,
-      store: new SqlVenueGridStore(sql),
-      keys: serverAgentKeys,
-      policy: loadGridPolicy(process.env),
-      verification: () => botVerification,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => venueGridTier.tierOf(userId),
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-      platformPauses: readPlatformPauses,
-      now: () => new Date(),
-    })
-  : null;
+const recurringTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
@@ -681,7 +600,7 @@ const recurringBuys = userVenue
       keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => venueGridTier.tierOf(userId),
+      liveTier: (userId) => recurringTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
@@ -726,22 +645,6 @@ const signalDesk = new SignalDesk({
 });
 registerSignalIntake(app, signalDesk);
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const leadDesk = new LeadDesk({
-  sql,
-  approvals: tradeOpsApprovals,
-  directory: leaderDirectory,
-  now: () => new Date(),
-  reapplyWaitSeconds: parseLeadReapplyWait(env.TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS),
-  minVenueUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MIN_VENUE_USDC),
-  following: (userId) => leadFollowing({ follows: copyStore, directory: leaderDirectory }, userId),
-  venueUsdc: (userId) => leadVenueUsdc({ venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore }, userId),
-  missionMinUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MISSION_MIN_USDC),
-  limits: {
-    dailyBuyCap: parseLeadDailyBuyCap(env.TRADE_COPY_LEAD_DAILY_BUY_CAP),
-    pairHolding: parseLeadPairHolding(env.TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS),
-  },
-  ownerDay: copyOwnerDay,
-});
 const ownAgentsDoor: OwnAgentsDoor | null =
   userVenue && ownAgentTrading && ownAgentRebalance
     ? {
@@ -767,7 +670,6 @@ const ownAgentsDoor: OwnAgentsDoor | null =
     : null;
 export const appRouter = createTradeRouter(
   trade,
-  copy,
   tradingControls,
   wireTradeOpsAdmin({
     sql,
@@ -795,14 +697,12 @@ export const appRouter = createTradeRouter(
       };
     },
   }),
-  leadDesk,
   platformPauses,
   builderFees,
   { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
   signalDesk,
   agentDesk,
   quantHalts,
-  venueGrid,
   recurringBuys,
   venueAutoTopUp,
   {
@@ -866,7 +766,6 @@ const freezeConsumers = {
   agentOrders,
   ownAgentTrading,
   recurringBuys,
-  venueGrid,
   venueAutoTopUp,
   venueProtections,
   venueSpotConditionals,
@@ -877,23 +776,6 @@ subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
 subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
 const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
 builderFeeWiring.scheduleJobs(venueMoneyJobs);
-if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
-  const venueFeeShareStore = new SqlVenueFeeShareStore(sql);
-  const feeShareBuilder = parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? '';
-  venueMoneyJobs.every('copy.venue_fee_shares', env.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, async () => {
-    const run = await runVenueFeeShares({
-      law: copyFeeShareLaw,
-      ledger,
-      store: venueFeeShareStore,
-      copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
-      builder: feeShareBuilder,
-    });
-    if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
-    else if (run.budgetShort > 0 || run.claimNotBooked > 0)
-      app.log.warn({ job: 'copy.venue_fee_shares', ...run }, 'copy fee shares: some wait for a booked claim or budget');
-  });
-}
 const feedWatch = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'feed watch tick failed') });
 feedWatch.every('feed-watch', FEED_WATCH_INTERVAL_MS, async () => {
   const r = await runFeedWatchTick(sql);
@@ -929,23 +811,12 @@ const feeTierJobs = startFeeTierJobs({
     if (r.outcome === 'written') app.log.info({ instant: r.instant, accounts: r.accounts }, 'fee tier snapshot written');
   },
 });
-const copyMirrorJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'copy mirror sweep tick failed') });
-if (parseCopyPlaceMirrorFlag(process.env.TRADE_COPY_PLACE_MIRROR)) {
-  copyMirrorJobs.every('trade.copy_mirror_sweep', env.TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS, async () => {
-    const result = await copy.runMirrorSweep({
-      onFollowFailed: (followId, err) => app.log.error({ err, followId }, 'copy mirror sweep — this follow is tried again next sweep'),
-    });
-    if (result.refused > 0) app.log.warn(result, 'copy mirror sweep — some leader fills were not copied (reasons on the mirror trail)');
-  });
-}
 const ownAgentPlans = ownAgentsDoor?.plans;
-const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
-  gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
+const planJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'plan tick failed') });
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
-  gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
+  planJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
-  gridJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
+  planJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async (_req, reply) => {
   try {
@@ -1061,14 +932,6 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
-const copyLeaderFixturesStore = createCopyLeaderFixturesStore(sql);
-registerCopyLeaderFixturesRoutes(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  store: copyLeaderFixturesStore,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  installRawBody: false,
-});
 registerOutcomesRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
@@ -1106,7 +969,6 @@ registerPrivateRest(app, {
     (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status IN ('open', 'closing') LIMIT 1`).length > 0,
   userBalances: (userId) => ledger.balances('user', userId),
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
-  copyExport: (principal, query) => copy.exportMirrorTrail(principal, query),
   recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
@@ -1155,8 +1017,7 @@ await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
   {
     port: env.HTTP_PORT,
-    copyMirrorJobs: copyMirrorJobs.list(),
-    gridJobs: gridJobs.list(),
+    planJobs: planJobs.list(),
     venueMoneyJobs: venueMoneyJobs.list(),
     trpc: true,
   },
@@ -1168,9 +1029,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       venueMoneyJobs.stopAll();
       historyJobs.stop();
       feeTierJobs.stop();
-      copyMirrorJobs.stopAll();
       feedWatch.stopAll();
-      gridJobs.stopAll();
+      planJobs.stopAll();
       await app.close();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();

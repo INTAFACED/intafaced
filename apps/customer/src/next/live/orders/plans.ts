@@ -9,6 +9,7 @@ import { planChange } from './change';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
 import { isExit } from './guards';
+import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
 import { planFlip } from './turn';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -16,6 +17,7 @@ import { cents, coinOf, shown, type Refusal } from './words';
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
   if (draft.do === 'flip') return planFlip(f, depth);
   if (draft.do === 'change order') return planChange(draft, f);
+  if (draft.do === 'move orders') return planMoves(draft, f);
   return plan(draft, f, depth);
 }
 
@@ -66,7 +68,7 @@ export interface Turned {
   readonly why: Refusal;
 }
 
-const list = (names: readonly string[]): string =>
+export const list = (names: readonly string[]): string =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 const some = (count: number, what: string) => `${count} ${what}${count === 1 ? '' : 's'}`;
 /** Null as soon as one of them isn't known: a sum that leaves something out is wrong. */
@@ -111,7 +113,10 @@ export function together(
       ]
     : [
         draft.orders === 'all'
-          ? `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`
+          ? [
+              `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`,
+              ...plans.flatMap((one) => one.keeps ?? []),
+            ].join(' ')
           : plans.map((one) => one.words).join(' '),
       ];
   return {
@@ -163,11 +168,13 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     const result = results?.get(market);
     return result === undefined ? {} : { result };
   };
-  const parts = answers.map((one, i): Part => {
+  const parts = answers.flatMap((one, i): Part | Part[] => {
     const { market, closes } = plans[i]!;
     if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
     const odd = one.parts?.find((part) => part.state !== 'done');
-    if (!closes) return { market, words: odd?.words ?? plans[i]!.words, state: odd?.state ?? 'done' };
+    // What became of each step, never what was meant: between the two the position can change.
+    if (!closes)
+      return one.parts?.length ? one.parts.map((part) => ({ ...part, market })) : { market, words: plans[i]!.words, state: 'done' };
     const all = plans[i]!.steps.find((step) => step.do === 'order');
     const size = sizeOf(plans[i]!) ?? one.filled;
     const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;

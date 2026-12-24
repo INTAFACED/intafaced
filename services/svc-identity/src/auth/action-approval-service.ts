@@ -65,6 +65,22 @@ export class ActionApprovalError extends Error {
   }
 }
 
+/**
+ * Spends an approval before the caller opens its transaction. Spent inside it, the caller holds one database connection
+ * while it waits for a second, and enough of those at once leave none for anybody. The answer gives the approval, or throws
+ * why it was refused, once the caller has locked and read its row.
+ */
+export async function spendFirst<T>(spending: Promise<T>): Promise<() => T> {
+  try {
+    const spent = await spending;
+    return () => spent;
+  } catch (err) {
+    return () => {
+      throw err;
+    };
+  }
+}
+
 export type ActionApprovalPolicy = {
   readonly ttlSeconds: number | undefined;
   readonly founders?: FounderDirectory | undefined;

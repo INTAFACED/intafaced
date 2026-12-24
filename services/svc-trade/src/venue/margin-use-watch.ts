@@ -1,10 +1,17 @@
 import { compare, div, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { WorkItem } from '@intafaced/contracts/home-work-items';
-import { isTestVenue, type AsOf, type UserVenue, type UserVenueAccount, type UserVenueAccountSummary } from '@intafaced/venue-contracts';
-import type { AccountPace } from './account-pace.js';
+import {
+  isTestVenue,
+  VenueRefusalError,
+  type AsOf,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueAccountSummary,
+} from '@intafaced/venue-contracts';
 import { marginUseOf } from './desk-snapshot.js';
-import type { MarginUseAccount, MarginUseStore } from './margin-use-store.js';
+import type { MarginRead, MarginUseAccount, MarginUseStore } from './margin-use-store.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
+import { inWatchLane } from './venue-lane.js';
 
 export const MARGIN_USE_LEVELS_UNSET = 'trade.margin_use_levels_unset' as const;
 
@@ -13,6 +20,17 @@ export class MarginUseLevelsUnsetError extends Error {
   constructor() {
     super('The margin-use warning levels are not set (TRADE_MARGIN_USE_WARN_LEVELS): no margin-use warning is judged');
     this.name = 'MarginUseLevelsUnsetError';
+  }
+}
+
+export const MARGIN_USE_UNREAD = 'trade.margin_use_unread' as const;
+
+/** An account may hold a position and nobody could read its margin for `LATE_MS`: no warning can be judged for it, and it is said so. */
+export class MarginUseUnreadError extends Error {
+  readonly code = MARGIN_USE_UNREAD;
+  constructor(readonly since: Date) {
+    super(`The margin use of an account could not be read since ${since.toISOString()}, so no margin-use warning is judged for it`);
+    this.name = 'MarginUseUnreadError';
   }
 }
 
@@ -50,66 +68,205 @@ const marginUseKey = (a: MarginUseAccount, level: Amount, crossing: number) =>
   `margin-use:${a.userId}:${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}:${formatAmount(level)}:${crossing}`;
 
 const LIST_EVERY_MS = 30_000;
+const LATE_MS = 5 * 60_000;
+const SAID_EVERY_MS = 60_000;
+/** An order can rest before it opens a position, so an account that ordered lately is looked at more often than the rest. */
+const ORDERED_LATELY_MS = 24 * 60 * 60_000;
+const ORDERED_LATELY_AGAIN_MS = 5 * 60_000;
+const REST_AGAIN_MS = 60 * 60_000;
+/** So many accounts failed one after another: it is the venue and not the account. */
+const DOWN_AFTER = 3;
 
-type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
+type SignedAccount = OwnerSignedAccount & { readonly userId: string };
 
 export interface MarginUseWatchDeps {
   readonly venue: (() => Promise<UserVenue>) | null;
-  readonly accounts: (venueId: string) => Promise<readonly WatchedAccount[]>;
+  readonly accounts: (venueId: string) => Promise<readonly SignedAccount[]>;
+  readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
   readonly store: MarginUseStore;
   readonly keepForMarginHistory: (account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>) => Promise<void>;
   readonly publish: (warning: MarginUseWarning) => Promise<void>;
   readonly levels: readonly Amount[] | null;
   readonly now: () => Date;
-  readonly pace?: AccountPace;
+  /** How many accounts without a known position are looked at in a minute. Left out: every one that is due. */
+  readonly restPerMinute?: number;
 }
 
 const tagOf = (a: { venueId: string; owner: string; subAccount: string | null }) =>
   `${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}`;
 
+interface Watched {
+  readonly tag: string;
+  readonly account: UserVenueAccount;
+  readonly users: string[];
+  readonly unreadSinceMs: number | null;
+  readonly lastReadMs: number;
+  readonly orderedMs: number;
+}
+
+interface Pass {
+  read: number;
+  published: number;
+  failed: number;
+}
+
+/** The venue named when to ask again, so the next account would be refused too. */
+const refusedForNow = (err: unknown): boolean => err instanceof VenueRefusalError && err.refusal.retryAfterSeconds !== undefined;
+
 export class MarginUseWatch {
-  private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
+  private listed: { venueId: string; at: number; accounts: readonly SignedAccount[]; ordered: ReadonlyMap<string, number> } | null = null;
+  private lastReads: { venueId: string; byTag: Map<string, MarginRead> } | null = null;
+  private readonly filledMs = new Map<string, number>();
+  private readonly failedMs = new Map<string, number>();
+  private rest: { credit: number; atMs: number } | null = null;
+  private said: { atMs: number; read: number; failed: number } = { atMs: 0, read: 0, failed: 0 };
 
   constructor(private readonly deps: MarginUseWatchDeps) {}
 
-  private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
+  /** A fill was seen on this account: it may hold a position from now on, whoever sent the order and whenever. */
+  filled(account: UserVenueAccount): void {
+    this.filledMs.set(tagOf(account), this.deps.now().getTime());
+  }
+
+  private async list(venueId: string) {
     const at = this.deps.now().getTime();
     const kept = this.listed;
-    if (kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < LIST_EVERY_MS) return kept.accounts;
-    const accounts = await this.deps.accounts(venueId);
-    this.listed = { venueId, at, accounts };
-    return accounts;
+    if (kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < LIST_EVERY_MS) return kept;
+    const [accounts, orders] = await Promise.all([
+      this.deps.accounts(venueId),
+      this.deps.orderedSince(venueId, new Date(at - ORDERED_LATELY_MS)),
+    ]);
+    this.listed = { venueId, at, accounts, ordered: new Map(orders.map((o) => [tagOf({ venueId, ...o }), o.at.getTime()])) };
+    return this.listed;
+  }
+
+  private async readsOf(venueId: string): Promise<Map<string, MarginRead>> {
+    if (this.lastReads?.venueId !== venueId) {
+      const rows = await this.deps.store.reads(venueId);
+      this.lastReads = { venueId, byTag: new Map(rows.map((r) => [tagOf({ venueId, ...r }), r])) };
+    }
+    return this.lastReads.byTag;
+  }
+
+  private orderedAt(tag: string): number {
+    return Math.max(this.listed?.ordered.get(tag) ?? 0, this.filledMs.get(tag) ?? 0);
+  }
+
+  /** Since when a position may stand on this account that nobody has read. Null: the last read found none, and nothing was ordered since. */
+  private unreadSince(account: Pick<UserVenueAccount, 'venueId' | 'owner' | 'subAccount'>): number | null {
+    const tag = tagOf(account);
+    const last = this.lastReads?.byTag.get(tag);
+    const lastReadMs = last?.readAt.getTime() ?? 0;
+    if (last?.open) return lastReadMs;
+    const orderedMs = this.orderedAt(tag);
+    return orderedMs > 0 && orderedMs >= lastReadMs ? orderedMs : null;
+  }
+
+  private async watched(venueId: string): Promise<Watched[]> {
+    const { accounts } = await this.list(venueId);
+    const reads = await this.readsOf(venueId);
+    const byTag = new Map<string, Watched>();
+    for (const a of accounts) {
+      const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
+      const tag = tagOf(account);
+      const known = byTag.get(tag);
+      if (known) {
+        if (!known.users.includes(a.userId)) known.users.push(a.userId);
+        continue;
+      }
+      const lastReadMs = reads.get(tag)?.readAt.getTime() ?? 0;
+      byTag.set(tag, {
+        tag,
+        account,
+        users: [a.userId],
+        unreadSinceMs: this.unreadSince(account),
+        lastReadMs,
+        orderedMs: this.orderedAt(tag),
+      });
+    }
+    return [...byTag.values()];
+  }
+
+  /** The one waiting longest first. An account that failed on its own goes behind the others, so it can't hold them up. */
+  private inTurn(accounts: readonly Watched[]): Watched[] {
+    const turn = (w: Watched) => Math.max(w.lastReadMs, this.failedMs.get(w.tag) ?? 0);
+    return [...accounts].sort((a, b) => turn(a) - turn(b) || b.orderedMs - a.orderedMs || (a.tag < b.tag ? -1 : 1));
+  }
+
+  private restNow(nowMs: number): number {
+    const { restPerMinute } = this.deps;
+    if (restPerMinute === undefined) return Number.POSITIVE_INFINITY;
+    const earned = this.rest === null ? restPerMinute : this.rest.credit + ((nowMs - this.rest.atMs) * restPerMinute) / 60_000;
+    this.rest = { credit: Math.min(restPerMinute, earned), atMs: nowMs };
+    return Math.floor(this.rest.credit);
   }
 
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0 || this.deps.venue === null) return { accounts: 0, read: 0, published: 0, failed: 0 };
+    const nowMs = this.deps.now().getTime();
+    if (this.listed && this.listed.accounts.length === 0 && nowMs - this.listed.at >= 0 && nowMs - this.listed.at < LIST_EVERY_MS) {
+      return { accounts: 0, read: 0, published: 0, failed: 0 };
+    }
     const venue = await this.deps.venue();
     const summaryOf = venue.accountSummary?.bind(venue);
     if (!summaryOf) return { accounts: 0, read: 0, published: 0, failed: 0 };
-    const venueId = venue.venue.id;
-    const byAccount = new Map<string, { account: UserVenueAccount; users: string[] }>();
-    for (const a of await this.everyone(venueId)) {
-      const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
-      const entry = byAccount.get(tagOf(account)) ?? { account, users: [] };
-      if (!entry.users.includes(a.userId)) entry.users.push(a.userId);
-      byAccount.set(tagOf(account), entry);
-    }
-    const all = [...byAccount.values()];
-    const due = this.deps.pace ? this.deps.pace.take(all, (e) => tagOf(e.account)).due : all;
-    let published = 0;
-    let failed = 0;
-    for (const { account, users } of due) {
+    const all = await this.watched(venue.venue.id);
+    if (all.length === 0) return { accounts: 0, read: 0, published: 0, failed: 0 };
+    const mayHold = this.inTurn(all.filter((w) => w.unreadSinceMs !== null));
+    const again = (w: Watched) => (nowMs - w.orderedMs < ORDERED_LATELY_MS ? ORDERED_LATELY_AGAIN_MS : REST_AGAIN_MS);
+    const rest = this.inTurn(all.filter((w) => w.unreadSinceMs === null && nowMs - w.lastReadMs >= again(w))).slice(0, this.restNow(nowMs));
+    const pass: Pass = { read: 0, published: 0, failed: 0 };
+    await inWatchLane(() => this.readThrough(mayHold, { venue, summaryOf, levels }, pass));
+    const before = pass.read;
+    await this.readThrough(rest, { venue, summaryOf, levels }, pass);
+    if (this.rest) this.rest.credit -= pass.read - before;
+    this.say(mayHold, pass);
+    return { accounts: all.length, ...pass };
+  }
+
+  private async readThrough(
+    accounts: readonly Watched[],
+    at: { venue: UserVenue; summaryOf: NonNullable<UserVenue['accountSummary']>; levels: readonly Amount[] },
+    pass: Pass,
+  ): Promise<void> {
+    let failedInARow = 0;
+    for (const { tag, account, users } of accounts) {
+      pass.read++;
       try {
-        published += await this.readOne({ venue, summaryOf, account, users, levels });
+        pass.published += await this.readOne({ ...at, account, users });
+        this.failedMs.delete(tag);
+        failedInARow = 0;
       } catch (err) {
-        failed++;
+        pass.failed++;
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.read_failed', account: tagOf(account), message: String(err) })}\n`,
+          `${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.read_failed', account: tag, message: String(err) })}\n`,
         );
+        // It keeps its turn: the next pass, seconds from now, begins with it.
+        if (refusedForNow(err)) return;
+        this.failedMs.set(tag, this.deps.now().getTime());
+        failedInARow++;
+        if (failedInARow >= DOWN_AFTER) return;
       }
     }
-    return { accounts: all.length, read: due.length, published, failed };
+  }
+
+  /** One line a minute: how long the accounts that may hold a position have waited, as a warning once that is too long to judge one. */
+  private say(mayHold: readonly Watched[], pass: Pass): void {
+    this.said.read += pass.read;
+    this.said.failed += pass.failed;
+    const nowMs = this.deps.now().getTime();
+    if (mayHold.length === 0 || nowMs - this.said.atMs < SAID_EVERY_MS) return;
+    const waited = mayHold.map((w) => nowMs - (this.unreadSince(w.account) ?? nowMs));
+    const late = waited.filter((ms) => ms >= LATE_MS).length;
+    const line = {
+      mayHold: mayHold.length,
+      read: this.said.read,
+      failed: this.said.failed,
+      longestSeconds: Math.round(Math.max(...waited) / 1000),
+    };
+    process.stderr.write(`${JSON.stringify({ level: late > 0 ? 'warn' : 'info', msg: 'trade.margin_use_watch.minute', ...line, late })}\n`);
+    this.said = { atMs: nowMs, read: 0, failed: 0 };
   }
 
   private async readOne(input: {
@@ -118,12 +275,41 @@ export class MarginUseWatch {
     account: UserVenueAccount;
     users: readonly string[];
     levels: readonly Amount[];
-  }) {
+  }): Promise<number> {
     const { venue, summaryOf, account, users, levels } = input;
+    const tag = tagOf(account);
+    const reads = await this.readsOf(account.venueId);
+    const readAt = this.deps.now();
+    const keep = async (open: boolean) => {
+      const read: MarginRead = { owner: account.owner, subAccount: account.subAccount, open, readAt };
+      await this.deps.store.setRead(account.venueId, read);
+      reads.set(tag, read);
+      if ((this.filledMs.get(tag) ?? 0) < readAt.getTime()) this.filledMs.delete(tag);
+    };
+    // The whole summary weighs far more at the venue than the positions alone, so an account pays for it once it holds one.
+    const holds = async () => (await venue.positions(account)).value.length > 0;
+    if (!reads.get(tag)?.open && !(await holds())) {
+      await this.judge({ venue, account, users, levels, summary: null });
+      await keep(false);
+      return 0;
+    }
     const read = await summaryOf(account);
     await this.deps.keepForMarginHistory(account, read);
-    const summary = read.value;
-    const use = marginUseOf(summary.usedMargin, summary.equity);
+    const published = await this.judge({ venue, account, users, levels, summary: read.value });
+    await keep(compare(read.value.usedMargin, ZERO) > 0 || (await holds()));
+    return published;
+  }
+
+  /** `summary` null: no position is open, so no margin is in use. */
+  private async judge(input: {
+    venue: UserVenue;
+    account: UserVenueAccount;
+    users: readonly string[];
+    levels: readonly Amount[];
+    summary: UserVenueAccountSummary | null;
+  }): Promise<number> {
+    const { venue, account, users, levels, summary } = input;
+    const use = summary === null ? '0' : marginUseOf(summary.usedMargin, summary.equity);
     if (use === null) return 0;
     const marginUse = parseAmount(use);
     const at = this.deps.now();
@@ -132,8 +318,7 @@ export class MarginUseWatch {
       const who: MarginUseAccount = { userId, venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
       for (const level of levels) {
         const mark = (await this.deps.store.mark(who, level)) ?? { crossing: 0, armed: true, marginUse, readAt: at };
-        const past = compare(marginUse, level) >= 0;
-        if (!past) {
+        if (summary === null || compare(marginUse, level) < 0) {
           if (!mark.armed) await this.deps.store.setMark(who, level, { crossing: mark.crossing + 1, armed: true, marginUse, readAt: at });
           continue;
         }
@@ -159,6 +344,17 @@ export class MarginUseWatch {
     return published;
   }
 
+  /** The person's account whose margin nobody could read for too long, though it may hold a position; null when each was read in time. */
+  private lateSince(userId: string): Date | null {
+    const nowMs = this.deps.now().getTime();
+    const { venueId, accounts } = this.listed ?? { venueId: '', accounts: [] };
+    const waiting = accounts.flatMap((a) => {
+      const sinceMs = a.userId === userId ? this.unreadSince({ venueId, ...a }) : null;
+      return sinceMs !== null && nowMs - sinceMs >= LATE_MS ? [sinceMs] : [];
+    });
+    return waiting.length === 0 ? null : new Date(Math.min(...waiting));
+  }
+
   async workItems(userId: string): Promise<WorkItem[]> {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0) throw new MarginUseLevelsUnsetError();
@@ -177,6 +373,8 @@ export class MarginUseWatch {
         ratio: formatAmount(div(p.marginUse, HUNDRED, 'floor')),
       });
     }
+    const late = items.size === 0 ? this.lateSince(userId) : null;
+    if (late) throw new MarginUseUnreadError(late);
     return [...items.values()];
   }
 }

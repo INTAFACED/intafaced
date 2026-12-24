@@ -821,6 +821,14 @@ async function route(
       return sim.arrivals(account(body));
     case '/departures':
       return sim.departures(account(body));
+    case '/balance-glance':
+      throw new VenueRefusalError({
+        venueId: sim.venue.id,
+        code: 'not_offered',
+        detail: `${sim.venue.displayName} does not offer balanceGlance`,
+      });
+    case '/own-moves':
+      return sim.ownMoves(account(body));
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
@@ -1474,7 +1482,10 @@ const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 export class TestVenueBookStreams {
   readonly #watchers = new Set<BookWatcher>();
 
-  constructor(private readonly sim: TestVenueSimulator) {
+  constructor(
+    private readonly sim: TestVenueSimulator,
+    private readonly onOpen?: () => void,
+  ) {
     sim.onBookMove((symbol) => {
       for (const w of this.#watchers) if (w.symbol === symbol) void this.#send(w);
     });
@@ -1489,6 +1500,7 @@ export class TestVenueBookStreams {
     res.flushHeaders();
     const w: BookWatcher = { symbol: book.symbol, depth: book.depth, res, last: null };
     this.#watchers.add(w);
+    this.onOpen?.();
     const keepalive = setInterval(() => res.write(': keepalive\n\n'), BOOK_STREAM_KEEPALIVE_MS);
     keepalive.unref();
     const done = () => {
@@ -1526,7 +1538,10 @@ export class TestVenueBookStreams {
 export class TestVenueTradeStreams {
   readonly #watchers = new Set<TradesWatcher>();
 
-  constructor(private readonly sim: TestVenueSimulator) {
+  constructor(
+    private readonly sim: TestVenueSimulator,
+    private readonly onOpen?: () => void,
+  ) {
     sim.onBookMove((symbol) => {
       for (const w of this.#watchers) if (w.symbol === symbol) void this.#send(w);
     });
@@ -1541,6 +1556,7 @@ export class TestVenueTradeStreams {
     res.flushHeaders();
     const w: TradesWatcher = { symbol, res, newest: undefined, refused: null };
     this.#watchers.add(w);
+    this.onOpen?.();
     const keepalive = setInterval(() => res.write(': keepalive\n\n'), BOOK_STREAM_KEEPALIVE_MS);
     keepalive.unref();
     const done = () => {
@@ -1694,18 +1710,33 @@ export async function startTestVenueServer(
     ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
-  const books = new TestVenueBookStreams(sim);
-  const trades = new TestVenueTradeStreams(sim);
+  let sweep: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
+  const ensureSweep = () => {
+    if (closed || sweep) return;
+    sweep = setInterval(() => {
+      try {
+        sim.runScheduledCancels();
+      } catch {}
+      if (books.open > 0) void books.check();
+      if (trades.open > 0) void trades.check();
+      if (books.open === 0 && trades.open === 0 && !sim.hasScheduledCancels() && sweep) {
+        clearInterval(sweep);
+        sweep = null;
+      }
+    }, SCHEDULED_CANCEL_SWEEP_MS);
+    sweep.unref();
+  };
+  const books = new TestVenueBookStreams(sim, ensureSweep);
+  const trades = new TestVenueTradeStreams(sim, ensureSweep);
+  const unsubScheduled = sim.onScheduledCancel(ensureSweep);
   const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books, trades }));
-  const sweep = setInterval(() => {
-    try {
-      sim.runScheduledCancels();
-    } catch {}
-    if (books.open > 0) void books.check();
-    if (trades.open > 0) void trades.check();
-  }, SCHEDULED_CANCEL_SWEEP_MS);
-  sweep.unref();
-  server.once('close', () => clearInterval(sweep));
+  server.once('close', () => {
+    closed = true;
+    unsubScheduled();
+    if (sweep) clearInterval(sweep);
+    sweep = null;
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(opts.port, opts.host, () => resolve());

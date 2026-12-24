@@ -99,7 +99,7 @@ async function recon(fills: UserVenueFill[], totals: Totals, builder: string | n
   return v;
 }
 
-describe("the venue's own totals decide (OWNER 288 change 1e)", () => {
+describe("the venue's own totals decide", () => {
   it('J-derivatives-17 #1: our collected fees swept on from the builder account to our wallet leave the earned total matched', async () => {
     claims = [claim('claim-1', '0.65')];
     await ledger.post(recipes.builderFeeReceive({ venueId: VENUE, claimId: 'claim-1', assetId: 'USDC', amount: a('0.65') }));

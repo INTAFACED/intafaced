@@ -23,6 +23,7 @@ const messages = {
   unreadableRefusal: 'The request was refused and no explanation was given.',
   unreadableRead: 'The service sent a reply we couldn’t read.',
   unreadableWrite: 'The response could not be read. Check the original request before trying again.',
+  notSent: 'A new version is just starting, so this wasn’t sent. Try again in a moment.',
   serviceRefusal: 'The service refused this request.',
   serviceNoAnswer: 'The service didn’t answer. Try again in a moment.',
   serviceNotConnected: 'This service isn’t connected here.',
@@ -75,6 +76,7 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     unreadableRefusal: 'La solicitud fue rechazada y no se dio ninguna explicación.',
     unreadableRead: 'El servicio envió una respuesta que no pudimos leer.',
     unreadableWrite: 'No se pudo leer la respuesta. Comprueba la solicitud original antes de volver a intentarlo.',
+    notSent: 'Se está iniciando una nueva versión, así que no se envió. Inténtalo de nuevo en un momento.',
     serviceRefusal: 'El servicio rechazó esta solicitud.',
     serviceNoAnswer: 'El servicio no respondió. Inténtalo de nuevo en un momento.',
     serviceNotConnected: 'Este servicio no está conectado aquí.',
@@ -128,6 +130,7 @@ export const uiCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy
     unreadableRefusal: 'La requête a été refusée et aucune explication n’a été donnée.',
     unreadableRead: 'Le service a envoyé une réponse que nous n’avons pas pu lire.',
     unreadableWrite: 'La réponse n’a pas pu être lue. Vérifiez la requête initiale avant de réessayer.',
+    notSent: 'Une nouvelle version démarre, donc rien n’a été envoyé. Réessayez dans un instant.',
     serviceRefusal: 'Le service a refusé cette requête.',
     serviceNoAnswer: 'Le service n’a pas répondu. Réessayez dans un instant.',
     serviceNotConnected: 'Ce service n’est pas connecté ici.',
@@ -170,6 +173,7 @@ type SharedKey =
   | 'unreadableRead'
   | 'unreadableWrite'
   | 'unreadableRefusal'
+  | 'notSent'
   | 'serviceRefusal'
   | 'serviceNoAnswer'
   | 'serviceNotConnected'

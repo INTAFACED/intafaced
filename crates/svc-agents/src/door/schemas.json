@@ -22,197 +22,20 @@
     {
       "t": "object",
       "shape": [
-        ["fixtures", 12],
-        ["copyPlane", 24],
-        ["leaderAllowlist", 26],
-        ["now", 29]
+        ["riskSignal", 12],
+        ["status", 14],
+        ["kind", 16],
+        ["ownerless", 18],
+        ["requestId", 20]
       ]
     },
-    { "t": "array", "el": 13, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "object",
-      "shape": [
-        ["leaderId", 14],
-        ["realisedPnl", 15],
-        ["closedTrades", 17],
-        ["winningTrades", 19],
-        ["windowStart", 21],
-        ["windowEnd", 22],
-        ["source", 23]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "nullable", "in": 16 },
-    { "t": "string" },
-    { "t": "nullable", "in": 18 },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "nullable", "in": 20 },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "optional", "in": 25 },
-    { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 27 },
-    { "t": "array", "el": 28, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "optional", "in": 30 },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "datetime",
-          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["stats", 32],
-        ["mode", 40],
-        ["sortBy", 42],
-        ["leaderFilter", 44]
-      ]
-    },
-    { "t": "array", "el": 33, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "object",
-      "shape": [
-        ["leaderId", 34],
-        ["realisedPnl", 35],
-        ["closedTrades", 36],
-        ["winRate", 37],
-        ["windowStart", 38],
-        ["windowEnd", 39]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "string" },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "string" },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "optional", "in": 41 },
-    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 43 },
-    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 45 },
-    { "t": "array", "el": 46, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["plane", 48],
-        ["fixtures", 49],
-        ["leaderAllowlist", 61],
-        ["now", 64]
-      ]
-    },
-    { "t": "enum", "values": ["live", "dark"] },
-    { "t": "array", "el": 50, "checks": [{ "k": "max_length", "n": 50 }] },
-    {
-      "t": "object",
-      "shape": [
-        ["leaderId", 51],
-        ["realisedPnl", 52],
-        ["closedTrades", 54],
-        ["winningTrades", 56],
-        ["windowStart", 58],
-        ["windowEnd", 59],
-        ["source", 60]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "nullable", "in": 53 },
-    { "t": "string" },
-    { "t": "nullable", "in": 55 },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "nullable", "in": 57 },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "optional", "in": 62 },
-    { "t": "array", "el": 63, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "optional", "in": 65 },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "datetime",
-          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["riskSignal", 67],
-        ["status", 69],
-        ["kind", 71],
-        ["ownerless", 73],
-        ["requestId", 75]
-      ]
-    },
-    { "t": "optional", "in": 68 },
+    { "t": "optional", "in": 13 },
     { "t": "enum", "values": ["no_owner", "write_tool", "no_spend_cap", "never_run"] },
-    { "t": "optional", "in": 70 },
+    { "t": "optional", "in": 15 },
     { "t": "enum", "values": ["active", "quarantined", "disabled_by_kind", "disabled"] },
-    { "t": "optional", "in": 72 },
+    { "t": "optional", "in": 17 },
     { "t": "enum", "values": ["customer_built", "product"] },
-    { "t": "optional", "in": 74 },
+    { "t": "optional", "in": 19 },
     { "t": "boolean" },
     {
       "t": "string",
@@ -224,20 +47,20 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 77],
-        ["reason", 78],
-        ["requestId", 75]
+        ["kind", 22],
+        ["reason", 23],
+        ["requestId", 20]
       ]
     },
     { "t": "enum", "values": ["customer_built", "product"] },
-    { "t": "optional", "in": 79 },
+    { "t": "optional", "in": 24 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["ref", 81],
-        ["reason", 82],
-        ["requestId", 75]
+        ["ref", 26],
+        ["reason", 27],
+        ["requestId", 20]
       ]
     },
     {
@@ -247,14 +70,14 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "optional", "in": 83 },
+    { "t": "optional", "in": 28 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["ref", 81],
-        ["ownerId", 85],
-        ["requestId", 75]
+        ["ref", 26],
+        ["ownerId", 30],
+        ["requestId", 20]
       ]
     },
     {
@@ -267,60 +90,60 @@
         }
       ]
     },
-    { "t": "optional", "in": 87 },
+    { "t": "optional", "in": 32 },
     {
       "t": "object",
       "shape": [
-        ["riskSignal", 67],
-        ["status", 69],
-        ["kind", 71],
-        ["ownerless", 73]
+        ["riskSignal", 12],
+        ["status", 14],
+        ["kind", 16],
+        ["ownerless", 18]
       ]
     },
     {
       "t": "object",
       "shape": [
-        ["ref", 81],
-        ["requestId", 75]
+        ["ref", 26],
+        ["requestId", 20]
       ]
     },
     {
       "t": "object",
       "shape": [
-        ["kind", 90],
-        ["requestId", 75]
+        ["kind", 35],
+        ["requestId", 20]
       ]
     },
     { "t": "enum", "values": ["customer_built", "product"] },
     {
       "t": "object",
       "shape": [
-        ["headline", 92],
-        ["copy", 94],
-        ["publish", 96],
-        ["incentiveBudget", 98],
-        ["spendAmount", 100]
+        ["headline", 37],
+        ["copy", 39],
+        ["publish", 41],
+        ["incentiveBudget", 43],
+        ["spendAmount", 45]
       ]
     },
-    { "t": "optional", "in": 93 },
+    { "t": "optional", "in": 38 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
-    { "t": "optional", "in": 95 },
+    { "t": "optional", "in": 40 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 2000 }] },
-    { "t": "optional", "in": 97 },
+    { "t": "optional", "in": 42 },
     { "t": "boolean" },
-    { "t": "optional", "in": 99 },
+    { "t": "optional", "in": 44 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 32 }] },
-    { "t": "optional", "in": 101 },
+    { "t": "optional", "in": 46 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 32 }] },
     {
       "t": "object",
       "shape": [
-        ["deployer", 103],
-        ["asBadge", 105],
-        ["asBlockDecision", 107]
+        ["deployer", 48],
+        ["asBadge", 50],
+        ["asBlockDecision", 52]
       ]
     },
-    { "t": "optional", "in": 104 },
+    { "t": "optional", "in": 49 },
     {
       "t": "string",
       "checks": [
@@ -328,26 +151,26 @@
         { "k": "max_length", "n": 128 }
       ]
     },
-    { "t": "optional", "in": 106 },
+    { "t": "optional", "in": 51 },
     { "t": "boolean" },
-    { "t": "optional", "in": 108 },
+    { "t": "optional", "in": 53 },
     { "t": "boolean" },
-    { "t": "object", "shape": [["outcome", 110]], "catchall": "strict" },
-    { "t": "optional", "in": 111 },
+    { "t": "object", "shape": [["outcome", 55]], "catchall": "strict" },
+    { "t": "optional", "in": 56 },
     { "t": "enum", "values": ["executed", "refused", "failed"] },
     {
       "t": "object",
       "shape": [
-        ["outcome", 113],
-        ["cursor", 114],
-        ["limit", 116],
-        ["requestId", 118],
-        ["format", 120]
+        ["outcome", 58],
+        ["cursor", 59],
+        ["limit", 61],
+        ["requestId", 63],
+        ["format", 65]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 111 },
-    { "t": "optional", "in": 115 },
+    { "t": "optional", "in": 56 },
+    { "t": "optional", "in": 60 },
     {
       "t": "string",
       "checks": [
@@ -355,9 +178,9 @@
         { "k": "max_length", "n": 512 }
       ]
     },
-    { "t": "optional", "in": 117 },
+    { "t": "optional", "in": 62 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
-    { "t": "optional", "in": 119 },
+    { "t": "optional", "in": 64 },
     {
       "t": "string",
       "checks": [
@@ -365,29 +188,29 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "optional", "in": 121 },
+    { "t": "optional", "in": 66 },
     { "t": "enum", "values": ["csv", "json"] },
-    { "t": "optional", "in": 123 },
+    { "t": "optional", "in": 68 },
     {
       "t": "object",
       "shape": [
-        ["limit", 124],
-        ["outcome", 126]
+        ["limit", 69],
+        ["outcome", 71]
       ]
     },
-    { "t": "optional", "in": 125 },
+    { "t": "optional", "in": 70 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
-    { "t": "optional", "in": 127 },
+    { "t": "optional", "in": 72 },
     { "t": "enum", "values": ["executed", "refused", "failed"] },
     {
       "t": "object",
       "shape": [
-        ["packageId", 129],
-        ["version", 130],
-        ["publisher", 131],
-        ["claimedTools", 132],
-        ["claimedScopes", 135],
-        ["claimedCapacityMode", 138]
+        ["packageId", 74],
+        ["version", 75],
+        ["publisher", 76],
+        ["claimedTools", 77],
+        ["claimedScopes", 80],
+        ["claimedCapacityMode", 83]
       ]
     },
     {
@@ -411,8 +234,8 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 133 },
-    { "t": "array", "el": 134, "checks": [{ "k": "max_length", "n": 50 }] },
+    { "t": "optional", "in": 78 },
+    { "t": "array", "el": 79, "checks": [{ "k": "max_length", "n": 50 }] },
     {
       "t": "string",
       "checks": [
@@ -420,8 +243,8 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "optional", "in": 136 },
-    { "t": "array", "el": 137, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "optional", "in": 81 },
+    { "t": "array", "el": 82, "checks": [{ "k": "max_length", "n": 20 }] },
     {
       "t": "string",
       "checks": [
@@ -429,7 +252,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 139 },
+    { "t": "optional", "in": 84 },
     {
       "t": "string",
       "checks": [
@@ -440,24 +263,24 @@
     {
       "t": "object",
       "shape": [
-        ["plane", 141],
-        ["points", 142],
-        ["threshold", 151],
-        ["railAllowlist", 153],
-        ["minAttempts", 156],
-        ["now", 158]
+        ["plane", 86],
+        ["points", 87],
+        ["threshold", 96],
+        ["railAllowlist", 98],
+        ["minAttempts", 101],
+        ["now", 103]
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "array", "el": 143, "checks": [{ "k": "max_length", "n": 50 }] },
+    { "t": "array", "el": 88, "checks": [{ "k": "max_length", "n": 50 }] },
     {
       "t": "object",
       "shape": [
-        ["railId", 144],
-        ["approvalRate", 145],
-        ["attempts", 147],
-        ["asOf", 149],
-        ["maxAgeMs", 150]
+        ["railId", 89],
+        ["approvalRate", 90],
+        ["attempts", 92],
+        ["asOf", 94],
+        ["maxAgeMs", 95]
       ]
     },
     {
@@ -467,16 +290,16 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 146 },
+    { "t": "nullable", "in": 91 },
     { "t": "string" },
-    { "t": "nullable", "in": 148 },
+    { "t": "nullable", "in": 93 },
     { "t": "number", "checks": [{ "k": "int" }] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 152 },
+    { "t": "optional", "in": 97 },
     { "t": "string" },
-    { "t": "optional", "in": 154 },
-    { "t": "array", "el": 155, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 99 },
+    { "t": "array", "el": 100, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "string",
       "checks": [
@@ -484,9 +307,9 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 157 },
+    { "t": "optional", "in": 102 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000000, "incl": true }] },
-    { "t": "optional", "in": 159 },
+    { "t": "optional", "in": 104 },
     {
       "t": "string",
       "checks": [
@@ -500,23 +323,23 @@
     {
       "t": "object",
       "shape": [
-        ["points", 161],
-        ["threshold", 170],
-        ["payPlane", 172],
-        ["railAllowlist", 174],
-        ["minAttempts", 177],
-        ["now", 179]
+        ["points", 106],
+        ["threshold", 115],
+        ["payPlane", 117],
+        ["railAllowlist", 119],
+        ["minAttempts", 122],
+        ["now", 124]
       ]
     },
-    { "t": "array", "el": 162, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "array", "el": 107, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["railId", 163],
-        ["approvalRate", 164],
-        ["attempts", 166],
-        ["asOf", 168],
-        ["maxAgeMs", 169]
+        ["railId", 108],
+        ["approvalRate", 109],
+        ["attempts", 111],
+        ["asOf", 113],
+        ["maxAgeMs", 114]
       ]
     },
     {
@@ -526,18 +349,18 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 165 },
+    { "t": "nullable", "in": 110 },
     { "t": "string" },
-    { "t": "nullable", "in": 167 },
+    { "t": "nullable", "in": 112 },
     { "t": "number", "checks": [{ "k": "int" }] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }] },
-    { "t": "optional", "in": 171 },
+    { "t": "optional", "in": 116 },
     { "t": "string" },
-    { "t": "optional", "in": 173 },
+    { "t": "optional", "in": 118 },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 175 },
-    { "t": "array", "el": 176, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 120 },
+    { "t": "array", "el": 121, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "string",
       "checks": [
@@ -545,9 +368,9 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 178 },
+    { "t": "optional", "in": 123 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000000, "incl": true }] },
-    { "t": "optional", "in": 180 },
+    { "t": "optional", "in": 125 },
     {
       "t": "string",
       "checks": [
@@ -561,9 +384,9 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 182],
-        ["requestId", 183],
-        ["text", 184]
+        ["sessionId", 127],
+        ["requestId", 128],
+        ["text", 129]
       ]
     },
     {
@@ -584,19 +407,19 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 200000 }] },
-    { "t": "object", "shape": [["plane", 186]] },
+    { "t": "object", "shape": [["plane", 131]] },
     { "t": "enum", "values": ["live", "dark"] },
     {
       "t": "object",
       "shape": [
-        ["tool", 188],
-        ["plane", 189],
-        ["now", 190],
-        ["quote", 192],
-        ["markets", 200],
-        ["session", 207],
-        ["occurredAt", 213],
-        ["marketsLimit", 215]
+        ["tool", 133],
+        ["plane", 134],
+        ["now", 135],
+        ["quote", 137],
+        ["markets", 145],
+        ["session", 152],
+        ["occurredAt", 158],
+        ["marketsLimit", 160]
       ],
       "catchall": "strict"
     },
@@ -608,7 +431,7 @@
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 191 },
+    { "t": "optional", "in": 136 },
     {
       "t": "string",
       "checks": [
@@ -619,15 +442,15 @@
         }
       ]
     },
-    { "t": "optional", "in": 193 },
-    { "t": "nullable", "in": 194 },
+    { "t": "optional", "in": 138 },
+    { "t": "nullable", "in": 139 },
     {
       "t": "object",
       "shape": [
-        ["marketId", 195],
-        ["last", 196],
-        ["asOf", 198],
-        ["maxAgeMs", 199]
+        ["marketId", 140],
+        ["last", 141],
+        ["asOf", 143],
+        ["maxAgeMs", 144]
       ]
     },
     {
@@ -637,19 +460,19 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 197 },
+    { "t": "nullable", "in": 142 },
     { "t": "string" },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 201 },
-    { "t": "nullable", "in": 202 },
-    { "t": "array", "el": 203, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 146 },
+    { "t": "nullable", "in": 147 },
+    { "t": "array", "el": 148, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["marketId", 204],
-        ["symbol", 205],
-        ["status", 206]
+        ["marketId", 149],
+        ["symbol", 150],
+        ["status", 151]
       ]
     },
     {
@@ -667,14 +490,14 @@
       ]
     },
     { "t": "enum", "values": ["open", "halted", "closed"] },
-    { "t": "optional", "in": 208 },
-    { "t": "nullable", "in": 209 },
+    { "t": "optional", "in": 153 },
+    { "t": "nullable", "in": 154 },
     {
       "t": "object",
       "shape": [
-        ["sessionId", 210],
-        ["userId", 211],
-        ["status", 212]
+        ["sessionId", 155],
+        ["userId", 156],
+        ["status", 157]
       ]
     },
     {
@@ -692,7 +515,7 @@
       ]
     },
     { "t": "enum", "values": ["open", "closed"] },
-    { "t": "optional", "in": 214 },
+    { "t": "optional", "in": 159 },
     {
       "t": "string",
       "checks": [
@@ -703,32 +526,32 @@
         }
       ]
     },
-    { "t": "optional", "in": 216 },
+    { "t": "optional", "in": 161 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["chainId", 218],
-        ["account", 219],
-        ["specHash", 220],
-        ["spendLimitWei", 221],
-        ["validUntil", 224],
-        ["targets", 227],
-        ["selectors", 228]
+        ["chainId", 163],
+        ["account", 164],
+        ["specHash", 165],
+        ["spendLimitWei", 166],
+        ["validUntil", 169],
+        ["targets", 172],
+        ["selectors", 173]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{40}$/" }] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{64}$/" }] },
-    { "t": "optional", "in": 222 },
-    { "t": "nullable", "in": 223 },
+    { "t": "optional", "in": 167 },
+    { "t": "nullable", "in": 168 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 80 }] },
-    { "t": "optional", "in": 225 },
-    { "t": "nullable", "in": 226 },
+    { "t": "optional", "in": 170 },
+    { "t": "nullable", "in": 171 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }] },
     {
       "t": "array",
-      "el": 219,
+      "el": 164,
       "checks": [
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 16 }
@@ -736,7 +559,7 @@
     },
     {
       "t": "array",
-      "el": 229,
+      "el": 174,
       "checks": [
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 32 }
@@ -746,12 +569,12 @@
     {
       "t": "object",
       "shape": [
-        ["chainId", 218],
-        ["account", 219]
+        ["chainId", 163],
+        ["account", 164]
       ]
     },
-    { "t": "object", "shape": [["chainId", 218]] },
-    { "t": "object", "shape": [["sessionId", 233]] },
+    { "t": "object", "shape": [["chainId", 163]] },
+    { "t": "object", "shape": [["sessionId", 178]] },
     {
       "t": "string",
       "checks": [
@@ -765,22 +588,22 @@
     {
       "t": "object",
       "shape": [
-        ["plane", 235],
-        ["asks", 236],
-        ["now", 260],
-        ["marketsLimit", 262]
+        ["plane", 180],
+        ["asks", 181],
+        ["now", 205],
+        ["marketsLimit", 207]
       ],
       "catchall": "strict"
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "array", "el": 237, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "array", "el": 182, "checks": [{ "k": "max_length", "n": 20 }] },
     {
       "t": "object",
       "shape": [
-        ["tool", 238],
-        ["quote", 239],
-        ["markets", 247],
-        ["session", 254]
+        ["tool", 183],
+        ["quote", 184],
+        ["markets", 192],
+        ["session", 199]
       ]
     },
     {
@@ -790,15 +613,15 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "optional", "in": 240 },
-    { "t": "nullable", "in": 241 },
+    { "t": "optional", "in": 185 },
+    { "t": "nullable", "in": 186 },
     {
       "t": "object",
       "shape": [
-        ["marketId", 242],
-        ["last", 243],
-        ["asOf", 245],
-        ["maxAgeMs", 246]
+        ["marketId", 187],
+        ["last", 188],
+        ["asOf", 190],
+        ["maxAgeMs", 191]
       ]
     },
     {
@@ -808,19 +631,19 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 244 },
+    { "t": "nullable", "in": 189 },
     { "t": "string" },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 248 },
-    { "t": "nullable", "in": 249 },
-    { "t": "array", "el": 250, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 193 },
+    { "t": "nullable", "in": 194 },
+    { "t": "array", "el": 195, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["marketId", 251],
-        ["symbol", 252],
-        ["status", 253]
+        ["marketId", 196],
+        ["symbol", 197],
+        ["status", 198]
       ]
     },
     {
@@ -838,14 +661,14 @@
       ]
     },
     { "t": "enum", "values": ["open", "halted", "closed"] },
-    { "t": "optional", "in": 255 },
-    { "t": "nullable", "in": 256 },
+    { "t": "optional", "in": 200 },
+    { "t": "nullable", "in": 201 },
     {
       "t": "object",
       "shape": [
-        ["sessionId", 257],
-        ["userId", 258],
-        ["status", 259]
+        ["sessionId", 202],
+        ["userId", 203],
+        ["status", 204]
       ]
     },
     {
@@ -863,7 +686,7 @@
       ]
     },
     { "t": "enum", "values": ["open", "closed"] },
-    { "t": "optional", "in": 261 },
+    { "t": "optional", "in": 206 },
     {
       "t": "string",
       "checks": [
@@ -874,18 +697,18 @@
         }
       ]
     },
-    { "t": "optional", "in": 263 },
+    { "t": "optional", "in": 208 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["plane", 265],
-        ["candidates", 266],
-        ["tools", 268]
+        ["plane", 210],
+        ["candidates", 211],
+        ["tools", 213]
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "array", "el": 267, "checks": [{ "k": "max_length", "n": 100 }] },
+    { "t": "array", "el": 212, "checks": [{ "k": "max_length", "n": 100 }] },
     {
       "t": "string",
       "checks": [
@@ -893,14 +716,14 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "array", "el": 269, "checks": [{ "k": "max_length", "n": 100 }] },
+    { "t": "array", "el": 214, "checks": [{ "k": "max_length", "n": 100 }] },
     {
       "t": "object",
       "shape": [
-        ["name", 270],
-        ["module", 271],
-        ["mode", 272],
-        ["requiresApproval", 273]
+        ["name", 215],
+        ["module", 216],
+        ["mode", 217],
+        ["requiresApproval", 218]
       ]
     },
     {
@@ -918,22 +741,22 @@
       ]
     },
     { "t": "enum", "values": ["read", "write"] },
-    { "t": "optional", "in": 274 },
+    { "t": "optional", "in": 219 },
     { "t": "boolean" },
     { "t": "object", "shape": [], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
-        ["from", 277],
-        ["to", 279],
-        ["agentId", 281],
-        ["userId", 283],
-        ["status", 285],
-        ["limit", 287],
-        ["cursor", 289]
+        ["from", 222],
+        ["to", 224],
+        ["agentId", 226],
+        ["userId", 228],
+        ["status", 230],
+        ["limit", 232],
+        ["cursor", 234]
       ]
     },
-    { "t": "optional", "in": 278 },
+    { "t": "optional", "in": 223 },
     {
       "t": "string",
       "checks": [
@@ -944,7 +767,7 @@
         }
       ]
     },
-    { "t": "optional", "in": 280 },
+    { "t": "optional", "in": 225 },
     {
       "t": "string",
       "checks": [
@@ -955,7 +778,7 @@
         }
       ]
     },
-    { "t": "optional", "in": 282 },
+    { "t": "optional", "in": 227 },
     {
       "t": "string",
       "checks": [
@@ -963,7 +786,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 284 },
+    { "t": "optional", "in": 229 },
     {
       "t": "string",
       "checks": [
@@ -971,11 +794,11 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 286 },
+    { "t": "optional", "in": 231 },
     { "t": "enum", "values": ["open", "closed"] },
-    { "t": "optional", "in": 288 },
+    { "t": "optional", "in": 233 },
     { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "optional", "in": 290 },
+    { "t": "optional", "in": 235 },
     {
       "t": "string",
       "checks": [
@@ -986,8 +809,8 @@
     {
       "t": "object",
       "shape": [
-        ["dataClass", 292],
-        ["choice", 293]
+        ["dataClass", 237],
+        ["choice", 238]
       ]
     },
     { "t": "enum", "values": ["own_data", "market_data", "draft_write", "live_write"] },
@@ -995,27 +818,27 @@
     {
       "t": "object",
       "shape": [
-        ["name", 295],
-        ["measure", 296],
-        ["threshold", 297],
-        ["windowMinutes", 299],
-        ["agentId", 300]
+        ["name", 240],
+        ["measure", 241],
+        ["threshold", 242],
+        ["windowMinutes", 244],
+        ["agentId", 245]
       ]
     },
     { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 80 }] },
     { "t": "enum", "values": ["refusal_rate", "failure_rate", "cost"] },
-    { "t": "optional", "in": 298 },
+    { "t": "optional", "in": 243 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 60 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1440, "incl": true }] },
-    { "t": "optional", "in": 301 },
+    { "t": "optional", "in": 246 },
     { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 120 }] },
-    { "t": "object", "shape": [["state", 303]] },
+    { "t": "object", "shape": [["state", 248]] },
     { "t": "enum", "values": ["on", "down"] },
     {
       "t": "object",
       "shape": [
-        ["dataClass", 305],
-        ["choice", 306]
+        ["dataClass", 250],
+        ["choice", 251]
       ]
     },
     { "t": "enum", "values": ["own_data", "market_data", "draft_write", "live_write"] },
@@ -1023,11 +846,11 @@
     {
       "t": "object",
       "shape": [
-        ["userId", 308],
-        ["reason", 309],
-        ["outcome", 311],
-        ["tool", 313],
-        ["requestId", 315]
+        ["userId", 253],
+        ["reason", 254],
+        ["outcome", 256],
+        ["tool", 258],
+        ["requestId", 260]
       ]
     },
     {
@@ -1037,11 +860,11 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 310 },
+    { "t": "optional", "in": 255 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
-    { "t": "optional", "in": 312 },
+    { "t": "optional", "in": 257 },
     { "t": "enum", "values": ["executed", "refused", "failed"] },
-    { "t": "optional", "in": 314 },
+    { "t": "optional", "in": 259 },
     {
       "t": "string",
       "checks": [
@@ -1059,9 +882,9 @@
     {
       "t": "object",
       "shape": [
-        ["actionId", 317],
-        ["reason", 318],
-        ["requestId", 320]
+        ["actionId", 262],
+        ["reason", 263],
+        ["requestId", 265]
       ]
     },
     {
@@ -1070,7 +893,7 @@
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 319 },
+    { "t": "optional", "in": 264 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "string",
@@ -1079,7 +902,7 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "object", "shape": [["id", 322]] },
+    { "t": "object", "shape": [["id", 267]] },
     {
       "t": "string",
       "checks": [
@@ -1090,12 +913,12 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["grantKey", 324],
-        ["venueId", 325],
-        ["owner", 326],
-        ["subAccounts", 327],
-        ["endsInDays", 331]
+        ["id", 267],
+        ["grantKey", 269],
+        ["venueId", 270],
+        ["owner", 271],
+        ["subAccounts", 272],
+        ["endsInDays", 276]
       ]
     },
     {
@@ -1116,28 +939,28 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "array", "el": 328, "checks": [{ "k": "max_length", "n": 32 }] },
+    { "t": "array", "el": 273, "checks": [{ "k": "max_length", "n": 32 }] },
     {
       "t": "object",
       "shape": [
-        ["subAccount", 329],
-        ["name", 330]
+        ["subAccount", 274],
+        ["name", 275]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
-    { "t": "nullable", "in": 332 },
+    { "t": "nullable", "in": 277 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["includeTest", 334]
+        ["id", 267],
+        ["includeTest", 279]
       ]
     },
-    { "t": "optional", "in": 335 },
+    { "t": "optional", "in": 280 },
     { "t": "boolean" },
-    { "t": "object", "shape": [["requestId", 337]] },
+    { "t": "object", "shape": [["requestId", 282]] },
     {
       "t": "string",
       "checks": [
@@ -1151,8 +974,8 @@
     {
       "t": "object",
       "shape": [
-        ["requestId", 339],
-        ["input", 340]
+        ["requestId", 284],
+        ["input", 285]
       ]
     },
     {
@@ -1165,10 +988,10 @@
         }
       ]
     },
-    { "t": "record", "key": 341, "value": 342, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
+    { "t": "record", "key": 286, "value": 287, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
-    { "t": "object", "shape": [["requestId", 344]] },
+    { "t": "object", "shape": [["requestId", 289]] },
     {
       "t": "string",
       "checks": [
@@ -1182,23 +1005,23 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 346]
+        ["id", 267],
+        ["limit", 291]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["name", 348],
-        ["instructions", 349],
-        ["tools", 350],
-        ["acceptKey", 352]
+        ["name", 293],
+        ["instructions", 294],
+        ["tools", 295],
+        ["acceptKey", 297]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 20000 }] },
-    { "t": "array", "el": 351, "checks": [{ "k": "max_length", "n": 50 }] },
+    { "t": "array", "el": 296, "checks": [{ "k": "max_length", "n": 50 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
     {
       "t": "string",
@@ -1207,7 +1030,7 @@
         { "k": "max_length", "n": 128 }
       ]
     },
-    { "t": "object", "shape": [["description", 354]] },
+    { "t": "object", "shape": [["description", 299]] },
     {
       "t": "string",
       "checks": [
@@ -1218,9 +1041,9 @@
     {
       "t": "object",
       "shape": [
-        ["id", 356],
-        ["requestId", 357],
-        ["ask", 358]
+        ["id", 301],
+        ["requestId", 302],
+        ["ask", 303]
       ]
     },
     {
@@ -1241,48 +1064,48 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 360]
+        ["id", 267],
+        ["limit", 305]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["dataClass", 362]
+        ["id", 267],
+        ["dataClass", 307]
       ]
     },
     { "t": "enum", "values": ["own_data", "market_data", "draft_write", "live_write"] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["dataClass", 364]
+        ["id", 267],
+        ["dataClass", 309]
       ]
     },
     { "t": "enum", "values": ["own_data", "market_data", "draft_write", "live_write"] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["coOwner", 366]
+        ["id", 267],
+        ["coOwner", 311]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["coOwner", 368]
+        ["id", 267],
+        ["coOwner", 313]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["template", 370],
-        ["createKey", 371]
+        ["template", 315],
+        ["createKey", 316]
       ]
     },
     {
@@ -1302,8 +1125,8 @@
     {
       "t": "object",
       "shape": [
-        ["id", 373],
-        ["confirm", 374]
+        ["id", 318],
+        ["confirm", 319]
       ]
     },
     {
@@ -1317,10 +1140,10 @@
     {
       "t": "object",
       "shape": [
-        ["id", 376],
-        ["requestId", 377],
-        ["tool", 378],
-        ["input", 379]
+        ["id", 321],
+        ["requestId", 322],
+        ["tool", 323],
+        ["input", 324]
       ]
     },
     {
@@ -1344,25 +1167,25 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "record", "key": 380, "value": 381, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
+    { "t": "record", "key": 325, "value": 326, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 383]
+        ["id", 267],
+        ["limit", 328]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 50, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 385],
-        ["requestId", 386],
-        ["cases", 387],
-        ["repeats", 391],
-        ["threshold", 392]
+        ["id", 330],
+        ["requestId", 331],
+        ["cases", 332],
+        ["repeats", 336],
+        ["threshold", 337]
       ]
     },
     {
@@ -1379,19 +1202,19 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "array", "el": 388, "checks": [{ "k": "max_length", "n": 100 }] },
+    { "t": "array", "el": 333, "checks": [{ "k": "max_length", "n": 100 }] },
     {
       "t": "object",
       "shape": [
-        ["input", 389],
-        ["expected", 390]
+        ["input", 334],
+        ["expected", 335]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 20000 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 20000 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
-    { "t": "object", "shape": [["id", 394]] },
+    { "t": "object", "shape": [["id", 339]] },
     {
       "t": "string",
       "checks": [
@@ -1399,7 +1222,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "object", "shape": [["token", 396]] },
+    { "t": "object", "shape": [["token", 341]] },
     {
       "t": "string",
       "checks": [
@@ -1407,31 +1230,31 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "object", "shape": [["limit", 398]] },
+    { "t": "object", "shape": [["limit", 343]] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["perCall", 400],
-        ["perSession", 402],
-        ["perPeriod", 404],
-        ["stepUpApprovalId", 760]
+        ["id", 267],
+        ["perCall", 345],
+        ["perSession", 347],
+        ["perPeriod", 349],
+        ["stepUpApprovalId", 705]
       ]
     },
-    { "t": "nullable", "in": 401 },
+    { "t": "nullable", "in": 346 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "nullable", "in": 403 },
+    { "t": "nullable", "in": 348 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "nullable", "in": 405 },
+    { "t": "nullable", "in": 350 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "object", "shape": [["limit", 407]] },
+    { "t": "object", "shape": [["limit", 352]] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 409],
-        ["itemId", 410]
+        ["id", 354],
+        ["itemId", 355]
       ]
     },
     {
@@ -1454,16 +1277,16 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 412]
+        ["id", 267],
+        ["limit", 357]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 414],
-        ["enabled", 415]
+        ["id", 359],
+        ["enabled", 360]
       ]
     },
     {
@@ -1477,8 +1300,8 @@
     {
       "t": "object",
       "shape": [
-        ["id", 417],
-        ["address", 418]
+        ["id", 362],
+        ["address", 363]
       ]
     },
     {
@@ -1488,15 +1311,15 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 419 },
+    { "t": "nullable", "in": 364 },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{40}$/" }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["effect", 421],
-        ["action", 422],
-        ["scope", 423]
+        ["id", 267],
+        ["effect", 366],
+        ["action", 367],
+        ["scope", 368]
       ]
     },
     { "t": "enum", "values": ["allow", "deny"] },
@@ -1505,22 +1328,22 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["action", 425],
-        ["account", 426]
+        ["id", 267],
+        ["action", 370],
+        ["account", 371]
       ]
     },
     { "t": "enum", "values": ["place_order", "cancel_order", "amend_order"] },
-    { "t": "union", "options": [427, 428] },
+    { "t": "union", "options": [372, 373] },
     { "t": "literal", "values": ["main"] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^sub:0x[0-9a-f]{40}$/" }] },
     {
       "t": "object",
       "shape": [
-        ["userId", 430],
-        ["id", 431],
-        ["action", 432],
-        ["account", 426]
+        ["userId", 375],
+        ["id", 376],
+        ["action", 377],
+        ["account", 371]
       ]
     },
     {
@@ -1541,8 +1364,8 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["ruleId", 434]
+        ["id", 267],
+        ["ruleId", 379]
       ]
     },
     {
@@ -1558,16 +1381,16 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["rulesRequired", 436]
+        ["id", 267],
+        ["rulesRequired", 381]
       ]
     },
     { "t": "boolean" },
     {
       "t": "object",
       "shape": [
-        ["id", 438],
-        ["keep", 439]
+        ["id", 383],
+        ["keep", 384]
       ]
     },
     {
@@ -1581,8 +1404,8 @@
     {
       "t": "object",
       "shape": [
-        ["id", 441],
-        ["surfaces", 442]
+        ["id", 386],
+        ["surfaces", 387]
       ]
     },
     {
@@ -1594,7 +1417,7 @@
     },
     {
       "t": "array",
-      "el": 443,
+      "el": 388,
       "checks": [
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 3 }
@@ -1610,9 +1433,9 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["tool", 445],
-        ["input", 446]
+        ["id", 267],
+        ["tool", 390],
+        ["input", 391]
       ]
     },
     {
@@ -1622,31 +1445,31 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "record", "key": 447, "value": 448, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
+    { "t": "record", "key": 392, "value": 393, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 450]
+        ["id", 267],
+        ["limit", 395]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["on", 452]
+        ["id", 267],
+        ["on", 397]
       ]
     },
     { "t": "boolean" },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["tool", 454],
-        ["choice", 455]
+        ["id", 267],
+        ["tool", 399],
+        ["choice", 400]
       ]
     },
     {
@@ -1660,10 +1483,10 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["sessionId", 457],
-        ["requestId", 458],
-        ["ask", 459]
+        ["id", 267],
+        ["sessionId", 402],
+        ["requestId", 403],
+        ["ask", 404]
       ]
     },
     {
@@ -1693,20 +1516,20 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 461]
+        ["id", 267],
+        ["limit", 406]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 463],
-        ["name", 464],
-        ["instructions", 465],
-        ["tools", 466],
-        ["perSessionCap", 468],
-        ["stepUpApprovalId", 760]
+        ["id", 408],
+        ["name", 409],
+        ["instructions", 410],
+        ["tools", 411],
+        ["perSessionCap", 413],
+        ["stepUpApprovalId", 705]
       ]
     },
     {
@@ -1718,15 +1541,15 @@
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 20000 }] },
-    { "t": "array", "el": 467, "checks": [{ "k": "max_length", "n": 50 }] },
+    { "t": "array", "el": 412, "checks": [{ "k": "max_length", "n": 50 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
-    { "t": "nullable", "in": 469 },
+    { "t": "nullable", "in": 414 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 471],
-        ["scheduleId", 472]
+        ["id", 416],
+        ["scheduleId", 417]
       ]
     },
     {
@@ -1746,12 +1569,12 @@
     {
       "t": "object",
       "shape": [
-        ["id", 474],
-        ["createKey", 475],
-        ["repeat", 476],
-        ["intervalMinutes", 477],
-        ["perRunCap", 478],
-        ["ask", 479]
+        ["id", 419],
+        ["createKey", 420],
+        ["repeat", 421],
+        ["intervalMinutes", 422],
+        ["perRunCap", 423],
+        ["ask", 424]
       ]
     },
     {
@@ -1772,12 +1595,12 @@
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 2000 }] },
-    { "t": "object", "shape": [["id", 471]] },
+    { "t": "object", "shape": [["id", 416]] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["sessionId", 482]
+        ["id", 267],
+        ["sessionId", 427]
       ]
     },
     {
@@ -1793,9 +1616,9 @@
     {
       "t": "object",
       "shape": [
-        ["id", 484],
-        ["includeTranscripts", 485],
-        ["includeMemory", 486]
+        ["id", 429],
+        ["includeTranscripts", 430],
+        ["includeMemory", 431]
       ]
     },
     {
@@ -1810,21 +1633,21 @@
     {
       "t": "object",
       "shape": [
-        ["id", 484],
-        ["includeTranscripts", 485],
-        ["includeMemory", 486],
-        ["confirmed", 488]
+        ["id", 429],
+        ["includeTranscripts", 430],
+        ["includeMemory", 431],
+        ["confirmed", 433]
       ]
     },
     { "t": "boolean" },
-    { "t": "object", "shape": [["limit", 490]] },
+    { "t": "object", "shape": [["limit", 435]] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 492],
-        ["runId", 493],
-        ["payload", 494]
+        ["id", 437],
+        ["runId", 438],
+        ["payload", 439]
       ]
     },
     {
@@ -1847,9 +1670,9 @@
     {
       "t": "object",
       "shape": [
-        ["amount", 495],
-        ["assetId", 496],
-        ["destination", 497]
+        ["amount", 440],
+        ["assetId", 441],
+        ["destination", 442]
       ]
     },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[0-9]+(\\.[0-9]+)?$/" }] },
@@ -1870,11 +1693,11 @@
     {
       "t": "object",
       "shape": [
-        ["id", 499],
-        ["requestId", 500],
-        ["ask", 501],
-        ["content", 502],
-        ["outputSchema", 504]
+        ["id", 444],
+        ["requestId", 445],
+        ["ask", 446],
+        ["content", 447],
+        ["outputSchema", 449]
       ]
     },
     {
@@ -1892,26 +1715,26 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
-    { "t": "optional", "in": 503 },
+    { "t": "optional", "in": 448 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 8000 }] },
-    { "t": "optional", "in": 505 },
+    { "t": "optional", "in": 450 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 507]
+        ["id", 267],
+        ["limit", 452]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["sessionId", 509],
-        ["requestId", 510],
-        ["tool", 511],
-        ["input", 512]
+        ["id", 267],
+        ["sessionId", 454],
+        ["requestId", 455],
+        ["tool", 456],
+        ["input", 457]
       ]
     },
     {
@@ -1938,15 +1761,15 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "record", "key": 513, "value": 514, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
+    { "t": "record", "key": 458, "value": 459, "checks": [{ "k": "refine", "id": "at_most_eight_keys" }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 4000 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 516],
-        ["requestId", 517],
-        ["tool", 518]
+        ["id", 461],
+        ["requestId", 462],
+        ["tool", 463]
       ]
     },
     {
@@ -1973,8 +1796,8 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["ask", 520]
+        ["id", 267],
+        ["ask", 465]
       ]
     },
     {
@@ -1987,11 +1810,11 @@
     {
       "t": "object",
       "shape": [
-        ["id", 522],
-        ["createKey", 523],
-        ["subject", 524],
-        ["perRunCap", 525],
-        ["ask", 526]
+        ["id", 467],
+        ["createKey", 468],
+        ["subject", 469],
+        ["perRunCap", 470],
+        ["ask", 471]
       ]
     },
     {
@@ -2014,12 +1837,12 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["limit", 528]
+        ["id", 267],
+        ["limit", 473]
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
-    { "t": "object", "shape": [["id", 530]] },
+    { "t": "object", "shape": [["id", 475]] },
     {
       "t": "string",
       "checks": [
@@ -2030,11 +1853,11 @@
     {
       "t": "object",
       "shape": [
-        ["id", 532],
-        ["alertAt", 533],
-        ["hardLimit", 535],
-        ["email", 537],
-        ["stepUpApprovalId", 760]
+        ["id", 477],
+        ["alertAt", 478],
+        ["hardLimit", 480],
+        ["email", 482],
+        ["stepUpApprovalId", 705]
       ]
     },
     {
@@ -2044,20 +1867,20 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 534 },
+    { "t": "nullable", "in": 479 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "nullable", "in": 536 },
+    { "t": "nullable", "in": 481 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
     { "t": "boolean" },
-    { "t": "object", "shape": [["targets", 539]] },
-    { "t": "optional", "in": 540 },
-    { "t": "array", "el": 541 },
+    { "t": "object", "shape": [["targets", 484]] },
+    { "t": "optional", "in": 485 },
+    { "t": "array", "el": 486 },
     {
       "t": "object",
       "shape": [
-        ["asset", 542],
-        ["plane", 543],
-        ["weight", 544]
+        ["asset", 487],
+        ["plane", 488],
+        ["weight", 489]
       ]
     },
     {
@@ -2072,13 +1895,13 @@
     {
       "t": "object",
       "shape": [
-        ["subjectId", 546],
-        ["region", 548],
-        ["asDecision", 550],
-        ["writeReviewedBy", 552]
+        ["subjectId", 491],
+        ["region", 493],
+        ["asDecision", 495],
+        ["writeReviewedBy", 497]
       ]
     },
-    { "t": "optional", "in": 547 },
+    { "t": "optional", "in": 492 },
     {
       "t": "string",
       "checks": [
@@ -2086,7 +1909,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 549 },
+    { "t": "optional", "in": 494 },
     {
       "t": "string",
       "checks": [
@@ -2094,19 +1917,19 @@
         { "k": "max_length", "n": 8 }
       ]
     },
-    { "t": "optional", "in": 551 },
+    { "t": "optional", "in": 496 },
     { "t": "boolean" },
-    { "t": "optional", "in": 553 },
+    { "t": "optional", "in": 498 },
     { "t": "boolean" },
     {
       "t": "object",
       "shape": [
-        ["recordId", 555],
-        ["reviewerId", 557],
-        ["decision", 559]
+        ["recordId", 500],
+        ["reviewerId", 502],
+        ["decision", 504]
       ]
     },
-    { "t": "optional", "in": 556 },
+    { "t": "optional", "in": 501 },
     {
       "t": "string",
       "checks": [
@@ -2114,7 +1937,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 558 },
+    { "t": "optional", "in": 503 },
     {
       "t": "string",
       "checks": [
@@ -2122,9 +1945,9 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 560 },
+    { "t": "optional", "in": 505 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 32 }] },
-    { "t": "object", "shape": [["changeId", 562]] },
+    { "t": "object", "shape": [["changeId", 507]] },
     {
       "t": "string",
       "checks": [
@@ -2138,11 +1961,11 @@
     {
       "t": "object",
       "shape": [
-        ["task", 564],
-        ["maxOutputTokens", 565],
-        ["inputPerMillion", 566],
-        ["outputPerMillion", 568],
-        ["requestId", 570]
+        ["task", 509],
+        ["maxOutputTokens", 510],
+        ["inputPerMillion", 511],
+        ["outputPerMillion", 513],
+        ["requestId", 515]
       ]
     },
     {
@@ -2153,9 +1976,9 @@
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "nullable", "in": 567 },
+    { "t": "nullable", "in": 512 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
-    { "t": "nullable", "in": 569 },
+    { "t": "nullable", "in": 514 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 40 }] },
     {
       "t": "string",
@@ -2164,12 +1987,12 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "object", "shape": [["changeId", 562]] },
+    { "t": "object", "shape": [["changeId", 507]] },
     {
       "t": "object",
       "shape": [
-        ["runId", 573],
-        ["text", 574]
+        ["runId", 518],
+        ["text", 519]
       ],
       "catchall": "strict"
     },
@@ -2180,7 +2003,7 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 20000 }] },
-    { "t": "object", "shape": [["runId", 576]], "catchall": "strict" },
+    { "t": "object", "shape": [["runId", 521]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
@@ -2190,12 +2013,12 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 578],
-        ["requestId", 579],
-        ["task", 580],
-        ["ask", 581],
-        ["steps", 582],
-        ["notice", 583]
+        ["sessionId", 523],
+        ["requestId", 524],
+        ["task", 525],
+        ["ask", 526],
+        ["steps", 527],
+        ["notice", 528]
       ],
       "catchall": "strict"
     },
@@ -2225,12 +2048,12 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 585],
-        ["requestId", 586],
-        ["task", 587],
-        ["system", 588],
-        ["messages", 590],
-        ["maxOutputTokens", 594]
+        ["sessionId", 530],
+        ["requestId", 531],
+        ["task", 532],
+        ["system", 533],
+        ["messages", 535],
+        ["maxOutputTokens", 539]
       ]
     },
     {
@@ -2247,11 +2070,11 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "optional", "in": 589 },
+    { "t": "optional", "in": 534 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 20000 }] },
     {
       "t": "array",
-      "el": 591,
+      "el": 536,
       "checks": [
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 200 }
@@ -2260,8 +2083,8 @@
     {
       "t": "object",
       "shape": [
-        ["role", 592],
-        ["content", 593]
+        ["role", 537],
+        ["content", 538]
       ]
     },
     { "t": "enum", "values": ["user", "assistant"] },
@@ -2272,14 +2095,14 @@
         { "k": "max_length", "n": 200000 }
       ]
     },
-    { "t": "optional", "in": 595 },
+    { "t": "optional", "in": 540 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["runId", 597],
-        ["cursor", 598],
-        ["limit", 600]
+        ["runId", 542],
+        ["cursor", 543],
+        ["limit", 545]
       ],
       "catchall": "strict"
     },
@@ -2289,10 +2112,10 @@
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 599 },
+    { "t": "optional", "in": 544 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
-    { "t": "object", "shape": [["runId", 602]], "catchall": "strict" },
+    { "t": "object", "shape": [["runId", 547]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
@@ -2302,8 +2125,8 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 604],
-        ["limit", 605]
+        ["sessionId", 549],
+        ["limit", 550]
       ],
       "catchall": "strict"
     },
@@ -2317,8 +2140,8 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 607],
-        ["requestId", 608]
+        ["sessionId", 552],
+        ["requestId", 553]
       ],
       "catchall": "strict"
     },
@@ -2338,12 +2161,12 @@
     {
       "t": "object",
       "shape": [
-        ["tool", 610],
-        ["plane", 611],
-        ["now", 612],
-        ["ticker", 614],
-        ["markets", 626],
-        ["bookTop", 633]
+        ["tool", 555],
+        ["plane", 556],
+        ["now", 557],
+        ["ticker", 559],
+        ["markets", 571],
+        ["bookTop", 578]
       ],
       "catchall": "strict"
     },
@@ -2355,7 +2178,7 @@
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 613 },
+    { "t": "optional", "in": 558 },
     {
       "t": "string",
       "checks": [
@@ -2366,17 +2189,17 @@
         }
       ]
     },
-    { "t": "optional", "in": 615 },
-    { "t": "nullable", "in": 616 },
+    { "t": "optional", "in": 560 },
+    { "t": "nullable", "in": 561 },
     {
       "t": "object",
       "shape": [
-        ["marketId", 617],
-        ["last", 618],
-        ["volume24h", 620],
-        ["change24hBps", 622],
-        ["asOf", 624],
-        ["maxAgeMs", 625]
+        ["marketId", 562],
+        ["last", 563],
+        ["volume24h", 565],
+        ["change24hBps", 567],
+        ["asOf", 569],
+        ["maxAgeMs", 570]
       ]
     },
     {
@@ -2386,23 +2209,23 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 619 },
+    { "t": "nullable", "in": 564 },
     { "t": "string" },
-    { "t": "nullable", "in": 621 },
+    { "t": "nullable", "in": 566 },
     { "t": "string" },
-    { "t": "nullable", "in": 623 },
+    { "t": "nullable", "in": 568 },
     { "t": "number", "checks": [{ "k": "int" }] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 627 },
-    { "t": "nullable", "in": 628 },
-    { "t": "array", "el": 629, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 572 },
+    { "t": "nullable", "in": 573 },
+    { "t": "array", "el": 574, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["marketId", 630],
-        ["symbol", 631],
-        ["status", 632]
+        ["marketId", 575],
+        ["symbol", 576],
+        ["status", 577]
       ]
     },
     {
@@ -2420,16 +2243,16 @@
       ]
     },
     { "t": "enum", "values": ["open", "halted", "closed"] },
-    { "t": "optional", "in": 634 },
-    { "t": "nullable", "in": 635 },
+    { "t": "optional", "in": 579 },
+    { "t": "nullable", "in": 580 },
     {
       "t": "object",
       "shape": [
-        ["marketId", 636],
-        ["bid", 637],
-        ["ask", 639],
-        ["asOf", 641],
-        ["maxAgeMs", 642]
+        ["marketId", 581],
+        ["bid", 582],
+        ["ask", 584],
+        ["asOf", 586],
+        ["maxAgeMs", 587]
       ]
     },
     {
@@ -2439,33 +2262,33 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 638 },
+    { "t": "nullable", "in": 583 },
     { "t": "string" },
-    { "t": "nullable", "in": 640 },
+    { "t": "nullable", "in": 585 },
     { "t": "string" },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["fixtures", 644],
-        ["limit", 655],
-        ["marketPlane", 657],
-        ["marketAllowlist", 659],
-        ["now", 662],
-        ["signalInputsLaw", 664]
+        ["fixtures", 589],
+        ["limit", 600],
+        ["marketPlane", 602],
+        ["marketAllowlist", 604],
+        ["now", 607],
+        ["signalInputsLaw", 609]
       ]
     },
-    { "t": "array", "el": 645, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "array", "el": 590, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["marketId", 646],
-        ["last", 647],
-        ["volume24h", 649],
-        ["change24hBps", 651],
-        ["asOf", 653],
-        ["maxAgeMs", 654]
+        ["marketId", 591],
+        ["last", 592],
+        ["volume24h", 594],
+        ["change24hBps", 596],
+        ["asOf", 598],
+        ["maxAgeMs", 599]
       ]
     },
     {
@@ -2475,20 +2298,20 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "nullable", "in": 648 },
+    { "t": "nullable", "in": 593 },
     { "t": "string" },
-    { "t": "nullable", "in": 650 },
+    { "t": "nullable", "in": 595 },
     { "t": "string" },
-    { "t": "nullable", "in": 652 },
+    { "t": "nullable", "in": 597 },
     { "t": "number", "checks": [{ "k": "int" }] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 656 },
+    { "t": "optional", "in": 601 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
-    { "t": "optional", "in": 658 },
+    { "t": "optional", "in": 603 },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 660 },
-    { "t": "array", "el": 661, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 605 },
+    { "t": "array", "el": 606, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "string",
       "checks": [
@@ -2496,7 +2319,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 663 },
+    { "t": "optional", "in": 608 },
     {
       "t": "string",
       "checks": [
@@ -2507,85 +2330,164 @@
         }
       ]
     },
-    { "t": "optional", "in": 665 },
+    { "t": "optional", "in": 610 },
+    { "t": "nullable", "in": 611 },
+    { "t": "union", "options": [612, 614] },
+    { "t": "object", "shape": [["published", 613]] },
+    { "t": "literal", "values": [false] },
+    {
+      "t": "object",
+      "shape": [
+        ["published", 615],
+        ["p0_11", 616],
+        ["allowedInputs", 617],
+        ["rankingRecipeId", 619]
+      ]
+    },
+    { "t": "literal", "values": [true] },
+    { "t": "literal", "values": ["sealed"] },
+    { "t": "array", "el": 618, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
+    { "t": "literal", "values": ["abs_change_x_log_volume"] },
+    {
+      "t": "object",
+      "shape": [
+        ["plane", 621],
+        ["signalInputsLaw", 622],
+        ["tickers", 633],
+        ["marketAllowlist", 644],
+        ["now", 647]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["live", "dark"] },
+    { "t": "optional", "in": 623 },
+    { "t": "nullable", "in": 624 },
+    { "t": "union", "options": [625, 627] },
+    { "t": "object", "shape": [["published", 626]] },
+    { "t": "literal", "values": [false] },
+    {
+      "t": "object",
+      "shape": [
+        ["published", 628],
+        ["p0_11", 629],
+        ["allowedInputs", 630],
+        ["rankingRecipeId", 632]
+      ]
+    },
+    { "t": "literal", "values": [true] },
+    { "t": "literal", "values": ["sealed"] },
+    { "t": "array", "el": 631, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
+    { "t": "literal", "values": ["abs_change_x_log_volume"] },
+    { "t": "array", "el": 634, "checks": [{ "k": "max_length", "n": 500 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["marketId", 635],
+        ["last", 636],
+        ["volume24h", 638],
+        ["change24hBps", 640],
+        ["asOf", 642],
+        ["maxAgeMs", 643]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "nullable", "in": 637 },
+    { "t": "string" },
+    { "t": "nullable", "in": 639 },
+    { "t": "string" },
+    { "t": "nullable", "in": 641 },
+    { "t": "number", "checks": [{ "k": "int" }] },
+    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
+    { "t": "optional", "in": 645 },
+    { "t": "array", "el": 646, "checks": [{ "k": "max_length", "n": 500 }] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "optional", "in": 648 },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "format",
+          "format": "datetime",
+          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["plane", 650],
+        ["signalInputsLaw", 651],
+        ["tickers", 662],
+        ["marketAllowlist", 673],
+        ["now", 676],
+        ["tickersLimit", 678]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["live", "dark"] },
+    { "t": "optional", "in": 652 },
+    { "t": "nullable", "in": 653 },
+    { "t": "union", "options": [654, 656] },
+    { "t": "object", "shape": [["published", 655]] },
+    { "t": "literal", "values": [false] },
+    {
+      "t": "object",
+      "shape": [
+        ["published", 657],
+        ["p0_11", 658],
+        ["allowedInputs", 659],
+        ["rankingRecipeId", 661]
+      ]
+    },
+    { "t": "literal", "values": [true] },
+    { "t": "literal", "values": ["sealed"] },
+    { "t": "array", "el": 660, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
+    { "t": "literal", "values": ["abs_change_x_log_volume"] },
+    { "t": "array", "el": 663, "checks": [{ "k": "max_length", "n": 50 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["marketId", 664],
+        ["last", 665],
+        ["volume24h", 667],
+        ["change24hBps", 669],
+        ["asOf", 671],
+        ["maxAgeMs", 672]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
     { "t": "nullable", "in": 666 },
-    { "t": "union", "options": [667, 669] },
-    { "t": "object", "shape": [["published", 668]] },
-    { "t": "literal", "values": [false] },
-    {
-      "t": "object",
-      "shape": [
-        ["published", 670],
-        ["p0_11", 671],
-        ["allowedInputs", 672],
-        ["rankingRecipeId", 674]
-      ]
-    },
-    { "t": "literal", "values": [true] },
-    { "t": "literal", "values": ["sealed"] },
-    { "t": "array", "el": 673, "checks": [{ "k": "max_length", "n": 20 }] },
-    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
-    { "t": "literal", "values": ["abs_change_x_log_volume"] },
-    {
-      "t": "object",
-      "shape": [
-        ["plane", 676],
-        ["signalInputsLaw", 677],
-        ["tickers", 688],
-        ["marketAllowlist", 699],
-        ["now", 702]
-      ],
-      "catchall": "strict"
-    },
-    { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 678 },
-    { "t": "nullable", "in": 679 },
-    { "t": "union", "options": [680, 682] },
-    { "t": "object", "shape": [["published", 681]] },
-    { "t": "literal", "values": [false] },
-    {
-      "t": "object",
-      "shape": [
-        ["published", 683],
-        ["p0_11", 684],
-        ["allowedInputs", 685],
-        ["rankingRecipeId", 687]
-      ]
-    },
-    { "t": "literal", "values": [true] },
-    { "t": "literal", "values": ["sealed"] },
-    { "t": "array", "el": 686, "checks": [{ "k": "max_length", "n": 20 }] },
-    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
-    { "t": "literal", "values": ["abs_change_x_log_volume"] },
-    { "t": "array", "el": 689, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "object",
-      "shape": [
-        ["marketId", 690],
-        ["last", 691],
-        ["volume24h", 693],
-        ["change24hBps", 695],
-        ["asOf", 697],
-        ["maxAgeMs", 698]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "nullable", "in": 692 },
     { "t": "string" },
-    { "t": "nullable", "in": 694 },
+    { "t": "nullable", "in": 668 },
     { "t": "string" },
-    { "t": "nullable", "in": 696 },
+    { "t": "nullable", "in": 670 },
     { "t": "number", "checks": [{ "k": "int" }] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 700 },
-    { "t": "array", "el": 701, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 674 },
+    { "t": "array", "el": 675, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "string",
       "checks": [
@@ -2593,7 +2495,7 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 703 },
+    { "t": "optional", "in": 677 },
     {
       "t": "string",
       "checks": [
@@ -2604,96 +2506,17 @@
         }
       ]
     },
-    {
-      "t": "object",
-      "shape": [
-        ["plane", 705],
-        ["signalInputsLaw", 706],
-        ["tickers", 717],
-        ["marketAllowlist", 728],
-        ["now", 731],
-        ["tickersLimit", 733]
-      ],
-      "catchall": "strict"
-    },
-    { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 707 },
-    { "t": "nullable", "in": 708 },
-    { "t": "union", "options": [709, 711] },
-    { "t": "object", "shape": [["published", 710]] },
-    { "t": "literal", "values": [false] },
-    {
-      "t": "object",
-      "shape": [
-        ["published", 712],
-        ["p0_11", 713],
-        ["allowedInputs", 714],
-        ["rankingRecipeId", 716]
-      ]
-    },
-    { "t": "literal", "values": [true] },
-    { "t": "literal", "values": ["sealed"] },
-    { "t": "array", "el": 715, "checks": [{ "k": "max_length", "n": 20 }] },
-    { "t": "enum", "values": ["last", "volume24h", "change24hBps", "spread", "funding"] },
-    { "t": "literal", "values": ["abs_change_x_log_volume"] },
-    { "t": "array", "el": 718, "checks": [{ "k": "max_length", "n": 50 }] },
-    {
-      "t": "object",
-      "shape": [
-        ["marketId", 719],
-        ["last", 720],
-        ["volume24h", 722],
-        ["change24hBps", 724],
-        ["asOf", 726],
-        ["maxAgeMs", 727]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "nullable", "in": 721 },
-    { "t": "string" },
-    { "t": "nullable", "in": 723 },
-    { "t": "string" },
-    { "t": "nullable", "in": 725 },
-    { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 86400000, "incl": true }] },
-    { "t": "optional", "in": 729 },
-    { "t": "array", "el": 730, "checks": [{ "k": "max_length", "n": 500 }] },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    { "t": "optional", "in": 732 },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "datetime",
-          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/"
-        }
-      ]
-    },
-    { "t": "optional", "in": 734 },
+    { "t": "optional", "in": 679 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
     { "t": "object", "shape": [], "catchall": "strict" },
-    { "t": "object", "shape": [["sessionId", 737]] },
+    { "t": "object", "shape": [["sessionId", 682]] },
     {
       "t": "string",
       "checks": [
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "object", "shape": [["sessionId", 739]] },
+    { "t": "object", "shape": [["sessionId", 684]] },
     {
       "t": "string",
       "checks": [
@@ -2703,9 +2526,9 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 741],
-        ["cursor", 742],
-        ["limit", 744]
+        ["sessionId", 686],
+        ["cursor", 687],
+        ["limit", 689]
       ],
       "catchall": "strict"
     },
@@ -2715,14 +2538,14 @@
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 743 },
+    { "t": "optional", "in": 688 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 16 }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["sessionId", 746],
-        ["limit", 747]
+        ["sessionId", 691],
+        ["limit", 692]
       ]
     },
     {
@@ -2731,18 +2554,18 @@
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 748 },
+    { "t": "optional", "in": 693 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["limit", 750],
-        ["cursor", 752]
+        ["limit", 695],
+        ["cursor", 697]
       ]
     },
-    { "t": "optional", "in": 751 },
+    { "t": "optional", "in": 696 },
     { "t": "number", "checks": [{ "k": "int" }] },
-    { "t": "optional", "in": 753 },
+    { "t": "optional", "in": 698 },
     {
       "t": "string",
       "checks": [
@@ -2750,9 +2573,9 @@
         { "k": "max_length", "n": 512 }
       ]
     },
-    { "t": "object", "shape": [["agentId", 755]] },
+    { "t": "object", "shape": [["agentId", 700]] },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "object", "shape": [["sessionId", 757]] },
+    { "t": "object", "shape": [["sessionId", 702]] },
     {
       "t": "string",
       "checks": [
@@ -2769,11 +2592,11 @@
     {
       "t": "object",
       "shape": [
-        ["id", 322],
-        ["paused", 436]
+        ["id", 267],
+        ["paused", 381]
       ]
     },
-    { "t": "optional", "in": 761 },
+    { "t": "optional", "in": 706 },
     {
       "t": "string",
       "checks": [
@@ -2784,12 +2607,12 @@
     {
       "t": "object",
       "shape": [
-        ["tool", 763],
-        ["plane", 764],
-        ["articles", 765],
-        ["moneyRequest", 772],
-        ["kbPlane", 774],
-        ["limit", 776]
+        ["tool", 708],
+        ["plane", 709],
+        ["articles", 710],
+        ["moneyRequest", 717],
+        ["kbPlane", 719],
+        ["limit", 721]
       ],
       "catchall": "strict"
     },
@@ -2801,15 +2624,15 @@
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 766 },
-    { "t": "nullable", "in": 767 },
-    { "t": "array", "el": 768, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "optional", "in": 711 },
+    { "t": "nullable", "in": 712 },
+    { "t": "array", "el": 713, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["articleKey", 769],
-        ["titleKey", 770],
-        ["bodyKey", 771]
+        ["articleKey", 714],
+        ["titleKey", 715],
+        ["bodyKey", 716]
       ]
     },
     {
@@ -2833,52 +2656,52 @@
         { "k": "max_length", "n": 160 }
       ]
     },
-    { "t": "optional", "in": 773 },
+    { "t": "optional", "in": 718 },
     { "t": "boolean" },
-    { "t": "optional", "in": 775 },
+    { "t": "optional", "in": 720 },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 777 },
+    { "t": "optional", "in": 722 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["ticketId", 779],
-        ["body", 782]
+        ["ticketId", 724],
+        ["body", 727]
       ]
     },
-    { "t": "optional", "in": 780 },
-    { "t": "nullable", "in": 781 },
+    { "t": "optional", "in": 725 },
+    { "t": "nullable", "in": 726 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
-    { "t": "optional", "in": 783 },
-    { "t": "nullable", "in": 784 },
+    { "t": "optional", "in": 728 },
+    { "t": "nullable", "in": 729 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 5000 }] },
     {
       "t": "object",
       "shape": [
-        ["plane", 786],
-        ["kbPlane", 787],
-        ["kbHitCount", 789],
-        ["requireKb", 791]
+        ["plane", 731],
+        ["kbPlane", 732],
+        ["kbHitCount", 734],
+        ["requireKb", 736]
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 788 },
+    { "t": "optional", "in": 733 },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 790 },
+    { "t": "optional", "in": 735 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 10000, "incl": true }] },
-    { "t": "optional", "in": 792 },
+    { "t": "optional", "in": 737 },
     { "t": "boolean" },
     {
       "t": "object",
       "shape": [
-        ["tool", 794],
-        ["plane", 795],
-        ["articles", 796],
-        ["ticket", 803],
-        ["account", 810],
-        ["occurredAt", 816],
-        ["kbPlane", 818],
-        ["limit", 820]
+        ["tool", 739],
+        ["plane", 740],
+        ["articles", 741],
+        ["ticket", 748],
+        ["account", 755],
+        ["occurredAt", 761],
+        ["kbPlane", 763],
+        ["limit", 765]
       ],
       "catchall": "strict"
     },
@@ -2890,15 +2713,15 @@
       ]
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 797 },
-    { "t": "nullable", "in": 798 },
-    { "t": "array", "el": 799, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "optional", "in": 742 },
+    { "t": "nullable", "in": 743 },
+    { "t": "array", "el": 744, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["articleKey", 800],
-        ["titleKey", 801],
-        ["bodyKey", 802]
+        ["articleKey", 745],
+        ["titleKey", 746],
+        ["bodyKey", 747]
       ]
     },
     {
@@ -2922,15 +2745,15 @@
         { "k": "max_length", "n": 160 }
       ]
     },
-    { "t": "optional", "in": 804 },
-    { "t": "nullable", "in": 805 },
+    { "t": "optional", "in": 749 },
+    { "t": "nullable", "in": 750 },
     {
       "t": "object",
       "shape": [
-        ["ticketId", 806],
-        ["ownerUserId", 807],
-        ["status", 808],
-        ["category", 809]
+        ["ticketId", 751],
+        ["ownerUserId", 752],
+        ["status", 753],
+        ["category", 754]
       ]
     },
     {
@@ -2943,20 +2766,20 @@
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
     { "t": "enum", "values": ["open", "pending", "on_hold", "resolved", "closed"] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 811 },
-    { "t": "nullable", "in": 812 },
+    { "t": "optional", "in": 756 },
+    { "t": "nullable", "in": 757 },
     {
       "t": "object",
       "shape": [
-        ["userId", 813],
-        ["status", 814],
-        ["kycTier", 815]
+        ["userId", 758],
+        ["status", 759],
+        ["kycTier", 760]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
     { "t": "enum", "values": ["active", "frozen", "closed"] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 817 },
+    { "t": "optional", "in": 762 },
     {
       "t": "string",
       "checks": [
@@ -2967,32 +2790,32 @@
         }
       ]
     },
-    { "t": "optional", "in": 819 },
+    { "t": "optional", "in": 764 },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 821 },
+    { "t": "optional", "in": 766 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["plane", 823],
-        ["moneyRequest", 824],
-        ["kbCatalog", 826],
-        ["asks", 833]
+        ["plane", 768],
+        ["moneyRequest", 769],
+        ["kbCatalog", 771],
+        ["asks", 778]
       ],
       "catchall": "strict"
     },
     { "t": "enum", "values": ["live", "dark"] },
-    { "t": "optional", "in": 825 },
+    { "t": "optional", "in": 770 },
     { "t": "boolean" },
-    { "t": "optional", "in": 827 },
-    { "t": "nullable", "in": 828 },
-    { "t": "array", "el": 829, "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 772 },
+    { "t": "nullable", "in": 773 },
+    { "t": "array", "el": 774, "checks": [{ "k": "max_length", "n": 500 }] },
     {
       "t": "object",
       "shape": [
-        ["id", 830],
-        ["titleKey", 831],
-        ["bodyKey", 832]
+        ["id", 775],
+        ["titleKey", 776],
+        ["bodyKey", 777]
       ]
     },
     {
@@ -3016,17 +2839,17 @@
         { "k": "max_length", "n": 200 }
       ]
     },
-    { "t": "array", "el": 834, "checks": [{ "k": "max_length", "n": 20 }] },
+    { "t": "array", "el": 779, "checks": [{ "k": "max_length", "n": 20 }] },
     {
       "t": "object",
       "shape": [
-        ["tool", 835],
-        ["articles", 836],
-        ["kbQuery", 843],
-        ["limit", 846],
-        ["ticket", 848],
-        ["account", 855],
-        ["accountGrounding", 861]
+        ["tool", 780],
+        ["articles", 781],
+        ["kbQuery", 788],
+        ["limit", 791],
+        ["ticket", 793],
+        ["account", 800],
+        ["accountGrounding", 806]
       ]
     },
     {
@@ -3036,15 +2859,15 @@
         { "k": "max_length", "n": 120 }
       ]
     },
-    { "t": "optional", "in": 837 },
-    { "t": "nullable", "in": 838 },
-    { "t": "array", "el": 839, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "optional", "in": 782 },
+    { "t": "nullable", "in": 783 },
+    { "t": "array", "el": 784, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["articleKey", 840],
-        ["titleKey", 841],
-        ["bodyKey", 842]
+        ["articleKey", 785],
+        ["titleKey", 786],
+        ["bodyKey", 787]
       ]
     },
     {
@@ -3068,20 +2891,20 @@
         { "k": "max_length", "n": 160 }
       ]
     },
-    { "t": "optional", "in": 844 },
-    { "t": "nullable", "in": 845 },
+    { "t": "optional", "in": 789 },
+    { "t": "nullable", "in": 790 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
-    { "t": "optional", "in": 847 },
+    { "t": "optional", "in": 792 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }, { "k": "lt", "v": 500, "incl": true }] },
-    { "t": "optional", "in": 849 },
-    { "t": "nullable", "in": 850 },
+    { "t": "optional", "in": 794 },
+    { "t": "nullable", "in": 795 },
     {
       "t": "object",
       "shape": [
-        ["ticketId", 851],
-        ["ownerUserId", 852],
-        ["status", 853],
-        ["category", 854]
+        ["ticketId", 796],
+        ["ownerUserId", 797],
+        ["status", 798],
+        ["category", 799]
       ]
     },
     {
@@ -3094,37 +2917,37 @@
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
     { "t": "enum", "values": ["open", "pending", "on_hold", "resolved", "closed"] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 856 },
-    { "t": "nullable", "in": 857 },
+    { "t": "optional", "in": 801 },
+    { "t": "nullable", "in": 802 },
     {
       "t": "object",
       "shape": [
-        ["userId", 858],
-        ["status", 859],
-        ["kycTier", 860]
+        ["userId", 803],
+        ["status", 804],
+        ["kycTier", 805]
       ]
     },
     { "t": "string", "checks": [{ "k": "max_length", "n": 120 }] },
     { "t": "enum", "values": ["active", "frozen", "closed"] },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "optional", "in": 862 },
-    { "t": "nullable", "in": 863 },
-    { "t": "dunion", "disc": "status", "options": [864, 871] },
+    { "t": "optional", "in": 807 },
+    { "t": "nullable", "in": 808 },
+    { "t": "dunion", "disc": "status", "options": [809, 816] },
     {
       "t": "object",
       "shape": [
-        ["status", 865],
-        ["state", 866],
-        ["readAt", 870]
+        ["status", 810],
+        ["state", 811],
+        ["readAt", 815]
       ]
     },
     { "t": "literal", "values": ["read"] },
     {
       "t": "object",
       "shape": [
-        ["userId", 867],
-        ["status", 868],
-        ["kycTier", 869]
+        ["userId", 812],
+        ["status", 813],
+        ["kycTier", 814]
       ]
     },
     {
@@ -3148,8 +2971,8 @@
     {
       "t": "object",
       "shape": [
-        ["status", 872],
-        ["reason", 873]
+        ["status", 817],
+        ["reason", 818]
       ]
     },
     { "t": "literal", "values": ["unread"] },
@@ -3158,8 +2981,8 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["actionId", 877]
+        ["businessId", 821],
+        ["actionId", 822]
       ],
       "catchall": "strict"
     },
@@ -3186,10 +3009,10 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["agentId", 879],
-        ["tool", 880],
-        ["seq", 881]
+        ["businessId", 821],
+        ["agentId", 824],
+        ["tool", 825],
+        ["seq", 826]
       ],
       "catchall": "strict"
     },
@@ -3211,8 +3034,8 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["limit", 883]
+        ["businessId", 821],
+        ["limit", 828]
       ],
       "catchall": "strict"
     },
@@ -3220,12 +3043,12 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["memberUserId", 885],
-        ["role", 886],
-        ["allow", 887],
-        ["deny", 888],
-        ["revision", 881]
+        ["businessId", 821],
+        ["memberUserId", 830],
+        ["role", 831],
+        ["allow", 832],
+        ["deny", 833],
+        ["revision", 826]
       ],
       "catchall": "strict"
     },
@@ -3236,45 +3059,45 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["limit", 890],
-        ["allocations", 893],
-        ["revision", 881]
+        ["businessId", 821],
+        ["limit", 835],
+        ["allocations", 838],
+        ["revision", 826]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 891 },
-    { "t": "nullable", "in": 892 },
+    { "t": "optional", "in": 836 },
+    { "t": "nullable", "in": 837 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
-    { "t": "array", "el": 894, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "array", "el": 839, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["memberUserId", 885],
-        ["amount", 890]
+        ["memberUserId", 830],
+        ["amount", 835]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["name", 896],
-        ["limit", 890],
-        ["memberUserIds", 899],
-        ["seq", 881]
+        ["businessId", 821],
+        ["name", 841],
+        ["limit", 835],
+        ["memberUserIds", 844],
+        ["seq", 826]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 897 },
-    { "t": "nullable", "in": 898 },
+    { "t": "optional", "in": 842 },
+    { "t": "nullable", "in": 843 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 80 }] },
-    { "t": "array", "el": 885, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "array", "el": 830, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["sessionId", 901]
+        ["businessId", 821],
+        ["sessionId", 846]
       ],
       "catchall": "strict"
     },
@@ -3291,8 +3114,8 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["agentId", 903]
+        ["businessId", 821],
+        ["agentId", 848]
       ],
       "catchall": "strict"
     },
@@ -3306,10 +3129,10 @@
     {
       "t": "object",
       "shape": [
-        ["businessId", 876],
-        ["sessionId", 905],
-        ["requestId", 906],
-        ["ask", 907]
+        ["businessId", 821],
+        ["sessionId", 850],
+        ["requestId", 851],
+        ["ask", 852]
       ],
       "catchall": "strict"
     },
@@ -3337,9 +3160,9 @@
         { "k": "max_length", "n": 4000 }
       ]
     },
-    { "t": "object", "shape": [["businessId", 876]], "catchall": "strict" },
-    { "t": "object", "shape": [["businessId", 876]], "catchall": "strict" },
-    { "t": "object", "shape": [["sessionId", 911]] },
+    { "t": "object", "shape": [["businessId", 821]], "catchall": "strict" },
+    { "t": "object", "shape": [["businessId", 821]], "catchall": "strict" },
+    { "t": "object", "shape": [["sessionId", 856]] },
     {
       "t": "string",
       "checks": [
@@ -3349,8 +3172,8 @@
     {
       "t": "object",
       "shape": [
-        ["sessionId", 913],
-        ["windowId", 914]
+        ["sessionId", 858],
+        ["windowId", 859]
       ]
     },
     {
@@ -3360,32 +3183,32 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
-    { "t": "object", "shape": [["sessionId", 916]] },
+    { "t": "object", "shape": [["sessionId", 861]] },
     {
       "t": "string",
       "checks": [
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "object", "shape": [["limit", 918]], "catchall": "strict" },
+    { "t": "object", "shape": [["limit", 863]], "catchall": "strict" },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["endpointId", 920],
-        ["runId", 922],
-        ["limit", 924]
+        ["endpointId", 865],
+        ["runId", 867],
+        ["limit", 869]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 921 },
+    { "t": "optional", "in": 866 },
     {
       "t": "string",
       "checks": [
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 923 },
+    { "t": "optional", "in": 868 },
     {
       "t": "string",
       "checks": [
@@ -3393,13 +3216,13 @@
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
-    { "t": "object", "shape": [["limit", 926]], "catchall": "strict" },
+    { "t": "object", "shape": [["limit", 871]], "catchall": "strict" },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["endpointId", 928],
-        ["url", 929]
+        ["endpointId", 873],
+        ["url", 874]
       ],
       "catchall": "strict"
     },
@@ -3420,7 +3243,7 @@
       "t": "object",
       "shape": [
         ["question", 9],
-        ["owner", 758],
+        ["owner", 703],
         ["requestId", 10]
       ]
     }
@@ -3428,174 +3251,171 @@
   "inputs": {
     "agent.get": 0,
     "analytics.summary": 2,
-    "coach.journal": 930,
-    "copyIntel.buildStats": 11,
-    "copyIntel.presentDirectory": 31,
-    "copyIntel.runSession": 47,
-    "fleet.export": 66,
-    "fleet.killKind": 76,
-    "fleet.quarantine": 80,
-    "fleet.reassign": 84,
-    "fleet.registry": 86,
-    "fleet.restore": 88,
-    "fleet.restoreKind": 89,
-    "growth.propose": 91,
-    "launch.assess": 102,
-    "log.count": 109,
-    "log.export": 112,
-    "log.mine": 122,
-    "marketplace.install": 128,
-    "merchant.runSession": 140,
-    "merchant.watch": 160,
-    "navigator.ask": 181,
-    "navigator.grounded": 185,
-    "navigator.invokeDataTool": 187,
-    "navigator.onchain.bind": 217,
-    "navigator.onchain.binding": 230,
-    "navigator.onchain.revoke": 230,
-    "navigator.onchain.signer": 231,
-    "navigator.orders": 232,
-    "navigator.runSession": 234,
-    "navigator.selectTools": 264,
-    "navigator.tierGate": 275,
-    "ops.sessions": 276,
-    "opsAlerts.checkRule": 291,
-    "opsAlerts.createRule": 294,
-    "opsAlerts.setNotifications": 302,
-    "opsAlerts.setOverride": 304,
-    "opsLog.actions": 307,
-    "opsLog.export": 307,
-    "opsLog.transcript": 316,
-    "own.access.get": 321,
-    "own.access.grant": 323,
-    "own.analytics": 333,
-    "own.approval.approve": 336,
-    "own.approval.edit": 338,
-    "own.approval.reject": 343,
-    "own.approvals": 345,
-    "own.assistant.accept": 347,
-    "own.assistant.draft": 353,
-    "own.backgroundRun": 355,
-    "own.backgroundRuns": 359,
-    "own.consents.grant": 361,
-    "own.consents.list": 321,
-    "own.consents.revoke": 363,
-    "own.coOwners.add": 365,
-    "own.coOwners.list": 321,
-    "own.coOwners.remove": 367,
-    "own.create": 369,
-    "own.delete": 372,
-    "own.dryRun": 375,
-    "own.evals.get": 382,
-    "own.evals.start": 384,
-    "own.get": 393,
-    "own.holds": 321,
-    "own.identity.agentCall": 395,
-    "own.identity.get": 321,
-    "own.identity.issue": 321,
-    "own.identity.revoke": 321,
-    "own.inbox": 397,
-    "own.limits.get": 321,
-    "own.limits.set": 399,
-    "own.list": 406,
-    "own.memory.clear": 408,
-    "own.memory.get": 411,
-    "own.memory.setEnabled": 413,
-    "own.pause": 759,
-    "own.paymentMethod.get": 321,
-    "own.paymentMethod.set": 416,
-    "own.policy.add": 420,
-    "own.policy.check": 424,
-    "own.policy.forService": 429,
-    "own.policy.get": 321,
-    "own.policy.remove": 433,
-    "own.policy.require": 435,
-    "own.privacy.get": 321,
-    "own.privacy.keepTranscripts": 437,
-    "own.publication": 321,
-    "own.publish": 440,
-    "own.review.check": 444,
-    "own.review.list": 449,
-    "own.reviewer.get": 321,
-    "own.reviewer.set": 451,
-    "own.rules.list": 321,
-    "own.rules.save": 453,
-    "own.run": 456,
-    "own.runs": 460,
-    "own.save": 462,
-    "own.schedules.cancel": 470,
-    "own.schedules.create": 473,
-    "own.schedules.list": 480,
-    "own.session.close": 481,
-    "own.session.open": 321,
-    "own.share.check": 483,
-    "own.share.get": 321,
-    "own.share.set": 487,
-    "own.sharedWithMe": 489,
-    "own.status": 321,
-    "own.testApprove": 491,
-    "own.testRun": 498,
-    "own.testRuns": 506,
-    "own.tool.try": 508,
-    "own.toolTest": 515,
-    "own.trade.draft": 519,
-    "own.triggers.create": 521,
-    "own.triggers.list": 480,
-    "own.usage": 527,
-    "own.usageLimits.get": 529,
-    "own.usageLimits.set": 531,
-    "portfolio.plan": 538,
-    "riskCompliance.draftScreening": 545,
-    "riskCompliance.refuseKycReview": 554,
-    "routes.confirm": 561,
-    "routes.propose": 563,
-    "routes.withdraw": 571,
-    "run.background.askMore": 572,
-    "run.background.get": 575,
-    "run.background.pause": 575,
-    "run.background.resume": 575,
-    "run.background.start": 577,
-    "run.background.stop": 575,
-    "run.complete": 584,
-    "run.events": 596,
-    "run.get": 601,
-    "run.list": 603,
-    "run.trace": 606,
-    "scanner.invokeDataTool": 609,
-    "scanner.rankFixtures": 643,
-    "scanner.rankLive": 675,
-    "scanner.runSession": 704,
-    "scanner.tierGate": 735,
-    "session.close": 736,
-    "session.detail": 738,
-    "session.events": 740,
-    "session.log": 745,
-    "session.mine": 749,
-    "session.open": 754,
-    "session.select": 756,
-    "support.answerOrEscalate": 762,
-    "support.draftComment": 778,
-    "support.grounded": 785,
-    "support.invokeDataTool": 793,
-    "support.runSession": 822,
-    "support.tierGate": 874,
-    "team.actions.approve": 875,
-    "team.actions.hold": 878,
-    "team.actions.list": 882,
-    "team.grants.set": 884,
-    "team.pool.set": 889,
-    "team.projects.create": 895,
-    "team.runs.close": 900,
-    "team.runs.open": 902,
-    "team.runs.run": 904,
-    "team.usage": 908,
-    "team.view": 909,
-    "usage.current": 910,
-    "usage.settle": 912,
-    "usage.settleSession": 915,
-    "usage.summary": 917,
-    "webhook.deliveries": 919,
-    "webhook.list": 925,
-    "webhook.register": 927
+    "coach.journal": 875,
+    "fleet.export": 11,
+    "fleet.killKind": 21,
+    "fleet.quarantine": 25,
+    "fleet.reassign": 29,
+    "fleet.registry": 31,
+    "fleet.restore": 33,
+    "fleet.restoreKind": 34,
+    "growth.propose": 36,
+    "launch.assess": 47,
+    "log.count": 54,
+    "log.export": 57,
+    "log.mine": 67,
+    "marketplace.install": 73,
+    "merchant.runSession": 85,
+    "merchant.watch": 105,
+    "navigator.ask": 126,
+    "navigator.grounded": 130,
+    "navigator.invokeDataTool": 132,
+    "navigator.onchain.bind": 162,
+    "navigator.onchain.binding": 175,
+    "navigator.onchain.revoke": 175,
+    "navigator.onchain.signer": 176,
+    "navigator.orders": 177,
+    "navigator.runSession": 179,
+    "navigator.selectTools": 209,
+    "navigator.tierGate": 220,
+    "ops.sessions": 221,
+    "opsAlerts.checkRule": 236,
+    "opsAlerts.createRule": 239,
+    "opsAlerts.setNotifications": 247,
+    "opsAlerts.setOverride": 249,
+    "opsLog.actions": 252,
+    "opsLog.export": 252,
+    "opsLog.transcript": 261,
+    "own.access.get": 266,
+    "own.access.grant": 268,
+    "own.analytics": 278,
+    "own.approval.approve": 281,
+    "own.approval.edit": 283,
+    "own.approval.reject": 288,
+    "own.approvals": 290,
+    "own.assistant.accept": 292,
+    "own.assistant.draft": 298,
+    "own.backgroundRun": 300,
+    "own.backgroundRuns": 304,
+    "own.consents.grant": 306,
+    "own.consents.list": 266,
+    "own.consents.revoke": 308,
+    "own.coOwners.add": 310,
+    "own.coOwners.list": 266,
+    "own.coOwners.remove": 312,
+    "own.create": 314,
+    "own.delete": 317,
+    "own.dryRun": 320,
+    "own.evals.get": 327,
+    "own.evals.start": 329,
+    "own.get": 338,
+    "own.holds": 266,
+    "own.identity.agentCall": 340,
+    "own.identity.get": 266,
+    "own.identity.issue": 266,
+    "own.identity.revoke": 266,
+    "own.inbox": 342,
+    "own.limits.get": 266,
+    "own.limits.set": 344,
+    "own.list": 351,
+    "own.memory.clear": 353,
+    "own.memory.get": 356,
+    "own.memory.setEnabled": 358,
+    "own.pause": 704,
+    "own.paymentMethod.get": 266,
+    "own.paymentMethod.set": 361,
+    "own.policy.add": 365,
+    "own.policy.check": 369,
+    "own.policy.forService": 374,
+    "own.policy.get": 266,
+    "own.policy.remove": 378,
+    "own.policy.require": 380,
+    "own.privacy.get": 266,
+    "own.privacy.keepTranscripts": 382,
+    "own.publication": 266,
+    "own.publish": 385,
+    "own.review.check": 389,
+    "own.review.list": 394,
+    "own.reviewer.get": 266,
+    "own.reviewer.set": 396,
+    "own.rules.list": 266,
+    "own.rules.save": 398,
+    "own.run": 401,
+    "own.runs": 405,
+    "own.save": 407,
+    "own.schedules.cancel": 415,
+    "own.schedules.create": 418,
+    "own.schedules.list": 425,
+    "own.session.close": 426,
+    "own.session.open": 266,
+    "own.share.check": 428,
+    "own.share.get": 266,
+    "own.share.set": 432,
+    "own.sharedWithMe": 434,
+    "own.status": 266,
+    "own.testApprove": 436,
+    "own.testRun": 443,
+    "own.testRuns": 451,
+    "own.tool.try": 453,
+    "own.toolTest": 460,
+    "own.trade.draft": 464,
+    "own.triggers.create": 466,
+    "own.triggers.list": 425,
+    "own.usage": 472,
+    "own.usageLimits.get": 474,
+    "own.usageLimits.set": 476,
+    "portfolio.plan": 483,
+    "riskCompliance.draftScreening": 490,
+    "riskCompliance.refuseKycReview": 499,
+    "routes.confirm": 506,
+    "routes.propose": 508,
+    "routes.withdraw": 516,
+    "run.background.askMore": 517,
+    "run.background.get": 520,
+    "run.background.pause": 520,
+    "run.background.resume": 520,
+    "run.background.start": 522,
+    "run.background.stop": 520,
+    "run.complete": 529,
+    "run.events": 541,
+    "run.get": 546,
+    "run.list": 548,
+    "run.trace": 551,
+    "scanner.invokeDataTool": 554,
+    "scanner.rankFixtures": 588,
+    "scanner.rankLive": 620,
+    "scanner.runSession": 649,
+    "scanner.tierGate": 680,
+    "session.close": 681,
+    "session.detail": 683,
+    "session.events": 685,
+    "session.log": 690,
+    "session.mine": 694,
+    "session.open": 699,
+    "session.select": 701,
+    "support.answerOrEscalate": 707,
+    "support.draftComment": 723,
+    "support.grounded": 730,
+    "support.invokeDataTool": 738,
+    "support.runSession": 767,
+    "support.tierGate": 819,
+    "team.actions.approve": 820,
+    "team.actions.hold": 823,
+    "team.actions.list": 827,
+    "team.grants.set": 829,
+    "team.pool.set": 834,
+    "team.projects.create": 840,
+    "team.runs.close": 845,
+    "team.runs.open": 847,
+    "team.runs.run": 849,
+    "team.usage": 853,
+    "team.view": 854,
+    "usage.current": 855,
+    "usage.settle": 857,
+    "usage.settleSession": 860,
+    "usage.summary": 862,
+    "webhook.deliveries": 864,
+    "webhook.list": 870,
+    "webhook.register": 872
   }
 }

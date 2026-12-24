@@ -23,7 +23,7 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   {
     href: '/trade-ops/kill-switch',
     label: 'Trade: kill switch',
-    keywords: ['halt', 'pause', 'copy', 'bots', 'recurring buys', 'strategies', 'quant'],
+    keywords: ['halt', 'pause', 'bots', 'recurring buys', 'strategies', 'quant'],
   },
   { href: '/trade-ops/approvals', label: 'Trade: approvals' },
   { href: '/trade-ops/audit', label: 'Trade: audit' },

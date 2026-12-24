@@ -193,6 +193,25 @@ export const venueDeparturesSchema = z.object({
 });
 export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
 
+/** Between the account and the person's sub-accounts or a vault: neither an arrival nor a departure. */
+export const venueOwnMovesSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(
+    z.object({
+      moveId: z.string(),
+      with: z.enum(['sub_account', 'vault']),
+      direction: z.enum(['in', 'out']),
+      asset: z.string(),
+      amount: decimal,
+      place: z.string(),
+      movedAt: z.string(),
+      accountFee: decimal.optional(),
+    }),
+  ),
+});
+export type VenueOwnMoves = z.infer<typeof venueOwnMovesSchema>;
+
 export const venueSubmittedSchema = z.object({
   actionKey: z.string(),
   outcome: z.union([

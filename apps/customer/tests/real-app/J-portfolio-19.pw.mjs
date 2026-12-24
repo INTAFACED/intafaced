@@ -607,7 +607,7 @@ test(`${J} #8 asks the Coach "Should I buy BTC now?": refused as a trade call; i
   );
   await expect(list.locator('[data-check="daily-loss"]')).toHaveAttribute('data-state', 'reached');
   await expect(list.locator('[data-check="daily-loss"]')).toHaveText(
-    `Daily loss limit: ${LIMIT} USDC, warn me. Today’s realised loss: ${usdc(lossToday)}. Reached: you are at or past your own limit today.`,
+    `Daily loss limit: ${LIMIT} USDC, warn me. Today’s loss: ${usdc(lossToday)}. Reached: you are at or past your own limit today.`,
   );
   await expect(list.getByRole('link', { name: 'Your risk rules', exact: true })).toHaveAttribute('href', '/trade/risk/rules');
 

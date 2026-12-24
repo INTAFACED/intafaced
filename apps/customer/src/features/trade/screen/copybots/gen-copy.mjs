@@ -20,7 +20,7 @@ for (const f of files) {
       keys.add(s);
       continue;
     }
-    if (/ /.test(s) || /^[A-Z][a-z]+$/.test(s)) keys.add(s);
+    if (/ /.test(s) || /^[A-Z][a-z]+\.?$/.test(s)) keys.add(s);
   }
 }
 const esc = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");

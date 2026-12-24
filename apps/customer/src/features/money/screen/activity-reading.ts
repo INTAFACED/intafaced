@@ -2,7 +2,15 @@ import { useMemo } from 'react';
 import { useRunning } from '../../../shared/running';
 import { useSession } from '../../session';
 import { createVenueAccountApi, usePolled } from '../../protocol';
-import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, watchAccountMoves, venueConvertApi } from '../../trade';
+import {
+  readAllVenueOrders,
+  useEventTime,
+  useTradingAddress,
+  useVenueApi,
+  watchAccountMoves,
+  watchOrderSettled,
+  venueConvertApi,
+} from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useActivity } from './deps';
 import type { Refused } from '../../../data/types';
@@ -169,14 +177,21 @@ export function useActivityReading({
     useMemo(() => {
       if (!owner || !venueOn) return { start: () => undefined, stop: () => undefined };
       const who = owner.toLowerCase();
-      let stop = () => undefined as void;
+      let stopMoves = () => undefined as void;
+      let stopSettled = () => undefined as void;
       return {
         start: () => {
-          stop = watchAccountMoves((movedOwner) => {
+          stopMoves = watchAccountMoves((movedOwner) => {
             if (movedOwner.toLowerCase() === who) reloadVenue();
           });
+          stopSettled = watchOrderSettled((settledOwner) => {
+            if (settledOwner.toLowerCase() === who) reloadVenue();
+          });
         },
-        stop: () => stop(),
+        stop: () => {
+          stopMoves();
+          stopSettled();
+        },
       };
     }, [owner, venueOn, reloadVenue]),
   );

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,16 +16,48 @@ export function isInternalPastePath(relPath) {
   return false;
 }
 
+// Names we may not publish, and this repository is public: so only their hashes stand here, and the names in project-state#4246.
+// A name written in capitals only is hashed that way and met only that way; every other one in any case, also when a hyphen or a space splits it.
+const hashOf = (word) => createHash('sha256').update(`intafaced brand-scan ${word}`).digest('hex').slice(0, 24);
+const PRIVATE_NAMES = new Set([
+  '089912f4aee237bacdfdb352',
+  '25b55717249dfd25763c1772',
+  '4f9a244aaf3dd75797196457',
+  '7199375915d5b5b894efc6ca',
+  '8cb6a3fc0c39c5ab958e1af5',
+  'b0fd15326b0a77a75eed2198',
+  'b885ec4afea880e97e1c5bfd',
+  'bf5872a9becefcee2b1a126f',
+  'f65c75059446ec9aa638aa0c',
+]);
+const PRIVATE_LENGTHS = new Set([3, 7, 8, 9, 13]);
+const hashed = new Map();
+const isPrivate = (word, names, lengths) => {
+  if (!lengths.has(word.length)) return false;
+  if (!hashed.has(word)) hashed.set(word, hashOf(word));
+  return names.has(hashed.get(word));
+};
+
+/** Whether a text holds a private name: as one word, or as two or three that only spaces or hyphens part. */
+export function holdsPrivateName(text, names = PRIVATE_NAMES, lengths = PRIVATE_LENGTHS) {
+  const longest = Math.max(...lengths);
+  const found = (word) => isPrivate(word, names, lengths) || isPrivate(word.toLowerCase(), names, lengths);
+  let open = []; // what the words just before this one, parted by nothing but spaces or hyphens, spell together
+  let end = 0;
+  for (const { 0: word, index } of text.matchAll(/[A-Za-z0-9_]+/g)) {
+    if (open.length && !/^[-\s]+$/.test(text.slice(end, index))) open = [];
+    end = index + word.length;
+    if (word.length > longest) {
+      open = [];
+      continue;
+    }
+    open = [...open.map((before) => before + word), word].filter((spelt) => spelt.length <= longest);
+    if (open.some(found)) return true;
+  }
+  return false;
+}
+
 export const FORBIDDEN = [
-  { pattern: /\bGMaster\b/i, reason: 'engine vendor name — say "Neural Engine"' },
-  { pattern: /\bG-?Master\s*Neural\b/i, reason: 'engine vendor name' },
-  {
-    pattern: /\bFincept\b/i,
-    reason: 'licensed terminal vendor — the desktop client ships fully rebranded (docs/TERMINAL_INTEGRATION.md (removed) §8)',
-  },
-  { pattern: /\bSettleTX\b/i, reason: 'rail partner name' },
-  { pattern: /\bPayKwik\b/i, reason: 'rail partner name' },
-  { pattern: /\bNTG\b/, reason: 'rail partner name' },
   { pattern: /\bAnthropic\b/i, reason: 'model provider — agents are "Sovereign Intelligence"' },
   { pattern: /\bClaude\b|(?<!\.)\bclaude\b|(?<=[\w-]\.)claude\b|\bclaude\b(?!\/)/, reason: 'model provider' },
   { pattern: /\bOpenAI\b/i, reason: 'model provider' },
@@ -33,10 +66,6 @@ export const FORBIDDEN = [
   { pattern: /\bbizzan\b/i, reason: 'third-party exchange vendor identity — also covers BizzanExchange, com.bizzan, bizzan.com' },
   { pattern: /\bbitrade\b/i, reason: 'third-party exchange vendor identity (upstream module prefix)' },
   { pattern: /\bcoinexchange\b/i, reason: 'third-party exchange vendor identity' },
-  {
-    pattern: /\b(?:877070886|837385225|220806216)@qq\.com\b/i,
-    reason: 'upstream author contact address — never ours to publish or point users at',
-  },
 ];
 
 const SKIP_DIRS = new Set([
@@ -71,11 +100,6 @@ const ALLOWLIST = [
   {
     path: join('docs', 'audit'),
     reason: 'internal audit work product; may cite vendor paths when describing CI/brand failures',
-  },
-  {
-    path: join('docs', 'LICENCE-POSITION.md'),
-    reason:
-      'internal licence audit; must name the exact vendor paths and Maven groupIds an unlicensed component sits at, or an engineer cannot act on it without first asking which path was meant. Same rationale as TERMINAL_INTEGRATION.md (removed) and docs/adr. Not shipped to users. Remove this entry once the vendor directory and Java package root are renamed.',
   },
   {
     path: 'NOTICE',
@@ -166,6 +190,15 @@ function selfTest() {
   }
 
   {
+    const names = new Set(['acmepay', 'ACM', 'acmepayrail'].map(hashOf));
+    const lengths = new Set([7, 3, 11]);
+    const hits = (line) => holdsPrivateName(line, names, lengths);
+    for (const t of ['through AcmePay.', "from 'acmepay'", 'acmepay.com', 'ACM settles', 'Acme-Pay Rail', 'ACMEPAYRAIL', 'acme pay rail'])
+      assert(hits(t), `a private name is found: ${t}`);
+    for (const t of ['acmepays', 'my_acmepay', 'acm', 'acme, pay', 'rail']) assert(!hits(t), `another word is let through: ${t}`);
+  }
+
+  {
     const posixPath = (f) => f.split(sep).join('/');
     const walked = [...walk(join(ROOT, 'apps', 'invitation', 'src', 'vendored'))].map(posixPath);
     assert(!SKIP_DIRS.has('vendored'), 'vendored must not be a skipped directory name');
@@ -218,6 +251,15 @@ function main() {
     const content = readFileSync(abs, 'utf8');
     const lines = content.split('\n');
 
+    (holdsPrivateName(content) ? lines : []).forEach((line, i) => {
+      if (holdsPrivateName(line))
+        violations.push({
+          file: rel,
+          line: i + 1,
+          text: '(not shown: this log is public)',
+          reason: 'the name of a vendor, a partner or a stranger that stays private',
+        });
+    });
     for (const { pattern, reason } of FORBIDDEN) {
       if (!pattern.test(content)) continue;
       lines.forEach((line, i) => {

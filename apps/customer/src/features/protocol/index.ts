@@ -38,6 +38,8 @@ export { estimateNetworkFee, gasToken, paidNetworkFee } from './embedded-wallet/
 export { TestWalletProvider, useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
 export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';
+export { WalletByItself } from './embedded-wallet/WalletByItself';
+export { signsByItself } from './wallet/signs-by-itself';
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
 export { useOwnerReader, type OwnerReader } from './embedded-wallet/use-owner-chain-read';

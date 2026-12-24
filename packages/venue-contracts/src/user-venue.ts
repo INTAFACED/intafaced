@@ -736,6 +736,18 @@ export interface UserVenueCrossMargin {
   readonly rule: string;
 }
 
+/** What an account holds, without saying how it counts: enough to see that nothing moved, and never a balance to show a person. */
+export interface UserVenueBalanceGlance {
+  readonly spot: readonly { readonly asset: string; readonly total: Amount }[];
+  readonly perps: {
+    /** The name `balances` gives this money where the account keeps it apart. */
+    readonly asset: string;
+    readonly total: Amount;
+    /** The part a moving price leaves alone: a fill, a fee, funding or a transfer changes it. Null: the venue doesn't say. */
+    readonly settled: Amount | null;
+  };
+}
+
 export interface UserVenueAccountMode {
   readonly mode: VenueAccountMode | null;
   readonly spot: readonly UserVenueBalance[] | null;
@@ -1036,6 +1048,21 @@ export interface UserVenueDeparture {
   readonly accountFeeAsset?: string;
   /** The nonce the owner signed, the one `withdrawal` is asked by: a withdrawal signed here is also in the list of those. */
   readonly nonce?: string;
+}
+
+/** Money between the account and a sub-account of its owner, or a vault: it left or reached the account, and nobody else got it or sent it. */
+export interface UserVenueOwnMove {
+  readonly moveId: string;
+  readonly with: 'sub_account' | 'vault';
+  /** `in`: it reached the account that was asked about. */
+  readonly direction: 'in' | 'out';
+  readonly asset: string;
+  readonly amount: Amount;
+  /** The address of the other account or of the vault. */
+  readonly place: string;
+  readonly movedAt: Date;
+  /** What the venue kept on top of `amount`, in `asset`. */
+  readonly accountFee?: Amount;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
@@ -1673,6 +1700,8 @@ export interface UserVenue {
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 
   balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>>;
+  /** A look that costs less than `balances`, for a job that only has to know whether something moved. */
+  balanceGlance?(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
   fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>>;
@@ -1690,6 +1719,8 @@ export interface UserVenue {
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
   arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
   departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
+  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
   fundingPayments?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>>;

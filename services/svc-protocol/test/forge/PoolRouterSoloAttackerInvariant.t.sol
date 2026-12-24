@@ -356,7 +356,7 @@ contract PoolRouterSoloAttacker {
 }
 
 /**
- * The searcher's invariants (Nino's point 7 attack tests). A passive provider seeds the pool; then the searcher alone
+ * The searcher's invariants (the attack tests). A passive provider seeds the pool; then the searcher alone
  * swaps (pool, raw, both routers), adds and removes (raw and through the router), donates, skims and syncs:
  *
  *   · nobody leaves with more than they put in: at the opening price, the searcher never ends ahead

@@ -17,6 +17,8 @@ export interface CoolDownKey {
 export interface CoolDownRecord extends CoolDownKey {
   readonly active: CoolDownTerms | null;
   readonly pending: { readonly terms: CoolDownTerms | null; readonly effectiveAt: Date } | null;
+  /** The person asked for no new trades until then. */
+  readonly heldUntil: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -34,6 +36,8 @@ export interface CoolDownStore {
   update(key: CoolDownKey, fn: (current: CoolDownRecord | null) => CoolDownRecord): Promise<CoolDownRecord>;
   noteWarned(key: CoolDownKey, orders: readonly CoolDownWarnedOrder[]): Promise<void>;
   warned(key: CoolDownKey): Promise<readonly CoolDownWarnedOrder[]>;
+  /** Everybody who asked for no new trades, until when. */
+  holding(venueId: string, now: Date): Promise<readonly { readonly userId: string; readonly owner: string; readonly until: Date }[]>;
 }
 
 const Mode = z.enum(['advisory', 'blocking']);
@@ -47,6 +51,7 @@ const Row = z.object({
   pending_mode: Mode.nullable(),
   pending_minutes: z.number().int().nullable(),
   pending_effective_at: z.date().nullable(),
+  held_until: z.date().nullable(),
   created_at: z.date(),
   updated_at: z.date(),
 });
@@ -62,6 +67,7 @@ const recordOf = (r: Row): CoolDownRecord => ({
   active: terms(r.mode, r.minutes),
   pending:
     r.pending && r.pending_effective_at ? { terms: terms(r.pending_mode, r.pending_minutes), effectiveAt: r.pending_effective_at } : null,
+  heldUntil: r.held_until,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -74,8 +80,18 @@ const WarnedRow = z.object({
   warned_at: z.date(),
 });
 
+const HeldRow = z.object({ user_id: z.string(), owner: z.string(), held_until: z.date() });
+
 export class SqlCoolDownStore implements CoolDownStore {
   constructor(private readonly sql: Sql) {}
+
+  async holding(venueId: string, now: Date) {
+    const rows = HeldRow.array().parse(
+      await this.sql`
+      SELECT user_id, owner, held_until FROM trade.user_venue_cool_downs WHERE venue_id = ${venueId} AND held_until > ${now}`,
+    );
+    return rows.map((r) => ({ userId: r.user_id, owner: r.owner, until: r.held_until }));
+  }
 
   async get({ userId, venueId, owner }: CoolDownKey) {
     const rows = Row.array().parse(
@@ -99,9 +115,10 @@ export class SqlCoolDownStore implements CoolDownStore {
       const rows = Row.array().parse(
         await tx`
         INSERT INTO trade.user_venue_cool_downs
-          (user_id, venue_id, owner, mode, minutes, pending, pending_mode, pending_minutes, pending_effective_at, created_at, updated_at)
+          (user_id, venue_id, owner, mode, minutes, pending, pending_mode, pending_minutes, pending_effective_at, held_until,
+           created_at, updated_at)
         VALUES (${key.userId}, ${key.venueId}, ${key.owner}, ${a?.mode ?? null}, ${a?.minutes ?? null},
-          ${p !== null}, ${p?.terms?.mode ?? null}, ${p?.terms?.minutes ?? null}, ${p?.effectiveAt ?? null},
+          ${p !== null}, ${p?.terms?.mode ?? null}, ${p?.terms?.minutes ?? null}, ${p?.effectiveAt ?? null}, ${next.heldUntil},
           ${next.createdAt}, ${next.updatedAt})
         ON CONFLICT (user_id, venue_id, owner) DO UPDATE SET
           mode = EXCLUDED.mode,
@@ -110,6 +127,7 @@ export class SqlCoolDownStore implements CoolDownStore {
           pending_mode = EXCLUDED.pending_mode,
           pending_minutes = EXCLUDED.pending_minutes,
           pending_effective_at = EXCLUDED.pending_effective_at,
+          held_until = EXCLUDED.held_until,
           updated_at = EXCLUDED.updated_at
         RETURNING *`,
       );

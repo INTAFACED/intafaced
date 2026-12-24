@@ -1,6 +1,7 @@
 # Runs the launch journeys in the real app on a local stack with TEST funds: every one on main after each merge, and at the
-# launch on a pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). The beta takes only a version whose
-# run on main passed whole, and main-trust.yml tells the pull request that broke it.
+# launch on a pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). Until the launch the beta
+# takes a version once its short walk passed (tooling/ci/phase.mjs), from then on only one whose run on main passed whole.
+# main-trust.yml tells the pull request that broke it.
 name: Real-app journeys
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journeys by hand, {0}', github.ref != 'refs/heads/main' && inputs.journeys != '' && inputs.journeys || 'full') || '' }}
 
@@ -38,6 +39,7 @@ on:
       - 'tooling/scripts/journey-world.mjs'
       - 'tooling/scripts/journey-shards.mjs'
       - 'tooling/ci/journey-shard.sh'
+      - 'tooling/ci/phase.mjs'
       - 'docs/roadmap/journeys.json'
       - '.github/actions/**'
       - '.github/workflows/real-app-journeys.yml'
@@ -213,7 +215,7 @@ jobs:
         id: bins-key
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
           echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -228,6 +230,7 @@ jobs:
             [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || rm -rf -- "$dir"
           done
       - name: Restore Rust release deps cache
+        id: release
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -237,7 +240,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/deps
             ${{ runner.temp }}/stack-state/cargo-target/release/build
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
-          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ steps.bins-key.outputs.release }}
           restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Build what the stack starts
         env:
@@ -280,7 +283,7 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.bins-key.outputs.console }}
       - name: Save Rust release deps cache
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -291,7 +294,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/deps
             ${{ runner.temp }}/stack-state/cargo-target/release/build
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
-          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ steps.bins-key.outputs.release }}
 
   # The beta runs these files instead of building them on its own busy machine. Nothing waits for this job, and without it
   # the beta builds them itself.
@@ -332,6 +335,72 @@ jobs:
           path: ${{ runner.temp }}/beta/fronts
           retention-days: 7
           if-no-files-found: error
+
+  # Sign in, buy and close, on the new front and on today's desk: until the launch this is what the beta waits for
+  # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
+  # moves, and without a second try: a version whose walk failed once is left out.
+  short:
+    name: Short walk (${{ matrix.walk.on }})
+    needs: [build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15 # healthy run: under 2 minutes
+    permissions:
+      contents: read
+      actions: read # to download the build job's build
+    strategy:
+      fail-fast: false
+      matrix:
+        walk:
+          - { on: the new front, file: next-front-venue.pw.mjs }
+          - { on: the desk, file: J-derivatives-01-hl-orders-venue.pw.mjs }
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      LOCAL_STACK_TEST_MARKETS: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        timeout-minutes: 5
+        uses: ./.github/actions/browser
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: real-app-journeys-build
+          path: ${{ runner.temp }}/stack-build
+      - name: Start the stack on the run's build (TEST funds only)
+        run: |
+          tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
+          mkdir -p "$LOCAL_STACK_STATE"
+          chmod 700 "$LOCAL_STACK_STATE"
+          cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+      - name: Open the TEST gates and load the TEST content
+        run: |
+          bash tooling/ci/journey-shard.sh markets
+          bash tooling/ci/journey-shard.sh content
+      - name: Sign in, buy, close
+        env:
+          JOURNEY_FILES: ${{ matrix.walk.file }}
+        # Without the new front's three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
+        run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
+      - name: Keep the pictures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-short-${{ strategy.job-index }}
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})

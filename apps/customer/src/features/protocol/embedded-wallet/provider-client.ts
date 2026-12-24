@@ -187,7 +187,14 @@ const isSpent = (r: { status: number; body: unknown }) =>
   r.status === 410 && (r.body as { error?: unknown } | null)?.error === 'export_spent';
 
 export function testProviderClient(
-  deps: { post?: Post; assert?: typeof assertWalletPasskey; create?: typeof createWalletPasskey; inDoubt?: SendsInDoubt } = {},
+  deps: {
+    post?: Post;
+    assert?: typeof assertWalletPasskey;
+    create?: typeof createWalletPasskey;
+    inDoubt?: SendsInDoubt;
+    /** Stands for the passkey where the provider asks none (`noPasskey`). Null: it didn't give one just now. */
+    ticket?: string | null;
+  } = {},
 ): EmbeddedWalletClient {
   const call = deps.post ?? post;
   const inDoubt = deps.inDoubt ?? new Map<string, number>();
@@ -199,6 +206,20 @@ export function testProviderClient(
     payload: unknown,
     beforeAct?: () => void,
   ): Promise<ClientResult<T>> {
+    const { ticket } = deps;
+    const answered = (done: Awaited<ReturnType<Post>>): ClientResult<T> => {
+      if (!done || done.status >= 500) return { ok: false, failure: 'down' };
+      if (done.status === 429) return { ok: false, failure: 'busy' };
+      if (isSpent(done)) return { ok: false, failure: 'spent' };
+      if (done.status === 422) return { ok: false, failure: 'chain' };
+      if (done.status !== 200) return { ok: false, failure: 'refused' };
+      return { ok: true, data: done.body as T };
+    };
+    if (ticket !== undefined && action !== 'export' && action !== 'recovery') {
+      if (ticket === null) return { ok: false, failure: 'down', nothingSent: true };
+      beforeAct?.();
+      return answered(await call(action, { walletId, payload, ticket }));
+    }
     const issued = await call('challenge', { walletId, action, payload });
     if (!issued || issued.status >= 500) return { ok: false, failure: 'down', nothingSent: true };
     if (issued.status === 429) return { ok: false, failure: 'busy' };
@@ -209,13 +230,7 @@ export function testProviderClient(
     const assertion = await assert(ch.challenge, ch.allowCredentials as string[]);
     if (!assertion.ok) return assertion;
     beforeAct?.();
-    const done = await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data });
-    if (!done || done.status >= 500) return { ok: false, failure: 'down' };
-    if (done.status === 429) return { ok: false, failure: 'busy' };
-    if (isSpent(done)) return { ok: false, failure: 'spent' };
-    if (done.status === 422) return { ok: false, failure: 'chain' };
-    if (done.status !== 200) return { ok: false, failure: 'refused' };
-    return { ok: true, data: done.body as T };
+    return answered(await call(action, { walletId, payload, challenge: ch.challenge, assertion: assertion.data }));
   }
   return {
     createPasskey: create,
@@ -243,6 +258,7 @@ const SIGN_RAW_PAYLOAD = 'ACTIVITY_TYPE_SIGN_RAW_PAYLOAD_V2';
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
+  signerTicket?: string | undefined;
 }
 
 type Fetcher = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<Response>;
@@ -363,7 +379,8 @@ export function embeddedWalletClient(
   wallet: OwnerProviderWallet | null = null,
   read?: NodeRead,
 ): EmbeddedWalletClient | null {
-  if (provider?.id === 'test' && provider.test) return testProviderClient({ inDoubt: SENDS_IN_DOUBT });
+  if (provider?.id === 'test' && provider.test)
+    return testProviderClient({ inDoubt: SENDS_IN_DOUBT, ...(provider.noPasskey ? { ticket: wallet?.signerTicket ?? null } : {}) });
   if (provider?.id === 'turnkey' && !provider.test) return ownerProviderClient({ wallet, ...(read ? { read } : {}) });
   return null;
 }

@@ -44,7 +44,8 @@ export type WalletRead =
   | 'fundingPayments'
   | 'feeTier'
   | 'agents'
-  | 'departures';
+  | 'departures'
+  | 'ownMoves';
 
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
@@ -154,6 +155,8 @@ export function walletReader(
           value = await reads.agents(account);
         } else if (read === 'departures') {
           value = await reads.departures(account);
+        } else if (read === 'ownMoves') {
+          value = await reads.ownMoves(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

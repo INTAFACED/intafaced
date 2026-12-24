@@ -287,7 +287,7 @@ if (!pg) {
         await database.drop();
       }
     });
-    it('stores a NOTHING_TO_COMPARE period, never green and raising nothing, and a missing side raises a finance alert for its asset (OWNER 288)', async () => {
+    it('stores a NOTHING_TO_COMPARE period, never green and raising nothing, and a missing side raises a finance alert for its asset', async () => {
       const database = await createTestDatabase({ service: 'ops' });
       const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
       try {

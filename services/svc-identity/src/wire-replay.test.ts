@@ -15,16 +15,13 @@ import { parseKycCapabilitiesByLevel } from './kyc/capabilities.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
-import { registerWalletSignatureVerifyRoute, signingAccount, verifyWalletSignature } from './auth/wallet-signature-verify.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
 import { registerTrustedDeviceReadRoute } from './auth/trusted-device-read.js';
 import { founderEnrolmentConfig } from './auth/founder-enrolment.js';
 import { parseTotpSecretKey } from './auth/totp-crypto.js';
-import { ReferralRebindService } from './affiliates/referral-rebind.js';
 import { parseProgrammeDepth } from './affiliates/programme-depth.js';
-import { parseAttachWindowSeconds } from './affiliates/attach-window.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
@@ -99,7 +96,6 @@ import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
-import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { parseRatePolicy } from './auth/api-rate-limits.js';
@@ -191,15 +187,11 @@ export function createReplayIdentityRouter() {
   const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
   const founderPair = parseFounderPair(env.IDENTITY_FOUNDER_NITRO_USER_ID, env.IDENTITY_FOUNDER_PHANTOM_USER_ID);
   const tradingRestrictionReasons = parseKycRejectReasons(env.IDENTITY_TRADING_RESTRICTION_REASONS, 'IDENTITY_TRADING_RESTRICTION_REASONS');
-  const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
-  const programmeDepth = parseProgrammeDepth(env.IDENTITY_PARTNER_PROGRAMME_DEPTH);
-  const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
   const ratePolicy = parseRatePolicy(env.IDENTITY_API_RATE_LIMITS);
   const kycCapabilityMap = parseKycCapabilitiesByLevel(env.IDENTITY_KYC_CAPABILITIES_BY_LEVEL);
   const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
   const securityStepUp = stub('securityStepUp');
   const mail = stub('mail');
-  const closureSecret = env.INTERNAL_SERVICE_SECRET;
   const replayStaffSessionLive = (sessionId: string, userId: string) =>
     assertStaffSessionLive(
       partial<TradeIdentityStore>({
@@ -231,15 +223,7 @@ export function createReplayIdentityRouter() {
       social: stub('social'),
       referral: stub('referral'),
       share: stub('share'),
-      referralCodes: stub('referralCodes'),
-      referralAttachWindowSeconds,
-      referralRebind: new ReferralRebindService(sql, actionApprovals, { attachWindowSeconds: referralAttachWindowSeconds }),
-      partnerApplications: stub('partnerApplications'),
-      programmeDepth,
-      referralLapse: stub('referralLapse'),
       freeze: stub('freeze'),
-      accruals: stub('accruals'),
-      accrualTierLaw,
       waitlist: stub('waitlist'),
       actionApprovals,
       founderControls,
@@ -270,7 +254,6 @@ export function createReplayIdentityRouter() {
       mayMint: passkeyMintRule(sql),
       signingEncKey,
       signingWindowSeconds: requestSignWindowSeconds,
-      leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
     createGrantsRouter(sql),
@@ -435,10 +418,6 @@ function registerRest(app: ReturnType<typeof Fastify>) {
   registerRotationRequestRoutes(app, { sql, ...door });
   registerServiceMailRoute(app, {
     queue: (input) => (auth as { queueServiceMail: (i: unknown) => never }).queueServiceMail(input),
-    ...door,
-  });
-  registerWalletSignatureVerifyRoute(app, {
-    verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
     ...door,
   });
   registerLinkedWalletsRoute(app, { read: (userId) => linkedWallets(sql, userId), ...door });
@@ -769,8 +748,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '89a148f45c2013672e1254ab4923a62105ba09d50383444bb23fdd375a803ff9';
-const EXPECTED_INPUTS_SHA256 = '5146a78d75500e4f7c656a02941cfcce6becd64f6b41186c4842125f200e7dcb';
+const EXPECTED_CALLERS_SHA256 = 'd98bfd5e3e983da9c949038e6a5a6fb4bafdec0fa18c9db99a265a81aa1882ec';
+const EXPECTED_INPUTS_SHA256 = 'e76c4a1478ece7788be5691236716b2e51964246f516af6273f290bf1c3bf0b7';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -794,7 +773,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'POST /internal/recovery-claims/verify': '6723b14815938b917d4122bf71b1effc6f5b450de5c7f9fb964cb5eae6d31392',
   'POST /internal/support/withdrawal-freeze': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
   'POST /internal/support/withdrawal-freeze/records': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
-  'POST /internal/wallet-signatures/verify': '2aef7e494767f1b3e01865d7aea2cb472a759fcc6fc41c02b242bb07c110ea4e',
   'account.compromised.markReviewed': '26c43b668ee857cbcb98c6ec6c37e378b65c058254e88051a1c3253e032b7855',
   'account.compromised.mine': 'e4426fdd82bd3641c00e48fad08dd4fdf85f71ac1408508011b412a6352fdc43',
   'account.compromised.reportStolenFunds': '0ca5306720951781c7a55b6de40ac33ceff50d295c2a90f9984ad0e5c7955c0f',
@@ -861,41 +839,11 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'actionApproval.propose': 'b1b57d609da6ab814218209773d248a7f5620f6e8dded91e72e51e22130f7210',
   'actionApproval.reject': 'def6c686c357f4e84088379ef40a4d72b0a9bca4cbf960e4b75e40fb5cbf00fc',
   'actionApproval.revoke': '6d26a487e6ccf8797aadd1bd988105dab0c067c6ccd6175336548e67f828b9d3',
-  'affiliates.accrue': '838d1aeb273ad8ce7a7945807de0e5b05ae720df37b323071e1f455cb1fd8315',
-  'affiliates.accrueDryRun': '2ae39c76f01983795f09026644d950c9fd9c07172f4c32d28c1c68d037089848',
-  'affiliates.applyPartner': '6344d1667edb6f4b99fe64d063335bfd58cfe3200271a2a5280d76ca92c08a42',
-  'affiliates.attachWindow': '062b2ad2920c71f2b0b110340e3352c48f5b09d8e2ca83b04877e49ecd33e1c4',
-  'affiliates.attribute': '020ecc034a915221f62a6cd55ef8ac233a30a9746c18a80441511d749d68a782',
-  'affiliates.createCode': '2cc0bc15fab85ef8891c6f5d12685d2f79aa58866db952e50f23561995469089',
-  'affiliates.createShare': 'c4702e7be5e1d30eb7441f87688acf4eb23bdfaf684635c8b5c806421896b1d7',
-  'affiliates.decidePartner': '25e23bbbb2cb7136b6f59cfbdfe3d2c57b5afc75d304c8e9e2bac14a80226c2c',
-  'affiliates.decideRebind': '70e7515dfa99c39821dd8e350ecb34de1ff2aaf384dc8516199878512c28a107',
   'affiliates.freeze': 'e71681f94e22a724754754a81f31fb7642c6d6ed44dfcee8da370e40509b57b5',
   'affiliates.freezes': '2f93e26d374532977357f711419b23f4d67a3c496b180dfd9b6ec829ca887da0',
-  'affiliates.lapseLog': '6d82aa1956c3edd4f62d255ace67915d0c141a478578db611210b44380e74fbf',
-  'affiliates.members': '7be114063e49e244b7e6131303ddffa33d812a61c17eb426095c3816c20e78c2',
-  'affiliates.myAccruals': '17a497935801d4a9478337ab66f3ccd3f3c4019273d8e7af3ead90d8a1b9c1b2',
-  'affiliates.myAncestors': 'dbee777bd2d5f6efa51b22af1a5e3e3a19fe7fff26f3420ca6835092b8fdbc31',
-  'affiliates.myCode': '89ecf8d8d72758d515c6d4be55d9c772403f1dff21425924c837c7ab369a5d5b',
-  'affiliates.myLapse': 'fd809942c1876ca6ab69675a79c0f348028365c0882632259f720888e21fa98d',
-  'affiliates.myPartnerApplication': 'f0edc55d2e427d86c9573e9ad7c1883fce14c3e430d6290c3bbac8285340acd6',
-  'affiliates.myRebind': '333f7ae6db12f6ad66049d1913e764e1369ce1e3bd273ac973168048175716e2',
-  'affiliates.myReferrer': 'cc6a5a63e1945c832872e9e7d39eb8773cee5d982d111aaaeed693c9a576f7ce',
-  'affiliates.mySubTree': '68b93aa6ce7fcb576f20b2ba5c8c9b9c3dd9343dc5133695abd869b5dbe725bd',
-  'affiliates.node': '234b039944c5ba88a436445f9e49f028e8d8c7081c34925a35cfec9c392d7df5',
-  'affiliates.partnerEligibility': 'cdc5612708bc25fdd8deacf45aa3f2193f77dc1f696a6d34bbe829aa4f57473a',
-  'affiliates.partnerQueue': 'eb186bbdab31349c2e9f2c81580fbcd926e3f6827de609f746bcc25cadbb5ced',
-  'affiliates.rebindQueue': '762f44804cb26b3d093ecc31ea6707611d02155f2d8c15a27f620ba251a909a4',
-  'affiliates.requestRebind': 'a11cdc55f2b311c94043f19d03cba57441882705c2d1fdc3ce3b19be7bc6bcc0',
   'affiliates.revokeShare': 'e88022c2ad3d1bc2dd0d19e8b934665cdd308062d84970064c6a6288df3d7cc3',
-  'affiliates.shareHits': '3c7ba2284a345b9c76650e44786a06880277dcb14b5269512eddd8b0d21fcf6e',
-  'affiliates.shareStats': '0617c72b913fb6612e099f637f50a364449cf1e10921530f14a8dd060ad494e1',
-  'affiliates.shareTag': 'd7885ec1f1b96dabee38bd075f5a0dfd2f1b19f05de37fc3baf9fbd32e360e0d',
   'affiliates.shareTagHit': 'ad394744be37af77178f1e3c5564dbbe625f1b70d00ce01b9cbb5500b66fb6db',
-  'affiliates.treeStatus': '503d9d07dc78afbd5472541a2cafdc3b82d20f5aa4540505c0f5044fbad16203',
   'affiliates.unfreeze': '23c408bf5ecb10d4013f06b316719c6aca71e14f7e3dad03a6d348adb7e1cd5b',
-  'affiliates.unpaidCommissions': '8e1b7d097233d5d0cbd5740272ca5e9d80e5108f7a5b46e59d0d7c508b319b03',
-  'affiliates.withdrawRebind': 'd50441fed689b2774b2ec1b621204764812cdb0338afee8c69d8b53b984a22bc',
   'apiKeyOps.revoke': 'd6e875686836e156633059d1366497ab8a9e13c25002d5e519d88b472eac68be',
   'apiKeys.exchange': 'd59b5f2e259b3ff370d5f2e7edc5ba7bd612826ba5e75196bcfca77d474b28e9',
   'apiKeys.list': '21913110918959d93bebafa5999c9fbbafa795f1e85588e29a97abcfd1564e65',
@@ -926,6 +874,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'auth.logoutAll': 'e25ddff5d9be5e9732e6b6f60a5178f679af3c5aaa2a6e3881b1b37afa5c2e57',
   'auth.oauthComplete': 'a35fc991fbbc97ba8fe8be38d5e7eb8a4090f99baa2d7aab4dc5f6164b6c0c7f',
   'auth.oauthStart': 'c09c12fb42ec2c154f582f357b951cba567fee85e7b4ba9dc94471a7d0b74b41',
+  'auth.outerLogin': '3e2c1f72d1ac73b3d1bfb63a3dfa22bf36f64c71c1b57cb89c47908a1192bad9',
   'auth.ownerProofOptions': 'f2fefa2c8d738756d61b4e1cf3e2abbed58de06602b0ecac6ccd5f05151c0586',
   'auth.passwordResetLimits': '78541e01363b3c73c4bd97876bdcd9626a8dded0fb9787060c31fc2263869ed6',
   'auth.refresh': '69fe3082ea42d4cd9f40753fa397583948400c211936f1cc20bee103093b5bc5',
@@ -1097,7 +1046,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'staff.invite': 'b0ce7f65bd60b60818cb040be7fea25f7f325d200bd731b1428084bc1c47a693',
   'staff.list': '712c85597e5b4e974734434af0ed93bb01a16751c3820a29eb56ec4588496dc0',
   staffTestStatus: 'ce82aa60be16054595cd5f0502c996b44ab92dc5ef909e811d67450e9264adbf',
-  'stepUp.begin': 'b58fb7be8dd864583f46d36d9bd5fb153cc7f37f135cff6d4c410d38ecf50cec',
+  'stepUp.begin': '330945e5ab231d64bff673987f145c21007cbde98d6aedf970585b8c02ab16b3',
   'stepUp.complete': 'fa75ec148c920315883c6e2ef039d8278a7a7d95f6d191318af60c042b134f23',
   'subAccountFrozen.set': '94f330ab74945f276b12ba8853bb8bf4adab4ddd9cb703ec486e8a9a79780370',
   'subAccounts.assets': '8dcb6b5af6ba291f2f43a6f05055d1fe0b7fd137b3fbc017ea19fc48f33ae37f',
@@ -1127,8 +1076,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   unlinkSigninMethod: 'bcd584c638a3dffe7354f5798d3bdcb51e2ccb028eb079b68999cde3d9267cc2',
   'users.payeeCard': '6b19b8e6ce0567dc28bdbab183a9e97aa5fd95e332e15439dfa4a63062862669',
   'users.resolveHandle': '5ba00230e4ebf57ada92f042a4fe15f484383caa1daf404ea1078042fc30ab42',
-  'users.searchPayees': '96e7f49b44ff638da296f0a9279eddaebea0e097aa5fa57f126af9ef26d8f7ed',
-  'users.setPayeeSearchConsent': '1f8d1d091f509e4afc45eda237d172c48c98deaf8e3f108e9b4d92b5b4be4ed6',
   'waitlist.enroll': 'bd6180ef09055b0567515bdddfa9201590c464592aaab074639f87dae29d6a7b',
   'waitlist.list': 'cdc321a87cefa2bbe487e58a75875d79fae554258b539b35fbd0d6b6db833500',
   'waitlist.mine': '6c73e2c1c2e773f0db5a8cc508cb79c5c96503db280fff90ffb0df97da30ff8c',

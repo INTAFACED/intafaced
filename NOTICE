@@ -1,6 +1,6 @@
 INTAFACED: third-party notices
 
-This is an engineering record, not legal advice. What still needs a lawyer is in docs/LICENCE-POSITION.md.
+This is an engineering record, not legal advice.
 
 Code and fonts of others committed here carry their own licence file beside them:
 
@@ -16,5 +16,4 @@ LGPL-3.0-or-later, an optional dependency of Next.js.
 Run beside the platform, unmodified and never shipped (docker-compose.yml): grafana/grafana and grafana/tempo, AGPL-3.0.
 
 Only in git history: a third-party Java exchange (github.com/jammy928/CoinExchange_CryptoExchange_Java, Apache-2.0) and
-what was bundled with it, some of it with no licence we could establish. All of it was removed from the tree by 2026-12-11.
-The full audit of 2026-07-29 is this file at commit 9c45e429f1.
+what was bundled with it. All of it was removed from the tree by 2026-12-11.

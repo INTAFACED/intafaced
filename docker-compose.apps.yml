@@ -366,7 +366,6 @@ services:
       EDGE_ALLOWED_ORIGINS: ${EDGE_ALLOWED_ORIGINS:-}
       IDENTITY_URL: http://svc-identity:4002
       TRADE_URL: http://svc-trade:4004
-      TOKEN_URL: http://svc-token:4003
       LEDGER_URL: http://svc-ledger:4001
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
@@ -507,33 +506,6 @@ services:
     depends_on:
       <<: [*needs-schema, *needs-bus]
 
-  svc-token:
-    <<: *app
-    container_name: intafaced-svc-token
-    command: ['node', 'services/svc-token/dist/index.js']
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-token
-      HTTP_PORT: '4003'
-      DATABASE_URL: postgres://svc_token:${SVC_TOKEN_DB_PASSWORD:-svc_token}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
-      TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
-      # Access-token life + iss/aud (authEnvSchema / identity defaults). Host
-      # `.env` can pin without a rebuild. Do not add JWT_ACCESS_SECRET here —
-      # token authenticates via *edge-verify, not a second signing key.
-      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
-      JWT_ISSUER: ${JWT_ISSUER:-intafaced}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4003']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: [*needs-schema, *needs-bus]
-      # Not a boot assertion — svc-token connects to the ledger lazily. Ordered
-      # anyway so the first stake after `up` does not race the ledger's own boot.
-      svc-ledger:
-        condition: service_healthy
-
   # ── Phase 2 · TRADE ────────────────────────────────────────
 
   # THE ORDERING THAT ACTUALLY MATTERS.
@@ -588,27 +560,6 @@ services:
       TRADE_ALGO_JOBS_INTERVAL_MS: ${TRADE_ALGO_JOBS_INTERVAL_MS:-1000}
       # Convert's own switch (trade.convert).
       TRADE_CONVERT_ENABLED: ${TRADE_CONVERT_ENABLED:-true}
-      # D26-P0-02 copy fee-share + D26-P0-15 geo — pass-through, no compose default.
-      # The owner sets the JSON on the host (see the private records). Blank host still refuse-closed.
-      TRADE_COPY_FEE_SHARE_LAW: ${TRADE_COPY_FEE_SHARE_LAW:-}
-      TRADE_COPY_JURISDICTION_LAW: ${TRADE_COPY_JURISDICTION_LAW:-}
-      # CB-copy-02 lead-page metric definitions. Empty = no metric number shown.
-      TRADE_COPY_METRIC_DEFINITIONS: ${TRADE_COPY_METRIC_DEFINITIONS:-}
-      # CB-copy-03 copy verification level. Empty = every follow refuses.
-      TRADE_COPY_MIN_TIER: ${TRADE_COPY_MIN_TIER:-}
-      # CB-copy-12 wait before a rejected lead applicant may apply again. Empty = applying again refuses.
-      TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: ${TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS:-}
-      TRADE_COPY_LEAD_MIN_VENUE_USDC: ${TRADE_COPY_LEAD_MIN_VENUE_USDC:-}
-      # CB-copy-12 the new-trader mission minimum on the applicant's own venue account. Empty = "Not set by the platform".
-      TRADE_COPY_LEAD_MISSION_MIN_USDC: ${TRADE_COPY_LEAD_MISSION_MIN_USDC:-}
-      # CB-copy-16 the lead daily buy cap. Empty = every lead buy refuses.
-      TRADE_COPY_LEAD_DAILY_BUY_CAP: ${TRADE_COPY_LEAD_DAILY_BUY_CAP:-}
-      # CB-copy-16 the lead per-pair holding limits, JSON of pair to decimal. Empty = every lead trade refuses.
-      TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: ${TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS:-}
-      # CB-copy-06 the owner's minimum investment per follow. Empty = every Start copying refuses.
-      TRADE_COPY_MIN_INVESTMENT: ${TRADE_COPY_MIN_INVESTMENT:-}
-      # CB-copy-06 when a copy day starts, minutes east of UTC. Empty = a follow with a daily cap refuses.
-      TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES: ${TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES:-}
       TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: ${TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS:-}
       TRADE_SIGNAL_WEBHOOK_DAYS: ${TRADE_SIGNAL_WEBHOOK_DAYS:-}
       # PTX-M21 fee/rebate schedule — pass-through, no compose default.
@@ -664,7 +615,7 @@ services:
       svc-identity:
         condition: service_healthy # owns the `identity` stream this publishes to
       svc-ledger:
-        condition: service_healthy # fee income and copy shares post through it
+        condition: service_healthy # fee income posts through it
 
   # THE ONLY OTHER PUBLIC PORT IN THE FLEET, AND THE ONE WITH LEAST TO STEAL.
   #
@@ -913,10 +864,6 @@ services:
       # Owner-set number of saved withdrawal addresses per customer. Blank refuses
       # `bank.address_book_cap_unset` on save rather than inventing a limit.
       BANK_ADDRESS_BOOK_CAP: ${BANK_ADDRESS_BOOK_CAP:-}
-      # Owner-set deposit addresses open at once per asset and network, and days an extra one lasts (W-deposit-02).
-      # Blank refuses making another address rather than inventing a limit or an expiry.
-      BANK_DEPOSIT_ADDRESS_CAP: ${BANK_DEPOSIT_ADDRESS_CAP:-}
-      BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS: ${BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS:-}
       # Money-out step-up (off | required). Outside APP_ENV=dev|test, svc-bank refuses
       # to boot unless this is `required`, so sends to other people, standing orders to
       # them, business payments and card unfreeze/issue always require a fresh
@@ -1107,9 +1054,6 @@ services:
       AGENTS_SESSION_RUN_MAX_STEPS:
       # Research answers (J-agents-10 #4): the uncertainty scale, lowest first; unset refuses an answer about a market.
       AGENTS_RESEARCH_UNCERTAINTY_SCALE:
-      # Copy-intel live plane (Class X). Pass-through only — unset stays refuse-closed.
-      LIVE_TRADE_COPY_LEADER_PLANE_OPEN:
-      LIVE_TRADE_COPY_LEADER_IDS:
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4008']
     healthcheck:

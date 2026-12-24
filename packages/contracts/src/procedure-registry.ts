@@ -206,21 +206,16 @@ import * as m_support_safety_procedures from './support-safety-procedures.js';
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
-import * as m_token_procedures from './token-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
-import * as m_trade_bots_procedures from './trade-bots-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
-import * as m_trade_copy_procedures from './trade-copy-procedures.js';
-import * as m_trade_copy_records from './trade-copy-records.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
-import * as m_trade_grid_procedures from './trade-grid-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
@@ -491,12 +486,7 @@ const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_curr
 
 const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LIST,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_CREATE,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LABEL,
   m_bank_deposit_procedures.BANK_DEPOSITS_PENDING,
-  m_bank_deposit_procedures.BANK_DEPOSITS_LIST,
 ];
 
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
@@ -798,27 +788,8 @@ const part_identity_action_approval_records: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_APPLY_PARTNER,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_SUB_TREE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_CREATE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REVOKE_SHARE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_CODE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_CREATE_CODE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_REFERRER,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_LAPSE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ANCESTORS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ACCRUALS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_STATS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_ATTACH_WINDOW,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_REBIND,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG_HIT,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_HITS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REQUEST_REBIND,
 ];
 
 const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [m_identity_api_key_ops_procedures.IDENTITY_API_KEY_OPS_REVOKE];
@@ -866,6 +837,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_WITH_CODE,
+  m_identity_auth_procedures.IDENTITY_AUTH_OUTER_LOGIN,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_CODE_RESEND,
   m_identity_auth_procedures.IDENTITY_AUTH_CONFIRM_EMAIL,
   m_identity_auth_procedures.IDENTITY_AUTH_DEAD_LINK,
@@ -951,7 +923,6 @@ const part_identity_handle_procedures: readonly ProcedureRecord[] = [
 const part_identity_handles: readonly ProcedureRecord[] = [
   m_identity_handles.IDENTITY_ME,
   m_identity_handles.IDENTITY_USERS_RESOLVE_HANDLE,
-  m_identity_handles.IDENTITY_USERS_SEARCH_PAYEES,
   m_identity_handles.IDENTITY_USERS_PAYEE_CARD,
   m_identity_handles.IDENTITY_QR_MINE,
   m_identity_handles.IDENTITY_QR_RESOLVE,
@@ -1873,12 +1844,6 @@ const part_tax_procedures: readonly ProcedureRecord[] = [
   m_tax_procedures.TAX_EXPORT_PACK,
 ];
 
-const part_token_procedures: readonly ProcedureRecord[] = [
-  m_token_procedures.TOKEN_ACCESS_OF,
-  m_token_procedures.TOKEN_LIST_STAKES,
-  m_token_procedures.TOKEN_FEE_DISCOUNT_GET,
-];
-
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_HISTORY,
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_GET_STATE,
@@ -1902,14 +1867,6 @@ const part_trade_auto_top_up_procedures: readonly ProcedureRecord[] = [
   m_trade_auto_top_up_procedures.AUTO_TOP_UP_OFF,
 ];
 
-const part_trade_bots_procedures: readonly ProcedureRecord[] = [
-  m_trade_bots_procedures.TRADE_BOTS_GRID_STOP,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_WITHDRAW_PROFIT,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_CREATE,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_GET,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_LIST,
-];
-
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_ACCOUNT_MODE,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY,
@@ -1922,43 +1879,8 @@ const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [m_trade_co
 const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
   m_trade_cool_down_procedures.COOL_DOWN_GET,
   m_trade_cool_down_procedures.COOL_DOWN_SET,
+  m_trade_cool_down_procedures.COOL_DOWN_HOLD,
   m_trade_cool_down_procedures.COOL_DOWN_OFF,
-];
-
-const part_trade_copy_procedures: readonly ProcedureRecord[] = [m_trade_copy_procedures.COPY_MY_COPY_FEES];
-
-const part_trade_copy_records: readonly ProcedureRecord[] = [
-  m_trade_copy_records.TRADE_COPY_MY_LEAD_APPLICATION,
-  m_trade_copy_records.TRADE_COPY_LEAD_ELIGIBILITY,
-  m_trade_copy_records.TRADE_COPY_APPLY_TO_LEAD,
-  m_trade_copy_records.TRADE_COPY_MY_LEAD,
-  m_trade_copy_records.TRADE_COPY_LEADER_TRADES,
-  m_trade_copy_records.TRADE_COPY_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_CHECK_VENUE_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_AMEND_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_GRANT_SESSION_KEY,
-  m_trade_copy_records.TRADE_COPY_KILL_SESSION_KEY,
-  m_trade_copy_records.TRADE_COPY_CLOSE_COPIED_POSITION,
-  m_trade_copy_records.TRADE_COPY_SKIP_LOG,
-  m_trade_copy_records.TRADE_COPY_LEAD_EARNINGS,
-  m_trade_copy_records.TRADE_COPY_LEAD_LEVEL,
-  m_trade_copy_records.TRADE_COPY_LEAD_MISSIONS,
-  m_trade_copy_records.TRADE_COPY_LEAD_TRADES,
-  m_trade_copy_records.TRADE_COPY_LEAD_COPIERS,
-  m_trade_copy_records.TRADE_COPY_PLATFORM_PAUSES,
-  m_trade_copy_records.TRADE_COPY_DESK_STATUS,
-  m_trade_copy_records.TRADE_COPY_LIST_MY_FOLLOWS,
-  m_trade_copy_records.TRADE_COPY_PAUSE,
-  m_trade_copy_records.TRADE_COPY_STOP,
-  m_trade_copy_records.TRADE_COPY_DETACH,
-  m_trade_copy_records.TRADE_COPY_RESUME,
-  m_trade_copy_records.TRADE_COPY_LIST_LEADERS,
-  m_trade_copy_records.TRADE_COPY_LEADER_PROFILE,
-  m_trade_copy_records.TRADE_COPY_FOLLOW_POSITIONS,
-  m_trade_copy_records.TRADE_COPY_COPIED_POSITIONS,
-  m_trade_copy_records.TRADE_COPY_FLATTEN,
-  m_trade_copy_records.TRADE_COPY_SET_PROFIT_SHARE,
-  m_trade_copy_records.TRADE_COPY_SET_MAX_RATIO,
 ];
 
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
@@ -1972,8 +1894,6 @@ const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
-
-const part_trade_grid_procedures: readonly ProcedureRecord[] = [m_trade_grid_procedures.GRID_SUBMIT_PERMISSION];
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [m_trade_headlines_procedures.TRADE_HEADLINES];
 
@@ -2282,21 +2202,16 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
-  ...part_token_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,
-  ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,
-  ...part_trade_copy_procedures,
-  ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
   ...part_trade_day_lines_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
-  ...part_trade_grid_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_limit_procedures,

@@ -1,5 +1,5 @@
 # CI: every check a change needs before it merges, and the same checks on main after it.
-# The merge seal (merge-seal.yml) reads these jobs on the newest commit; a job that ran red stays red.
+# The merge seal (merge-seal.yml) reads these jobs on the newest commit, so none here only adds up others.
 name: CI
 
 on:
@@ -59,59 +59,16 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
       - name: Doctrine gates
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
-
-  tooling-tests:
-    name: Tooling tests (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/2', '2/2']
-    permissions:
-      contents: read
-    env:
-      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - name: Judge on main as it is now
-        if: github.event_name == 'pull_request'
-        run: |
-          head=$(git rev-parse --verify HEAD^2)
-          base=${GITHUB_BASE_REF:-main} sync="merge origin/main and push"
-          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
-          if [[ $base == volt/* ]]; then
-            git fetch --no-tags --quiet origin "+refs/heads/$base:refs/remotes/origin/$base"
-            sync="merge origin/$base and push (and if $base lacks main, merge main into $base and push that merge to it directly)"
-            if ! git merge-base --is-ancestor "$(git merge-base "$head" refs/remotes/origin/main)" "refs/remotes/origin/$base"; then
-              echo "::error title=Tooling tests::$head carries main commits $base lacks, which its squash would bring in without main as a parent: push the merge of main to $base directly (git push origin <merge sha>:refs/heads/$base), close this pull request if that was all it did, else merge origin/$base into it and push"
-              exit 1
-            fi
-          fi
-          git checkout --quiet --detach refs/remotes/origin/main
-          if ! git -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
-            echo "::error title=Tooling tests::$head no longer merges with main: $sync"
-            exit 1
-          fi
-          echo "judging $head merged onto main $(git rev-parse HEAD^1)"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Tooling tests (${{ matrix.shard }})
+      # A step here and no job of its own: setting a machine up took longer than the tests. The merge seal asks for it by name.
+      - name: Tooling tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: node tooling/scripts/tooling-tests.mjs --shard "${{ matrix.shard }}"
+        run: node tooling/scripts/tooling-tests.mjs
 
   rules:
     name: Rules from main
@@ -195,6 +152,7 @@ jobs:
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
+      rust_parts: ${{ steps.rust.outputs.parts }}
       customer: ${{ steps.cls.outputs.customer }}
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
@@ -235,6 +193,17 @@ jobs:
             fi
           fi
           node tooling/ci/ci-affected.mjs --github-output
+      - name: Which Rust parts hold a test of this change
+        id: rust
+        if: steps.cls.outputs.rust == 'true'
+        env:
+          RUST_CRATES: ${{ steps.cls.outputs.rust_crates }}
+          RUSTUP_TOOLCHAIN: stable # the runner's own: it only lists the crates
+        run: |
+          # On a line of its own, so a list that can't be made stops the run instead of leaving the ledger's tests out.
+          parts=$(node tooling/ci/rust-scope.mjs --parts $RUST_CRATES)
+          [[ $parts == '["'*'"]' ]] || { echo "::error::no Rust part holds a test of this change (got '$parts')"; exit 1; }
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
       - name: Which money models this change reaches
         id: models
         env:
@@ -253,19 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part:
-          [
-            svc-bank-1,
-            svc-bank-2,
-            svc-bank-3,
-            svc-ledger-1,
-            svc-ledger-2,
-            svc-ledger-3,
-            svc-ledger-4,
-            svc-agents-1,
-            svc-agents-2,
-            rest,
-          ]
+        part: ${{ fromJSON(needs.changes.outputs.rust_parts) }} # never a fallback: an empty list is a run that must stop
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # one part, one after another all took about 21 min on 22 Nov; sharded parts finish in ~2 min
     services:
@@ -305,6 +262,7 @@ jobs:
           node tooling/ci/rust-scope.mjs --cache-meta "$PART" >> "$GITHUB_OUTPUT"
           echo "touched: ${RUST_CRATES:-none}; the run builds and tests: $scope; this part ($PART) tests: ${part:-nothing}"
       - name: Restore main's Cargo cache
+        id: cargo
         if: env.RUST_PART != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -330,7 +288,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: node tooling/ci/rust-scope.mjs --run-part "$PART" -- $RUST_PART
       - name: Save main's Cargo cache
-        if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != ''
+        if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != '' && steps.cargo.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -386,6 +344,7 @@ jobs:
           node tooling/ci/rust-scope.mjs --cache-meta check >> "$GITHUB_OUTPUT"
           echo "touched: ${RUST_CRATES:-none}; the run checks: $scope"
       - name: Restore main's Cargo cache
+        id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -405,7 +364,7 @@ jobs:
       - name: Format and clippy
         run: cargo fmt --all --check && cargo clippy $RUST_SCOPE --all-targets --locked -- -D warnings
       - name: Save main's Cargo cache
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.cargo.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -424,20 +383,6 @@ jobs:
           pnpm --filter "@intafaced/ledger-client^..." build
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
-
-  rust:
-    name: Rust
-    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
-    needs: [changes, rust-parts, rust-check]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
-    permissions: {}
-    steps:
-      - name: Every Rust part passed
-        env:
-          PARTS: ${{ needs.rust-parts.result }}
-          CHECK: ${{ needs.rust-check.result }}
-        run: '[ "$PARTS" = success ] && [ "$CHECK" = success ] || { echo "::error::Rust finished parts=$PARTS check=$CHECK"; exit 1; }'
 
   build:
     name: Typecheck & build
@@ -632,13 +577,18 @@ jobs:
           SHARD: ${{ matrix.shard }}
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           EVENT: ${{ github.event_name }}
+          CHAIN: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
         run: |
           if [ "$SHARD" = changed ]; then
             if [ "$EVENT" = pull_request ] && [ -z "$MAIN_BASE" ] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
               export MAIN_BASE=$(git rev-parse HEAD^1)
             fi
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
-            echo 'protocol=true' >> "$GITHUB_OUTPUT"
+            if [ "$CHAIN" = true ]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+          elif [ "$SHARD" = next ]; then
+            # The new front's own tests, and the door today's app opens it through (ci-affected.mjs)
+            echo '@intafaced/customer' > "$RUNNER_TEMP/filters.txt"
+            echo 'src/next/ src/app/next-door.test.ts' > "$RUNNER_TEMP/only.txt"
           else
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
@@ -716,6 +666,7 @@ jobs:
           if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
+          if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece=(-- "${paths[@]}"); fi
           pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record
@@ -848,8 +799,8 @@ jobs:
         run: |
           set -uo pipefail
           plant="$RUNNER_TEMP/gitleaks-plant"
-          check() { # <label> <want exit> <line>
-            rm -rf "$plant" && mkdir -p "$plant" && printf '%s\n' "$3" > "$plant/plant.ts"
+          check() { # <label> <want exit> <line> [<file>]
+            rm -rf "$plant" && mkdir -p "$plant/docs" && printf '%s\n' "$3" > "$plant/${4:-plant.ts}"
             got=0 # Actions runs this under bash -e, so the exit code is caught here, not left to end the step
             ./gitleaks detect --source "$plant" --no-git --config .gitleaks.toml --redact --no-banner >/dev/null 2>&1 || got=$?
             if [ "$got" -ne "$2" ]; then echo "::error::$1: gitleaks exited $got, wanted $2"; fail=1; else echo "ok: $1"; fi
@@ -859,6 +810,10 @@ jobs:
           check 'a 0x + 64-hex value named tokenId is flagged' 1 "{ \"tokenId\": \"0x$(openssl rand -hex 32)\" }"
           check 'a 0x + 64-hex value holding a stopword is flagged' 1 "const signerKey = \"0x$(openssl rand -hex 30)dead\";"
           check 'a 0x + 40-hex address is still allowed' 0 "const apiToken = \"0x$(openssl rand -hex 20)\";"
+          check 'a key in a page of docs is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";" docs/plant.md
+          check 'a key in .env.example is flagged' 1 "PRIVATE_KEY=0x$(openssl rand -hex 32)" .env.example
+          check 'a private key in a test file is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";" plant.test.ts
+          check 'a made-up key in a test file is still allowed' 0 "const apiKey = \"$(openssl rand -hex 24)\";" plant.test.ts
           exit "$fail"
       - name: Gitleaks (working tree)
         run: ./gitleaks detect --source . --no-git --config .gitleaks.toml --redact
@@ -883,55 +838,40 @@ jobs:
         run: node tooling/ci/dependency-audit.mjs ${AUDIT_BASE:+--base "$AUDIT_BASE"}
 
   model:
-    name: ${{ matrix.model.name }} model
+    name: Model check
     needs: [changes]
     if: needs.changes.outputs.models != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        model: ${{ fromJSON(needs.changes.outputs.models) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Model-check ${{ matrix.model.dir }}
+      - name: Every model this change reaches
         env:
-          CHECK: ${{ matrix.model.check }}
-          NAME: ${{ matrix.model.name }}
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/model.log"
-          start=$(date +%s)
-          code=0
-          JAVA="$JAVA_HOME_21_X64/bin/java" "$CHECK" 2>&1 | tee "$log" || code=$?
-          took=$(( $(date +%s) - start ))
-          { echo "### $NAME model: ${took}s, exit $code"; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          [ "$code" -eq 0 ] || { echo "::error title=Model check::$CHECK exit $code: a rule broke, or it could not check (exit 3: re-run it); the trace is above"; exit "$code"; }
-          real=$(grep -cE '^ok +[^:]+: no error' "$log" || true)
-          broken=$(grep -cE '^ok +[^:]+: .* violated as it should be' "$log" || true)
-          echo "model check took ${took}s: $real real run(s) with no error, $broken broken version(s) failing as they should"
-          [ "$real" -ge 1 ] || { echo "::error::$CHECK ran no real version of the model that passes"; exit 1; }
-          [ "$broken" -ge 1 ] || { echo "::error::$CHECK showed no deliberately broken version failing: nothing proves the model can fail"; exit 1; }
-
-  model-check:
-    name: Model check
-    needs: [changes, model]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
-    permissions: {}
-    steps:
-      - name: Every model this change reaches passed
-        env:
-          CHANGES: ${{ needs.changes.result }}
           MODELS: ${{ needs.changes.outputs.models }}
-          RESULT: ${{ needs.model.result }}
         run: |
-          [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
-          if [ -z "$MODELS" ]; then echo "no modelled service touched: nothing to check"; exit 0; fi
-          [ "$RESULT" = success ] || { echo "::error::a model check did not pass ($RESULT)"; exit 1; }
+          set -uo pipefail
+          export JAVA="$JAVA_HOME_21_X64/bin/java"
+          count=0 bad=0
+          while IFS=$'\t' read -r name check; do
+            count=$((count + 1)) code=0 start=$(date +%s) log="$RUNNER_TEMP/model.log"
+            echo "::group::$name ($check)"
+            "$check" 2>&1 | tee "$log" || code=$?
+            echo '::endgroup::'
+            took=$(( $(date +%s) - start ))
+            { echo "### $name model: ${took}s, exit $code"; echo '```'; cat "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            real=$(grep -cE '^ok +[^:]+: no error' "$log" || true)
+            broken=$(grep -cE '^ok +[^:]+: .* violated as it should be' "$log" || true)
+            echo "$name took ${took}s: $real real run(s) with no error, $broken broken version(s) failing as they should"
+            if [ "$code" -ne 0 ]; then
+              echo "::error title=Model check::$check exit $code: a rule broke, or it could not check (exit 3: re-run it); the trace is above"; bad=1
+            elif [ "$real" -lt 1 ]; then echo "::error::$check ran no real version of the model that passes"; bad=1
+            elif [ "$broken" -lt 1 ]; then echo "::error::$check showed no deliberately broken version failing: nothing proves the model can fail"; bad=1
+            fi
+          done < <(jq -r '.[] | [.name, .check] | @tsv' <<<"$MODELS")
+          [ "$count" -ge 1 ] || { echo "::error::no model was checked"; exit 1; }
+          exit "$bad"
 
   money-rooms:
     name: Money rooms (${{ matrix.part }}/6)
@@ -942,7 +882,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.rooms) }} # until the launch two of the six on a pull request (tooling/ci/phase.mjs)
+        part: ${{ fromJSON(needs.changes.outputs.rooms) }} # until the launch one machine with two of the six on a pull request (tooling/ci/phase.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -958,31 +898,31 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/browser
       - name: One figure, one value across rooms
-        if: ${{ !cancelled() && matrix.part == 1 }}
+        if: ${{ !cancelled() && contains(matrix.part, '1') }}
         run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs --reporter=list,github
       - name: Notifications room in the harness
-        if: ${{ !cancelled() && matrix.part == 1 }}
+        if: ${{ !cancelled() && contains(matrix.part, '1') }}
         run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs --reporter=list,github
       - name: Money screen in the harness
-        if: ${{ !cancelled() && matrix.part == 2 }}
+        if: ${{ !cancelled() && contains(matrix.part, '2') }}
         run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs --reporter=list,github
       - name: Buy and sell in the harness
-        if: ${{ !cancelled() && matrix.part == 3 }}
+        if: ${{ !cancelled() && contains(matrix.part, '3') }}
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs --reporter=list,github
       - name: Coin room in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && contains(matrix.part, '4') }}
         run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs --reporter=list,github
       - name: Beta rooms when every read fails
-        if: ${{ !cancelled() && matrix.part == 5 }}
+        if: ${{ !cancelled() && contains(matrix.part, '5') }}
         run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs --reporter=list,github
       - name: Way in at phone and desk size
-        if: ${{ !cancelled() && matrix.part == 5 }}
+        if: ${{ !cancelled() && contains(matrix.part, '5') }}
         run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs --reporter=list,github
       - name: Account settings in the harness
-        if: ${{ !cancelled() && matrix.part == 6 }}
+        if: ${{ !cancelled() && contains(matrix.part, '6') }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs --reporter=list,github
       - name: APP system screens, built
-        if: ${{ !cancelled() && matrix.part == 6 }}
+        if: ${{ !cancelled() && contains(matrix.part, '6') }}
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs --reporter=list,github
 
   desk:
@@ -1013,25 +953,3 @@ jobs:
         env:
           PERPS_FIT_SHARD: ${{ matrix.shard }}/14
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --reporter=list,github
-
-  money:
-    name: Money browser checks
-    needs: [changes, money-rooms, desk]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
-    permissions: {}
-    steps:
-      - name: Every part this change needs passed
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          NEEDS_ROOMS: ${{ needs.changes.outputs.rooms }}
-          NEEDS_DESK: ${{ needs.changes.outputs.desk }}
-          ROOMS: ${{ needs.money-rooms.result }}
-          DESK: ${{ needs.desk.result }}
-        run: |
-          [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
-          if [ "$NEEDS_ROOMS" = '[]' ]; then echo "no file these screens load changed: nothing to check"; exit 0; fi
-          [ "$ROOMS" = success ] || { echo "::error::money rooms: $ROOMS"; exit 1; }
-          if [ "$NEEDS_DESK" = false ]; then echo "until the launch the desk frame runs on main after the merge"; exit 0; fi
-          [ "$DESK" = success ] || { echo "::error::perp desk frame: $DESK"; exit 1; }

@@ -5,6 +5,7 @@ import type {
   UserVenueAccount,
   UserVenueArrival,
   UserVenueBalance,
+  UserVenueBalanceGlance,
   UserVenueFill,
   UserVenueMarket,
 } from '@intafaced/venue-contracts';
@@ -159,11 +160,35 @@ function balanceStep(input: {
 
 const maxDate = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
-function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly UserVenueBalance[]): boolean {
+type Total = Pick<UserVenueBalance, 'asset' | 'total'>;
+
+function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly Total[]): boolean {
   const now = new Map(balances.map((b) => [b.asset, b.total]));
   for (const asset of new Set([...before.keys(), ...now.keys()]))
     if ((before.get(asset) ?? ZERO) !== (now.get(asset) ?? ZERO)) return false;
   return true;
+}
+
+/** What only a real move changes: a fill, an arrival, a fee, funding or a transfer, and never a price. Null: the venue doesn't say. */
+function settledFigures({ spot, perps }: UserVenueBalanceGlance): string | null {
+  if (perps.settled === null) return null;
+  const held = spot.filter((b) => !isZero(b.total)).map((b) => `${b.asset}=${formatAmount(b.total)}`);
+  return [...held.sort(), `settled=${formatAmount(perps.settled)}`].join(' ');
+}
+
+async function readGlance(
+  venue: UserVenue,
+  account: UserVenueAccount,
+  noGlanceVenues: Set<string>,
+): Promise<UserVenueBalanceGlance | null> {
+  if (!venue.balanceGlance || noGlanceVenues.has(venue.venue.id)) return null;
+  try {
+    return (await venue.balanceGlance(account)).value;
+  } catch (err) {
+    if (!isNotOfferedError(err)) throw err;
+    noGlanceVenues.add(venue.venue.id);
+    return null;
+  }
 }
 
 async function readArrivals(
@@ -190,6 +215,12 @@ export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
 
 const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
 
+/**
+ * What moved a balance is asked once more after this long: the venue can list it a moment later, and our own server answers
+ * with a list of fills up to 45 seconds old (`BOX_HISTORY_KEEP_MS` in packages/venue-hyperliquid/src/budget.ts).
+ */
+const BALANCE_WATCH_LISTED_WITHIN_MS = 45_000;
+
 type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
 
 export interface VenueBalanceWatchDeps {
@@ -210,6 +241,9 @@ export class VenueBalanceWatch {
   private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
   private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
   private readonly noArrivalsVenues = new Set<string>();
+  private readonly noGlanceVenues = new Set<string>();
+  /** The figures the account's fills and arrivals were last read for: since when they stand, and when that read was. */
+  private readonly explained = new Map<string, { readonly figures: string; readonly sinceMs: number; readonly readMs: number }>();
   private rateLimitStreak = 0;
   private backoffUntilMs = 0;
   private deskBackoffUntilMs = 0;
@@ -239,6 +273,16 @@ export class VenueBalanceWatch {
     const held = startedAt < this.backoffUntilMs;
     if (held && (startedAt < this.deskBackoffUntilMs || !this.deps.onDesk?.users().size))
       return { accounts: 0, read: 0, published: 0, failed: 0 };
+    if (
+      this.deps.onDesk &&
+      !this.deps.onDesk.users().size &&
+      this.listed &&
+      this.listed.accounts.length === 0 &&
+      startedAt - this.listed.at >= 0 &&
+      startedAt - this.listed.at < BALANCE_WATCH_LIST_EVERY_MS
+    ) {
+      return { accounts: 0, read: 0, published: 0, failed: 0 };
+    }
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
     const group = (list: readonly WatchedAccount[]) => {
@@ -312,9 +356,20 @@ export class VenueBalanceWatch {
     const now = this.deps.now();
     const cursor = await this.deps.store.read(account);
     const since = cursor ? cursor.fillsSince : new Date(now.getTime() - BALANCE_WATCH_FILL_OVERLAP_MS);
+    const glance = await readGlance(venue, account, this.noGlanceVenues);
+    const figures = glance && settledFigures(glance);
+    const askAgain = this.toAskAgain(account, figures, now);
+    if (cursor && glance && !askAgain && sameTotals(cursor.totals, [...glance.spot, glance.perps])) return 0;
     const balances = (await venue.balances(account)).value;
     // External: A fill read weighs ten balance reads on Hyperliquid.
-    if (cursor && sameTotals(cursor.totals, balances)) return 0;
+    if (cursor && !askAgain && sameTotals(cursor.totals, balances)) return 0;
+    if (cursor && !askAgain && figures !== null && this.explained.get(accountTag(account))?.figures === figures) {
+      // Only a price moved: there is no fill and no arrival to look for.
+      const step = balanceStep({ account, cursor, reading: { balances, arrivals: null, fills: [], markets: [] }, now });
+      for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
+      await this.deps.store.write(account, step.next, step.newlySeen);
+      return step.changes.length * users.length;
+    }
     const [arrivals, fills, markets] = await Promise.all([
       readArrivals(venue, account, this.noArrivalsVenues),
       venue.fills(account, since),
@@ -327,6 +382,23 @@ export class VenueBalanceWatch {
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
     for (const notice of notices) for (const userId of users) await publishFill?.(userId, notice);
     await this.deps.store.write(account, step.next, step.newlySeen);
+    this.explainedNow(account, figures, now);
     return step.changes.length * users.length;
+  }
+
+  /** The same figures were explained by a read so early that it can have missed what moved them. */
+  private toAskAgain(account: UserVenueAccount, figures: string | null, now: Date): boolean {
+    const last = this.explained.get(accountTag(account));
+    if (figures === null || last?.figures !== figures) return false;
+    const listedBy = last.sinceMs + BALANCE_WATCH_LISTED_WITHIN_MS;
+    return last.readMs < listedBy && now.getTime() >= listedBy;
+  }
+
+  private explainedNow(account: UserVenueAccount, figures: string | null, now: Date): void {
+    const tag = accountTag(account);
+    const last = this.explained.get(tag);
+    const readMs = now.getTime();
+    if (figures === null) this.explained.delete(tag);
+    else this.explained.set(tag, { figures, sinceMs: last?.figures === figures ? last.sinceMs : readMs, readMs });
   }
 }

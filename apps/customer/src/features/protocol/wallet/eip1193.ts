@@ -26,7 +26,7 @@ export type SignResult =
 
 export type SignRequest =
   | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string; hashed?: HashedAction }
-  | { kind: 'message'; message: string }
+  | { kind: 'message'; message: string; opens?: 'trading' }
   | {
       kind: 'transaction';
       to: string;

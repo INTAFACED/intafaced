@@ -1,13 +1,12 @@
-export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
+export type PauseScopeKind = 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
 
 export const BOT_TYPES = [
-  { value: 'grid', label: 'Grid' },
   { value: 'twap', label: 'TWAP' },
   { value: 'dca', label: 'Recurring buy' },
 ] as const;
 
-export const SCOPE_KIND_TEXT: Record<PauseScopeKind, string> = { lead: 'Lead', bot_type: 'Bot type', symbol: 'Symbol' };
+export const SCOPE_KIND_TEXT: Record<PauseScopeKind, string> = { bot_type: 'Bot type', symbol: 'Symbol' };
 export const OP_TEXT: Record<PauseOp, string> = { pause: 'Pause', resume: 'Resume' };
 
 export interface PauseScope {
@@ -41,7 +40,7 @@ export interface PauseDeskRead {
   readonly waiting: readonly PauseRequest[];
 }
 
-const KINDS: readonly string[] = ['lead', 'bot_type', 'symbol'];
+const KINDS: readonly string[] = ['bot_type', 'symbol'];
 const rec = (raw: unknown): Record<string, unknown> | null => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null);
 const str = (v: unknown): v is string => typeof v === 'string';
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
@@ -101,11 +100,6 @@ export function parsePauseDesk(raw: unknown): PauseDeskRead | null {
 
 export function checkScope(kind: unknown, value: unknown): { ok: true; scope: PauseScope } | { ok: false; message: string } {
   const raw = typeof value === 'string' ? value.trim() : '';
-  if (kind === 'lead') {
-    return /^[A-Za-z0-9_-]{1,80}$/.test(raw)
-      ? { ok: true, scope: { kind, value: raw } }
-      : { ok: false, message: 'Type the lead’s listing reference.' };
-  }
   if (kind === 'bot_type') {
     const v = raw.toLowerCase();
     return BOT_TYPES.some((b) => b.value === v) ? { ok: true, scope: { kind, value: v } } : { ok: false, message: 'Choose a bot type.' };
@@ -116,7 +110,7 @@ export function checkScope(kind: unknown, value: unknown): { ok: true; scope: Pa
       ? { ok: true, scope: { kind, value: v } }
       : { ok: false, message: 'Type a symbol such as ETH/USDT.' };
   }
-  return { ok: false, message: 'Choose a lead, a bot type or a symbol.' };
+  return { ok: false, message: 'Choose a bot type or a symbol.' };
 }
 
 export function scopeText(scope: PauseScope): string {

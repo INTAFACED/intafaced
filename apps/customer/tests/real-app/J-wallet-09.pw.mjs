@@ -132,7 +132,7 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
     await listedPage.close();
   }
 
-  // A blank wallet sanctions list refuses every wallet, the person's own included, with its reason (OWNER 88).
+  // A blank wallet sanctions list refuses every wallet, the person's own included, with its reason.
   const blankPage = await page.context().newPage();
   try {
     await restartService('protocol', { LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS: 'off' });
@@ -151,7 +151,7 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
   }
 
   // A visitor from a blocked region is refused with its reason before any message, the person's own wallet included
-  // (OWNER 88, OWNER 237): the TEST region AA blocked in svc-protocol, and Edge stamping every request from it.
+  // The TEST region AA blocked in svc-protocol, and Edge stamping every request from it.
   const regionPage = await page.context().newPage();
   try {
     await restartService('protocol', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });

@@ -19,6 +19,7 @@ import {
   expectSignedIn,
   feeShown,
   fillTicket,
+  goToSignIn,
   moneyShown,
   numbersIn,
   openToTrade,
@@ -191,15 +192,17 @@ test('only an account on the server’s list gets the new front, stays signed in
   await signIn(page, other, '/verification');
   await page.reload();
   await expectFront(page, 'today');
-  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no.
+  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no. Not before this page knows who
+  // is signed in: it writes the server's answer down then, over what is set here.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => localStorage.setItem('intafaced.front.v1', 'next'));
   await page.reload();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('intafaced.front.v1')).catch(() => 'next'), { timeout: 30_000 })
     .toBeNull();
   await expectFront(page, 'today');
-  await signOutBrowser(page.context());
 
+  // The first person is still signed in here: who signs in over them goes on to the next page too, and gets their own front (#17293).
   await signIn(page, listed, '/verification');
   await page.goto('/home');
   await expectFront(page, 'next');
@@ -214,6 +217,48 @@ test('only an account on the server’s list gets the new front, stays signed in
   expect(await signedIn(), 'the sign-in is gone from this browser').toBe(false);
   await page.reload();
   await expectFront(page, 'today');
+});
+
+// Catches: a browser that used the new front and lost its sign-in finding no way back in: the desk drawn at the sign-in page too, or
+// a button that leads nowhere (#17252). The unit test of the door presses nothing and draws no page.
+test('with the new front open to everybody, a browser whose sign-in is gone signs in again', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { listed, other } = run.read();
+  restartWithSetting('identity', FRONT, 'everyone');
+  try {
+    await signIn(page, other, '/verification');
+    await page.goto('/home');
+    await expectFront(page, 'next');
+
+    // The cookies go and the browser's memory of the new front stays.
+    await signOutBrowser(page.context());
+    await page.goto('/trade/futures?symbol=ETH-PERP');
+    await expectFront(page, 'next');
+    await goToSignIn(page);
+    await expectFront(page, 'today');
+    await page.fill('input[name=identifier]', other.email);
+    await page.fill('input[name=password]', other.password);
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+    await expect(page, 'back where the person was').toHaveURL(/\/trade\/futures\?.*ETH-PERP/);
+    await page.reload();
+    await expectFront(page, 'next');
+    await expectSignedIn(page, other);
+
+    // The same by the address of the sign-in page alone.
+    await signOutBrowser(page.context());
+    await signIn(page, other, '/verification');
+    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // has said who they are. It never says so there (#17275).
+    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
+    await page.goto('/confirm-email');
+    await expectFront(page, 'today');
+    await page.goto('/home');
+    await expectFront(page, 'next');
+    await expectSignedIn(page, other);
+  } finally {
+    restartWithSetting('identity', FRONT, listed.userId);
+  }
 });
 
 // Catches: an order that leaves without its stop, twice, or in another size than was reviewed; and an account, a position or a fee

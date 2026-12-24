@@ -1,4 +1,4 @@
-//! Guard-grid test: checks all 138 guarded calls across the 198-caller matrix.
+//! Guard-grid test: checks all 133 guarded calls across the 198-caller matrix.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -106,9 +106,7 @@ const GROUPS: &[Group] = &[
             "convertCash.leg",
             "convertCash.offers",
             "currencies.list",
-            "deposits.addresses.list",
             "deposits.assets",
-            "deposits.list",
             "deposits.pending",
             "earn.interestHistory",
             "earn.pools",
@@ -164,9 +162,6 @@ const GROUPS: &[Group] = &[
             "cards.setPayFromOrder",
             "cards.setStatus",
             "currencies.add",
-            "deposits.address",
-            "deposits.addresses.create",
-            "deposits.addresses.label",
             "earn.deposit",
             "earn.withdraw",
             "ownMoves.recordDeposit",
@@ -373,4 +368,75 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
         wrong.len(),
         &wrong[..wrong.len().min(20)]
     );
+}
+
+/// Project-state decision PR #5589.
+#[test]
+fn the_beta_sends_money_out_without_a_second_confirmation_and_only_from_a_persons_own_session() {
+    let every_scope: Vec<String> = SCOPES.split(' ').map(str::to_owned).collect();
+    let grid = build_grid(&every_scope);
+    let (asks, beta) = (door(), door().with_skip_confirmation(true));
+    let refusal = |door: &BankDoor, path: &str, p: &Principal, region: &str| {
+        door.admit(door::call(path).unwrap(), Some(p), None, region)
+            .err()
+            .map(|e| e.message)
+    };
+    let mut money_out = 0;
+    for path in GROUPS.iter().flat_map(|(calls, _, _)| calls.iter()) {
+        if matches!(door::call(path).unwrap().access, door::Access::Scope(g) if g.scope == "trade:withdraw")
+        {
+            money_out += 1;
+            let session = Principal {
+                user_id: USER.to_owned(),
+                scopes: vec!["bank:read".to_owned(), "bank:write".to_owned()],
+                tier: "full".to_owned(),
+                mfa: false,
+                kid: None,
+                sub_account: None,
+                sid: "22222222-2222-4222-8222-222222222222".to_owned(),
+                fam: None,
+                dev: None,
+            };
+            let no_scope = Some("Scope \"trade:withdraw\" is required".to_owned());
+            assert_eq!(refusal(&asks, path, &session, "DE"), no_scope, "{path}");
+            assert_eq!(refusal(&beta, path, &session, "DE"), None, "{path}");
+            assert!(refusal(&beta, path, &session, "US").is_some(), "{path}");
+            let held = Principal {
+                tier: "none".to_owned(),
+                ..session.clone()
+            };
+            assert!(refusal(&beta, path, &held, "DE").is_some(), "{path}");
+            for not_the_person in [
+                Principal {
+                    kid: Some("key-1".to_owned()),
+                    ..session.clone()
+                },
+                Principal {
+                    sub_account: Some(SUB.to_owned()),
+                    ..session
+                },
+            ] {
+                assert_eq!(
+                    refusal(&beta, path, &not_the_person, "DE"),
+                    no_scope,
+                    "{path}"
+                );
+            }
+            continue;
+        }
+        for g in &grid {
+            let answer = |door: &BankDoor| {
+                door.admit(
+                    door::call(path).unwrap(),
+                    g.principal.as_ref(),
+                    g.service,
+                    g.region,
+                )
+                .err()
+                .map(|e| e.message)
+            };
+            assert_eq!(answer(&beta), answer(&asks), "{path}");
+        }
+    }
+    assert_eq!(money_out, 5);
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // When one of main's runs ends red, opens the repair, once for each cause, and tells the pull request that broke it what fails.
-// The issue's label is what the builders look for. Nothing takes a change back by itself (Nino, 22 Dec 2026,
+// The issue's label is what the builders look for. Nothing takes a change back by itself (the owner, 22 Dec 2026,
 // project-state#5207), and until the launch a red walk doesn't stop the beta (phase.mjs). project-state's
 // machine/run/lost-watch.py wakes the chat behind the pull request.
 //
@@ -44,7 +44,9 @@ export async function lastThatSays(before, failingIn) {
 export const newlyFailing = (red, before) => {
   if (!red) return [{ what: 'the run ended before it could say what fails' }];
   const known = new Set(before.map((f) => f.what));
-  return red.filter((f) => !known.has(f.what));
+  // A walk that never ran says nothing new while its file still fails what it failed before.
+  const files = new Set(red.filter((f) => f.file && known.has(f.what)).map((f) => f.file));
+  return red.filter((f) => !known.has(f.what) && !(f.skipped && files.has(f.file)));
 };
 
 /** The pull requests whose squash commits came in between the two runs. */
@@ -142,20 +144,25 @@ export async function redsOf(jobs, testsOf) {
 
 async function failingIn(repo, run) {
   if (run.conclusion === 'success') return [];
+  const jobs = async () => (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];
   if (run.path.endsWith(JOURNEYS_FILE)) {
     const [artifact] = newestArtifacts(listArtifacts(repo, run).filter((a) => a.name === JOURNEYS_ARTIFACT));
     const said = artifact && artifactJson(repo, artifact, 'failed.json');
     const untested = said?.untested ?? [];
-    if (!said || said.failed.length + said.missing.length + untested.length === 0) return null;
+    if (!said || said.failed.length + said.missing.length + untested.length === 0) {
+      // The short walk sends no report: when it alone is red, its own name is what fails.
+      const short = (await jobs()).filter((j) => j.name.startsWith('Short walk ('));
+      const reds = await redsOf(short, async () => []);
+      return reds.length ? reds : null;
+    }
     return [
-      ...said.failed.map((r) => ({ what: nameOf(r), why: r.why })),
+      ...said.failed.map((r) => ({ what: nameOf(r), why: r.why, file: r.file, skipped: r.state === 'skipped' })),
       ...said.missing.map((f) => ({ what: `${f} did not run`, why: 'its machine sent no report' })),
       ...untested.map((step) => ({ what: `${step} has no walk`, why: 'it is on the launch list' })),
     ];
   }
-  const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];
   const named = async (job) => (await gh(`/repos/${repo}/check-runs/${job.id}/annotations?per_page=50`)).map(testOf).filter(Boolean);
-  const reds = await redsOf(jobs, named);
+  const reds = await redsOf(await jobs(), named);
   return reds.length ? reds : null;
 }
 

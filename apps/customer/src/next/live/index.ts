@@ -10,7 +10,7 @@ import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Preview, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -28,13 +28,17 @@ import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
+import { coinOf } from './orders/words';
 import { createRest } from './rest';
+import * as keptRules from './rest/kept-rules';
+import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
 import { trades } from './trades';
+import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 
@@ -91,7 +95,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
       value: {
         ...now.value,
         blocked: 'Your wallet is not open in this tab yet.',
-        next: { words: 'Open your wallet', start: () => take(connect) },
+        next: { words: 'Open your wallet', wallet: true, start: () => take(connect) },
       },
     };
   }
@@ -112,6 +116,15 @@ const who: Live<Who> = derive((get): Known<Who> => {
     },
   };
 });
+
+/** Until their wallet is open nothing of theirs can be read or sent, so what stops a form is that, and its button opens the wallet. */
+const opensFirst = (said: Preview): Preview => {
+  const now = who.read();
+  const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
+  if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;
+  const words = 'Your wallet is not open in this tab yet.';
+  return { ...said, problems: [{ field: 'account', words, weight: 'stops', next }] };
+};
 
 // ---------------------------------------------------------------- the contract
 
@@ -163,6 +176,7 @@ const lasting = createLasts({
   account: () => counted.read(),
   preview: orders.preview,
   setting: (id) => orders.seen(id)?.leverage ?? null,
+  front: market.inFront,
 });
 const shared = createShared({
   step: firstStep,
@@ -238,6 +252,34 @@ const waiting = createWaits({
   send: orders.send,
   from: [orders.looks],
 });
+const ownRules = createRules({
+  whose: account.whose,
+  loss: keptRules.loss,
+  pause: keptRules.pause,
+  count: keptRules.count,
+  again: keptRules.again,
+  owner: () => owner.read().address,
+  api: () => api.read(),
+  orders: account.orders,
+  positions: account.positions,
+  names(id) {
+    const now = market.markets.read();
+    const one = 'value' in now ? now.value.find((each) => each.id === id) : undefined;
+    return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
+  },
+  review: orders.review,
+  send: orders.send,
+  ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
+  async became(id) {
+    const { address } = owner.read();
+    const answer = address ? await venueApi(api.read()).orderByClientId(address, id) : null;
+    return answer?.ok ? answer.data.value : null;
+  },
+  watched() {
+    const now = access.now.read();
+    return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
+  },
+});
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
@@ -250,12 +292,13 @@ const plug: Plug = {
   markets: market.markets,
   quotes: market.quotes,
   quote: market.quote,
-  book(id, group) {
-    orders.front(id);
-    return market.book(id, group);
+  book(id, group, beside) {
+    if (!beside) orders.front(id);
+    return market.book(id, group, beside);
   },
   prints: market.prints,
   candles: market.candles,
+  lately: market.lately,
   account: money.ownAccount,
   worth: then.worth,
   change: then.change,
@@ -277,11 +320,12 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
-    if (coins.isMine(draft)) return coins.preview(draft);
-    lasting.soon(draft);
-    return orders.preview(draft);
+    if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
+    lasting.shown(draft);
+    return opensFirst(orders.preview(draft));
   },
   lasts: lasting.lasts,
+  usualStop,
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
@@ -290,14 +334,18 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
-  rest: createRest(trades, orders.preview),
+  rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
-  send: (reviewed) =>
-    (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {
+  send(reviewed, underway) {
+    const coin = coins.made(reviewed);
+    // A coin's own way out can't be stopped from here.
+    if (coin) underway?.left();
+    return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
       const { draft } = reviewed;
       if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
       return answer;
-    }),
+    });
+  },
 };
 
 /** Opens the contract for whoever is signed in. `stop` ends everything it started. */

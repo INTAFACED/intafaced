@@ -399,7 +399,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
 
   it('refuses an envelope whose subject is not the one the subscription asked for', () => {
     const env = createEnvelope({
-      subject: EVENT_CATALOG.orderCancelled.subject,
+      subject: EVENT_CATALOG.p2pOfferCreated.subject,
       version: 1,
       producer: 'svc-matching',
       idempotencyKey: 'wrong-subject',
@@ -413,7 +413,7 @@ describe('schema drift: the bus refuses rather than strips', () => {
     } catch (err) {
       const mismatch = err as EventSubjectMismatchError;
       expect(mismatch.expectedSubject).toBe(EVENT_CATALOG.orderFilled.subject);
-      expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.orderCancelled.subject);
+      expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.p2pOfferCreated.subject);
       expect(mismatch.message).toContain('svc-matching');
     }
   });

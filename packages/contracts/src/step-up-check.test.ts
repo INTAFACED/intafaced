@@ -13,7 +13,7 @@ const refusesAll = () => {
   return { consume, approvals: { consume } };
 };
 
-describe('a request without a confirmation (project-state decision PR #5549)', () => {
+describe('a request without a confirmation (project-state decision PR #5589)', () => {
   it('is refused', async () => {
     const { approvals, consume } = refusesAll();
     const check = createStepUpCheck({ service: 'svc-trade', approvals });

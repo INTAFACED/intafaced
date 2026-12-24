@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { CommittedOperationAdmission } from '@intafaced/contracts';
-import { CopyService as ProductionCopyService } from '../copy/copy-service.js';
 import { principalFor } from '../spot/testing.js';
 import { canonicalPayload, type TradingAdmissionPort } from './trading-controls.js';
 import { createHash } from 'node:crypto';
@@ -33,14 +32,4 @@ export function readyTestAdmission(): TradingAdmissionPort {
       return parents.get(userId + ':' + businessId) ?? null;
     },
   };
-}
-
-export class CopyService extends ProductionCopyService {
-  constructor(...args: ConstructorParameters<typeof ProductionCopyService>) {
-    const [ledger, options = {}] = args;
-    super(ledger, {
-      ...options,
-      accountAdmission: options.accountAdmission ?? readyTestAdmission(),
-    });
-  }
 }

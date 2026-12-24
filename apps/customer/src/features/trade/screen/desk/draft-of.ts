@@ -10,12 +10,10 @@ export function draftOf(args: {
   tif: Tif;
   expireAt?: string | null;
   tag?: string | null;
-  feeCurrency?: string | null;
   checked: Extract<Checked, { ok: true }>;
   clientOrderId: string;
-  lead?: boolean;
 }): Draft {
-  const { market, side, type, tif, expireAt, tag, feeCurrency, checked, clientOrderId, lead } = args;
+  const { market, side, type, tif, expireAt, tag, checked, clientOrderId } = args;
   const sent = serviceType(type, checked.price ?? '');
   const sentTif: Tif = type === 'bracket' && sent === 'market' ? (tif === 'FOK' ? 'FOK' : 'GTC') : tif;
   return {
@@ -34,8 +32,6 @@ export function draftOf(args: {
     ...(checked.close && type === 'oto' ? { close: checked.close } : {}),
     stpMode: 'cancel_maker',
     ...(tag ? { tag } : {}),
-    ...(feeCurrency ? { feeCurrency } : {}),
-    ...(lead === undefined ? {} : { lead }),
     clientOrderId,
   };
 }

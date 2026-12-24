@@ -191,11 +191,6 @@ const messages = {
   'Pay fees in another asset': 'Pay fees in another asset',
   'Fee currency reason': 'Not offered now: no fee token terms are published. The fee comes out of the {asset} this order receives.',
   'Pay fees in token': 'Pay fees in {token}',
-  'Fee token offer': 'Pay this fee in {token} instead, {discount} off with your stake.',
-  'Fee token on':
-    'Paying fees in {token}, {discount} off with your stake of {staked} {token}. If your {token} is short when it fills, the fee comes out of the {asset} instead.',
-  'Fee token ladder': 'Discount by stake: {steps}.',
-  'Fee token step': 'from {stake} {token} {discount}',
   'Fee token no price':
     'Not offered on this order: no {token} price is published for {asset}. The fee comes out of the {asset} this order receives.',
   'Fee token no discount':
@@ -203,8 +198,6 @@ const messages = {
   'Fee token order type': 'Only a plain limit or market order can pay its fee in {token}. This one pays in the {asset} it receives.',
   'Fee token received': 'This order receives {token}, so its fee is already paid in {token}.',
   'Fee token signed out': 'Sign in to pay fees in {token}. The fee comes out of the {asset} this order receives.',
-  'Review fee currency': 'Fee paid in',
-  'Review fee token': '{token}, {discount} off with your stake; in {asset} if your {token} is short',
   'Fee fallback insufficient': 'in {asset}: the token balance was short',
   'Fee fallback rebate': 'in {asset}: this fill paid a maker rebate',
   'Fee fallback dust': 'in {asset}: under one unit of the token',
@@ -290,7 +283,6 @@ const messages = {
   'Type reason opening window': 'This market takes limit orders only until its opening window ends.',
   'Type reason zone': 'This market is in the higher-risk zone, which takes limit orders only.',
   'Type reason limit only': 'This market is taking limit orders only right now.',
-  'Type reason lead': 'A lead trade needs a price. Turn Lead trade off to use this type.',
   'Order type stopLimit': 'Stop-limit',
   'Order type stopMarket': 'Stop-market',
   'Stop market note sell':
@@ -366,9 +358,6 @@ const messages = {
   'Average price': 'Average price',
   Cost: 'Cost',
   'Tag post only': 'Post only',
-  'Lead trade': 'Lead trade',
-  'Lead trade on': 'Followers copy this order once it fills.',
-  'Lead trade off': 'Your own order. Followers don’t copy it.',
   'Edit order': 'Edit',
   'Edit order label': 'Edit {side} order for {amount} {asset}',
   'Edit order title': 'Edit order',

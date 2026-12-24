@@ -10,8 +10,7 @@
 # signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 1.6 TEST USDC.
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
-# own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY` (zero mainnet funds), never `HL_TESTNET_TRADER_KEY` (which
-# holds real mainnet USDC, #12387).
+# own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY`, never `HL_TESTNET_TRADER_KEY` (#12387).
 name: Hyperliquid venue daily
 
 on:
@@ -57,15 +56,14 @@ jobs:
             echo "$files" | tr ' ' '\n'
           fi
 
-      # Never pass secrets.HL_TESTNET_TRADER_KEY (which holds real mainnet USDC) to this
-      # 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
+      # Never pass secrets.HL_TESTNET_TRADER_KEY to this 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
       - name: Require dedicated testnet-only daily key
         if: steps.plan.outputs.files != ''
         env:
           DAILY_KEY_SET: ${{ secrets.HL_TESTNET_DAILY_KEY != '' }}
         run: |
           if [ "$DAILY_KEY_SET" != "true" ]; then
-            echo "::error::HL_TESTNET_DAILY_KEY secret is not set. Provision a dedicated testnet-only wallet (zero mainnet funds, funded via hl-testnet-send.yml) and store it in HL_TESTNET_DAILY_KEY; never share HL_TESTNET_TRADER_KEY with the browser suite."
+            echo "::error::HL_TESTNET_DAILY_KEY secret is not set. Provision a dedicated testnet-only wallet (funded via hl-testnet-send.yml) and store it in HL_TESTNET_DAILY_KEY; never share HL_TESTNET_TRADER_KEY with the browser suite."
             exit 1
           fi
 

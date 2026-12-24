@@ -135,6 +135,8 @@ export interface ProfitLockDeps {
   readonly notices: ProfitLockNotices;
   readonly ourAddresses: readonly string[];
   readonly now: () => Date;
+  /** How long a week's profit that was read stands before the engine reads it again. Left out: until its next pass. A refused read is always tried again on the next pass. */
+  readonly readEveryMs?: number;
 }
 
 export interface ProfitLockSetInput {
@@ -209,6 +211,7 @@ const known = (m: MaybeKnown<Amount>) => (m.known ? { known: true as const, valu
 
 export class VenueProfitLocks {
   private readonly driving = new Set<string>();
+  private readonly nextReadMs = new Map<string, number>();
 
   constructor(private readonly deps: ProfitLockDeps) {}
 
@@ -269,10 +272,11 @@ export class VenueProfitLocks {
   async tick(): Promise<{ readonly offered: number; readonly published: number }> {
     let offered = 0;
     for (const lock of await this.deps.store.all()) {
-      if (this.driving.has(lock.id)) continue;
+      if (this.driving.has(lock.id) || this.deps.now().getTime() < (this.nextReadMs.get(lock.id) ?? 0)) continue;
       this.driving.add(lock.id);
       try {
         if (await this.pass(lock)) offered += 1;
+        this.nextReadMs.set(lock.id, this.deps.now().getTime() + (this.deps.readEveryMs ?? 0));
       } catch (err) {
         log('trade.profit_lock.pass_failed', { lock: lock.id, message: err instanceof Error ? err.message : String(err) });
       } finally {

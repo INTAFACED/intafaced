@@ -30,19 +30,15 @@ import { leaveTo } from '../../app/location';
 import { useMounted } from '../../shared/outside';
 import { useObjectUrls } from '../../shared/media-element';
 
-const PRESETS: readonly Preset[] = ['read', 'trade', 'lead', 'copy', 'custom'];
+const PRESETS: readonly Preset[] = ['read', 'trade', 'custom'];
 const PRESET_LABEL: Record<Preset, ApiKeysPlainKey> = {
   read: 'presetRead',
   trade: 'presetTrade',
-  lead: 'presetLead',
-  copy: 'presetCopy',
   custom: 'presetCustom',
 };
 const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
   read: 'presetSummaryRead',
   trade: 'presetSummaryTrade',
-  lead: 'presetSummaryLead',
-  copy: 'presetSummaryCopy',
   custom: 'presetSummaryCustom',
 };
 

@@ -94,30 +94,33 @@ const FundingCountdown = memo(function FundingCountdown({
     const left = countdown(at, now);
     return left === null ? clockTime(at, timeZone) : t(copyKey, { time: left });
   };
-  const latest = useRef(format);
-  latest.current = format;
+  const latestT = useRef(t);
+  latestT.current = t;
   const runner = useMemo(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
+    const sync = () => {
+      const el = ref.current;
+      if (!el) return;
+      const left = countdown(at, Date.now());
+      const next = left === null ? clockTime(at, timeZone) : latestT.current(copyKey, { time: left });
+      const first = el.firstChild;
+      if (first && first.nodeType === 3 && el.childNodes.length === 1) {
+        if (first.nodeValue !== next) first.nodeValue = next;
+      } else if (el.textContent !== next) {
+        el.textContent = next;
+      }
+    };
     return {
       start: () => {
-        timer = setInterval(() => {
-          const el = ref.current;
-          if (!el) return;
-          const next = latest.current(Date.now());
-          const first = el.firstChild;
-          if (first && first.nodeType === 3 && el.childNodes.length === 1) {
-            if (first.nodeValue !== next) first.nodeValue = next;
-          } else if (el.textContent !== next) {
-            el.textContent = next;
-          }
-        }, 1_000);
+        sync();
+        timer = setInterval(sync, 1_000);
       },
       stop: () => {
         clearInterval(timer);
         timer = undefined;
       },
     };
-  }, []);
+  }, [at, timeZone, copyKey]);
   useRunning(runner);
   return (
     <time ref={ref} dateTime={at}>

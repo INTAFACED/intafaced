@@ -37,30 +37,6 @@ export const IDENTITY_USERS_RESOLVE_HANDLE = defineProcedure({
   ],
 });
 
-export const IDENTITY_USERS_SEARCH_PAYEES = defineProcedure({
-  ...base,
-  name: 'identity.users.searchPayees',
-  kind: 'query',
-  path: 'users.searchPayees',
-  access: { caller: 'scope', scope: 'identity:read' },
-  refusals: {},
-  checks: { emailOrPhone: { at: 'input', says: 'exactly one of email and phone is given' } },
-  input: z
-    .object({
-      email: z.string().max(320).optional(),
-      phone: z.string().max(32).optional(),
-    })
-    .strict()
-    .refine((value) => (value.email !== undefined) !== (value.phone !== undefined), 'Send an email or a phone, not both'),
-  output: IDENTITY_USERS_RESOLVE_HANDLE.output,
-  samples: [
-    { verdict: 'accept', input: { email: 'someone@example.test' } },
-    { verdict: 'accept', input: { phone: '+447700900123' } },
-    { verdict: 'refuse', input: { email: 'x'.repeat(321) } },
-    { verdict: 'refuse', by: 'emailOrPhone', input: { email: 'someone@example.test', phone: '+447700900123' } },
-  ],
-});
-
 export const IDENTITY_USERS_PAYEE_CARD = defineProcedure({
   ...base,
   name: 'identity.users.payeeCard',
@@ -127,7 +103,6 @@ export const IDENTITY_QR_RESOLVE = defineProcedure({
 export const IDENTITY_HANDLES_PROCEDURES = [
   IDENTITY_ME,
   IDENTITY_USERS_RESOLVE_HANDLE,
-  IDENTITY_USERS_SEARCH_PAYEES,
   IDENTITY_USERS_PAYEE_CARD,
   IDENTITY_QR_MINE,
   IDENTITY_QR_RESOLVE,

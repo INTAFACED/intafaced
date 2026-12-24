@@ -102,9 +102,9 @@ export function createEmbeddedWalletApi(api: Pick<ApiClient, 'call'>) {
       if (result.ok) storeStatus(api, gen, result.data);
       return result;
     },
-    create: async (passkey: EmbeddedWalletPasskey) => {
+    create: async (passkey?: EmbeddedWalletPasskey) => {
       forgetEmbeddedWalletStatus(api);
-      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, { passkey }, { keepSessionFor });
+      const result = await api.call(PROTOCOL_EMBEDDED_WALLET_CREATE, passkey ? { passkey } : {}, { keepSessionFor });
       forgetEmbeddedWalletStatus(api);
       return result;
     },

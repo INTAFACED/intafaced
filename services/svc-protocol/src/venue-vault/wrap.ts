@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 export class VenueVaultKekUnconfiguredError extends Error {
   readonly code = 'venue_vault.kek_unconfigured' as const;
   constructor() {
-    super('venue vault KEK unconfigured — HSM wrap is Nitro/Class X residual');
+    super('venue vault KEK unconfigured: wrapping it in an HSM is a step for the owner');
     this.name = 'VenueVaultKekUnconfiguredError';
   }
 }

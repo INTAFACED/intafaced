@@ -10,7 +10,7 @@ import {
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { dailyLossOf, nextUtcDay, startOfUtcDay } from './daily-loss.js';
+import { DayCounter, DayUnreadError, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
@@ -83,7 +83,12 @@ export interface DailyLossDeps {
   readonly door: UserVenueDoor;
   readonly store: DailyLossLimitStore;
   readonly now: () => Date;
+  readonly days?: DayCounter;
 }
+
+/** The day a limit that stops new trades was reached is over for new trades, also when the loss gets smaller again. */
+export const reachedOn = (rec: DailyLossRecord, since: Date): Date | null =>
+  rec.active?.mode === 'blocking' && rec.reachedAt && rec.reachedAt >= since ? rec.reachedAt : null;
 
 function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
@@ -93,11 +98,15 @@ function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
 }
 
 export class VenueDailyLossLimits {
-  constructor(private readonly deps: DailyLossDeps) {}
+  private readonly days: DayCounter;
 
-  private async assetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
+  constructor(private readonly deps: DailyLossDeps) {
+    this.days = deps.days ?? new DayCounter();
+  }
+
+  private async assetOf(venue: UserVenue): Promise<string> {
     const assets = new Set(
-      (await venue.markets(account)).value
+      (await venue.markets(null)).value
         .filter((m) => m.kind === 'perpetual')
         .map((m) => (m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)),
     );
@@ -137,8 +146,8 @@ export class VenueDailyLossLimits {
         pending: null,
         today: null,
       };
-    const asset = rec?.asset ?? (await this.assetOf(venue, account));
-    return this.view({ venue, account, asset, rec: rec ? inForce(rec, this.deps.now()) : null });
+    const asset = rec?.asset ?? (await this.assetOf(venue));
+    return this.view({ userId: principal.userId, venue, account, asset, rec: rec ? inForce(rec, this.deps.now()) : null });
   }
 
   async set(principal: Principal, input: { owner: string; limit: string; mode?: 'advisory' | 'blocking' }): Promise<DailyLossView> {
@@ -154,36 +163,36 @@ export class VenueDailyLossLimits {
     const { account, venue } = await this.read(owner);
     const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
     const had = await this.deps.store.get(key);
-    const asset = had?.asset ?? (await this.assetOf(venue, account));
+    const asset = had?.asset ?? (await this.assetOf(venue));
     const now = this.deps.now();
     const saved = await this.deps.store.update(key, (current) =>
       changed(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, to, now),
     );
-    return this.view({ venue, account, asset: saved.asset, rec: inForce(saved, now) });
+    return this.view({ userId: principal.userId, venue, account, asset: saved.asset, rec: inForce(saved, now) });
   }
 
   private async view({
+    userId,
     venue,
     account,
     asset,
     rec,
   }: {
+    userId: string;
     venue: UserVenue;
     account: UserVenueAccount;
     asset: string;
     rec: DailyLossRecord | null;
   }): Promise<DailyLossView> {
-    const since = startOfUtcDay(this.deps.now());
-    let loss: Amount | null = null;
-    let asOf: string | null = null;
-    try {
-      const fills = await venue.fills(account, since);
-      loss = dailyLossOf(fills.value, asset);
-      asOf = fills.asOf.toISOString();
-    } catch {
-      loss = null;
-    }
+    const now = this.deps.now();
+    const since = startOfUtcDay(now);
+    const day = await this.days.count(venue, account, { asset, since }).catch(() => null);
+    const loss = day?.loss ?? null;
     const active = rec?.active ?? null;
+    const over = active !== null && loss !== null && compare(loss, active.limit) >= 0;
+    let reachedAt = rec && reachedOn(rec, since);
+    if (over && active.mode === 'blocking')
+      reachedAt ??= await this.deps.store.noteReached({ userId, venueId: venue.venue.id, owner: account.owner }, now, since);
     return {
       venue: { id: venue.venue.id, name: venue.venue.displayName, test: isTestVenue(venue.venue) },
       owner: account.owner,
@@ -193,16 +202,21 @@ export class VenueDailyLossLimits {
       today: {
         loss: loss === null ? null : formatAmount(loss),
         since: since.toISOString(),
-        asOf,
+        asOf: day?.asOf.toISOString() ?? null,
         resetsAt: nextUtcDay(since).toISOString(),
-        reached: active !== null && loss !== null && compare(loss, active.limit) >= 0,
+        reached: over || reachedAt !== null,
+        reachedAt: reachedAt?.toISOString() ?? null,
       },
     };
   }
 }
 
 export class DailyLossGuard {
-  constructor(private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date }) {}
+  private readonly days: DayCounter;
+
+  constructor(private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date; readonly days?: DayCounter }) {
+    this.days = deps.days ?? new DayCounter();
+  }
 
   async admit({
     principal,
@@ -221,22 +235,32 @@ export class DailyLossGuard {
     let opens = false;
     for (const o of orders) if (o.side === 'buy' || (await kindOf(o.symbol)) !== 'spot') opens = true;
     if (!opens) return [];
-    const rec = await this.deps.store.get({ userId: principal.userId, venueId: venue.venue.id, owner: account.owner });
+    const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
+    const had = await this.deps.store.get(key);
     const now = this.deps.now();
-    const active = rec ? inForce(rec, now).active : null;
+    const rec = had && inForce(had, now);
+    const active = rec?.active ?? null;
     if (!rec || active === null) return [];
     const since = startOfUtcDay(now);
     const limit = formatAmount(active.limit);
-    let loss: Amount | null;
-    let why: string;
-    let status = 422;
+    const waits = `so no new opening order is placed until the day resets at ${nextUtcDay(since).toISOString()} (00:00 UTC); nothing was sent, and reduce-only orders that close a position still go through`;
+    const reached = reachedOn(rec, since);
+    if (reached)
+      throw new UserVenueDoorError(
+        `today's loss on this account (UTC) was seen at ${reached.toISOString()} reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
+        'trade.daily_loss_limit_reached',
+        422,
+      );
+    let loss: Amount | null = null;
+    let why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+    let status = 503;
     try {
-      loss = dailyLossOf((await venue.fills(account, since)).value, rec.asset);
-      why = `today's loss on this account can't be counted in ${rec.asset}: a fill today paid its fee in an asset with no ${rec.asset} price here`;
-    } catch {
-      loss = null;
-      status = 503;
-      why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+      ({ loss } = await this.days.count(venue, account, { asset: rec.asset, since }));
+    } catch (error) {
+      if (error instanceof DayUnreadError && error.why === 'uncountable') {
+        why = `today's loss on this account can't be counted in ${rec.asset}: ${error.message}`;
+        status = 422;
+      }
     }
     if (loss === null) {
       const message = `${why}, so your daily loss limit of ${limit} ${rec.asset} can't be checked`;
@@ -252,14 +276,15 @@ export class DailyLossGuard {
     if (compare(loss, active.limit) < 0) return [];
     const lost = formatAmount(loss);
     if (active.mode === 'blocking') {
+      await this.deps.store.noteReached(key, now, since);
       throw new UserVenueDoorError(
-        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, so no new opening order is placed until the day resets at ${nextUtcDay(since).toISOString()} (00:00 UTC); nothing was sent, and reduce-only orders that close a position still go through`,
+        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, ${waits}`,
         'trade.daily_loss_limit_reached',
         422,
       );
     }
     await this.deps.store.noteWarned(
-      { userId: principal.userId, venueId: venue.venue.id, owner: account.owner },
+      key,
       orders.map((o) => ({
         venueClientOrderId: venueClientOrderId(venue.venue.id, o.clientOrderKey),
         asset: rec.asset,

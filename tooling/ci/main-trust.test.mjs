@@ -35,6 +35,16 @@ test('only what is newly red is told; a run that could not say what fails still 
   assert.equal(newlyFailing(null, []).length, 1);
 });
 
+// Catches: 24 Dec 2026, #17241 (only docs) told that it broke five walks: their file already failed, and this time it never ran (#17268).
+test('a walk that never ran is not new while its file still fails what it failed before', () => {
+  const walk = (n, skipped = false, file = 'J-a.pw.mjs') => ({ what: `${file} › J-a #${n}`, file, skipped });
+  assert.deepEqual(newlyFailing([walk(2, true), walk(3, true)], [walk(2)]), []);
+  assert.deepEqual(newlyFailing([walk(2), walk(3)], [walk(2)]), [walk(3)], 'one that ran and failed is new');
+  assert.deepEqual(newlyFailing([walk(3, true)], [walk(2)]), [walk(3, true)], 'the old failure is gone, so the skip is new');
+  const other = walk(3, true, 'J-b.pw.mjs');
+  assert.deepEqual(newlyFailing([walk(2), other], [walk(2)]), [other], 'a file that did not fail before');
+});
+
 // Catches: 22 Dec 2026, #16549 told that it broke two walks which had failed before it: the run before it left no list.
 test('a run that left no list of what it failed clears nobody: the one before it is asked', async () => {
   const old = [{ what: 'J-a › one' }];

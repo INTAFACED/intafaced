@@ -40,6 +40,8 @@ export const protocolEmbeddedWalletProviderSchema = z.object({
   displayName: z.string(),
   test: z.boolean(),
   capabilities: z.object({ export: z.boolean(), recovery: z.boolean() }),
+  /** Only the beta's TEST provider says so: it makes a wallet, and signs for its owner, without a passkey. */
+  noPasskey: z.literal(true).optional(),
 });
 export type ProtocolEmbeddedWalletProvider = z.infer<typeof protocolEmbeddedWalletProviderSchema>;
 
@@ -51,6 +53,8 @@ export const protocolEmbeddedWalletRecordSchema = z.object({
   createdAt: z.string(),
   test: z.boolean(),
   holdsKey: z.literal(false),
+  /** What the owner's page shows the TEST provider instead of a passkey. Only beside `noPasskey`. */
+  signerTicket: z.string().max(300).optional(),
 });
 export type ProtocolEmbeddedWalletRecord = z.infer<typeof protocolEmbeddedWalletRecordSchema>;
 
@@ -64,7 +68,7 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
 });
 export type ProtocolEmbeddedWalletStatus = z.infer<typeof protocolEmbeddedWalletStatusOutputSchema>;
 
-export const protocolEmbeddedWalletCreateInputSchema = z.object({ passkey: embeddedWalletPasskeySchema });
+export const protocolEmbeddedWalletCreateInputSchema = z.object({ passkey: embeddedWalletPasskeySchema.optional() });
 export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema,
   created: z.boolean(),

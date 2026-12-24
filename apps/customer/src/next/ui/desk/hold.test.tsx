@@ -1,0 +1,180 @@
+// @vitest-environment happy-dom
+/** Holding Close or Half on a position's row, at an exchange that takes its time. TEST figures. */
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Draft, Known, Live, Outcome, Plug, Position, Reviewed, Underway } from '../../plug';
+import { Engine, Shell } from './core';
+import { RowExit, type RowHold } from './parts/RowExit';
+import { Review } from './Review';
+
+vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T, is: 'known' | 'old' = 'known'): Live<T> => {
+  const known: Known<T> = { is, value, at: 0 };
+  return { read: () => known, watch: () => () => {} };
+};
+const position = partial<Position>({ market: 'ETH-PERP', side: 'long', size: '0.5', entry: '3000', openedAt: 1, guards: [] });
+const sent: Draft[] = [];
+const tell = vi.fn();
+let answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
+/** The exchange says nothing about an order until this is called. */
+let speaks = () => {};
+let silent = false;
+/** Read again, and with less known: that is what a slow exchange does to the page. */
+let now: Live<readonly Position[]>;
+const plug = partial<Plug>({
+  mode: 'test',
+  account: live({}) as never,
+  orders: live([]),
+  holds: live([]),
+  who: live({ as: 'person', name: null, blocked: null }) as never,
+  quote: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {} }),
+  async review(draft) {
+    if (silent) await new Promise<void>((go) => (speaks = go));
+    const all = draft.do === 'close' && draft.share === '1';
+    const free = { equity: '1000', free: '900', marginUsed: '100' };
+    return {
+      id: 'one',
+      draft,
+      words: 'TEST',
+      until: Date.now() + 30_000,
+      preview: {
+        size: all ? '0.5' : '0.25',
+        effect: all ? 'closes' : 'shrinks',
+        problems: [],
+        price: '3000',
+        worst: '2985',
+        fee: '0.3',
+        liquidation: { before: null, after: null },
+        before: free,
+        after: free,
+      },
+    } as never;
+  },
+  send(reviewed, underway) {
+    sent.push(reviewed.draft);
+    return answers(reviewed, underway);
+  },
+});
+Object.defineProperty(plug, 'positions', { get: () => now });
+
+function Desk() {
+  const [open, show] = useState<{ draft: Draft; hold?: RowHold | undefined } | null>(null);
+  const shell = { review: (draft: Draft, hold?: RowHold) => show({ draft, hold }), tell, market: 'ETH-PERP' };
+  return (
+    <Engine.Provider value={plug}>
+      <Shell.Provider value={shell as never}>
+        <RowExit position={position} share="0.5" />
+        <RowExit position={position} share="1" />
+        {open && <Review draft={open.draft} hold={open.hold} close={() => show(null)} accepted={() => {}} />}
+      </Shell.Provider>
+    </Engine.Provider>
+  );
+}
+let root: Root;
+beforeEach(async () => {
+  vi.useFakeTimers({
+    now: 1_000_000,
+    toFake: [
+      'Date',
+      'performance',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
+  });
+  localStorage.clear();
+  sent.length = 0;
+  silent = false;
+  tell.mockClear();
+  now = live([{ ...position, openedAt: null }], 'old');
+  answers = async () => ({ result: 'accepted', filled: '0.25', price: '3000', orders: ['a'], protected: false });
+  Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+  await act(async () => root.render(<Desk />));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
+/** In small steps, because the page only draws between them. */
+const pass = async (ms: number) => {
+  for (let gone = 0; gone < ms; gone += 50) await act(async () => vi.advanceTimersByTimeAsync(50));
+};
+const button = (words: string) => [...document.querySelectorAll('button')].find((b) => b.textContent!.startsWith(words))!;
+const hand = (type: string, over: PointerEventInit = {}, on: EventTarget = window) =>
+  act(
+    async () =>
+      void on.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, buttons: 1, clientX: 5, clientY: 5, ...over }),
+      ),
+  );
+const said = () => document.querySelector('dialog')?.textContent ?? '';
+
+test.each(['Half', 'Close'])('%s goes out once while the hand stays, however long the exchange takes', async (words) => {
+  silent = true;
+  await hand('pointerdown', {}, button(words));
+  await pass(9_000);
+  expect(said()).toContain('The exchange is slow. Keep holding');
+  await pass(5_000);
+  expect(sent).toEqual([]);
+  speaks();
+  await pass(2_000);
+  await hand('pointerup');
+  await pass(8_000);
+  expect(sent).toEqual([{ do: 'close', kind: 'market', market: 'ETH-PERP', share: words === 'Half' ? '0.5' : '1' }]);
+});
+
+test.each([
+  ['letting go', 'pointerup', {}],
+  ['sliding off the button', 'pointermove', { clientX: 60 }],
+])('%s while the exchange is still silent sends nothing', async (_, type, over) => {
+  silent = true;
+  await hand('pointerdown', {}, button('Close'));
+  await pass(7_000);
+  await hand(type, over);
+  await pass(2_000);
+  speaks();
+  await pass(10_000);
+  expect(said()).toContain('Confirm close position');
+  expect(sent).toEqual([]);
+});
+
+test('a send says where it is, and Escape is always answered', async () => {
+  answers = (_, underway) =>
+    new Promise((resolve) =>
+      underway!.stop.addEventListener('abort', () =>
+        resolve({ result: 'refused', code: 'next.stopped', words: 'Stopped. Nothing was sent.' }),
+      ),
+    );
+  const press = async () => {
+    await act(async () => button('Close').click());
+    await pass(1_000);
+    await act(async () => button('Confirm').click());
+    await pass(8_300);
+  };
+  const escape = () => act(async () => void document.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })));
+  await press();
+  expect(said()).toContain('Nothing is sent yet, Esc stops it · 8s');
+  await escape();
+  await pass(100);
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(tell).toHaveBeenCalledWith('Stopped. Nothing was sent.', true);
+
+  answers = (_, underway) => {
+    underway!.left();
+    return new Promise(() => {});
+  };
+  await press();
+  expect(said()).toContain('Sent. Waiting for the exchange · 8s');
+  await escape();
+  expect(said()).toContain('Already on its way, so it can’t be stopped');
+  expect(sent).toHaveLength(2);
+});

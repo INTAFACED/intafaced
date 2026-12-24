@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { betaShownHref } from './beta-volt';
 import { betaMoveHidden } from './feature-registry';
+import { remembersNext } from './front';
+import { inNext } from './next-paths';
 
 let notOffered: { from: string; at: string } | null = null;
 const notOfferedListeners = new Set<() => void>();
@@ -26,6 +28,8 @@ export function useNotOffered(path: string): string | null {
 
 export function navigate(to: string, replace = false) {
   const path = landingOf(to);
+  // Whoever has the new front is in today's app only for what the new one doesn't draw: a way back into it loads the page.
+  if (inNext(pathOf(path)) && remembersNext()) return replace ? location.replace(path) : location.assign(path);
   noteNotOffered(to, path);
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);

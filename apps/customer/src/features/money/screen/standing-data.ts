@@ -266,12 +266,14 @@ export function usePartnerRead(): PartnerRead {
   return partnerReadOf(read.failure ? null : read.data, read.failure);
 }
 
+const VALUATION_DEDUP_MS = 5_000;
+
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled(
     (signal) => {
       const entry = sharedValuation.get(api);
-      if (entry?.data && Date.now() - entry.at < VALUATION_REFRESH_MS) {
+      if (entry?.data && Date.now() - entry.at < VALUATION_DEDUP_MS) {
         return Promise.resolve({ ok: true as const, data: entry.data });
       }
       if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);

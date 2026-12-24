@@ -7,9 +7,9 @@ One account, one verification, one rank: owns accounts, credentials, sessions, K
 - Owner settings with NO DEFAULT refuse when blank, e.g. `IDENTITY_KYC_REJECT_REASONS` (`kyc.reason_codes_unset`), `IDENTITY_KYC_CAPABILITIES_BY_LEVEL` (unset grants none), `IDENTITY_MAX_SUB_ACCOUNTS` (`auth.sub_account_cap_unset`; owner-explicit 25 is allowed), `IDENTITY_ACTION_APPROVAL_POLICIES` (`action_approval.policy_unset`). Password-reset and email-confirm settings unset: `auth.reset_unwired`, `auth.email_confirm_unwired`.
 - KYC: `kyc.submit` grants nothing; `provider_ref` is never client-written or returned. Approval needs `admin:compliance` + MFA and nobody reviews their own KYC (`auth.kyc_self_review`). There is no verification-provider integration.
 - Zero-KYC follows custody: `checkAccess` short-circuits for a non-custodial `protocol` module; nothing here may gate such a surface.
-- Trading checks (J-cex-spot-01 #3, OWNER 258 (4)): sanctions screening against `IDENTITY_SANCTIONS_PERSONS_LIST` (unset refuses `kyc.screening_list_unset`). Clear grants `trade_crypto` only; a hit is a pending record for compliance, answered `held`.
+- Trading checks (J-cex-spot-01 #3): sanctions screening against `IDENTITY_SANCTIONS_PERSONS_LIST` (unset refuses `kyc.screening_list_unset`). Clear grants `trade_crypto` only; a hit is a pending record for compliance, answered `held`.
 - Refresh reuse revokes every session; that revocation commits outside the detecting transaction, or throwing would roll it back.
-- API keys cannot carry `trade:withdraw`, `admin:treasury`, `bank:card` or `agents:execute` (running an agent spends the person's own money, OWNER 107); `pay:payout` only through `auth.stepUpPay` (D-145).
+- API keys cannot carry `trade:withdraw`, `admin:treasury`, `bank:card` or `agents:execute` (running an agent spends the person's own money); `pay:payout` only through `auth.stepUpPay` (D-145).
 - A standing customer instruction grants only for an active, unfrozen user, the authenticated trade owner, one `order.place`. `ownerService` is a label, not proof: svc-trade must accept the call only from an authenticated svc-bank.
 - `IDENTITY_NEXT_FRONT_USER_IDS` lists the accounts that get the new customer front; the sign-in answer says so (`front: 'next'`). Blank is nobody. `IDENTITY_NEXT_FRONT_EVERYONE=yes` gives it to everybody, signed in or not; blank is no.
 - `REGISTRATION_OPEN=false` closes registration; `REGISTRATION_EMAIL_ALLOWLIST` opens it to listed addresses only, all others get `identity.registration_closed`. Signed-out reset and handle recovery answer `{accepted:true}` for every address, so none can be probed.
@@ -30,7 +30,7 @@ Publishes `intafaced.identity.user.created`, `intafaced.identity.kyc.approved` a
 
 ## Ledger
 
-Holds no balances and never calls svc-ledger. A partner's commission is recorded and shown as held (`ledger.custody_layer_off`), and nothing pays it: the payout went to a customer's balance, so it left the code (project-state decision PR #5488; it waits in git at the tag `before-purge-2026-12-22`). `affiliates.accrue` walks the tree only under owner-published law (D26-P1-O2): unset is `affiliate.accrual.rates_unset`, per-call tiers `affiliate.accrual.invent_refused`.
+Holds no balances and never calls svc-ledger. A partner's commission is recorded as held (`ledger.custody_layer_off`), and nothing pays it: the payout went to a customer's balance, so it left the code (project-state decision PR #5488; it waits in git at the tag `before-purge-2026-12-22`). `POST /internal/affiliates/accrue` walks the tree only under owner-published law (D26-P1-O2): unset is `affiliate.accrual.rates_unset`, and a call can't bring its own rates.
 
 `awardXp` locks the user's `rank_state` row `FOR UPDATE` before any write; inserting the XP event first made concurrent awards abort each other.
 

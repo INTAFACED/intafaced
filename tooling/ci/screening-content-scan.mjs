@@ -142,7 +142,8 @@ if (failures.length > 0) {
   console.error(`\n✖ SCREENING CONTENT SCAN FAILED — ${failures.length} finding(s) over ${checks} check(s)\n`);
   for (const f of failures) console.error(`  · ${f}`);
   console.error(
-    '\nClass X: list content is counsel + Nitro human. Mechanism only ships empty.\n' + 'See packages/config/src/screening.ts header.\n',
+    '\nClass X: list content comes from counsel and the owner. Mechanism only ships empty.\n' +
+      'See packages/config/src/screening.ts header.\n',
   );
   process.exit(1);
 }

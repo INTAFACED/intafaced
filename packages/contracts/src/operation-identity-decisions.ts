@@ -55,10 +55,7 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
     if (authority.kind === 'credential' && authority.subject.userId !== input.operation.userId) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['authority'], message: 'Credential must belong to the operation owner' });
     }
-    if (
-      authority.kind === 'delegation' &&
-      (input.operation.service !== 'svc-trade' || !['algo.child', 'copy.mirror'].includes(input.operation.kind))
-    ) {
+    if (authority.kind === 'delegation' && (input.operation.service !== 'svc-trade' || input.operation.kind !== 'algo.child')) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['authority'], message: 'Delegation is limited to fresh trading children' });
     }
     if (authority.kind === 'standing_instruction' && (input.operation.service !== 'svc-trade' || input.operation.kind !== 'order.place')) {

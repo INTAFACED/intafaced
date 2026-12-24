@@ -118,6 +118,7 @@ export function wireUserVenue(deps: {
   const readCallers = new VenueReadCallers(
     () => new Date(),
     (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
+    { captureStacks: process.env.TRADE_VENUE_READ_CALLER_STACKS === '1' },
   );
   const tradingRestriction = createIdentityTradingRestrictionRead({
     baseUrl: env.IDENTITY_URL,
@@ -145,7 +146,7 @@ export function wireUserVenue(deps: {
   const signerRecovery =
     userVenueUrls.length > 0
       ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS, {
-          warm: true,
+          warm: process.env.APP_ENV === 'production' || process.env.APP_ENV === 'staging',
           late: (afterMs) =>
             process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.signer_recovery.thread_late', afterMs })}\n`),
         })
@@ -193,6 +194,7 @@ export function wireUserVenue(deps: {
         eligibility: { level: eligibilityLevel },
         builderFeesAt: async (at) => (await builderFeesAt(sql, at)).book,
         now: () => new Date(),
+        readCacheMs: { markets: 2_000, tickers: 1_000, candles: 2_000 },
         ...(signerRecovery ? { recoverSigner: signerRecovery.recover } : {}),
         feeDiscounts: {
           rankBps: async (userId) => {

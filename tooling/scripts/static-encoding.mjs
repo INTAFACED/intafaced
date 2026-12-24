@@ -7,11 +7,11 @@ import zlib from 'node:zlib';
 const brotli = promisify(zlib.brotliCompress);
 const gzip = promisify(zlib.gzip);
 
-const TEXT = new Set(['.js', '.mjs', '.css', '.json', '.svg', '.map', '.txt', '.html', '.webmanifest', '.wasm']);
+const TEXT = new Set(['.js', '.mjs', '.css', '.json', '.svg', '.txt', '.html', '.webmanifest', '.wasm']);
 const MIN_BYTES = 1024;
-const BROTLI_FIRST = 9;
-const BROTLI_BEST = 11;
-const BEST_AT_ONCE = 3;
+const BROTLI_STATIC = 5;
+const GZIP_STATIC = 6;
+const DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024;
 
 function compressible(file, size) {
   return TEXT.has(path.extname(file).toLowerCase()) && size >= MIN_BYTES;
@@ -60,14 +60,33 @@ export function sendEncoded(answer, encoding, res) {
   pipeline(answer, apiEncoder(encoding), res, () => undefined);
 }
 
-export function encodedFiles() {
+export function encodedFiles({ maxCacheBytes = DEFAULT_MAX_CACHE_BYTES } = {}) {
   const kept = new Map();
-  const encode = (body, encoding, quality = BROTLI_FIRST) =>
+  let cachedBytes = 0;
+
+  const encode = (body, encoding) =>
     encoding === 'br'
       ? brotli(body, {
-          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_STATIC, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
         })
-      : gzip(body, { level: 9 });
+      : gzip(body, { level: GZIP_STATIC });
+
+  const drop = (key) => {
+    const prev = kept.get(key);
+    if (!prev) return;
+    kept.delete(key);
+    cachedBytes -= prev.bytes;
+  };
+
+  const trim = (protectKey) => {
+    if (cachedBytes <= maxCacheBytes) return;
+    for (const [k, v] of kept) {
+      if (cachedBytes <= maxCacheBytes) break;
+      if (k === protectKey || v.bytes === 0) continue;
+      kept.delete(k);
+      cachedBytes -= v.bytes;
+    }
+  };
 
   async function read(file, acceptEncoding) {
     const stat = fs.statSync(file);
@@ -77,37 +96,44 @@ export function encodedFiles() {
     const key = `${encoding}:${file}`;
     const sig = `${stat.size}:${stat.mtimeMs}`;
     let entry = kept.get(key);
-    if (!entry || entry.sig !== sig) {
-      entry = { sig, body: encode(fs.readFileSync(file), encoding) };
+    if (entry && entry.sig === sig) {
+      kept.delete(key);
       kept.set(key, entry);
+    } else {
+      drop(key);
+      entry = { sig, body: encode(fs.readFileSync(file), encoding), bytes: 0 };
+      kept.set(key, entry);
+      entry.body.then(
+        (buf) => {
+          if (kept.get(key) !== entry) return;
+          if (buf.length > maxCacheBytes) {
+            kept.delete(key);
+            return;
+          }
+          entry.bytes = buf.length;
+          cachedBytes += buf.length;
+          trim(key);
+        },
+        () => {
+          if (kept.get(key) === entry) drop(key);
+        },
+      );
     }
     try {
       return { body: await entry.body, encoding, vary };
     } catch {
-      if (kept.get(key) === entry) kept.delete(key);
+      if (kept.get(key) === entry) drop(key);
       return { body: fs.readFileSync(file), encoding: null, vary };
     }
   }
 
-  async function best(file) {
-    const key = `br:${file}`;
-    const entry = kept.get(key);
-    if (!entry || entry.best) return false;
-    try {
-      const body = await encode(fs.readFileSync(file), 'br', BROTLI_BEST);
-      if (kept.get(key) !== entry) return false;
-      kept.set(key, { sig: entry.sig, body: Promise.resolve(body), best: true });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  // `since`: files written before it wait until somebody asks for them. The folder also keeps a day of older builds for open tabs.
-  async function warm(dir, { bestAfter = true, since = 0 } = {}) {
+  // Static assets compress lazily on first request at fast Brotli quality and stay in the bounded LRU cache.
+  // Eager startup warming of whole asset folders burned 18-180 CPU-s and 100+ MB RSS on idle stacks, so it only runs when opted in.
+  async function warm(dir, { eager = false, since = 0 } = {}) {
+    if (!eager) return 0;
     let names = [];
     try {
-      names = fs.readdirSync(dir).filter((name) => fs.statSync(path.join(dir, name)).mtimeMs >= since);
+      names = fs.readdirSync(dir);
     } catch {
       return 0;
     }
@@ -115,25 +141,18 @@ export function encodedFiles() {
     for (const name of names) {
       const file = path.join(dir, name);
       try {
-        if (fs.statSync(file).isFile() && (await read(file, 'br')).encoding) done += 1;
+        const stat = fs.statSync(file);
+        if (!stat.isFile() || stat.mtimeMs < since || !compressible(file, stat.size)) continue;
+        if ((await read(file, 'br')).encoding) done += 1;
+        if (cachedBytes >= maxCacheBytes) break;
       } catch {}
-    }
-    if (bestAfter) {
-      const sizeOf = (file) => {
-        try {
-          return fs.statSync(file).size;
-        } catch {
-          return 0;
-        }
-      };
-      const queue = names.map((name) => path.join(dir, name)).sort((a, b) => sizeOf(b) - sizeOf(a));
-      const lane = async () => {
-        for (let file = queue.shift(); file; file = queue.shift()) await best(file);
-      };
-      for (let i = 0; i < BEST_AT_ONCE; i++) void lane();
     }
     return done;
   }
 
-  return { read, warm };
+  return {
+    read,
+    warm,
+    stats: () => ({ entries: kept.size, bytes: cachedBytes }),
+  };
 }

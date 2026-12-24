@@ -156,6 +156,7 @@ pub struct BankDoor {
     pub(crate) automations: crate::automations::Wiring,
     activity: crate::activity::Wiring,
     test_age_open: bool,
+    skip_confirmation: bool,
     test_partner_tools_only: bool,
     partner_account: crate::partner_account::Wiring,
 }
@@ -234,6 +235,7 @@ impl BankDoor {
             automations: crate::automations::Wiring::none(),
             activity: crate::activity::Wiring::none(),
             test_age_open: false,
+            skip_confirmation: false,
             test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
         })
@@ -386,6 +388,13 @@ impl BankDoor {
 
     pub fn with_test_age(mut self, open: bool) -> BankDoor {
         self.test_age_open = open;
+        self
+    }
+
+    /// The beta with TEST money: the person's own signed-in session sends money out without a second confirmation.
+    /// `service_kit::env::base` stops any other start.
+    pub fn with_skip_confirmation(mut self, skip: bool) -> BankDoor {
+        self.skip_confirmation = skip;
         self
     }
 
@@ -592,7 +601,12 @@ impl BankDoor {
                 if g.person && service.is_some() {
                     return Err(forbidden(SESSION_REQUIRED));
                 }
-                access::require_scope(p, g.scope).map_err(TrpcError::guard)?;
+                let own_session = p.kid.is_none() && p.sub_account.is_none();
+                let scope = match g.scope {
+                    "trade:withdraw" if self.skip_confirmation && own_session => "bank:write",
+                    scope => scope,
+                };
+                access::require_scope(p, scope).map_err(TrpcError::guard)?;
                 if let Some(tier) = g.tier {
                     access::require_tier(p, tier).map_err(TrpcError::guard)?;
                 }

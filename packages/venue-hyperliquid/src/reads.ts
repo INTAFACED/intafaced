@@ -20,6 +20,7 @@ import {
   type UserVenueHistoryPoint,
   type UserVenueHistoryRange,
   type UserVenueBalance,
+  type UserVenueBalanceGlance,
   type UserVenueFill,
   type UserVenueFundingPayment,
   type UserVenueLiquidation,
@@ -42,6 +43,7 @@ import {
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
   type UserVenueAssetRoute,
@@ -146,6 +148,35 @@ interface AccountCredit {
 const SUB_ACCOUNT_VOLUME = parseAmount(HL_SUB_ACCOUNT_VOLUME);
 
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
+/** A list of ledger updates with fewer entries than this was not cut short by the venue. */
+const LEDGER_UPDATES_SURELY_WHOLE = 500;
+const LISTED_WITHDRAWALS_KEPT = 10_000;
+const LONG_LEDGERS_KEPT = 50;
+
+interface ListedWithdrawal {
+  readonly type: 'send' | 'withdraw';
+  readonly time: Json | undefined;
+  readonly hash: Json | undefined;
+  readonly delta: { readonly [key: string]: Json };
+}
+
+/** An account's ledger updates from before `startTime`, all of them. */
+interface LongLedger {
+  readonly before: readonly Json[];
+  readonly startTime: number;
+}
+
+/** The entry of the withdrawal signed with `nonce`: a fast one's `send`, or the bridge's `withdraw`. */
+function withdrawalIn(updates: readonly Json[], nonce: string): ListedWithdrawal | null {
+  for (const entry of updates) {
+    const { time, hash, delta: raw } = obj(entry, 'ledger update');
+    const delta = obj(raw, 'ledger delta');
+    if (delta.type === 'send' && String(delta.nonce) === nonce && String(delta.destination).toLowerCase() === USDC_SYSTEM_ADDRESS)
+      return { type: 'send', time, hash, delta };
+    if (delta.type === 'withdraw' && String(delta.nonce) === `${nonce}000`) return { type: 'withdraw', time, hash, delta };
+  }
+  return null;
+}
 
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
@@ -240,6 +271,9 @@ interface MadeList {
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
+  /** Withdrawals the venue has listed, by account and signed nonce. */
+  private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
+  private readonly longLedgers = new Map<string, LongLedger>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
@@ -836,6 +870,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list, time);
   }
 
+  /**
+   * External: the account's mode weighs 20 and these two reads weigh 2 each. `accountValue` is `totalRawUsd` plus what the open
+   * positions are worth, a short one counted below zero, so a moving price never touches `totalRawUsd`.
+   */
+  async balanceGlance(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>> {
+    const { spot, perps, perp, time } = await this.spotAndPerps(this.user(account));
+    const raw = obj(perp.marginSummary, 'marginSummary').totalRawUsd;
+    return this.asOf(
+      {
+        spot: spot.map(({ asset, total }) => ({ asset, total })),
+        perps: {
+          asset: PERP_COLLATERAL_ASSET,
+          total: perps.reduce((sum, p) => add(sum, p.total), ZERO),
+          settled: raw === undefined ? null : amt(raw, 'totalRawUsd'),
+        },
+      },
+      time,
+    );
+  }
+
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     const user = this.user(account);
     const [mode, both] = await Promise.all([this.reportedMode(account), this.spotAndPerps(user)]);
@@ -1424,28 +1478,28 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * External: a fast withdrawal is listed at once, as a `send` to the USDC system address under the signed nonce itself. That says it left
    * the account and no more: it is done only once the network it goes to shows the money in the wallet (`FastWithdrawals.arrival`).
+   *
+   * Either entry never changes once it is listed, so it is kept and not asked for again.
    */
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
-    const startTime = Math.max(0, Number(nonce) - 60_000);
     const chainId = this.fastWithdrawalChains.get(nonce);
     // Asked first: it costs the venue nothing, and an arrival needs no more proof.
     const arrived = chainId === undefined ? null : await this.fastArrival(account, nonce, chainId);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: this.user(account), startTime }), 'ledger updates');
-    for (const entry of raw) {
-      const e = obj(entry, 'ledger update');
-      const delta = obj(e.delta, 'ledger delta');
-      if (delta.type === 'send' && String(delta.nonce) === nonce && String(delta.destination).toLowerCase() === USDC_SYSTEM_ADDRESS) {
-        const leftAt = new Date(int(e.time, 'send time'));
-        const fee: MaybeKnown<Amount> =
-          typeof delta.fee === 'string' && (delta.feeToken === undefined || delta.feeToken === PERP_QUOTE)
-            ? { known: true, value: amt(delta.fee, 'send fee') }
-            : { known: false };
-        const landed = arrived ?? (await this.fastArrival(account, nonce, chainId));
-        return this.asOf(await this.fastWithdrawal({ nonce, chainId, amount: amt(delta.amount, 'send amount'), fee, leftAt, landed }));
-      }
-      if (delta.type !== 'withdraw' || String(delta.nonce) !== `${nonce}000`) continue;
-      const txHash = str(e.hash, 'withdraw hash').toLowerCase();
+    const listed = await this.listedWithdrawal(this.user(account), nonce);
+    if (listed?.type === 'send') {
+      const { time, delta } = listed;
+      const leftAt = new Date(int(time, 'send time'));
+      const fee: MaybeKnown<Amount> =
+        typeof delta.fee === 'string' && (delta.feeToken === undefined || delta.feeToken === PERP_QUOTE)
+          ? { known: true, value: amt(delta.fee, 'send fee') }
+          : { known: false };
+      const landed = arrived ?? (await this.fastArrival(account, nonce, chainId));
+      return this.asOf(await this.fastWithdrawal({ nonce, chainId, amount: amt(delta.amount, 'send amount'), fee, leftAt, landed }));
+    }
+    if (listed?.type === 'withdraw') {
+      const { time, delta } = listed;
+      const txHash = str(listed.hash, 'withdraw hash').toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: withdraw hash ${txHash} is not a 32-byte hash`);
       const paid = amt(delta.usdc, 'withdraw usdc');
       const kept = typeof delta.fee === 'string' ? amt(delta.fee, 'withdraw fee') : null;
@@ -1463,12 +1517,69 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           arrivesOn: HL_TESTNET_BRIDGE_PAYS,
           arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
         },
-        typeof e.time === 'number' ? e.time : undefined,
+        typeof time === 'number' ? time : undefined,
       );
     }
     if (arrived !== null)
       return this.asOf(await this.fastWithdrawal({ nonce, chainId, amount: arrived.amount, fee: { known: false }, landed: arrived }));
     return this.asOf(null);
+  }
+
+  /**
+   * Everything the venue lists for the account besides fills and funding, oldest first. A page that may be cut is followed by one from its
+   * last millisecond on, which lists that millisecond again and whole: so its entries are taken from there, and two equal ones both stay.
+   * A list that can't be read to its end is refused, never handed on as if it were whole.
+   *
+   * What is listed never changes, so a long list is kept up to its last page, and the next look asks for that one only: the account of
+   * 24 Dec 2026 with 31,000 entries takes 25 reads, more than one account may spend in a minute, and goes on where it stopped.
+   */
+  private async ledgerUpdates(user: string): Promise<readonly Json[]> {
+    const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
+    let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
+    for (;;) {
+      const page = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
+      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return [...before, ...page];
+      const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
+      if (lastTime === startTime)
+        throw refusal(this.venue.id, 'venue_rejected', `${page.length} ledger updates at ${startTime}: cannot page past them`);
+      before = [...before, ...page.filter((entry) => timeOf(entry) < lastTime)];
+      startTime = lastTime;
+      if (startTime > (this.longLedgers.get(user)?.startTime ?? 0)) this.keepLongLedger(user, { before, startTime });
+    }
+  }
+
+  private keepLongLedger(user: string, read: LongLedger): void {
+    this.longLedgers.delete(user);
+    const [oldest] = this.longLedgers.keys();
+    if (oldest !== undefined && this.longLedgers.size >= LONG_LEDGERS_KEPT) this.longLedgers.delete(oldest);
+    this.longLedgers.set(user, read);
+  }
+
+  /**
+   * The account's own entry for the withdrawal signed with `nonce`, or null while the venue lists none. The whole list is read first: the
+   * account's deposits and departures read the same one, so any number of withdrawals costs one read.
+   *
+   * External: the venue answers a range from its oldest entry on and leaves out the newest ones past its limit (500 by its docs, 2,000 as
+   * the testnet answered on 24 Dec 2026). So a long list without the entry proves nothing, and the withdrawal's own time is asked for.
+   */
+  private async listedWithdrawal(user: string, nonce: string): Promise<ListedWithdrawal | null> {
+    const key = `${user}:${nonce}`;
+    const known = this.listedWithdrawals.get(key);
+    if (known) return known;
+    const from = async (startTime: number) =>
+      arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
+    const all = await from(0);
+    let listed = withdrawalIn(all, nonce);
+    if (listed === null && all.length >= LEDGER_UPDATES_SURELY_WHOLE) {
+      listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000)), nonce);
+    }
+    if (listed === null) return null;
+    if (this.listedWithdrawals.size >= LISTED_WITHDRAWALS_KEPT) {
+      const [oldest] = this.listedWithdrawals.keys();
+      if (oldest !== undefined) this.listedWithdrawals.delete(oldest);
+    }
+    this.listedWithdrawals.set(key, listed);
+    return listed;
   }
 
   private async fastArrival(account: UserVenueAccount, nonce: string, chainId: number | undefined): Promise<FastWithdrawalArrival | null> {
@@ -1510,14 +1621,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, updates, mids] = await Promise.all([
-        ways.open(),
-        this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }),
-        this.info({ type: 'allMids' }),
-      ]);
+      const [open, updates, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
-      const openingFee = owesOpeningFee(arr(updates, 'ledger updates'), user) ? OPENING_FEE : ZERO;
+      const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
         network: chain.network,
@@ -1596,7 +1703,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const user = this.user(account);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueDeparture[] = [];
     for (const entry of raw) {
@@ -1638,6 +1745,65 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * External: the same list, for what went between the account and a sub-account or a vault, always in the USDC of the perpetual account. A
+   * `vaultCreate` costs its `fee` on top of `usdc`. A `vaultWithdraw` brings `netWithdrawnUsd`: what was asked for less the leader's
+   * part and the cost of closing. A `vaultDistribution` is what a vault that closes pays out, and can be zero. A `vaultLeaderCommission`
+   * is left out: Hyperliquid counts it in the account's own result already. A vault lists the moves of its followers too, which aren't
+   * this account's. Shapes and sums as the testnet answers them (24 Dec 2026).
+   */
+  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
+    const user = this.user(account);
+    const raw = await this.ledgerUpdates(user);
+    const seen = new Map<string, number>();
+    const value: UserVenueOwnMove[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'>;
+      if (delta.type === 'subAccountTransfer') {
+        const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
+        const to = str(delta.destination, 'subAccountTransfer destination').toLowerCase();
+        if (from === to || (from !== user && to !== user)) continue;
+        const out = from === user;
+        move = {
+          with: 'sub_account',
+          direction: out ? 'out' : 'in',
+          place: out ? to : from,
+          amount: amt(delta.usdc, 'subAccountTransfer usdc'),
+        };
+      } else if (
+        delta.type === 'vaultCreate' ||
+        delta.type === 'vaultDeposit' ||
+        delta.type === 'vaultWithdraw' ||
+        delta.type === 'vaultDistribution'
+      ) {
+        const place = str(delta.vault, `${delta.type} vault`).toLowerCase();
+        const taken = delta.type === 'vaultWithdraw';
+        if (place === user || (taken && str(delta.user, 'vaultWithdraw user').toLowerCase() !== user)) continue;
+        move = {
+          with: 'vault',
+          direction: taken || delta.type === 'vaultDistribution' ? 'in' : 'out',
+          place,
+          amount: taken ? amt(delta.netWithdrawnUsd, 'vaultWithdraw netWithdrawnUsd') : amt(delta.usdc, `${delta.type} usdc`),
+        };
+      } else continue;
+      const fee = delta.type === 'vaultCreate' && typeof delta.fee === 'string' ? amt(delta.fee, 'vaultCreate fee') : ZERO;
+      if (move.amount === ZERO && fee === ZERO) continue;
+      const base = `own-move:${str(e.hash, 'own move hash').toLowerCase()}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      value.push({
+        moveId: `${base}${n === 0 ? '' : `/${n}`}`,
+        ...move,
+        asset: PERP_COLLATERAL_ASSET,
+        movedAt: new Date(int(e.time, 'own move time')),
+        ...(fee === ZERO ? {} : { accountFee: fee }),
+      });
+    }
+    return this.asOf(value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()));
+  }
+
+  /**
    * External: `userNonFundingLedgerUpdates` lists a bridge deposit as `deposit`, and money another account sent on the
    * venue as `internalTransfer` (usdSend, perps USDC), `spotTransfer` (spotSend) or `send` (sendAsset, whose
    * `destinationDex` is `spot` or a perps dex, `''` the first). Both sides of a send list it, so only one to this account
@@ -1646,7 +1812,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
     const user = this.user(account);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: AccountCredit[] = [];
     for (const entry of raw) {
@@ -1788,7 +1954,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
       );
     }
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: b, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(b);
     const seen = new Map<string, number>();
     const claims: UserVenueBuilderClaim[] = [];
     for (const entry of raw) {

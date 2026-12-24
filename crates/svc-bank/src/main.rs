@@ -539,6 +539,7 @@ fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, S
         edge_key,
     )?
     .with_test_age(test_age)
+    .with_skip_confirmation(env.str("INTAFACED_BETA_SHORTCUT_CONFIRM") == Some("skip"))
     .with_partner(partner)
     .with_spaces(spaces)
     .with_transfers(transfers)

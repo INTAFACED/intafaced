@@ -187,6 +187,7 @@ export function useEmbeddedWallet() {
     wallet,
     client,
     connection,
+    connectionsRead: connections.resource.status !== 'loading',
     live,
     busy,
     refusal,

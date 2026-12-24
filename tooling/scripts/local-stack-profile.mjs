@@ -43,7 +43,6 @@ const PROFILED = new Set([
   'trade',
   'pay',
   'bank',
-  'token',
   'p2p',
   'support',
   'ops',

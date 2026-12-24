@@ -34,6 +34,7 @@ export interface DepthSink {
 export const CLOSE_POLICY = 1008;
 export const CLOSE_TRY_LATER = 1013;
 export const CLOSE_GOING_AWAY = 1001;
+const MISS_REFRESH_COOLDOWN_MS = 1_000;
 
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
@@ -100,6 +101,7 @@ export class DepthHub {
   readonly #muxMax: number | undefined;
 
   readonly #subscriptions = new Set<Subscription>();
+  readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #books = new Map<string, DepthBook>();
   readonly #recent = new Map<string, DepthDelta[]>();
   #resumes = 0;
@@ -125,6 +127,18 @@ export class DepthHub {
 
   get connections(): number {
     return this.#subscriptions.size;
+  }
+
+  onConnectionsChange(listener: (count: number) => void): () => void {
+    this.#connectionListeners.add(listener);
+    return () => {
+      this.#connectionListeners.delete(listener);
+    };
+  }
+
+  #notifyConnections(): void {
+    const count = this.#subscriptions.size;
+    for (const listener of this.#connectionListeners) listener(count);
   }
 
   get muxConnections(): number {
@@ -216,12 +230,14 @@ export class DepthHub {
 
     const sub: Subscription = { marketId, sink, mux, pending: [], since, lagTicks: 0, lagging: false, closed: false };
     this.#subscriptions.add(sub);
+    this.#notifyConnections();
     void this.#open(sub);
 
     return () => {
       sub.closed = true;
-      this.#subscriptions.delete(sub);
+      const removed = this.#subscriptions.delete(sub);
       this.#forgetIdleBook(marketId);
+      if (removed) this.#notifyConnections();
     };
   }
 
@@ -266,7 +282,8 @@ export class DepthHub {
     }
 
     const now = this.#options.clock();
-    if (this.#missRefreshAt !== 0 && now - this.#missRefreshAt < this.#options.marketsRefreshMs) {
+    const cooldownMs = Math.min(this.#options.marketsRefreshMs, MISS_REFRESH_COOLDOWN_MS);
+    if (this.#missRefreshAt !== 0 && now - this.#missRefreshAt < cooldownMs) {
       if (this.#marketsInFlight) {
         await this.#marketsInFlight;
         return this.#knownMarkets.has(marketId);
@@ -512,11 +529,12 @@ export class DepthHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    this.#subscriptions.delete(sub);
+    const removed = this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}
     this.#forgetIdleBook(sub.marketId);
+    if (removed) this.#notifyConnections();
   }
 
   closeAll(code: number, reason: string): void {

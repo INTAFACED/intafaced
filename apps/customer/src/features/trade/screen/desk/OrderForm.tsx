@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMounted, useTimeout } from '../../../../shared/outside';
 import { useBackoffPoll } from '../../../../shared/backoff-poll';
 import { useResource } from '../../../../shared/resource';
@@ -10,12 +10,12 @@ import { TradingHoldReason } from '../../../account';
 import { usePreferences } from '../../../../shared/preferences';
 import { fitsPlaces } from '../../../account';
 import { draftSchema, isStopType, type Draft, type Preview, type TradeApi } from '../../trade-api';
-import { useLeadMode } from '../../lead-mode';
+import { useTradeRegion } from '../../trade-region';
 import type { BookPick } from './OrderBook';
 import { deskCopy } from './copy';
 import { useDeskApi, useFeeToken, useMyFees, useOpenOrders, useRefreshPrivate } from './data';
 import { feeTokenChoice, type FeeTokenChoice } from './fee-token';
-import { Amount, Bone, Button, Checkbox, DateInput, StateBlock } from '@intafaced/ui/lit';
+import { Amount, Bone, Button, DateInput, StateBlock } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from './deps';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
@@ -165,23 +165,7 @@ interface SideProps {
   tif: Tif;
   expireAt: string | null;
   tag: string | null;
-  lead: boolean | undefined;
   onPlaced: () => void;
-}
-
-function LeadSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const { t } = deskCopy.useCopy();
-  const noteId = useId();
-  return (
-    <div className="lt-field">
-      <Checkbox role="switch" checked={on} aria-describedby={noteId} onCheckedChange={onChange}>
-        <span className="lt-label">{t('Lead trade')}</span>
-      </Checkbox>
-      <span id={noteId} className="lt-note">
-        {on ? t('Lead trade on') : t('Lead trade off')}
-      </span>
-    </div>
-  );
 }
 
 function SideForm({
@@ -200,7 +184,6 @@ function SideForm({
   tif,
   expireAt,
   tag,
-  lead,
   onPlaced,
 }: SideProps) {
   const { t } = deskCopy.useCopy();
@@ -221,7 +204,6 @@ function SideForm({
   const openOrders = useOpenOrders();
   const myFees = useMyFees();
   const feeToken = useFeeToken();
-  const [payInToken, setPayInToken] = useState(false);
   const [review, setReview] = useState<{ draft: Draft; preview: Preview; changed: boolean } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -334,7 +316,7 @@ function SideForm({
 
   const draft: Draft | null = useMemo(() => {
     if (!tradable || !checked.ok || (tif === 'GTD' && expireAt === null)) return null;
-    return draftOf({ market, side, type, tif, expireAt, checked, clientOrderId: 'desk-preview', lead });
+    return draftOf({ market, side, type, tif, expireAt, checked, clientOrderId: 'desk-preview' });
   }, [
     tradable,
     checked.ok,
@@ -371,7 +353,6 @@ function SideForm({
   if (recheck) retry();
   const receiveAsset = (live.state === 'ok' ? live.preview.feeAsset : null) ?? (side === 'buy' ? market.base : market.quote);
   const tokenChoice = feeTokenChoice(feeToken, receiveAsset, type, signedIn);
-  const feeCurrency = payInToken && tokenChoice.kind === 'offered' ? tokenChoice.token : null;
 
   const marketBuy = side === 'buy' && serviceType(type, price) === 'market';
   const [protection, setProtection] = useState<{ price: string; ask: string } | null>(null);
@@ -468,10 +449,8 @@ function SideForm({
       tif,
       expireAt,
       tag,
-      feeCurrency,
       checked,
       clientOrderId: '',
-      lead,
     });
     const fresh = { ...body, clientOrderId: reviewIdFor(userId ?? '', body) };
     const parsed = draftSchema.safeParse(fresh);
@@ -863,7 +842,7 @@ function SideForm({
           </span>
         ) : null}
       </p>
-      <FeeCurrencyRow side={side} receiveAsset={receiveAsset} choice={tokenChoice} chosen={feeCurrency !== null} onChoose={setPayInToken} />
+      <FeeCurrencyRow side={side} receiveAsset={receiveAsset} choice={tokenChoice} />
       {signedIn ? (
         <Button
           type="submit"
@@ -967,67 +946,16 @@ function SideForm({
               })}
             </p>
           ) : null}
-          <ReviewRows market={market} review={review} side={side} tokenChoice={tokenChoice} />
+          <ReviewRows market={market} review={review} side={side} />
         </Sheet>
       ) : null}
     </form>
   );
 }
 
-function FeeCurrencyRow({
-  side,
-  receiveAsset,
-  choice,
-  chosen,
-  onChoose,
-}: {
-  side: Side;
-  receiveAsset: string;
-  choice: FeeTokenChoice;
-  chosen: boolean;
-  onChoose: (on: boolean) => void;
-}) {
+function FeeCurrencyRow({ side, receiveAsset, choice }: { side: Side; receiveAsset: string; choice: FeeTokenChoice }) {
   const { t } = deskCopy.useCopy();
   const why = `dk-fee-asset-why-${side}`;
-  if (choice.kind === 'offered') {
-    const discount = fmtPct(bpsToRatio(choice.discountBps), { signed: false });
-    return (
-      <div className="lt-row lt-small" data-fee-currency={chosen ? choice.token : receiveAsset} data-fee-token="offered">
-        <span>{t('Fees in', { asset: chosen ? choice.token : receiveAsset })}</span>
-        <Button
-          tone="bare"
-          type="button"
-          className="lt-link"
-          aria-pressed={chosen}
-          aria-describedby={why}
-          onClick={() => onChoose(!chosen)}
-        >
-          {t('Pay fees in token', { token: choice.token })}
-        </Button>
-        <span id={why} className="lt-note">
-          {chosen
-            ? t('Fee token on', { token: choice.token, discount, staked: fmtAmount(choice.staked, { places: 8 }), asset: receiveAsset })
-            : t('Fee token offer', { token: choice.token, discount })}
-          {choice.ladder && choice.ladder.length > 0 ? (
-            <span className="lt-quiet" data-fee-ladder>
-              {' '}
-              {t('Fee token ladder', {
-                steps: choice.ladder
-                  .map((step) =>
-                    t('Fee token step', {
-                      stake: fmtAmount(step.minStake, { places: 8 }),
-                      token: choice.token,
-                      discount: fmtPct(bpsToRatio(step.discountBps), { signed: false }),
-                    }),
-                  )
-                  .join(', '),
-              })}
-            </span>
-          ) : null}
-        </span>
-      </div>
-    );
-  }
   const reason =
     choice.reason === 'no_terms'
       ? t('Fee currency reason', { asset: receiveAsset })
@@ -1060,17 +988,7 @@ function FeeCurrencyRow({
   );
 }
 
-function ReviewRows({
-  market,
-  review,
-  side,
-  tokenChoice,
-}: {
-  market: DeskMarket;
-  review: { draft: Draft; preview: Preview };
-  side: Side;
-  tokenChoice: FeeTokenChoice;
-}) {
+function ReviewRows({ market, review, side }: { market: DeskMarket; review: { draft: Draft; preview: Preview }; side: Side }) {
   const { timeZone } = usePreferences();
   const { t } = deskCopy.useCopy();
   const { draft, preview } = review;
@@ -1212,18 +1130,6 @@ function ReviewRows({
           {rate ? ` (${t('Review fee rate', { rate })})` : ''}
         </dd>
       </div>
-      {draft.feeCurrency ? (
-        <div data-review-fee-currency={draft.feeCurrency}>
-          <dt>{t('Review fee currency')}</dt>
-          <dd>
-            {t('Review fee token', {
-              token: draft.feeCurrency,
-              discount: tokenChoice.kind === 'offered' ? fmtPct(bpsToRatio(tokenChoice.discountBps), { signed: false }) : '—',
-              asset: preview.feeAsset ?? '',
-            })}
-          </dd>
-        </div>
-      ) : null}
       {preview.feeRole ? (
         <div>
           <dt>{t('Review fee role')}</dt>
@@ -1316,10 +1222,8 @@ export const OrderPanel = memo(function OrderPanel({
   const [expiry, setExpiry] = useState('');
   const [tagText, setTagText] = useState('');
   const tag = tagText.trim() === '' ? null : tagText.trim();
-  const leadMode = useLeadMode();
-  const [leadOn, setLeadOn] = useState(() => new URLSearchParams(window.location.search).get('lead') === '1');
-  const lead = leadMode.isLead ? leadOn : undefined;
-  const refused = refusedTypes(market, { lead, regionBlocked: leadMode.regionBlocked }, Date.now());
+  const region = useTradeRegion();
+  const refused = refusedTypes(market, { regionBlocked: region.blocked }, Date.now());
   const selectableTypes = SPOT_TICKET_ORDER_TYPES.filter((kind) => !refused.has(kind));
   const flattening = suggestion?.flatten === true && pickedType === 'market';
   const type: OrderType = refused.has(pickedType) && !flattening ? 'limit' : pickedType;
@@ -1346,7 +1250,7 @@ export const OrderPanel = memo(function OrderPanel({
   const free = (asset: string): string | null => (balances.status === 'ready' ? (balances.data[asset]?.free ?? '0') : null);
 
   const pendingValue: Pending | null = pending.state === 'pending' ? pending.value : null;
-  const blocked = pending.state !== 'none' || leadMode.regionBlocked;
+  const blocked = pending.state !== 'none' || region.blocked;
 
   async function check() {
     if (!pendingValue || pendingValue.kind !== 'place' || !userId || checkingRef.current || isInFlight(pendingValue.id)) return;
@@ -1429,7 +1333,6 @@ export const OrderPanel = memo(function OrderPanel({
     tif,
     expireAt,
     tag,
-    lead,
   } as const;
   return (
     <div data-testid="dk-order" className="lt-panel">
@@ -1450,7 +1353,7 @@ export const OrderPanel = memo(function OrderPanel({
             }}
           />
         ) : null}
-        <MoreOrderTypes refused={refused} regionReason={leadMode.regionReason} />
+        <MoreOrderTypes refused={refused} regionReason={region.reason} />
         {market.open ? <TifSelect type={type} tif={tif} onTif={setTif} /> : null}
         {market.open && tif === 'GTD' ? (
           <label className="lt-field">
@@ -1475,7 +1378,6 @@ export const OrderPanel = memo(function OrderPanel({
         <div className="lt-row">
           <SelfTradeSelect />
           <TagField value={tagText} onChange={setTagText} />
-          {leadMode.isLead ? <LeadSwitch on={leadOn} onChange={setLeadOn} /> : null}
         </div>
       ) : null}
       <TicketRules market={market} />

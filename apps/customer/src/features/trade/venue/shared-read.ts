@@ -357,13 +357,13 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       created.startedFromKept = true;
       created.asOf = stampOf(data);
       if (typeof data === 'object' && data !== null) answers.set(data, created);
-      arm(created);
     }
     entry = created;
   }
   const own = entry;
   own.subscribers.add(subscriber);
   own.listeners.add(listener);
+  if (own.goodAt !== null && own.expiry === undefined) arm(own);
   if (own.controller === null) start(own, own.goodAt === null ? 0 : own.goodAt + every(own) - Date.now());
   const live = subscriber.current.live;
   if (own.live === null && live) watch(own, live);
@@ -602,17 +602,15 @@ function expireIfOld(entry: Entry) {
 
 function arm(entry: Entry) {
   clearTimeout(entry.expiry);
-  entry.expiry = setTimeout(
-    () => {
-      entry.expiry = undefined;
-      expireIfOld(entry);
-      if (entry.snapshot.data !== null) return arm(entry);
-      if (!entry.parked) return;
-      clearTimeout(entry.timer);
-      entry.again();
-    },
-    staleAfter(entry) + 1,
-  );
+  const remaining = entry.goodAt === null ? staleAfter(entry) : Math.max(0, entry.goodAt + staleAfter(entry) - Date.now());
+  entry.expiry = setTimeout(() => {
+    entry.expiry = undefined;
+    expireIfOld(entry);
+    if (entry.snapshot.data !== null) return arm(entry);
+    if (!entry.parked) return;
+    clearTimeout(entry.timer);
+    entry.again();
+  }, remaining + 1);
 }
 
 let unlink: (() => void) | null = null;
@@ -721,6 +719,11 @@ function stampWith(entry: Entry, stamp: string | null) {
 }
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
+
+export function freshAsOfNow(answer: { asOf: string }): string {
+  const entry = answers.get(answer);
+  return entry?.snapshot.data === answer ? (entry.asOf ?? answer.asOf) : answer.asOf;
+}
 
 export function answerIsYoungerThan(answer: { asOf: string } | null | undefined, ms: number): boolean {
   if (!answer) return false;

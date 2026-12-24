@@ -291,12 +291,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     let step_up = step_up_money_out(o.f.get("BANK_STEP_UP_MONEY_OUT"), raw_app_env);
     o.checked("BANK_STEP_UP_MONEY_OUT", step_up.map(Json::String));
     o.opt_string("BANK_PERSONAL_SEND_REVIEW_JSON");
+    o.opt_string("INTAFACED_BETA_SHORTCUT_CONFIRM");
     for k in [
         "BANK_OFFRAMP_COOLING_HOURS",
         "BANK_ADDRESS_BOOK_CAP",
         "BANK_DESTINATION_SANCTIONS",
-        "BANK_DEPOSIT_ADDRESS_CAP",
-        "BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS",
         "BANK_WALLET_PROOF_WINDOW_MINUTES",
         "BANK_ADDRESS_APPROVAL_LINK_MINUTES",
         "BANK_WALLET_PROOF_VALID_DAYS",

@@ -589,6 +589,8 @@ export function find(s: Seen, text: string): readonly Group[] {
   const names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  // Where nobody can look at another account there is nothing to offer for its address.
+  if (ADDRESS.test(text.trim()) && !s.plug.look) return [];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -601,7 +603,6 @@ export function find(s: Seen, text: string): readonly Group[] {
             `${text.trim().slice(0, 6)}…${text.trim().slice(-4)}, read only`,
             { is: 'look', address: text.trim() },
             `look|${text.trim()}`,
-            s.plug.look ? null : 'Not possible here.',
           ),
         ],
       },
@@ -1031,13 +1032,16 @@ function start(s: Seen, names: Shelf): readonly Group[] {
       .map((id) => byId(s, names, id)),
   ]);
   const watch = list(plug.watchlist).flatMap((id) => names.by.get(id) ?? []),
+    // Bitcoin is a future and a coin, and its row says BTC for both: one line is enough until somebody types.
+    named = new Set(watch.map((m) => m.base)),
     big = [...s.volume]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 12)
-      .flatMap(([id]) => names.by.get(id) ?? []);
+      .flatMap(([id]) => names.by.get(id) ?? [])
+      .filter((m) => !named.has(m.base) && named.add(m.base));
   add(
     'markets',
-    [...watch, ...big].slice(0, 9).map((m) => marketRow(s, m, names.by)),
+    [...new Set([...watch, ...big])].slice(0, 9).map((m) => marketRow(s, m, names.by)),
   );
   add('do', all);
   add(

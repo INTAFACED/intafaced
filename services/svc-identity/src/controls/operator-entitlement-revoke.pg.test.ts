@@ -18,8 +18,6 @@ import { stubActionApprovals } from '../auth/privileged-dual-control.js';
 import { assertStaffSessionLive, createSqlTradeIdentityStore } from '../auth/trade-identity-auth.js';
 import { RankService } from '../rank/rank-service.js';
 import { FreezeService } from '../affiliates/freeze-service.js';
-import { SqlAccrualStore } from '../affiliates/accrual-store.js';
-import { ReferralService } from '../affiliates/referral-service.js';
 import { createIdentityRouter } from '../router.js';
 import { createActionApprovalRouter } from '../action-approval-router.js';
 import type { ActionApprovalService } from '../auth/action-approval-service.js';
@@ -152,13 +150,6 @@ if (!available) {
     const merged = mergeRouters(
       createIdentityRouter(auth, rank, {
         freeze: new FreezeService(db.sql),
-        accruals: new SqlAccrualStore(db.sql),
-        referral: new ReferralService(db.sql),
-        programmeDepth: 3,
-        accrualTierLaw: {
-          published: true,
-          tiers: [{ hop: 1, rate: '0.10' }],
-        },
         actionApprovals: approvals,
         founderControls: controls,
         assertStaffSessionLive: liveStaff,
@@ -322,15 +313,6 @@ if (!available) {
         beneficiaryId,
         approvalId: 'appr-post-2',
         operationId: 'op-post-2',
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-
-    await expect(
-      callIdentity(secondPrincipal).affiliates.accrue({
-        feeEventId: 'fee-post-revoke',
-        userId: beneficiaryId,
-        feeAmount: '10',
-        asset: 'USDC',
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 

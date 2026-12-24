@@ -2,10 +2,10 @@ import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { TRADE_WORK_ITEMS } from '@intafaced/contracts/home-work-items-procedures';
 import { workItemsOutputSchema, type WorkItemsOutput } from '@intafaced/contracts/home-work-items';
-import { MarginUseLevelsUnsetError, type MarginUseWatch } from './margin-use-watch.js';
+import { MarginUseLevelsUnsetError, MarginUseUnreadError, type MarginUseWatch } from './margin-use-watch.js';
 
 const refusalOf: RefusalOf = (err) =>
-  err instanceof MarginUseLevelsUnsetError
+  err instanceof MarginUseLevelsUnsetError || err instanceof MarginUseUnreadError
     ? { code: err.code, error: new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: err.message, cause: err }) }
     : undefined;
 

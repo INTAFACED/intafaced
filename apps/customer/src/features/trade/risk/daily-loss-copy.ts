@@ -9,7 +9,8 @@ const en = {
   connect: 'Connect your wallet to see and set your daily loss limit.',
 
   heading: 'Daily loss limit',
-  intro: 'Counts the loss you realise today on your venue account, as the venue reports it, less fees. Open positions are not counted.',
+  intro:
+    'Counts what trading on your venue account lost since 00:00 UTC, as the venue reports it: closed trades, fees, funding, and what your open positions lost since then. Deposits and withdrawals are not counted.',
   off: 'Off',
   onAdvisory: 'On: warn me once today’s loss reaches {limit} {asset}',
   onBlocking: 'On: stop new trades once today’s loss reaches {limit} {asset}',
@@ -19,17 +20,20 @@ const en = {
   warnMe: 'Warn me',
   stopNew: 'Stop new trades',
   warnMeHint: 'New opening orders still go, after you confirm.',
-  stopNewHint: 'New opening orders are refused until the day resets. Closing orders still go.',
+  stopNewHint:
+    'New opening orders are refused until the day resets. Those placed here that still wait are cancelled too, if you allowed INTAFACED to set your stops. Closing orders still go.',
   limitLabel: 'Limit ({asset})',
   save: 'Save',
   saving: 'Saving',
   cancel: 'Cancel',
   resets: 'The day resets at 00:00 UTC: next at {time}.',
-  today: 'Today’s realised loss from {venue}: {loss} {asset} of your {limit} {asset} limit.',
-  todayOff: 'Today’s realised loss from {venue}: {loss} {asset}.',
+  today: 'Today’s loss from {venue}: {loss} {asset} of your {limit} {asset} limit.',
+  todayOff: 'Today’s loss from {venue}: {loss} {asset}.',
   todayAsOf: 'As of {time}.',
   todayUnread: 'Today’s loss could not be read from {venue} just now. It is not counted as no loss.',
   reached: 'Reached: today’s loss of {loss} {asset} has reached your limit of {limit} {asset}.',
+  reachedBefore:
+    'Reached today: your loss got to your limit of {limit} {asset}. It is {loss} {asset} now, and new opening orders still wait until the day resets at {time}. Closing, stops and cancels still go.',
   pendingHeading: 'Waiting 24 hours',
   pendingTerms: 'Asked: {terms}. Takes effect at {time}.',
   pendingOff: 'Asked: turn the limit off. Takes effect at {time}.',

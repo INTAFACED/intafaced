@@ -29,7 +29,6 @@ function recorder(failOnce: keyof SelfFreezeConsumers | null = null) {
     agentOrders: part('agentOrders'),
     ownAgentTrading: part('ownAgentTrading'),
     recurringBuys: part('recurringBuys'),
-    venueGrid: part('venueGrid'),
     venueAutoTopUp: part('venueAutoTopUp'),
     venueProtections: part('venueProtections'),
     venueSpotConditionals: part('venueSpotConditionals'),
@@ -43,7 +42,6 @@ const ALL_NAMES = [
   'agentOrders',
   'ownAgentTrading',
   'recurringBuys',
-  'venueGrid',
   'venueAutoTopUp',
   'venueProtections',
   'venueSpotConditionals',
@@ -63,7 +61,7 @@ describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
 
   it('a part that fails leaves the event unfinished: every part still ran, and the redelivery finishes it', async () => {
     const bus = new MemoryEventBus('svc-identity');
-    const { consumers, calls } = recorder('venueGrid');
+    const { consumers, calls } = recorder('venueSpotConditionals');
     await subscribeSelfFreeze(bus, consumers);
     const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' };
     await expect(bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) })).rejects.toThrow(/delivered again/);

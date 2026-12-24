@@ -20,7 +20,7 @@ Not connected on purpose:
 
 | Door               | Not connected          | Why                                                                                                                                                                         |
 | ------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Navigator / Agents | Model provider         | `AGENTS_PROVIDER=mock`; metering at labelled TEST rates charges TEST USDT (OWNER 107).                                                                                      |
+| Navigator / Agents | Model provider         | `AGENTS_PROVIDER=mock`; metering at labelled TEST rates charges TEST USDT.                                                                                                  |
 | P2P                | Offer caps             | Owner-unpublished, unset. `P2P_FEE_BPS=0` is a LOCAL TEST free cut. `LOCAL_TEST_KMS=1` seals instrument details; unset, a sealed row refuses `p2p.instrument_kms_required`. |
 | Notifications      | Email, push, SMS       | No gateway; the in-app inbox works.                                                                                                                                         |
 | Quant              | Data lake, venue vault | Not connected.                                                                                                                                                              |

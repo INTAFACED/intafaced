@@ -10,13 +10,15 @@ import {
 import { priceStepOf } from '../../features/trade/screen/perps/price-step';
 import type { VenueMarket } from '../../features/trade/venue-api';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
+import { candlesOf as linesOf } from '../../data/venue-day-lines';
 import { coinFullName } from '../../shared/coin-names';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
-import { dayRange, figuresAt, joined, queue, slippageBps } from './figures';
+import { coinPrice, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
+import { everyHour } from './markets/pasts';
 import { derive, has, live, map, perKey, type Answer, type Get } from './store';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -124,7 +126,9 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
     const row = day.value.value[symbol];
     const listed = mine.get(symbol);
-    const mark = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
+    const published = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
+    const isCoin = (facts.get(symbol)?.kind ?? listed?.kind) === 'spot';
+    const mark = published ?? (isCoin && row ? coinPrice(row) : null);
     // no mark, no quote: a screen then says that the price is not known
     if (mark === null) continue;
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
@@ -173,6 +177,11 @@ const near = cell<MarketId | null>({ is: 'known', value: null, at: 0 });
 const look = (market: MarketId) => {
   const now = near.read();
   if (now.is === 'known' && now.value !== market) near.set({ is: 'known', value: market, at: Date.now() });
+};
+
+export const inFront = (): MarketId | null => {
+  const now = near.read();
+  return now.is === 'known' ? now.value : null;
 };
 
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
@@ -239,8 +248,8 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-export const book = (market: MarketId, group?: Dec): Live<Book> => {
-  queueMicrotask(() => look(market));
+export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
+  if (!beside) queueMicrotask(() => look(market));
   return bookOf(group ? `${market} ${group}` : market);
 };
 
@@ -285,6 +294,14 @@ function candleRead(symbol: string, step: string) {
     slow ? 6_000 : undefined,
   );
 }
+/** External: Hyperliquid weighs a read of these at 26, and our service answers it from then on for everybody without asking again. */
+const PAST_CANDLES = 372;
+const PAST_MS = 300_000;
+/** A market's candles for a sum or a line about the past: further back than a chart asks, and after all that a person looks at. */
+export const pastCandles = perKey((key) => {
+  const [symbol = '', step = ''] = key.split(' ');
+  return read(`next-past:${key}`, (signal) => inTurn(() => venue.read().candles(symbol, step, PAST_CANDLES, signal), false), PAST_MS);
+});
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {
   const last = rows[rows.length - 1];
@@ -353,3 +370,8 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
   return { ...both, older: () => (reading ??= page().finally(() => (reading = null))) };
 });
 export const candles = (market: MarketId, step: Step) => candlesOf(`${market} ${step}`);
+
+/** One read for a whole list: thirty small lines that each asked for their own candles used up what the exchange answers in a minute. */
+export const lately: Live<Readonly<Record<MarketId, readonly Candle[]>>> = live(everywhere, (get) =>
+  map(get(everyHour), (lines) => Object.fromEntries(Object.entries(lines).map(([id, line]) => [id, linesOf(line).map(drawn)]))),
+);

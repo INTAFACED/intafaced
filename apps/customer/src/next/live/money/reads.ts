@@ -13,6 +13,7 @@ import {
   createEmbeddedWalletApi,
   createProtocolApi,
   createVenueAccountApi,
+  depositCoin,
   embeddedWalletClient,
   nativeCurrency,
   networkLabel,
@@ -113,6 +114,8 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
 
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 
+/** The coin that the exchange takes in, by the exchange's own name for it. */
+export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 /** The person's wallet on the exchange's network, and on the app's own where that is another one. */
 export function wallet(get: Get): Network[] {
   const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
@@ -130,13 +133,17 @@ export function wallet(get: Get): Network[] {
     if (by === null) return none({ missing: 'unread', why: 'Nothing here can read your wallet on this network.' });
     const list = listed && has(listed) && listed.value ? { status: 'ready' as const, data: listed.value } : { status: 'failed' as const };
     const payouts = up?.withdrawalNetworks;
-    const tokens = walletTokens(gas, list, { chainId, deposit: route, ...(payouts ? { payouts } : {}) }) ?? [];
-    const now = answered(get(balancesOn(user, address, chainId, by.via, tokens, chainId === here ? WALLET_MS : OTHER_NETWORK_MS)));
-    if (!has(now)) return none(now);
     const sure = (token: string | null) =>
       token === null ||
       (route?.chainId === chainId && same(token, route.token)) ||
       (payouts ?? []).some((to) => to.chainId === chainId && same(token, to.token));
+    // what the exchange takes in and pays out goes by the exchange's name for it, whatever its own contract calls itself
+    const dollar = takenName(route);
+    const tokens = (walletTokens(gas, list, { chainId, deposit: route, ...(payouts ? { payouts } : {}) }) ?? []).map((one) =>
+      one.address !== null && sure(one.address) ? { ...one, symbol: dollar } : one,
+    );
+    const now = answered(get(balancesOn(user, address, chainId, by.via, tokens, chainId === here ? WALLET_MS : OTHER_NETWORK_MS)));
+    if (!has(now)) return none(now);
     const coins = now.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
     const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
     return { ...none({ ...now, value: coins }), unread: [...now.value.unread, ...unlisted] };

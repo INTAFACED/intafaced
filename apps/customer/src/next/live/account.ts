@@ -23,6 +23,7 @@ import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venu
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { HOLE, holed } from './money/past';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
@@ -83,15 +84,19 @@ export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
+const SLOW_MS = 15_000;
+const TERMS_MS = 60_000;
+/** The exchange answers each of these with the whole record and counts it dear. What an account is worth now comes from other reads. */
+const HISTORY_MS = 60_000;
 const history = perKey((range) =>
   own(
     (one) => `perps-account-history:${one}:${range}`,
     (from, one, signal) => from.accountHistory(one, range as VenueHistoryRange, signal),
+    HISTORY_MS,
+    SLOW_MS,
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
-const SLOW_MS = 15_000;
-const TERMS_MS = 60_000;
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
   (from, one, signal) => from.fundingPayments(one, since, signal),
@@ -231,7 +236,8 @@ const worthOf = perKey((range): Live<readonly Point[]> =>
     if (!one.value.accountValue.known) return { missing: 'unread', why: 'The venue does not say what the account was worth.' };
     const cut = cutRange(one.value.accountValue.value, range as Range, new Date());
     if (!cut) return { missing: 'unread', why: 'The account is not that old yet.' };
-    return { ...one, value: cut.map((point) => ({ t: Date.parse(point.at), v: Number(point.value) })) };
+    const points = cut.map((point) => ({ t: Date.parse(point.at), v: Number(point.value) }));
+    return { ...one, value: holed(points, HOLE[range as Range]) };
   }),
 );
 export const worth = (range: Range): Live<readonly Point[]> => worthOf(range);

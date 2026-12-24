@@ -8,7 +8,6 @@ const URLS = [
   { key: 'TEST_DATABASE_URL', note: 'shared / ledger / indexer' },
   { key: 'TEST_DATABASE_URL_PAY', note: 'svc-pay' },
   { key: 'TEST_DATABASE_URL_IDENTITY', note: 'svc-identity' },
-  { key: 'TEST_DATABASE_URL_TOKEN', note: 'svc-token' },
   { key: 'TEST_DATABASE_URL_TRADE', note: 'svc-trade' },
   { key: 'TEST_DATABASE_URL_P2P', note: 'svc-p2p' },
   { key: 'TEST_DATABASE_URL_BANK', note: 'svc-bank' },

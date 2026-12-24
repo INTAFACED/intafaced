@@ -47,21 +47,17 @@ export const SAME_PERSON_ACTION_TYPES = [
   'p2p.step_up.trades.take',
   'p2p.step_up.trades.confirmReceived',
   'p2p.step_up.instruments.change',
-  'trade.step_up.bots.grid.withdrawProfit',
-  'trade.step_up.copy.flatten',
   'trade.step_up.venue.withdraw',
   'trade.step_up.venue.agentAccount',
   'trade.step_up.venue.agentConnect',
   'trade.step_up.venue.agentLimits',
-  'token.step_up.governance.setRole',
   'agents.step_up.own.limits',
 ] as const;
 
 export function samePersonTargetService(
   actionType: string,
-): 'svc-bank' | 'svc-pay' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-token' | 'svc-agents' {
+): 'svc-bank' | 'svc-pay' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-agents' {
   if (actionType.startsWith('pay.step_up.')) return 'svc-pay';
-  if (actionType.startsWith('token.step_up.')) return 'svc-token';
   if (actionType.startsWith('agents.step_up.')) return 'svc-agents';
   if (actionType.startsWith('trade.step_up.')) return 'svc-trade';
   if (actionType.startsWith('p2p.step_up.')) return 'svc-p2p';

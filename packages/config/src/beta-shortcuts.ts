@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { testNetworksAllowed } from './app-env.js';
 
 type Env = Record<string, unknown>;
@@ -17,13 +18,39 @@ export const BETA_NEW_DEVICE_ENV = `${BETA_SHORTCUT_PREFIX}NEW_DEVICE` as const;
 export const BETA_LEVEL_ENV = `${BETA_SHORTCUT_PREFIX}LEVEL` as const;
 /** `skip`: a signed-in person isn't asked a second time who they are. The Rust services read it in `crates/service-kit/src/env.rs`. */
 export const BETA_CONFIRM_ENV = `${BETA_SHORTCUT_PREFIX}CONFIRM` as const;
+/** The key of the front behind the outer login. A ticket signed with it says who passed that login, and is the sign-in. */
+export const BETA_OUTER_LOGIN_KEY_ENV = `${BETA_SHORTCUT_PREFIX}OUTER_LOGIN_KEY` as const;
+/** The TEST person whose answers stand for the sign-up questions the beta doesn't ask, as JSON. */
+export const BETA_TEST_PERSON_ENV = `${BETA_SHORTCUT_PREFIX}TEST_PERSON` as const;
+/** `no-passkey`: the stack's TEST wallet provider makes a wallet and signs for its owner without a passkey. */
+export const BETA_TEST_WALLET_ENV = `${BETA_SHORTCUT_PREFIX}TEST_WALLET` as const;
 
 /** What JWT_REFRESH_TTL_SECONDS takes at most. External: the venue takes a trading key of at most 180 days. */
 export const BETA_REMEMBER_DAYS_MAX = 90;
 
 export const BETA_SHORTCUT_REFUSE_CODE = 'config.beta_shortcut_refused' as const;
 
-const KNOWN: ReadonlySet<string> = new Set([BETA_REMEMBER_DAYS_ENV, BETA_NEW_DEVICE_ENV, BETA_LEVEL_ENV, BETA_CONFIRM_ENV]);
+const MIN_KEY_LENGTH = 32;
+
+const KNOWN: ReadonlySet<string> = new Set([
+  BETA_REMEMBER_DAYS_ENV,
+  BETA_NEW_DEVICE_ENV,
+  BETA_OUTER_LOGIN_KEY_ENV,
+  BETA_TEST_PERSON_ENV,
+  BETA_TEST_WALLET_ENV,
+  BETA_LEVEL_ENV,
+  BETA_CONFIRM_ENV,
+]);
+
+const testPersonSchema = z
+  .object({
+    label: z.literal('TEST'),
+    legalName: z.string().startsWith('TEST '),
+    country: z.string().regex(/^[A-Z]{2}$/),
+    dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+export type BetaTestPerson = z.infer<typeof testPersonSchema>;
 
 export class BetaShortcutError extends Error {
   readonly code = BETA_SHORTCUT_REFUSE_CODE;
@@ -46,6 +73,16 @@ function rememberDays(env: Env): number | null {
   return days <= BETA_REMEMBER_DAYS_MAX ? days : null;
 }
 
+function testPerson(env: Env): BetaTestPerson | null {
+  const raw = env[BETA_TEST_PERSON_ENV];
+  if (!isSet(raw)) return null;
+  try {
+    return testPersonSchema.safeParse(JSON.parse(raw)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function betaShortcutIssues(env: Env = process.env): string[] {
   const set = Object.keys(env)
     .filter((key) => key.toUpperCase().startsWith(BETA_SHORTCUT_PREFIX) && isSet(env[key]))
@@ -60,8 +97,15 @@ export function betaShortcutIssues(env: Env = process.env): string[] {
     [BETA_NEW_DEVICE_ENV, 'trusted'],
     [BETA_LEVEL_ENV, 'full'],
     [BETA_CONFIRM_ENV, 'skip'],
+    [BETA_TEST_WALLET_ENV, 'no-passkey'],
   ] as const)
     if (isSet(env[key]) && env[key] !== word) issues.push(`${key} must be exactly ${word}`);
+  const key = env[BETA_OUTER_LOGIN_KEY_ENV];
+  if (isSet(key) && key.trim().length < MIN_KEY_LENGTH)
+    issues.push(`${BETA_OUTER_LOGIN_KEY_ENV} must be at least ${MIN_KEY_LENGTH} characters`);
+  if (isSet(env[BETA_TEST_PERSON_ENV]) && testPerson(env) === null)
+    issues.push(`${BETA_TEST_PERSON_ENV} must be a person labelled TEST with a legalName, a country and a dateOfBirth`);
+  if (isSet(key) !== isSet(env[BETA_TEST_PERSON_ENV])) issues.push(`${BETA_OUTER_LOGIN_KEY_ENV} and ${BETA_TEST_PERSON_ENV} go together`);
   return issues;
 }
 
@@ -77,16 +121,23 @@ export interface BetaShortcuts {
   /** The level every account is let in at, or null where it needs its own. */
   readonly openLevel: 'full' | null;
   readonly skipConfirm: boolean;
+  /** Who passed the outer login is signed in by it, and a new account takes the TEST person's answers. */
+  readonly outerLogin: { readonly key: string; readonly person: BetaTestPerson } | null;
+  readonly testWalletWithoutPasskey: boolean;
 }
 
 /** The only reader of the shortcuts. It throws where they may not be set, so no caller can use one there. */
 export function betaShortcuts(env: Env = process.env): BetaShortcuts {
   assertBetaShortcuts(env);
   const days = rememberDays(env);
+  const key = env[BETA_OUTER_LOGIN_KEY_ENV];
+  const person = testPerson(env);
   return {
     rememberSeconds: days === null ? null : days * 86_400,
     trustNewDevice: env[BETA_NEW_DEVICE_ENV] === 'trusted',
+    outerLogin: isSet(key) && person ? { key: key.trim(), person } : null,
     openLevel: env[BETA_LEVEL_ENV] === 'full' ? 'full' : null,
     skipConfirm: env[BETA_CONFIRM_ENV] === 'skip',
+    testWalletWithoutPasskey: env[BETA_TEST_WALLET_ENV] === 'no-passkey',
   };
 }

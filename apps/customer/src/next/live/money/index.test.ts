@@ -78,7 +78,8 @@ function history(owner: string) {
   const line = (...of: [number, string][]) => ({ known: true, value: of.map(([days, value]) => ({ at: ago(days), value })) });
   const record = ok({ pnl: line([6.9, '0'], [2, '0'], [0, '20.5']), accountValue: line([6.9, '0'], [2, '1000'], [0, '1020.5']) });
   for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:${owner}:${range}`, record);
-  for (const list of ['fills-all', 'funding-all', 'departures', 'landings', 'left']) w.answers.set(`next-${list}:${owner}`, ok([]));
+  for (const list of ['fills-all', 'funding-all', 'departures', 'own-moves', 'landings', 'left'])
+    w.answers.set(`next-${list}:${owner}`, ok([]));
   const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: ago(5) };
   w.answers.set(`next-arrived:${owner}`, ok([came]));
   const passage = { network: 'Test', chainId: 1, from: 0, coins: null, rows: [] };
@@ -113,6 +114,62 @@ describe('whose money it is', () => {
     for (const one of [money.ownAccount, money.holdings, money.places, money.mayLeave]) expect(one.read()).toMatchObject({ is: 'unknown' });
   });
 
+  // Catches: the dollar in a wallet under a name of its own, so that none of it can go to the exchange that takes it, and another coin
+  // that only calls itself like it passing for it.
+  it('gives a coin the exchange’s name only by its contract', async () => {
+    const { passedOf } = await import('./lists');
+    const [taken, other] = ['0x11', '0x22'].map((n) => `${n}${'0'.repeat(38)}`) as [string, string];
+    const transfer = (address: string, symbol: string) => ({
+      direction: 'in' as const,
+      token: { address, symbol, decimals: 6 },
+      amount: '5000000',
+      from: '0xsomebody',
+      to: '0xann',
+    });
+    const row = { hash: '0x1', timestamp: 1, status: 'success', transfers: [transfer(taken, 'USD2'), transfer(other, 'USDC')], native: [] };
+    const seen = passedOf(row as never, 'Test', null, { has: new Set([taken]), name: 'USDC' });
+    expect(seen.map(({ asset, sure }) => [asset, sure])).toEqual([
+      ['USDC', true],
+      ['USDC', false],
+    ]);
+  });
+
+  // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
+  // coins told as something the exchange keeps back.
+  it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {
+    account('0xann', 'ann', '11.13');
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
+    );
+    const [futures, coins] = [
+      { asset: 'USDC-PERP', free: '9.13', locked: '2', total: '11.13' },
+      { asset: 'USDC', free: '10.5', locked: '0.5', total: '11' },
+    ];
+    w.answers.set('b:0xann', ok([futures, coins]));
+    const money = await import('./index');
+    expect(money.ownAccount.read()).toMatchObject({
+      value: { equity: '11.13', inTrading: '22.13', forCoins: { all: '11', free: '10.5' } },
+    });
+    const places = money.places.read();
+    const trading = 'value' in places ? places.value.find((one) => one.where === 'trading') : null;
+    expect(trading).toMatchObject({ value: '22.13', mayLeave: '9.13' });
+    expect(trading!.stuck.map(({ words, amount }) => [words, amount])).toEqual([
+      ['On the side for coins: it buys coins, and can’t leave from there', '11'],
+      ['The exchange keeps it back', '2'],
+    ]);
+
+    // the side for coins can be empty, and then the exchange doesn't list it
+    w.answers.set('b:0xben', ok([futures]));
+    w.answers.set(
+      'perps-account-summary:0xben',
+      ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
+    );
+    w.owner.set({ address: '0xben', unknown: false });
+    w.answers.set('p:0xben:true', ok([]));
+    expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: '11.13', forCoins: { all: '0', free: '0' } } });
+  });
+
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
     account('0xann', 'ann', '1');
@@ -139,6 +196,66 @@ describe('whose money it is', () => {
     w.owner.set({ address: '0xben', unknown: false });
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
+  });
+  // Catches: "not known" for good on every range after a move to a sub-account or a vault, and that move told as a loss or as money sent away.
+  it('still knows what changed after a move to a sub-account and into a vault and back', async () => {
+    // 1,000 came in and trading made 20.50; 300 went to a sub-account and 50 of it came back, 200 went into a vault and 210 came back
+    account('0xann', 'ann', '780.5');
+    history('0xann');
+    const { change } = await import('./then');
+    expect(change('1W', 'everything').read()).toMatchObject({
+      is: 'unknown',
+      why: expect.stringContaining('doesn’t explain your balance'),
+    });
+
+    vi.resetModules();
+    w.readings.clear();
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const move = (moveId: string, kind: string, direction: string, amount: string, days: number) => ({
+      moveId,
+      with: kind,
+      direction,
+      asset: 'USDC-PERP',
+      amount,
+      place: `0x${'a1'.repeat(20)}`,
+      movedAt: at(days),
+    });
+    const moves = [
+      move('a', 'sub_account', 'out', '300', 4),
+      move('b', 'sub_account', 'in', '50', 3),
+      move('c', 'vault', 'out', '200', 1.5),
+      move('d', 'vault', 'in', '210', 1),
+    ];
+    w.answers.set('next-own-moves:0xann', ok(moves));
+    const then = await import('./then');
+    for (const range of ['1W', '1M', '3M', '1Y', 'ALL'] as const)
+      for (const of of ['everything', 'trading'] as const)
+        expect(then.change(range, of).read()).toMatchObject({
+          is: 'known',
+          value: { from: '0', to: '780.5', deposits: '1000', withdrawals: '0', apart: '-240', trading: '20.5', coins: '0', fees: '0' },
+        });
+    expect(then.change('1W', 'trading').read()).toMatchObject({
+      value: { note: 'Money in a sub-account or a vault isn’t counted here.' },
+    });
+    expect(then.worth('1W', 'everything').read()).toMatchObject({ value: [{ v: 0 }, { v: 750 }, { v: 780.5 }] });
+
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    expect(money.activity({ what: 'money' }).read()).toMatchObject({
+      value: {
+        lines: [
+          { words: 'USDC moved from a vault', what: 'transfer', amount: '210', effect: '210' },
+          { words: 'USDC moved to a vault', what: 'transfer', amount: '-200', effect: '-200' },
+          { words: 'USDC moved from a sub-account', what: 'transfer', amount: '50', effect: '50' },
+          { words: 'USDC moved to a sub-account', what: 'transfer', amount: '-300', effect: '-300' },
+          { words: 'USDC deposited' },
+        ],
+        sums: { in: '1000', out: '0', apart: '-240', earned: '0', net: '760' },
+        gaps: [],
+      },
+    });
+    expect(money.people.read()).toMatchObject({ value: [] });
+    expect(money.results('1W').read()).toMatchObject({ value: { total: '20.5' } });
   });
   // Catches: the first trade's fee counted twice where the exchange's record begins after it, and an unread wallet that nobody names.
   it('counts what trading made from nothing, and names a place that it can’t read', async () => {

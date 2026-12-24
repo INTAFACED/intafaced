@@ -171,7 +171,7 @@ describe('guards', () => {
   });
 });
 
-describe('agents:execute never sits on an API key (OWNER 107, 29 Oct 2026)', () => {
+describe('agents:execute never sits on an API key', () => {
   it('is refused on a key even from a session that holds it, and an API key cannot exercise it', () => {
     expect(PERSON_ONLY_SCOPES).toContain('agents:execute');
     expect(SESSION_SCOPES).toContain('agents:execute');

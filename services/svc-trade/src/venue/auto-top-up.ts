@@ -108,7 +108,7 @@ export class VenueAutoTopUp {
 
   private async read(owner: string, symbol: string) {
     const { venue, account } = await this.rt.venueOf(owner);
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') {
       throw new AutoTopUpError(`${symbol} is not a perpetual on ${venue.venue.displayName}`, 'trade.auto_top_up_request_invalid', 'Market');
     }

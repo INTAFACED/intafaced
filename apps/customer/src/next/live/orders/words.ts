@@ -59,7 +59,14 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
   'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
   'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
+  // Theirs names an order by its id.
+  'trade.venue_whole_close_taken':
+    'What rests already closes all of this position, so this order can’t go next to it. Nothing was sent. Review it again.',
   'idempotency.conflict': 'This order was already sent with other terms. Review it again.',
+  'trade.trading_done': 'You are done for now, so nothing new opens. Nothing was sent.',
+  'trade.daily_loss_limit_reached': 'You reached your own loss limit for today, so nothing new opens. Nothing was sent.',
+  'trade.daily_loss_unreadable': 'Today’s loss can’t be read right now, so your own limit holds. Nothing was sent.',
+  'trade.cool_down_active': 'Your own pause after a loss still runs. Nothing was sent.',
 };
 
 /** What stopped an action before the exchange took it. Null when it may have gone out, or did. */

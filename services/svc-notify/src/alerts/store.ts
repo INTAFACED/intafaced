@@ -474,8 +474,26 @@ const AlertRow = z.object({
 });
 type AlertRow = z.infer<typeof AlertRow>;
 
+const EMPTY_POLL_CACHE_MS = 15_000;
+let alertsWriteEpoch = 0;
+
+function bumpAlertsWriteEpoch(): void {
+  alertsWriteEpoch += 1;
+}
+
 export class PostgresAlertStore implements AlertStore {
+  private readonly activeMarketsEmpty = new Map<AlertMarketKind, { until: number; epoch: number }>();
+  private openWaitsEmpty: { until: number; atMs: number; epoch: number } | null = null;
+  private expireDueEmpty: { until: number; nextExpiresAtMs: number | null; epoch: number } | null = null;
+
   constructor(private readonly sql: Sql) {}
+
+  private invalidateCaches(): void {
+    bumpAlertsWriteEpoch();
+    this.activeMarketsEmpty.clear();
+    this.openWaitsEmpty = null;
+    this.expireDueEmpty = null;
+  }
 
   async create(input: CreatePriceAlertInput): Promise<PriceAlert> {
     const { kind, source, marketKind } = assertCreate(input);
@@ -488,9 +506,13 @@ export class PostgresAlertStore implements AlertStore {
         ${input.wait ? sql.json(input.wait) : null})
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
-    if (input.maxOpen === undefined) return mapRow((await insert(this.sql))[0]!);
+    if (input.maxOpen === undefined) {
+      const row = mapRow((await insert(this.sql))[0]!);
+      this.invalidateCaches();
+      return row;
+    }
     const maxOpen = input.maxOpen;
-    return this.sql.begin(async (tx) => {
+    const row = await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`notify.alert_quota:${input.userId}`}, 0))`;
       const [counted] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM notify.price_alerts
@@ -499,11 +521,15 @@ export class PostgresAlertStore implements AlertStore {
       if ((counted?.n ?? 0) >= maxOpen) throw new AlertQuotaReachedError(maxOpen);
       return mapRow((await insert(tx))[0]!);
     });
+    this.invalidateCaches();
+    return row;
   }
 
   async createMany(inputs: readonly CreatePriceAlertInput[], maxOpen: number): Promise<readonly PriceAlert[]> {
     if (inputs.length === 0) return [];
-    return this.sql.begin((tx) => insertPriceAlerts(tx, inputs, maxOpen));
+    const rows = await this.sql.begin((tx) => insertPriceAlerts(tx, inputs, maxOpen));
+    this.invalidateCaches();
+    return rows;
   }
 
   async countOpen(userId: string, kind: SourcedAlertKind): Promise<number> {
@@ -557,12 +583,20 @@ export class PostgresAlertStore implements AlertStore {
   }
 
   async activeMarkets(marketKind: AlertMarketKind = 'ours'): Promise<readonly string[]> {
+    const cached = this.activeMarketsEmpty.get(marketKind);
+    if (cached && cached.epoch === alertsWriteEpoch && Date.now() < cached.until) return [];
+    const startEpoch = alertsWriteEpoch;
     const rows = await this.sql<{ market_id: string }[]>`
       SELECT DISTINCT market_id
       FROM notify.price_alerts
       WHERE status = 'active' AND market_kind = ${marketKind}
       ORDER BY market_id
     `;
+    if (rows.length === 0 && startEpoch === alertsWriteEpoch) {
+      this.activeMarketsEmpty.set(marketKind, { until: Date.now() + EMPTY_POLL_CACHE_MS, epoch: startEpoch });
+    } else if (rows.length > 0) {
+      this.activeMarketsEmpty.delete(marketKind);
+    }
     return rows.map((r) => r.market_id);
   }
 
@@ -597,7 +631,11 @@ export class PostgresAlertStore implements AlertStore {
       WHERE user_id = ${userId} AND id = ${id} AND status IN ('active', 'stopped')
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
-    return rows[0] ? mapRow(rows[0]) : null;
+    if (rows[0]) {
+      this.invalidateCaches();
+      return mapRow(rows[0]);
+    }
+    return null;
   }
 
   async setStopped(userId: string, id: string, stopped: boolean, at: Date): Promise<PriceAlert | null> {
@@ -610,28 +648,59 @@ export class PostgresAlertStore implements AlertStore {
       WHERE user_id = ${userId} AND id = ${id} AND status = ${from}
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
-    if (rows[0]) return mapRow(rows[0]);
+    if (rows[0]) {
+      this.invalidateCaches();
+      return mapRow(rows[0]);
+    }
     return this.get(userId, id);
   }
 
   async remove(userId: string, id: string): Promise<boolean> {
     const rows = await this.sql<{ id: string }[]>`DELETE FROM notify.price_alerts WHERE user_id = ${userId} AND id = ${id} RETURNING id`;
+    if (rows.length > 0) this.invalidateCaches();
     return rows.length > 0;
   }
 
   async expireDue(at: Date): Promise<number> {
-    const rows = await this.sql<{ id: string }[]>`
-      UPDATE notify.price_alerts
-      SET status = 'expired'
-      WHERE status IN ('active', 'stopped') AND expires_at IS NOT NULL AND expires_at <= ${at}
-        AND (wait IS NULL OR status = 'stopped')
-      RETURNING id
+    const atMs = at.getTime();
+    if (
+      this.expireDueEmpty &&
+      this.expireDueEmpty.epoch === alertsWriteEpoch &&
+      Date.now() < this.expireDueEmpty.until &&
+      (this.expireDueEmpty.nextExpiresAtMs === null || atMs < this.expireDueEmpty.nextExpiresAtMs)
+    ) {
+      return 0;
+    }
+    const startEpoch = alertsWriteEpoch;
+    const [row] = await this.sql<{ expired: number; next_expires_at: Date | null }[]>`
+      WITH expired AS (
+        UPDATE notify.price_alerts
+        SET status = 'expired'
+        WHERE status IN ('active', 'stopped') AND expires_at IS NOT NULL AND expires_at <= ${at}
+          AND (wait IS NULL OR status = 'stopped')
+        RETURNING id
+      )
+      SELECT count(*)::int AS expired,
+             (SELECT min(expires_at) FROM notify.price_alerts
+               WHERE status IN ('active', 'stopped') AND expires_at IS NOT NULL AND expires_at > ${at}
+                 AND (wait IS NULL OR status = 'stopped')) AS next_expires_at
+      FROM expired
     `;
-    return rows.length;
+    const expired = row?.expired ?? 0;
+    if (expired === 0 && startEpoch === alertsWriteEpoch) {
+      this.expireDueEmpty = {
+        until: Date.now() + EMPTY_POLL_CACHE_MS,
+        nextExpiresAtMs: row?.next_expires_at ? new Date(row.next_expires_at).getTime() : null,
+        epoch: startEpoch,
+      };
+    } else if (expired > 0) {
+      this.invalidateCaches();
+    }
+    return expired;
   }
 
   async rearm({ userId, id }: AlertRef, next: AlertEditState, { at, maxOpen }: RearmTerms): Promise<PriceAlert | null> {
-    return this.sql.begin(async (tx) => {
+    const rearmed = await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`notify.alert_quota:${userId}`}, 0))`;
       const [held] = KindRow.array().parse(
         await tx`SELECT kind FROM notify.price_alerts WHERE user_id = ${userId} AND id = ${id} AND status IN ('fired', 'expired') FOR UPDATE`,
@@ -662,6 +731,8 @@ export class PostgresAlertStore implements AlertStore {
       );
       return row ? mapRow(row) : null;
     });
+    if (rearmed) this.invalidateCaches();
+    return rearmed;
   }
 
   async markChecked(ids: readonly string[], at: Date): Promise<void> {
@@ -685,6 +756,16 @@ export class PostgresAlertStore implements AlertStore {
   }
 
   async openWaits(at: Date) {
+    const atMs = at.getTime();
+    if (
+      this.openWaitsEmpty &&
+      this.openWaitsEmpty.epoch === alertsWriteEpoch &&
+      Date.now() < this.openWaitsEmpty.until &&
+      atMs >= this.openWaitsEmpty.atMs
+    ) {
+      return [];
+    }
+    const startEpoch = alertsWriteEpoch;
     const { sql } = this;
     const rows = await sql<AlertRow[]>`
       SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
@@ -692,7 +773,13 @@ export class PostgresAlertStore implements AlertStore {
       WHERE wait IS NOT NULL AND wait->>'answer' IS NULL AND wait->>'moved' IS NULL
         AND (status IN ('active', 'stopped') OR (status = 'fired' AND fired_at > ${new Date(at.getTime() - ASKED_FOR_MS)}))
     `;
-    return rows.map(mapRow).flatMap((row) => (row.wait ? [{ ...row, wait: row.wait }] : []));
+    const mapped = rows.map(mapRow).flatMap((row) => (row.wait ? [{ ...row, wait: row.wait }] : []));
+    if (mapped.length === 0 && startEpoch === alertsWriteEpoch) {
+      this.openWaitsEmpty = { until: Date.now() + EMPTY_POLL_CACHE_MS, atMs, epoch: startEpoch };
+    } else if (mapped.length > 0) {
+      this.openWaitsEmpty = null;
+    }
+    return mapped;
   }
 
   async settleWait(id: string, end: WaitEnd): Promise<PriceAlert | null> {
@@ -704,6 +791,7 @@ export class PostgresAlertStore implements AlertStore {
         WHERE id = ${id} AND wait IS NOT NULL AND wait->>'answer' IS NULL AND wait->>'moved' IS NULL
         RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
       `;
+      if (ended) this.invalidateCaches();
       return ended ? mapRow(ended) : null;
     }
     const rows =
@@ -722,6 +810,7 @@ export class PostgresAlertStore implements AlertStore {
             WHERE id = ${id} AND wait IS NOT NULL AND status = 'active'
             RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
           `;
+    if (rows[0]) this.invalidateCaches();
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
@@ -733,7 +822,10 @@ export class PostgresAlertStore implements AlertStore {
         AND wait->>'moved' IS NULL
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
-    if (rows[0]) return { row: mapRow(rows[0]), changed: true };
+    if (rows[0]) {
+      this.invalidateCaches();
+      return { row: mapRow(rows[0]), changed: true };
+    }
     const row = await this.get(userId, id);
     return row?.wait ? { row, changed: false } : null;
   }
@@ -744,6 +836,7 @@ export class PostgresAlertStore implements AlertStore {
       SET wait = wait - 'answer' - 'by'
       WHERE user_id = ${userId} AND id = ${id} AND wait->>'answer' = 'opened' AND wait->>'by' = ${by}
     `;
+    this.invalidateCaches();
     const row = await this.get(userId, id);
     return row?.wait ? row : null;
   }
@@ -861,5 +954,6 @@ export async function insertPriceAlerts(
     `;
     rows.push(mapRow(row!));
   }
+  bumpAlertsWriteEpoch();
   return rows;
 }

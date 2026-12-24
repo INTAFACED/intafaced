@@ -15,9 +15,10 @@ because an earlier attempt may still commit. Parts split only where the weed ite
      `err instanceof LedgerError ? TABLE[err.code] : undefined`); object keys are not counted. Its words never say
      nothing was booked unless `refusedWith` answered true.
    - **It reads a door's own answer** (status and body, not a thrown post error), or rebuilds the ledger's error from
-     the wire. Codes `post-outcome.ts` names as no proof (`ledger.unauthenticated`, `ledger.recipe_required`,
-     `ledger.custody_layer_off`, `ledger.caller_*`) never settle the request as refused; the rest go in a table keyed
-     by the code. A reader every service would need moves into `packages/ledger-client`, never a second copy.
+     the wire. Codes that aren't in `post-outcome.ts`'s list of definite refusals (`ledger.unauthenticated`,
+     `ledger.recipe_required`, `ledger.custody_layer_off`, `ledger.caller_*`) never settle the request as refused; the
+     rest go in a table keyed by the code. A reader every service would need moves into `packages/ledger-client`, never
+     a second copy.
 2. **One helper, not a copy.** A service's own name for a ledger code (`ledgerCode`, a `FROZEN` constant) goes; every
    caller reads `refusedWith` or the table. The rule counts a code given its own name.
 3. **Test first, red on main, for each site that decides:** the earlier attempt of the retried post commits. Post the

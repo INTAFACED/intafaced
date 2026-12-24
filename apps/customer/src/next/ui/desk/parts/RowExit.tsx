@@ -6,7 +6,8 @@ import { steady } from './steady';
 export type RowHold = { position: Position; share: '0.5' | '1'; signal: AbortSignal; cancel: () => void };
 
 /** A tap takes the ordinary route. Holding through the visible review can
- * confirm only that same reduction. Release anywhere disarms the gesture. */
+ * confirm only that same reduction. Release anywhere disarms the gesture, and
+ * time never does: a slow exchange has as long as the hand stays. */
 export function RowExit({ position, share }: { position: Position; share: RowHold['share'] }) {
   const { review } = useShell(),
     p = usePlug(),
@@ -57,7 +58,6 @@ export function RowExit({ position, share }: { position: Position; share: RowHol
       'pointercancel',
       'keydown',
       'blur',
-      'scroll',
       'wheel',
       'resize',
       'contextmenu',
@@ -66,6 +66,8 @@ export function RowExit({ position, share }: { position: Position; share: RowHol
     ])
       win.addEventListener(action, cancel, { signal, capture: action !== 'blur' });
     doc.addEventListener('visibilitychange', cancel, options);
+    // Only what carries this row: another list of the desk scrolls by itself when something new comes in.
+    win.addEventListener('scroll', (evt) => evt.target instanceof Node && evt.target.contains(element) && cancel(), options);
     const timer = win.setTimeout(() => {
       if (!element.isConnected || doc.hidden || doc.querySelector('dialog[open],:popover-open,[role=menu]')) {
         cancel();
@@ -73,12 +75,10 @@ export function RowExit({ position, share }: { position: Position; share: RowHol
       }
       review(draft, { position, share, signal, cancel });
     }, 300);
-    const stale = win.setTimeout(cancel, 5000);
     signal.addEventListener(
       'abort',
       () => {
         win.clearTimeout(timer);
-        win.clearTimeout(stale);
         end.current = null;
       },
       { once: true },

@@ -3,19 +3,7 @@ import { z } from 'zod';
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { DEFAULT_AFFILIATE_FEE_SOURCE_MODULE, type CommissionRow } from './commission.js';
 
-export const IDENTITY_ACCRUALS_LIMIT_UNSET = 'identity.accruals_limit_unset' as const;
-const ACCRUALS_LIMIT_MAX = 500;
 const AFFILIATE_ACCRUAL_CONFLICT = 'affiliate.accrual.conflict' as const;
-
-export class AccrualsLimitUnsetError extends Error {
-  constructor(
-    message: string,
-    readonly code: typeof IDENTITY_ACCRUALS_LIMIT_UNSET,
-  ) {
-    super(message);
-    this.name = 'AccrualsLimitUnsetError';
-  }
-}
 
 export class AccrualConflictError extends Error {
   readonly code = AFFILIATE_ACCRUAL_CONFLICT;
@@ -101,13 +89,6 @@ function assertBatchSelfConsistent(rows: readonly CommissionRow[]): void {
   }
 }
 
-function publishedAccrualsLimit(value: number | undefined | null): number {
-  if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > ACCRUALS_LIMIT_MAX) {
-    throw new AccrualsLimitUnsetError('Accruals limit is unset — refuse to invent 100', IDENTITY_ACCRUALS_LIMIT_UNSET);
-  }
-  return value;
-}
-
 export type CommissionPayout =
   | { readonly status: 'owed'; readonly reason: string | null }
   | { readonly status: 'held'; readonly reason: string }
@@ -115,17 +96,11 @@ export type CommissionPayout =
 
 export type AccrualRecord = CommissionRow & { readonly payout: CommissionPayout };
 
-export type UnpaidAccrual = CommissionRow & {
-  readonly payout: Exclude<CommissionPayout, { status: 'paid' }>;
-};
-
 const NO_PAYOUT = { status: 'held', reason: 'ledger.custody_layer_off' } as const;
 
 export interface AccrualStore {
   saveRows(rows: readonly CommissionRow[]): Promise<number>;
   listByFeeEvent(feeEventId: string): Promise<readonly AccrualRecord[]>;
-  listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }>;
-  listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]>;
 }
 
 const AccrualRowSchema = z.object({
@@ -148,8 +123,6 @@ const PayoutColumns = z.discriminatedUnion('payout_status', [
   z.object({ payout_status: z.literal('held'), payout_reason: z.string() }),
   z.object({ payout_status: z.literal('paid'), payout_tx_id: z.string() }),
 ]);
-
-const CountRow = z.tuple([z.object({ total: z.number() })]);
 
 function payoutOf(p: z.infer<typeof PayoutColumns>): CommissionPayout {
   if (p.payout_status === 'paid') return { status: 'paid', txId: p.payout_tx_id };
@@ -180,7 +153,7 @@ function toRow(r: AccrualRow): CommissionRow {
 }
 
 export class MemoryAccrualStore implements AccrualStore {
-  private readonly held: UnpaidAccrual[] = [];
+  private readonly held: AccrualRecord[] = [];
 
   async saveRows(rows: readonly CommissionRow[]): Promise<number> {
     if (rows.length === 0) return 0;
@@ -198,18 +171,6 @@ export class MemoryAccrualStore implements AccrualStore {
 
   async listByFeeEvent(feeEventId: string): Promise<readonly AccrualRecord[]> {
     return this.held.filter((x) => x.feeEventId === feeEventId);
-  }
-
-  async listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]> {
-    const published = publishedAccrualsLimit(limit);
-    return this.held
-      .filter((x) => x.beneficiaryId === beneficiaryId)
-      .slice(0, published)
-      .map(({ payout: _payout, ...row }) => row);
-  }
-
-  async listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }> {
-    return { total: this.held.length, rows: this.held.slice(0, limit) };
   }
 }
 
@@ -291,44 +252,5 @@ export class SqlAccrualStore implements AccrualStore {
        ORDER BY hop ASC
     `;
     return rows.map(toRecord);
-  }
-
-  async listUnpaid(limit: number): Promise<{ readonly total: number; readonly rows: readonly UnpaidAccrual[] }> {
-    const [[count], rows] = await Promise.all([
-      this.sql`SELECT count(*)::int AS total FROM affiliate_commission_accruals WHERE payout_status <> 'paid'`.then((r) =>
-        CountRow.parse([...r]),
-      ),
-      this.sql`
-        SELECT fee_event_id, beneficiary_id, payer_id, hop, rate,
-               fee_amount, commission_amount, asset, accrued_at, source_module,
-               payout_status, payout_reason, payout_tx_id
-          FROM affiliate_commission_accruals
-         WHERE payout_status <> 'paid'
-         ORDER BY accrued_at ASC, fee_event_id, hop
-         LIMIT ${limit}
-      `,
-    ]);
-    return {
-      total: count.total,
-      rows: rows.flatMap((r) => {
-        const { payout, ...row } = toRecord(r);
-        return payout.status === 'paid' ? [] : [{ ...row, payout }];
-      }),
-    };
-  }
-
-  async listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]> {
-    const published = publishedAccrualsLimit(limit);
-    const rows = AccrualRowSchema.array().parse(
-      await this.sql`
-        SELECT fee_event_id, beneficiary_id, payer_id, hop, rate,
-               fee_amount, commission_amount, asset, accrued_at, source_module
-          FROM affiliate_commission_accruals
-         WHERE beneficiary_id = ${beneficiaryId}
-         ORDER BY accrued_at DESC
-         LIMIT ${published}
-      `,
-    );
-    return rows.map(toRow);
   }
 }

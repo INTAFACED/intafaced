@@ -54,6 +54,8 @@ export interface Own {
   readonly ours: ReadonlySet<string>;
   readonly subAccountsInUse: number | null;
   readonly loans: string | null;
+  /** The same dollars back every market, also those of another list. False: such a market says itself what backs it. */
+  readonly onePot: boolean;
   /** Markets that take no new position now. */
   readonly full: readonly MarketId[] | null;
   /** Orders the exchange works off piece by piece. */
@@ -64,15 +66,15 @@ export interface Own {
   readonly closed: (market: MarketId) => string | null;
 }
 /**
- * What our own reading doesn't hold yet. The practice exchange lends nothing and works no order off piece by piece, and a market there
- * says itself how much of its cap is taken; one without a cap says nothing. On any other exchange all three stay unknown, so with an
- * account that is safe in every other way the answer stays a doubt.
+ * What our own reading doesn't hold yet. The practice exchange lends nothing, backs every market with the same practice money and works
+ * no order off piece by piece, and a market there says itself how much of its cap is taken; one without a cap says nothing. On any
+ * other exchange loans, caps and pieces stay unknown, so with an account that is safe in every other way the answer stays a doubt.
  */
 export function untold(
   practice: boolean,
   markets: readonly Pick<VenueMarket, 'symbol' | 'openInterest'>[] | null,
-): Pick<Own, 'loans' | 'full' | 'sliced'> {
-  if (!practice) return { loans: null, full: null, sliced: null };
+): Pick<Own, 'loans' | 'onePot' | 'full' | 'sliced'> {
+  if (!practice) return { loans: null, onePot: false, full: null, sliced: null };
   const full = markets?.filter(({ openInterest: open }) => {
     if (!open?.known) return false;
     const cap = dec(open.value.capSize);
@@ -80,7 +82,7 @@ export function untold(
   });
   // an answer that leaves the field out altogether says nothing about caps
   const told = markets?.every(({ openInterest }) => openInterest !== undefined);
-  return { loans: '0', full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
+  return { loans: '0', onePot: true, full: (told && full?.map(({ symbol }) => symbol)) || null, sliced: [] };
 }
 type Levels = readonly { readonly price: string; readonly size: string }[];
 
@@ -96,11 +98,11 @@ const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string => (kind =
 const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
 
 /** Null: a part of its rules isn't known, and then no sum about it holds. */
-function rulesOf(one: MarketRules): Rules | null {
+function rulesOf(one: MarketRules, onePot: boolean): Rules | null {
   const coin = nameOf(one);
   const tiers = one.marginTiers?.known ? one.marginTiers.value : null;
   const own = one.marginAccount?.known ? one.marginAccount.value.collateralAsset : null;
-  const money = listOf(coin) === '' ? 'USDC' : own;
+  const money = onePot || listOf(coin) === '' ? 'USDC' : own;
   const taker = one.takerFeeBps.known ? dec(one.takerFeeBps.value) : null;
   if (one.kind !== 'perpetual' || tiers === null || tiers.length === 0 || money === null || taker === null) return null;
   if (tiers.some(({ maxLeverageBps }) => maxLeverageBps % Number(BPS) !== 0)) return null;
@@ -221,7 +223,7 @@ function judged(own: Own, account: PublicAccount): Judged {
     now: own.now,
     market: (id) => {
       const market = byCoin.get(id);
-      if (!known.has(id)) known.set(id, market ? rulesOf(market) : null);
+      if (!known.has(id)) known.set(id, market ? rulesOf(market, own.onePot) : null);
       return known.get(id) ?? null;
     },
     live: (id) => {

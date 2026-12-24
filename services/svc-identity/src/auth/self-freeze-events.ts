@@ -7,9 +7,31 @@ export interface SelfFreezeRelayDeps {
   readonly now: () => Date;
 }
 
+const EMPTY_RELAY_CACHE_MS = 10_000;
+const TX_SETTLE_GUARD_MS = 2_000;
+let dirtyEpoch = 0;
+let lastWriteAt = 0;
+const emptyRelayBySql = new WeakMap<Sql, { until: number; epoch: number }>();
+
+export function markSelfFreezeEventsDirty(): void {
+  dirtyEpoch += 1;
+  lastWriteAt = Date.now();
+}
+
 export async function relaySelfFreezeEvents(deps: SelfFreezeRelayDeps, limit = 50): Promise<number> {
+  const cached = emptyRelayBySql.get(deps.sql);
+  if (cached && cached.epoch === dirtyEpoch && Date.now() < cached.until) return 0;
+  const startEpoch = dirtyEpoch;
   const due = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM account_self_freezes WHERE published_at IS NULL ORDER BY since, id LIMIT ${limit}`;
+  if (due.length === 0) {
+    const doneMs = Date.now();
+    if (startEpoch === dirtyEpoch && doneMs - lastWriteAt >= TX_SETTLE_GUARD_MS) {
+      emptyRelayBySql.set(deps.sql, { until: doneMs + EMPTY_RELAY_CACHE_MS, epoch: startEpoch });
+    }
+    return 0;
+  }
+  emptyRelayBySql.delete(deps.sql);
   let published = 0;
   let failure: unknown;
   for (const { id } of due) {

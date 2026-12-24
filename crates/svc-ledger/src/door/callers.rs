@@ -8,23 +8,11 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     ("postRecipe", &["svc-agents", "svc-campaigns", "svc-trade"]),
     (
         "balance",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     (
         "balances",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     (
         "txByKey",
@@ -32,7 +20,6 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
             "svc-agents",
             "svc-trade",
             "svc-bank",
-            "svc-token",
             "svc-tax",
             "svc-ops",
             "svc-campaigns",
@@ -40,54 +27,24 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     ),
     (
         "txById",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     (
         "history",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     (
         "historyPage",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     ("holdingsHistory", &["svc-bank"]),
     (
         "assetsList",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     (
         "assetsGet",
-        &[
-            "svc-agents",
-            "svc-trade",
-            "svc-bank",
-            "svc-token",
-            "svc-tax",
-        ],
+        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
     ),
     ("restoreWatermark", &["svc-ops"]),
     ("reconciliationEvaluations", &["svc-ops"]),

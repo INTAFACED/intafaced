@@ -6,6 +6,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { add, compare, dec, roundScaled, str, sub, times, ZERO } from '../../../data/decimal';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
+import type { OwedExit } from './guards';
 import { soFar } from './so-far';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
@@ -78,8 +79,12 @@ export function exchange() {
     submits: 0,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
+    /** What our own engine says it still has to set on the parts of an entry that filled. */
+    owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
-    ends: undefined as string | undefined,
+    ends: undefined as string | ((intent: Intent) => string | undefined) | undefined,
+    /** Where it says so for the position that is open now. Null: it doesn't say. */
+    forced: null as string | null,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -193,6 +198,20 @@ export function exchange() {
       return accepted(o);
     }
     if (intent.reduceOnly && (held === ZERO || held > ZERO === (side === 'buy'))) return refusal('reduce_only', 'nothing to reduce');
+    // Our service: next to a stop and a target for all of it, no limit for all of it.
+    const forAll = (role: Trigger['role']) =>
+      [...orders.values()].some(
+        (one) =>
+          live(one) &&
+          one.symbol === symbol &&
+          one.side === side &&
+          one.reduceOnly &&
+          !one.waitsForEntry &&
+          one.trigger?.role === role &&
+          dec(one.remaining)! >= abs(held),
+      );
+    if (intent.reduceOnly && intent.timeInForce !== 'IOC' && amount >= abs(held) && forAll('stop_loss') && forAll('take_profit'))
+      return refusal('trade.venue_whole_close_taken', 'both already rest (0x1)');
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
@@ -285,7 +304,7 @@ export function exchange() {
           size: str(abs(held)),
           entryPrice: str(from),
           markPrice: str(mark),
-          liquidationPrice: { known: false },
+          liquidationPrice: state.forced === null ? { known: false } : { known: true, value: state.forced },
           unrealisedPnl: str(times(sub(mark, from), held)),
           marginMode: 'cross',
           leverageBps: 50_000,
@@ -331,7 +350,7 @@ export function exchange() {
       return as(fills.slice(0, fills.length - hidden).filter((one) => String(one.filledAt) >= since));
     },
     fundingPayments: read(() => []),
-    entryExits: async () => ok({ exits: [] }),
+    entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
       equity: '100000',
       free: '80000',
@@ -342,7 +361,10 @@ export function exchange() {
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => as('1'),
-    preview: async () => as(state.ends ? { perpetual: { liquidationPrice: { known: true, value: state.ends } } } : {}),
+    preview: async (_owner: string, intent: Intent) => {
+      const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
+      return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
+    },
     orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
     prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
       ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
@@ -412,7 +434,15 @@ export function exchange() {
       // The service's own rule: the same order, signed after this review was opened, isn't sent again.
       const terms = ({ intent }: { intent: Intent }) => {
         const one = intent.kind === 'place_orders' ? intent.orders![0]! : intent;
-        return JSON.stringify([one.kind, one.symbol, one.side, one.type, one.amount, one.reduceOnly]);
+        return JSON.stringify([
+          one.kind,
+          one.symbol,
+          one.side,
+          one.type,
+          one.amount,
+          one.type === 'market' ? null : one.price,
+          one.reduceOnly,
+        ]);
       };
       const since = row.reviewedAt ? Date.parse(row.reviewedAt) : Infinity;
       if ([...prepared.values()].some((one) => one !== row && one.signed !== null && one.signed >= since && terms(one) === terms(row)))
@@ -524,6 +554,11 @@ export function exchange() {
     /** What is open now: more than zero is a long. */
     held: (symbol: string) => str(size.get(symbol) ?? ZERO),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
+    /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
+    fill(id: string, amount: string) {
+      const o = orders.get(id)!;
+      orders.set(id, trade(o, dec(o.price)!, dec(amount)!));
+    },
     /** Something another program of the same person placed. */
     place: (intent: Partial<Intent>) =>
       place({

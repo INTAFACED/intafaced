@@ -71,12 +71,32 @@ function minutesField(raw: number): number {
   return raw;
 }
 
+function untilField(raw: string, now: Date): Date {
+  const until = new Date(raw);
+  const minutes = (until.getTime() - now.getTime()) / 60_000;
+  if (!(minutes > 0 && minutes <= COOL_DOWN_MAX_MINUTES))
+    throw new CoolDownError(`until must be a time within the next ${COOL_DOWN_MAX_MINUTES / 60} hours`, 'trade.cool_down_field_invalid');
+  return until;
+}
+
 function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
   if (intent.kind === 'replace_order') return [intent.order];
   if (intent.kind === 'place_orders') return intent.orders;
   return [];
 }
+
+const newRecord = (key: CoolDownKey, now: Date): CoolDownRecord => ({
+  ...key,
+  active: null,
+  pending: null,
+  heldUntil: null,
+  createdAt: now,
+  updatedAt: now,
+});
+
+export const holdOf = (rec: CoolDownRecord | null, now: Date): Date | null =>
+  rec?.heldUntil && rec.heldUntil > now ? rec.heldUntil : null;
 
 export class VenueCoolDowns {
   constructor(private readonly deps: { readonly door: UserVenueDoor; readonly store: CoolDownStore; readonly now: () => Date }) {}
@@ -108,17 +128,28 @@ export class VenueCoolDowns {
     return this.change(principal, owner, null);
   }
 
+  /** No new trades until then. It can be made longer and never shorter, so asking again after a lost answer changes nothing. */
+  async hold(principal: Principal, input: { owner: string; until: string }): Promise<{ until: string }> {
+    const now = this.deps.now();
+    const until = untilField(input.until, now);
+    const { key } = await this.key(principal, input.owner);
+    const saved = await this.deps.store.update(key, (current) => {
+      const was = current ?? newRecord(key, now);
+      return { ...was, heldUntil: was.heldUntil && was.heldUntil > until ? was.heldUntil : until, updatedAt: now };
+    });
+    return { until: (saved.heldUntil ?? until).toISOString() };
+  }
+
   private async change(principal: Principal, owner: string, to: CoolDownTerms | null): Promise<CoolDownView> {
     const { venue, account, key } = await this.key(principal, owner);
     const now = this.deps.now();
-    const saved = await this.deps.store.update(key, (current) =>
-      coolDownChanged(current ?? { ...key, active: null, pending: null, createdAt: now, updatedAt: now }, to, now),
-    );
+    const saved = await this.deps.store.update(key, (current) => coolDownChanged(current ?? newRecord(key, now), to, now));
     return this.view(venue, account, inForce(saved, now));
   }
 
   private async view(venue: UserVenue, account: UserVenueAccount, rec: CoolDownRecord | null): Promise<CoolDownView> {
     const active = rec?.active ?? null;
+    const held = holdOf(rec, this.deps.now());
     let cooling: CoolDownView['cooling'] = null;
     if (active) {
       const now = this.deps.now();
@@ -133,6 +164,7 @@ export class VenueCoolDowns {
       active,
       pending: rec?.pending ? { terms: rec.pending.terms, effectiveAt: rec.pending.effectiveAt.toISOString() } : null,
       cooling,
+      held: held ? { until: held.toISOString() } : null,
     };
   }
 }
@@ -160,6 +192,13 @@ export class CoolDownGuard {
     const key: CoolDownKey = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
     const rec = await this.deps.store.get(key);
     const now = this.deps.now();
+    const held = holdOf(rec, now);
+    if (held)
+      throw new UserVenueDoorError(
+        `you asked for no new trades until ${held.toISOString()}; nothing was sent, and reduce-only orders that close a position still go through`,
+        'trade.trading_done',
+        422,
+      );
     const active = rec ? inForce(rec, now).active : null;
     if (active === null) return [];
     let fills: readonly UserVenueFill[];

@@ -40,7 +40,7 @@ function doors(skip: boolean) {
   };
 }
 
-describe('the beta with TEST money asks for no second confirmation (project-state decision PR #5549)', () => {
+describe('the beta with TEST money asks for no second confirmation (project-state decision PR #5589)', () => {
   it('taking, releasing and a payment-method change pass without one, and the app is told that nothing is left to confirm', async () => {
     const { ask, windows } = doors(true);
     for (const door of ask) await expect(door(SIGNED_IN)).resolves.toBeUndefined();

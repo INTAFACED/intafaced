@@ -10,11 +10,15 @@ export const building = PHASE === 'building';
 
 // Parts of ci.yml's Money rooms: the money screen's sums, and the buy sheet, whose test that a double click or a lost answer
 // sends one order has no faster twin.
-export const ALL_ROOMS = [1, 2, 3, 4, 5, 6];
-export const KEPT_ROOMS = [2, 3];
+export const ALL_ROOMS = ['1', '2', '3', '4', '5', '6'];
+export const KEPT_ROOMS = ['2, 3']; // both on one machine
 /** The jobs of a CI run on main that only came after the merge: red, each gets its repair, and holds up nothing behind it. */
 const LATE = /^(?:Money rooms \(|Perp desk frame \(|Money browser checks$)/;
 const RED = new Set(['failure', 'timed_out', 'cancelled']);
+/** Whether the beta takes a version without this job: a late one, unless it is a room that also ran before the merge. */
+const KEPT = KEPT_ROOMS.flatMap((part) => part.split(', '));
+const roomsIn = (name) => /^Money rooms \((.+)\/\d+\)$/.exec(name)?.[1].split(', ') ?? [];
+export const betaMayPass = (name) => LATE.test(name) && !roomsIn(name).some((room) => KEPT.includes(room));
 export const onlyLateRed = (jobs, early = building) => {
   const red = jobs.filter((j) => RED.has(j.conclusion));
   return early && red.length > 0 && red.every((j) => LATE.test(j.name));

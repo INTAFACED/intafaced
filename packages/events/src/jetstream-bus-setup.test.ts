@@ -29,7 +29,8 @@ describe('JetStreamEventBus setup — transient JetStream timeouts during boot a
     let addCalls = 0;
     const jsmOpts: unknown[] = [];
     const jsOpts: unknown[] = [];
-    const consumer = { consume: async () => emptyMessages() };
+    const consume = vi.fn(async () => emptyMessages());
+    const consumer = { consume };
     const connection = {
       jetstreamManager: vi.fn(async (opts?: unknown) => {
         jsmOpts.push(opts);
@@ -69,6 +70,7 @@ describe('JetStreamEventBus setup — transient JetStream timeouts during boot a
       expect(jsmOpts[0]).toMatchObject({ timeout: JS_API_TIMEOUT_MS });
       expect(jsOpts[0]).toMatchObject({ timeout: JS_API_TIMEOUT_MS });
       expect(JS_API_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000);
+      expect(consume).toHaveBeenCalledWith({ expires: 120_000, idle_heartbeat: 60_000 });
       await sub.unsubscribe();
     } finally {
       await bus.close();

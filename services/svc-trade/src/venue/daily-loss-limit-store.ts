@@ -19,6 +19,8 @@ export interface DailyLossRecord extends DailyLossKey {
   readonly asset: string;
   readonly active: DailyLossTerms | null;
   readonly pending: { readonly terms: DailyLossTerms | null; readonly effectiveAt: Date } | null;
+  /** When a day's loss was last seen to reach a limit that stops new trades. */
+  readonly reachedAt?: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -36,6 +38,10 @@ export interface DailyLossLimitStore {
   noteWarned(key: DailyLossKey, orders: readonly DailyLossWarnedOrder[]): Promise<void>;
   warned(key: DailyLossKey): Promise<readonly DailyLossWarnedOrder[]>;
   update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord): Promise<DailyLossRecord>;
+  /** Keeps the first moment of the day that began at `since`, and answers it. */
+  noteReached(key: DailyLossKey, at: Date, since: Date): Promise<Date>;
+  /** Every limit that stops new trades at this moment. */
+  blocking(venueId: string, now: Date): Promise<readonly DailyLossRecord[]>;
 }
 
 const id = (k: DailyLossKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
@@ -59,6 +65,18 @@ export class InMemoryDailyLossLimitStore implements DailyLossLimitStore {
     this.rows.set(id(key), next);
     return next;
   }
+  async noteReached(key: DailyLossKey, at: Date, since: Date) {
+    const row = this.rows.get(id(key));
+    if (!row) return at;
+    if (row.reachedAt && row.reachedAt >= since) return row.reachedAt;
+    this.rows.set(id(key), { ...row, reachedAt: at });
+    return at;
+  }
+  async blocking(venueId: string, now: Date) {
+    return [...this.rows.values()].filter(
+      (r) => r.venueId === venueId && (r.pending && r.pending.effectiveAt <= now ? r.pending.terms : r.active)?.mode === 'blocking',
+    );
+  }
 }
 
 const Row = z.object({
@@ -72,6 +90,7 @@ const Row = z.object({
   pending_mode: z.enum(['advisory', 'blocking']).nullable(),
   pending_limit: z.string().nullable(),
   pending_effective_at: z.date().nullable(),
+  reached_at: z.date().nullable(),
   created_at: z.date(),
   updated_at: z.date(),
 });
@@ -88,10 +107,12 @@ const recordOf = (r: Row): DailyLossRecord => ({
   active: terms(r.mode, r.limit_amount),
   pending:
     r.pending && r.pending_effective_at ? { terms: terms(r.pending_mode, r.pending_limit), effectiveAt: r.pending_effective_at } : null,
+  reachedAt: r.reached_at,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
 
+const ReachedRow = z.object({ reached_at: z.date() });
 const WarnedRow = z.object({
   venue_client_order_id: z.string(),
   asset: z.string(),
@@ -136,6 +157,27 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
       SELECT * FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`,
     );
     return rows[0] ? recordOf(rows[0]) : null;
+  }
+
+  async noteReached({ userId, venueId, owner }: DailyLossKey, at: Date, since: Date) {
+    const rows = ReachedRow.array().parse(
+      await this.sql`
+      UPDATE trade.user_venue_daily_loss_limits
+      SET reached_at = CASE WHEN reached_at >= ${since} THEN reached_at ELSE ${at} END
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}
+      RETURNING reached_at`,
+    );
+    return rows[0]?.reached_at ?? at;
+  }
+
+  async blocking(venueId: string, now: Date) {
+    const rows = Row.array().parse(
+      await this.sql`
+      SELECT * FROM trade.user_venue_daily_loss_limits
+      WHERE venue_id = ${venueId}
+        AND CASE WHEN pending AND pending_effective_at <= ${now} THEN pending_mode ELSE mode END = 'blocking'`,
+    );
+    return rows.map(recordOf);
   }
 
   async update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord) {

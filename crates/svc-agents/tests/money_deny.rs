@@ -1,7 +1,8 @@
 #![allow(clippy::panic, reason = "a test: a failure is the point")]
 
-use svc_agents::factories::{copy_intel, merchant, support};
+use svc_agents::factories::{merchant, support};
 use svc_agents::navigator::tools as navigator;
+use svc_agents::runtime::guardrails::FLEET_HARD_MONEY_WRITE_TOOLS;
 
 fn holds(agent: &str, list: &[&str], tools: &[&str]) {
     for t in tools {
@@ -20,8 +21,8 @@ fn every_agents_money_deny_list_holds_the_tools_that_move_value() {
         &["ledger.post", "trade.order", "bank.transfer"],
     );
     holds(
-        "copy-intel",
-        &copy_intel::MONEY_WRITE_TOOLS,
+        "every agent",
+        &FLEET_HARD_MONEY_WRITE_TOOLS,
         &["ledger.post", "trade.order", "trade.copy.follow"],
     );
     holds(

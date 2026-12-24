@@ -120,7 +120,7 @@
 .app-helphead__search input::placeholder {
   color: var(--app-text-3);
 }
-/* "Ask a person", right under the search (Nino, 13 Dec 2026): on a phone the head has no panel, so the row brings its own */
+/* "Ask a person", right under the search (the owner, 13 Dec 2026): on a phone the head has no panel, so the row brings its own */
 .app-helphead__ask {
   background: var(--app-e1);
   border-radius: var(--app-r-panel);

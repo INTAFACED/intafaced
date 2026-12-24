@@ -32,14 +32,10 @@ import type { createLiveTierClient } from './signals/live-tier.js';
 import { VenueStatements } from './venue/venue-statements.js';
 import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { registerLeadCheck } from './copy/lead-api.js';
 import { createTradeRouter } from './router.js';
-import { LeadDesk, parseLeadMinVenueUsdc, parseLeadReapplyWait } from './copy/lead-applications.js';
-import { parseLeadDailyBuyCap, parseLeadPairHolding } from './copy/lead-trading.js';
-import { leadFollowing, leadVenueUsdc } from './copy/lead-conditions.js';
 import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
 import { registerSignalIntake } from './signals/intake-rest.js';
-import { PlatformPauseDesk } from './copy/platform-pauses.js';
+import { PlatformPauseDesk } from './controls/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
@@ -87,18 +83,6 @@ import { feeTierAt } from './spot/fee-tier-store.js';
 import { sqlVenueAdlAcks } from './venue/venue-adl-acks.js';
 import { currentRiskForMarkets } from './admin/risk.js';
 import { presentPairRisk } from './spot/pair-rules.js';
-import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
-import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
-import { parseCopyFeeShareLawJson, parseCopyJurisdictionLawJson } from './copy/fee-share-law.js';
-import { parseCopyMetricDefinitionsJson } from './copy/leader-profile.js';
-import { parseCopyMinTier } from './copy/follow-gate.js';
-import { parseCopyMinInvestment, parseCopyOwnerDay } from './copy/follow-rules.js';
-import { CopyService } from './copy/copy-service.js';
-import { SqlCopyFollowStore } from './copy/follow-store.js';
-import { SqlMirrorEventLog } from './copy/mirror-events.js';
-import { sqlLeaderDirectory } from './copy/leader-directory.js';
-import { sqlFollowResultMeta } from './copy/follow-result.js';
-import { VenueCopy, SqlVenueFollowStore, sqlPlacedMirrors } from './copy/venue-copy.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
 import { registerTestAgeDoor } from './test-age-door.js';
@@ -239,29 +223,17 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     bus,
     feeSchedule,
   });
-  const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
-  const copyJurisdictionLaw = parseCopyJurisdictionLawJson(env.TRADE_COPY_JURISDICTION_LAW);
-  const copyMetricDefinitions = parseCopyMetricDefinitionsJson(env.TRADE_COPY_METRIC_DEFINITIONS);
-  const copyMinTier = parseCopyMinTier(env.TRADE_COPY_MIN_TIER);
-  const copyMinInvestment = parseCopyMinInvestment(env.TRADE_COPY_MIN_INVESTMENT);
-  const copyOwnerDay = parseCopyOwnerDay(env.TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES);
-  const copyStore = new SqlCopyFollowStore(sql);
-  const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date('2026-06-01T00:00:00.000Z'), feeShareLaw: copyFeeShareLaw });
-  registerLeadCheck(app, { read: (userId) => leaderDirectory.leadListing(userId), secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
     userVenueWiring;
-  const {
-    agentAccountStore,
-    agentAccountValues,
-    agentAccounts,
-    agentOrders,
-    agentActivity,
-    agentDesk,
-    ownAgentTrading,
-    ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
+  const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({
+    sql,
+    userVenue,
+    stepUp,
+    outS2s: undefined,
+    agentConnectionStore,
+  });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({
@@ -315,42 +287,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     sql,
     approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
     now: () => new Date('2026-06-01T00:00:00.000Z'),
-    leaderUserIdByRef: (leaderRef) => leaderDirectory.resolveLeaderId(undefined, leaderRef).catch(() => null),
     marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
-  });
-  const readPlatformPauses = () => platformPauses.snapshot();
-  const venueCopy =
-    userVenue && agentOrders
-      ? new VenueCopy({
-          venue: () => userVenue.venue(),
-          orders: agentOrders,
-          accounts: agentAccountStore,
-          actions: userVenueStore,
-          bindings: new SqlVenueFollowStore(sql),
-          copyStore,
-          placedMirrors: sqlPlacedMirrors(sql),
-          resultMeta: sqlFollowResultMeta(sql),
-          slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-          admitCopy: (principal, businessId, payload, parent) =>
-            trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
-        })
-      : null;
-  const copy = new CopyService(ledger, {
-    ...(venueCopy ? { venueFollows: venueCopy } : {}),
-    stepUp,
-    platformPauses: readPlatformPauses,
-    notices: stub('copyNotices'),
-    accountAdmission: tradingControls,
-    feeShareLaw: copyFeeShareLaw,
-    jurisdictionLaw: copyJurisdictionLaw,
-    metricDefinitions: copyMetricDefinitions,
-    minTier: copyMinTier,
-    minInvestment: copyMinInvestment,
-    ownerDay: copyOwnerDay,
-    store: copyStore,
-    directory: leaderDirectory,
-    sql,
-    mirrorEvents: new SqlMirrorEventLog(sql),
   });
   const signalDesk = new SignalDesk({
     sql,
@@ -388,25 +325,8 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   registerSignalIntake(app, signalDesk);
   const tradeOpsApprovals = currentTradingRestrictApprovals() ?? stub('identityApprovals');
-  const leadDesk = new LeadDesk({
-    sql,
-    approvals: tradeOpsApprovals,
-    directory: leaderDirectory,
-    now: () => new Date('2026-06-01T00:00:00.000Z'),
-    reapplyWaitSeconds: parseLeadReapplyWait(env.TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS),
-    minVenueUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MIN_VENUE_USDC),
-    following: (userId) => leadFollowing({ follows: copyStore, directory: leaderDirectory }, userId),
-    venueUsdc: (userId) => leadVenueUsdc({ venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore }, userId),
-    missionMinUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MISSION_MIN_USDC),
-    limits: {
-      dailyBuyCap: parseLeadDailyBuyCap(env.TRADE_COPY_LEAD_DAILY_BUY_CAP),
-      pairHolding: parseLeadPairHolding(env.TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS),
-    },
-    ownerDay: copyOwnerDay,
-  });
   const router = createTradeRouter(
     trade,
-    copy,
     tradingControls,
     wireTradeOpsAdmin({
       sql,
@@ -434,7 +354,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
         };
       },
     }),
-    leadDesk,
     platformPauses,
     builderFees,
     { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
@@ -537,13 +456,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     },
     installRawBody: false,
   });
-  registerCopyLeaderFixturesRoutes(app, {
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-    s2s: undefined,
-    store: createCopyLeaderFixturesStore(sql),
-    bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-    installRawBody: false,
-  });
   registerOutcomesRest(app, {
     ...edge,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -576,7 +488,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     hasOpenOwnPositions: async () => (sql as () => never)(),
     userBalances: (userId) => ledger.balances('user', userId),
     subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
-    copyExport: (principal, query) => copy.exportMirrorTrail(principal, query),
     userVenue: userVenueRouter,
     agentAccounts,
     agentOrders,

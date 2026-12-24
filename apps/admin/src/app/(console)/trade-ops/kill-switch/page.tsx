@@ -36,7 +36,7 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
   return (
     <DeskPage
       title="Kill switch"
-      description="Stop new trade orders for the whole module, pause copy and bots by lead, bot type or symbol, or halt live strategies, and bring them back. Two people are needed for every change, except to halt one strategy."
+      description="Stop new trade orders for the whole module, pause bots by type or symbol, or halt live strategies, and bring them back. Two people are needed for every change, except to halt one strategy."
       asOf={snapshot.asOf}
       state={snapshot.kind === 'ok' ? 'live' : snapshot.kind === 'unknown' ? 'unknown' : 'refused'}
       stateReason={snapshot.kind === 'ok' ? undefined : snapshot.kind === 'unknown' ? snapshot.message : snapshot.code}

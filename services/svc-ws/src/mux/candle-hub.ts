@@ -57,6 +57,7 @@ export class CandleHub {
   readonly #options: CandleHubOptions;
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
+  readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #cache = new Map<string, CachedCandle[]>();
   readonly #bucket = new Map<string, number>();
   readonly #unavailable = new Set<string>();
@@ -74,6 +75,22 @@ export class CandleHub {
 
   get connections(): number {
     return this.#subscriptions.size;
+  }
+
+  get hasRetainedIdle(): boolean {
+    return this.#idleAt.size > 0;
+  }
+
+  onConnectionsChange(listener: (count: number) => void): () => void {
+    this.#connectionListeners.add(listener);
+    return () => {
+      this.#connectionListeners.delete(listener);
+    };
+  }
+
+  #notifyConnections(): void {
+    const count = this.#subscriptions.size;
+    for (const listener of this.#connectionListeners) listener(count);
   }
 
   get maxConnections(): number | undefined {
@@ -125,6 +142,7 @@ export class CandleHub {
 
     const sub: Subscription = { marketId, interval, sink, lagTicks: 0, lagging: false, closed: false };
     this.#subscriptions.add(sub);
+    this.#notifyConnections();
 
     const key = keyOf(marketId, interval);
     this.#idleAt.delete(key);
@@ -133,8 +151,9 @@ export class CandleHub {
 
     return () => {
       sub.closed = true;
-      this.#subscriptions.delete(sub);
+      const removed = this.#subscriptions.delete(sub);
       this.#forgetIdleKey(marketId, interval);
+      if (removed) this.#notifyConnections();
     };
   }
 
@@ -315,11 +334,12 @@ export class CandleHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    this.#subscriptions.delete(sub);
+    const removed = this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}
     this.#forgetIdleKey(sub.marketId, sub.interval);
+    if (removed) this.#notifyConnections();
   }
 }
 

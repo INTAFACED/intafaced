@@ -5,13 +5,13 @@ import type { Principal } from '@intafaced/auth';
 import { recurringRuleSchema } from '@intafaced/contracts/trade-recurring-procedures';
 import type { PlaceUserOrderIntent, UserVenueMarket, VenueSignature } from '@intafaced/venue-contracts';
 import { assertBotVerification, type BotVerificationPolicy } from '../algo/bots-verification.js';
-import { botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { engineActor } from '../venue/protections.js';
 import { freezePrincipal } from '../venue/self-freeze.js';
 import { serverAgentApprovalKey, type NextMode, type ServerAgentKeyStore } from '../venue/server-agent-keys.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
-import { floorTo } from '../grid/plan.js';
+import { floorTo } from '../venue/floor-to.js';
 import { ADDRESS_RE, REQUEST_KEY, sha256Hex, sha256UuidV5, sumOf, VenueBotRuntime } from '../venue/venue-bot-runtime.js';
 import type {
   BasketRow,
@@ -210,8 +210,8 @@ export class RecurringBuys {
   }
 
   private async spotMarkets(owner: string): Promise<readonly UserVenueMarket[]> {
-    const { venue, account } = await this.rt.venueOf(owner);
-    return (await venue.markets(account)).value.filter((m) => m.kind === 'spot' && (m.status === null || m.status === 'trading'));
+    const { venue } = await this.rt.venueOf(owner);
+    return (await venue.markets(null)).value.filter((m) => m.kind === 'spot' && (m.status === null || m.status === 'trading'));
   }
 
   private best(symbol: string) {

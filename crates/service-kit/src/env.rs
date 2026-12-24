@@ -474,6 +474,7 @@ mod tests {
             vec![("APP_ENV", "prod"), SKIP],
             vec![("APP_ENV", "staging"), SKIP],
             vec![SKIP],
+            vec![("APP_ENV", "tset"), SKIP],
             vec![
                 ("APP_ENV", "prod"),
                 ("INTAFACED_BETA_SHORTCUT_ADDED_LATER", "on"),

@@ -36,61 +36,6 @@
       "value": "{\"published\": true, \"version\": \"test-zero-fee\", \"makerBps\": \"0\", \"takerBps\": \"0\", \"perpetual\": {\"makerBps\": \"0\", \"takerBps\": \"0\"}}",
       "note": "Zero fee schedule, spot and perpetual, so the order paths post no fee. Without the perpetual block futures orders refuse."
     },
-    "TRADE_COPY_FEE_SHARE_LAW": {
-      "service": "trade",
-      "value": "{\"published\": true, \"leaderShareBps\": 1234, \"earningsCapPerFollower\": \"5000.00\", \"decayRoundTrips\": 100, \"decayShareBps\": 2500}",
-      "note": "LOCAL TEST ONLY, not an owner decision: a synthetic copy fee share (the owner's figures are set on the host; see the private records). 12.34% of the trading fee on copied orders, a value chosen to look synthetic, capped at 5000 per follower, a quarter of that after 100 round trips."
-    },
-    "TRADE_COPY_JURISDICTION_LAW": {
-      "service": "trade",
-      "value": "{\"published\": true, \"allowedRegions\": [\"DE\", \"FR\", \"GB\", \"ID\", \"NL\", \"SG\"]}",
-      "note": "TEST fixture, never a product default (only a test fixture may use codes). Counsel has supplied no list, so live stays blank and refuses. US is left off so a refusal can be seen."
-    },
-    "TRADE_COPY_METRIC_DEFINITIONS": {
-      "service": "trade",
-      "value": "{\"published\": true, \"version\": \"TEST-2026-10-23\", \"definitions\": {\"publishedReturn\": \"TEST definition: the leader's published return over the window shown, in percent.\", \"maximumDrawdown\": \"TEST definition: the largest fall from a peak over the same window, in percent.\"}}",
-      "note": "What a lead page's return and drawdown mean. Win rate and Sharpe ratio stay undefined, so they read Not set."
-    },
-    "TRADE_COPY_MIN_TIER": {
-      "service": "trade",
-      "value": "full",
-      "note": "TEST verification level for copying: full, the level the journeys verify to, so an unverified account is refused."
-    },
-    "TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS": {
-      "service": "trade",
-      "value": "60",
-      "note": "TEST wait of 60 seconds before a rejected lead applicant may apply again, so J-copy-bots-otc-10 #4 sees the wait refuse and then end on the real clock."
-    },
-    "TRADE_COPY_LEAD_MIN_VENUE_USDC": {
-      "service": "trade",
-      "value": "1000",
-      "note": "TEST least venue balance of 1000 USDC to apply to lead, so J-copy-bots-otc-04 #1 and J-copy-bots-otc-10 applicants with TEST USDC on the TEST venue may apply. Not an owner decision."
-    },
-    "TRADE_COPY_LEAD_MISSION_MIN_USDC": {
-      "service": "trade",
-      "value": "4000",
-      "note": "TEST new-trader mission minimum of 4000 USDC on the applicant's own venue account, above the 3000 the J-copy-bots-otc-04 applicant starts with, so #3 completes the mission with a TEST top-up. Not an owner decision."
-    },
-    "TRADE_COPY_LEAD_DAILY_BUY_CAP": {
-      "service": "trade",
-      "value": "500",
-      "note": "TEST lead daily buy cap of 500 USDT, so J-copy-bots-otc-04 #7 reaches it with one lead buy. Not an owner decision."
-    },
-    "TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS": {
-      "service": "trade",
-      "value": "{\"USDC/USDT\":\"5000\"}",
-      "note": "TEST lead holding limit of 5000 USDT on USDC/USDT (the TEST lead book J-copy-bots-otc-04 alone trades) and none on any other pair, so its #7 sees ETH/USDT refused. Not an owner decision."
-    },
-    "TRADE_COPY_MIN_INVESTMENT": {
-      "service": "trade",
-      "value": "10",
-      "note": "TEST minimum investment of 10 USDT per follow, below every journey's most in total, so J-copy-bots-otc-02 #2 shows it."
-    },
-    "TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES": {
-      "service": "trade",
-      "value": "0",
-      "note": "TEST copy day starting at midnight UTC, so a daily cap in J-copy-bots-otc-02 counts from it."
-    },
     "TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS": {
       "service": "trade",
       "value": "20",
@@ -115,26 +60,6 @@
       "service": "trade",
       "value": "1000",
       "note": "LOCAL TEST ONLY, not an owner decision: the most chart control changes one audit export holds (J-charts-desk-19 #4). Blank refuses trade.chart_feed.export_row_limit_unset; more rows refuse trade.chart_feed.export_over_limit."
-    },
-    "TRADE_GRID_COUNT_MIN": {
-      "service": "trade",
-      "value": "2",
-      "note": "TEST lowest grid count a spot grid bot may use: 2, the structural floor (two levels to trade between), so a count of 1 is refused (trade.bots_grid_count_out_of_range)."
-    },
-    "TRADE_GRID_COUNT_MAX": {
-      "service": "trade",
-      "value": "100",
-      "note": "TEST highest grid count a spot grid bot may use: 100, so the journeys' 20 grids plan inside the range."
-    },
-    "TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS": {
-      "service": "trade",
-      "value": "1000",
-      "note": "TEST distance each grid bound may sit from the market price when a bot is created: 1000 bps (10%), so the journeys' ranges about 5% from the TEST mid are accepted and a bound beyond 10% is refused (trade.bots_grid_bounds_out_of_band)."
-    },
-    "TRADE_BOTS_WITHDRAW_DAILY_CAP": {
-      "service": "trade",
-      "value": "{\"USDT\":\"0.50\"}",
-      "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
     },
     "TRADE_RECURRING_TOPUP_CAP": {
       "service": "trade",
@@ -179,12 +104,12 @@
     "TRADE_OWN_FUNDS_FLOAT": {
       "service": "trade",
       "value": "2",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
+      "note": "LOCAL TEST ONLY, not an owner decision (the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
     },
     "TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS": {
       "service": "trade",
       "value": "3000",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
+      "note": "LOCAL TEST ONLY, not an owner decision (the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
     },
     "TRADE_OWN_FUNDS_WALLET": {
       "service": "trade",

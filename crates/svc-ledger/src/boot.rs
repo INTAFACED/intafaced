@@ -37,8 +37,8 @@ pub fn assert_no_customer_balances(store: &Store) -> Result<(), StoreError> {
     if open > 0 {
         return Err(StoreError::new(
             format!(
-                "{open} customer account(s) still hold a balance in this book, and INTAFACED holds no customer money (OWNER \
-                 226). This version has no recipe that could return it, so starting would strand that money: unwind it \
+                "{open} customer account(s) still hold a balance in this book, and INTAFACED holds no customer money. \
+                 This version has no recipe that could return it, so starting would strand that money: unwind it \
                  first with the version that still has them (git tag before-purge-2026-12-22)."
             ),
             Some(CUSTODY_LAYER_OPEN_BALANCES),

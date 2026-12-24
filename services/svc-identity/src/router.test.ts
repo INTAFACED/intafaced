@@ -7,12 +7,10 @@ import { createIdentityRouter } from './router.js';
 import { identityActionPayloadHash, stubActionApprovals } from './auth/privileged-dual-control.js';
 import { AuthError, type ApiKeyActionScope, type AuthService, type KycRecordView } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
-import { MemoryAccrualStore } from './affiliates/accrual-store.js';
 import { MemoryKycDocumentStore } from './kyc/document-store.js';
 import type { BindProviderRefInput, BindProviderRefResult, DocumentReview } from './kyc/provider-ref-bind.js';
 import { MemoryWaitlistStore } from './waitlist/waitlist-store.js';
 import { WaitlistService } from './waitlist/waitlist-service.js';
-import { MemoryShareStore } from './affiliates/share-service.js';
 import { parseKycRejectReasons } from './kyc/cases.js';
 import { KycCapabilityError } from './kyc/capabilities.js';
 import { KycProfileDesk } from './kyc/profile.js';
@@ -772,7 +770,7 @@ describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
   });
 });
 
-describe('affiliates admin tree read (Stage spine, non-pay)', () => {
+describe('affiliates freeze and unfreeze', () => {
   const NODE = '55555555-5555-4555-8555-555555555555';
   const CHILD = '77777777-7777-4777-8777-777777777777';
   const freezeDual = { approvalId: 'appr-1', operationId: 'op-1' };
@@ -780,20 +778,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
   it('freeze/unfreeze without a distinct confirmOperatorId refuse and do not write', async () => {
     const held = new Set<string>([NODE]);
     let writes = 0;
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      treeBoard: async () => ({ edges: 0, referrers: 0, maxDepth: 0, frozenCount: 0, maxDepthCap: 5 }),
-      nodeStatus: async (userId: string) => ({
-        userId,
-        referrerId: null,
-        depth: 0,
-        ancestors: [],
-        directDownline: [],
-        directDownlineCount: 0,
-        frozen: false,
-        attributedAt: null,
-      }),
-      listMembers: async () => ({ members: [], board: { total: 0, frozenInList: 0, maxDepthInList: 0, rootId: null } }),
-    });
     const freeze = partial<import('./affiliates/freeze-service.js').FreezeService>({
       frozenIds: async () => new Set(held),
       list: async () => [],
@@ -820,7 +804,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
     });
     const api = createIdentityRouter(stub.auth, stub.rank, {
       registrationOpen: true,
-      referral,
       freeze,
       actionApprovals: stubActionApprovals(CONFIRM_KYC),
     }).createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
@@ -870,113 +853,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
     const thawErr = await api.affiliates.unfreeze({ beneficiaryId: CHILD, ...freezeDual }).catch((e: unknown) => e);
     expect(codeOf(thawErr)).toBe('UNAUTHORIZED');
     expect(writes).toBe(0);
-  });
-});
-
-describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', () => {
-  const PAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const BENE0 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  const FEE = 'fee-evt-o2-mount';
-
-  const publishedLaw = {
-    published: true as const,
-    tiers: [{ hop: 0, rate: '0.130' }],
-  };
-
-  function mounted(opts: { law?: typeof publishedLaw | undefined; depth?: number | undefined } = {}) {
-    const parent = new Map<string, string>([[PAYER, BENE0]]);
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      loadParentMap: async () => parent,
-      attribute: async () => ({ userId: PAYER, referrerId: BENE0, attributedAt: new Date(TEST_NOW_MS) }),
-      treeBoard: async () => ({
-        edges: 1,
-        referrers: 1,
-        maxDepth: 1,
-        frozenCount: 0,
-        maxDepthCap: 5,
-      }),
-    });
-    const freeze = partial<import('./affiliates/freeze-service.js').FreezeService>({
-      frozenIds: async () => new Set<string>(),
-      list: async () => [],
-      freeze: async () => {
-        throw new Error('unused');
-      },
-      unfreeze: async () => {
-        throw new Error('unused');
-      },
-    });
-    const store = new MemoryAccrualStore();
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      referral,
-      freeze,
-      accruals: store,
-      accrualTierLaw: opts.law,
-      programmeDepth: 'depth' in opts ? opts.depth : 5,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    });
-    return { store, router: r };
-  }
-
-  it('durable accrue with per-call tiers invent_refused — store stays empty', async () => {
-    const { store, router: r } = mounted({ law: publishedLaw });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates
-      .accrue({
-        feeEventId: FEE,
-        userId: PAYER,
-        feeAmount: '100',
-        asset: 'USDT',
-        tiers: [{ hop: 0, rate: '0.99' }],
-      })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.accrual.invent_refused');
-    expect(await store.listByFeeEvent(FEE)).toEqual([]);
-  });
-});
-
-describe('affiliates.myAccruals (self-only durable accruals)', () => {
-  const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-
-  it('returns only durable rows for the principal — never foreign beneficiary rows', async () => {
-    const store = new MemoryAccrualStore();
-    const r = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, accruals: store });
-    const at = new Date('2026-08-08T12:00:00.000Z');
-    await store.saveRows([
-      {
-        feeEventId: 'fee-mine',
-        beneficiaryId: USER,
-        payerId: PAYER,
-        hop: 0,
-        rate: '0.130',
-        feeAmount: '100',
-        commissionAmount: '13',
-        asset: 'USDT',
-        accruedAt: at,
-        sourceModule: 'trade',
-      },
-      {
-        feeEventId: 'fee-theirs',
-        beneficiaryId: OTHER,
-        payerId: PAYER,
-        hop: 0,
-        rate: '0.130',
-        feeAmount: '50',
-        commissionAmount: '6.5',
-        asset: 'USDT',
-        accruedAt: at,
-        sourceModule: 'pay',
-      },
-    ]);
-
-    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
-    const out = await api.affiliates.myAccruals({ limit: 100 });
-    expect(out.rows).toHaveLength(1);
-    expect(out.rows[0]!.beneficiaryId).toBe(USER);
-    expect(out.rows[0]!.commissionAmount).toBe('13');
   });
 });
 
@@ -1207,121 +1083,5 @@ describe('waitlist waves — rank on the public read, second-person release', ()
     expect(String((mfaErr as { message?: string }).message)).toContain('two-factor');
     const user = api.createCaller(await ctx(['identity:read']));
     expect(codeOf(await user.waitlist.waves.list().catch((e: unknown) => e))).toBe('FORBIDDEN');
-  });
-});
-
-describe('affiliates createShare / revokeShare / shareHits', () => {
-  const VISITOR = '99999999-9999-4999-8999-999999999999';
-
-  function shareRouter() {
-    const store = new MemoryShareStore();
-    store.rememberUser(USER);
-    const attributeCalls: Array<{ userId: string; referrerId: string }> = [];
-    const share = {
-      createShare: async (referrerId: string) => store.createShare(referrerId),
-      revokeShare: async (referrerId: string) => store.revokeShare(referrerId),
-      shareHits: async (token: string) => store.shareHits(token),
-      referrerOf: async (token: string) => store.referrerOf(token),
-    } as import('./affiliates/share-service.js').ShareService;
-    const referral = {
-      attribute: async (input: { userId: string; referrerId: string }) => {
-        attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
-      },
-    } as import('./affiliates/referral-service.js').ReferralService;
-    return {
-      api: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral }),
-      store,
-      share,
-      referral,
-      attributeCalls,
-    };
-  }
-
-  it('myLapse reads the caller only and invents no end date while the period is blank; the lapse log needs an operator with a second factor', async () => {
-    const at = new Date('2026-10-24T03:00:00Z');
-    const ended = { userId: USER, referrerId: VISITOR, attributedAt: at, lastActivityAt: at, periodSeconds: 600, lapsedAt: at };
-    const asked: string[] = [];
-    const referralLapse = partial<import('./affiliates/referral-lapse.js').ReferralLapseService>({
-      viewOf: async (userId: string) => {
-        asked.push(userId);
-        return { standing: { state: 'unset' as const }, ended };
-      },
-      log: async () => [ended],
-    });
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referralLapse });
-    const mine = await api.createCaller(await ctx(['identity:read'])).affiliates.myLapse();
-    expect(mine).toEqual({
-      state: 'unset',
-      periodSeconds: null,
-      lastActivityAt: null,
-      endsAt: null,
-      ended: { ...ended, attributedAt: at.toISOString(), lastActivityAt: at.toISOString(), lapsedAt: at.toISOString() },
-    });
-    expect(asked).toEqual([USER]);
-    const customer = api.createCaller(await ctx(['identity:read']));
-    expect(codeOf(await customer.affiliates.lapseLog({ limit: 10 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-    const noFactor = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
-    expect(codeOf(await noFactor.affiliates.lapseLog({ limit: 10 }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-    const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
-    expect(await operator.affiliates.lapseLog({ limit: 10 })).toHaveLength(1);
-  });
-
-  it('requestRebind names the referrer from a live link only; deciding needs an operator with a second factor', async () => {
-    const { store } = shareRouter();
-    const live = store.createShare(USER);
-    store.rememberUser(VISITOR);
-    const revoked = store.createShare(VISITOR);
-    store.revokeShare(VISITOR);
-    const asked: Array<[string, string, string]> = [];
-    const decided: Array<[string, string, string]> = [];
-    const at = new Date('2026-10-23T10:00:00Z');
-    const request = (userId: string, toReferrerId: string) => ({
-      id: '99999999-9999-4999-8999-999999999999',
-      userId,
-      fromReferrerId: null,
-      toReferrerId,
-      reason: 'TEST reason',
-      state: 'under_review' as const,
-      approvalId: 'appr-1',
-      approvalExpiresAt: at,
-      decidedBy: null,
-      decisionReason: null,
-      createdAt: at,
-      decidedAt: null,
-      appliedAt: null,
-    });
-    const referralRebind = partial<import('./affiliates/referral-rebind.js').ReferralRebindService>({
-      request: async (userId: string, to: string, reason: string) => {
-        asked.push([userId, to, reason]);
-        return request(userId, to);
-      },
-      decide: async (operatorId: string, id: string, decision: string) => {
-        decided.push([operatorId, id, decision]);
-        return { ...request(VISITOR, USER), state: 'approved' as const, decidedBy: operatorId };
-      },
-    });
-    const share = {
-      referrerOf: async (token: string) => store.referrerOf(token),
-    } as import('./affiliates/share-service.js').ShareService;
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referralRebind });
-    const visitor = api.createCaller(await ctx(['identity:write'], { userId: VISITOR }));
-
-    const mine = await visitor.affiliates.requestRebind({ token: live.token, reason: 'TEST reason' });
-    expect(mine).toMatchObject({ state: 'under_review', toReferrerId: USER, reviewEndsAt: at.toISOString() });
-    expect(mine).not.toHaveProperty('decidedBy');
-    expect(asked).toEqual([[VISITOR, USER, 'TEST reason']]);
-    const err = await visitor.affiliates.requestRebind({ token: revoked.token, reason: 'TEST reason' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as { message?: string }).message).toContain('share.revoked');
-    expect(asked).toHaveLength(1);
-
-    const input = { requestId: mine.requestId, decision: 'approve' as const, reason: 'TEST checked' };
-    expect(codeOf(await visitor.affiliates.decideRebind(input).catch((e: unknown) => e))).toBe('FORBIDDEN');
-    const noFactor = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: false }));
-    expect(codeOf(await noFactor.affiliates.decideRebind(input).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-    const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
-    expect(await operator.affiliates.decideRebind(input)).toMatchObject({ state: 'approved', decidedBy: OPERATOR });
-    expect(decided).toEqual([[OPERATOR, mine.requestId, 'approve']]);
   });
 });

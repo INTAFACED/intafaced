@@ -18,8 +18,11 @@ export interface Moved {
   /** The same id as in `plug.events`. */
   readonly id: string;
   readonly at: Time;
-  /** `own`: between the person's own places. `perp`: a futures trade or funding, whose result the exchange counts itself. */
-  readonly kind: 'in' | 'out' | 'own' | 'swap' | 'spot' | 'perp' | 'funding';
+  /**
+   * `own`: between the person's own places. `apart`: to or from a sub-account or a vault, which is theirs and counted in no total.
+   * `perp`: a futures trade or funding, whose result the exchange counts itself.
+   */
+  readonly kind: 'in' | 'out' | 'own' | 'apart' | 'swap' | 'spot' | 'perp' | 'funding';
   readonly what: Event['what'];
   readonly state: Event['state'];
   readonly words: string;
@@ -39,6 +42,8 @@ export interface Moved {
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
+  /** A futures trade: how much was bought, below zero sold, and what that came to at its price. */
+  readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled };
   /** Where a move between their own places ends. */
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
@@ -90,6 +95,17 @@ export interface Departed {
   readonly accountFeeAsset?: string | undefined;
   readonly nonce?: string | undefined;
 }
+/** To or from a sub-account or a vault. `in`: it came back into the trading account. */
+export interface Apart {
+  readonly moveId: string;
+  readonly with: 'sub_account' | 'vault';
+  readonly direction: 'in' | 'out';
+  readonly asset: string;
+  readonly amount: string;
+  readonly place: string;
+  readonly movedAt: string;
+  readonly accountFee?: string | undefined;
+}
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
   readonly id: string;
@@ -125,6 +141,7 @@ export interface Lists {
   readonly landings: readonly Landing[];
   readonly left: readonly Left[];
   readonly departed: readonly Departed[];
+  readonly apart: readonly Apart[];
   readonly passed: readonly Passed[];
   readonly own: readonly Own[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
@@ -174,6 +191,7 @@ function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[
         // what a coin made by its price is told by the coins, not a second time by the trade
         closed: perp ? of(one.realisedPnl) : ZERO,
         funding: ZERO,
+        ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave } } : {}),
         other: null,
         to: null,
       };
@@ -213,9 +231,10 @@ export function movedOf(all: Lists): Moved[] {
   // ---- into the trading account
   const landed = new Set<string>();
   for (const one of all.arrivals) {
+    // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
       one.arrivalId
-        .replace(/\/\d+$/, '')
+        .replace(/[/:]\d+$/, '')
         .split(':')
         .at(-1),
     );
@@ -349,6 +368,28 @@ export function movedOf(all: Lists): Moved[] {
       other: own ? null : one.to,
       ...one.row,
       ...proof(came, one.ref ?? undefined),
+    });
+  }
+
+  // ---- between the trading account and what lies beside it
+  for (const one of all.apart) {
+    const [asset, amount, paid] = [coinName(one.asset), of(one.amount), of(one.accountFee)];
+    const [back, vault] = [one.direction === 'in', one.with === 'vault'];
+    const did = back ? amount : -amount;
+    out.push({
+      ...plain,
+      id: one.moveId,
+      at: Date.parse(one.movedAt),
+      kind: 'apart',
+      what: 'transfer',
+      state: 'done',
+      words: `${asset} moved ${back ? 'from' : 'to'} a ${vault ? 'vault' : 'sub-account'}`,
+      more: `${vault ? 'Vault' : 'Sub-account'} ${short(one.place)}`,
+      asset,
+      amount: str(did),
+      where: 'trading',
+      legs: legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset, amount: -paid }),
+      fee: paid === ZERO ? null : { where: 'trading', asset, amount: paid },
     });
   }
 

@@ -38,7 +38,6 @@ import { fetchPayStepUpGrant } from './auth/pay-step-up-grant.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
-import { registerWalletSignatureVerifyRoute, signingAccount, verifyWalletSignature } from './auth/wallet-signature-verify.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
@@ -48,8 +47,6 @@ import { RankService } from './rank/rank-service.js';
 import { ReferralService } from './affiliates/referral-service.js';
 import { ShareService } from './affiliates/share-service.js';
 import { parseShareTagHitsPerIpMinute, parseShareTagKey } from './affiliates/share-tag.js';
-import { ReferralRebindService } from './affiliates/referral-rebind.js';
-import { PartnerApplicationService, parsePartnerMinQualified, parsePartnerReapplyDays } from './affiliates/partner-application.js';
 import { parseProgrammeDepth } from './affiliates/programme-depth.js';
 import {
   ReferralLapseService,
@@ -57,8 +54,6 @@ import {
   parseLapsePeriodSeconds,
   parseLapseSweepSeconds,
 } from './affiliates/referral-lapse.js';
-import { ReferralCodeService, parseReferralCodeLength } from './affiliates/referral-code.js';
-import { parseAttachWindowSeconds } from './affiliates/attach-window.js';
 import { FreezeService } from './affiliates/freeze-service.js';
 import { SqlAccrualStore } from './affiliates/accrual-store.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
@@ -165,7 +160,6 @@ import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
-import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -234,7 +228,13 @@ const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
-  connection: { search_path: 'identity,public', application_name: env.SERVICE_NAME },
+  // The limits createDb gives the other services: a statement or a transaction that waits for ever gives its connection back.
+  connection: {
+    search_path: 'identity,public',
+    application_name: env.SERVICE_NAME,
+    statement_timeout: 15_000,
+    idle_in_transaction_session_timeout: 60_000,
+  },
   onnotice: () => undefined,
 });
 
@@ -531,15 +531,8 @@ const share = new ShareService(sql, {
   hitsPerIpMinute: parseShareTagHitsPerIpMinute(env.IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE),
 });
 const signInChallenge = new SignInChallengeService(sql, parseSignInChallengePolicy(env));
-const referralCodes = new ReferralCodeService(sql, parseReferralCodeLength(env.IDENTITY_REFERRAL_CODE_LENGTH));
-const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
 const referralLapsePeriodSeconds = parseLapsePeriodSeconds(env.IDENTITY_REFERRAL_LAPSE_PERIOD_SECONDS);
 const programmeDepth = parseProgrammeDepth(env.IDENTITY_PARTNER_PROGRAMME_DEPTH);
-const partnerApplications = new PartnerApplicationService(sql, {
-  minQualifiedInvitees: parsePartnerMinQualified(env.IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES),
-  reapplyDays: parsePartnerReapplyDays(env.IDENTITY_PARTNER_REAPPLY_DAYS),
-  programmeDepth,
-});
 const referralLapseSweepSeconds = parseLapseSweepSeconds(env.IDENTITY_REFERRAL_LAPSE_SWEEP_SECONDS);
 const referralLapse = new ReferralLapseService(sql, { periodSeconds: referralLapsePeriodSeconds });
 const freeze = new FreezeService(sql);
@@ -722,6 +715,7 @@ export const appRouter = mergeRouters(
     registrationOpen: env.REGISTRATION_OPEN,
     nextFrontUserIds: env.IDENTITY_NEXT_FRONT_USER_IDS,
     nextFrontForEveryone: env.IDENTITY_NEXT_FRONT_EVERYONE,
+    outerLogin: shortcuts.outerLogin,
     ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
     handleLookupLimiter: new PgHandleLookupLimiter(sql),
@@ -742,15 +736,7 @@ export const appRouter = mergeRouters(
     social,
     referral,
     share,
-    referralCodes,
-    referralAttachWindowSeconds,
-    referralRebind: new ReferralRebindService(sql, actionApprovals, { attachWindowSeconds: referralAttachWindowSeconds }),
-    partnerApplications,
-    programmeDepth,
-    referralLapse,
     freeze,
-    accruals,
-    accrualTierLaw,
     ...(vault ?? {}),
     waitlist,
     actionApprovals,
@@ -782,11 +768,6 @@ export const appRouter = mergeRouters(
     mayMint: passkeyMintRule(sql),
     signingEncKey,
     signingWindowSeconds: requestSignWindowSeconds,
-    leadCheck: httpLeadCheck({
-      url: env.IDENTITY_CLOSURE_TRADE_URL,
-      secret: closureSecret,
-      s2s: outS2s ? { signer: outS2s.signer, mode: outS2s.mode } : undefined,
-    }),
   }),
   createApiRateLimitsRouter(sql, ratePolicy),
   createGrantsRouter(sql),
@@ -1099,13 +1080,6 @@ registerRotationRequestRoutes(app, {
 
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  s2s: doorS2s,
-});
-
-registerWalletSignatureVerifyRoute(app, {
-  verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,

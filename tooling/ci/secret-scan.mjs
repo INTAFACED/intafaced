@@ -446,7 +446,7 @@ for (const v of violations) {
 
 const staleRegisterEntries = SCOPED_FILES ? [] : REGISTERED.filter((e) => !seenRegisterKeys.has(registerKey(e)));
 
-const ROTATION_DOC = 'docs/SECRET-ROTATION-READINESS.md';
+const ROTATION_DOC = 'research/launch-hardening/SECRET-ROTATION.md in project-state';
 
 if (disclosed.length > 0) {
   console.log(`\n⚠ KNOWN DISCLOSED — ${disclosed.length} finding(s) awaiting owner rotation, not failing the build`);

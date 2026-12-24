@@ -8,6 +8,7 @@ import {
   decodeVenueWire,
   encodeVenueWire,
   type PreparedVenueAction,
+  type VenueIntent,
   type VenueOrderType,
   type VenueSignature,
   type VenueSubmitOutcome,
@@ -59,7 +60,7 @@ export interface PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind?: 'place_order' | 'place_orders',
+    kind?: PlacingKind,
   ): Promise<StoredVenueAction[]>;
   signedSince(userId: string, since: Date): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
@@ -73,6 +74,9 @@ export interface PreparedActionStore {
   ownerSignedAccounts(userId: string, venueId: string): Promise<OwnerSignedAccount[]>;
 
   ownerSignedAccountsAll(venueId: string): Promise<(OwnerSignedAccount & { readonly userId: string })[]>;
+
+  /** The accounts an order was signed for since `since`, whoever signed it, each with the time of the last one. */
+  orderedSince(venueId: string, since: Date): Promise<(OwnerSignedAccount & { readonly at: Date })[]>;
 
   placedOrder(userId: string, venueClientOrderId: string): Promise<StoredVenueAction | null>;
 
@@ -112,6 +116,12 @@ interface SignedAccountFields {
   readonly signerAddress: string;
   readonly signedBy: string | null;
 }
+
+/** Each of these puts a new order on the exchange, under a client id made from its key. */
+export type PlacingKind = 'place_order' | 'place_orders' | 'replace_order';
+
+const ORDER_KINDS = ['place_order', 'place_orders', 'replace_order', 'amend_order'] as const satisfies readonly VenueIntent['kind'][];
+const isOrderKind = (kind: VenueIntent['kind']): boolean => ORDER_KINDS.some((k) => k === kind);
 
 const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
   userId: row.userId,
@@ -411,7 +421,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind: 'place_order' | 'place_orders' = 'place_order',
+    kind: PlacingKind = 'place_order',
   ) {
     return [...this.rows.values()]
       .filter(
@@ -447,6 +457,19 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
 
   async ownerSignedAccountsAll(venueId: string) {
     return everyonesSignedAccounts([...this.rows.values()].map(accountFieldsOf), venueId);
+  }
+
+  async orderedSince(venueId: string, since: Date) {
+    const last = new Map<string, OwnerSignedAccount & { readonly at: Date }>();
+    for (const [id, { prepared }] of this.rows) {
+      const at = this.signedAt.get(id);
+      if (at === undefined || at < since || prepared.venueId !== venueId || !isOrderKind(prepared.intent.kind)) continue;
+      const account = { owner: prepared.account.owner.toLowerCase(), subAccount: prepared.account.subAccount ?? null };
+      const key = `${account.owner}|${account.subAccount ?? ''}`;
+      const before = last.get(key);
+      if (before === undefined || before.at < at) last.set(key, { ...account, at });
+    }
+    return [...last.values()];
   }
 
   async placedOrder(userId: string, venueClientOrderId: string) {
@@ -578,6 +601,10 @@ const signedAccountRow = z.object({
   signed_by: z.string().nullable(),
 });
 
+const orderedAccountRow = z
+  .object({ owner: z.string(), sub_account: z.string().nullable(), at: z.date() })
+  .transform((r) => ({ owner: r.owner, subAccount: r.sub_account, at: r.at }));
+
 const inlineSchema2 = z.object({
   user_id: z.string(),
   business_key: z.string(),
@@ -636,6 +663,16 @@ interface MarketTaking {
 }
 
 const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at`;
+
+const signedActionsEpochs = new WeakMap<Sql, number>();
+
+export function signedActionsEpoch(sql: Sql): number {
+  return signedActionsEpochs.get(sql) ?? 0;
+}
+
+function bumpSignedActionsEpoch(sql: Sql): void {
+  signedActionsEpochs.set(sql, (signedActionsEpochs.get(sql) ?? 0) + 1);
+}
 
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
@@ -763,7 +800,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     };
     if (claim) await this.onMarkets({ claim, at, until: null }, sign);
     else await this.sql.begin('isolation level read committed', sign);
-    if (updated.row) return fromRow(updated.row);
+    if (updated.row) {
+      bumpSignedActionsEpoch(this.sql);
+      return fromRow(updated.row);
+    }
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored;
@@ -822,7 +862,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind: 'place_order' | 'place_orders' = 'place_order',
+    kind: PlacingKind = 'place_order',
   ) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
@@ -857,6 +897,16 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async ownerSignedAccountsAll(venueId: string) {
     return everyonesSignedAccounts(await this.signedAccountFields(venueId, null), venueId);
+  }
+
+  async orderedSince(venueId: string, since: Date) {
+    return orderedAccountRow.array().parse(
+      await this.sql`
+      SELECT lower(prepared #>> '{account,owner}') AS owner, prepared #>> '{account,subAccount}' AS sub_account, max(signed_at) AS at
+      FROM trade.user_venue_actions
+      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${this.sql.array([...ORDER_KINDS])})
+      GROUP BY 1, 2`,
+    );
   }
 
   private async signedAccountFields(venueId: string, userId: string | null): Promise<SignedAccountFields[]> {

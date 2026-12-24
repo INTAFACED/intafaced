@@ -2,6 +2,7 @@ import test from 'node:test';
 import nodeAssert from 'node:assert/strict';
 import {
   affectedFilters,
+  bareShards,
   buildFilters,
   buildsCustomer,
   customerBuildFiles,
@@ -12,6 +13,8 @@ import {
   reachesRust,
   diffBase,
   mergeEdges,
+  NEXT_SHARD,
+  onlyNextFront,
   readEdges,
   reachesLook,
   runsEverything,
@@ -23,7 +26,7 @@ import {
 import { detectedEdges } from './cross-package-reads.mjs';
 import { SPLIT, shardList, testPackages } from './test-shards.mjs';
 import { fileURLToPath } from 'node:url';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, normalize, relative } from 'node:path';
 
 const assert = (cond, msg) => nodeAssert.ok(cond, msg);
@@ -36,7 +39,7 @@ const SHARD_LIST_FOR_TEST = shardList(testPackages(ROOT_FOR_TEST), SHARD_COUNT);
 test('classify: each path lands in full, affected or neither', () => {
   const cases = [
     { files: ['services/svc-protocol/src/amm/pairs.ts'], expected: { full: false, affected: true } },
-    { files: ['services/svc-token/src/token-service.ts', 'apps/customer/src/x.tsx'], expected: { full: false, affected: true } },
+    { files: ['services/svc-quant/src/index.ts', 'apps/customer/src/x.tsx'], expected: { full: false, affected: true } },
     { files: ['packages/ledger-client/src/index.ts'], expected: { full: true, affected: false } },
     { files: ['packages/config/src/index.ts'], expected: { full: true, affected: false } },
     { files: ['packages/auth/src/index.ts'], expected: { full: true, affected: false } },
@@ -191,9 +194,9 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
 // pull request ran.
 test("the screens' own checks: until the launch two rooms on a pull request, and everything on main", () => {
   const files = ['apps/customer/src/shared/api.ts'];
-  const all = { rooms: [1, 2, 3, 4, 5, 6], desk: true };
+  const all = { rooms: ['1', '2', '3', '4', '5', '6'], desk: true };
   const pull = (early, changed = files) => screenChecks({ files: changed, event: 'pull_request', early });
-  nodeAssert.deepEqual(pull(true), { rooms: [2, 3], desk: false });
+  nodeAssert.deepEqual(pull(true), { rooms: ['2, 3'], desk: false });
   nodeAssert.deepEqual(pull(false), all);
   for (const early of [true, false]) {
     nodeAssert.deepEqual(screenChecks({ files: ['docs/a.md'], event: 'push', early }), all, 'main');
@@ -206,8 +209,35 @@ test("the screens' own checks: until the launch two rooms on a pull request, and
   ])
     nodeAssert.match(
       ci,
-      new RegExp(`matrix\\.part == ${part} \\}\\}\\n\\s+run: pnpm exec playwright test --config apps/customer/src/${config}\\.`),
+      new RegExp(
+        `contains\\(matrix\\.part, '${part}'\\) \\}\\}\\n\\s+run: pnpm exec playwright test --config apps/customer/src/${config}\\.`,
+      ),
     );
+});
+
+// Catches: a change outside the new front, or one at the launch, that runs only the new front's own tests.
+test("until the launch a change in the new front alone waits for its own tests, and never for today's screens", () => {
+  const next = ['apps/customer/src/next/live/act.ts', 'apps/customer/src/next/AGENTS.md'];
+  const rooms = (files, early, event = 'pull_request') => screenChecks({ files, event, early }).rooms;
+  assert(onlyNextFront(next, true));
+  nodeAssert.deepEqual(rooms(next, true), []);
+  assert(!onlyNextFront(next, false), 'at the launch it runs everything the Customer app has');
+  nodeAssert.equal(rooms(next, false).length, 6);
+  nodeAssert.equal(rooms(next, true, 'push').length, 6, 'main runs them all');
+  for (const other of [
+    'docs/roadmap/journeys.json',
+    'apps/customer/src/app/next-door.ts',
+    'apps/customer/src/features/trade/trade-api.ts',
+    'services/svc-trade/src/a.ts',
+  ])
+    assert(!onlyNextFront([...next, other], true), other);
+  assert(!onlyNextFront(['docs/a.md'], true), 'notes alone start no test');
+  nodeAssert.deepEqual(rooms([...next, 'apps/customer/src/features/trade/trade-api.ts'], true), ['2, 3']);
+  nodeAssert.deepEqual([bareShards([NEXT_SHARD]), evmShards([NEXT_SHARD], undefined, null)], [[NEXT_SHARD], []], 'no database, no chain');
+  const ci = readFileSync(join(ROOT_FOR_TEST, '.github/workflows/ci.yml'), 'utf8');
+  const paths = /echo '([^']+)' > "\$RUNNER_TEMP\/only\.txt"/.exec(ci)[1].split(' ');
+  nodeAssert.deepEqual(paths, ['src/next/', 'src/app/next-door.test.ts']);
+  for (const path of paths) assert(existsSync(join(ROOT_FOR_TEST, 'apps/customer', path)), path);
 });
 
 test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {
@@ -251,7 +281,9 @@ test('shards: how many test jobs a run takes', () => {
   );
   assert(same(shardMatrix({ full: false, affected: true }, null), all), 'an unknown tested set takes all the shards');
   assert(same(shardMatrix({ full: false, affected: false }, null), ['changed']), 'docs only stays as it was');
-  assert(same(evmShards(['changed']), ['changed']), 'changed shard always gets EVM');
+  assert(same(evmShards(['changed']), ['changed']), 'a changed shard nobody could name the packages of gets EVM');
+  assert(same(evmShards(['changed'], undefined, ['@intafaced/ui', '@intafaced/svc-protocol']), ['changed']), 'one that tests a chain too');
+  assert(same(evmShards(['changed'], undefined, narrow), []), 'one that tests no chain does not');
   const evmAll = evmShards(all);
   assert(evmAll.length > 0 && evmAll.length < all.length, 'only EVM shards pull Anvil');
 });

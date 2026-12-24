@@ -1,3 +1,4 @@
+import { useVenueMark } from '../../../../data';
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
@@ -25,9 +26,10 @@ function builderDeployed(market: VenueMarket): boolean {
 
 export function TickSize({ market }: { market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
+  const liveMark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   const figures = market.priceSignificantFigures;
   if (!figures) return <>{market.tickSize}</>;
-  const mark = market.mark.known ? market.mark.value : null;
+  const mark = liveMark;
   const step = stepAt(market.tickSize, figures, mark);
   return (
     <>
@@ -41,6 +43,7 @@ export function TickSize({ market }: { market: VenueMarket }) {
 export function ContractStrip({ market }: { market: VenueMarket }) {
   const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
+  const liveMark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   const funding = market.funding.known ? market.funding.value : null;
   return (
     <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-contract-strip">
@@ -80,8 +83,8 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
         </div>
         <div>
           <dt>{t('Mark price')}</dt>
-          <dd className="lt-num" data-testid="venue-mark" data-value={market.mark.known ? market.mark.value : undefined}>
-            {market.mark.known ? priceAtTick(market.mark.value, market.tickSize) : t('Not published')}
+          <dd className="lt-num" data-testid="venue-mark" data-value={liveMark ?? undefined}>
+            {liveMark !== null ? priceAtTick(liveMark, market.tickSize) : t('Not published')}
           </dd>
         </div>
         <div>

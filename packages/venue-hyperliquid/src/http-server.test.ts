@@ -1,9 +1,17 @@
+import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { decodeVenueWire, encodeVenueWire, type PreparedVenueAction } from '@intafaced/venue-contracts';
-import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer, userVenueAnswerJson } from './http-server.js';
+import { decodeVenueWire, encodeVenueWire, VENUE_LANE_HEADER, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import {
+  answerUserVenue,
+  HL_TESTNET_WALLET_CHAIN_ID,
+  requestCaller,
+  startHyperliquidVenueServer,
+  userVenueAnswerJson,
+  userVenueHandler,
+} from './http-server.js';
 import { typedDataDigest, type UserSignedTypedData } from './signing.js';
 import { NotRecordedError, parseRecording, replayRecording } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS } from './recorded-order.js';
@@ -259,6 +267,57 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect([formatAmount(arrived!.amount), formatAmount(arrived!.accountFee!)]).toEqual(['999', '1']);
   });
 
+  // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
+  // came back, a move of somebody else in the same vault, and a move told as money that arrived from or went to somebody. Shapes as the testnet answers them.
+  it('the own-moves read lists what went to and from sub-accounts and vaults, and the other two lists leave it out', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const owner = RECORDED_ORDER_ACCOUNT.owner.toLowerCase();
+    const [sub, vault, other] = ['a1', 'b2', 'c3'].map((two) => `0x${two.repeat(20)}`);
+    const hash = (n: number) => `0x${String(n).padStart(2, '0').repeat(32)}`;
+    const taken = { type: 'vaultWithdraw', vault, closingCost: '0.0', basis: '998.999999' };
+    const deltas = [
+      { type: 'subAccountTransfer', usdc: '1000.0', user: owner, destination: sub },
+      { type: 'subAccountTransfer', usdc: '250.5', user: sub, destination: owner },
+      { type: 'vaultCreate', vault, usdc: '899.0', fee: '100.0' },
+      { type: 'vaultDeposit', vault, usdc: '999.0' },
+      { ...taken, user: owner, requestedUsd: '999.269802', commission: '0.02698', netWithdrawnUsd: '999.242822' },
+      { ...taken, user: other, requestedUsd: '5.0', commission: '0.0', netWithdrawnUsd: '5.0' },
+      { type: 'vaultDistribution', vault, usdc: '9.900348' },
+      { type: 'vaultDistribution', vault, usdc: '0.0' },
+      { type: 'vaultLeaderCommission', user: owner, usdc: '0.344222' },
+    ];
+    const ledger = deltas.map((delta, n) => ({ time: NOW + n, hash: hash(n), delta }));
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(ledger) }),
+    });
+    const [status, answer] = await post(venue, '/own-moves', { account: RECORDED_ORDER_ACCOUNT });
+    expect(status).toBe(200);
+    const moves = decodeVenueWire<Awaited<ReturnType<typeof venue.ownMoves>>>(answer).value;
+    expect(new Set(moves.map((one) => one.asset))).toEqual(new Set([PERP_COLLATERAL_ASSET]));
+    expect(
+      moves.map((one) => [
+        one.moveId,
+        one.with,
+        one.direction,
+        formatAmount(one.amount),
+        one.accountFee === undefined ? null : formatAmount(one.accountFee),
+        one.place,
+        one.movedAt.getTime() - NOW,
+      ]),
+    ).toEqual([
+      [`own-move:${hash(0)}`, 'sub_account', 'out', '1000', null, sub, 0],
+      [`own-move:${hash(1)}`, 'sub_account', 'in', '250.5', null, sub, 1],
+      [`own-move:${hash(2)}`, 'vault', 'out', '899', '100', vault, 2],
+      [`own-move:${hash(3)}`, 'vault', 'out', '999', null, vault, 3],
+      [`own-move:${hash(4)}`, 'vault', 'in', '999.242822', null, vault, 4],
+      [`own-move:${hash(6)}`, 'vault', 'in', '9.900348', null, vault, 6],
+    ]);
+    expect((await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+    expect((await venue.departures(RECORDED_ORDER_ACCOUNT)).value).toEqual([]);
+  });
+
   it('listens on loopback only, and refuses outside APP_ENV dev or test and the beta posture', async () => {
     await expect(startHyperliquidVenueServer({ host: '0.0.0.0', port: 0, appEnv: 'test' })).rejects.toThrow(/loopback/);
     await expect(startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'production' })).rejects.toMatchObject({
@@ -332,5 +391,48 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('a caller that hangs up before its answer', () => {
+  const owner = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+  const ask = (url: string, path: string, body: unknown, signal: AbortSignal = AbortSignal.timeout(10_000)) =>
+    globalThis
+      .fetch(`${url}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [VENUE_LANE_HEADER]: 'person' },
+        body: JSON.stringify(encodeVenueWire(body)),
+        signal,
+      })
+      .then(
+        (res) => res.status,
+        () => 'left',
+      );
+  const orders = (url: string, n: number, signal?: AbortSignal) =>
+    ask(url, '/open-orders', { account: { owner: owner(n), subAccount: null } }, signal);
+
+  // Catches: an order dropped halfway because svc-trade stopped waiting for its answer; every other case waits for the answer.
+  it('an order on its way knows nothing of it, and a read does', async () => {
+    const callers = new Map<string, AbortSignal | null>();
+    const never = (name: string) => () => {
+      callers.set(name, requestCaller());
+      return new Promise<never>(() => {});
+    };
+    const venue = Object.assign(recorded(), { submit: never('submit'), openOrders: never('read') });
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const signal = AbortSignal.timeout(300);
+      expect(await Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)])).toEqual([
+        'left',
+        'left',
+      ]);
+      await expect.poll(() => callers.get('read')?.aborted).toBe(true);
+      expect(callers.get('submit')).toBeNull();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

@@ -3,10 +3,13 @@ import {
   BETA_CONFIRM_ENV,
   BETA_LEVEL_ENV,
   BETA_NEW_DEVICE_ENV,
+  BETA_OUTER_LOGIN_KEY_ENV,
   BETA_POSTURE_ENV,
   BETA_REMEMBER_DAYS_ENV,
   BETA_SHORTCUT_PREFIX,
   BETA_SHORTCUT_REFUSE_CODE,
+  BETA_TEST_PERSON_ENV,
+  BETA_TEST_WALLET_ENV,
   BetaShortcutError,
   baseEnvSchema,
   betaShortcutIssues,
@@ -15,9 +18,14 @@ import {
 } from './index.js';
 
 type Env = Record<string, string | undefined>;
+const KEY = 'k'.repeat(32);
+const PERSON = { label: 'TEST', legalName: 'TEST Person', country: 'DE', dateOfBirth: '1990-05-01' };
 const shortcuts: Env = {
   [BETA_REMEMBER_DAYS_ENV]: '90',
   [BETA_NEW_DEVICE_ENV]: 'trusted',
+  [BETA_OUTER_LOGIN_KEY_ENV]: KEY,
+  [BETA_TEST_PERSON_ENV]: JSON.stringify(PERSON),
+  [BETA_TEST_WALLET_ENV]: 'no-passkey',
   [BETA_LEVEL_ENV]: 'full',
   [BETA_CONFIRM_ENV]: 'skip',
 };
@@ -38,7 +46,14 @@ describe('a shortcut works only where the money is TEST money', () => {
   ] as const)('%s takes it', (_label, where) => {
     const env = { ...where, ...shortcuts };
     expect(refusalOf(env)).toBeNull();
-    expect(betaShortcuts(env)).toEqual({ rememberSeconds: 90 * 86_400, trustNewDevice: true, openLevel: 'full', skipConfirm: true });
+    expect(betaShortcuts(env)).toEqual({
+      rememberSeconds: 90 * 86_400,
+      trustNewDevice: true,
+      outerLogin: { key: KEY, person: PERSON },
+      testWalletWithoutPasskey: true,
+      openLevel: 'full',
+      skipConfirm: true,
+    });
   });
 
   it.each([
@@ -66,6 +81,8 @@ describe('a shortcut works only where the money is TEST money', () => {
       trustNewDevice: false,
       openLevel: null,
       skipConfirm: false,
+      outerLogin: null,
+      testWalletWithoutPasskey: false,
     });
   });
 });
@@ -80,6 +97,13 @@ describe('a shortcut that is not understood stops the start', () => {
     ['another word for trusted', { [BETA_NEW_DEVICE_ENV]: 'off' }],
     ['a level nobody defined', { [BETA_LEVEL_ENV]: 'institutional' }],
     ['another word for skip', { [BETA_CONFIRM_ENV]: 'true' }],
+    ['a key somebody could guess', { [BETA_OUTER_LOGIN_KEY_ENV]: 'short', [BETA_TEST_PERSON_ENV]: JSON.stringify(PERSON) }],
+    ['the outer login without a TEST person', { [BETA_OUTER_LOGIN_KEY_ENV]: KEY }],
+    [
+      'a person who is not marked TEST',
+      { [BETA_OUTER_LOGIN_KEY_ENV]: KEY, [BETA_TEST_PERSON_ENV]: JSON.stringify({ ...PERSON, legalName: 'Somebody Real' }) },
+    ],
+    ['another word for no passkey', { [BETA_TEST_WALLET_ENV]: 'yes' }],
   ] as const)('%s', (_label, planted) => {
     expect(betaShortcutIssues({ APP_ENV: 'dev', ...planted })).toHaveLength(1);
     expect(refusalOf({ APP_ENV: 'dev', ...planted })).toBeInstanceOf(BetaShortcutError);

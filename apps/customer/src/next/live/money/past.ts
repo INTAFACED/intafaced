@@ -5,7 +5,7 @@
  */
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import type { Change, Dec, Time } from '../../plug';
+import type { Change, Dec, Point, Time } from '../../plug';
 import type { Leg, Moved } from './moved';
 
 /** What trading futures made, fees and funding included, from a moment until the last one the exchange recorded. */
@@ -36,6 +36,8 @@ export interface PastIn {
 export interface Parts {
   readonly deposits: Scaled;
   readonly withdrawals: Scaled;
+  /** To and from sub-accounts and vaults, which nothing here counts. */
+  readonly apart: Scaled;
   readonly trading: Scaled;
   readonly funding: Scaled;
   readonly fees: Scaled;
@@ -49,9 +51,13 @@ export interface Past {
   /** Oldest first. The last one is now. */
   readonly moments: readonly Moment[];
   readonly note: string | null;
+  /** Why nothing is known of the time before the first moment. Null: they had nothing here before it. */
+  readonly stopped: string | null;
+  /** Some prices are still being read: then moments are missing that will come. */
+  readonly waiting?: boolean;
 }
 const SMALL = dec('1')!;
-const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
 /** What an amount of a coin was worth at a moment. Null: its price then isn't known. */
@@ -89,6 +95,7 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: Leg['where'])
     if (value === null) return null;
     put = add(put, value);
   }
+  if (one.kind === 'apart') return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
@@ -125,6 +132,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
       since = {
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),
+        apart: add(since.apart, parts.apart),
         // closed trades are in the exchange's own record already, with what the open ones made
         trading: ZERO,
         funding: add(since.funding, parts.funding),
@@ -152,7 +160,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
     moments.push({ ...since, trading: add(sub(result, since.funding), futures), t: at, worth });
   }
   if (moments.length === 1 && stopped !== null) return { why: stopped };
-  return { moments: moments.reverse(), note: all.notes?.[0] ?? null };
+  return { moments: moments.reverse(), note: all.notes?.[0] ?? null, stopped };
 }
 
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
@@ -163,15 +171,41 @@ export function within(past: Past, range: keyof typeof LONG): readonly Moment[] 
   return past.moments.slice(Math.max(0, first));
 }
 
+const MINUTE = 60_000;
+/** Further apart than this, nobody knows what happened in between. */
+export const HOLE = {
+  '1D': 65 * MINUTE,
+  '1W': 270 * MINUTE,
+  '1M': 270 * MINUTE,
+  '3M': 1_800 * MINUTE,
+  '1Y': 1_800 * MINUTE,
+  ALL: 1_800 * MINUTE,
+};
+/** Marks the way over a hole. */
+export const holed = (points: readonly Point[], hole: number): readonly Point[] =>
+  points.map((one, i) => (i > 0 && one.t - points[i - 1]!.t > hole ? { ...one, gap: true as const } : one));
+/**
+ * Why the time in which a range begins isn't known: a sum from another moment would be called "today" and be another day's. Null: it is known, or
+ * they had nothing here yet.
+ */
+export function unread(past: Past, range: keyof typeof LONG): string | null {
+  const [first, now] = [within(past, range)[0], past.moments.at(-1)];
+  if (!first || !now) return null;
+  const from = now.t - LONG[range] * 86_400_000;
+  if (first.t > from + HOLE[range]) return past.stopped;
+  return first.t < from - HOLE[range] ? 'Some prices of that time are missing.' : null;
+}
+
 /** What changed between two moments. What nothing else explains is what the coins did by their price, so the parts always add up. */
 export function changeOf(a: Moment, b: Moment, note: string | null = null): Change {
   const part = (of: keyof Parts) => sub(a[of], b[of]);
-  const rest = sumOf([part('deposits'), part('withdrawals'), part('trading'), part('funding'), part('fees')]);
+  const rest = sumOf([part('deposits'), part('withdrawals'), part('apart'), part('trading'), part('funding'), part('fees')]);
   return {
     from: str(a.worth),
     to: str(b.worth),
     deposits: str(part('deposits')),
     withdrawals: str(part('withdrawals')),
+    ...(part('apart') === ZERO ? {} : { apart: str(part('apart')) }),
     trading: str(part('trading')),
     coins: str(sub(sub(b.worth, a.worth), rest)),
     funding: str(part('funding')),

@@ -17,6 +17,8 @@ export const coolDownViewSchema = z.object({
   active: coolDownTermsSchema.nullable(),
   pending: z.object({ terms: coolDownTermsSchema.nullable(), effectiveAt: z.string() }).nullable(),
   cooling: z.object({ lossFillId: z.string(), lossAt: z.string(), endsAt: z.string() }).nullable(),
+  /** The person asked for no new trades until then. It can't be shortened. */
+  held: z.object({ until: z.string() }).nullable().optional(),
 });
 
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
@@ -57,6 +59,23 @@ export const COOL_DOWN_SET = defineProcedure({
     { verdict: 'accept', input: { owner: OWNER, minutes: 30, mode: 'blocking' } },
     { verdict: 'refuse', input: { owner: OWNER, minutes: '30' } },
     { verdict: 'refuse', input: { owner: OWNER, minutes: 30, mode: 'hard' } },
+  ],
+});
+
+/** No new trades until a moment within the next 24 hours, whatever the cool-down says. The answer is the hold that stands, which may be a longer one. */
+export const COOL_DOWN_HOLD = defineProcedure({
+  ...base,
+  name: 'trade.coolDown.hold',
+  kind: 'mutation',
+  path: 'coolDown.hold',
+  access: WRITE,
+  refusals: refuse({ ...COMMON, 'trade.cool_down_field_invalid': 'BAD_REQUEST' }),
+  input: z.object({ owner, until: z.string().datetime() }),
+  output: z.object({ until: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, until: '2026-12-25T00:00:00.000Z' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+    { verdict: 'refuse', input: { owner: OWNER, until: 'tomorrow' } },
   ],
 });
 

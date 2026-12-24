@@ -18,7 +18,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
@@ -186,7 +186,6 @@ export class VenueBotRuntime {
     since: Date;
     orders: readonly T[];
     onRefused: (order: T) => Promise<void>;
-    onStillOpen?: (order: T, venueOrder: UserVenueOrder) => Promise<void>;
     onClosed: (order: T, venueOrder: UserVenueOrder, fills: readonly UserVenueFill[]) => Promise<void>;
   }): Promise<void> {
     for (const o of spec.orders) {
@@ -203,10 +202,7 @@ export class VenueBotRuntime {
         continue;
       }
       if (read.state !== 'accepted' || !read.order) continue;
-      if (OPEN_VENUE_STATUSES.has(read.order.status)) {
-        if (spec.onStillOpen) await spec.onStillOpen(o, read.order);
-        continue;
-      }
+      if (OPEN_VENUE_STATUSES.has(read.order.status)) continue;
       const fills = await this.fillsOf({ actor: spec.actor, owner: spec.owner, since: spec.since, orderKey: o.orderKey });
       await spec.onClosed(o, read.order, fills);
     }

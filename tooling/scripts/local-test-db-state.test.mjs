@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { lostAccountFiles, retireAccountFiles } from './local-test-db-state.mjs';
+import { lostAccountFiles, pgServerFlags, pgTuningFlags, retireAccountFiles } from './local-test-db-state.mjs';
 
 const A = '04f89b80-648e-4f62-8b9b-5631227b493a';
 const B = 'bd99de72-4e7a-48ee-9b3b-6b35eb5f8068';
@@ -60,4 +60,13 @@ test('a vault not yet enrolled (no ids) or missing is left alone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'db-state-'));
   fs.writeFileSync(path.join(dir, 'founders.json'), JSON.stringify({ founders: [{ userId: null }, { userId: null }] }));
   assert.deepEqual(lostAccountFiles(dir, new Set()), []);
+});
+
+test('pgTuningFlags sizes shared_buffers and workers while keeping beta durable', () => {
+  assert.equal(pgServerFlags({ LOCAL_STACK_PG_DURABLE: '1' }), '');
+  assert.match(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /shared_buffers=32MB/);
+  assert.doesNotMatch(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /fsync=off/);
+  assert.match(pgServerFlags({}), /fsync=off/);
+  assert.match(pgTuningFlags({}), /shared_buffers=16MB/);
+  assert.match(pgTuningFlags({}), /max_connections=40/);
 });

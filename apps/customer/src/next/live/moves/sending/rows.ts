@@ -20,9 +20,12 @@ export interface Row {
   /** The transaction it left the wallet in. Null: it didn't, or nobody knows it. */
   readonly tx: string | null;
 }
-/** The list of what a network tells names a payment by its transaction, before and after the exchange has seen it. */
+/**
+ * A payment is listed under other names on its way, and each holds its transaction: "wallet:0x12ab:0" on the network, "deposit:0x12ab"
+ * while the exchange counts confirmations, "421614:0x12ab" once it is credited.
+ */
 export const isSame = (one: Row, id: string): boolean =>
-  one.move.id === id || one.listed === id || (one.tx !== null && id.startsWith(`wallet:${one.tx}:`));
+  one.move.id === id || one.listed === id || (one.tx !== null && id.toLowerCase().split(/[:/]/).includes(one.tx));
 type State = Move['state'];
 
 function stateOf(one: Entry, seen: Seen): State {

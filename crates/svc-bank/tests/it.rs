@@ -52,8 +52,6 @@ mod ops_desk_db;
 mod ops_desk_partner_balances_db;
 #[path = "partner_account_closure.rs"]
 mod partner_account_closure;
-#[path = "partner_account_deposits.rs"]
-mod partner_account_deposits;
 #[path = "partner_account_recovery.rs"]
 mod partner_account_recovery;
 #[path = "partner_db.rs"]

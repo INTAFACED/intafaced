@@ -34,7 +34,7 @@ Posts no ledger transactions and holds no user value. `@intafaced/ledger-client`
 
 `pnpm --filter @intafaced/svc-protocol contracts:build` compiles with pinned solc 0.8.28 into `contracts/out/`, committed with a `sourceHash` that `chain/artifacts.test.ts` re-derives. The hand-written `abi.ts` must agree with the compiled ABI: a wrong output type does not throw, viem decodes it to a different value.
 
-Nothing in `contracts/` is audited. Do not deploy to a chain holding real value before `socket.contract-toolchain` (external audit) and `socket.contract-audit` close; choosing a production chain is undecided. Depositing the `ScopedPaymaster` float is Nitro Class X.
+Nothing in `contracts/` is audited. Do not deploy to a chain holding real value before `socket.contract-toolchain` (external audit) and `socket.contract-audit` close; choosing a production chain is undecided. Depositing the `ScopedPaymaster` float is the owner's to do.
 
 ## Kill-switch
 

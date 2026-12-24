@@ -2,7 +2,7 @@
 # only. The testnet faucet pays 1,000 once per address that exists on mainnet, so a fresh testnet address (a machine's
 # platform key, a tester's wallet: #10204) is funded this way. The script refuses mainnet, amounts above its cap
 # (packages/venue-hyperliquid/scripts/testnet-send.ts, MAX_SEND_USDC) and prints only addresses and amounts.
-# The owner allowed this key in CI for these sends (project-state decision PR #3883, 2026-11-23-hl-testnet-faucet in tooling/ci/ci-review/owner-decisions.json).
+# The owner allowed this key in CI for these sends (project-state decision PR #3883).
 name: Hyperliquid testnet send
 
 on:
