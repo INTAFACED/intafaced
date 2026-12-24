@@ -133,6 +133,13 @@ describe('what was earned', () => {
     expect(days.reduce((many, one) => many + one.won, 0)).toBe(1);
   });
 
+  // Catches: the phone's 30 days cutting their first day at the present hour while it reads as the whole day, so that two screens
+  // had two sums for the same days.
+  it('counts the first day whole, whatever the hour is', () => {
+    const [first] = daysOf(rows, [trade], trade.closedAt + 60_000, NOW);
+    expect(first).toMatchObject({ won: 1, closed: '20' });
+  });
+
   it('counts what stood open before the range began', () => {
     const { moments } = past();
     // on that day the trade was open with 8 of profit: 7.22 with its fee and the funding taken off

@@ -6,7 +6,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Account, Dec, Plug, Point } from '../../plug.ts';
-import { HouseIs, cash, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
@@ -178,7 +178,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const events = usePart(plug.events, (l) =>
       l.reduce((n, e) => n + (e.what === 'deposit' || e.what === 'withdrawal' ? e.id + e.state : ''), ''),
     ),
-    over = usePart(plug.trades ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
+    over = usePart(everyTrade(plug) ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
     marks = useKept(['value' in events && events.value, 'value' in over && over.value, plug], () => marksOf(plug));
   const x0 = then + GAP,
     x1 = w - END,
@@ -372,7 +372,7 @@ function marksOf(plug: Plug): readonly Mark[] {
   for (const e of known(plug.events.read()) ?? [])
     if ((e.what === 'deposit' || e.what === 'withdrawal') && e.amount && e.state === 'done' && !/ in transit /.test(e.words))
       out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount)) : toPixel(e.amount), is: 'money' });
-  for (const t of known(plug.trades?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
+  for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }
 /** What the hand stands on, exactly: when, how much, how far that was from the start of the picture, and what made it. On the right: what the move would make, and which stops and targets it reaches at which price. */
@@ -402,7 +402,7 @@ function Told({
             [stamp(at.t, span), whole === null ? 'Not known' : dollars(whole, 0), '', ''].join('~'),
             ['Some prices before it are missing', '', '', 'dim'].join('~'),
           ].join('|');
-        const ended = (known(plug.trades?.read()) ?? [])
+        const ended = (known(everyTrade(plug)?.read()) ?? [])
           .filter((x) => Math.abs(x.closedAt - at.t) < near)
           .sort((a, b) => Math.abs(a.closedAt - at.t) - Math.abs(b.closedAt - at.t))
           .slice(0, 3);

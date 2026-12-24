@@ -64,6 +64,8 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
+export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
 let shelfOf: { from: readonly Market[]; by: Map<string, Market> } | null = null;
 export function marketsBy(plug: Plug): Map<string, Market> {
   const list = known(plug.markets.read()) ?? [];

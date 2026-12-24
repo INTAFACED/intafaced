@@ -122,7 +122,7 @@ export async function readResults(
     const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, since)]);
     let older = false;
     if (fills.ok && payments.ok) {
-      const trades = tradesOf(fills.data.value, payments.data.value, new Map());
+      const trades = tradesOf(fills.data.value, payments.data.value);
       for (const { market, orders } of closes) {
         const ids = orders.map((id) => id.toLowerCase());
         const last = fills.data.value

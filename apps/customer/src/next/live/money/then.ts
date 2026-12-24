@@ -67,13 +67,22 @@ const ownCloses = (get: Get, market: MarketId, [step, ms]: readonly [string, num
   const now = answered(get(pastCandles(`${market} ${step}`)));
   return has(now) ? { ...now, value: once(now.value, (rows) => ofCandles(rows, ms, now.at)) } : now;
 };
+type Price = (asset: string, at: Time) => Scaled | null;
+type ClosesBy = ReadonlyMap<string, readonly Closes[]>;
+const priceOf =
+  (by: ClosesBy): Price =>
+  (asset, at) => {
+    const all = by.get(asset) ?? [];
+    return closeAt(all, at) ?? near(all, at)?.price ?? latest(all, at);
+  };
 /** The price of a coin at any moment that `step` reaches back to. A coin whose candles are still being read says `loading`. */
 export function pricesAt(
   get: Get,
   coins: Iterable<string>,
   step: readonly [string, number],
   shared = false,
-): ((asset: string, at: Time) => Scaled | null) | 'loading' {
+  made: (by: ClosesBy) => Price = priceOf,
+): Price | 'loading' {
   const asks = [...coins];
   const priced = get(quotes);
   // which coins have a market comes with the quotes: before them no price is known, and none is missing yet
@@ -87,13 +96,19 @@ export function pricesAt(
     if (!has(now) && now.missing === 'loading') return 'loading';
     by.set(asset, [...(has(now) ? [now.value] : []), ...(shared ? sharedCloses(get, market) : [])]);
   }
-  return (asset, at) => {
-    const all = by.get(asset) ?? [];
-    return closeAt(all, at) ?? near(all, at)?.price ?? latest(all, at);
-  };
+  return made(by);
 }
 const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PERP`];
 
+let paid: { readonly by: ClosesBy; readonly price: Price } | null = null;
+/** The same function for as long as its candles are the same ones: months of rows are made with it, and new quotes come every second. */
+function samePrice(by: ClosesBy): Price {
+  const isSame = (was: ClosesBy) =>
+    was.size === by.size &&
+    [...by].every(([asset, all]) => all.length === was.get(asset)?.length && all.every((one, k) => one === was.get(asset)?.[k]));
+  if (!paid || !isSame(paid.by)) paid = { by, price: priceOf(by) };
+  return paid.price;
+}
 /** What a coin was worth on the day it moved: the one answer for every list of moves. */
 export const paidAt = (get: Get, moved: readonly Moved[]) => {
   const coins = new Set(moved.flatMap((one) => [...one.legs, ...(one.fee ? [one.fee] : [])]).map((one) => one.asset));
@@ -101,6 +116,8 @@ export const paidAt = (get: Get, moved: readonly Moved[]) => {
     get,
     [...coins].filter((one) => !isDollar(one)),
     STEPS.ALL,
+    false,
+    samePrice,
   );
 };
 
