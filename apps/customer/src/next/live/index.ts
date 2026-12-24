@@ -257,6 +257,7 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  lately: market.lately,
   account: money.ownAccount,
   worth: then.worth,
   change: then.change,
