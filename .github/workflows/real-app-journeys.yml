@@ -56,6 +56,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
+  LOCAL_STACK_HOST: 'off'
 
 jobs:
   touch:
