@@ -10,10 +10,10 @@ import type { ApiResult } from '../../../shared/api';
 import { useTimeout } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { createVenueWalletApi, type VenueConnection } from '../venue-wallet/venue-wallet-api';
+import { createVenueWalletApi, readSharedVenueWalletStatus, type VenueConnection } from '../venue-wallet/venue-wallet-api';
 import { venueWalletCopy } from '../venue-wallet/venue-wallet-copy';
 import { venueRefusal } from '../venue-wallet/connect-wallet';
-import { createEmbeddedWalletApi } from './embedded-wallet-api';
+import { createEmbeddedWalletApi, forgetEmbeddedWalletStatus, readSharedEmbeddedStatus } from './embedded-wallet-api';
 import { embeddedWalletCopy, type EmbeddedWalletCopyKey } from './embedded-wallet-copy';
 import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
 import { answerLost, codeOf, walletMaker } from './make-wallet';
@@ -93,18 +93,29 @@ export function useEmbeddedWallet() {
   const { api, userId } = useSession();
   const embedded = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
-  const status = useResource<ProtocolEmbeddedWalletStatus>(
+  const rawStatus = useResource<ProtocolEmbeddedWalletStatus>(
     (signal) =>
       userId
-        ? embedded.status(signal)
+        ? readSharedEmbeddedStatus(api, signal)
         : Promise.resolve({
             ok: true as const,
             data: { provider: null, wallet: null, gasSponsor: { set: false as const, code: GAS_SPONSOR_UNSET } },
           }),
     `embedded-wallet:${userId ?? 'out'}`,
   );
+  const status = useMemo(
+    () => ({
+      resource: rawStatus.resource,
+      reload: () => {
+        forgetEmbeddedWalletStatus(api);
+        rawStatus.reload();
+      },
+    }),
+    [api, rawStatus],
+  );
   const connections = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
+    (signal) =>
+      userId ? readSharedVenueWalletStatus(api, signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } }),
     `embedded-wallet-venue:${userId ?? 'out'}`,
   );
   const [made, setMade] = useState<{ wallet: ProtocolEmbeddedWalletRecord; provider: ProtocolEmbeddedWalletProvider | null } | null>(null);

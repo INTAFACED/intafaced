@@ -3,7 +3,7 @@ import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafac
 import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
-import { createEmbeddedWalletApi, type EmbeddedWalletApi } from './embedded-wallet-api';
+import { createEmbeddedWalletApi, readSharedEmbeddedStatus, type EmbeddedWalletApi } from './embedded-wallet-api';
 import { walletMaker } from './make-wallet';
 import type { ApiClient } from '../../../shared/api';
 
@@ -144,5 +144,43 @@ describe('the TEST provider client', () => {
       body: 'TEST wallet provider shows your key only once, and it was already shown. No key was shown or sent this time.',
       reference: 'wallet.export_spent',
     });
+  });
+
+  it('shared embedded status deduplicates in-flight reads, isolates aborts, and invalidates on create/backedUp', async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gasSponsor = { set: false as const, code: GAS_SPONSOR_UNSET };
+    let backedUpAt: string | undefined;
+    const api = {
+      call: async (record: { name: string }) => {
+        if (record.name === 'protocol.embeddedWallet.status') {
+          calls += 1;
+          if (calls === 1) await gate;
+          return { ok: true as const, data: { provider: TEST, wallet: null, gasSponsor, ...(backedUpAt ? { backedUpAt } : {}) } };
+        }
+        if (record.name === 'protocol.embeddedWallet.backedUp') {
+          backedUpAt = '2026-12-24T00:00:00.000Z';
+          return { ok: true as const, data: { backedUpAt } };
+        }
+        return { ok: true as const, data: {} };
+      },
+    } as Pick<ApiClient, 'call'>;
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const p1 = readSharedEmbeddedStatus(api, ac1.signal);
+    const p2 = readSharedEmbeddedStatus(api, ac2.signal);
+    ac1.abort();
+    expect(await p1).toMatchObject({ ok: false, reason: 'aborted' });
+    release();
+    expect(await p2).toMatchObject({ ok: true, data: { provider: TEST, wallet: null } });
+    expect(calls).toBe(1);
+    expect(await readSharedEmbeddedStatus(api)).toMatchObject({ ok: true, data: { provider: TEST, wallet: null } });
+    expect(calls).toBe(1);
+    await createEmbeddedWalletApi(api).backedUp();
+    expect(await readSharedEmbeddedStatus(api)).toMatchObject({ ok: true, data: { backedUpAt } });
+    expect(calls).toBe(2);
   });
 });
