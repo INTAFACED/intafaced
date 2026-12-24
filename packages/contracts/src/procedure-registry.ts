@@ -234,6 +234,7 @@ import * as m_trade_grid_procedures from './trade-grid-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
+import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
 import * as m_trade_options_procedures from './trade-options-procedures.js';
 import * as m_trade_options_volume_procedures from './trade-options-volume-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
@@ -242,6 +243,7 @@ import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.
 import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
+import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
 import * as m_trade_signals_procedures from './trade-signals-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
@@ -2045,6 +2047,8 @@ const part_trade_limit_procedures: readonly ProcedureRecord[] = [
   m_trade_limit_procedures.TRADE_LIMIT_OFF,
 ];
 
+const part_trade_market_days_procedures: readonly ProcedureRecord[] = [m_trade_market_days_procedures.TRADE_MARKET_DAYS];
+
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   m_trade_options_procedures.TRADE_OPTIONS_POLICY,
   m_trade_options_procedures.TRADE_OPTIONS_CATALOGUE,
@@ -2095,6 +2099,11 @@ const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [
   m_trade_risk_alerts_procedures.RISK_ALERTS_SET,
   m_trade_risk_alerts_procedures.RISK_ALERTS_OFF,
   m_trade_risk_alerts_procedures.RISK_ALERTS_LIST,
+];
+
+const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
+  m_trade_shared_trades_procedures.SHARED_TRADE_SHARE,
+  m_trade_shared_trades_procedures.SHARED_TRADE_READ,
 ];
 
 const part_trade_signals_procedures: readonly ProcedureRecord[] = [
@@ -2359,6 +2368,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_limit_procedures,
+  ...part_trade_market_days_procedures,
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
@@ -2367,6 +2377,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
+  ...part_trade_shared_trades_procedures,
   ...part_trade_signals_procedures,
   ...part_trade_staff_access_procedures,
   ...part_trade_venue_action_procedures,
