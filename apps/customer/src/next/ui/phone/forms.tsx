@@ -1511,7 +1511,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
                 ['To', to, (x: Where) => lead(x === from ? to : from, x)],
               ] as const
             ).map(([name, on, press]) => (
-              <div key={name} className="f-row two" role="group" aria-label={name}>
+              <div key={name} className="f-row f-ends" role="group" aria-label={name}>
                 <span>{name}</span>
                 <div className="f-chips small">
                   {ends.map((x) => (
