@@ -9,7 +9,7 @@
  * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
  * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
  */
-import type { Dec, Live, MarketId, Side, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Plug, Side, Time } from '../plug.ts';
 
 /** `book`: one the app picked itself (`books`). Whose it is, nobody is told. */
 export type CopyFrom = { readonly address: string } | { readonly book: string };
@@ -174,6 +174,8 @@ export interface Book {
  * `now` says the same, and what happens on the way.
  */
 export interface CopyPart {
+  /** A read-only view at the prices of the read. The active account keeps its own balances and orders. */
+  view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */

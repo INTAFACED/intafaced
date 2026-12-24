@@ -188,3 +188,37 @@ it('the past comes behind the copy, and once it is there everything is read agai
   // meanwhile nobody can say what the last 24 hours brought
   expect(waits).toEqual([false, true, false]);
 });
+
+// A null price from the copy means the position cannot liquidate on its own. Unknown margin must not stand in for it.
+it('keeps a known absence of a liquidation price distinct from missing margin data on a read', async () => {
+  const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const state = seen.find((s) => s.at === 'read');
+  if (!state || state.at !== 'read') throw new Error('no account read');
+  const view = part.view({} as never, {
+    ...state.found,
+    left: [],
+    leftInAll: 0,
+    turned: [],
+    trades: [
+      {
+        market: 'SOL-PERP',
+        side: 'long',
+        entry: '100',
+        size: '10',
+        value: '1000',
+        leverage: '2',
+        isolated: false,
+        margin: '500',
+        result: '0',
+        liquidation: null,
+      },
+    ],
+  });
+  const move = view.whatIf({ 'SOL-PERP': '98' });
+  expect(move.change).toBe('-20');
+  expect(move.unsure).toBeUndefined();
+  expect(move.positions[0]?.ends).toBeNull();
+});
