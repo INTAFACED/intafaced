@@ -68,7 +68,9 @@ import {
   securityHeaders,
   signingSecurityHeaders,
 } from '../../apps/customer/deployment/render-security-headers.mjs';
-import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
+import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT, runHostDispatch } from '../../apps/customer/deployment/host-dispatch.mjs';
+import { ensureLocalStreams } from '../infra/ensure-streams.mjs';
+import { fastEmitProjects, listWorkspacePackageDirs } from './fast-emit-ts.mjs';
 import {
   anvilBin,
   chainRecordPath,
@@ -206,6 +208,9 @@ const P = {
   admin: path.join(REPO, 'apps', 'admin'),
   adminBuildId: path.join(REPO, 'apps', 'admin', '.next', 'BUILD_ID'),
   adminWanted: path.join(STATE, 'admin-wanted'),
+  pgRolesStamp: path.join(STATE, 'pg-roles.stamp'),
+  chainSeedHash: path.join(STATE, 'chain-seed.hash'),
+  chainSeedCache: path.join(STATE, 'chain-seed-cache.json'),
 };
 
 const PORTS = STACK_PORTS;
@@ -808,6 +813,40 @@ function asPgUser(cmd, args, options) {
 }
 const pgServerTool = (tool, args, options) => asPgUser(`${PG_BIN}/${tool}`, args, options);
 
+function asPgUserAsync(cmd, args, options = {}) {
+  const runuser = PG_OS_USER && ['/usr/sbin/runuser', '/sbin/runuser'].find((f) => fs.existsSync(f));
+  if (PG_OS_USER && !runuser) fail(`running as root needs runuser to start Postgres as ${PG_OS_USER}`);
+  const bin = PG_OS_USER ? runuser : cmd;
+  const argv = PG_OS_USER ? ['-u', PG_OS_USER, '--', cmd, ...args] : args;
+  return new Promise((resolve) => {
+    const child = spawn(bin, argv, { stdio: ['ignore', 'pipe', 'pipe'], ...options });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (d) => (stdout += d));
+    child.stderr?.on('data', (d) => (stderr += d));
+    child.on('error', (err) => fail(`${path.basename(cmd)} could not start: ${err.message}`));
+    child.on('close', (status) => resolve({ status: status ?? 1, stdout, stderr }));
+  });
+}
+const pgServerToolAsync = (tool, args, options) => asPgUserAsync(`${PG_BIN}/${tool}`, args, options);
+
+function psqlAsync(secrets, sql, { db = 'postgres', user = DB_ADMIN, password = secrets.pgAdmin, tuples = false } = {}) {
+  const args = ['-X', '-v', 'ON_ERROR_STOP=1', ...(tuples ? ['-At'] : [])];
+  return new Promise((resolve, reject) => {
+    const child = spawn(`${PG_BIN}/psql`, args, { env: pgEnv(secrets, db, user, password), stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', (status) => {
+      if (status !== 0) reject(new Error(`psql failed: ${(stderr || stdout).trim().slice(0, 600)}`));
+      else resolve(stdout);
+    });
+    child.stdin.end(sql);
+  });
+}
+
 function preparePgPaths(extra = []) {
   if (!PG_OS_USER) return;
   const ids = (flag) => Number(spawnSync('id', [flag, PG_OS_USER], { encoding: 'utf8' }).stdout.trim());
@@ -831,18 +870,20 @@ function pgCleanlyStopped() {
   return r.status === 0 && /^Database cluster state:\s+shut down$/mu.test(r.stdout);
 }
 
-function ensurePostgres(secrets) {
+async function ensurePostgres(secrets) {
   if (!pgDurable() && fs.existsSync(path.join(P.pgdata, 'PG_VERSION')) && !pgRunning() && !pgCleanlyStopped()) {
     say('  postgres: the data directory was not stopped cleanly; without crash durability it is made again');
     fs.rmSync(P.pgdata, { recursive: true, force: true });
+    fs.rmSync(P.pgRolesStamp, { force: true });
   }
   if (!fs.existsSync(path.join(P.pgdata, 'PG_VERSION'))) {
     say('  postgres: first run, initialising a dedicated data directory');
+    fs.rmSync(P.pgRolesStamp, { force: true });
     const pwfile = path.join(STATE, 'tmp', 'pg-admin.pw');
     writePrivate(pwfile, `${secrets.pgAdmin}\n`);
     if (PG_OS_USER) fs.chmodSync(path.join(STATE, 'tmp'), 0o711);
     preparePgPaths([pwfile]);
-    const r = pgServerTool(
+    const r = await pgServerToolAsync(
       'initdb',
       [
         '-D',
@@ -854,15 +895,16 @@ function ensurePostgres(secrets) {
         '--auth-host=scram-sha-256',
         '--encoding=UTF8',
         '--locale=C',
+        ...(pgDurable() ? [] : ['--no-sync']),
       ],
-      { encoding: 'utf8', env: baseEnv() },
+      { env: baseEnv() },
     );
     fs.rmSync(pwfile, { force: true });
     if (r.status !== 0) fail(`initdb failed: ${(r.stderr || r.stdout).slice(0, 500)}`);
   }
   if (!pgRunning()) {
     preparePgPaths();
-    const r = pgServerTool(
+    const r = await pgServerToolAsync(
       'pg_ctl',
       [
         '-D',
@@ -874,13 +916,18 @@ function ensurePostgres(secrets) {
         '-w',
         'start',
       ],
-      { encoding: 'utf8', env: baseEnv() },
+      { env: baseEnv() },
     );
     if (r.status !== 0) fail(`pg_ctl start failed (port ${PORTS.postgres} busy?): ${(r.stderr || r.stdout).slice(0, 500)}`);
   }
   markPostgres();
-  const exists = psql(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true }).trim();
-  if (!exists) psql(secrets, `CREATE DATABASE ${DB_NAME}`);
+  const rolesHash = crypto
+    .createHash('sha256')
+    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:${secrets.pgService}`)
+    .digest('hex');
+  if (readText(P.pgRolesStamp) === rolesHash) return;
+  const exists = (await psqlAsync(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true })).trim();
+  if (!exists) await psqlAsync(secrets, `CREATE DATABASE ${DB_NAME}`);
   const roleSql = SCHEMAS.map(
     (s) => `
 DO $$ BEGIN
@@ -893,7 +940,8 @@ CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
 ALTER ROLE svc_${s} SET search_path TO ${s}, public;
 GRANT USAGE ON SCHEMA public TO svc_${s};`,
   ).join('\n');
-  psql(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
 function ensureNatsBinary() {
@@ -974,10 +1022,10 @@ function gitHead() {
   return r.stdout.trim();
 }
 
-function pnpmRun(spawner, args, label, extraEnv, cmd = 'pnpm') {
+function pnpmRun(spawner, args, label, extraEnv, cmd = 'pnpm', cwd = REPO) {
   const logPath = path.join(P.logs, `${label}.log`);
   const fd = fs.openSync(logPath, 'w', 0o600);
-  const result = spawner(cmd, args, { cwd: REPO, env: { ...baseEnv(), ...extraEnv }, stdio: ['ignore', fd, fd] });
+  const result = spawner(cmd, args, { cwd, env: { ...baseEnv(), ...extraEnv }, stdio: ['ignore', fd, fd] });
   const failed = (status) => {
     const tail = fs.readFileSync(logPath, 'utf8').split('\n').slice(-25).join('\n');
     fail(`${label} failed (exit ${status}). Log: ${logPath}\n${tail}`);
@@ -996,8 +1044,8 @@ process.on('exit', () => {
   for (const child of livePnpm) child.kill('SIGTERM');
 });
 
-function runPnpmAsync(args, label, extraEnv = {}, cmd = 'pnpm') {
-  const { fd, result: child, failed } = pnpmRun(spawn, args, label, extraEnv, cmd);
+function runPnpmAsync(args, label, extraEnv = {}, cmd = 'pnpm', cwd = REPO) {
+  const { fd, result: child, failed } = pnpmRun(spawn, args, label, extraEnv, cmd, cwd);
   livePnpm.add(child);
   return new Promise((resolve) => {
     let finished = false;
@@ -1014,6 +1062,11 @@ function runPnpmAsync(args, label, extraEnv = {}, cmd = 'pnpm') {
   });
 }
 
+function runBuildAsync(cmd, args, label, extraEnv = {}, cwd = REPO) {
+  const [bCmd, bArgs] = buildCommand(cmd, args);
+  return runPnpmAsync(bArgs, label, extraEnv, bCmd, cwd);
+}
+
 async function inPool(items, limit, task) {
   const queue = [...items];
   const lane = async () => {
@@ -1023,6 +1076,8 @@ async function inPool(items, limit, task) {
 }
 
 const SOURCE_PATHS = ['services', 'packages', 'apps/customer', 'pnpm-lock.yaml'];
+const BACKEND_SOURCE_PATHS = ['services', 'packages', 'pnpm-lock.yaml'];
+const CUSTOMER_SOURCE_PATHS = ['apps/customer', 'packages', 'pnpm-lock.yaml'];
 
 function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) {
   if (!oldHead) return false;
@@ -1033,7 +1088,55 @@ function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) 
 
 const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
+const gitStatusCache = new Map();
+
+function cachedGitStatus(repo = REPO) {
+  if (gitStatusCache.has(repo)) return gitStatusCache.get(repo);
+  const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], {
+    cwd: repo,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (status.status !== 0 || status.error) {
+    gitStatusCache.set(repo, null);
+    return null;
+  }
+  const entries = [];
+  const raw = status.stdout.toString('utf8').split('\0');
+  for (let i = 0; i < raw.length; i++) {
+    const rec = raw[i];
+    if (rec.length < 4) continue;
+    const xy = rec.slice(0, 2);
+    const file = rec.slice(3);
+    entries.push({ xy, file });
+    if (xy[0] === 'R' || xy[0] === 'C') i += 1;
+  }
+  gitStatusCache.set(repo, entries);
+  return entries;
+}
+
+const pathMatchesAny = (file, paths) => paths.some((p) => file === p || file.startsWith(`${p}/`));
+
+function changedRepoFilesSince(oldHead, head, paths, repo = REPO) {
+  if (!oldHead) return null;
+  const files = new Set();
+  if (oldHead !== head) {
+    const r = spawnSync('git', ['diff', '--name-only', oldHead, head, '--', ...paths], {
+      cwd: repo,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (r.status !== 0 || r.error) return null;
+    for (const line of r.stdout.split('\n')) if (line) files.add(line);
+  }
+  const dirty = cachedGitStatus(repo);
+  if (dirty === null) return null;
+  for (const e of dirty) if (pathMatchesAny(e.file, paths)) files.add(e.file);
+  return [...files];
+}
+
 function worktreeEdits(paths, exclude = [], repo = REPO) {
+  const dirty = cachedGitStatus(repo);
+  if (dirty !== null && !dirty.some((e) => pathMatchesAny(e.file, paths))) return '';
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
   const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...spec], { cwd: repo });
   if (status.status !== 0 || status.error) return `unreadable:${Date.now()}`;
@@ -1291,7 +1394,24 @@ function testedFront(app) {
   return stamp.head === gitHead() && ownCustomerDistOk(stamp, { indexExists: true }) ? path.join(from, app) : null;
 }
 
-function buildBeside(app, dist, env = {}) {
+function viteBinFor(app) {
+  const candidate = path.join(REPO, 'apps', app, 'node_modules', 'vite', 'bin', 'vite.js');
+  return fs.existsSync(candidate) ? candidate : null;
+}
+
+function appHasWorkspaceDeps(app) {
+  const pkgPath = path.join(REPO, 'apps', app, 'package.json');
+  if (!fs.existsSync(pkgPath)) return true;
+  try {
+    const pkg = readJson(pkgPath);
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    return Object.values(deps).some((v) => typeof v === 'string' && v.startsWith('workspace:'));
+  } catch {
+    return true;
+  }
+}
+
+async function buildBeside(app, dist, env = {}, { packagesReady = false } = {}) {
   const next = `${dist}-next`;
   const tested = testedFront(app);
   if (tested) {
@@ -1300,25 +1420,42 @@ function buildBeside(app, dist, env = {}) {
     fs.cpSync(tested, next, { recursive: true });
     return swapBuild(next, dist);
   }
-  if (process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1')
-    runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
-  runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
+  if (!packagesReady && process.env.LOCAL_STACK_BACKEND_PREBUILT !== '1' && appHasWorkspaceDeps(app)) {
+    const ok = await fastEmitProjects(REPO, listWorkspacePackageDirs(REPO));
+    if (!ok) runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
+  }
+  const viteBin = process.env.LOCAL_STACK_BUILD_TSC === '1' ? null : viteBinFor(app);
+  if (viteBin) {
+    await runBuildAsync(
+      process.execPath,
+      [viteBin, 'build', `--outDir=${next}`, '--emptyOutDir'],
+      `build-${app}`,
+      env,
+      path.join(REPO, 'apps', app),
+    );
+  } else {
+    runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
+  }
   swapBuild(next, dist);
 }
 
-const INVITATION_SOURCE_PATHS = ['apps/invitation', 'packages', 'pnpm-lock.yaml'];
+const INVITATION_SOURCE_PATHS = ['apps/invitation', 'pnpm-lock.yaml'];
 
-function ensureInvitationBuilt(rebuild) {
-  const head = gitHead();
-  const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
+function invitationBuildState(rebuild, head = gitHead(), stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {}) {
   const built = fs.existsSync(path.join(P.invitationDist, 'index.html'));
   const edits = worktreeEdits(INVITATION_SOURCE_PATHS);
   const unchanged = (a, b) => sourceUnchangedSince(a, b, INVITATION_SOURCE_PATHS);
   const stamped = { stampRepo: stamp.invitationRepo, stampHead: stamp.invitationHead, stampEdits: stamp.invitationEdits };
-  if (!rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged)) return;
+  const fresh = !rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged);
+  return { head, edits, fresh };
+}
+
+async function ensureInvitationBuilt(rebuild, { forget = true } = {}) {
+  const { head, edits, fresh } = invitationBuildState(rebuild);
+  if (fresh) return;
   say('  build: invitation site (apps/invitation)…');
-  forgetBuild();
-  buildBeside('invitation', P.invitationDist);
+  if (forget) forgetBuild();
+  await buildBeside('invitation', P.invitationDist, {}, { packagesReady: !appHasWorkspaceDeps('invitation') });
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(P.buildStamp, JSON.stringify({ ...now, invitationHead: head, invitationRepo: REPO, invitationEdits: edits }, null, 2));
 }
@@ -1412,51 +1549,125 @@ function ensureRustBinaries(rebuild) {
   }
 }
 
-function ensureBuilt(rebuild, { admin = true } = {}) {
+async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false } = {}) {
   const act = activeCustomerDist();
   if (act.error) fail(`customer folder override is unusable: ${act.error}\n  Fix it, or run: pnpm local:stack customer-dist --clear`);
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
-  if (backend === 'none') {
+  const customerOk = override
+    ? !act.error
+    : ownCustomerDistOk(stamp, { indexExists: fs.existsSync(path.join(P.customerDist, 'index.html')) });
+  const backendEdits = worktreeEdits(BACKEND_SOURCE_PATHS);
+  const customerEdits = worktreeEdits(CUSTOMER_SOURCE_PATHS);
+  const backendHead = stamp.backendHead ?? stamp.head;
+  const customerHead = stamp.customerHead ?? stamp.head;
+  const backendStampEdits = stamp.backendEdits ?? stamp.edits;
+  const customerStampEdits = stamp.customerEdits ?? stamp.edits;
+  const backendFresh =
+    !rebuild &&
+    missing.length === 0 &&
+    stamp.repo === REPO &&
+    backendStampEdits === backendEdits &&
+    sourceUnchangedSince(backendHead, head, BACKEND_SOURCE_PATHS);
+  const customerFresh =
+    override ||
+    (!rebuild &&
+      customerOk &&
+      stamp.repo === REPO &&
+      customerStampEdits === customerEdits &&
+      sourceUnchangedSince(customerHead, head, CUSTOMER_SOURCE_PATHS));
+  const invState = parallelInvitation ? invitationBuildState(rebuild, head, stamp) : { fresh: true };
+
+  if (backendFresh && customerFresh && invState.fresh) {
     say('  build: up to date (use --rebuild to force)');
     if (stamp.head !== head) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head }, null, 2));
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
-  forgetBuild('head');
-  if (backend === 'missing') {
-    say(`  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`);
-    runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
-    writePrivate(
-      P.buildStamp,
-      JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString() }, null, 2),
-    );
-    if (admin) ensureAdminBuilt(rebuild);
-    return;
-  }
+
+  if (!backendFresh || !customerFresh) forgetBuild('head');
+  let packagesReady = backendFresh;
   const backendPkgs = activeBackendPkgs();
-  if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
-    say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
-  } else if (backendPkgs.length) {
-    say(`  build: ${backendPkgs.length} backend service(s) and packages…`);
-    runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+  if (!backendFresh) {
+    if (process.env.LOCAL_STACK_BACKEND_PREBUILT === '1' && missing.length === 0) {
+      say(`  build: ${backendPkgs.length} backend service(s) already prebuilt`);
+      packagesReady = true;
+    } else if (backendPkgs.length) {
+      const changed =
+        !rebuild && missing.length === 0 && stamp.repo === REPO ? changedRepoFilesSince(backendHead, head, BACKEND_SOURCE_PATHS) : null;
+      const activeSet = new Set(backendPkgs);
+      if (changed !== null && !changed.includes('pnpm-lock.yaml')) {
+        const changedDirs = new Set();
+        for (const file of changed) {
+          const m = file.match(/^(packages\/[^/]+|services\/(svc-[^/]+))\//);
+          if (!m) continue;
+          if (m[2] && !activeSet.has(m[2])) continue;
+          if (fs.existsSync(path.join(REPO, m[1], 'src'))) changedDirs.add(m[1]);
+        }
+        const targets = [...changedDirs];
+        if (targets.length === 0) {
+          packagesReady = true;
+        } else {
+          say(`  build: ${targets.length} changed backend package(s)…`);
+          const fastOk = await fastEmitProjects(REPO, targets, { changedFiles: changed });
+          if (fastOk) {
+            packagesReady = true;
+          } else {
+            runPnpm([...backendPkgs.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend');
+          }
+        }
+      } else {
+        const list = backend === 'missing' ? missing : backendPkgs;
+        const label = backend === 'missing' ? 'build-backend-missing' : 'build-backend';
+        say(
+          backend === 'missing'
+            ? `  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`
+            : `  build: ${backendPkgs.length} backend service(s) and packages…`,
+        );
+        const fastOk = await fastEmitProjects(REPO, [...listWorkspacePackageDirs(REPO), ...list.map((s) => `services/${s}`)]);
+        if (fastOk) {
+          packagesReady = true;
+        } else {
+          runPnpm([...list.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], label);
+        }
+      }
+    }
   }
-  if (!override) {
-    say('  build: customer app…');
-    buildBeside('customer', P.customerDist, betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {});
+  if (packagesReady) packagesReady = fs.existsSync(path.join(REPO, 'packages', 'ui', 'dist', 'index.js'));
+
+  const frontTasks = [];
+  if (!customerFresh && !override) {
+    frontTasks.push(
+      (async () => {
+        say('  build: customer app…');
+        await buildBeside('customer', P.customerDist, betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}, { packagesReady });
+      })(),
+    );
   }
+  if (parallelInvitation && !invState.fresh) {
+    frontTasks.push(ensureInvitationBuilt(rebuild, { forget: false }));
+  }
+  if (frontTasks.length) await Promise.all(frontTasks);
+
+  marks = undefined;
+  cachedHostMark = undefined;
+  const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : stamp;
   writePrivate(
     P.buildStamp,
     JSON.stringify(
       {
-        ...stamp,
+        ...after,
         head,
         repo: REPO,
         edits,
+        backendHead: head,
+        backendEdits,
+        customerHead: override ? after.customerHead : head,
+        customerEdits: override ? after.customerEdits : customerEdits,
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
-        customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
+        customerBetaVolt: override ? after.customerBetaVolt : betaVoltBuild(),
       },
       null,
       2,
@@ -1465,7 +1676,105 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   if (admin) ensureAdminBuilt(rebuild);
 }
 
+let dbModulesCache = null;
+async function loadDbModules() {
+  if (dbModulesCache !== null) return dbModulesCache;
+  const dbEntry = path.join(REPO, 'packages', 'db', 'dist', 'index.js');
+  const dbPkg = path.join(REPO, 'packages', 'db', 'package.json');
+  if (!fs.existsSync(dbEntry) || !fs.existsSync(dbPkg)) return null;
+  try {
+    const [{ applyMigrations }, postgresMod] = await Promise.all([
+      import(pathToFileURL(dbEntry).href),
+      import(pathToFileURL(createRequire(dbPkg).resolve('postgres')).href),
+    ]);
+    dbModulesCache = { applyMigrations, postgres: postgresMod.default ?? postgresMod };
+    return dbModulesCache;
+  } catch {
+    return null;
+  }
+}
+
+async function findSchemasBehindFast(secrets, schemas, postgresMod) {
+  if (schemas.length === 0) return [];
+  const sql = postgresMod(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${DB_NAME}`, {
+    max: 1,
+    onnotice: () => undefined,
+  });
+  try {
+    const rustSet = new Set(rustServices());
+    const entries = schemas.map((s) => ({
+      schema: s,
+      table: s === 'ops' ? 'ops.crm_migrations' : `${s}.__migrations`,
+      files: sqlFiles(
+        path.join(rustSet.has(s) ? rustCrate(s) : path.join(REPO, 'services', `svc-${s}`), rustSet.has(s) ? 'migrations' : 'drizzle'),
+      ),
+    }));
+    const tables = entries.map((e) => e.table);
+    const existing = new Set(
+      (await sql`SELECT t, to_regclass(t) IS NOT NULL AS ok FROM unnest(${tables}::text[]) AS t`)
+        .filter((r) => r.ok)
+        .map((r) => String(r.t)),
+    );
+    const unionParts = entries
+      .filter((e) => existing.has(e.table))
+      .map((e) => `SELECT '${e.schema}'::text AS s, name::text AS name FROM ${e.table}`);
+    const recordedBySchema = new Map(schemas.map((s) => [s, []]));
+    if (unionParts.length > 0) {
+      for (const row of await sql.unsafe(unionParts.join(' UNION ALL '))) {
+        recordedBySchema.get(String(row.s))?.push(String(row.name));
+      }
+    }
+    const fileMap = new Map(entries.map((e) => [e.schema, e.files]));
+    return schemasBehind(schemas, {
+      filesOf: (s) => fileMap.get(s) ?? [],
+      recorded: (s) => recordedBySchema.get(s) ?? [],
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+async function migrateTsSchemaInProcess(secrets, schema, { applyMigrations, postgres }) {
+  const sql = postgres(dbUrl(`svc_${schema}`, secrets), { max: 1, onnotice: () => undefined });
+  try {
+    const dir = path.join(REPO, 'services', `svc-${schema}`, 'drizzle');
+    if (schema === 'ops') {
+      await applyMigrations(sql, {
+        schema: 'ops',
+        dir,
+        table: 'ops.crm_migrations',
+        recordedAs: (file) => file.replace(/\.sql$/, ''),
+        log: () => undefined,
+      });
+    } else {
+      await applyMigrations(sql, { schema, dir, log: () => undefined });
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function migrate(secrets, schemas = SCHEMAS) {
+  if (schemas.length === 0) {
+    say('  migrations: none needed applied (idempotent)');
+    return;
+  }
+  const dbMods = await loadDbModules();
+  if (dbMods) {
+    const behind = await findSchemasBehindFast(secrets, schemas, dbMods.postgres);
+    if (behind.length === 0) {
+      say(`  migrations: ${schemas.join(', ')} already up to date`);
+      return;
+    }
+    const rustSet = new Set(rustServices());
+    await inPool(behind, os.availableParallelism(), (s) =>
+      rustSet.has(s)
+        ? runPnpmAsync(['migrate'], `migrate-${s}`, { DATABASE_URL: dbUrl(`svc_${s}`, secrets) }, rustBin(s))
+        : migrateTsSchemaInProcess(secrets, s, dbMods),
+    );
+    say(`  migrations: ${behind.join(', ')} applied (idempotent)`);
+    return;
+  }
   await inPool(schemas, os.availableParallelism(), (s) =>
     rustServices().includes(s)
       ? runPnpmAsync(['migrate'], `migrate-${s}`, { DATABASE_URL: dbUrl(`svc_${s}`, secrets) }, rustBin(s))
@@ -1774,7 +2083,83 @@ export async function forgetOldChain(secrets, { procs = readProcs(), alive = own
   return stopped;
 }
 
-async function startTestChain(secrets) {
+const CHAIN_SEED_MAX_AGE_MS = 12 * 3600_000;
+const CHAIN_IMPERSONATE = [
+  '0x0000000000000000000000000000000000fee5e1',
+  '0x00000000000000000000000000000000000a7e0a',
+  '0x00000000000000000000000000000000000a7e0b',
+];
+
+function chainSeedHash() {
+  const protocolDir = path.join(REPO, 'services', 'svc-protocol');
+  const hash = crypto.createHash('sha256');
+  const scriptFile = path.join(protocolDir, 'scripts', 'seed-test-chain.ts');
+  if (fs.existsSync(scriptFile)) hash.update('seed-test-chain.ts\0').update(fs.readFileSync(scriptFile)).update('\0');
+  const outDir = path.join(protocolDir, 'contracts', 'out');
+  if (fs.existsSync(outDir)) {
+    for (const name of fs
+      .readdirSync(outDir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()) {
+      hash
+        .update(name)
+        .update('\0')
+        .update(fs.readFileSync(path.join(outDir, name)))
+        .update('\0');
+    }
+  }
+  return hash.digest('hex');
+}
+
+async function rpcCall(method, params = [], timeoutMs = 15_000) {
+  const res = await fetch(GATE_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = await res.json();
+  if (body.error) throw new Error(body.error.message ?? JSON.stringify(body.error));
+  return body.result;
+}
+
+async function chainHasCode(address) {
+  if (!address) return false;
+  try {
+    const code = await rpcCall('eth_getCode', [address, 'latest'], 2000);
+    return typeof code === 'string' && code.length > 2;
+  } catch {
+    return false;
+  }
+}
+
+function runSeedScriptAsync(args) {
+  const protocolDir = path.join(REPO, 'services', 'svc-protocol');
+  const tsx = path.join(protocolDir, 'node_modules', '.bin', 'tsx');
+  if (!fs.existsSync(tsx)) return Promise.resolve(runSeedScript(args));
+  return new Promise((resolve) => {
+    const child = spawn(tsx, [path.join(protocolDir, 'scripts', 'seed-test-chain.ts'), ...args], {
+      cwd: protocolDir,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, PROTOCOL_RPC_URL: GATE_URL, PROTOCOL_CHAIN_ID: String(TEST_CHAIN_ID) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000);
+    timer.unref();
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ status: 1, output: `${out}${String(err)}`.trim() });
+    });
+    child.on('close', (status) => {
+      clearTimeout(timer);
+      resolve({ status: status ?? 1, output: out.trim() });
+    });
+  });
+}
+
+async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {}) {
   const bin = anvilBin(process.env);
   let renewed;
   const procs = readProcs();
@@ -1802,8 +2187,55 @@ async function startTestChain(secrets) {
     useSingleHost() ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
   );
   await waitForChain();
-  const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
+  const hash = chainSeedHash();
+  const recordFile = chainRecordPath(STATE);
+  if (!renewed && fs.existsSync(recordFile) && fs.existsSync(P.chainSeedHash)) {
+    try {
+      const stamp = readJson(P.chainSeedHash);
+      const record = readJson(recordFile);
+      if (stamp?.hash === hash && Date.now() - Number(stamp.at) < CHAIN_SEED_MAX_AGE_MS && (await chainHasCode(record?.factory))) {
+        say(`  chain: already seeded: factory ${record.factory}`);
+        return [];
+      }
+    } catch {}
+  }
+  if (renewed && fs.existsSync(P.chainSeedCache)) {
+    try {
+      const cache = readJson(P.chainSeedCache);
+      if (
+        cache?.hash === hash &&
+        typeof cache.state === 'string' &&
+        cache.record?.factory &&
+        Date.now() - Number(cache.savedAt) < CHAIN_SEED_MAX_AGE_MS
+      ) {
+        await rpcCall('anvil_loadState', [cache.state]);
+        const impersonateAddrs = [...new Set([cache.record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
+        for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
+        await rpcCall('evm_setAutomine', [false]);
+        await rpcCall('evm_setIntervalMining', [1]);
+        if (await chainHasCode(cache.record.factory)) {
+          fs.writeFileSync(recordFile, `${JSON.stringify({ ...cache.record, rpcUrl: GATE_URL }, null, 2)}\n`);
+          writePrivate(P.chainSeedHash, JSON.stringify({ hash, at: cache.savedAt }));
+          say(`  chain: restored seeded snapshot: factory ${cache.record.factory}`);
+          await afterPostgres;
+          return forgetOldChain(secrets);
+        }
+      }
+    } catch {}
+  }
+  const seeded = await runSeedScriptAsync(['seed', recordFile]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
+  if (seeded.status === 0 && fs.existsSync(recordFile)) {
+    const now = Date.now();
+    writePrivate(P.chainSeedHash, JSON.stringify({ hash, at: now }));
+    try {
+      const state = await rpcCall('anvil_dumpState', []);
+      if (typeof state === 'string' && state.length > 2) {
+        writePrivate(P.chainSeedCache, JSON.stringify({ hash, savedAt: now, state, record: readJson(recordFile) }));
+      }
+    } catch {}
+  }
+  await afterPostgres;
   return afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });
 }
 
@@ -1876,14 +2308,17 @@ async function rpcChainId() {
   }
 }
 
-function ensureStreams() {
-  const r = spawnSync(process.execPath, [path.join(REPO, 'tooling', 'infra', 'ensure-streams.mjs')], {
-    cwd: REPO,
-    env: { ...baseEnv(), NATS_URL: `nats://${HOST}:${PORTS.nats}`, NATS_STREAM_PREFIX: STREAM_PREFIX },
-    encoding: 'utf8',
-  });
-  if (r.status !== 0) fail(`creating NATS streams failed: ${(r.stderr || r.stdout).slice(-500)}`);
-  say(`  nats streams: ${r.stdout.trim()}`);
+async function ensureStreams() {
+  try {
+    const modules = await ensureLocalStreams({
+      url: `nats://${HOST}:${PORTS.nats}`,
+      prefix: STREAM_PREFIX,
+      monitorUrl: `http://${HOST}:${PORTS.natsMonitor}`,
+    });
+    say(`  nats streams: ${modules.join(',')}`);
+  } catch (err) {
+    fail(`creating NATS streams failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 function identityFounderEnv() {
@@ -2188,15 +2623,16 @@ async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady }
   const { argv, env, cwd, url, extra } = customerPart();
   await stop('customer', readProcs().customer, extra.build, PORTS.customer);
   const procs = readProcs();
-  if (await ready('customer', procs.customer, url, PORTS.customer)) return;
+  if (await ready('customer', procs.customer, url, PORTS.customer)) return false;
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
   if (useSingleHost()) {
     const rec = await startHostedUnit({ name: 'customer', kind: 'helper', env, helperArgs: helperArgsFor('customer', env), extra });
     await waitHealthy('customer', url, rec.pid, 20_000);
-    return;
+    return true;
   }
   const pid = startProc('customer', argv, env, cwd, extra);
   await waitHealthy('customer', url, pid, 20_000);
+  return true;
 }
 
 async function startRailStatements({ stop = stopForNewBuild } = {}) {
@@ -2343,16 +2779,17 @@ async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady
   const { argv, env, cwd, url, extra } = invitationPart();
   await stop('invitation', readProcs().invitation, extra.build, PORTS.invitation);
   const procs = readProcs();
-  if (await ready('invitation', procs.invitation, url, PORTS.invitation)) return;
+  if (await ready('invitation', procs.invitation, url, PORTS.invitation)) return false;
   if (!fs.existsSync(path.join(P.invitationDist, 'index.html'))) fail('invitation build missing; run with --rebuild');
   if (await portOpen(PORTS.invitation)) portTaken(PORTS.invitation, 'invitation');
   if (useSingleHost()) {
     const rec = await startHostedUnit({ name: 'invitation', kind: 'helper', env, helperArgs: helperArgsFor('invitation', env), extra });
     await waitHealthy('invitation', url, rec.pid, 20_000);
-    return;
+    return true;
   }
   const pid = startProc('invitation', argv, env, cwd, extra);
   await waitHealthy('invitation', url, pid, 20_000);
+  return true;
 }
 
 function writeApexStandIn() {
@@ -2373,16 +2810,17 @@ async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {
   const url = `${APEX_ORIGIN}/`;
   const serving = await ready('apex', procs.apex, url, PORTS.apex);
   writeApexStandIn();
-  if (serving) return;
+  if (serving) return false;
   if (await portOpen(PORTS.apex)) portTaken(PORTS.apex, 'apex');
   if (useSingleHost()) {
     const env = baseEnv();
     const rec = await startHostedUnit({ name: 'apex', kind: 'helper', env, helperArgs: helperArgsFor('apex', env), extra: { build } });
     await waitHealthy('apex', url, rec.pid, 20_000);
-    return;
+    return true;
   }
   const pid = startProc('apex', [process.execPath, SCRIPT, '__serve-apex'], baseEnv(), REPO, { build });
   await waitHealthy('apex', url, pid, 20_000);
+  return true;
 }
 
 function adminEnv(secrets) {
@@ -2512,90 +2950,99 @@ async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, no
   return r;
 }
 
+async function pgHealthOk() {
+  if (!pgRunning()) return false;
+  const secrets = readJson(P.secrets);
+  const dbMods = await loadDbModules();
+  if (dbMods) {
+    const sql = dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${DB_NAME}`, {
+      max: 1,
+      connect_timeout: 3,
+      onnotice: () => undefined,
+    });
+    try {
+      await sql`SELECT 1`;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      await sql.end({ timeout: 2 }).catch(() => {});
+    }
+  }
+  try {
+    await psqlAsync(secrets, 'SELECT 1', { db: DB_NAME, tuples: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function healthTable() {
   const procs = readProcs();
-  const rows = [];
-  rows.push([
-    'postgres',
-    PORTS.postgres,
-    pgRunning() ? 'owned' : '-',
-    pgRunning() &&
-    (() => {
-      try {
-        psql(readJson(P.secrets), 'SELECT 1', { db: DB_NAME, tuples: true });
-        return true;
-      } catch {
-        return false;
-      }
-    })()
-      ? 'ok'
-      : 'DOWN',
-  ]);
-  rows.push(await natsHealthRow({ procs }));
   const chain = testChain();
-  for (const n of serviceNames()) rows.push(await serviceHealthRow(n, { procs, chain }));
-  if (procs.chain) {
-    const status = await chainStatus();
-    const answer = await rpcChainId();
-    rows.push([
-      'chain (TEST)',
-      `${CHAIN_PORTS.gate}`,
-      procs.chain.pid ?? '-',
-      answer === `0x${TEST_CHAIN_ID.toString(16)}`
-        ? `ok (anvil ${TEST_CHAIN_ID}, gate open)`
-        : status.gate === 'closed'
-          ? 'ok (gate closed by a journey)'
-          : 'DOWN',
-    ]);
-  }
-  const statements = await httpGet(`${urlOf('rail-statements')}/health`, 2500);
-  rows.push(
+  const wanted = adaptersWanted();
+  const adminWanted = readText(P.adminWanted) !== 'off';
+  const teamCert = path.join(P.tls, 'team-tls.crt');
+  const [pgOk, natsRow, serviceRows, chainRow, statements, adapterRows, cust, invitation, apex, admin, teamTlsOk] = await Promise.all([
+    pgHealthOk(),
+    natsHealthRow({ procs }),
+    Promise.all(serviceNames().map((n) => serviceHealthRow(n, { procs, chain }))),
+    procs.chain
+      ? Promise.all([chainStatus(), rpcChainId()]).then(([status, answer]) => [
+          'chain (TEST)',
+          `${CHAIN_PORTS.gate}`,
+          procs.chain.pid ?? '-',
+          answer === `0x${TEST_CHAIN_ID.toString(16)}`
+            ? `ok (anvil ${TEST_CHAIN_ID}, gate open)`
+            : status.gate === 'closed'
+              ? 'ok (gate closed by a journey)'
+              : 'DOWN',
+        ])
+      : Promise.resolve(null),
+    httpGet(`${urlOf('rail-statements')}/health`, 2500),
+    Promise.all(['test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted }))),
+    httpGet(`${CUSTOMER_ORIGIN}/`, 2500),
+    httpGet(`${INVITATION_ORIGIN}/`, 2500),
+    httpGet(`${APEX_ORIGIN}/`, 2500),
+    adminWanted || ownedAlive(procs.admin) ? httpGet(`${ADMIN_ORIGIN}/login`, 4000) : Promise.resolve({ status: 0, text: '' }),
+    (adminWanted || ownedAlive(procs['team-tls'])) && fs.existsSync(teamCert) ? teamTlsAnswers(teamCert, 4000) : Promise.resolve(false),
+  ]);
+  const rows = [
+    ['postgres', PORTS.postgres, pgRunning() ? 'owned' : '-', pgOk ? 'ok' : 'DOWN'],
+    natsRow,
+    ...serviceRows,
+    ...(chainRow ? [chainRow] : []),
     siteRow(
       'rail-statements',
       PORTS['rail-statements'],
       procs['rail-statements']?.pid,
       statements.status === 200 ? 'ok (TEST)' : `DOWN (${statements.status})`,
     ),
-  );
-  const wanted = adaptersWanted();
-  for (const name of ['test-venue', 'test-venue-b', 'test-wallet-provider']) rows.push(await adapterHealthRow(name, { procs, wanted }));
-  const cust = await httpGet(`${CUSTOMER_ORIGIN}/`, 2500);
-  rows.push(
+    ...adapterRows,
     siteRow(
       'customer',
       PORTS.customer,
       procs.customer?.pid,
       cust.status === 200 && cust.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${cust.status})`,
     ),
-  );
-  const invitation = await httpGet(`${INVITATION_ORIGIN}/`, 2500);
-  rows.push(
     siteRow(
       'invitation',
       PORTS.invitation,
       procs.invitation?.pid,
       invitation.status === 200 && invitation.text.includes(BANNER_HTML) ? 'ok (banner on)' : `DOWN (${invitation.status})`,
     ),
-  );
-  const apex = await httpGet(`${APEX_ORIGIN}/`, 2500);
-  rows.push(
     siteRow(
       'apex',
       PORTS.apex,
       procs.apex?.pid,
       apex.status === 200 && apex.text.includes(BANNER_HTML) ? 'ok (TEST)' : `DOWN (${apex.status})`,
     ),
-  );
-  const admin = await httpGet(`${ADMIN_ORIGIN}/login`, 4000);
-  const teamCert = path.join(P.tls, 'team-tls.crt');
-  const teamTlsOk = fs.existsSync(teamCert) && (await teamTlsAnswers(teamCert, 4000));
-  rows.push(
     ...consoleRows({
-      adminWanted: readText(P.adminWanted) !== 'off',
+      adminWanted,
       admin: { port: PORTS.admin, pid: procs.admin?.pid, status: admin.status },
       teamTls: { port: PORTS['team-tls'], pid: procs['team-tls']?.pid, ok: teamTlsOk },
     }),
-  );
+  ];
   const w = [Math.max(17, ...rows.map((r) => String(r[0]).length + 1)), 12, 8];
   say(`  ${'SERVICE'.padEnd(w[0])}${'PORT'.padEnd(w[1])}${'PID'.padEnd(w[2])}HEALTH`);
   for (const r of rows) say(`  ${String(r[0]).padEnd(w[0])}${String(r[1]).padEnd(w[1])}${String(r[2]).padEnd(w[2])}${r[3]}`);
@@ -2721,9 +3168,9 @@ async function cmdBuild(flags) {
   adoptEnvCustomerDist();
   const rebuild = flags.includes('--rebuild');
   if (!flags.includes('--no-admin') && !profileOff('admin')) ensureAdminBuilt(rebuild);
-  if (!profileOff('invitation')) ensureInvitationBuilt(rebuild);
+  if (!profileOff('invitation')) await ensureInvitationBuilt(rebuild);
   // The Customer app goes last: beside a running stack, its pages find their files until just before the restart.
-  ensureBuilt(rebuild, { admin: false });
+  await ensureBuilt(rebuild, { admin: false });
   say(`  build: stamp ${P.buildStamp}`);
 }
 
@@ -2784,11 +3231,12 @@ async function cmdSwitch(flags) {
     }
   }
   say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
-  ensurePostgres(secrets);
-  ensureStreams();
+  await Promise.all([ensurePostgres(secrets), ensureStreams()]);
   const schemas = SCHEMAS.filter((s) => parts.some((p) => p.name === s));
-  const schemasLeft = (among) =>
-    schemasBehind(among, {
+  const dbMods = await loadDbModules();
+  const schemasLeft = async (among) => {
+    if (dbMods) return findSchemasBehindFast(secrets, among, dbMods.postgres);
+    return schemasBehind(among, {
       filesOf: (s) => sqlFiles(path.join(migrationStep(s, secrets).cwd, rustServices().includes(s) ? 'migrations' : 'drizzle')),
       recorded: (s) => {
         const table = s === 'ops' ? 'ops.crm_migrations' : `${s}.__migrations`;
@@ -2796,7 +3244,8 @@ async function cmdSwitch(flags) {
         return there ? psql(secrets, `SELECT name FROM ${table}`, { db: DB_NAME, tuples: true }).trim().split('\n') : [];
       },
     });
-  const behind = schemasLeft(schemas);
+  };
+  const behind = await schemasLeft(schemas);
   const identityPart = parts.find((p) => p.name === 'identity');
   if (hostedSwitch && parts.some(isHostedPart)) {
     let shut = false;
@@ -2820,11 +3269,13 @@ async function cmdSwitch(flags) {
         );
       }
       if (behind.length) {
+        const rustSet = new Set(rustServices());
         await inPool(behind, os.availableParallelism(), (s) => {
+          if (dbMods && !rustSet.has(s)) return migrateTsSchemaInProcess(secrets, s, dbMods);
           const step = migrationStep(s, secrets);
           return runPnpmAsync(step.argv.slice(1), step.name, step.env, step.argv[0]);
         });
-        const left = schemasLeft(behind);
+        const left = await schemasLeft(behind);
         if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
       }
       if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
@@ -2879,7 +3330,7 @@ async function cmdSwitch(flags) {
       gone,
       steps: behind.map((s) => migrationStep(s, secrets)),
       migrated: async () => {
-        const left = schemasLeft(behind);
+        const left = await schemasLeft(behind);
         if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
         if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
       },
@@ -3181,20 +3632,39 @@ async function cmdStart(flags) {
   ensureNatsBinary();
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
-  ensureBuilt(flags.includes('--rebuild'), { admin });
-  if (on('invitation') && (!only || only.includes('invitation'))) ensureInvitationBuilt(flags.includes('--rebuild'));
-  ensurePostgres(secrets);
+  await ensureBuilt(flags.includes('--rebuild'), {
+    admin,
+    parallelInvitation: on('invitation') && (!only || only.includes('invitation')),
+  });
+  const again = await settleHost(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
     await cmdStop(['agents']);
-  const toStart = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
-  const agentsEmpty = agentsCatalogueOff() && toStart.some((d) => d.name === 'agents');
-  if (agentsEmpty) await resetAgentsEmptyCatalogue(secrets);
-  if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
-  await startNats();
-  ensureStreams();
-  const chainRenewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
-  const again = await settleHost(secrets);
+  const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
+  if (staleWanted.length) {
+    const procsBefore = readProcs();
+    await Promise.all(staleWanted.map((d) => stopForNewBuild(d.name, procsBefore[d.name], markOf(d), PORTS[d.name])));
+  }
+  let resolvePgReady;
+  const pgReady = new Promise((r) => {
+    resolvePgReady = r;
+  });
+  const [{ toStart, agentsEmpty }, , chainRenewed] = await Promise.all([
+    (async () => {
+      await ensurePostgres(secrets);
+      resolvePgReady();
+      const started = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
+      const agentsEmptyLocal = agentsCatalogueOff() && started.some((d) => d.name === 'agents');
+      if (agentsEmptyLocal) await resetAgentsEmptyCatalogue(secrets);
+      if (started.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
+      return { toStart: started, agentsEmpty: agentsEmptyLocal };
+    })(),
+    (async () => {
+      await startNats();
+      await ensureStreams();
+    })(),
+    on('protocol') && (!only || only.includes('protocol')) ? startTestChain(secrets, { afterPostgres: pgReady }) : Promise.resolve([]),
+  ]);
   const has = (name) => !only || only.includes(name) || again.includes(name);
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
@@ -3206,27 +3676,37 @@ async function cmdStart(flags) {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
-  if (on('rail-statements') && (has('rail-statements') || has('ledger'))) await startRailStatements();
+  const adapterTasks = [];
+  if (on('rail-statements') && (has('rail-statements') || has('ledger'))) adapterTasks.push(startRailStatements());
   if (userVenueOn() && (has('trade') || has('test-venue'))) {
-    await startTestVenue();
-    if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) await startTestVenue('test-venue-b');
+    adapterTasks.push(startTestVenue());
+    if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) adapterTasks.push(startTestVenue('test-venue-b'));
   }
-  if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) await startTestWalletProvider();
+  if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) adapterTasks.push(startTestWalletProvider());
+  if (adapterTasks.length) await Promise.all(adapterTasks);
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   await startServices(withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name)));
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
-  try {
-    await ensureLocalTestFounders();
-    if (on('ops') && has('ops')) await pinOpsFounders();
-  } catch (err) {
-    fail(err instanceof Error ? err.message : String(err));
-  }
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
-  if (on('customer') && has('customer')) await startCustomer();
-  if (on('invitation') && has('invitation')) await startInvitation();
-  if (on('apex') && has('apex')) await startApex();
-  if (HOST_SITES.some(has)) await checkLocalTestHosts();
+  const [, custStarted, invStarted, apexStarted] = await Promise.all([
+    (async () => {
+      try {
+        await ensureLocalTestFounders();
+        if (on('ops') && has('ops')) await pinOpsFounders();
+      } catch (err) {
+        fail(err instanceof Error ? err.message : String(err));
+      }
+    })(),
+    on('customer') && has('customer') ? startCustomer() : Promise.resolve(false),
+    on('invitation') && has('invitation') ? startInvitation() : Promise.resolve(false),
+    on('apex') && has('apex') ? startApex() : Promise.resolve(false),
+  ]);
+  if (
+    HOST_SITES.some(has) &&
+    (custStarted || invStarted || apexStarted || !fs.existsSync(P.hostReceipt) || Object.keys(localTestHosts()).length === 0)
+  )
+    await checkLocalTestHosts();
   if (admin && (!only || only.includes('admin'))) await startAdmin(secrets);
   if (admin && (!only || only.includes('admin') || only.includes('team-tls'))) await startTeamTls();
   say('');
@@ -3391,17 +3871,13 @@ export function localTestHosts(env = process.env) {
 
 async function checkLocalTestHosts() {
   fs.rmSync(P.hostReceipt, { force: true });
-  const check = path.join(REPO, 'apps', 'customer', 'deployment', 'host-dispatch.mjs');
-  const env = { PATH: PNPM_PATH, HOME: os.homedir(), APP_ENV: 'test', ...localTestHosts() };
-  const result = await new Promise((done) => {
-    const child = spawn(process.execPath, [check, '--local-test', '--out', P.hostReceipt], { env, cwd: REPO });
-    let out = '';
-    child.stdout.on('data', (chunk) => (out += chunk));
-    child.stderr.on('data', (chunk) => (out += chunk));
-    child.on('close', (status) => done({ status, out }));
-  });
-  for (const line of result.out.trim().split('\n').filter(Boolean)) say(`  ${line}`);
-  if (result.status !== 0) say(`  host dispatch (TEST): exited ${result.status}; the Help room shows no host as served`);
+  const env = { APP_ENV: 'test', ...localTestHosts() };
+  const { ok, hosts, written } = await runHostDispatch({ env, receiptFile: P.hostReceipt, localTest: true });
+  for (const host of hosts) {
+    say(`  host dispatch (TEST): ${host.role} ${host.host ?? '(not checked)'} ${host.result}${host.detail ? ` (${host.detail})` : ''}`);
+  }
+  say(`  host dispatch (TEST): ${written ? `receipt ${P.hostReceipt}` : 'no receipt written'}`);
+  if (!ok) say('  host dispatch (TEST): exited 1; the Help room shows no host as served');
 }
 
 const MIME = {
