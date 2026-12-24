@@ -14,6 +14,7 @@ import { useCuts } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
+import { costs, gets, makes } from './cents.ts';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { askReview, useOn } from '../columns/kept.ts';
@@ -60,7 +61,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
-    b = market ? baseOf(plug, market) : '';
+    b = market ? baseOf(plug, market) : '',
+    buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [r, set] = useState<Reviewed | null>(null),
     [no, refuse] = useState<string | null>(null),
     [awake, wake] = useState(false),
@@ -164,18 +166,18 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       {v ? (
         <div className="facts">
           {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
-          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', cash(v.value)) : null}
+          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
           {v.price && draft.do !== 'protect' ? fact('Price you get', priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
-          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span>) : null}
-          {v.fee ? fact('Fee', cash(v.fee)) : null}
+          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
+          {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.exits?.stop
-            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>)
+            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{makes(atStop(v))}</span>)
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
           {v.exits?.target
-            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>)
+            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>)
             : null}
           {v.liquidation.after || v.noLiquidationAfter
             ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
@@ -512,8 +514,8 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
           {fact('Leaves your wallet', `${many(s.amount, 8)} ${ask.asset}`)}
           {fact('Price you get', priced(m, s.price))}
           {fact('Worth', cash(s.value))}
-          {fact('Fee', cash(s.fee))}
-          {fact('You get', <b>{cash(s.gets)}</b>)}
+          {fact('Fee', costs(s.fee))}
+          {fact('You get', <b>{gets(s.gets)}</b>)}
           <div className="fct head">
             <span>Your wallet</span>
             <small>now</small>
