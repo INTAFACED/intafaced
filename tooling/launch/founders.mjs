@@ -19,7 +19,10 @@ const hashOf = (body) =>
 export function invited({ env, own }) {
   const { codes, hashes, expiresAt } = generateInvites();
   Object.assign(env, { IDENTITY_FOUNDER_INVITE_HASHES: hashes.join(','), IDENTITY_FOUNDER_INVITE_EXPIRES_AT: expiresAt });
-  own['svc-identity'].IDENTITY_FOUNDER_SESSION_SCOPES = 'admin:read,admin:write';
+  Object.assign(own['svc-identity'], {
+    IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write',
+    IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
+  });
   return codes;
 }
 
