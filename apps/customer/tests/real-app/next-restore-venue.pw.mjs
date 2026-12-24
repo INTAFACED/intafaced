@@ -9,7 +9,7 @@ const run = nextVenue('restore');
 const wait = { timeout: 30000 };
 const symbol = 'ETH-PERP';
 // Catches a desk restored by name only, with a detached book still sitting over the chart or quoting a different market.
-test('J-charts-desk-07 #2 drag the order book across the chart, resize and restore the trading desk', async ({ page }) => {
+test('J-charts-desk-07 #2 drag the order book across the chart, resize and restore the selected desk', async ({ page }) => {
   test.setTimeout(210000);
   page.setDefaultTimeout(30000);
   await page.setViewportSize({ width: 1700, height: 1000 });
@@ -66,7 +66,10 @@ test('J-charts-desk-07 #2 drag the order book across the chart, resize and resto
   await expect.poll(async () => (await bounds())?.[2], wait).toBeGreaterThan(shifted[2]);
   await live();
   await button('Desks').click();
-  await button('Trading back to how it came').click();
+  const desks = page.getByRole('dialog', { name: 'Desks', exact: true });
+  const selected = desks.getByRole('button', { pressed: true }).filter({ hasText: 'Changed by you' });
+  const title = await selected.locator('b').innerText();
+  await desks.getByRole('button', { name: title + ' back to how it came', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect.poll(bounds, wait).toEqual(initial);
   await live();
