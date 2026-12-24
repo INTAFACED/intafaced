@@ -20,3 +20,14 @@ test('the screening list reaches every service, not only the edge', () => {
 test('svc-bank money-out step-up defaults to required', () => {
   assert.match(compose, /BANK_STEP_UP_MONEY_OUT:\s*\$\{BANK_STEP_UP_MONEY_OUT:-required\}/);
 });
+
+// Catches: a service whose settings have no way in, and one that is handed another service's secrets.
+test('each service is given its own settings file, and no other', () => {
+  const services = compose.split(/\n(?=  [a-z0-9-]+:\n)/).filter((block) => /\n      SERVICE_NAME: /.test(block));
+  assert.ok(services.length >= 17, `${services.length} services`);
+  for (const block of services) {
+    const [, name] = /\n      SERVICE_NAME: (\S+)/.exec(block);
+    const files = [...block.matchAll(/SETTINGS_DIR:-\.\/\.env\.d\}\/([a-z0-9-]+)\.env/g)].map((found) => found[1]);
+    assert.deepEqual(files, [name]);
+  }
+});
