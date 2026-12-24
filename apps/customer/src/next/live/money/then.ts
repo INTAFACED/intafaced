@@ -172,7 +172,10 @@ export const pastFor = perKey((key) => {
       price,
       paid,
       // a place that nobody can read isn't in the total, and so not in its change either
-      notes: of === 'everything' ? unread : [],
+      notes: [
+        ...(of === 'everything' ? unread : []),
+        ...(moved.some((one) => one.kind === 'apart') ? ['Money in a sub-account or a vault isn’t counted here.'] : []),
+      ],
       ...only,
     });
     if ('why' in past) return { missing: 'unread', why: past.why };
