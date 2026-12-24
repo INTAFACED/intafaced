@@ -2,6 +2,7 @@ import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
 import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
 import Fastify from 'fastify';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
@@ -159,6 +160,7 @@ const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,

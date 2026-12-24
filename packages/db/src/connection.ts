@@ -7,6 +7,13 @@ export function requireConnection(db: Queryable): Sql {
   throw new Error('requireConnection: a transaction cannot begin another; use savepoint');
 }
 
+/**
+ * How long a pool waits, in seconds, before it knocks again on a database that is away. The library's own rule counts the
+ * failed tries of all its connections together: ten of them reach its longest wait, 10 to 20 seconds, within the first second,
+ * and everybody waits that long after the database is back.
+ */
+export const databaseRetrySeconds = (): number => 0.25 + Math.random() * 0.5;
+
 export type Isolation = 'serializable' | 'repeatable read' | 'read committed';
 
 export interface TransactionOptions {
