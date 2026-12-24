@@ -13,7 +13,13 @@ const money = (v) => (v < 0n ? -1n : 1n) * ((abs(v) + U / 200n) / (U / 100n));
 const min = (a, b) => (a < b ? a : b);
 export const sum = (rows, f) => rows.reduce((n, x) => n + f(x), 0n);
 const product = (a, b) => (a * b) / U;
-const blank = () => ({ qty: 0n, cost: 0n, fees: 0n, closed: 0n, paid: 0n });
+// The practice account settles exact value. Each reported fill uses the market step for its displayed basis.
+// Check those two independently and keep any cent where the displayed result diverges from the cash.
+const basis = (m, cost, size) => {
+  const step = m === 'BTC-PERP' ? U / 10n : U / 10000n;
+  return ((abs(cost) * U) / (abs(size) * step)) * step;
+};
+const blank = () => ({ cashMade: 0n, qty: 0n, cost: 0n, fees: 0n, closed: 0n, paid: 0n });
 export function tally(raw, marks) {
   const lots = new Map(),
     held = new Map(),
@@ -79,19 +85,29 @@ export function tally(raw, marks) {
     if (before !== x.positionBefore) wrong.push('before');
     const cuts = before * delta < 0n ? min(amount, abs(before)) : 0n;
     if (cuts) {
-      const removed = (p.cost * cuts) / abs(before);
-      const realised = (before > 0n ? 1n : -1n) * product(price, cuts) - removed;
+      const micro = U / 1000000n;
+      const remainder = ((p.cost * (abs(before) - cuts)) / (abs(before) * micro)) * micro;
+      const removed = p.cost - remainder;
+      const realised = product(price - basis(m, p.cost, before), before > 0n ? cuts : -cuts);
+      const change = product(price, before > 0n ? cuts : -cuts) - removed;
       if (x.realisedPnl !== realised) wrong.push('settlement');
       p.cost -= removed;
       p.closed += realised;
-      cash += realised;
+      cash += change;
+      p.cashMade += change;
       result += realised;
       r.closed = (r.closed ?? 0n) + realised;
     }
     if (before !== 0n && before * after <= 0n) {
       const carry = (fee * abs(after)) / amount;
       r.whole = p.closed + p.paid - p.fees - fee + carry;
-      ended.push({ m, id: x.fillId, net: p.closed + p.paid - p.fees - fee + carry, at: Date.parse(x.filledAt) });
+      ended.push({
+        m,
+        id: x.fillId,
+        cashNet: p.cashMade + p.paid - p.fees - fee + carry,
+        net: p.closed + p.paid - p.fees - fee + carry,
+        at: Date.parse(x.filledAt),
+      });
       p = blank();
       p.fees = carry;
     } else p.fees += fee;
@@ -102,7 +118,7 @@ export function tally(raw, marks) {
   }
   for (const [m, p] of held) {
     p.pnl = product(p.qty, marks.get(m.slice(0, -5))) - p.cost;
-    p.entry = (((abs(p.cost) * U) / abs(p.qty) + 500000000000n) / 1000000000000n) * 1000000000000n;
+    p.entry = basis(m, p.cost, p.qty);
     marked += p.pnl;
   }
   return { cash, fees, result, paid, equity: cash + marked, held, lots, ended, orders, wrong };

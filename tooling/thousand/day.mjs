@@ -32,6 +32,8 @@ const count = {
   inspections: 0,
 };
 const found = new Map();
+const drift = { days: 0, closed: 0, off: 0, max: 0n };
+const cents = (n) => (n < 0n ? -1n : 1n) * (((n < 0n ? -n : n) + U / 200n) / (U / 100n));
 const diagnostic = (key, seed, step) => {
   if (!found.has(key)) {
     found.set(key, [seed, step]);
@@ -328,6 +330,26 @@ async function run(seed, calibrate = false) {
     await inspect(1);
     const r = data();
     await seen.finish(w, people[0].account, r);
+    let different = false;
+    for (const t of tally(r, marks).ended) {
+      drift.closed++;
+      const diff = cents(t.net) - cents(t.cashNet);
+      if (diff === 0n) continue;
+      different = true;
+      drift.off++;
+      const gap = diff < 0n ? -diff : diff;
+      if (gap > drift.max) {
+        drift.max = gap;
+        const rows = r.fills.filter((x) => x.symbol === t.m);
+        const index = rows.findIndex((x) => x.fillId === t.id);
+        const tiny = rows
+          .slice(0, index + 1)
+          .slice(-6)
+          .map((x) => [fmt(x.positionBefore), x.side, fmt(x.amount), fmt(x.price), fmt(x.venueFee)]);
+        console.log('money', seed, t.m, index, fmt(t.net), fmt(t.cashNet), JSON.stringify(tiny));
+      }
+    }
+    if (different) drift.days++;
     count.fills += r.fills.length;
     count.payments += r.funding.length;
     count.spots += r.fills.filter((x) => x.symbol.endsWith('-USDC')).length;
@@ -350,6 +372,7 @@ for (const seed of [...(config.trace ?? []), ...Array.from({ length: config.days
   if (seed % 10 === 0) console.log('progress', seed, count.accepted);
 }
 console.log('audit', JSON.stringify(coverage));
+console.log('cash versus fill basis', JSON.stringify({ ...drift, max: String(drift.max) }));
 console.log('total', JSON.stringify({ first, ...count, found: [...found] }));
 assert.ok(count.payments > 0 && count.fills > 0);
 assert.equal(found.size, 0);
