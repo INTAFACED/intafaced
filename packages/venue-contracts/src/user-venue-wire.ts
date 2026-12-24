@@ -283,14 +283,15 @@ export function venueWireText(answer: unknown): string {
   return `{${fields.join(',')}}`;
 }
 
-const ANSWER_FIELDS = 'venueId,value,asOf,reportedAt';
-const ANSWER_BEGINS = /^\{"venueId":"[^"\\]*","value":/;
+const ANSWER_FIELDS: ReadonlySet<string> = new Set(['venueId,value,asOf,reportedAt', 'venueId,account,value,asOf,reportedAt']);
+const ANSWER_BEGINS = /^\{"venueId":"[^"\\]*",(?:"account":"[^"\\]*",)?"value":/;
 const ANSWER_ENDS = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
 
 /** Reads an answer that came as `text`. What it says under `value` keeps the very words it came in, for whoever passes it on. */
 export function readVenueAnswer<T>(text: string, parsed: unknown = JSON.parse(text)): T {
   const answer = decodeVenueWire<T>(parsed);
-  if (answer === null || typeof answer !== 'object' || Object.keys(answer).join() !== ANSWER_FIELDS || !('value' in answer)) return answer;
+  if (answer === null || typeof answer !== 'object' || !ANSWER_FIELDS.has(Object.keys(answer).join()) || !('value' in answer))
+    return answer;
   const { value } = answer;
   const begins = ANSWER_BEGINS.exec(text)?.[0].length ?? 0;
   const ends = text.lastIndexOf(',"asOf":');

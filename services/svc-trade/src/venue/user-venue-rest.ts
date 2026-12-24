@@ -1492,6 +1492,13 @@ async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Prin
   const venue = await d.venue();
   const signed = await d.signedWithdrawals(principal, account);
   const reads = await Promise.all(signed.map(async (w) => ({ ...w, read: await venue.withdrawal(account, w.nonce) })));
+  const [about, ...others] = new Set(reads.map(({ read }) => read.account));
+  if (others.length > 0)
+    throw new VenueRefusalError({
+      venueId: venue.venue.id,
+      code: 'venue_down',
+      detail: 'another account came to stand there while it was read',
+    });
   // External: a venue may list a withdrawal only once it has paid it (Hyperliquid's bridge: minutes later). Until then one it accepted is
   // pending, and one whose answer was lost says so; it has failed once its signature is too old for the venue to take.
   const value = (
@@ -1499,6 +1506,8 @@ async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Prin
       reads.map(async ({ nonce, askedAt, asked, venueSaid, read }): Promise<(ListedWithdrawal & { askedAt: Date })[]> => {
         if (read.value) return [{ ...read.value, askedAt }];
         if (venueSaid === 'refused') return [];
+        // Where accounts take each other's place, one that was taken and isn't known here left the account that stood here before.
+        if (venueSaid === 'accepted' && about !== undefined) return [];
         const { route, ...what } = asked;
         const unread = { nonce, ...what, fee: { known: false }, networkFee: { known: false }, askedAt } as const;
         if (venueSaid === 'lapsed') return [{ ...unread, status: 'failed' }];
@@ -1510,5 +1519,5 @@ async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Prin
     .flat()
     .sort((x, y) => (y.requestedAt ?? y.askedAt).getTime() - (x.requestedAt ?? x.askedAt).getTime());
   const oldestRead = reads.reduce<Date | null>((oldest, { read }) => (oldest === null || read.asOf < oldest ? read.asOf : oldest), null);
-  return { venueId: venue.venue.id, asOf: oldestRead ?? new Date(), value };
+  return { venueId: venue.venue.id, ...(about === undefined ? {} : { account: about }), asOf: oldestRead ?? new Date(), value };
 }
