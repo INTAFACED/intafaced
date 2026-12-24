@@ -5,7 +5,7 @@ import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Way, Where } from '../../plug/money';
 import type { Soon } from '../moves/sending/pace';
-import { nameOf, plus } from '../moves/sending/ways';
+import { nameOf, plus, unreal } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
 import type { Coin, Network } from './have';
 
@@ -27,7 +27,7 @@ export interface WaysIn {
   readonly into: ({ readonly chainId: number; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
 const CENT = dec('0.01')!;
-const PLAY: Way['off'] = { words: 'It is play money. It can’t leave.', until: null, closed: true };
+const PLAY: Way['off'] = { words: 'It isn’t real money, so it can’t leave INTAFACED.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
@@ -67,7 +67,7 @@ export function waysOf(all: WaysIn): Way[] {
       off: null,
       address: all.address,
       network: home.name,
-      dangers: [`Send it only on ${home.name}. On another network it may not arrive.`],
+      dangers: [`Send it only on ${home.name}. On another network it may not arrive.`, ...notReal(home.name)],
     });
   }
   // an exchange that gives each person an address of their own can be paid from anywhere
@@ -87,7 +87,7 @@ export function waysOf(all: WaysIn): Way[] {
       off: null,
       address: door.address,
       ...(door.network ? { network: door.network } : {}),
-      dangers: dangersOf(door),
+      dangers: [...dangersOf(door), ...notReal(nameOf(door.chainId, door.network ?? null))],
     });
 
   // ---- out of the wallet, network by network
@@ -267,6 +267,9 @@ function costOf({ fees }: WithdrawWay): Scaled | null {
   if (!fees.networkFee.known) return null;
   return add(of(fees.networkFee.value), fees.fee.known ? of(fees.fee.value) : ZERO);
 }
+/** Whoever sends real dollars to an address like this one loses them. */
+const notReal = (network: string | null): string[] =>
+  unreal(network) ? ['Don’t send real money here. It wouldn’t reach your account.'] : [];
 function dangersOf(door: VenueDepositRoute): string[] {
   return [
     ...(door.minimum ? [`Less than ${door.minimum} ${depositCoin(door)} is never credited and doesn’t come back.`] : []),

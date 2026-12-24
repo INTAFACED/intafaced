@@ -652,6 +652,9 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       {p?.letters ? (
         <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
       ) : null}
+      {plug.mode === 'watching' ? null : (
+        <Row face="what" name="The money here" more="it came from us, to trade with at real prices. It isn’t real money" />
+      )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />

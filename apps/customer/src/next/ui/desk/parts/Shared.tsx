@@ -76,7 +76,7 @@ function LinkWindow({ r, url, warn, none }: { r: Position; url: string | null; w
       )}
       <div className="confirmFoot">
         <button className="minor" disabled={!url} onClick={() => popup({ trade: url! })}>
-          Preview trade
+          Look at it
         </button>
         <button className="primary" disabled={!url} onClick={copy}>
           {copied || 'Copy link'}
@@ -362,7 +362,7 @@ function Example({ raw }: { raw: string }) {
       {trade && m && p.mode === 'practice' ? (
         <Take t={trade} m={m} />
       ) : (
-        <p>{markets.is === 'loading' ? 'Loading market…' : 'This practice trade is unavailable.'}</p>
+        <p>{markets.is === 'loading' ? 'Loading market…' : 'This trade can’t be opened here.'}</p>
       )}
     </Window>
   );
@@ -424,7 +424,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <b>
           {m.base} · <span className={side === 'long' ? 'pos' : 'neg'}>{side === 'long' ? 'Long' : 'Short'}</span>
         </b>
-        <small>Practice example</small>
+        <small>Example</small>
       </div>
       <div className="facts">
         <Pair name={t.at ? stamp(t.at) : 'Entry'}>

@@ -230,10 +230,12 @@ function Mode() {
       )}
     </button>
   ) : (
-    <span className="mode">
-      <i className="dot" />
-      {p.mode === 'practice' ? 'Practice' : 'Practice network'} <State of={s} />
-    </span>
+    s.is !== 'known' && (
+      <span className="mode">
+        <i className="dot" />
+        <State of={s} />
+      </span>
+    )
   );
 }
 /** Something happened that they haven't read: a dot at the way to it. One that can't wait is told apart by its shape and its words too. */
@@ -321,7 +323,7 @@ function Footer() {
         <span className="sayAll">{told.say}</span>
         <span className="sayShort">{online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
-      <span>{p.mode === 'practice' ? 'Play money' : p.mode === 'watching' ? 'View only' : 'Practice network'}</span>
+      {p.mode === 'watching' && <span>View only</span>}
       <LeftToday />
       {waits &&
         (waits.length > 1 ? (
@@ -701,9 +703,9 @@ function WorkspaceApp({
           )}
           {modal === 'signIn' && (
             <Card title="Sign in">
-              <p>Sign in from the app. Practice stays available here.</p>
+              <p>Sign in from the app. You can keep looking around here.</p>
               <button className="primary" onClick={() => popup(null)}>
-                Back to practice
+                Back to the desk
               </button>
             </Card>
           )}

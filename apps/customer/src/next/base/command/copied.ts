@@ -6,7 +6,7 @@ import type { Do } from './rows.ts';
 /** Said wherever an address can be pasted: what happens to it, and to the account it belongs to. */
 export const KEEPS = 'we keep the address, for you alone';
 const PASTED =
-  'Its open trades, orders, coins and dollars come here as play money. Our server reads what is public, and keeps the address with your copy, for you alone. Nothing you do here reaches the real account.';
+  'Its open trades, orders, coins and dollars are copied into your account here. Our server reads what is public, and keeps the address with your copy, for you alone. Nothing you do here reaches the account it came from, and the copy isn’t real money.';
 const LONGEST_MS = 60_000;
 
 type How = 'read' | 'copy' | 'clear';
@@ -33,7 +33,7 @@ function after(copy: CopyPart, how: How, now: CopyNow | null | 'late', asks: Ask
   const { at, here, trades, orders, coins, line } = now.made;
   const what = [many(trades, 'trade'), many(orders, 'order'), many(coins, 'coin')].join(', ');
   const back = how === 'clear' ? 'Your account from before is back. ' : '';
-  return told(`${back}Play money, as it stood at ${clock(at)}: ${what}, $${money(here)} in all.${line ? ` ${line}.` : ''}`);
+  return told(`${back}Copied, as it stood at ${clock(at)}: ${what}, $${money(here)} in all.${line ? ` ${line}.` : ''}`);
 }
 
 /** Waits as long as anybody waits here, and says what became of it. `home`: where a visitor sees it, who has no account that it could go into. */

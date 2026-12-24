@@ -64,7 +64,7 @@ export function PreviewCanvas({ id, current, chosen }: { id: string; current: st
           mark: (
             <>
               <b>{market.base}</b>
-              <small>Preview</small>
+              <small>Quick look</small>
             </>
           ),
           tabs: null,

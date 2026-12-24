@@ -171,7 +171,7 @@ it('says before a rule is set that nothing is sent without a yes', () => {
   );
 });
 
-// Catches: "Use its trades as play money" that never answers a press, because a new price had the row looked up by its name and not found (#17565).
+// Catches: "Copy its trades into your account" that never answers a press, because a new price had the row looked up by its name and not found (#17565).
 it('copies the account behind a typed address, also after the account changed while the line was open', async () => {
   const address = `0x${'5'.repeat(40)}`;
   const read = vi.fn(async () => ({ at: 'failed', why: 'nothing there', words: 'Nothing there.', others: [], made: null }) as const);
@@ -181,7 +181,7 @@ it('copies the account behind a typed address, also after the account changed wh
   });
   box.open();
   box.type(address);
-  const row = box.read().rows.find((one) => one.title === 'Use its trades as play money');
+  const row = box.read().rows.find((one) => one.title === 'Copy its trades into your account');
   box.run(row);
   await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
   expect(box.read().hint).not.toMatch(/just changed|isn’t there/);
@@ -233,7 +233,7 @@ it('shows a visitor the account behind a typed address on Home, and asks them no
     visit.mockClear();
     box.open();
     box.type(typed);
-    expect(box.read().rows.map((one) => one.title)).not.toContain('Use its trades as play money');
+    expect(box.read().rows.map((one) => one.title)).not.toContain('Copy its trades into your account');
     box.run(box.read().rows.find((one) => one.title === 'See it on Home as yours'));
     await vi.waitFor(() => expect(visit).toHaveBeenCalledWith({ room: 'home' }));
     expect(box.read()).toMatchObject({ open: false, ask: null });
@@ -257,10 +257,10 @@ it('offers the yes to a reading only under the address it was sent for', async (
   const titles = () => box.read().rows.map((one) => one.title);
   box.open();
   box.type(key);
-  box.run(box.read().rows.find((one) => one.title === 'Use its trades as play money'));
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
   await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
   box.type(other);
-  expect(titles()).toContain('Use its trades as play money');
+  expect(titles()).toContain('Copy its trades into your account');
   expect(titles()).not.toContain('Copy it in place of your account');
   box.type(key);
   expect(titles()).toContain('Copy it in place of your account');
@@ -351,7 +351,7 @@ it('asks for the address on the line itself where there is no window, and takes 
   expect(box.read()).toMatchObject({ step: 'list', text: 'use the trades of ' });
   expect(box.read().rows[0]).toMatchObject({ title: 'Paste the account’s public address here' });
   box.type(`${box.read().text}${address}`);
-  expect(box.read().rows.map(({ title }) => title)).toEqual(['Use its trades as play money']);
+  expect(box.read().rows.map(({ title }) => title)).toEqual(['Copy its trades into your account']);
   box.run(box.read().rows[0]);
   await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
 });

@@ -68,12 +68,7 @@ export function AddMoney(): JSX.Element {
           b={own?.most ? cash(own.most) : ''}
         />
         {plug.mode === 'practice' && plug.money?.pretend ? (
-          <Row
-            id="play"
-            press={() => void plug.money!.pretend!('deposit')}
-            face={<Sign of="go" />}
-            name="Practice: let some play money arrive"
-          />
+          <Row id="play" press={() => void plug.money!.pretend!('deposit')} face={<Sign of="go" />} name="Let some dollars arrive" />
         ) : null}
         <Part name="Money you moved" />
         {moves.slice(0, 10).map((m) => (

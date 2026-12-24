@@ -188,7 +188,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                 <Finding />
               </Pane>
             ) : first.visible && !need.length ? (
-              <Pane label="Play money">
+              <Pane label="Your first dollars">
                 <Balance />
               </Pane>
             ) : (

@@ -48,6 +48,27 @@ it('names the coin a person sends, never the balance the exchange credits', () =
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
 });
 
+// Catches: real dollars sent to an address where they are lost, because nothing on the page says any more that this money isn't real.
+it('warns against real money only where an address takes none', () => {
+  const dangers = (name: string, chainId: number) =>
+    waysOf({
+      address: '0xme',
+      exchange: 'INTAFACED',
+      route: { value: { ...route, chainId, network: name, credits: 'account' }, at: 0 },
+      networks: [{ chainId, name, coins: { value: [], at: 0 }, unread: [], gas: 'ETH' }],
+      leaves: '0',
+      stays: false,
+      dollar: 'USDC',
+      terms: { missing: 'loading' },
+      spending: null,
+      into: null,
+    })
+      .filter((one) => one.from === 'outside')
+      .map((one) => one.dangers.filter((words) => words.includes('real money')).length);
+  expect(dangers('Base Sepolia', 84_532)).toEqual([1, 1]);
+  expect(dangers('Arbitrum', 42_161)).toEqual([0, 0]);
+});
+
 // Catches: "Add", "Send" and "Withdraw" in front of a new person with play money, where none of them can do anything.
 it('offers with play money only what leads somewhere', () => {
   const terms = { fees: { networkFee: { known: true, value: '1' }, fee: { known: false } }, arrivalSeconds: 60 };

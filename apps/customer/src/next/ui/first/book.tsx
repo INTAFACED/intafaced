@@ -30,7 +30,7 @@ export function FirstHome({ first, children }: { first: First; children: ReactNo
   if (!source)
     return (
       <div className="ft-first">
-        <p role="status">Reading your practice account…</p>
+        <p role="status">Reading your account…</p>
         <button type="button" className="ft-link" onClick={first.leave}>
           Home
         </button>
@@ -245,7 +245,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
         <span>
           {label}
           {time ? ' · ' + hour(time) : ''}
-          {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Play money'}
+          {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Your copy'}
         </span>
         <div className="ft-row ft-modes">
           {!snapshot && focus ? (
@@ -302,7 +302,7 @@ function Acceptance() {
       {info.restless ? <small>{info.restless}</small> : null}
       {different ? (
         <small>
-          {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money
+          {cash(info.there)} on Hyperliquid · {cash(info.here)} here
         </small>
       ) : null}
       {list ? (
@@ -342,7 +342,7 @@ function Acceptance() {
         <p role="alert">{read.refused}</p>
       ) : read?.asks ? (
         <>
-          <small>Your current practice account will be set aside. Use Clear to bring it back.</small>
+          <small>Your current account here will be set aside. Use Clear to bring it back.</small>
           <button
             type="button"
             className="press"
@@ -353,11 +353,11 @@ function Acceptance() {
               void first.copy.copy().finally(() => wait(false));
             }}
           >
-            {pending ? 'Copying…' : 'Copy to play money'}
+            {pending ? 'Copying…' : 'Copy it here'}
           </button>
         </>
       ) : snapshot ? (
-        <p role="status">Opening your practice account…</p>
+        <p role="status">Opening your account…</p>
       ) : null}
     </div>
   );
@@ -372,7 +372,7 @@ function Keep() {
     return (
       <>
         <small>
-          Keep a copy to trade with play money.
+          Keep a copy to trade with here. The copy isn’t real money.
           {first.now?.at === 'read' && first.now.found.address ? ' We save the address with your copy.' : ''}
         </small>
         <div className="ft-row ft-keep">
@@ -387,13 +387,13 @@ function Keep() {
     );
   return next?.wallet ? (
     <>
-      <small>{who?.blocked} Then this is yours, in play money.</small>
+      <small>{who?.blocked} Then this copy is yours.</small>
       <button type="button" className="press" onClick={() => void next.start()}>
         {next.words}
       </button>
     </>
   ) : (
-    <p role="status">Opening your practice account…</p>
+    <p role="status">Opening your account…</p>
   );
 }
 
@@ -426,7 +426,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       (own.length >= read.points.length &&
         own[0]!.t <= read.points[0]!.t &&
         own[own.length - 1]!.t >= read.points[read.points.length - 1]!.t))
-      ? { points: own, words: 'Practice account value. Deposits and withdrawals affect this line.' }
+      ? { points: own, words: 'What your account here is worth. Deposits and withdrawals affect this line.' }
       : read;
   const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
   const knownLine = points.length && points.every((p) => p !== null);
@@ -604,7 +604,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   return (
     <div className="ft-first ft-finding">
       {!snapshot && !first.copied ? (
-        <p role="status">Updating your practice account…</p>
+        <p role="status">Updating your account…</p>
       ) : empty ? (
         <>
           <h2>No open trades or coins here.</h2>
@@ -702,7 +702,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
+          <span>{editing ? 'A stop on ' + symbol : 'Try a stop on ' + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -739,7 +739,7 @@ function Follow({ phone }: { phone: boolean }) {
             }}
           >
             <span>{query}</span>
-            <b>Preview ↗</b>
+            <b>See it ↗</b>
           </button>
         </div>
       );

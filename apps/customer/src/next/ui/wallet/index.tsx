@@ -183,7 +183,7 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
             ? 'No wallet is open. Choose the one you trade with.'
             : make.opens === 'passkey'
               ? 'Your money lies in a wallet that only you can open. We can’t, and there are no secret words to lose.'
-              : 'What you trade with lies in a wallet of your own. This one holds play money.'}
+              : 'What you trade with lies in a wallet of your own.'}
         </p>
       )}
       {address && (inUse?.ours ?? true) && made ? <Ours made={made} busy={busy} waits={now.waits} give={give} /> : null}
@@ -293,7 +293,9 @@ function Ours({
 }): JSX.Element {
   const { opens, keptBy, backup, backedUp } = made;
   if (opens === 'sign-in')
-    return <p className="wl-small">It holds play money and opens by itself wherever you sign in, so there is nothing to keep safe.</p>;
+    return (
+      <p className="wl-small">It opens by itself wherever you sign in, so there is nothing to keep safe. What it holds isn’t real money.</p>
+    );
   return (
     <>
       <p className="wl-small">

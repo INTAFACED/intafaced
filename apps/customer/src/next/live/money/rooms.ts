@@ -7,7 +7,7 @@ import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Some
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { soonOf } from '../moves/sending/pace';
-import { stays } from '../moves/sending/ways';
+import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
 import { walked, type Ended, type Untold } from '../trades-of';
@@ -234,7 +234,7 @@ const ways = part((get): Answer<readonly Way[]> => {
   return {
     value: waysOf({
       address,
-      exchange: up?.venue.displayName ?? 'the exchange',
+      exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
       leaves: has(now) ? account.withdrawable(get, now.value) : null,

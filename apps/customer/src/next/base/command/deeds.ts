@@ -309,10 +309,10 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one(
       'use my trades',
       'Use my trades',
-      'copy bring in hyperliquid account address import paste play money practice',
+      'copy play bring in hyperliquid account address practice import paste money',
       // Without a window the line itself asks: the address goes behind these words.
       s.host.owns ? { to: 'line', text: USING } : askTrades(plug.copy),
-      s.host.owns ? 'as play money, from the account’s public address' : '',
+      s.host.owns ? 'a copy, from the account’s public address' : '',
     );
     // Whoever signs in with a wallet of their own has told us an address already.
     for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
@@ -321,7 +321,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         one(
           `use my trades of ${id}`,
           asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
-          'use the trades of my copy hyperliquid account wallet import play money practice',
+          'use the trades of my copy play hyperliquid account wallet practice import money',
           go,
           asks ?? 'the wallet you sign in with',
         );
@@ -348,11 +348,11 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     const { again } = plug;
     one(
       'again',
-      'Start practice over',
-      'reset forget begin',
+      'Start over',
+      'reset forget begin practice',
       sure(
-        'Start practice over',
-        'Everything you did in practice is forgotten: trades, orders, money.',
+        'Start over',
+        'Everything you did here is forgotten: trades, orders, money.',
         work(async () => {
           await again();
           return told('A fresh start.');

@@ -1455,7 +1455,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       <Press press={() => void go()} off={!price || !!look?.problem || stands}>
         {stands ? 'It is set' : 'Set it'}
       </Press>
-      {alerts?.watched === 'while open' ? <Say>In practice we watch only while this page is open.</Say> : null}
+      {alerts?.watched === 'while open' ? <Say>We watch only while this page is open.</Say> : null}
       {mine.length ? (
         <Group name="Your alerts" more="press one to take it away">
           {mine.slice(0, 16).map((x) => {

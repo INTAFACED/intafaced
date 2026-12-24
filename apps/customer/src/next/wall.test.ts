@@ -138,6 +138,31 @@ function newBehind(src: string): string[] {
   return found.sort();
 }
 
+/** Words that make a finished screen read like a trial of one (project-state#5356). */
+const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
+/** The same where they stand alone and start a line, a badge or a button. */
+const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
+/** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
+function trialWords(src: string): string[] {
+  const next = join(src, 'next') + sep;
+  return (readdirSync(next, { recursive: true }) as string[])
+    .filter((one) => /\.tsx?$/.test(one) && !TEST.test(one))
+    .flatMap((one) => {
+      const found: string[] = [];
+      const visit = (node: unknown): void => {
+        if (Array.isArray(node)) return node.forEach(visit);
+        if (typeof node !== 'object' || node === null) return;
+        const { type, value } = node as Syntax;
+        const text = type === 'TemplateElement' ? (value as { cooked?: string }).cooked : value;
+        if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(type ?? '') && typeof text === 'string')
+          if (TRIAL.test(text) || BADGE.test(text)) found.push(`${one}: ${text.trim()}`);
+        Object.values(node).forEach(visit);
+      };
+      visit(parseSync(one, readFileSync(join(next, one), 'utf8')).program);
+      return found;
+    });
+}
+
 const planted: string[] = [];
 afterEach(() => planted.splice(0).forEach((dir) => rmSync(dir, { recursive: true })));
 
@@ -149,6 +174,14 @@ describe('the reader of public accounts', () => {
     expect(readerIn(app)).toBeUndefined();
     for (const id of [at('packages', 'account-reader', 'dist', 'index.js'), at('apps', 'customer', 'src', 'next', 'public', 'exchange.ts')])
       expect(readerIn([...app, id])).toBe(id);
+  });
+});
+
+describe('the words on the screens', () => {
+  // Catches: "Play money", "Practice" or "Practice network" back on a screen, as the owner met them on every page of the beta. That the
+  // money isn't real is said in plain words where it matters, and `mode` still tells every part of the app.
+  it('never call the app a trial', () => {
+    expect(trialWords(SRC)).toEqual([]);
   });
 });
 

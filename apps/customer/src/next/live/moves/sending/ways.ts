@@ -17,6 +17,11 @@ import { shown } from '../../orders/words';
 export const stays = (up: { readonly venue: { readonly practice?: boolean }; readonly deposit?: unknown } | null | undefined): boolean =>
   up?.venue.practice === true && !up.deposit;
 
+/** Who keeps the trading account, by name. The practice exchange is ours, and "practice" is no name that a person would know. */
+export const keeperOf = (
+  up: { readonly venue: { readonly practice?: boolean; readonly displayName: string } } | null | undefined,
+): string | undefined => (up?.venue.practice ? 'INTAFACED' : up?.venue.displayName);
+
 /** The exchange and the networks know dollars to a millionth. */
 const PLACES = 6;
 const CENT = dec('0.01')!;
@@ -34,10 +39,14 @@ export const nameOf = (chainId: number | null, said: string | null): string | nu
   const { known, name } = networkLabel(chainId);
   return known ? name : said;
 };
+/** Nothing on these networks can be bought or sold for real money. Whoever gets a coin there has to know it, so a move that can't be undone says it. */
+export const unreal = (network: string | null): boolean => network !== null && /\bSepolia\b/.test(network);
 /** What loses money that goes to somebody. */
 export const dangersThere = (coin: string, network: string | null): string[] => [
   'You can’t undo it.',
-  ...(network === null ? [] : [`It arrives on ${network}. Be sure that they take ${coin} there.`]),
+  ...(network === null
+    ? []
+    : [`It arrives on ${network}${unreal(network) ? ' and isn’t real money' : ''}. Be sure that they take ${coin} there.`]),
 ];
 export const PLACE: Readonly<Record<Where, string>> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending' };
 

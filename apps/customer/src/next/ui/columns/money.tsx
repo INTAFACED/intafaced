@@ -382,12 +382,7 @@ export function Add(): JSX.Element {
           b={own?.most ? cash(own.most) : ''}
         />
         {plug.mode === 'practice' && plug.money?.pretend ? (
-          <Row
-            id="play"
-            press={() => void plug.money!.pretend!('deposit')}
-            face={<Sign of="go" />}
-            name="Practice: let some play money arrive"
-          />
+          <Row id="play" press={() => void plug.money!.pretend!('deposit')} face={<Sign of="go" />} name="Let some dollars arrive" />
         ) : null}
         <Moves />
       </div>
@@ -677,7 +672,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
               go={() => void reply({ code: code.trim() })}
               wrong={bad}
             />
-            {bad ? <Words warn>{bad}</Words> : plug.mode === 'practice' ? <Words>In practice any six digits work.</Words> : null}
+            {bad ? <Words warn>{bad}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
             <Go off={!/^\d{6}$/.test(code.trim()) || busy} press={() => void reply({ code: code.trim() })}>
               Confirm the code
             </Go>

@@ -64,6 +64,7 @@ import {
   about,
   costOf,
   fromSpending,
+  keeperOf,
   many,
   nameOf,
   notHere,
@@ -190,7 +191,7 @@ const NO_WALLET = no('next.no_wallet', 'Open your wallet first: it signs. Nothin
 const NO_MEMORY = no('next.no_memory', 'This browser can’t keep what it sends, so money could leave twice. Nothing was sent.');
 const BUSY = no('next.busy', 'This is being sent in another tab. Look there first.');
 const NOT_HERE = no('next.not_here', 'This move isn’t waiting for anything.');
-const PLAY = no('next.practice', 'This is play money. It can’t leave, and real money can’t come in here.');
+const PLAY = no('next.practice', 'This isn’t real money. It can’t leave INTAFACED, and real money can’t come in here.');
 const UNREAD = no('next.unread', 'Still reading the exchange. Try again in a moment.');
 const HELD = no('next.held', 'The same move has no answer yet. Until we know what became of it, it doesn’t go out a second time.');
 const NO_TILL = no(
@@ -379,7 +380,7 @@ export function createSending(deps: SendingDeps) {
       clearTimeout(timer);
     }
   }
-  const exchange = () => status()?.venue.displayName ?? 'The exchange';
+  const exchange = () => keeperOf(status()) ?? 'The exchange';
 
   // ---------------------------------------------------------------- the preview
 

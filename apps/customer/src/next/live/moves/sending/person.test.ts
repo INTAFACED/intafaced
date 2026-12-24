@@ -298,7 +298,9 @@ describe('sending to somebody out of trading', () => {
     w.state.hides = [1];
     const made = await reviewed(w.tab(), toFriend('trading'));
     expect(made.words).toContain('on Base Sepolia in about 20 seconds');
-    expect(made.preview.problems.map((one) => one.words)).toContain('It arrives on Base Sepolia. Be sure that they take USDC there.');
+    expect(made.preview.problems.map((one) => one.words)).toContain(
+      'It arrives on Base Sepolia and isn’t real money. Be sure that they take USDC there.',
+    );
   });
 
   it('lets no play money out, and leaves the wallet open while the exchange plays', async () => {

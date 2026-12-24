@@ -34,7 +34,7 @@ import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
 import { rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
-import type { InFacts, OutFacts, TillFacts } from './ways';
+import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
 
 const TERMS_MS = 60_000;
 /** The same read, under the same name, as the one the account's own figures use. */
@@ -76,7 +76,7 @@ const outNow = derive((get): OutFacts | Why => {
   if (!has(list)) return why(list);
   get(walletNow);
   const waits = gone('trading', rows, list.value, Date.now());
-  const facts = outFacts(now.value, cost.value, { waits, exchange: up?.venue.displayName ?? 'The exchange', hides });
+  const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides });
   return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
 });
 const inNow = derive((get): InFacts | Why => {
@@ -99,7 +99,7 @@ const inNow = derive((get): InFacts | Why => {
     ) ?? ZERO;
   return {
     coin,
-    exchange: up?.venue.displayName ?? 'The exchange',
+    exchange: keeperOf(up) ?? 'The exchange',
     route,
     network,
     may: sub(holds(coin), gone(route, rows, [], Date.now())),
