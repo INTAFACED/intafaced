@@ -13,6 +13,7 @@ import { usePrices } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
+import { AllEnds } from '../columns/all-ends.tsx';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -302,6 +303,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
+    open = useOpens(),
     [all, show] = useState(false),
     draft = useFresh(),
     fresh = reading ? null : draft;
@@ -406,6 +408,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {trades.length > MOST + 1 ? (
             <Rest of={trades.slice(MOST).map((p) => p.market)} open={every} turn={() => showEvery(!every)} />
           ) : null}
+          {!reading ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
