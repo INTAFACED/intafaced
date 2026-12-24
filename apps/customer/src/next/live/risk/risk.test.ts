@@ -147,7 +147,7 @@ describe('what can hurt', () => {
     const first = (orders: VenueOrder[], one = half) => said(own([one], { orders }))[0];
     expect(first([fired()])).toMatchObject({
       kind: 'stop fired',
-      title: 'BTC: its stop fired, 0.0094 still being sold',
+      title: 'BTC stop fired, still selling 0.0094',
       words: expect.stringMatching(
         /^Your BTC stop at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
       ),
@@ -156,7 +156,7 @@ describe('what can hurt', () => {
     // nothing of it filled yet; and a short buys back
     expect(first([fired({ filled: '0', remaining: '0.0188' })])?.words).toMatch(/fired\. 0\.0094 is still being sold, at no/);
     const back = { ...half, side: 'short', liquidationPrice: { known: true, value: '109' } } as const;
-    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC: its stop fired, 0.0094 still being bought back');
+    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC stop fired, still buying back 0.0094');
     expect(leavingOf({ account: own([half], { orders: [fired()] }), fills: [], closed: () => null, silent: () => false })).toMatchObject({
       words: 'Nothing of yours waits at the exchange. The stop on BTC fired, and 0.0094 is still being sold.',
       fix: null,
