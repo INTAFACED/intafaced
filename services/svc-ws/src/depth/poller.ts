@@ -18,8 +18,10 @@ export class DepthPoller {
   readonly #options: DepthPollerOptions;
   readonly #log: HubLogger;
 
+  #started = false;
   #timer: ReturnType<typeof setInterval> | null = null;
   #marketsTimer: ReturnType<typeof setInterval> | null = null;
+  #unsubHub: (() => void) | null = null;
   #ticking = false;
   readonly #ingestedPush = new Map<string, DepthSnapshot>();
 
@@ -30,12 +32,36 @@ export class DepthPoller {
     this.#log = log;
   }
 
+  #syncTimer(): void {
+    if (this.#started && this.#hub.connections > 0) {
+      if (!this.#timer) {
+        this.#timer = setInterval(() => void this.tick(), this.#options.intervalMs);
+        this.#timer.unref?.();
+      }
+      return;
+    }
+    if (this.#timer) {
+      clearInterval(this.#timer);
+      this.#timer = null;
+    }
+    if (isPublishedDepthLimit(this.#options.depthLimit)) {
+      this.#options.push?.books.want([], this.#options.depthLimit);
+    }
+  }
+
   start(): void {
-    if (this.#timer) return;
-    this.#timer = setInterval(() => void this.tick(), this.#options.intervalMs);
-    this.#timer.unref?.();
+    if (this.#started) return;
+    this.#started = true;
+    if (typeof this.#hub.onConnectionsChange === 'function') {
+      this.#unsubHub = this.#hub.onConnectionsChange(() => this.#syncTimer());
+      this.#syncTimer();
+    } else {
+      this.#timer = setInterval(() => void this.tick(), this.#options.intervalMs);
+      this.#timer.unref?.();
+    }
     if (this.#options.marketsRefreshMs > 0) {
       this.#marketsTimer = setInterval(() => {
+        if (this.#hub.connections === 0 && this.#hub.knownMarkets.length > 0) return;
         void this.#hub.refreshMarkets().catch((err: unknown) => {
           this.#log.warn({ err: String(err) }, 'ws: market list refresh failed — serving the last known list');
         });
@@ -45,6 +71,9 @@ export class DepthPoller {
   }
 
   stop(): void {
+    this.#started = false;
+    this.#unsubHub?.();
+    this.#unsubHub = null;
     this.#options.push?.books.stop();
     if (this.#timer) clearInterval(this.#timer);
     if (this.#marketsTimer) clearInterval(this.#marketsTimer);
@@ -61,6 +90,7 @@ export class DepthPoller {
       const push = this.#options.push;
       if (isPublishedDepthLimit(limit)) {
         push?.books.want(markets, limit);
+        if (markets.length === 0) return;
         await Promise.all(
           markets.map(async (marketId) => {
             const mode = push?.books.mode(marketId);

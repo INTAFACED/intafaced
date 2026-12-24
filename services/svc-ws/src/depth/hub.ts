@@ -101,6 +101,7 @@ export class DepthHub {
   readonly #muxMax: number | undefined;
 
   readonly #subscriptions = new Set<Subscription>();
+  readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #books = new Map<string, DepthBook>();
   readonly #recent = new Map<string, DepthDelta[]>();
   #resumes = 0;
@@ -126,6 +127,18 @@ export class DepthHub {
 
   get connections(): number {
     return this.#subscriptions.size;
+  }
+
+  onConnectionsChange(listener: (count: number) => void): () => void {
+    this.#connectionListeners.add(listener);
+    return () => {
+      this.#connectionListeners.delete(listener);
+    };
+  }
+
+  #notifyConnections(): void {
+    const count = this.#subscriptions.size;
+    for (const listener of this.#connectionListeners) listener(count);
   }
 
   get muxConnections(): number {
@@ -217,12 +230,14 @@ export class DepthHub {
 
     const sub: Subscription = { marketId, sink, mux, pending: [], since, lagTicks: 0, lagging: false, closed: false };
     this.#subscriptions.add(sub);
+    this.#notifyConnections();
     void this.#open(sub);
 
     return () => {
       sub.closed = true;
-      this.#subscriptions.delete(sub);
+      const removed = this.#subscriptions.delete(sub);
       this.#forgetIdleBook(marketId);
+      if (removed) this.#notifyConnections();
     };
   }
 
@@ -514,11 +529,12 @@ export class DepthHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    this.#subscriptions.delete(sub);
+    const removed = this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}
     this.#forgetIdleBook(sub.marketId);
+    if (removed) this.#notifyConnections();
   }
 
   closeAll(code: number, reason: string): void {

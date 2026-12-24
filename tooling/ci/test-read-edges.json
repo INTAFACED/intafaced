@@ -13,7 +13,6 @@
       "services/svc-notify",
       "services/svc-p2p",
       "services/svc-support",
-      "services/svc-token",
       "services/svc-ws"
     ],
     "packages/ui": ["apps/customer"],

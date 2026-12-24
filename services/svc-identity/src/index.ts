@@ -38,7 +38,6 @@ import { fetchPayStepUpGrant } from './auth/pay-step-up-grant.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
-import { registerWalletSignatureVerifyRoute, signingAccount, verifyWalletSignature } from './auth/wallet-signature-verify.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
@@ -1073,13 +1072,6 @@ registerRotationRequestRoutes(app, {
 
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  s2s: doorS2s,
-});
-
-registerWalletSignatureVerifyRoute(app, {
-  verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,

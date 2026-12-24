@@ -314,3 +314,92 @@ test('reportGifts sends each changed send state through the gift door and keeps 
   await invited.reportGifts({ gates, files, door, log: () => {} });
   assert.deepEqual(sent, [], 'nothing changed, the door is not asked');
 });
+
+test('keepAtPartner skips already-seeded grants while svc-bank stays on the same boot, and re-seeds once after a restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-partner-boot-'));
+  try {
+    const files = invitedPaths(dir);
+    const stateDir = path.join(dir, 'stack-state');
+    const procsFile = path.join(stateDir, 'run', 'processes.json');
+    fs.mkdirSync(path.dirname(procsFile), { recursive: true });
+    fs.mkdirSync(path.dirname(files.granted), { recursive: true });
+    fs.writeFileSync(procsFile, JSON.stringify({ bank: { pid: 1001, startedAt: '2026-12-24T00:00:00.000Z', kernelStart: '55500' } }));
+    fs.writeFileSync(
+      files.granted,
+      JSON.stringify({
+        u1: { token: alice, asset: GRANT.asset, amount: GRANT.amount },
+      }),
+    );
+
+    const calls = [];
+    const logs = [];
+    let contexts = 0;
+    let refuse = false;
+    const gates = {
+      gatePaths: () => ({ stateDir }),
+      makeContext: async () => {
+        contexts += 1;
+        return {};
+      },
+    };
+    const door = () => async (route, body) => {
+      calls.push([route, body]);
+      return refuse ? { status: 503, json: { error: 'down' } } : { status: 200, json: {} };
+    };
+
+    assert.equal(invited.readBankInstance(gates), '1001:55500');
+
+    // First pass seeds u1 and records partnerInstance.
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.equal(calls.length, 2);
+    assert.equal(contexts, 1);
+    assert.equal(logs.length, 1);
+    const afterFirst = JSON.parse(fs.readFileSync(files.granted, 'utf8'));
+    assert.equal(afterFirst.u1.partnerInstance, '1001:55500');
+
+    // Second pass with the same svc-bank boot makes ZERO HTTP calls and never opens a context.
+    calls.length = 0;
+    logs.length = 0;
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.deepEqual(calls, []);
+    assert.equal(contexts, 1);
+    assert.equal(logs.length, 0);
+
+    // A newly granted user on the same boot only seeds that new user.
+    const updated = JSON.parse(fs.readFileSync(files.granted, 'utf8'));
+    updated.u2 = { token: alice, asset: GRANT.asset, amount: GRANT.amount };
+    fs.writeFileSync(files.granted, JSON.stringify(updated));
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.deepEqual(calls, [
+      ['/set', { owner: 'u2', custody: 'off' }],
+      ['/fund', { owner: 'u2', fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
+    ]);
+    assert.equal(logs.length, 1);
+
+    // After svc-bank restarts (new pid/kernelStart), a failed re-seed does NOT stamp the new boot.
+    fs.writeFileSync(procsFile, JSON.stringify({ bank: { pid: 2002, startedAt: '2026-12-24T01:00:00.000Z', kernelStart: '99900' } }));
+    calls.length = 0;
+    logs.length = 0;
+    refuse = true;
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.equal(JSON.parse(fs.readFileSync(files.granted, 'utf8')).u1.partnerInstance, '1001:55500');
+
+    // Once svc-bank answers, both u1 and u2 re-seed once without duplicate "kept" logs, then go quiet again.
+    calls.length = 0;
+    logs.length = 0;
+    refuse = false;
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.equal(calls.length, 4);
+    assert.equal(logs.length, 0);
+    const afterRestart = JSON.parse(fs.readFileSync(files.granted, 'utf8'));
+    assert.equal(afterRestart.u1.partnerInstance, '2002:99900');
+    assert.equal(afterRestart.u2.partnerInstance, '2002:99900');
+    assert.equal(afterRestart.u1.partnerAt, afterFirst.u1.partnerAt);
+
+    calls.length = 0;
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.deepEqual(calls, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

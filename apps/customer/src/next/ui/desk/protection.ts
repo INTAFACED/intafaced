@@ -113,7 +113,8 @@ export function sameReduction(sealed: import('../../plug').Reviewed, was: Positi
   if (
     now.market !== was.market ||
     now.side !== was.side ||
-    now.openedAt !== was.openedAt ||
+    // It is unread for a moment after every fill, and that is no other trade.
+    (now.openedAt !== was.openedAt && now.openedAt !== null && was.openedAt !== null) ||
     now.size !== was.size ||
     now.entry !== was.entry
   )
