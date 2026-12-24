@@ -333,7 +333,7 @@ describe('an order that opens once its price is reached', () => {
     w.live('BTC', { bid: '101010', ask: '101020', mark: '101000' });
     expect((await fillsOf(w, ann)).map((x) => [x.side, f(x.amount), f(x.price), x.role])).toEqual([['buy', '0.1', '101020', 'taker']]);
     expect(await openOf(w, ann)).toMatchObject([{ type: 'limit', price: a('100500'), trigger: { state: 'triggered' } }]);
-    const past = (await w.venue.orderHistory(ann.account, new Date(0))).value.map((r) => r.order);
+    const past = (await w.venue.orderHistory(ann.account)).value.map((r) => r.order);
     const over = past.find((o) => o.amount === a('3'));
     expect(over).toMatchObject({ status: 'rejected', cancelReason: 'margin', filled: 0n, trigger: { state: 'failed' } });
 
