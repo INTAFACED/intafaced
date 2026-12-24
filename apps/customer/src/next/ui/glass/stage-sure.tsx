@@ -518,7 +518,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     b = market ? baseOf(plug, market) : '',
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     coin = market ? coinOf(plug, market) : null,
-    made = useMade(out),
+    made = useMade(out, market),
     { told, left, clear, title: ofAll } = useParts(draft, out, since);
   if (out.result !== 'accepted')
     return (
@@ -630,6 +630,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             {made.fee ? (
               <Tell name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Tell>
             ) : null}
+            {made.arrives && made.arrives.asset !== 'USDC' ? <Tell name="You got">{arrives(made.arrives)}</Tell> : null}
             {closes && made.alone ? <Tell name="This close alone">{cash(made.alone, true)}</Tell> : null}
             {closes && !made.amount ? <Tell name="What it made">being read</Tell> : null}
           </>

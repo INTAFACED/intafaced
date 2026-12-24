@@ -1,6 +1,6 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
 import { cmp } from '../../base/dec.ts';
-import type { Dec, OrderRecord, Outcome, Time } from '../../plug.ts';
+import type { Dec, MarketId, OrderRecord, Outcome, Time } from '../../plug.ts';
 import { useKnown, usePlug } from './kit.tsx';
 
 export interface Made {
@@ -18,11 +18,12 @@ export interface Made {
 const NONE: Made = { amount: null, whole: false, alone: null, at: null, fee: null, arrives: null };
 
 export function madeBy(records: readonly OrderRecord[] | null, out: Outcome): Made {
-  if (!records || out.result !== 'accepted' || out.parts) return NONE;
+  if (!records || out.result !== 'accepted') return NONE;
   const ids = new Set(out.orders.map((id) => id.toLowerCase())),
     mine = records.filter((x) => ids.has(x.id.toLowerCase())),
     one = mine[0];
-  // The list of the exchange can run a moment behind its answer, and a part of an order says nothing about the whole of it.
+  // The list of the exchange can run a moment behind its answer, and a part of an order says nothing about the whole of it. Where
+  // several orders of one press filled, none of them says what the press did.
   if (!one || mine.length > 1 || cmp(one.size, out.filled) < 0) return NONE;
   const ended = one.did === 'closed' || one.did === 'turned',
     // Until the whole trade is read its last part alone would look like all of it.
@@ -37,10 +38,11 @@ export function madeBy(records: readonly OrderRecord[] | null, out: Outcome): Ma
     arrives: one.arrives ?? null,
   };
 }
-/** Watched only where a press left something to tell. */
-export function useMade(out: Outcome): Made {
-  const plug = usePlug();
-  return madeBy(useKnown(out.result === 'accepted' && cmp(out.filled, '0') > 0 ? plug.records : undefined), out);
+/** Watched only where a press in one market left something to tell: one for several markets has a sum of its own. */
+export function useMade(out: Outcome, market: MarketId | null): Made {
+  const plug = usePlug(),
+    all = useKnown(market && out.result === 'accepted' && cmp(out.filled, '0') > 0 ? plug.records : undefined);
+  return market ? madeBy(all, out) : NONE;
 }
 /** What the figure of a close counts, in the few words that stand under it. */
 export const countsWords = (made: Made): string => (made.whole ? 'the whole trade, after fees' : 'this part, after its fee');

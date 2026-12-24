@@ -401,7 +401,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
-    made = useMade(out);
+    made = useMade(out, market);
   if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -475,7 +475,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           </Fact>
         ) : null}
         {closes && made.alone ? <Fact name="This close alone">{cash(made.alone, true)}</Fact> : null}
-        {made.arrives?.asset === 'USDC' ? <Fact name="It brought">{gets(made.arrives.amount)}</Fact> : null}
+        {made.arrives ? <Fact name="You got">{arrives(made.arrives)}</Fact> : null}
         {made.fee ? (
           <Fact name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Fact>
         ) : null}
