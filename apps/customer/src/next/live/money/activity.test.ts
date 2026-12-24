@@ -28,7 +28,7 @@ describe('the list of what happened', () => {
     const all = ask({});
     const { moments } = past();
     const change = changeOf(moments[0]!, moments.at(-1)!);
-    expect(all.sums.net).toBe(sum(all.lines.map((one) => one.effect)));
+    expect(all.sums.net).toBe(sum(all.lines.map((one) => one.effect!)));
     expect(all.sums).toMatchObject({
       in: change.deposits,
       out: change.withdrawals,
@@ -65,7 +65,7 @@ describe('the list of what happened', () => {
       price,
     );
     const { lines, sums, gaps } = ask({}, all);
-    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ unread: true, amount: '3' });
+    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: '3' });
     expect(sums.in).toBe('5');
     expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
     expect(activityFile({ lines, sums, gaps, more: false })).toContain('not known');
@@ -93,12 +93,12 @@ describe('what was earned', () => {
     const sent = (more: Partial<Left>) => rowsOf(movedOf({ ...none, left: [{ ...month.left[0]!, ...more }] }), price);
     const unknown = { networkFee: { known: false } } as const;
     const flying = sent({ status: 'pending', ...unknown });
-    expect(flying).toMatchObject([{ unread: true }]);
+    expect(flying).toMatchObject([{ effect: null, fee: null }]);
     expect(uncounted(flying)).toMatch(/^What it cost to move USDC on .+ isn’t known/);
     expect(ask({}, flying).gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });
-    expect([lost[0]!.unread, uncounted(lost)]).toEqual([true, null]);
+    expect([lost[0]!.effect, uncounted(lost)]).toEqual([null, null]);
     expect(sent({ status: 'failed', ...unknown })).toMatchObject([{ fee: '0', effect: '0' }]);
     expect(sent({ status: 'done' })).toMatchObject([{ fee: '1' }]);
     expect(uncounted(sent({ status: 'done' }))).toBeNull();
