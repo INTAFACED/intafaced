@@ -5,13 +5,11 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, VenueSubmitOutcome } from '@intafaced/venue-contracts';
-import type { BookReads } from './books.js';
-import type { AddressReads } from './copies.js';
 import type { ListedCoin } from './market.js';
 import type { RealBook, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
 import { PracticeStore } from './store.js';
-import { PracticeVenue } from './venue.js';
+import { PracticeVenue, type PublicReads } from './venue.js';
 
 export const a = (value: string): Amount => parseAmount(value);
 export const f = (value: Amount): string => formatAmount(value);
@@ -73,7 +71,7 @@ export interface World {
 }
 
 export function world(
-  over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: AddressReads & BookReads } = {},
+  over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
 ): World {
   const path = over.path ?? join(mkdtempSync(join(tmpdir(), 'practice-')), 'accounts.sqlite');
   let store = new PracticeStore(path);

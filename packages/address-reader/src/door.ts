@@ -16,10 +16,16 @@ const ABOUT_ACCOUNT = {
   volume: 'userFees',
   total: 'portfolio',
   others: 'subAccounts',
+  fills: 'userFills',
+  slices: 'userTwapSliceFills',
+  funding: 'userFunding',
 } as const;
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
-export type Question = { readonly of: keyof typeof ABOUT_ACCOUNT; readonly address: string } | { readonly of: keyof typeof ABOUT_ALL };
+export type Question =
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, 'funding'>; readonly address: string }
+  | { readonly of: 'funding'; readonly address: string; readonly sinceMs: number }
+  | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
   | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced'; readonly address: string }
@@ -64,16 +70,29 @@ function coinOf(value: unknown): string {
   return value;
 }
 
+function timeOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw refused('not a time');
+  return value;
+}
+
 /** Writes each question field by field, so nothing a caller adds can travel with it. */
 export function questionBody(question: Question): string {
-  if ('address' in question && Object.hasOwn(ABOUT_ACCOUNT, question.of))
-    return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address) });
+  if ('address' in question && Object.hasOwn(ABOUT_ACCOUNT, question.of)) {
+    // One order that was filled by many others at the same moment is one line, so the same answer reaches much further back.
+    const more =
+      question.of === 'fills' ? { aggregateByTime: true } : question.of === 'funding' ? { startTime: timeOf(question.sinceMs) } : {};
+    return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address), ...more });
+  }
   if (question.of === 'coins' || question.of === 'lists') return JSON.stringify({ type: ABOUT_ALL[question.of] });
   throw refused('the reader does not ask this');
 }
 
 /** External: one internet address may spend 1,200 of these a minute. */
 export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : 20);
+/** External: how many lines one answer of these holds at most. A full one says that there is more. */
+export const LINES_MOST = { fills: 2_000, slices: 2_000, funding: 500 } as const;
+/** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
+export const LINES_FOR_ONE = 20;
 
 export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Stream): string {
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');

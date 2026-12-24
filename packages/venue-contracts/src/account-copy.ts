@@ -125,6 +125,21 @@ export interface AccountFound extends AccountCopySource {
   readonly coins: readonly AccountCopyCoin[];
 }
 
+/** How the names of trades and funding begin that came with a copy. Nobody traded them here. */
+export const COPIED = 'copied:';
+
+/** What happened on the account before it was copied. It is read behind the copy and stands beside what happens here. */
+export interface AccountCopyPast {
+  /** `missing`: the exchange didn't tell it, asked again and again. */
+  readonly state: 'coming' | 'here' | 'missing';
+  readonly trades: number;
+  /** From here on no trade is missing. Null: there never was an older one. Both times only say something when it is `here`. */
+  readonly tradesFrom: Date | null;
+  readonly fundingFrom: Date | null;
+  /** Trades that are not told: in a coin that nobody can own here, or paid in another dollar. */
+  readonly left: number;
+}
+
 /** The copy that was made. What it holds now, the account itself says. */
 export interface AccountCopyMade extends AccountCopySource {
   /** The reading it was made of. One reading never makes a second copy. */
@@ -133,6 +148,8 @@ export interface AccountCopyMade extends AccountCopySource {
   readonly positions: number;
   readonly orders: number;
   readonly coins: number;
+  /** Null: a borrowed book. What its owner did before is nobody's past here. */
+  readonly past: AccountCopyPast | null;
 }
 
 export interface AccountReading {

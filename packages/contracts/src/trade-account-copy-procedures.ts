@@ -119,6 +119,19 @@ export const accountCopyViewSchema = z.object({
       positions: z.number().int(),
       orders: z.number().int(),
       coins: z.number().int(),
+      /** What happened there before the copy. It is read behind it, and nothing of it counts as traded here. Null: a borrowed book. */
+      past: z
+        .object({
+          /** `missing`: the exchange didn't tell it. The times say something when it is `here`. */
+          state: z.enum(['coming', 'here', 'missing']),
+          trades: z.number().int(),
+          /** From here on no trade is missing. Null: there never was an older one. */
+          tradesFrom: z.string().nullable(),
+          fundingFrom: z.string().nullable(),
+          /** Trades in a coin that nobody can own here, or paid in another dollar. */
+          left: z.number().int(),
+        })
+        .nullable(),
     })
     .nullable(),
   /** Why what was read isn't copied, or what was asked for not done. */
