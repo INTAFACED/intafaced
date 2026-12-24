@@ -3,9 +3,7 @@ import { fmt } from './book.mjs';
 export function picture(name, symbol, raw, b, v) {
   if (process.env.PICTURES !== 'test') return;
   const clock = Date.parse(raw.fills.at(-1).filledAt);
-  const fills = raw.fills.filter((x) => x.symbol === symbol);
-  const start = fills.findLastIndex((x) => x.positionBefore === 0n);
-  const slice = fills.slice(start);
+  const slice = raw.fills.filter((x) => x.symbol === symbol);
   const ids = new Map();
   const position = v.positions.find((p) => p.symbol === symbol);
   const p = b.held.get(symbol);

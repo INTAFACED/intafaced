@@ -1,3 +1,4 @@
+import { connection } from './connection.mjs';
 import { picture } from './pictures.mjs';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual as same } from 'node:util';
@@ -143,6 +144,7 @@ async function late(w, who, lot, buy) {
   w.venue.onTrades('BTC', [fill(4)]);
   see('cancel during fill', [answer.accepted, (await openOf(w, who)).length, await position()], [true, 0, lot * 3n], (x) => (x[1] = 1));
   const { raw } = await reconcile('cancel', w, who, 100000n);
+  await connection(seed, raw, await positionOf(w, who), see);
   totalFills += raw.fills.length;
 }
 async function liquid(w, who) {
@@ -300,7 +302,7 @@ async function run(n, trial) {
 await run(12, true);
 if (config.days > 0) {
   assert.equal(bad.size, 0);
-  assert.equal(planted.size, 19);
+  assert.equal(planted.size, 23);
 }
 for (let i = 0; i < config.days; i++) await run(config.first + i + Number(process.argv[2]) * config.days, false);
 console.log(
