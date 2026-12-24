@@ -1,8 +1,9 @@
 // Settings for one launch rehearsal, made on a machine that is thrown away. Every secret is random. `prod` leaves blank what
 // the owner hasn't decided. `test` differs in three things only: APP_ENV, the stand-in exchange, and TEST values for the blanks
 // (tooling/profiles/test-owner-values). It is never `staging`: there and in `prod` nobody gets in without a signed sanctions list.
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { envFileValue } from '../scripts/local-test-compose-env.mjs';
 import { loadProfile } from '../scripts/owner-settings.mjs';
@@ -39,6 +40,7 @@ const TO_START = {
   P2P_PAYMENT_DEADLINE_SECONDS: '180',
   P2P_RELEASE_DEADLINE_SECONDS: '1800',
   P2P_SWEEP_INTERVAL_SECONDS: '30',
+  PROTOCOL_ENTRYPOINT_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032',
   RECONCILE_CRON_MINUTES: '1',
   REGISTRATION_OPEN: 'true',
   TRANSFER_BATCH_SIZE: '1',
@@ -61,6 +63,9 @@ function given(posture) {
     EDGE_PRINCIPAL_PRIVATE_KEY: kept(der(privateKey, 'pkcs8')),
     EDGE_PRINCIPAL_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'),
     EDGE_ALLOWED_ORIGINS: SITE,
+    // Both fronts, or everybody behind the https one shares one caller's limit.
+    EDGE_TRUST_PROXY: '172.30.0.10,172.30.0.11',
+    WS_TRUST_PROXY: '172.30.0.10,172.30.0.11',
     ADMIN_SESSION_SECRET: secret(),
     API_KEY_SIGNING_ENC_KEY: secret(),
     IDENTITY_TOTP_SECRET_KEY: secret(),
@@ -117,6 +122,48 @@ function madeUp({ env, own }, compose) {
   put('svc-protocol', 'PROTOCOL_VENUE_CONNECTION_TTL_SECONDS', '86400');
   put('svc-trade', 'TRADE_USER_VENUE_URL', STAND_IN_EXCHANGE);
   return names;
+}
+
+/** An authority of our own and its certificate for the two addresses of the rehearsal, beside the settings. */
+export function writeCertificate(root) {
+  const dir = join(root, '.env.d');
+  const openssl = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+  openssl(
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '2',
+    '-subj',
+    '/CN=Launch rehearsal',
+    '-keyout',
+    'ca.key',
+    '-out',
+    'ca.pem',
+  );
+  openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=intafaced.test', '-keyout', 'site.key', '-out', 'site.csr');
+  writeFileSync(join(dir, 'names'), 'subjectAltName=DNS:intafaced.test,DNS:mail.intafaced.test\n');
+  openssl(
+    'x509',
+    '-req',
+    '-in',
+    'site.csr',
+    '-CA',
+    'ca.pem',
+    '-CAkey',
+    'ca.key',
+    '-CAcreateserial',
+    '-days',
+    '2',
+    '-extfile',
+    'names',
+    '-out',
+    'site.pem',
+  );
+  chmodSync(join(dir, 'ca.pem'), 0o644);
+  return readFileSync(join(dir, 'ca.pem'), 'utf8');
 }
 
 const file = (values) =>

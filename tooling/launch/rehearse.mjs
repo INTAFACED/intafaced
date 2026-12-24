@@ -2,8 +2,9 @@
 // Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|load>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { writeSettings } from './settings.mjs';
-import { ROOT, compose, containers, pause, run, said, services, start } from './stack.mjs';
+import { setDefaultCACertificates, getCACertificates } from 'node:tls';
+import { writeCertificate, writeSettings } from './settings.mjs';
+import { ROOT, alsoUse, compose, containers, healthy, pause, run, said, services, start } from './stack.mjs';
 
 const part = process.argv[2];
 const began = Date.now();
@@ -31,6 +32,38 @@ async function database(sql) {
 }
 
 const DOOR = ['svc-edge', 'vendor-shell'];
+const saysWhy = (broken) => {
+  for (const one of broken) {
+    fail(`${one.name} does not start: ${JSON.stringify(one)}`);
+    console.log(said(one.name));
+  }
+  return broken.length > 0;
+};
+
+/** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
+async function open() {
+  const { sql, undecided } = writeSettings(ROOT, 'test');
+  setDefaultCACertificates([...getCACertificates(), writeCertificate(ROOT)]);
+  alsoUse('tooling/launch/stand-in.yml');
+  await build();
+  const from = Date.now();
+  await database(sql);
+  const all = services();
+  if (saysWhy(await start(all))) throw new Error('the platform did not start');
+  // What the runbook makes an operator do once on a new host: until then the door keeps every module shut.
+  compose(['exec', '-T', 'svc-edge', 'sh', '-c', 'printf %s "{\\"killed\\":[]}" > "$EDGE_KILL_STATE_PATH"']);
+  compose(['restart', 'svc-edge'], { quiet: true });
+  if (saysWhy(await healthy(all))) throw new Error('the public door did not open');
+  note(
+    `${all.length} containers healthy ${Math.round((Date.now() - from) / 1000)} s after the images were there; ${undecided.length} settings are made up, because the owner has not decided them`,
+  );
+}
+
+async function walk() {
+  const { stranger } = await import('./stranger.mjs');
+  await open();
+  await stranger({ note, fail });
+}
 
 /** Production's own rules, with what the owner hasn't decided left blank. */
 async function prod() {
@@ -40,11 +73,7 @@ async function prod() {
   const behind = services().filter((name) => !DOOR.includes(name));
   const from = Date.now();
   const broken = await start(behind);
-  for (const one of broken) {
-    fail(`${one.name} does not start in production: ${JSON.stringify(one)}`);
-    console.log(said(one.name));
-  }
-  if (!broken.length) note(`${behind.length} containers healthy with APP_ENV=prod after ${Math.round((Date.now() - from) / 1000)} s`);
+  if (!saysWhy(broken)) note(`${behind.length} containers healthy with APP_ENV=prod after ${Math.round((Date.now() - from) / 1000)} s`);
   for (const one of containers()) console.log(one.name.padEnd(20), one.state, one.health ?? '-', `restarts=${one.restarts}`);
 
   await refuses('svc-edge', 'denied.screening_unconfigured', 'the public door stays shut: no signed sanctions list');
@@ -52,7 +81,12 @@ async function prod() {
   for (const [service, name, value, code] of [
     ['svc-bank', 'INTAFACED_BETA_SHORTCUT_CONFIRM', 'skip', 'config.beta_shortcut_refused'],
     ['svc-trade', 'INTAFACED_BETA_SHORTCUT_LEVEL', 'full', 'config.beta_shortcut_refused'],
-    ['svc-identity', 'JWT_ACCESS_SECRET', 'dev-only-signing-secret-replace-me-before-anything-real', 'config.dev_material_in_production_posture'],
+    [
+      'svc-identity',
+      'JWT_ACCESS_SECRET',
+      'dev-only-signing-secret-replace-me-before-anything-real',
+      'config.dev_material_in_production_posture',
+    ],
     ['svc-ledger', 'INTAFACED_SCREENING_FAIL_CLOSED', 'false', 'config.local_test_fixture_outside_dev_test'],
   ]) {
     writeFileSync(`${ROOT}/planted.yml`, `services:\n  ${service}:\n    environment:\n      ${name}: '${value}'\n`);
@@ -61,18 +95,22 @@ async function prod() {
 }
 
 async function refuses(service, code, words, more = []) {
-  run('docker', ['compose', '-f', 'docker-compose.apps.yml', ...more, 'up', '-d', '--no-build', '--no-deps', '--force-recreate', service], { quiet: true, allow: true });
+  run('docker', ['compose', '-f', 'docker-compose.apps.yml', ...more, 'up', '-d', '--no-build', '--no-deps', '--force-recreate', service], {
+    quiet: true,
+    allow: true,
+  });
   for (let i = 0; i < 40; i += 1) {
     const logs = said(service, 80);
     if (logs.includes(code)) return note(`${words} (${service}: ${code})`);
-    if (containers().some((one) => one.name === service && one.health === 'healthy')) return fail(`${service} started although it must refuse with ${code}`);
+    if (containers().some((one) => one.name === service && one.health === 'healthy'))
+      return fail(`${service} started although it must refuse with ${code}`);
     await pause(1500);
   }
   fail(`${service} neither refused with ${code} nor started`);
   console.log(said(service));
 }
 
-const PARTS = { prod };
+const PARTS = { prod, stranger: walk };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);
@@ -84,5 +122,8 @@ try {
 }
 writeFileSync(`${ROOT}/launch-report-${part}.json`, `${JSON.stringify(report, null, 2)}\n`);
 if (process.env.GITHUB_STEP_SUMMARY)
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`## ${part}`, ...report.lines.map((l) => `- ${l}`), ...report.failures.map((l) => `- ❌ ${l}`), ''].join('\n'));
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    [`## ${part}`, ...report.lines.map((l) => `- ${l}`), ...report.failures.map((l) => `- ❌ ${l}`), ''].join('\n'),
+  );
 process.exit(report.failures.length ? 1 : 0);

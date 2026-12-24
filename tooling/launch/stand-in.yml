@@ -1,0 +1,37 @@
+# On top of docker-compose.apps.yml, for a rehearsal only: what the launch still lacks (a front that speaks https) and who is
+# outside (the exchange and the mail company, both stand-ins). svc-trade shares the exchange's network, because the simulator
+# answers nobody but its own machine; so svc-trade can die and come back while the exchange goes on, as in real life.
+services:
+  outside:
+    image: intafaced/app:dev
+    init: true
+    command: ['node', 'tooling/launch/stand-in.mjs']
+    environment: { APP_ENV: test }
+    networks: { default: { aliases: [svc-trade] } }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:7570/').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 2s
+      retries: 60
+  svc-trade:
+    network_mode: service:outside
+    expose: !reset []
+  svc-identity:
+    volumes: ['./.env.d/ca.pem:/launch/ca.pem:ro']
+  front:
+    image: nginx:1.30.5-alpine
+    volumes:
+      - ./tooling/launch/front.conf:/etc/nginx/nginx.conf:ro
+      - ./.env.d/site.pem:/launch/site.pem:ro
+      - ./.env.d/site.key:/launch/site.key:ro
+    ports: ['443:443']
+    networks:
+      default: { aliases: [mail.intafaced.test] }
+      front: { ipv4_address: 172.30.0.11 }
+    depends_on:
+      outside: { condition: service_healthy }
