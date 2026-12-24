@@ -206,7 +206,6 @@ import * as m_support_safety_procedures from './support-safety-procedures.js';
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
-import * as m_token_procedures from './token-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
@@ -1845,12 +1844,6 @@ const part_tax_procedures: readonly ProcedureRecord[] = [
   m_tax_procedures.TAX_EXPORT_PACK,
 ];
 
-const part_token_procedures: readonly ProcedureRecord[] = [
-  m_token_procedures.TOKEN_ACCESS_OF,
-  m_token_procedures.TOKEN_LIST_STAKES,
-  m_token_procedures.TOKEN_FEE_DISCOUNT_GET,
-];
-
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_HISTORY,
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_GET_STATE,
@@ -2209,7 +2202,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
-  ...part_token_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,

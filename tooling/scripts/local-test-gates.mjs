@@ -1465,39 +1465,6 @@ export async function grantVipTrial(ctx, { applicationId, reason, sessions = nul
   );
 }
 
-const FEE_DISCOUNT_PUBLISH_ACTION = 'token.fee_discount.publish';
-
-function feeDiscountPublishPayloadHash({ schedule, expectedVersion }) {
-  const body = JSON.stringify({ actionType: FEE_DISCOUNT_PUBLISH_ACTION, schedule: canonicalJson(schedule), expectedVersion });
-  return `sha256:${crypto.createHash('sha256').update(body).digest('hex')}`;
-}
-
-export async function setFeeDiscountSchedule(ctx, schedule, { sessions = null } = {}) {
-  const pair = sessions ?? (await approverSessions(ctx));
-  const current = data(await ctx.edge.query('token', 'feeDiscount.get', undefined, await pair.a.tradeOpsToken()));
-  if (typeof current?.version !== 'string') throw new Error('token feeDiscount.get gave no version');
-  const body = { schedule, expectedVersion: current.version };
-  const ids = await twoPerson(ctx, pair, {
-    actionType: FEE_DISCOUNT_PUBLISH_ACTION,
-    targetService: 'svc-token',
-    targetId: FEE_DISCOUNT_PUBLISH_ACTION,
-    expectedVersion: current.version,
-    payloadHash: feeDiscountPublishPayloadHash(body),
-    policyVersion: MARKERS.policyVersion,
-  });
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const res = await ctx.edge.mutate(
-    'token',
-    'feeDiscount.publish',
-    { ...body, approvalId: ids.approvalId, operationId: ids.operationId },
-    await pair.a.tradeOpsToken(),
-  );
-  const row = data(res);
-  if (!row?.version) throw new Error(`token feeDiscount.publish refused (${res.status}): ${refusalText(res)}`);
-  ctx.log(`fee discount schedule: version ${row.version} (${MARKERS.label}); approval ${ids.approvalId}`);
-  return row;
-}
-
 /**
  * LOCAL TEST payment method for P2P: what a payer needs to send a TEST bank transfer in Germany. Not researched rail
  * requirements: svc-p2p ships its method registry empty, and an operator registers what a market really needs.

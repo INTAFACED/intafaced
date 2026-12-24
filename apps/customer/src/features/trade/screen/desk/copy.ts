@@ -191,11 +191,6 @@ const messages = {
   'Pay fees in another asset': 'Pay fees in another asset',
   'Fee currency reason': 'Not offered now: no fee token terms are published. The fee comes out of the {asset} this order receives.',
   'Pay fees in token': 'Pay fees in {token}',
-  'Fee token offer': 'Pay this fee in {token} instead, {discount} off with your stake.',
-  'Fee token on':
-    'Paying fees in {token}, {discount} off with your stake of {staked} {token}. If your {token} is short when it fills, the fee comes out of the {asset} instead.',
-  'Fee token ladder': 'Discount by stake: {steps}.',
-  'Fee token step': 'from {stake} {token} {discount}',
   'Fee token no price':
     'Not offered on this order: no {token} price is published for {asset}. The fee comes out of the {asset} this order receives.',
   'Fee token no discount':
@@ -203,8 +198,6 @@ const messages = {
   'Fee token order type': 'Only a plain limit or market order can pay its fee in {token}. This one pays in the {asset} it receives.',
   'Fee token received': 'This order receives {token}, so its fee is already paid in {token}.',
   'Fee token signed out': 'Sign in to pay fees in {token}. The fee comes out of the {asset} this order receives.',
-  'Review fee currency': 'Fee paid in',
-  'Review fee token': '{token}, {discount} off with your stake; in {asset} if your {token} is short',
   'Fee fallback insufficient': 'in {asset}: the token balance was short',
   'Fee fallback rebate': 'in {asset}: this fill paid a maker rebate',
   'Fee fallback dust': 'in {asset}: under one unit of the token',

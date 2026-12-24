@@ -192,24 +192,6 @@ export const trustedDeviceStateSchema = z
   })
   .strict();
 export type TrustedDeviceState = z.infer<typeof trustedDeviceStateSchema>;
-export const WALLET_SIGNATURE_VERIFY_PATH = '/internal/wallet-signatures/verify' as const;
-export const walletSignatureVerifyRequestSchema = z
-  .object({
-    userId: z.string().guid(),
-    message: z.string().min(1).max(4096),
-    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
-  })
-  .strict();
-export type WalletSignatureVerifyRequest = z.infer<typeof walletSignatureVerifyRequestSchema>;
-export const walletSignatureVerifySchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('linked'), address: z.string().regex(/^0x[0-9a-f]{40}$/) }).strict(),
-  z.object({ state: z.literal('no_wallet') }).strict(),
-  z.object({ state: z.literal('not_linked') }).strict(),
-  z.object({ state: z.literal('account_inactive') }).strict(),
-  z.object({ state: z.literal('invalid') }).strict(),
-]);
-export type WalletSignatureVerify = z.infer<typeof walletSignatureVerifySchema>;
-
 export const LINKED_WALLETS_PATH = '/internal/linked-wallets' as const;
 export const linkedWalletsRequestSchema = z.object({ userId: z.string().guid() }).strict();
 export type LinkedWalletsRequest = z.infer<typeof linkedWalletsRequestSchema>;

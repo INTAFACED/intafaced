@@ -59,38 +59,6 @@ describe('customer step-up binding', () => {
     }
   });
 
-  it('binds a governance role change to its account, role and revision, and a revoke to the empty role (J-more-catalogue-10 #6)', () => {
-    const scope = 'token.step_up.governance.setRole';
-    for (const fields of [
-      { userId: 'acct-1', role: 'moderator', expectedRevision: '0' },
-      { userId: 'acct-1', role: '', expectedRevision: '1' },
-    ]) {
-      const bound = bindCustomerStepUp(ACTOR, { scope, purpose: 'governance.setRole', target: fields.userId, fields });
-      expect(bound).toMatchObject({ ok: true, scope, target: fields.userId });
-      expect(bound.ok && bound.payloadHash).toBe(customerStepUpPayloadHash(scope, { ...fields, actor: ACTOR }));
-    }
-    const fields = { userId: 'acct-1', role: 'moderator', expectedRevision: '0' };
-    expect(bindCustomerStepUp(ACTOR, { scope, purpose: 'governance.setRole', target: 'acct-2', fields }).ok).toBe(false);
-    for (const over of [
-      { role: 'Moderator' },
-      { role: 'moderator ' },
-      { role: 'owner' },
-      { expectedRevision: '00' },
-      { expectedRevision: '-1' },
-      { expectedRevision: ' 1' },
-      { expectedRevision: '' },
-      { userId: 'acct 1' },
-      { userId: '' },
-    ]) {
-      const sent = { ...fields, ...over };
-      const bound = bindCustomerStepUp(ACTOR, { scope, purpose: 'governance.setRole', target: sent.userId, fields: sent });
-      expect(bound.ok, JSON.stringify(over)).toBe(false);
-    }
-    expect(bindCustomerStepUp(ACTOR, { scope, purpose: 'governance.setRole', target: '', fields: { ...fields, userId: '' } }).ok).toBe(
-      false,
-    );
-  });
-
   it('binds an agent account to its id, venue account, asset, cap and first funding (J-agents-21 #3)', () => {
     const fields = {
       accountId: '5a5a5a5a-0000-4000-8000-000000000021',

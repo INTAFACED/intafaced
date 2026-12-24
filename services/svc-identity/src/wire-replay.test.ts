@@ -15,7 +15,6 @@ import { parseKycCapabilitiesByLevel } from './kyc/capabilities.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
-import { registerWalletSignatureVerifyRoute, signingAccount, verifyWalletSignature } from './auth/wallet-signature-verify.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
@@ -421,10 +420,6 @@ function registerRest(app: ReturnType<typeof Fastify>) {
     queue: (input) => (auth as { queueServiceMail: (i: unknown) => never }).queueServiceMail(input),
     ...door,
   });
-  registerWalletSignatureVerifyRoute(app, {
-    verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
-    ...door,
-  });
   registerLinkedWalletsRoute(app, { read: (userId) => linkedWallets(sql, userId), ...door });
   registerSupportDeskLayoutsRoute(app, { read: (userId) => deskLayoutsFor(sql, userId), ...door });
   registerAgentKeyReadRoute(app, { read: (userId, keyId) => readAgentKey(sql, userId, keyId), ...door });
@@ -754,7 +749,7 @@ function digestOf(v: unknown): string {
 }
 
 const EXPECTED_CALLERS_SHA256 = 'd98bfd5e3e983da9c949038e6a5a6fb4bafdec0fa18c9db99a265a81aa1882ec';
-const EXPECTED_INPUTS_SHA256 = '3353fc2661eaee69b92ec4b8d52cee7760d3a4777a4155d32a02e71e53349de3';
+const EXPECTED_INPUTS_SHA256 = 'e76c4a1478ece7788be5691236716b2e51964246f516af6273f290bf1c3bf0b7';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -778,7 +773,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'POST /internal/recovery-claims/verify': '6723b14815938b917d4122bf71b1effc6f5b450de5c7f9fb964cb5eae6d31392',
   'POST /internal/support/withdrawal-freeze': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
   'POST /internal/support/withdrawal-freeze/records': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
-  'POST /internal/wallet-signatures/verify': '2aef7e494767f1b3e01865d7aea2cb472a759fcc6fc41c02b242bb07c110ea4e',
   'account.compromised.markReviewed': '26c43b668ee857cbcb98c6ec6c37e378b65c058254e88051a1c3253e032b7855',
   'account.compromised.mine': 'e4426fdd82bd3641c00e48fad08dd4fdf85f71ac1408508011b412a6352fdc43',
   'account.compromised.reportStolenFunds': '0ca5306720951781c7a55b6de40ac33ceff50d295c2a90f9984ad0e5c7955c0f',
@@ -1052,7 +1046,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'staff.invite': 'b0ce7f65bd60b60818cb040be7fea25f7f325d200bd731b1428084bc1c47a693',
   'staff.list': '712c85597e5b4e974734434af0ed93bb01a16751c3820a29eb56ec4588496dc0',
   staffTestStatus: 'ce82aa60be16054595cd5f0502c996b44ab92dc5ef909e811d67450e9264adbf',
-  'stepUp.begin': '79f3a18e119d0972a04edb6089544bc5b41ac0d90c551b08db6778f4695c51ed',
+  'stepUp.begin': '330945e5ab231d64bff673987f145c21007cbde98d6aedf970585b8c02ab16b3',
   'stepUp.complete': 'fa75ec148c920315883c6e2ef039d8278a7a7d95f6d191318af60c042b134f23',
   'subAccountFrozen.set': '94f330ab74945f276b12ba8853bb8bf4adab4ddd9cb703ec486e8a9a79780370',
   'subAccounts.assets': '8dcb6b5af6ba291f2f43a6f05055d1fe0b7fd137b3fbc017ea19fc48f33ae37f',

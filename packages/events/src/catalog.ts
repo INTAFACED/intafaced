@@ -1735,7 +1735,7 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
     missing: 'publisher',
     class: 'A',
     reason:
-      'Publisher waits on a buyback ledger recipe. svc-token refuse-closes recordBuyback with token.buyback_tokens_unmoved rather than emit buybackExecuted for a buy that did not happen — no existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
+      'Publisher waits on a buyback ledger recipe. The token server that would publish it left the code until its turn (project-state decision PR #5314). No existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
   },
 
   {
@@ -1834,7 +1834,7 @@ export const WIRING_SOCKETS: readonly WiringSocket[] = [
     missing: 'subscriber',
     class: 'A',
     reason:
-      "No service consumes buybackExecuted. The flywheel it would describe is not a live buy — svc-token refuse-closes until a buyback ledger recipe exists — so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
+      "No service consumes buybackExecuted. The flywheel it would describe is not a live buy (no buyback ledger recipe exists), so no consumer is load-bearing; the subject exists so the public burn record (§17.3) can be built from the stream rather than from a query against another service's tables.",
   },
   {
     event: 'orderAccepted',

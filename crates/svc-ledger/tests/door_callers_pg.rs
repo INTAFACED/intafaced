@@ -38,7 +38,7 @@ const SERVICES: [&str; 14] = [
 
 /// The services in `LEFT` left the code, or no longer book or read money (`svc-identity`, `svc-p2p`, `svc-pay`). They can
 /// still have a key, and that key opens no door.
-const LEFT: [&str; 7] = [
+const LEFT: [&str; 8] = [
     "svc-academy",
     "svc-identity",
     "svc-market",
@@ -46,6 +46,7 @@ const LEFT: [&str; 7] = [
     "svc-mining-pool",
     "svc-p2p",
     "svc-pay",
+    "svc-token",
 ];
 
 /// Written out by hand, not read from the code: a service added to a door has to be added here too.

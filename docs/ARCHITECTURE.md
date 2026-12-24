@@ -23,7 +23,6 @@ One Postgres schema and role per service. Five are Rust under `crates/`: `svc-de
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `svc-identity`  | Accounts, sessions, passkeys, API keys, KYC, rank.                                                                                                       |
 | `svc-edge`      | Turns a bearer token into the signed principal every service requires.                                                                                   |
-| `svc-token`     | IFC staking and the trading-fee discount a stake gives; the stake value lives in the ledger.                                                             |
 | `svc-trade`     | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
 | `svc-ws`        | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
 | `svc-pay`       | Merchant payments and settlement into the ledger.                                                                                                        |
