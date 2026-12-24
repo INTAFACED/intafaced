@@ -4,6 +4,7 @@ import { abs, add, cmp, div, max, sub } from '../../base/dec.ts';
 import { whatIf, type After } from '../act.ts';
 import { worthOf } from './line.ts';
 import { exitTold } from '../figures.ts';
+import { coinOf } from '../orders/words.ts';
 import { readingOf } from '../reading/index.ts';
 import type { Account, Holding, Known, Live, Order, Plug, Position, Quote } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
@@ -75,11 +76,9 @@ export function readBook(plug: Plug, found: Found): Plug {
     sums: { equity, marginUsed, free: null },
     account: { positions, orders, protections: null, markets: null, mode: null, crossAvailable: null },
   };
-  const guardsUnknown =
-    found.orders.some((o) => !o.trigger && !o.price) ||
-    !!found.restless ||
-    found.leftInAll > found.left.length ||
-    found.left.some((o) => o.what === 'order');
+  const ordersUnknown = found.orders.some((o) => !o.trigger && !o.price) || !!found.restless || found.leftInAll > found.left.length;
+  // An order that didn't come along could be the stop of a trade on its own coin, and of no other. The copy knows it as well.
+  const guardsUnknown = (market: string) => ordersUnknown || found.left.some((o) => o.what === 'order' && o.name === coinOf(market));
   const rows: Position[] = positions.map((p, i) => {
     const trade = trades[i]!,
       mark = p.markPrice,
@@ -101,7 +100,7 @@ export function readBook(plug: Plug, found: Found): Plug {
       room: end !== null && cmp(mark, '0') > 0 ? div(abs(sub(mark, end)), mark, 'half-up') : null,
       stop: exitTold(p, orders, 'stop_loss', fees),
       target: exitTold(p, orders, 'take_profit', fees),
-      guardsRead: guardsUnknown ? 'unknown' : 'known',
+      guardsRead: guardsUnknown(trade.market) ? 'unknown' : 'known',
       paid: null,
       openedAt: null,
     };

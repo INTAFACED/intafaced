@@ -34,6 +34,8 @@ export function cents(value: string): string {
   return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
+/** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
+export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'Another account stands here now. Review it again.' };
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',

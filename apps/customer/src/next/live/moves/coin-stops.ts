@@ -81,7 +81,21 @@ export function soldAt(size: Scaled, at: Scaled, { bps, cost }: Pick<CoinNow, 'b
   return { gross, fee, brings, made: brings === null || cost === null ? null : sub(brings, mul(size, cost, 'ceil')) };
 }
 
+// The same stop can be moved in place. The id alone would let a second tab remove a different price or size.
+function sameStops(seen: readonly StopRow[], now: readonly StopRow[]) {
+  return (
+    seen.length === now.length &&
+    seen.every((a) =>
+      now.some(
+        (b) =>
+          a.id === b.id && a.kind === b.kind && a.triggerPrice === b.triggerPrice && a.quantity === b.quantity && a.status === b.status,
+      ),
+    )
+  );
+}
+
 interface Judged {
+  readonly seen: readonly StopRow[];
   readonly problems: readonly Problem[];
   /** Null: it is taken away. */
   readonly at: string | null;
@@ -177,6 +191,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
           ].join(' ');
     return {
       problems,
+      seen: old.map((row) => ({ ...row })),
       at,
       size: str(size),
       words,
@@ -328,6 +343,16 @@ export function createCoinStops(deps: CoinStopsDeps) {
         return refused(
           refusal('next.tied_stop', `A pair of a stop and a target was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
         );
+      const firing = old.find((one) => one.status === 'firing');
+      if (firing)
+        return refused(
+          refusal(
+            'next.stop_over',
+            `The stop in ${coin} at ${shown(canonical(firing.triggerPrice!))} is over already: its price was reached. Look at your ${coin}.`,
+          ),
+        );
+      if (!sameStops(judged.seen, old))
+        return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
       leaves();
       return judged.at === null ? takeAway({ owner, old, coin }) : set({ owner, market, coin, old, at: judged.at, size: judged.size });
     });

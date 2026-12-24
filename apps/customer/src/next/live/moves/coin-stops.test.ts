@@ -195,6 +195,16 @@ describe('a stop on a coin', () => {
     expect(await w.tab().review({ ...stop('70'), stop: 'none' } as Draft)).not.toMatchObject({ next: { words: what } });
   });
 
+  it.each(['none', '70'])('keeps the stop changed from another tab after reviewing %s', async (at) => {
+    w.rows.push(w.row('first', '60', '2'));
+    const tab = w.tab();
+    const review = await reviewed(stop(at), tab);
+    w.rows[0] = w.row('first', '65', '2');
+    expect(await tab.send(review)).toMatchObject({ result: 'refused', code: 'next.stop_changed' });
+    expect(w.asked).toEqual([]);
+    expect(w.live()).toMatchObject([{ triggerPrice: '65', quantity: '2' }]);
+  });
+
   it('sends nothing for another wallet than the one that saw the review', async () => {
     const tab = w.tab();
     const review = await reviewed(stop('70'), tab);

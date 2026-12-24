@@ -20,6 +20,7 @@ import type {
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
+import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
@@ -33,8 +34,19 @@ import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } f
 
 // ---------------------------------------------------------------- whose
 
-/** What a person's own figures belong to. Another person or another wallet starts with nothing, never with these. */
-export const whose = (get: Get) => `${get(userId) ?? ''}:${get(owner).address ?? ''}`;
+/** The person and the wallet they trade with. */
+export const holder = (get: Get) => `${get(userId) ?? ''}:${get(owner).address ?? ''}`;
+/** Which of the accounts behind a wallet the last answers were about. Null: not known, or there is only ever one. */
+export const standing = perKey((address) => ({ read: () => accountStanding(address), watch: watchAccountTurns }));
+const turns = perKey((address) => ({ read: () => accountTurn(address), watch: watchAccountTurns }));
+/**
+ * What a person's own figures belong to. Another person, another wallet or another account behind the same one (a copy, or the one from before it,
+ * whichever tab or device brought it) starts with nothing, never with these.
+ */
+export const whose = (get: Get) => {
+  const { address } = get(owner);
+  return `${holder(get)}:${address === null ? 0 : get(turns(address))}`;
+};
 
 const NO_WALLET = { missing: 'unread', why: 'Connect a wallet to see it.' } as const;
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;

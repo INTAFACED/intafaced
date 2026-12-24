@@ -25,6 +25,7 @@ import {
   type VenueOrder,
   type VenueUp,
 } from '../../../features/trade/plain';
+import { accountTurn } from '../../../shared/account-stands';
 import type { ConvertPair, ConvertPairs, ConvertQuote, VenueConvertApi } from '../../../features/trade/venue-convert-api';
 import { holdMarket } from '../../../features/trade/venue/give-back';
 import type { Draft, Outcome, Preview, Problem, Refused, Reviewed, Short } from '../../plug';
@@ -33,7 +34,7 @@ import type { Allow, Offered } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { nearStep } from '../orders/so-far';
-import { bothFirst, clock, feeFirst, notSent, refusedAs, shown, type Refusal } from '../orders/words';
+import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, type Refusal } from '../orders/words';
 import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
@@ -123,6 +124,8 @@ export interface CoinsDeps {
 
 interface Made {
   readonly owner: string;
+  /** Which of the accounts behind that address it was reviewed on. */
+  readonly stands: number;
   readonly venueId: string;
   readonly quote: ConvertQuote;
   readonly figures: Figures;
@@ -448,6 +451,7 @@ export function createCoins(deps: CoinsDeps) {
     if (!isDraft(draft)) return refusal('next.not_for_coins', 'That can’t be done with a coin.');
     const { owner, session } = acting();
     if (!owner) return WALLET_FIRST;
+    const stands = accountTurn(owner);
     const up = status();
     if (!up) return AWAY;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
@@ -490,6 +494,7 @@ export function createCoins(deps: CoinsDeps) {
         return { ...refusal('next.fee_not_agreed', feeFirst(up).words), next: offer('fee') };
     }
     if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
+    if (accountTurn(owner) !== stands) return ANOTHER_ACCOUNT;
     const words = wordsOf(figures, pair);
     const differs = changed(owner, draft, figures, pair);
     const reviewed = frozen({
@@ -502,6 +507,7 @@ export function createCoins(deps: CoinsDeps) {
     }) as Reviewed;
     made.set(reviewed, {
       owner,
+      stands,
       venueId: up.venue.id,
       quote: frozen(structuredClone(quote)),
       figures,
@@ -583,6 +589,7 @@ export function createCoins(deps: CoinsDeps) {
     if (!up) return refused(AWAY);
     if (!now.owner || !same(now.owner, owner) || up.venue.id !== venueId)
       return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
+    if (accountTurn(owner) !== mine.stands) return refused({ ...ANOTHER_ACCOUNT, words: `${ANOTHER_ACCOUNT.words} Nothing was sent.` });
     // Asked again here: today's page or another tab may have sent something since the review.
     const turn = before(owner, mine.pairs, quote.market);
     if (isRefusal(turn)) return refused(turn);

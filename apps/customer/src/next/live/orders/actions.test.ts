@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { VenuePosition } from '../../../features/trade/venue-api';
+import { accountHeard } from '../../../shared/account-stands';
 import type { Orders } from './engine';
-import { exchange, type Exchange, type Fault } from './exchange.testkit';
+import { exchange, OWNER, type Exchange, type Fault } from './exchange.testkit';
 import { openAfter } from './facts';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
@@ -150,6 +151,31 @@ describe('close everything', () => {
     expect(tab.holds.read()).toMatchObject({ value: [{ market: ETH }] });
     expect(x.held(ETH)).toBe('0');
     expect(await refusedIn(tab, { do: 'close all' })).toMatchObject({ refused: 'next.nothing_open' });
+  });
+});
+
+// Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
+describe('another account comes to stand behind the wallet', () => {
+  it('sends nothing that was reviewed on the one before, also when that one is back', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    const close: Draft = { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'keep' };
+    stands('1', 0);
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    const [before, submits] = [await reviewed(tab, close), x.state.submits];
+    stands('2', 1);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      code: 'next.other_account',
+      words: 'Another account stands here now. Review it again. Nothing was sent.',
+    });
+    stands('1', 2);
+    expect(await tab.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect([x.state.submits, x.held(BTC)]).toEqual([submits, '0.4']);
+    expect(await press(tab, close)).toMatchObject({ result: 'accepted' });
+    expect(x.held(BTC)).toBe('0');
   });
 });
 
