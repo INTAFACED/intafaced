@@ -70,6 +70,8 @@ export function Stops({
       );
     };
   const sum = (what: 'stop' | 'target'): Dec | null => {
+    // One that nobody can say is not left out of a sum that claims to be all of them.
+    if (what === 'stop' && now?.stop && now.brings === null) return null;
     const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
     return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, v)), '0') : null;
   };
@@ -85,12 +87,12 @@ export function Stops({
   };
   return (
     <>
-      <Part name={now ? 'Then your stops' : 'Your stops'} a="at" b="brings" c="away" />
+      <Part name={now ? 'Then your stops' : 'Your stops'} a="at" b="from now" c="away" />
       {list.map(row('stop'))}
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="at" b="brings" c="away" />
+          <Part name="Your targets" a="at" b="from now" c="away" />
           {list.map(row('target'))}
           {total('target')}
         </>

@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, aheadAt, endsAt, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -177,6 +177,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
+    past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
@@ -223,11 +224,12 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {stop.at
             ? fact(
                 far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at)),
-                <span className={tone(stop.makes ?? far)}>{makes(stop.makes ?? far)}</span>,
+                <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
+          {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
           {stop.reach
             ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
@@ -236,9 +238,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {target.at
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
-                <span className={tone(target.makes ?? near)}>{makes(target.makes ?? near)}</span>,
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
+          {past.target ? fact(STOP_SAYS.since, <span className={tone(past.target)}>{makes(past.target)}</span>) : null}
           {tops ? (
             tops.map(([name, value]) => <Fragment key={name}>{fact(name, value)}</Fragment>)
           ) : own ? (

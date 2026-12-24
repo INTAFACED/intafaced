@@ -1,5 +1,5 @@
 import { useChange } from './change';
-import { STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
@@ -114,7 +114,9 @@ function Effect({ draft }: { draft: Draft }) {
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
   const v = p.preview(asMeant(draft)),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
-    stop = stopOf(v);
+    stop = stopOf(v),
+    ahead = aheadAt(v, 'stop') !== null,
+    since = sinceAt(v, 'stop');
   return (
     <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (
@@ -123,8 +125,21 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {stop.makes != null && (
-        <Pair name={stop.at ? STOP_SAYS.at(price(stop.at)) : 'At the stop, about'}>
+        <Pair
+          name={
+            stop.at
+              ? ahead
+                ? STOP_SAYS.ahead('stop', price(stop.at))
+                : STOP_SAYS.at(price(stop.at))
+              : `At the stop, ${ahead ? 'from now ' : ''}about`
+          }
+        >
           <span className={tone(stop.makes)}>{cash(stop.makes, true)}</span>
+        </Pair>
+      )}
+      {since && (
+        <Pair name={STOP_SAYS.since}>
+          <span className={tone(since)}>{cash(since, true)}</span>
         </Pair>
       )}
       {stop.near && (

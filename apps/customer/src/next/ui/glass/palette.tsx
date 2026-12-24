@@ -1117,9 +1117,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {stop.at ? (
           <Pair
             name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
-            t={tone(stop.makes ?? far ?? v.bare?.stop)}
+            t={tone(stop.makes ?? v.bare?.stop)}
           >
-            <Makes of={stop.makes ?? far} bare={v.bare?.stop} />
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
@@ -1140,9 +1140,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {target.at ? (
           <Pair
             name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}
-            t={tone(target.makes ?? near ?? v.bare?.target)}
+            t={tone(target.makes ?? v.bare?.target)}
           >
-            <Makes of={target.makes ?? near} bare={v.bare?.target} />
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

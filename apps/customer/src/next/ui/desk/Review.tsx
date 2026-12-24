@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atTarget, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -349,6 +349,18 @@ function Confirm({
   }, []);
   const priced = d.do === 'open' || d.do === 'close' || d.do === 'flip';
   const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : cash(v.fee);
+  /** An open trade counts from now, and what it makes from its entry stands under that. */
+  const told = (what: 'stop' | 'target', or: string) => (aheadAt(v, what) === null ? or : ' · from now');
+  const since = (what: 'stop' | 'target') => {
+    const made = sinceAt(v, what);
+    return (
+      made !== null && (
+        <Pair name="From entry">
+          <span className={tone(made)}>{cash(made, true)}</span>
+        </Pair>
+      )
+    );
+  };
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -390,7 +402,7 @@ function Confirm({
         {(d.do === 'open' || d.do === 'protect') && (
           <>
             {stays && (
-              <Pair name={(several ? 'Stops' : 'Stop ' + price(stays)) + (part ? ' · what it covers' : ' · est.')}>
+              <Pair name={(several ? 'Stops' : 'Stop ' + price(stays)) + (part ? ' · what it covers' : told('stop', ' · est.'))}>
                 <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
               </Pair>
             )}
@@ -401,14 +413,14 @@ function Confirm({
                     ? 'Stop'
                     : at === 'entry'
                       ? 'Break-even'
-                      : 'Stop ' + price(at) + (adds ? ' · this order, about' : ' · about')
+                      : 'Stop ' + price(at) + (adds ? ' · this order, about' : told('stop', ' · about'))
                 }
               >
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
                 ) : adds ? (
                   <span className={tone(v.ownIfStop)}>{cash(v.ownIfStop, true)}</span>
-                ) : v.ifStop != null ? (
+                ) : atStop(v) != null ? (
                   <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
@@ -417,6 +429,7 @@ function Confirm({
                 )}
               </Pair>
             )}
+            {d.stop !== 'none' && since('stop')}
             {near && (
               <Pair name={STOP_SAYS.opened(price(v.price))}>
                 <span className={tone(near)}>{cash(near, true)}</span>
@@ -444,14 +457,14 @@ function Confirm({
                 name={
                   d.target === 'none'
                     ? 'Target'
-                    : 'Target ' + price(d.target) + (d.do === 'open' && v.ownIfTarget != null ? ' · this order' : ' · est.')
+                    : 'Target ' + price(d.target) + (d.do === 'open' && v.ownIfTarget != null ? ' · this order' : told('target', ' · est.'))
                 }
               >
                 {d.target === 'none' ? (
                   'Remove'
                 ) : d.do === 'open' && v.ownIfTarget != null ? (
                   <span className={tone(v.ownIfTarget)}>{cash(v.ownIfTarget, true)}</span>
-                ) : v.ifTarget != null ? (
+                ) : atTarget(v) != null ? (
                   <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
@@ -464,11 +477,20 @@ function Confirm({
         )}
         {(d.do === 'flip' || (d.do === 'close' && d.kind === 'market')) && left && (
           <>
-            <Pair name={left.stop ? (several && d.do === 'close' ? 'Stops · est.' : 'Stop ' + price(left.stop) + ' · est.') : 'Stop'}>
+            <Pair
+              name={
+                left.stop
+                  ? several && d.do === 'close'
+                    ? 'Stops' + told('stop', ' · est.')
+                    : 'Stop ' + price(left.stop) + told('stop', ' · est.')
+                  : 'Stop'
+              }
+            >
               {left.stop ? <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span> : <span className="warn">No stop</span>}
             </Pair>
+            {left.stop && since('stop')}
             {left.target && (
-              <Pair name={'Target ' + price(left.target) + ' · est.'}>
+              <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
                 <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
               </Pair>
             )}
@@ -1464,7 +1486,7 @@ function EditPosition({ r }: { r: Position }) {
       )}
       {!stop && active.trigger && <small className="warn">This position will have no stop.</small>}
       {atStop(trial) != null && (
-        <Pair name="At stop · est. after fees">
+        <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
           <b className={tone(atStop(trial))}>{cash(atStop(trial), true)}</b>
         </Pair>
       )}

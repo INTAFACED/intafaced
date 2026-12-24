@@ -1,6 +1,6 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
-import { atStop, atTarget } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -132,12 +132,24 @@ function Does({ does, market }: { does: Preview; market: string }) {
       ) : null}
       {!out && does.value && <Pair name="Value">{cash(does.value)}</Pair>}
       {!out && atStop(does) != null && (
-        <Pair name={does.exits?.stop ? 'At stop ' + price(does.exits.stop, m) + ' · est.' : 'At stop'}>
+        <Pair
+          name={
+            does.exits?.stop
+              ? 'At stop ' + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
+              : 'At stop'
+          }
+        >
           <b className={tone(atStop(does))}>{cash(atStop(does), true)}</b>
         </Pair>
       )}
-      {!out && does.ifTarget != null && (
-        <Pair name={does.exits?.target ? 'At target ' + price(does.exits.target, m) + ' · est.' : 'At target'}>
+      {!out && atTarget(does) != null && (
+        <Pair
+          name={
+            does.exits?.target
+              ? 'At target ' + price(does.exits.target, m) + (aheadAt(does, 'target') === null ? ' · est.' : ' · from now')
+              : 'At target'
+          }
+        >
           <b className={tone(atTarget(does))}>{cash(atTarget(does), true)}</b>
         </Pair>
       )}

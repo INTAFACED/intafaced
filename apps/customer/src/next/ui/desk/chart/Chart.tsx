@@ -1,7 +1,7 @@
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { atExit, atStop, atTarget } from '../../../base/exits.ts';
+import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, mul, sub, toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
@@ -1202,6 +1202,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
   const stands = card.still && !drafted ? (card.as === 'stop' ? mine?.stop : mine?.target) : null;
   const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? atTarget(preview) : null;
+  const fromNow = card.as !== 'price' && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),
@@ -1232,7 +1233,8 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
                 {kept && card.as === 'stop'
                   ? 'kept at least'
                   : (card.as === 'stop' ? 'lost' : 'won') +
-                    (parts ? ' at ' + (parts === 2 ? 'both ' : 'all ' + parts + ' ') + card.as + 's' : ' if it fires')}
+                    (parts ? ' at ' + (parts === 2 ? 'both ' : 'all ' + parts + ' ') + card.as + 's' : ' if it fires') +
+                    (fromNow ? ', from now' : '')}
               </span>
             </div>
           )}
