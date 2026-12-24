@@ -32,10 +32,6 @@ function signature(key: string, token: string, surface: ShareSurface): string {
   return createHmac('sha256', key).update(`share-tag:v1:${token}.${surface}`).digest('base64url');
 }
 
-export function signShareTag(key: string, token: string, surface: ShareSurface): string {
-  return `${token}.${surface}.${signature(key, token, surface)}`;
-}
-
 export function verifyShareTag(key: string, tag: string): { token: string; surface: ShareSurface } | null {
   const parts = tag.split('.');
   if (parts.length !== 3) return null;
