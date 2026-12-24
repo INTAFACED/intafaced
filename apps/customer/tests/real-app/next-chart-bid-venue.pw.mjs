@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
-import { answer, fillTicket, numbersIn, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, fillTicket, numbersIn, openToTrade, readyToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
 
 const run = nextVenue('chart-bid');
 const market = 'ETH-PERP';
@@ -61,6 +61,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
   expect(await entries()).toEqual([]);
+  await readyToTrade(page);
   const act = theTrade(page);
   const { sends, words } = await review(act);
   expect(sends, words).toBe(true);
@@ -104,8 +105,10 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await page.keyboard.press('Escape');
   expect(await entries()).toEqual(first);
   await old.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
+  // Both keys land in one frame. The price read back must be the one the person just chose.
+  await old.evaluate((el) => {
+    for (const key of ['ArrowDown', 'Enter']) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  });
   const dialog = page.getByRole('dialog', { name: /^Review/ });
   await expect(dialog.getByRole('button', { name: /^Confirm / })).toBeEnabled(wait);
   const moved = fromUnits(toUnits(price) - toUnits(listing.tickSize));
