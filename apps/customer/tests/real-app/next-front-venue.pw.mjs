@@ -245,7 +245,10 @@ test('with the new front open to everybody, a browser whose sign-in is gone sign
     // The same by the address of the sign-in page alone.
     await signOutBrowser(page.context());
     await signIn(page, other, '/verification');
-    // A link in a mail opens its page, and takes the new front from nobody.
+    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // has said who they are. It never says so there (#17275).
+    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
     await page.goto('/confirm-email');
     await expectFront(page, 'today');
     await page.goto('/home');
