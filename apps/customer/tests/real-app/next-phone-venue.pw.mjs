@@ -85,7 +85,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const record = async (path) => (await venueRecord(owner, path)).value;
   const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
   expect(await entries()).toBe(0);
-  await hold.click({ delay: 1200 });
+  await hold.click({ delay: 3500 });
   await expect
     .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), { timeout: 30_000 })
     .toEqual([['ETH-PERP', 'short', toUnits(size)]]);
@@ -103,7 +103,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await button(page, 'Close').tap({ timeout: 30_000 });
   const close = button(page, /^Hold to close ETH$/i);
   await allow(page.getByRole('dialog', { name: 'Close ETH', exact: true }), close, new Set());
-  await close.click({ delay: 1200 });
+  await close.click({ delay: 3500 });
   await expect.poll(() => record('/positions'), { timeout: 30_000 }).toEqual([]);
   await expect.poll(() => record('/open-orders'), { timeout: 30_000 }).toEqual([]);
   await afterClosing(page, owner, START, true);

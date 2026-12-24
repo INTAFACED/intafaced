@@ -38,14 +38,14 @@ test('buy a coin and sell part of it from Markets, matching each review and both
       .click({ timeout: 30_000 });
     const typed = buy ? '200' : '0.001';
     await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
-    const confirm = page.getByRole('button', { name: /^Review\b/ });
+    const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
     const approve = page.getByRole('button', { name: /^(Allow trading|Agree to the fee|Open your wallet|Allow stops)\b/ });
     const granted = new Set();
     for (let n = 0; n < 5; n++) {
       await expect(confirm.or(approve).first()).toBeVisible({ timeout: 30_000 });
       if (await confirm.isVisible()) {
         await expect(confirm).toBeEnabled();
-        await confirm.press('Enter');
+        await confirm.click();
         break;
       }
       const name = await approve.innerText();
@@ -61,7 +61,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
     const reviewed = toUnits((await size.innerText()).split(' ')[0]);
     if (!buy) expect(reviewed).toBe(toUnits(typed));
     expect(await history()).toHaveLength(prior);
-    await hold.click({ delay: 1200 });
+    await hold.click({ delay: 2200 });
     prior++;
     await expect.poll(history, { timeout: 30_000 }).toHaveLength(prior);
     const orders = (await history()).filter((o) => o.side === side);
