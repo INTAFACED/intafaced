@@ -48,7 +48,7 @@ export function tally(raw, marks) {
       usd = product(price, amount),
       buy = x.side === 'buy';
     const id = x.venueClientOrderId ?? 'fill:' + x.fillId;
-    const r = orders.get(id) ?? { qty: 0n, fee: 0n, worth: 0n, m, asset: x.feeAsset, received: 0n, closed: null };
+    const r = orders.get(id) ?? { qty: 0n, fee: 0n, worth: 0n, m, asset: x.feeAsset, received: 0n, closed: null, starts: 0n };
     r.qty += amount;
     r.worth += usd;
     r.fee += fee;
@@ -84,6 +84,7 @@ export function tally(raw, marks) {
     r.flat = after === 0n;
     if (before !== x.positionBefore) wrong.push('before');
     const cuts = before * delta < 0n ? min(amount, abs(before)) : 0n;
+    r.starts += (fee * (amount - cuts)) / amount;
     if (cuts) {
       const micro = U / 1000000n;
       const remainder = ((p.cost * (abs(before) - cuts)) / (abs(before) * micro)) * micro;
@@ -218,7 +219,11 @@ export function compare(raw, b, v) {
     if (t.m.endsWith('-USDC')) eq('received', num(r.arrives.amount), t.received);
     if (t.flat !== undefined) eq('flat receipt', r.did === 'closed', t.flat);
     if (t.whole !== undefined) eq('whole', r.whole == null ? null : num(r.whole), t.whole);
-    if (t.closed !== null) eq('receipt net', num(r.brings), t.closed - t.fee);
+    // The total cash effect of the order also pays to start the new side. The close itself doesn't.
+    if (t.closed !== null) {
+      eq('receipt close', num(r.brings), t.closed - (t.fee - t.starts));
+      eq('receipt net', num(r.brings) - t.starts, t.closed - t.fee);
+    }
   }
   cents('activity fees', v.sums.fees, -b.fees);
   cents('activity net', v.sums.earned, b.result + b.paid - b.fees);

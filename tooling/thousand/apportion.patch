@@ -1,0 +1,89 @@
+--- a/apps/customer/src/next/live/orders/record.test.ts
++++ b/apps/customer/src/next/live/orders/record.test.ts
+@@ -91,7 +91,26 @@
+     [next, first],
+   ]) {
+     expect(recordsOf(rows, [], () => null)).toMatchObject([{ did: 'turned', size: '2', price: '59.5' }]);
++    // The fee line is the whole order. “This close alone” belongs to the first trade.
++    const record = recordsOf(rows, [], () => '-0.05');
++    expect(record[0]!.fee.amount).toBe('0.06');
++    expect(madeBy(record, accepted('2', 'turn'))).toMatchObject({ amount: '-0.05', alone: '-0.03' });
+   }
++});
++
++// Catches: the opening share of a single fill counted against the old trade as well as the new one.
++it('assigns a reversal fee once even when the two sides have different sizes', () => {
++  const turn = fill('turn', 1, 2, {
++    positionBefore: '2',
++    amount: '3',
++    price: '61',
++    realisedPnl: '2',
++    venueFee: '0.06',
++    builderFee: '0.03',
++  });
++  const record = recordsOf([turn], [], () => '1.874');
++  expect(record[0]!.fee.amount).toBe('0.09');
++  expect(madeBy(record, accepted('3', 'turn'))).toMatchObject({ amount: '1.874', alone: '1.94' });
+ });
+
+ // Catches: using the same result twice when two trades end in one millisecond. Both have the same market and time.
+--- a/apps/customer/src/next/live/orders/record.ts
++++ b/apps/customer/src/next/live/orders/record.ts
+@@ -3,6 +3,7 @@
+ import { ratio, sumOf } from '../../../data/decimal';
+ import type { VenueFill } from '../../../features/trade/plain';
+ import type { Dec, Order, OrderRecord, Past } from '../../plug';
++import { feeForNext } from '../trades-of';
+ import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
+ import { endedBy } from './words';
+
+@@ -49,7 +50,8 @@
+   const worth = sumOf(all.map((one) => times(one.amount!, one.price!)));
+   const price = ratio(worth, filled);
+   if (price === null) return null;
+-  const fee = sumOf(parts.flatMap((one) => [dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO]));
++  const feeOf = (one: VenueFill) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
++  const fee = sumOf(parts.map(feeOf));
+   const feeIn = coinName(first.feeAsset);
+   const same = {
+     id,
+@@ -79,7 +81,16 @@
+   if (!said || does.includes(null)) return null;
+   const closing = parts.filter((_, i) => does[i] !== 'opened' && does[i] !== 'added');
+   const made = closing.map((one) => dec(one.realisedPnl));
+-  const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), fee));
++  // The receipt lists the full order fee. Its closing result pays only for the size taken off the old position.
++  const closeFee = sumOf(
++    closing.map((one) => {
++      const cost = feeOf(one),
++        amount = dec(one.amount)!,
++        before = size(dec(one.positionBefore)!);
++      return sub(cost, feeForNext(cost, sub(amount, before), amount));
++    }),
++  );
++  const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), closeFee));
+   const end = parts.find((_, i) => does[i] === 'closed' || does[i] === 'turned');
+   const whole = end ? wholeOf(market, Date.parse(end.filledAt), end.fillId) : null;
+   return { ...same, did: said, brings, ...(whole === undefined ? {} : { whole }) };
+--- a/apps/customer/src/next/live/trades-of.ts
++++ b/apps/customer/src/next/live/trades-of.ts
+@@ -4,6 +4,9 @@
+ import type { Trade } from '../plug';
+
+ const size = (value: Scaled) => (value < ZERO ? -value : value);
++
++// One fill can end a trade and begin the next. Round the new share towards zero and leave the remainder with the close.
++export const feeForNext = (fee: Scaled, over: Scaled, amount: Scaled): Scaled => (over > ZERO ? (fee * over) / amount : ZERO);
+
+ /** A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read. A sum over that time leaves it out. */
+ export interface Untold {
+@@ -206,8 +209,7 @@
+         const before = one.positionBefore;
+         const over = ends(one) ? size(one.after) : ZERO;
+         const fee = add(one.venueFee, one.builderFee);
+-        // one fill can end a trade and begin the next: its fee is shared by size, and both parts are the whole fee
+-        const next = over > ZERO ? (fee * over) / one.amount : ZERO;
++        const next = feeForNext(fee, over, one.amount);
+         const realised = dec(one.fill.realisedPnl);
+         const step = (amount: Scaled, was: Scaled, adds: boolean, cost: Scaled): Step => ({
+           fill: one.fill,

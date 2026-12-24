@@ -218,6 +218,17 @@ async function run(seed, calibrate = false) {
       const { raw, b, view } = await inspect();
       assert.equal(view.bare[BTC], 0n);
       checkTools(raw, b, view, (await inspect(1)).view);
+      assert.ok(await send(0, open('test:reverse', 'sell', '0.02')));
+      const turned = await inspect();
+      const bad = structuredClone(turned.view);
+      const close = bad.receipts.find((x) => x.did === 'turned');
+      const booked = turned.b.orders.get(close.id);
+      assert.ok(booked.starts > 0n);
+      close.brings = fmt(booked.closed - booked.fee);
+      assert.ok(compare(turned.raw, turned.b, bad).includes('receipt close'));
+      console.log('caught receipt close');
+      console.log('closing share', turned.view.receipts.find((x) => x.id === close.id).brings, 'whole order', close.brings);
+      assert.deepEqual(compare(turned.raw, turned.b, turned.view), []);
       return;
     }
     await inspect(1);
