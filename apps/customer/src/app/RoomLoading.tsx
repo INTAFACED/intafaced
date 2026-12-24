@@ -1,4 +1,4 @@
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Skeleton } from '@intafaced/ui/lit';
 import { useProduct } from '../shared/product';
 import { DesktopLoading, WayInLoading } from './products/desktop/desktop-loading';
 

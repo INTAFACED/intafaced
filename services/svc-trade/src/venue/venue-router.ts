@@ -252,23 +252,21 @@ export class UserVenueRouter {
       if (!market) {
         return { ...base, health: this.health.get(id)!, listed: false, market: null, book: null, builderFee: null, account: 'unknown' };
       }
-      const book = await this.watched(id, () => venue.book(symbol, STRIP_DEPTH));
-      const fee = await d.builderFeeFor(symbol, side);
+      const acct: UserVenueAccount | null = owner ? { venueId: id, owner, subAccount: null } : null;
+      const [book, fee, balances, agents] = await Promise.all([
+        this.watched(id, () => venue.book(symbol, STRIP_DEPTH)),
+        d.builderFeeFor(symbol, side),
+        acct ? this.watched(id, () => venue.balances(acct)) : Promise.resolve(null),
+        acct ? this.watched(id, () => venue.agents(acct)) : Promise.resolve(null),
+      ]);
       const builderFee: BuilderFeeShown =
         fee === null
           ? { published: false }
           : fee.carries
             ? { published: true, carries: true, feeBps: fee.feeBps }
             : { published: true, carries: false };
-      let account: MarketVenueRow['account'] = 'unknown';
-      if (owner) {
-        const acct: UserVenueAccount = { venueId: id, owner, subAccount: null };
-        const [balances, agents] = await Promise.all([
-          this.watched(id, () => venue.balances(acct)),
-          this.watched(id, () => venue.agents(acct)),
-        ]);
-        account = balances.value.some((b) => b.total > 0n) || agents.value.length > 0 ? 'signable' : 'connect';
-      }
+      const account: MarketVenueRow['account'] =
+        balances && agents ? (balances.value.some((b) => b.total > 0n) || agents.value.length > 0 ? 'signable' : 'connect') : 'unknown';
       return {
         ...base,
         health: this.health.get(id)!,
@@ -325,54 +323,66 @@ export class UserVenueRouter {
       shownBest: ShownBest;
       preview: AsOf<VenueOrderPreview>;
     }[] = [];
-    for (const { d, row } of rows) {
-      const who = { venueId: row.venueId, displayName: row.displayName };
-      if (row.health.state === 'down') {
-        excluded.push({ ...who, code: 'venue_down', detail: row.health.reason ?? 'the venue is down' });
-        continue;
-      }
-      if (row.listed !== true || !row.market || !row.venueId || !row.displayName) {
-        excluded.push({ ...who, code: 'not_listed', detail: `${intent.symbol} is not listed on this venue` });
-        continue;
-      }
-      if (row.account !== 'signable') {
-        excluded.push({ ...who, code: 'no_account', detail: 'no account here your wallet can sign for: connect to use' });
-        continue;
-      }
-      if (row.builderFee && !row.builderFee.published) {
-        excluded.push({ ...who, code: 'builder_fee_not_published', detail: 'our builder fee is not published (owner value blank)' });
-        continue;
-      }
-      const venueId = row.venueId;
-      try {
-        const preview = await this.watched(venueId, () => d.preview(principal, owner, intent));
-        const refusal = preview.value.refusal ?? null;
-        if (refusal) {
-          excluded.push({ ...who, code: refusal.code === 'venue_down' ? 'venue_down' : `refused:${refusal.code}`, detail: refusal.detail });
-          continue;
+    type VenuePreviewItem = (typeof previews)[number];
+    const outcomes = await Promise.all(
+      rows.map(async ({ d, row }): Promise<{ excluded: ExcludedVenue } | { preview: VenuePreviewItem }> => {
+        const who = { venueId: row.venueId, displayName: row.displayName };
+        if (row.health.state === 'down') {
+          return { excluded: { ...who, code: 'venue_down', detail: row.health.reason ?? 'the venue is down' } };
         }
-        const level = (intent.side === 'buy' ? row.book?.value.asks : row.book?.value.bids)?.[0] ?? null;
-        const shownBest = level ? { price: level.price, amount: level.amount } : null;
-        previews.push({
-          venueId,
-          displayName: row.displayName,
-          test: row.test,
-          quote: row.market.quoteAsset,
-          base: row.market.baseAsset,
-          shownBest,
-          preview,
-        });
-      } catch (err) {
-        if (err instanceof VenueRefusalError) {
-          excluded.push({
-            ...who,
-            code: err.refusal.code === 'venue_down' ? 'venue_down' : `refused:${err.refusal.code}`,
-            detail: err.refusal.detail,
-          });
-        } else if (err instanceof UserVenueDoorError) {
-          excluded.push({ ...who, code: `refused:${err.code}`, detail: err.message });
-        } else throw err;
-      }
+        if (row.listed !== true || !row.market || !row.venueId || !row.displayName) {
+          return { excluded: { ...who, code: 'not_listed', detail: `${intent.symbol} is not listed on this venue` } };
+        }
+        if (row.account !== 'signable') {
+          return { excluded: { ...who, code: 'no_account', detail: 'no account here your wallet can sign for: connect to use' } };
+        }
+        if (row.builderFee && !row.builderFee.published) {
+          return {
+            excluded: { ...who, code: 'builder_fee_not_published', detail: 'our builder fee is not published (owner value blank)' },
+          };
+        }
+        const venueId = row.venueId;
+        try {
+          const preview = await this.watched(venueId, () => d.preview(principal, owner, intent));
+          const refusal = preview.value.refusal ?? null;
+          if (refusal) {
+            return {
+              excluded: { ...who, code: refusal.code === 'venue_down' ? 'venue_down' : `refused:${refusal.code}`, detail: refusal.detail },
+            };
+          }
+          const level = (intent.side === 'buy' ? row.book?.value.asks : row.book?.value.bids)?.[0] ?? null;
+          const shownBest = level ? { price: level.price, amount: level.amount } : null;
+          return {
+            preview: {
+              venueId,
+              displayName: row.displayName,
+              test: row.test,
+              quote: row.market.quoteAsset,
+              base: row.market.baseAsset,
+              shownBest,
+              preview,
+            },
+          };
+        } catch (err) {
+          if (err instanceof VenueRefusalError) {
+            return {
+              excluded: {
+                ...who,
+                code: err.refusal.code === 'venue_down' ? 'venue_down' : `refused:${err.refusal.code}`,
+                detail: err.refusal.detail,
+              },
+            };
+          }
+          if (err instanceof UserVenueDoorError) {
+            return { excluded: { ...who, code: `refused:${err.code}`, detail: err.message } };
+          }
+          throw err;
+        }
+      }),
+    );
+    for (const outcome of outcomes) {
+      if ('excluded' in outcome) excluded.push(outcome.excluded);
+      else previews.push(outcome.preview);
     }
     const at = this.deps.now();
     const quoteAsset = previews[0]?.quote ?? null;
@@ -435,14 +445,21 @@ export class UserVenueRouter {
     principal: Principal,
     req: { readonly actionKey: string; readonly signature: VenueSignature } & Pick<DoorCaller, 'requestDeadline' | 'beforeFirstSend'>,
   ): Promise<SubmitAnswer> {
+    return (await this.submitWithDoor(principal, req)).answer;
+  }
+
+  async submitWithDoor(
+    principal: Principal,
+    req: { readonly actionKey: string; readonly signature: VenueSignature } & Pick<DoorCaller, 'requestDeadline' | 'beforeFirstSend'>,
+  ): Promise<{ door: UserVenueDoor; answer: SubmitAnswer }> {
     const row = await this.deps.store.find(principal.userId, (req.actionKey ?? '').trim());
     const d = row ? await this.door(row.prepared.venueId) : this.primary;
     const venueId = row?.prepared.venueId ?? null;
     try {
       const { actionKey, signature, ...caller } = req;
-      const answer = await d.submit(principal, actionKey, signature, caller);
+      const answer = await d.submit(principal, actionKey, signature, { ...caller, preloadedRow: row });
       if (venueId) this.observe(venueId, true, null);
-      return answer;
+      return { door: d, answer };
     } catch (err) {
       if (venueId && err instanceof VenueRefusalError && err.refusal.code === 'venue_down')
         this.observe(venueId, false, err.refusal.detail);

@@ -9,7 +9,6 @@ const str = (value) => {
   return fraction ? `${whole}.${fraction}` : String(whole);
 };
 export const mul = (a, b) => str((dec(a) * dec(b)) / SCALE);
-const div = (a, b) => str((dec(a) * SCALE) / dec(b));
 export const add = (a, b) => str(dec(a) + dec(b));
 export const sub = (a, b) => str(dec(a) - dec(b));
 
@@ -192,72 +191,5 @@ export const fillOf = (draft, orderId) => {
       draft.side === 'buy'
         ? { cost: mul(draft.amount, '0.001'), currency: base, rate: '0.001' }
         : { cost: mul(cost, '0.001'), currency: quote, rate: '0.001' },
-  };
-};
-
-let quoteCounter = 0;
-const LOT = { 'BTC/USDT': '0.00001', 'BTC/USDC': '0.00001', 'ETH/USDT': '0.0001', 'ETH/USDC': '0.0001', 'IFC/USDT': '0.01' };
-const lotsForSpend = (symbol, quoteQty, spreadBps) => {
-  const lot = dec(LOT[symbol]);
-  const unit = dec(mul(book[symbol][1], add('1', str((BigInt(spreadBps) * SCALE) / 10_000n))));
-  let lots = (dec(quoteQty) * SCALE) / unit / lot;
-  const cost = (n) => dec(mul(str(n * lot), str(unit)));
-  while (cost(lots + 1n) <= dec(quoteQty)) lots += 1n;
-  while (lots > 0n && cost(lots) > dec(quoteQty)) lots -= 1n;
-  return str(lots * lot);
-};
-export const quoteFor = (input, { ttlMs = 15_000, spreadBps = 20 } = {}) => {
-  const { symbol, side } = input;
-  if ((input.qty === undefined) === (input.quoteQty === undefined) || (input.quoteQty !== undefined && side !== 'buy')) return null;
-  const qty = input.qty ?? lotsForSpend(symbol, input.quoteQty, spreadBps);
-  const [bid, ask] = book[symbol];
-  const [base, quote] = symbol.split('/');
-  const now = Date.now();
-  const touch = side === 'buy' ? ask : bid;
-  const bookNotional = mul(qty, touch);
-  const factor =
-    side === 'buy' ? add('1', str((BigInt(spreadBps) * SCALE) / 10_000n)) : sub('1', str((BigInt(spreadBps) * SCALE) / 10_000n));
-  const userNotional = mul(bookNotional, factor);
-  quoteCounter += 1;
-  return {
-    quoteId: `quote-${quoteCounter}`,
-    symbol,
-    side,
-    requestedQty: qty,
-    filledQty: qty,
-    bookNotional,
-    userNotional,
-    avgPrice: div(userNotional, qty),
-    fullyFilled: true,
-    convertSpreadBps: spreadBps,
-    expiresAt: new Date(now + ttlMs).toISOString(),
-    source: { kind: 'book', symbol, asOf: new Date(now).toISOString() },
-    inAsset: side === 'buy' ? quote : base,
-    outAsset: side === 'buy' ? base : quote,
-    inAmount: side === 'buy' ? userNotional : qty,
-    outAmount: side === 'buy' ? qty : userNotional,
-  };
-};
-
-export const fillFor = (quote) => {
-  const now = new Date().toISOString();
-  return {
-    quoteId: quote.quoteId,
-    fillId: `fill-${quote.quoteId}`,
-    takerOrderId: `taker-${quote.quoteId}`,
-    makerOrderId: `maker-${quote.quoteId}`,
-    symbol: quote.symbol,
-    side: quote.side,
-    inAsset: quote.inAsset,
-    outAsset: quote.outAsset,
-    inAmount: quote.inAmount,
-    outAmount: quote.outAmount,
-    fillPrice: quote.avgPrice,
-    fillNotional: quote.userNotional,
-    convertSpreadBps: quote.convertSpreadBps,
-    source: quote.source,
-    expiresAt: quote.expiresAt,
-    acceptedAt: now,
-    settledAt: now,
   };
 };

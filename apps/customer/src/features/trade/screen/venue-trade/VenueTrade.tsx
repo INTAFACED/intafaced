@@ -40,7 +40,7 @@ import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const PAIRS_POLL_MS = 15_000;
 const NO_PAIRS: readonly ConvertPair[] = [];
-const MoveMoney = lazyPart(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
+const MoveMoney = lazyPart(() => import('../../../money/move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
 type Aside = { at: 'form' } | { at: 'pick'; kind: PickKind } | { at: 'wallet' } | { at: 'desk' };

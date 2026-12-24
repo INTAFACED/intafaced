@@ -1,8 +1,8 @@
 import './desk-early';
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SessionProvider } from '../features/session/session';
-import { EmbeddedWalletAnnouncer } from '../features/protocol';
+import { SessionProvider, useSession } from '../features/session/session';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import '../shared/styles.css';
 import './redesign.css';
 import './lit-look-styles';
@@ -47,6 +47,21 @@ function listenSessionKeyAsks(): void {
   } catch {}
 }
 
+const LazyEmbeddedWalletAnnouncer = lazyPart(
+  () => import('../features/protocol/embedded-wallet/EmbeddedWalletAnnouncer').then((m) => ({ default: m.EmbeddedWalletAnnouncer })),
+  STAY_ON_PAGE,
+);
+
+function SignedInWalletAnnouncer() {
+  const { userId } = useSession();
+  if (!userId) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyEmbeddedWalletAnnouncer />
+    </Suspense>
+  );
+}
+
 watchSharedTrades();
 applyLookSurfaces();
 listenSessionKeyAsks();
@@ -59,7 +74,7 @@ void Promise.resolve()
       <StrictMode>
         <LitLookRoot />
         <SessionProvider>
-          <EmbeddedWalletAnnouncer />
+          <SignedInWalletAnnouncer />
           <App />
         </SessionProvider>
       </StrictMode>,

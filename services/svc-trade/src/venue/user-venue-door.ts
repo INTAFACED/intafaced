@@ -257,6 +257,7 @@ export interface DoorCaller {
   readonly protectionEngine?: boolean;
   readonly requestDeadline?: string | null;
   readonly beforeFirstSend?: (prepared: PreparedVenueAction) => Promise<void>;
+  readonly preloadedRow?: StoredVenueAction | null;
 }
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
@@ -1017,6 +1018,15 @@ function assertCancelsIntent(intent: CancelUserOrdersIntent): void {
   if (ids.size !== orders.length) invalid('each order in a batch cancel is named once');
 }
 
+/** Run independent checks in parallel while preserving exact first-failure precedence without type assertions. */
+function checkAll(promises: readonly Promise<unknown>[]): Promise<void> {
+  return Promise.allSettled(promises).then((settled) => {
+    for (const item of settled) {
+      if (item.status === 'rejected') throw item.reason;
+    }
+  });
+}
+
 async function eachOrder(
   intent: VenueIntent,
   fn: (order: PlaceUserOrderIntent) => Promise<PlaceUserOrderIntent | void>,
@@ -1024,8 +1034,15 @@ async function eachOrder(
   if (intent.kind === 'place_order') return (await fn(intent)) ?? intent;
   if (intent.kind === 'replace_order') return { ...intent, order: (await fn(intent.order)) ?? intent.order };
   if (intent.kind !== 'place_orders') return intent;
+  const settled = await Promise.allSettled(intent.orders.map((order) => fn(order)));
   const orders: PlaceUserOrderIntent[] = [];
-  for (const order of intent.orders) orders.push((await fn(order)) ?? order);
+  for (let i = 0; i < settled.length; i += 1) {
+    const item = settled[i];
+    const order = intent.orders[i];
+    if (!item || !order) continue;
+    if (item.status === 'rejected') throw item.reason;
+    orders.push(item.value ?? order);
+  }
   return { ...intent, orders };
 }
 
@@ -2174,14 +2191,23 @@ export class UserVenueDoor {
     assertPlaceIntent(intent);
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
-    await this.assertEligible(principal, venue, withFee);
-    await this.assertTriggerEntry(venue, withFee);
-    await this.admitPlace(venue.venue.id, withFee);
-    const { intent: priced, discount } = await this.withFeeDiscount(principal, withFee, intent.clientOrderKey, 'quote');
-    const account = await this.account(owner);
-    await this.assertMarketProtection(venue, withFee);
-    await this.assertWithinReach(venue, withFee);
-    const answered = await venue.preview(account, priced);
+    let discountResult: { intent: PlaceUserOrderIntent; discount: BuilderFeeDiscount } | undefined;
+    let account: UserVenueAccount | undefined;
+    await checkAll([
+      this.assertEligible(principal, venue, withFee),
+      this.assertTriggerEntry(venue, withFee),
+      this.admitPlace(venue.venue.id, withFee),
+      this.withFeeDiscount(principal, withFee, intent.clientOrderKey, 'quote').then((r) => {
+        discountResult = r;
+      }),
+      this.account(owner).then((a) => {
+        account = a;
+      }),
+      this.assertMarketProtection(venue, withFee),
+      this.assertWithinReach(venue, withFee),
+    ]);
+    const { intent: priced, discount } = discountResult ?? { intent: withFee, discount: null };
+    const answered = await venue.preview(account ?? (await this.account(owner)), priced);
     return {
       ...answered,
       value: {
@@ -2201,13 +2227,15 @@ export class UserVenueDoor {
   ): Promise<{ intent: PlaceUserOrderIntent; discount: BuilderFeeDiscount }> {
     const d = this.deps.feeDiscounts;
     if (!d || !intent.builderFee) return { intent, discount: null };
-    const rank = preReadRankBps !== undefined ? preReadRankBps : await d.rankBps(principal.userId).catch(() => null);
+    const ask = mode === 'take' ? 'quote' : mode;
+    const [rank, quotedCoupon] = await Promise.all([
+      preReadRankBps !== undefined ? Promise.resolve(preReadRankBps) : d.rankBps(principal.userId).catch(() => null),
+      d.coupons ? d.coupons.ask(principal.userId, orderKey, ask) : Promise.resolve(null),
+    ]);
     if (rank === null) d.skipped?.('rank', principal.userId, orderKey);
     const rankBps = rank ?? 0;
-    let coupon = null as Awaited<ReturnType<FeeSaverSource['ask']>>;
+    let coupon = quotedCoupon;
     if (d.coupons) {
-      const ask = mode === 'take' ? 'quote' : mode;
-      coupon = await d.coupons.ask(principal.userId, orderKey, ask);
       if (mode === 'take' && coupon && coupon.discountBps > rankBps) coupon = await d.coupons.ask(principal.userId, orderKey, 'take');
       if (coupon === undefined) {
         d.skipped?.('coupon', principal.userId, orderKey);
@@ -2879,18 +2907,39 @@ export class UserVenueDoor {
       intent: finalIntent,
       replacesClose: finalIntent.kind === 'place_order' ? [opts.replacesClose ?? []].flat() : [],
     });
-    await eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps));
-    const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
-    finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
-    const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+    let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
+    let admittedIntent: VenueIntent = finalIntent;
+    let riskWarnings: RiskAdmitted = new RiskAdmitted([]);
+    await checkAll([
+      eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
+      this.assertIdentityAdmits(principal.userId, finalIntent).then((gates) => {
+        identityGates = gates;
+      }),
+      eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)).then((admitted) => {
+        admittedIntent = admitted;
+      }),
+      this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts }).then((admitted) => {
+        riskWarnings = admitted;
+      }),
+    ]);
+    finalIntent = admittedIntent;
+    const { warnings } = riskWarnings;
 
     await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
     let prepared: PreparedVenueAction;
     let stored: StoredVenueAction;
     try {
-      if (!opts.ownWorstPrice)
-        finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
-      if (!caller.protectionEngine) finalIntent = await eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order));
+      let landBy: Date | undefined;
+      await checkAll([
+        opts.ownWorstPrice
+          ? Promise.resolve()
+          : eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps)),
+        caller.protectionEngine ? Promise.resolve() : eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order)),
+        this.assertWithdrawalRouteStands(venue, account, finalIntent),
+        this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt }).then((by) => {
+          landBy = by;
+        }),
+      ]);
       finalIntent = await eachFee(
         finalIntent,
         async (order) =>
@@ -2898,11 +2947,11 @@ export class UserVenueDoor {
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
-        const sent = await this.deps.store.signedSince(principal.userId, reviewedAt);
-        assertNotSentAlready({ businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } }, sent);
+        assertNotSentAlready(
+          { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } },
+          await this.deps.store.signedSince(principal.userId, reviewedAt),
+        );
       }
-      await this.assertWithdrawalRouteStands(venue, account, finalIntent);
-      const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
       stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
@@ -3227,9 +3276,26 @@ export class UserVenueDoor {
     const { principal, venue, account, intent, caller } = check;
     if (caller?.agentAccount) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
-    const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
-    const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
-    const trades = this.deps.tradeLimit ? await this.deps.tradeLimit.admit(ask) : [];
+    let daily: RiskAdmitted['warnings'] = [];
+    let cooling: RiskAdmitted['warnings'] = [];
+    let trades: RiskAdmitted['warnings'] = [];
+    await checkAll([
+      this.deps.dailyLoss
+        ? this.deps.dailyLoss.admit(ask).then((w) => {
+            daily = w;
+          })
+        : Promise.resolve(),
+      this.deps.coolDown
+        ? this.deps.coolDown.admit(ask).then((w) => {
+            cooling = w;
+          })
+        : Promise.resolve(),
+      this.deps.tradeLimit
+        ? this.deps.tradeLimit.admit(ask).then((w) => {
+            trades = w;
+          })
+        : Promise.resolve(),
+    ]);
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
@@ -3463,7 +3529,7 @@ export class UserVenueDoor {
   async submit(principal: Principal, actionKey: string, signature: VenueSignature, caller?: DoorCaller): Promise<SubmitAnswer> {
     const deadlineAt = parseRequestDeadline(caller?.requestDeadline);
     const key = (actionKey ?? '').trim();
-    const row = await this.deps.store.find(principal.userId, key);
+    const row = caller?.preloadedRow ?? (await this.deps.store.find(principal.userId, key));
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
     assertDoorMay(row.prepared.intent, caller, key);
@@ -3519,32 +3585,46 @@ export class UserVenueDoor {
       throw new UserVenueDoorError('the request deadline has passed; nothing was sent or locked', 'trade.request_expired', 400);
     }
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, key, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) {
-      throw new UserVenueDoorError(
-        `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
-        'idempotency.in_progress',
-        409,
-      );
+    const sendClaim = { at, until: new Date(at.getTime() + SEND_CLAIM_MS) };
+    let current: StoredVenueAction | null;
+    if (this.deps.store.claimSendRow) {
+      current = await this.deps.store.claimSendRow(principal.userId, key, sendClaim);
+      if (!current) {
+        throw new UserVenueDoorError(
+          `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
+          'idempotency.in_progress',
+          409,
+        );
+      }
+    } else {
+      if (!(await this.deps.store.claimSend(principal.userId, key, sendClaim))) {
+        throw new UserVenueDoorError(
+          `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
+          'idempotency.in_progress',
+          409,
+        );
+      }
+      current = null;
     }
     try {
-      const current = await this.deps.store.find(principal.userId, key);
-      if (!current) {
+      const loaded = current ?? (await this.deps.store.find(principal.userId, key));
+      if (!loaded) {
         throw new UserVenueDoorError(
           `no prepared action under ${JSON.stringify(key)}: prepare it first`,
           'trade.venue_action_unknown',
           404,
         );
       }
-      if (current.signature !== null && current.lastOutcome?.definite === true) {
-        return { actionKey: key, outcome: current.lastOutcome, readBack: null, replayed: true };
+      if (loaded.signature !== null && loaded.lastOutcome?.definite === true) {
+        return { actionKey: key, outcome: loaded.lastOutcome, readBack: null, replayed: true };
       }
-      const withdrawnSince = withdrawnOutcome(current);
+      const withdrawnSince = withdrawnOutcome(loaded);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
-      if (current.signature === null && expired(current.prepared, this.deps.now().getTime())) {
-        const outcome = await this.refuseUnsent(current, 'it expired before it was signed and sent: nothing reached the venue');
+      if (loaded.signature === null && expired(loaded.prepared, this.deps.now().getTime())) {
+        const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
         return { actionKey: key, outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: current, signature, caller, at })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller, at })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -3558,26 +3638,31 @@ export class UserVenueDoor {
     let signed = row;
     if (!row.signature) {
       try {
-        await this.assertWalletConnectionLive({
-          userId: principal.userId,
-          owner: row.prepared.account.owner,
-          intent: row.prepared.intent,
-          caller,
-        });
-        await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
-        await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
         const venue = await this.venue();
-        const admitted = await this.dailyLossAdmits({
-          principal,
-          venue,
-          account: row.prepared.account,
-          intent: row.prepared.intent,
-          caller,
-        });
-        assertSignatureMatches(row.prepared, signature);
-        await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
+        let admitted: RiskAdmitted = new RiskAdmitted([]);
+        await checkAll([
+          this.assertWalletConnectionLive({
+            userId: principal.userId,
+            owner: row.prepared.account.owner,
+            intent: row.prepared.intent,
+            caller,
+          }),
+          this.assertIdentityAdmits(principal.userId, row.prepared.intent),
+          eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
+          this.dailyLossAdmits({
+            principal,
+            venue,
+            account: row.prepared.account,
+            intent: row.prepared.intent,
+            caller,
+          }).then((r) => {
+            admitted = r;
+          }),
+          Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
+          assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
+          this.assertWithdrawalRouteStands(venue, row.prepared.account, row.prepared.intent),
+        ]);
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
-        await this.assertWithdrawalRouteStands(venue, row.prepared.account, row.prepared.intent);
         await caller?.beforeFirstSend?.(row.prepared);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
@@ -3856,7 +3941,11 @@ export class UserVenueDoor {
 
   async openOrders(principal: Principal, account: UserVenueAccount) {
     const venue = await this.venue();
-    const [read, labels] = await Promise.all([venue.openOrders(account), this.deps.store.orderLabels(principal.userId, account)]);
+    const read = await venue.openOrders(account);
+    if (read.value.length === 0) return read;
+    const ids = read.value.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId] : []));
+    if (ids.length === 0) return read;
+    const labels = await this.deps.store.orderLabels(principal.userId, account, ids);
     return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
   }
 
@@ -3876,7 +3965,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([
       venue.orderByClientId(account, cloid),
-      this.deps.store.orderLabels(principal.userId, account),
+      this.deps.store.orderLabels(principal.userId, account, [cloid]),
     ]);
     return { ...read, value: read.value ? this.enrichOrder(read.value, labels) : null };
   }
@@ -3897,7 +3986,10 @@ export class UserVenueDoor {
         detail: `${venue.venue.displayName} publishes no order history`,
       });
     try {
-      const [read, labels] = await Promise.all([venue.orderHistory(account), this.deps.store.orderLabels(principal.userId, account)]);
+      const read = await venue.orderHistory(account);
+      const ids = read.value.flatMap((r) => (r.order.venueClientOrderId ? [r.order.venueClientOrderId] : []));
+      const labels =
+        ids.length === 0 ? { labels: new Map(), types: new Map() } : await this.deps.store.orderLabels(principal.userId, account, ids);
       const enriched = {
         ...read,
         value: read.value.map((r) => ({ ...r, order: this.enrichOrder(r.order, labels) })),
@@ -3916,10 +4008,12 @@ export class UserVenueDoor {
     const placed = venue.orderHistory ? (await venue.orderHistory(account)).value.find((r) => r.order.venueClientOrderId === cloid) : null;
     const rawOrder = placed?.order ?? (await venue.orderByClientId(account, cloid)).value;
     if (!rawOrder) throw new UserVenueDoorError('no such order on this account', 'trade.venue_order_not_found', 404);
-    const labels = await this.deps.store.orderLabels(principal.userId, account);
+    const [labels, rows, sent] = await Promise.all([
+      this.deps.store.orderLabels(principal.userId, account, [cloid]),
+      this.deps.store.listByPrefix(principal.userId, AMEND_KEY_PREFIX),
+      this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]),
+    ]);
     const order = this.enrichOrder(rawOrder, labels);
-    const rows = await this.deps.store.listByPrefix(principal.userId, AMEND_KEY_PREFIX);
-    const sent = await this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]);
     const charged = sent.has(cloid) ? ((await this.deps.store.builderFeeOrders(account.venueId, [cloid])).get(cloid) ?? null) : null;
     let builderFee: VenueOrderRecordOfOurs['builderFee'] = null;
     if (charged !== null) {

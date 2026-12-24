@@ -1,4 +1,3 @@
-import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
 import {
   CHART_TEMPLATES_NAMESPACE,
   DESK_LAYOUTS_NAMESPACE,
@@ -6,24 +5,23 @@ import {
   TICKET_DEFAULTS_NAMESPACE,
   WATCHLISTS_NAMESPACE,
 } from '@intafaced/contracts/desk-preference-namespaces';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
-import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import type { SessionController } from '../features/session/session-restore';
 import { createApiClient, type ApiClient } from '../shared/api';
 import type { Startable } from '../shared/running';
 import { keptOpening, type DeskOpening, type OpeningChart } from './desk-opening';
 import { DESK_PATHS } from './desk-paths';
 
+const PREFERENCES_GET_ROUTE = { module: 'identity', path: 'preferences.get' } as const;
+const NOTIFY_ALERTS_ROUTE = { module: 'notify', path: 'notify.alerts' } as const;
+
 const DESK_READS: readonly Parameters<ApiClient['prime']>[0][] = [
-  { record: BANK_BUSINESS_LIST, input: { limit: 50 } },
   { path: '/venue/status' },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_SETTINGS_NAMESPACE } },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: TICKET_DEFAULTS_NAMESPACE } },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_LAYOUTS_NAMESPACE } },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: CHART_TEMPLATES_NAMESPACE } },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: WATCHLISTS_NAMESPACE } },
-  { record: NOTIFY_ALERTS, input: { limit: 100 } },
-  { path: '/charts/owner-values' },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: DESK_SETTINGS_NAMESPACE } },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: TICKET_DEFAULTS_NAMESPACE } },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: DESK_LAYOUTS_NAMESPACE } },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: CHART_TEMPLATES_NAMESPACE } },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: WATCHLISTS_NAMESPACE } },
+  { record: NOTIFY_ALERTS_ROUTE, input: { limit: 100 } },
   { path: '/venue/chart-markets' },
   { path: '/venue/tickers' },
   { path: '/venue/market-states' },
@@ -45,8 +43,9 @@ const candleReads = (path: string, charts: readonly OpeningChart[]): typeof DESK
 
 const marketReads = (symbol: string, kept: DeskOpening | null): typeof DESK_READS => [
   { path: '/venue/best-prices', query: { symbol } },
-  { path: '/venue/book', query: { symbol, depth: 10 } },
+  { path: '/venue/book', query: { symbol, depth: 20 } },
   { path: '/venue/trades', query: { symbol, limit: 30 } },
+  { path: '/charts/owner-values', query: { symbol } },
   ...candleReads('/venue/candles', chartsOf(symbol, kept)),
 ];
 

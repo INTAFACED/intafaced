@@ -5,16 +5,6 @@ import type { ApiClient } from '../../../../shared/api';
 import { otcFillSchema, otcQuoteSchema } from '../../tool-api';
 import { listingSchema } from '../../trade-api';
 import {
-  TRADE_ALGO_PROGRESS,
-  TRADE_ALGO_GET,
-  TRADE_ALGO_POLICY,
-  TRADE_ALGO_LIST,
-  TRADE_ALGO_PAUSE,
-  TRADE_ALGO_RESUME,
-  TRADE_ALGO_CANCEL,
-} from '@intafaced/contracts/trade-algo-procedures';
-import {
-  TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
@@ -30,25 +20,11 @@ import {
   TRADE_OPTIONS_POLICY,
 } from '@intafaced/contracts/trade-options-procedures';
 
-export type {
-  AlgoResult,
-  AlgoListPage,
-  OtcMakers,
-  DeskStatus,
-  RfqBoard,
-  RfqBoardStatus,
-  ConvertBounds,
-  OptionsPolicy,
-  BatchItem,
-} from '@intafaced/contracts/trade-rooms';
+export type { DeskStatus, ConvertBounds, OptionsPolicy } from '@intafaced/contracts/trade-rooms';
 
 export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
 export type PaperOptionsAccount = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_ACCOUNT>;
 export type PaperOptionPosition = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_POSITIONS>[number];
-type PovBasis = 'traded_volume' | 'opposite_liquidity';
-
-const ALGO_LIST_PAGE = 50;
-export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
 
 export type OtcConvertQuote = ProcedureOutput<typeof TRADE_OTC_CONVERT_QUOTE>;
 export type RfqQuote = z.infer<typeof otcQuoteSchema>;
@@ -62,40 +38,6 @@ const listedMarketSchema = listingSchema.extend({
 });
 export type ListedMarket = z.infer<typeof listedMarketSchema>;
 
-export interface IcebergOrder {
-  symbol: string;
-  side: 'buy' | 'sell';
-  amount: string;
-  price: string;
-  displayQty: string;
-  clientOrderId: string;
-  lead?: false;
-}
-
-export interface CreateTwapInput {
-  symbol: string;
-  side: 'buy' | 'sell';
-  totalQty: string;
-  durationMs: number;
-  sliceIntervalMs: number;
-  kind: 'twap' | 'vwap' | 'pov' | 'chase';
-  clientAlgoId: string;
-  limitPrice?: string;
-  participationBps?: number;
-  povBasis?: PovBasis;
-  randomSeed?: number;
-  triggerPrice?: string;
-  chaseDistanceBps?: number;
-}
-
-export interface PreviewSizesInput {
-  symbol: string;
-  totalQty: string;
-  durationMs: number;
-  sliceIntervalMs: number;
-  randomSeed?: number;
-}
-
 export interface GreeksInput {
   right: 'call' | 'put';
   spot: string;
@@ -108,18 +50,7 @@ export interface GreeksInput {
 
 export function createRoomApi(api: ApiClient) {
   return {
-    algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
-    algoGet: (algoId: string, signal?: AbortSignal) => api.call(TRADE_ALGO_GET, { algoId }, { signal }),
-    algoList: (signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit: ALGO_LIST_PAGE }, { signal }),
-    algoProgress: (algoId: string, signal?: AbortSignal) => api.call(TRADE_ALGO_PROGRESS, { algoId }, { signal }),
-    algoAction: (action: 'pause' | 'resume' | 'cancel', algoId: string) =>
-      action === 'pause'
-        ? api.call(TRADE_ALGO_PAUSE, { algoId })
-        : action === 'resume'
-          ? api.call(TRADE_ALGO_RESUME, { algoId })
-          : api.call(TRADE_ALGO_CANCEL, { algoId }),
     deskStatus: (signal?: AbortSignal) => callAs(api, TRADE_OTC_DESK_STATUS, undefined, deskStatusSchema, { signal }),
-    otcMakers: (signal?: AbortSignal) => api.call(TRADE_OTC_MAKERS_LIST, undefined, { signal }),
     otcConvertBounds: (signal?: AbortSignal) => api.call(TRADE_OTC_CONVERT_BOUNDS, undefined, { signal }),
     otcConvertQuote: (input: { flow: 'convert'; side: 'buy' | 'sell'; baseAsset: string; quoteAsset: string; qty: string }) =>
       api.call(TRADE_OTC_CONVERT_QUOTE, input),
