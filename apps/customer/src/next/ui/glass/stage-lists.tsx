@@ -415,7 +415,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="how far">
+        <Group name="At a price, the nearest first" more="from now, and how far">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -469,7 +469,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="how far">
+        <Group name="Comes next" more="from now, and how far">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}

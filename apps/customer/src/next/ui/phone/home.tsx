@@ -395,7 +395,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
       {visits ? first : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
+          <Title to={{ k: 'next' }} more={<span className="dim">by itself, from now</span>}>
             Comes next
           </Title>
           {next.slice(0, 7).map((x) => (

@@ -2,8 +2,7 @@
 import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, mul, toPixel } from '../../base/dec.ts';
-import { atExit } from '../../base/exits.ts';
+import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
 import {
@@ -69,6 +68,7 @@ export interface Soon {
   at?: Dec;
   until?: number;
   /** It should have been there by now. */ late?: true;
+  /** Counted from now: what lies ahead, and never what the whole trade makes from its entry. */
   brings: Dec | null;
 }
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
@@ -121,7 +121,7 @@ export function soon(plug: Plug): Soon[] {
           name: `${baseOf(plug, p.market)} ${what}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
-          brings: atExit(e),
+          brings: e.ahead ?? null,
         });
   // The target of a coin is a sale that waits, and stands with the orders.
   for (const x of known(plug.owned?.read()) ?? [])
@@ -134,7 +134,8 @@ export function soon(plug: Plug): Soon[] {
         name: `${x.asset} you own, stop`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
-        brings: atExit(x.stop),
+        // what selling there makes against its cost, without what it has made until now
+        brings: x.stop.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null,
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
@@ -333,7 +334,7 @@ export function Home(): JSX.Element {
         ) : null}
         {next.length ? (
           <>
-            <Part id="next" to={{ k: 'next' }} name="Comes next" a="at" b="brings" c="away" />
+            <Part id="next" to={{ k: 'next' }} name="Comes next" a="at" b="from now" c="away" />
             {next.slice(0, nexts).map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
