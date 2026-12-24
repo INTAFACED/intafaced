@@ -1352,3 +1352,65 @@ test('while the beta switches versions an order waits and is sent once; whoever 
     h.close();
   }
 });
+
+// Catches: a preview of an unmerged change shown to somebody who never opened it, its cookie reaching the stack, or its crash
+// filed as the beta's own; the front's other tests know one build only.
+test('a preview shows only to whoever opened its link, until the way back, and leaves no trace in what the beta reports', async () => {
+  const [fs, http] = await Promise.all([import('node:fs'), import('node:http')]);
+  const { frontApp } = await import('./beta-front.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const dir = ownBetaDir();
+  const make = (name, at) => {
+    fs.mkdirSync(join(dir, 'tries', name, 'site', 'assets'), { recursive: true });
+    fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at }));
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html><head></head><body>${name}</body></html>`);
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
+  };
+  make('one-1', new Date().toISOString());
+  make('old-1', new Date(Date.now() - 3 * 86_400_000).toISOString());
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push(req.headers.cookie);
+    res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "connect-src 'self'" });
+    res.end('<html><head></head><body>the beta</body></html>');
+  });
+  const front = frontApp({ upstream: await listen(stack), dir });
+  const port = await listen(front);
+  const ask = (path, cookie = '', { method = 'GET', body } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = { host: 'beta.intafaced.com', accept: 'text/html', cookie: `${accessCookie('alice@gmail.com').cookie}; ${cookie}` };
+      const r = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+      });
+      r.on('error', reject);
+      r.end(body);
+    });
+  const crash = { method: 'POST', body: JSON.stringify({ kind: 'error', message: 'boom', where: '/trade' }) };
+  try {
+    const opened = await ask('/trade?try=one-1&pair=BTC');
+    assert.deepEqual([opened.status, opened.headers.location], [302, '/trade?pair=BTC']);
+    const cookie = opened.headers['set-cookie'][0].split(';')[0];
+    const page = await ask('/trade', cookie);
+    assert.match(page.text, /one-1<\/body>/);
+    assert.match(page.text, /Back to the beta/);
+    const file = await ask('/assets/a.js', cookie);
+    assert.deepEqual([file.text, file.headers['content-security-policy']], ['one-1', "connect-src 'self'"]);
+    assert.match(file.headers['cache-control'], /^private/, 'no shared cache hands it to anyone else');
+
+    for (const other of ['', 'intafaced_try=old-1', 'intafaced_try=../one-1', 'intafaced_try=nobody'])
+      assert.match((await ask('/trade', other)).text, /<body>the beta/, other);
+    assert.match((await ask('/walk-away', cookie)).text, /<body>the beta/, 'the page that reads the real exchange stays the beta’s own');
+    assert.equal((await ask('/?try=old-1')).status, 404);
+    assert.match((await ask('/trade?try=off', cookie)).headers['set-cookie'][0], /^intafaced_try=; .*Max-Age=0/);
+    assert.ok(!seen.join().includes('intafaced_try'), 'the stack never sees the cookie');
+
+    await ask('/__beta/error', cookie, crash);
+    assert.ok(!fs.existsSync(join(dir, 'front-events.log')));
+    await ask('/__beta/error', '', crash);
+    assert.match(fs.readFileSync(join(dir, 'front-events.log'), 'utf8'), /boom/);
+  } finally {
+    for (const s of [front, stack]) s.close();
+  }
+});
