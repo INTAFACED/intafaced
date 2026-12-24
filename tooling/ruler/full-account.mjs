@@ -461,7 +461,7 @@ async function measure() {
 }
 
 /** Not pressed by the ruler: what signs out, and what asks for something that isn't about speed. */
-const LEFT_ALONE = /sign out|log out|allow|agree|wallet|download|delete|full ?screen/i;
+const LEFT_ALONE = /sign out|hide my|log out|allow|agree|wallet|download|delete|full ?screen/i;
 /** One visible button of each kind on the page, in the order they stand. */
 const kindsOf = (page) =>
   page.evaluate((left) => {
