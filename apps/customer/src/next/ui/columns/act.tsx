@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { stillGoes } from '../../base/fired.ts';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { AHEAD_SAYS, endAhead } from '../../base/held.ts';
 import { NOT_YET } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Preview, Problem } from '../../plug.ts';
@@ -423,6 +424,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const share = price && mark && isDec(mark) ? div(price, mark, 'half-up') : null,
     far = share ? String(Number(share) - 1) : null,
     brings = stops ? atStop(v) : atTarget(v),
+    ahead = endAhead({ coin: false, entry: null }, what, v),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     dangers = useKnown(plug.dangers);
   const tall = tallOf(col.rows, col.span);
@@ -460,8 +462,8 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
       />
       {trouble ? <Trouble of={trouble} /> : null}
       {col.next?.k === 'sure' ? null : (
-        <Fact name={stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
-          {brings ? <b className={tone(brings)}>{cash(brings, true)}</b> : '–'}
+        <Fact name={ahead ? AHEAD_SAYS[what] : stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
+          {(brings ?? ahead) ? <b className={tone(brings ?? ahead)}>{cash(brings ?? ahead, true)}</b> : '–'}
         </Fact>
       )}
       <Fact name="From the price of now">{far ? pct(far, 1) : '–'}</Fact>

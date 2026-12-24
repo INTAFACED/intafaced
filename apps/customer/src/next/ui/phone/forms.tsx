@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type Foc
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
-import { endAt, endMakes } from '../../base/held.ts';
+import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -1086,6 +1086,7 @@ export function ExitForm({
   const changed = !!price && (!now || cmp(price, now) !== 0),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
+    ahead = p ? endAhead(p, what, v) : null,
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1180,8 +1181,8 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          <Fact name={stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
-            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
+          <Fact name={ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+            {(brings ?? ahead) ? <span className={tone(brings ?? ahead)}>{makes(brings ?? ahead)}</span> : '–'}
           </Fact>
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
@@ -1209,6 +1210,10 @@ export function ExitForm({
           ) : brings ? (
             <>
               {stops ? `If it fires, ${it} makes` : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
+            </>
+          ) : ahead ? (
+            <>
+              {AHEAD_SAYS[what]} <i className={tone(ahead)}>{makes(ahead)}</i>
             </>
           ) : null
         }

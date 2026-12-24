@@ -1128,6 +1128,12 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   /** In the same terms as `atStop`: what is left of the trade by itself once a part of it was closed, else the whole trade. */
   const makesThere = sum?.parted ? decOrNull(atReach) : whole(atReach);
+  const here = dec(position.markPrice);
+  const entry = dec(position.entryPrice);
+  const made =
+    here === null || entry === null ? null : times(position.side === 'long' ? sub(here, entry) : sub(entry, here), dec(position.size)!);
+  /** From the price of now to there. It needs nothing of how the trade began, so a copied one has it too. */
+  const ahead = (makes: Scaled | null) => (makes === null || made === null ? null : str(sub(makes, made)));
   /** The one exit that is asked for, by itself. */
   const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
@@ -1144,6 +1150,8 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
+      aheadIfStop: ahead(stop.makes),
+      aheadIfTarget: ahead(target.makes),
       ...(reach && makesThere ? { stopReach: { price: reach, makes: makesThere } } : {}),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
