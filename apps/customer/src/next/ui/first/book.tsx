@@ -1,5 +1,5 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
-import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
@@ -16,10 +16,17 @@ import { showLine, type First } from './entry.ts';
 export function FirstHome({ first, children }: { first: First; children: ReactNode }) {
   const plug = usePlug();
   const state = first.now;
-  const found = state?.at === 'read' || (state?.at === 'copied' && !first.copied) ? state.found : null;
+  // Once all four reads belong to the copy, a late refresh must never take us back to the public snapshot.
+  const stamp = state?.at === 'copied' ? state.made.copied : null;
+  const [shown, remember] = useState<typeof stamp>(null);
+  useEffect(() => {
+    if (first.copied || stamp === null) remember(stamp);
+  }, [first.copied, stamp]);
+  const live = first.copied || (stamp !== null && shown === stamp);
+  const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
   const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
   if (!first.active) return children;
-  const source = read ?? (first.copied ? plug : null);
+  const source = read ?? (live ? plug : null);
   if (!source)
     return (
       <div className="ft-first">
@@ -65,6 +72,7 @@ function useAccount(first: First, source: Plug) {
   const distance = move ?? hurts;
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   const ready =
+    (snapshot || first.copied) &&
     !!account &&
     !!positions &&
     !!holdings &&
@@ -344,8 +352,8 @@ function Keep() {
     return (
       <>
         <small>
-          Nothing is saved yet. With an account it’s yours to trade, in play money
-          {first.now?.at === 'read' && first.now.found.address ? ', and we keep the address with it.' : '.'}
+          Nothing is saved yet. Keep a copy to trade with play money.
+          {first.now?.at === 'read' && first.now.found.address ? ' We save the address with your copy.' : ''}
         </small>
         <div className="ft-row ft-keep">
           <button type="button" className="press" onClick={() => void first.copy?.copy().then(() => enter('new'))}>
@@ -539,7 +547,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   return (
     <div className="ft-first ft-finding">
-      {empty ? (
+      {!snapshot && !first.copied ? (
+        <p role="status">Updating your practice account…</p>
+      ) : empty ? (
         <>
           <h2>No open trades or coins here.</h2>
           <button type="button" className="ft-link" onClick={first.back}>
@@ -604,9 +614,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
           {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
-          {!snapshot && focus ? <Follow phone={phone} /> : null}
         </>
       )}
+      {!snapshot && focus ? <Follow phone={phone} /> : null}
       <Acceptance />
     </div>
   );
@@ -614,7 +624,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 
 /** One useful action on the practice account. Remember only which tools were opened for this copy. */
 function Follow({ phone }: { phone: boolean }) {
-  const { original, made, focus, symbol, editing, edit, bare } = useReading()!;
+  const { original, made, focus, symbol, editing, edit, bare, ready } = useReading()!;
   const house = useContext(HouseIs);
   const open = useOpen();
   const market = useMarket(focus?.market);
@@ -622,10 +632,10 @@ function Follow({ phone }: { phone: boolean }) {
   const positions = useKnown(original.positions);
   const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
   const previous = useKnown(saved);
-  if (!focus || !symbol || !made) return null;
+  if (!focus || !symbol || !made || (!ready && !editing)) return null;
   const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
   const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
-  if (bare.includes(focus) && (editing || !done.stop)) {
+  if ((!ready && editing) || (bare.includes(focus) && (editing || !done.stop))) {
     return (
       <>
         <button
@@ -640,7 +650,7 @@ function Follow({ phone }: { phone: boolean }) {
           <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
-        {editing ? <Stop key={focus.market} source={original} trade={focus} snapshot={false} phone={phone} /> : null}
+        {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
       </>
     );
   }

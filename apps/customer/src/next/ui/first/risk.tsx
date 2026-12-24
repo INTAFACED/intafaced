@@ -213,7 +213,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
 }
 
 /** The trade is already open. Changing its hypothetical exit must never resize it or open a fresh one. */
-export function Stop({ source, trade, phone, snapshot }: { source: Plug; trade: Position; phone: boolean; snapshot: boolean }) {
+export function Stop({ source, trade, phone, updating }: { source: Plug; trade: Position; phone: boolean; updating: boolean }) {
   const plug = usePlug(),
     open = useOpen(),
     m = useMarket(trade.market);
@@ -232,7 +232,7 @@ export function Stop({ source, trade, phone, snapshot }: { source: Plug; trade: 
   const [exact, place] = useState<string | null>(null);
   const stop = exact ?? (m ? toStep(level, m.priceStep(level), 'half-up') : null);
   const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
-  const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
+  const scenario = valid && !updating ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
   const before =
     result?.ends === 'liquidation' ||
@@ -295,7 +295,9 @@ export function Stop({ source, trade, phone, snapshot }: { source: Plug; trade: 
         />
       </div>
       <div role="status">
-        {before ? (
+        {updating ? (
+          <small>Waiting for current prices…</small>
+        ) : before ? (
           <p>Liquidation could come before this stop.</p>
         ) : result ? (
           <>
@@ -314,7 +316,7 @@ export function Stop({ source, trade, phone, snapshot }: { source: Plug; trade: 
           <small>Waiting for a valid stop price.</small>
         )}
       </div>
-      {!snapshot && source === plug ? (
+      {!updating && source === plug ? (
         <button
           type="button"
           className="press"
