@@ -238,7 +238,7 @@ async function play(seed: number) {
       return one.side === 'buy' ? sum - worth : sum + worth - one.venueFee - one.builderFee;
     }, ZERO);
     const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
-    const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
+    const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount + (one.accountFee ?? ZERO), ZERO);
     expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }

@@ -323,19 +323,25 @@ export function movedOf(all: Lists): Moved[] {
     })),
     ...all.departed
       .filter((one) => one.nonce === undefined || !signed.has(one.nonce))
-      .map((one) => ({
-        id: one.departureId,
-        asset: coinName(one.asset),
-        gross: of(one.amount),
-        lands: of(one.amount),
-        fee: { asset: coinName(one.accountFeeAsset ?? one.asset), inside: ZERO, beside: of(one.accountFee) },
-        to: one.destination,
-        at: Date.parse(one.leftAt),
-        state: 'done' as const,
-        asking: false,
-        ref: null,
-        row: {},
-      })),
+      .map((one) => {
+        const [asset, lands, paid] = [coinName(one.asset), of(one.amount), of(one.accountFee)];
+        const paidIn = coinName(one.accountFeeAsset ?? one.asset);
+        // a withdrawal's fee came out of what was asked for, as it does for one signed here; a transfer's was taken on top
+        const inside = one.kind === 'withdrawal' && paidIn === asset ? paid : ZERO;
+        return {
+          id: one.departureId,
+          asset,
+          gross: add(lands, inside),
+          lands,
+          fee: { asset: paidIn, inside, beside: sub(paid, inside) },
+          to: one.destination,
+          at: Date.parse(one.leftAt),
+          state: 'done' as const,
+          asking: false,
+          ref: null,
+          row: {},
+        };
+      }),
   ];
   for (const one of both.sort((a, b) => a.at - b.at)) {
     // the network's own list says the same move again, with what arrived

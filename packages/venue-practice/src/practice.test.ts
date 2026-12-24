@@ -154,7 +154,8 @@ describe('an account', () => {
     const [second] = w.venue.pendingWithdrawals();
     expect(w.venue.settleWithdrawal(second!.account, second!.nonce, { outcome: 'failed' })).toBe(true);
     expect(await money(w, ann)).toBe('6000');
-    expect((await w.venue.departures(ann.account)).value.map((d) => f(d.amount))).toEqual(['4000']);
+    // Catches: a list of what left that hides the fee in the amount, so the person reads that 4,000 arrived where 3,999 did.
+    expect((await w.venue.departures(ann.account)).value.map((d) => [f(d.amount), f(d.accountFee ?? a('0'))])).toEqual([['3999', '1']]);
   });
 
   // Catches: a screen that can't tell how much may leave and so lets nothing go, or an amount named that the exchange then refuses.

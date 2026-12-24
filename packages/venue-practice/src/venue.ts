@@ -1339,14 +1339,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const list = this.store.withdrawals(this.of(account).no).filter((w) => w.status !== 'failed');
     return this.asOf(
-      list.map(({ nonce, asset, amount, destination, requestedAt }) => ({
-        departureId: `withdrawal:${nonce}`,
+      list.map((one) => ({
+        departureId: `withdrawal:${one.nonce}`,
         kind: 'withdrawal' as const,
-        asset,
-        amount,
-        destination,
-        leftAt: requestedAt,
-        nonce,
+        asset: one.asset,
+        // what arrives, and beside it what leaving cost: together they are what was asked for
+        amount: arrivesOf(one),
+        accountFee: sub(one.amount, arrivesOf(one)),
+        destination: one.destination,
+        leftAt: one.requestedAt,
+        nonce: one.nonce,
       })),
     );
   }
