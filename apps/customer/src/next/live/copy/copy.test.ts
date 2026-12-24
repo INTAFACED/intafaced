@@ -61,14 +61,14 @@ it('one press reads, shows what was found, and the copy comes behind it', async 
   const made = { ...none, reading: done, stands: '2', copy };
   const { part, sent, seen, changed, at } = page([none, { ...none, reading }, { ...none, reading: done }, made]);
   await pass();
-  part.read({ address: THERE });
+  void part.read({ address: THERE });
   await pass();
   expect(at()).toEqual(['none', 'reading', 'read', 'copied']);
   expect(seen[2]).toMatchObject({ asks: null, refused: null, found: { dollars: '7000' } });
   expect(changed).toHaveBeenCalledTimes(1);
   const last = seen.at(-1);
   if (last?.at !== 'copied') throw new Error('nothing was copied');
-  expect(last.made).toMatchObject({ touched: false, line: '1 trade, 1 order and 1 coin left out; USDH, BTC counted as dollars' });
+  expect(last.made).toMatchObject({ line: '1 trade, 1 order and 1 coin left out; USDH, BTC counted as dollars' });
   expect([...last.made.left, ...last.made.turned].map(({ words }) => words)).toEqual([
     'Your US500 long isn’t here: we don’t have that market yet. $1,400.00 in size. Its result so far is in the dollars.',
     'Your order to buy a coin isn’t here: we don’t have that market yet.',
@@ -84,43 +84,62 @@ it('one press reads, shows what was found, and the copy comes behind it', async 
 // Catches: somebody's own practice trades gone because they pressed once.
 it('who has traded is asked, and only their yes and their "Clear" name the account that goes', async () => {
   const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
-  const mine: View = { ...asked, refused: null, stands: '2', copy };
-  const { part, sent, seen, at } = page([none, asked, mine, none]);
+  const mine: View = { ...none, reading: done, stands: '2', copy };
+  // They trade on the copy after the page last looked: only the service knows it when they press "Clear".
+  const { part, sent, seen, at } = page([none, asked, mine, { ...mine, traded: true, refused: 'has_traded' }, none]);
   await pass();
-  part.read({ address: THERE });
+  void part.read({ address: THERE });
   await pass();
   expect(at()).toEqual(['none', 'reading', 'read']);
   expect(seen.at(-1)).toMatchObject({ asks: expect.stringContaining('already traded here') });
-  part.copy();
-  await pass();
-  part.clear();
-  await pass();
-  expect(sent.slice(-2)).toEqual([
+  expect(await part.copy()).toMatchObject({ at: 'copied', asks: null });
+  expect(await part.clear()).toMatchObject({ at: 'copied', asks: expect.stringContaining('takes that back too') });
+  expect(await part.clear()).toEqual({ at: 'none' });
+  expect(sent.slice(-3)).toEqual([
     { path: 'accountCopy.take', input: { owner: ME, reading: '1-1', over: '1' } },
+    { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: false } },
     { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: true } },
   ]);
-  expect(at().slice(-2)).toEqual(['copied', 'none']);
+});
+
+// Catches: "the copy is gone" or "here is your copy" for a press that was refused, and a copy nobody can clear any more after a mistyped address.
+it('a refused press says so, and the copy that stands stays theirs to clear', async () => {
+  const mine: View = { ...none, reading: done, stands: '2', copy };
+  const moving: View = { ...mine, refused: 'money_on_its_way' };
+  const wrong: Reading = { ...reading, id: '1-2', state: 'failed', failure: 'not_an_address' };
+  const { part } = page([mine, moving, moving, null, mine, { ...mine, reading: wrong }]);
+  await pass();
+  for (const _ of [1, 2]) expect(await part.clear()).toMatchObject({ at: 'copied', refused: expect.stringContaining('on its way') });
+  expect(await part.clear()).toMatchObject({ at: 'copied', refused: expect.stringContaining('Nothing has changed') });
+  expect(await part.read({ address: 'nobody' })).toMatchObject({ why: 'not an address', made: { there: '7050' } });
+
+  const late = page([
+    { ...none, traded: true, refused: 'has_traded', reading: done },
+    { ...none, traded: true, refused: 'read_again' },
+  ]);
+  await pass();
+  expect(await late.part.copy()).toMatchObject({ at: 'failed', why: 'too long ago' });
 });
 
 // Catches: "this account is empty" for an answer that never came, or a second copy because the first answer was lost.
 it('a lost answer is looked up and never sent again, and it is never "empty"', async () => {
   const { part, sent, at } = page([none, null, { ...none, reading: done, stands: '2', copy }]);
   await pass();
-  part.read({ address: THERE });
+  void part.read({ address: THERE });
   await pass();
   expect(at()).toEqual(['none', 'reading', 'copied']);
   expect(sent.map(({ path }) => path)).toEqual(['accountCopy.get', 'accountCopy.read', 'accountCopy.get']);
 
   const away = page([none, null]);
   await pass();
-  away.part.read({ address: THERE });
+  void away.part.read({ address: THERE });
   await pass(5_000);
   expect(away.seen.at(-1)).toMatchObject({ at: 'failed', why: 'not sent' });
 
   const empty: Reading = { ...reading, state: 'failed', failure: 'nothing_there', others: [{ name: 'second', address: ME }] };
   const said = page([none, { ...none, reading: empty }]);
   await pass();
-  said.part.read({ address: THERE });
+  void said.part.read({ address: THERE });
   await pass();
   expect(said.seen.at(-1)).toMatchObject({ why: 'nothing there', words: expect.stringContaining('1 other account') });
 });
