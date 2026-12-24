@@ -18,7 +18,7 @@ it('measures the keyboard, and neither larger text nor two fingers', () => {
 });
 
 // Catches: "It didn’t go out. Review it again" standing under the receipt of the second try, which did go out: one press more sends the order twice.
-it('takes the offer of a refused order away as soon as the next answer is there', () => {
+it('takes the offer of a refused order away as soon as the next try begins', () => {
   const draft: Draft = { do: 'flip', market: 'ETH-PERP' },
     done = (out: Outcome): Any => ({ k: 'done', draft, out, words: 'TEST' }),
     refused = done({ result: 'refused', code: 'next.too_slow', words: 'TEST' }),
@@ -27,8 +27,17 @@ it('takes the offer of a refused order away as soon as the next answer is there'
     sure: Any = { k: 'sure', draft };
   expect(staysUnder([refused, sure], 1, went)).toBe(0);
   expect(staysUnder([coin, sure, refused, sure], 3, went)).toBe(1);
-  // The review opens over the refusal, so that going back still says what happened.
-  expect(staysUnder([refused], 0, sure)).toBe(1);
+  // Catches: going back while the second try was on its way, and reading "It didn’t go out. Review it again" while the exchange was filling it (the beta).
+  expect(staysUnder([refused], 0, sure)).toBe(0);
+  expect(staysUnder([coin, refused], 1, sure)).toBe(1);
+  // The same with the review put away: whatever would send this order again goes, and work on something else stays.
+  expect(staysUnder([refused], 0, went)).toBe(0);
+  const form: Any = { k: 'trade', id: 'ETH', market: 'ETH-PERP' } as Any,
+    other: Any = { k: 'trade', id: 'SOL', market: 'SOL-PERP' } as Any;
+  expect(staysUnder([coin, form], 1, went)).toBe(1);
+  expect(staysUnder([coin, other], 1, went)).toBe(2);
+  expect(staysUnder([coin], 0, went)).toBe(1);
+  expect(staysUnder([coin, { k: 'swap', id: 'ETH', way: 'buy' }], 1, went)).toBe(1);
   // What went through stays: from its receipt somebody went on to another trade.
   expect(staysUnder([went, coin, sure], 2, went)).toBe(2);
 });
