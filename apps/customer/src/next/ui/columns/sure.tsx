@@ -533,17 +533,24 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Words>
           ))}
         </div>
-        {parts.map((x) => (
-          <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
-            {x.result ? (
-              <span className={tone(x.result)}>{cash(x.result, true)}</span>
-            ) : x.state === 'done' ? (
-              'done'
-            ) : (
-              <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
-            )}
-          </Fact>
-        ))}
+        {parts.map((x) =>
+          // A sentence says itself what didn't happen and why: all of it, never cut off at the end of a line.
+          x.state === 'refused' && /[.!]$/.test(x.words) ? (
+            <Words key={`${x.market}:${x.words}`} warn>
+              {plain(x.words)}
+            </Words>
+          ) : (
+            <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
+              {x.result ? (
+                <span className={tone(x.result)}>{cash(x.result, true)}</span>
+              ) : x.state === 'done' ? (
+                'done'
+              ) : (
+                <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
+              )}
+            </Fact>
+          ),
+        )}
         {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
