@@ -296,8 +296,8 @@ services:
       PGHOST: postgres
       PGPORT: '5432'
       PGUSER: intafaced
-      # The postgres service's own password, above.
-      PGPASSWORD: intafaced
+      # The postgres service's own password, above, and the new one once a host has changed it.
+      PGPASSWORD: ${PG_BACKUP_PASSWORD:-intafaced}
       BACKUP_DIR: /backups
       KEEP: '14'
       METRICS_DIR: /metrics
