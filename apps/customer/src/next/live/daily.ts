@@ -12,7 +12,8 @@ export function createDaily({
   userId,
   lists,
   alerts,
-}: { readonly userId: Store<string | null> } & Pick<MarketsPart, 'lists' | 'alerts'>): MarketsPart {
+  swap,
+}: { readonly userId: Store<string | null> } & Pick<MarketsPart, 'lists' | 'alerts' | 'swap'>): MarketsPart {
   const may: MarketsPart['may'] = derive((get) => {
     const own = get(userId) !== null;
     const kept = own ? ('account' as const) : ('sign in' as const);
@@ -33,16 +34,6 @@ export function createDaily({
     away: unread,
     inbox: { ...unread, mark: async () => REFUSED, older: async () => false, arrives: () => () => undefined },
     todo: unread,
-    swap: () => ({
-      problems: [{ field: 'market', words: REFUSED.words, weight: 'stops' }],
-      gives: null,
-      gets: null,
-      worst: null,
-      price: null,
-      cost: null,
-      fee: null,
-      smallest: null,
-      draft: null,
-    }),
+    swap,
   };
 }
