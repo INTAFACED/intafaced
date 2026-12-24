@@ -40,11 +40,11 @@ export function useStopsCoverAfter(
 }
 
 /** The same once a stop that rests has moved: it keeps its size, so a part that had no stop still has none. */
-export function useStopsCoverMoved(owner: string, moved: ExitReview | null): StopsPart | null {
+export function useStopsCoverMoved(owner: string, moved: ExitReview): StopsPart | null {
   const venue = useVenueApi();
-  const order = moved?.kind === 'stop' && moved.orders ? moved.order : null;
+  const order = moved.kind === 'stop' ? moved.order : null;
   const engine = useVenueRead((signal) => venue.protections(owner, signal), order ? `protections:${owner}` : null, VENUE_POLL_MS);
-  if (!moved?.orders || !order?.trigger) return null;
+  if (!order?.trigger) return null;
   const stands = { ...order, trigger: { ...order.trigger, price: moved.to } };
   const after = stopOf(moved.position, {
     protections: saidBy(engine).data?.protections ?? null,

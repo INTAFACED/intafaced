@@ -358,6 +358,19 @@ function metAt(leg: Leg, price: Scaled): Scaled | null {
   return way === null || way < ZERO || way > SCALE ? null : way;
 }
 
+/**
+ * Where the exchange liquidates what is left of a position when only its price moves. Its own number holds for the position as it stands.
+ * Once a stop has closed a part of one that shares its margin, the rest needs less of what is left, so it is worked out again. ZERO when
+ * nothing liquidates it, null when the exchange doesn't say enough.
+ */
+function liquidationOf({ shared, equity }: Pool, legs: readonly Leg[], leg: Leg): Scaled | null {
+  if (!shared || legs.every((one) => one.left === one.member.size)) return ownLiquidation(leg.member, equity);
+  if (equity === null || leg.member.tiers === null) return null;
+  const rest: Member = { ...leg.member, size: leg.left, value: times(leg.left, leg.member.mark) };
+  const spare = legs.reduce((sum, one) => sub(add(sum, one.result), keeps(one.member, times(one.left, one.member.mark))), equity);
+  return liquidationWith(rest, spare);
+}
+
 function runPool(pool: Pool, account: HurtAccount, move: Move) {
   const legs = pool.members.map((member): Leg => ({ member, by: move(member.position.symbol) ?? ZERO, left: member.size, result: ZERO }));
   const closes: Closing[] = [];
@@ -373,10 +386,16 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
   const stops = met.filter(({ exit }) => !mayMiss(exit)).sort((a, b) => (a.way < b.way ? -1 : a.way > b.way ? 1 : 0));
   // One position alone goes by the price the exchange gives for it. Several that share a margin go together, by what is left of it.
   const alone = legs.length === 1 ? legs[0]! : null;
-  const own = alone && ownLiquidation(alone.member, pool.equity);
-  const ownWay = !alone || own === null || own === ZERO ? null : isPast(alone.member, own) ? ZERO : metAt(alone, own);
+  /** Of a position alone: where what is left of it is liquidated, and whether that was ever not known on the way. */
+  let own: Scaled | null = null;
+  let unread = false;
   const outBy = (way: Scaled): boolean => {
-    if (alone) return ownWay !== null && ownWay <= way;
+    if (alone) {
+      own = liquidationOf(pool, legs, alone);
+      unread ||= own === null;
+      const ownWay = own === null || own === ZERO ? null : isPast(alone.member, own) ? ZERO : metAt(alone, own);
+      return ownWay !== null && ownWay <= way;
+    }
     if (pool.equity === null) return false;
     const worth = legs.reduce((sum, leg) => add(sum, add(leg.result, openResult(leg, way))), pool.equity);
     return worth <= legs.reduce((sum, leg) => add(sum, keeps(leg.member, times(leg.left, priceAt(leg, way)))), ZERO);
@@ -410,7 +429,7 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
     change: !out ? add(leg.result, openResult(leg, SCALE)) : alone ? add(leg.result, lostWith(pool, leg)) : null,
   }));
   const change = out && !alone ? -pool.equity! : each.reduce((sum, one) => add(sum, one.change ?? ZERO), ZERO);
-  const blind = alone ? own === null || (out && pool.equity === null) : pool.equity === null;
+  const blind = alone ? unread || (out && pool.equity === null) : pool.equity === null;
   return {
     change,
     each,
@@ -420,10 +439,42 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
   };
 }
 
-/** The margin that goes with the part of a position that is still open when it is liquidated. */
-function lostWith(pool: Pool, leg: Leg): Scaled {
+/** The margin that goes with what is still open when it is liquidated: its part of a margin of its own, or all that is left of a shared one. */
+function lostWith({ shared, equity }: Pool, leg: Leg): Scaled {
   const share = ratio(abs(leg.left), abs(leg.member.size)) ?? SCALE;
-  return pool.equity === null ? openResult(leg, SCALE) : -times(pool.equity, share);
+  if (equity === null) return openResult(leg, SCALE);
+  return shared ? -add(equity, leg.result) : -times(equity, share);
+}
+
+/**
+ * Where what is left of a position is liquidated when its price alone goes there, with what its stops close on the way. `at` is null when
+ * nothing is left or nothing liquidates it. Null when the exchange doesn't say enough.
+ */
+export function liquidationAfterStops(account: HurtAccount, position: VenuePosition): { readonly at: string | null } | null {
+  const isIt = ({ position: one }: Member) => one.symbol === position.symbol && one.side === position.side;
+  const pool = poolsOf(account).find(({ members }) => members.some(isIt));
+  if (!pool) return null;
+  const legs = pool.members.map((member): Leg => ({ member, by: ZERO, left: member.size, result: ZERO }));
+  const leg = legs.find(({ member }) => isIt(member))!;
+  const { mark, size: held } = leg.member;
+  const stops = exitsOf(position, account)
+    .flatMap(({ by, worth, ...exit }) => {
+      const [price, size] = [dec(exit.price), dec(exit.size)];
+      return by === 'stop' && worth !== 'limit' && worth !== 'server' && price !== null && size !== null ? [{ price, size }] : [];
+    })
+    .sort((a, b) => (abs(sub(a.price, mark)) < abs(sub(b.price, mark)) ? -1 : 1));
+  let at = liquidationOf(pool, legs, leg);
+  for (const { price, size } of stops) {
+    if (at === null) return null;
+    if (at !== ZERO && (held > ZERO ? price <= at : price >= at)) break;
+    const part = smaller(abs(leg.left), size);
+    const signed = leg.left > ZERO ? part : -part;
+    leg.result = add(leg.result, times(signed, sub(price, mark)));
+    leg.left = sub(leg.left, signed);
+    if (leg.left === ZERO) return { at: null };
+    at = liquidationOf(pool, legs, leg);
+  }
+  return at === null ? null : { at: at === ZERO ? null : str(at) };
 }
 
 function reachedBy(account: HurtAccount, move: Move): VenueOrder[] {

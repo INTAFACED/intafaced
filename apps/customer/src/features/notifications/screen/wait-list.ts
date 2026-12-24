@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { keptHere as box } from '../../../shared/kept-here';
 
 /**
  * Tries to send an order that waited. Our service gives the order to one try, and what it says about that can get lost on either side of
@@ -24,41 +25,9 @@ const DAY_MS = 24 * 60 * 60_000;
 /** A question nobody answered stays for a day, and what left is over for sure after three. */
 const KEPT_MS = { unsent: DAY_MS, out: 4 * DAY_MS, lost: 4 * DAY_MS } as const;
 
-/** What this browser won't keep, this page does. */
-const inPage = new Map<string, string>();
 const watchers = new Set<() => void>();
 const changed = () => {
   for (const one of watchers) one();
-};
-const box = {
-  names(): string[] {
-    const names = new Set(inPage.keys());
-    try {
-      for (let i = 0; i < localStorage.length; i += 1) names.add(localStorage.key(i) ?? '');
-    } catch {}
-    return [...names];
-  },
-  get(name: string): string | null {
-    try {
-      return inPage.get(name) ?? localStorage.getItem(name);
-    } catch {
-      return null;
-    }
-  },
-  set(name: string, value: string) {
-    try {
-      localStorage.setItem(name, value);
-      inPage.delete(name);
-    } catch {
-      inPage.set(name, value);
-    }
-  },
-  drop(name: string) {
-    inPage.delete(name);
-    try {
-      localStorage.removeItem(name);
-    } catch {}
-  },
 };
 
 export function waitTries(userId: string) {
