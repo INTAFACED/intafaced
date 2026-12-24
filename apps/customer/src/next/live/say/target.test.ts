@@ -25,8 +25,9 @@ const btc: Market = {
 };
 
 /** The line as it is typed, read against the same engine that reviews it. */
-async function typing(looked = true) {
-  const tab = exchange().tab();
+const READING = { field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' };
+async function typing(looked = true, shut = false) {
+  const tab = exchange().tab(shut ? { acting: () => ({ owner: null }) as never } : {});
   // The engine knows a market once somebody looked at it.
   const look = () =>
     tab.review({
@@ -50,6 +51,7 @@ async function typing(looked = true) {
     setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
     lastRisk: () => null,
     preview: tab.preview,
+    reads: tab.reads,
   });
   return {
     tab,
@@ -84,9 +86,17 @@ it('says no target and lets nothing be sent while the market is being read', asy
   const line = 'long btc risk 200 stop 48000 target 2r';
   const early = said(line);
   expect(early.draft).toMatchObject({ do: 'open', stop: '48000', target: 'none' });
-  expect(early.problems).toContainEqual({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' });
+  expect(early.problems).toContainEqual(READING);
   await look();
   const now = said(line);
   expect(now.problems).toEqual([]);
   expect(Number((now.draft as { target: string }).target)).toBeGreaterThan(54_000);
+});
+
+// Catches: "Reading the market" for ever, and no way on, where no wallet is open and nothing is being read.
+it('stays a line that can be opened where nothing is on its way', async () => {
+  const { said } = await typing(false, true);
+  const now = said('long btc risk 200 stop 48000 target 2r');
+  expect(now.problems).toEqual([]);
+  expect(now.draft).toMatchObject({ do: 'open', target: '54003' });
 });

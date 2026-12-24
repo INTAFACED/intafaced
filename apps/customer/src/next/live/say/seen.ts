@@ -39,7 +39,9 @@ export interface Look {
   /** The best prices, where they are known. */
   best(id: MarketId): { readonly bid: Amount | null; readonly ask: Amount | null };
   /** What a draft would do, by the engine that reviews it. Missing: a target in R is then as many times the way to the stop, before fees. */
-  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget' | 'problems'>;
+  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
+  /** Its first answer about this market is on its way. */
+  reads?(id: MarketId): boolean;
 }
 
 export const parse = (one: string): Amount => parseAmount(one);
@@ -74,8 +76,6 @@ export function usd(one: Amount, quote = 'USDC'): string {
  */
 export function targetOf(look: Look, m: Market, at: Dec, up: boolean, r: Amount, aim: (target: Dec) => Draft): Dec | null {
   const from = parse(at);
-  const first = look.preview?.(aim(at));
-  if (first && !first.ifStop && first.problems.some((one) => one.field === 'market' && one.weight === 'stops')) return null;
   const results = (price: Amount): { lost: Amount; made: Amount } | null => {
     const p = look.preview?.(aim(text(price)));
     const [stop, target] = p?.ownIfTarget !== undefined ? [p.ownIfStop, p.ownIfTarget] : [p?.ifStop, p?.ifTarget];
@@ -83,6 +83,8 @@ export function targetOf(look: Look, m: Market, at: Dec, up: boolean, r: Amount,
   };
   const next = toStep(m, up ? from + from / 100n : from - from / 100n);
   const [a, b] = [results(from), results(next)];
+  // Asked after the first preview, because that one starts the read.
+  if (!a && look.reads?.(m.id)) return null;
   if (!a || !b || a.made === b.made) return at;
   const wanted = mul(a.lost, r, 'ceil');
   // What a trade makes goes up evenly with its price, so two of them give the third.
