@@ -58,9 +58,8 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     const lost = haveOf(now.value, now.at).gaps.filter((one) => PLACE.test(one.id) && !have.gaps.some((other) => other.id === one.id));
     const value: Have = {
       ...have,
-      everything: whole.everything ?? have.everything,
       gaps: [...have.gaps, ...lost],
-      stands: { since: whole.at, without: lost.map((one) => one.id) },
+      stands: { since: whole.at, everything: whole.everything, without: lost.map((one) => one.id) },
     };
     // what lies in the trading account is of now while the exchange answers, whoever else doesn't
     return seen.trading === now.value.trading ? { ...now, value } : { value, at: whole.at, late: true };

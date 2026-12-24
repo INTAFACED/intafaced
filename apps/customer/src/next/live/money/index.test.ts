@@ -260,6 +260,8 @@ describe('whose money it is', () => {
     expect(own).toMatchObject({ is: 'known', value: { equity: '1010', inTrading: '1010' } });
     // an earlier sum never stands there as one of now
     expect('value' in own && 'everything' in own.value).toBe(false);
+    // what the change of a day is counted from agrees with the rows: else what moved since would be told as a gain of the coins
+    expect(money.have.read()).toMatchObject({ is: 'known', value: { everything: '1210', stands: { everything: '1200' } } });
     expect(money.holdings.read().is).toBe('known');
     expect(amounts()).toEqual([
       ['trading', '1010'],
@@ -319,7 +321,7 @@ describe('whose money it is', () => {
     ];
     expect(say('ann', seen(bank))).toMatchObject({ value: { everything: '1050' } });
     const stands = say('ann', seen(silent));
-    expect(stands).toMatchObject({ value: { everything: '1050', stands: { since: at, without: ['spending'] } } });
+    expect(stands).toMatchObject({ value: { everything: '1050', stands: { since: at, everything: '1050', without: ['spending'] } } });
     expect('late' in stands).toBe(false);
     vi.useFakeTimers({ now: at + 10 * 60_000, toFake: ['Date'] });
     try {

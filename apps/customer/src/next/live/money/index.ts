@@ -200,13 +200,14 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   if (now.is !== 'known' && now.is !== 'old') return now;
   const { moving: _, ...own } = now.value;
   const moving = movingNow(get);
-  // an earlier sum would stand here as if it were of now: only `drawnAccount` has it, with its time
+  // a sum with an earlier part would stand here as if all of it were of now: `drawnAccount` has the last whole one, with its time
   const everything = (whole.is === 'known' || whole.is === 'old') && !whole.value.stands ? whole.value.everything : null;
   return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
 });
 /** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
 export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
   const [now, whole] = [get(ownAccount), get(have)];
-  if (!('value' in now) || !('value' in whole) || !whole.value.stands || whole.value.everything === null) return now;
-  return { is: 'old', value: { ...now.value, everything: whole.value.everything }, at: whole.value.stands.since };
+  const last = 'value' in whole ? whole.value.stands : undefined;
+  if (!('value' in now) || !last || last.everything === null) return now;
+  return { is: 'old', value: { ...now.value, everything: last.everything }, at: last.since };
 });

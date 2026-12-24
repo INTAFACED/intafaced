@@ -79,8 +79,11 @@ export interface Have {
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
-  /** `everything` is the last whole one, of this time: the places behind these gaps had answered and don't now. In the rows stands what they said. */
-  readonly stands?: { readonly since: Time; readonly without: readonly string[] };
+  /**
+   * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
+   * whole one, of this time.
+   */
+  readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[] };
 }
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
