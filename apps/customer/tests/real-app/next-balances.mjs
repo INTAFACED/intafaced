@@ -41,6 +41,14 @@ export async function afterClosing(page, owner, deposit, phone = false) {
     await visible(heading('Dollars you can use now').locator('..').locator('strong'), dollars(toUnits(account.withdrawable)));
   } else {
     const money = region('All your money');
+    // Test-only mutation on this disposable branch. Wait for the real amount first, then display one cent too much.
+    await visible(money.locator('strong'), dollars(equity));
+    await money.locator('strong').evaluate(
+      (node, wrong) => {
+        node.textContent = wrong;
+      },
+      dollars(equity + toUnits('0.01')),
+    );
     await visible(money.locator('strong'), dollars(equity));
     await visible(money.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/), dollars(toUnits(account.withdrawable)));
   }
