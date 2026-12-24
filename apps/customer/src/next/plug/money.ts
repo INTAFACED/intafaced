@@ -315,8 +315,8 @@ export interface Day {
   soFar: Dec;
   won: number;
   lost: number;
-  /** Which market it came from: the part of `booked` that has one. */
-  markets?: readonly { market: MarketId; booked: Dec }[];
+  /** Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. */
+  markets?: readonly { market: MarketId; booked: Dec; sold?: true }[];
 }
 
 // ---------------------------------------------------------------- what happened

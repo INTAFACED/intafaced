@@ -1,6 +1,7 @@
 /** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Trade } from '../../plug.ts';
+import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
@@ -161,10 +162,11 @@ interface Group {
   key: string;
   name: string;
   face: ReactNode;
+  /** Empty for a coin that was bought and sold itself: that is no trade that was won or lost. */
   all: readonly Trade[];
   sum: Dec;
 }
-export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
+export function Sources({ trades, days }: { trades: readonly Trade[]; days: readonly Day[] }): JSX.Element {
   const plug = usePlug(),
     { look, put, light, lit } = useRoom(),
     [by, turn] = useState<By>('coin'),
@@ -175,11 +177,15 @@ export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
       const k = by === 'coin' ? t.market : by === 'end' ? t.ended : t.side;
       m.set(k, [...(m.get(k) ?? []), t]);
     }
-    return [...m]
+    // coins that were sold in these weeks, with the fees of buying and selling them, so that nothing large is missing from the list
+    const sold = by === 'coin' ? [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))] : [],
+      brought = (market: string): Dec =>
+        days.flatMap((d) => (d.markets ?? []).filter((x) => x.market === market)).reduce<Dec>((n, x) => add(n, x.booked), '0');
+    return [...m, ...sold.map((key): [string, Trade[]] => [key, []])]
       .map(([key, all]) => ({
         key,
         all,
-        sum: together(all),
+        sum: all.length ? together(all) : brought(key),
         name:
           by === 'coin'
             ? baseOf(plug, key)
@@ -206,7 +212,7 @@ export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
           ),
       }))
       .sort((a, b) => Number(b.sum) - Number(a.sum));
-  }, [trades, by, plug]);
+  }, [trades, days, by, plug]);
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -271,8 +277,14 @@ export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
                 />
               </i>
               <span className="n won">
-                {won}
-                <small> of {g.all.length}</small>
+                {g.all.length ? (
+                  <>
+                    {won}
+                    <small> of {g.all.length}</small>
+                  </>
+                ) : (
+                  <small>sold</small>
+                )}
               </span>
               <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
             </button>

@@ -331,6 +331,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     const { closed, sold, blind, funding, fees, earned } = sumsOf(day.rows);
     soFar = add(soFar, dec(earned)!);
     const markets = new Map<MarketId, Scaled>();
+    const sales = new Set(day.rows.filter(isSale).map((one) => one.market));
     for (const one of day.rows)
       if (one.market !== null) markets.set(one.market, sumOf([markets.get(one.market) ?? ZERO, one.closed, one.paid, one.cost]));
     return {
@@ -344,7 +345,9 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
       soFar: str(soFar),
       won: day.trades.filter((one) => won(one) > 0).length,
       lost: day.trades.filter((one) => won(one) < 0).length,
-      markets: [...markets].filter(([, booked]) => booked !== ZERO).map(([market, booked]) => ({ market, booked: str(booked) })),
+      markets: [...markets]
+        .filter(([, booked]) => booked !== ZERO)
+        .map(([market, booked]) => ({ market, booked: str(booked), ...(sales.has(market) ? { sold: true as const } : {}) })),
     };
   });
 }
