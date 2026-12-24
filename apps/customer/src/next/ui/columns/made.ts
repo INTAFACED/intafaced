@@ -1,7 +1,8 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
 import { cmp, mul } from '../../base/dec.ts';
 import type { Dec, Draft, OrderRecord, Outcome, Position, Time } from '../../plug.ts';
-import { useKnown, usePlug } from './kit.tsx';
+import type { Message } from '../../plug/markets.ts';
+import { cash, many, useKnown, usePlug } from './kit.tsx';
 
 export interface Made {
   /** The order itself. Null: none, several, or not read yet (`reads`). */
@@ -91,6 +92,32 @@ export function useRecord(id: string | null): Made | null {
   const plug = usePlug(),
     r = useKnown(id ? plug.records : undefined)?.find((x) => x.id === id && x.state !== 'waits');
   return r ? madeOf(r) : null;
+}
+/** How long after a fill its notice may come. */
+const TOLD_MS = 15 * 60_000;
+/**
+ * What a notice says that a close made: what the whole trade made as soon as the exchange's record of its order is read, the same figure as its receipt
+ * and its line in Activity. Until then its own fill, and it says so.
+ */
+export function noticeWords(m: Message, records: readonly OrderRecord[] | null): string {
+  const c = m.closes;
+  if (!c) return m.words;
+  const near = (records ?? []).filter(
+      (r) =>
+        r.market === m.market &&
+        r.side === c.side &&
+        closed(r) &&
+        cmp(r.size, c.size) === 0 &&
+        r.at <= m.at + 5000 &&
+        r.at > m.at - TOLD_MS,
+    ),
+    made = near.length === 1 ? madeOf(near[0]!) : NONE,
+    what = !made.amount
+      ? `This fill alone made ${cash(c.net, true)} after its fee.`
+      : made.whole
+        ? `The whole trade made ${cash(made.amount, true)} after fees and funding${made.alone ? `, this close alone ${cash(made.alone, true)}` : ''}.`
+        : `This part made ${cash(made.amount, true)} after its fee.`;
+  return `${c.said} ${what} ${cmp(c.open, '0') === 0 ? 'The trade is closed.' : `${many(c.open, 8)} is still open.`}`;
 }
 /** What it was worth. */
 export const worthOf = (size: Dec, price: Dec | null | undefined): Dec | null =>

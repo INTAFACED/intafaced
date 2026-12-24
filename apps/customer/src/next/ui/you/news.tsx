@@ -7,6 +7,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug } from '../../plug.ts';
 import { Face, HouseIs, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
+import { noticeWords } from '../columns/made.ts';
 import { Why } from '../columns/state.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -101,6 +102,8 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
       .map((m) => m.id)
       .join(' '),
   );
+  // Read only where a close stands here: what its whole trade made is in the exchange's record of the order.
+  const records = useKnown(list.some((m) => m.closes) ? plug.records : undefined);
   if (!inbox || !box) return <Why what="What happened" of={[inbox]} />;
   const readAll = (): void => {
     void inbox.mark('all').then((a) => {
@@ -133,6 +136,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
               ) : null}
               <One
                 m={m}
+                words={noticeWords(m, records)}
                 fresh={fresh.current.has(m.id)}
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
@@ -169,12 +173,14 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
 }
 const One = memo(function One({
   m,
+  words,
   fresh,
   page,
   base,
   open,
 }: {
   m: Message;
+  words: string;
   fresh: boolean;
   page: Page | null;
   /** The coin it is about. */ base: string | null;
@@ -192,7 +198,7 @@ const One = memo(function One({
       </span>
       <span>
         <b>{m.title}</b>
-        <small>{m.words}</small>
+        <small>{words}</small>
       </span>
       <time dateTime={new Date(m.at).toISOString()}>{hour(m.at)}</time>
     </>
