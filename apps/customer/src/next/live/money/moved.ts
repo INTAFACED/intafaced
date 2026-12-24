@@ -327,6 +327,8 @@ export function movedOf(all: Lists): Moved[] {
       id: `withdrawal:${one.nonce}`,
       asset: coinName(one.asset),
       gross: of(one.amount),
+      // what the account paid for it, as its own receipt says: the exchange's fee lies on top of what was asked for
+      cost: add(of(one.amount), known(one.fee)),
       lands: one.networkFee.known ? sub(of(one.amount), of(one.networkFee.value)) : null,
       fee: { asset: coinName(one.asset), inside: known(one.networkFee), beside: known(one.fee) },
       to: one.destination,
@@ -349,6 +351,7 @@ export function movedOf(all: Lists): Moved[] {
           id: one.departureId,
           asset,
           gross: add(lands, inside),
+          cost: add(lands, inside),
           lands,
           fee: { asset: paidIn, inside, beside: sub(paid, inside) },
           to: exits ? null : one.destination,
@@ -404,7 +407,7 @@ export function movedOf(all: Lists): Moved[] {
       words: `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
       more: own ? (state === 'done' ? 'From trading' : `From trading to ${place}`) : one.to ? `To ${short(one.to)}` : null,
       asset: one.asset,
-      amount: str(own ? lands : -one.gross),
+      amount: str(own ? lands : -one.cost),
       where: 'trading',
       legs: never
         ? []

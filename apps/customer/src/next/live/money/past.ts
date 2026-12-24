@@ -133,16 +133,18 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
 /** What lies where nobody can read isn't in the total, so what came there or left it is in no change of the total either. */
 export const readable = ({ moved, dark }: { readonly moved: readonly Moved[]; readonly dark: string }): readonly Moved[] => {
   const by = new Map(JSON.parse(dark) as [string, readonly string[] | null][]);
-  const hidden = (on: string | undefined, leg: Leg) => {
-    const coins = on === undefined || leg.where !== 'wallet' ? undefined : by.get(on);
-    return coins === null || coins?.includes(leg.asset) === true;
+  const hidden = ({ on, state }: Moved, leg: Leg) => {
+    if (leg.where !== 'wallet') return false;
+    // what arrived and stands in no list that can be read lies where one can't
+    const places = on !== undefined ? [by.get(on)] : state === 'done' ? [...by.values()] : [];
+    return places.some((coins) => coins === null || coins?.includes(leg.asset) === true);
   };
   if (by.size === 0) return moved;
-  const dimmed = (one: Moved) => one.legs.some((leg) => hidden(one.on, leg));
+  const dimmed = (one: Moved) => one.legs.some((leg) => hidden(one, leg));
   // Each side of a swap is a line of its own, in one transaction. With one side out of sight the other came in or went out: nobody made or lost it.
   const halves = new Set(moved.flatMap((one) => (one.kind === 'swap' && dimmed(one) && one.proof ? [one.proof.value] : [])));
   return moved.map((one) => {
-    const legs = dimmed(one) ? one.legs.filter((leg) => !hidden(one.on, leg)) : one.legs;
+    const legs = dimmed(one) ? one.legs.filter((leg) => !hidden(one, leg)) : one.legs;
     const [left] = legs;
     if (one.kind === 'swap' && left && one.proof && halves.has(one.proof.value))
       return { ...one, legs, kind: left.amount > ZERO ? ('in' as const) : ('out' as const) };

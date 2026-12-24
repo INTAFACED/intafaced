@@ -142,6 +142,16 @@ describe('where money is that moves', () => {
     expect(line('0xmara', 'transfer_out')).toEqual({ amount: '-99', fee: '1', left: '-100' });
   });
 
+  // Catches: a withdrawal told in Activity without the dollar the exchange took on top, beside a receipt that counts it.
+  it('says in the list what its receipt says left', () => {
+    const fee = { fee: { known: true, value: '1.05' }, networkFee: { known: true, value: '0.2' } } as const;
+    for (const state of [{}, { status: 'done' }] satisfies Partial<Left>[]) {
+      const away = movedOf({ ...none, left: [left({ ...state, ...fee, destination: '0xmara' })] });
+      expect(away).toMatchObject([{ what: 'withdrawal', amount: '-101.05' }]);
+      expect(movesOf(away, NOW)).toMatchObject([{ amount: '101.05', arrives: '99.8' }]);
+    }
+  });
+
   it('knows who money was sent to, and doesn’t count a person’s own wallet', () => {
     expect(peopleOf(moved)).toEqual([{ id: '0xsomebody', name: null, address: '0xsomebody', lastSent: ago(2), times: 1, opens: null }]);
   });
