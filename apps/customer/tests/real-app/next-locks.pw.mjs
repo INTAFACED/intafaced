@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { mailedLines, nextMailedCode, restartWithSetting, signUpInBrowser } from './stack.mjs';
-import { expectFront, expectSignedIn } from './next-front.mjs';
+import { emptyIfThere, expectFront, expectSignedIn } from './next-front.mjs';
 
 const wait = { timeout: 30_000 };
 const front = 'LOCAL_STACK_NEXT_FRONT';
@@ -129,7 +129,7 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
       expect(await signed(page)).toBe(false);
     }
   } finally {
-    if (await input.isVisible()) await input.clear();
+    await emptyIfThere(input);
   }
   const other = person();
   const good = await ask(other);
@@ -140,6 +140,6 @@ test('J-identity-03 #2 a reset locks after three misses and a completed link can
     const replay = await page.request.fetch(done.request());
     await invalid(replay, 'auth.reset_proof_invalid');
   } finally {
-    if (await input.isVisible()) await input.clear();
+    await emptyIfThere(input);
   }
 });
