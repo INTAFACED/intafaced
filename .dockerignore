@@ -24,6 +24,7 @@ coverage
 .env
 .env.local
 .env.*.local
+.env.d
 
 # Build output — image stages build their own.
 **/target

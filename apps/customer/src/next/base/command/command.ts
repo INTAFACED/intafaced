@@ -275,11 +275,12 @@ export class Command {
       m = plug.money;
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
-      ...(p ? [p.settings, p.standing, p.devices, p.security] : []),
+      ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : [])] : []),
       ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(plug.waits ? [plug.waits] : []),
+      ...(plug.copy ? [plug.copy.now] : []),
       plug.markets,
       plug.positions,
       plug.orders,
@@ -495,7 +496,7 @@ export class Command {
     if (
       /^(copy|line|told|save)$/.test(a.do.to) ||
       /^(alias|unword|forget|save|edit|drop|copy)$/.test(a.id) ||
-      /^(step:|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait)|more:|look)/.test(r.id)
+      /^(step:|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait|use my|clear|forget the)|more:|look)/.test(r.id)
     )
       return;
     const t = r.thing;

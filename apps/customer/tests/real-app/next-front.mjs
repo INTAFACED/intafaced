@@ -1,7 +1,7 @@
 import { expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
-import { installTestWallet } from './test-wallet.mjs';
+import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
@@ -21,8 +21,8 @@ export const expectFront = (page, front) =>
     .toBe(front);
 
 const windowOf = (page) => page.getByRole('dialog');
-/** The person's own name at the top of Home: whose it is, and behind it the way out. */
-const nameAbove = (page) => page.locator('.me > button');
+/** The person's own name at the top of Home: whose it is, and behind it their account with the way out. A sign that something is new belongs to the same button. */
+const nameAbove = (page) => page.locator('.me > button', { has: page.locator('.me-name') });
 /** The desk says whose it is in the card of the trading account. */
 async function accountCard(page) {
   await page.getByRole('button', { name: 'Trading account', exact: true }).click({ timeout: 30_000 });
@@ -37,13 +37,44 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
-/** Signs out where Home offers it. */
+/** Signs out in the account behind the name: its line, and then the press that does it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
-  await page.locator('.me').getByRole('button', { name: 'Sign out', exact: true }).click();
+  const press = (within) => within.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 30_000 });
+  await press(page.getByRole('region', { name: 'You', exact: true }));
+  // The page loads itself again once they are out. A step that reloads it at that moment ends with "Not attached to an active page".
+  const again = page.waitForEvent('load', { timeout: 10_000 }).catch(() => null);
+  await press(page.getByRole('region', { name: 'Sign out here', exact: true }));
+  await again;
+}
+/** Signs in with the password at the new front's own door, where the page stands now. */
+export async function signInThere(page, { email, password }) {
+  await page.getByRole('button', { name: 'Password', exact: true }).click({ timeout: 30_000 });
+  await page.getByLabel('Email, phone or handle').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
 }
 /** Presses what the new front offers a visitor for signing in. */
 export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
+
+/** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
+export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
+export const CHOOSE = 'Choose your wallet';
+/** Says on the wallet card that they trade with the wallet in their own browser. */
+export async function chooseWallet(page, how = 'click') {
+  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
+  await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
+}
+/** Opens the wallet from wherever the page asks for it. */
+export async function openWallet(page, how = 'click') {
+  const press = walletPress(page);
+  await expect(press).toBeVisible({ timeout: 30_000 });
+  const asks = (await press.and(page.getByRole('button', { name: new RegExp(`^${CHOOSE}`) })).count()) > 0;
+  await press[how]({ timeout: 30_000 });
+  if (asks) await chooseWallet(page, how);
+}
 
 /** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
 const STEP_WEIGHT = 10_000;
@@ -53,13 +84,28 @@ const reviewButton = (page) => ticket(page).locator('button[type="submit"]');
  * Signs in on today's sign-in page, as everybody does, and opens the new front with a TEST wallet in the browser. Then gives
  * each permission the ticket asks for, one at a time, until its button offers the review of the order that stands in it.
  */
-export async function openToTrade(page, who, privateKey) {
+export async function openToTrade(page, who, privateKey, weight = STEP_WEIGHT) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who, '/verification');
-  await testVenueMinuteHasRoom(STEP_WEIGHT);
+  await testVenueMinuteHasRoom(weight);
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
+  await readyToTrade(page);
+  return wallet;
+}
+
+export async function secondDesk(page, privateKey) {
+  const { chainId } = await venueInfo();
+  await installTestWallet(page, { chainId, privateKey });
+  await page.goto('/trade/futures');
+  await expectFront(page, 'next');
+  const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
+  await connect.click({ timeout: 30_000 });
+}
+
+export async function readyToTrade(page) {
+  const granted = new Set();
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:
   // "Waiting for account" and "Still checking that you can trade" leave it asleep.
   const next = ticket(page)
@@ -69,9 +115,12 @@ export async function openToTrade(page, who, privateKey) {
   // The wallet, trading in this tab, our fee and the stops: a fifth question would be a new one, or one that comes back.
   for (let asked = 0; asked < 5; asked += 1) {
     await expect(ready.or(next).first(), 'the page says that this person can trade, or what comes first').toBeVisible({ timeout: 30_000 });
-    if (await ready.isVisible()) return wallet;
+    if (await ready.isVisible()) return;
     const words = await next.textContent();
+    expect(granted.has(words), 'a permission granted in this tab is not asked twice').toBe(false);
+    granted.add(words);
     await next.click();
+    if (words.startsWith(CHOOSE)) await chooseWallet(page);
     await expect(next.filter({ hasText: words }), `"${words}" is done`).toHaveCount(0, { timeout: 30_000 });
   }
   throw new Error(`the new front still asks for something before this person can trade: ${await ticket(page).innerText()}`);
@@ -105,6 +154,15 @@ export async function accountShown(page) {
   return {
     equity: await amountIn(panel.locator('strong data')),
     free: await amountIn(fact(panel, /^Available/).locator('data')),
+  };
+}
+
+/** Where an exchange keeps the money for futures apart, the two sides of the account as shown; null for one that isn't shown. */
+export async function sidesShown(page) {
+  const panel = page.locator('section.wallet');
+  return {
+    futures: await amountIn(fact(panel, /^For futures/).locator('data')),
+    dollars: await amountIn(fact(panel, /^Dollars for coins/).locator('data')),
   };
 }
 
@@ -195,7 +253,7 @@ export async function ordersShown(page) {
 
 const field = (place, name) => place.locator(`.field[data-label="${name}"] input`);
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
-export async function fillTicket(page, { market, side, size, price = null, stop }) {
+export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -213,12 +271,16 @@ export async function fillTicket(page, { market, side, size, price = null, stop 
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop price').fill(stop);
+  if (target) {
+    await order.getByRole('button', { name: '+ Target', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+  }
 }
 /** The fee the ticket says this trade costs, or null while it doesn't say. */
 export const feeShown = (page) => amountIn(fact(ticket(page), /fee/i).locator('data'));
 
 /** What the desk says about an order lies over it until somebody closes it, as a person does before the next press. */
-async function windowsAway(page) {
+export async function windowsAway(page) {
   for (let open = 0; open < 3 && (await windowOf(page).count()) > 0; open += 1) {
     await page.keyboard.press('Escape');
     await expect
@@ -241,13 +303,28 @@ export const closeHalf = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: /^Close half of / }), { list: 'Positions' });
 export const closeAll = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: 'Close', exact: true }), { list: 'Positions' });
-export async function anotherStop(page, market, stop) {
+export const reverse = (page, market) =>
+  act(page, position(page, market).getByRole('button', { name: /^Reverse / }), { list: 'Positions' });
+/** The window where a position's stop, target and leverage are changed. */
+async function windowOfPosition(page, market) {
   await windowsAway(page);
   await listOf(page, 'Positions');
   await position(page, market)
     .getByRole('button', { name: /^Edit .* exits$/ })
     .click();
-  await field(windowOf(page), 'Stop loss').fill(stop);
+}
+export async function anotherLeverage(page, market, leverage) {
+  await windowOfPosition(page, market);
+  await windowOf(page)
+    .getByText(/^Margin and leverage/)
+    .click();
+  await windowOf(page).getByRole('combobox', { name: 'Position leverage', exact: true }).selectOption(String(leverage));
+  return act(page, windowOf(page).getByRole('button', { name: 'Review leverage', exact: true }), { inWindow: true });
+}
+export async function anotherStop(page, market, stop, target) {
+  await windowOfPosition(page, market);
+  await windowOf(page).getByRole('textbox', { name: 'Stop loss', exact: true }).fill(stop);
+  if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }
 export async function anotherPrice(page, from, to) {
@@ -262,7 +339,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-const yes = (page) => reviewOf(page).getByRole('button', { name: /^Confirm / });
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+const yes = (page) =>
+  reviewOf(page)
+    .locator('.confirmFoot')
+    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
 export async function review({ page, button, list, refusal, inWindow }) {
   if (!inWindow) await windowsAway(page);

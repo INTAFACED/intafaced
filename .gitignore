@@ -40,6 +40,7 @@ services/svc-protocol/cache/
 .env
 .env.local
 .env.*.local
+.env.d
 !.env.example
 
 *.log

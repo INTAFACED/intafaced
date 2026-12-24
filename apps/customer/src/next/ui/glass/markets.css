@@ -13,6 +13,40 @@
     grid-template-columns: minmax(0, min(53%, 2100px)) minmax(0, 1fr);
   }
 }
+/* On a small window the list drops columns by itself, and the chart can't: so it is the chart that gets the room. */
+@media (max-width: 1400px) {
+  .glass .split.markets {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    & > .stage.two > .side {
+      width: 360px;
+    }
+  }
+}
+@media (max-width: 1240px) {
+  .glass .e-head .lens {
+    --bp: 8px;
+  }
+}
+/* No room for three side by side: the chart stands over what is done with it. */
+@media (max-width: 1160px) {
+  .glass .split.markets > .stage.two {
+    flex-direction: column;
+    & > .main {
+      flex: 0 0 46%;
+    }
+    & > .side {
+      flex: 1;
+      width: auto;
+      box-shadow: inset 0 1px 0 var(--hair);
+    }
+    & .both > span {
+      display: none;
+    }
+    & .both > abbr {
+      display: inline;
+    }
+  }
+}
 .glass .w-head {
   display: flex;
   justify-content: space-between;
@@ -20,6 +54,11 @@
   padding: 16px 20px 6px 22px;
   flex: none;
   white-space: nowrap;
+  /* The sentence breaks before the sum beside it is pushed out. */
+  & > :first-child {
+    min-width: 0;
+    white-space: normal;
+  }
   & h1 {
     font-size: 16px;
     line-height: 21px;
@@ -253,15 +292,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   padding: 12px 18px 4px 14px;
   flex: none;
+  & .lens {
+    flex-wrap: wrap;
+    height: auto;
+    & button {
+      height: 24px;
+    }
+  }
   & span button {
     font-size: 11.5px;
     color: var(--w3);
     border-radius: calc(5px * var(--k));
     padding: 0 6px;
     height: 24px;
+    white-space: nowrap;
   }
   & span button:hover {
     color: var(--w1);
@@ -390,11 +438,21 @@
     opacity: 1;
   }
   & .m-name {
+    display: flex;
+    align-items: baseline;
     text-align: left;
     color: var(--w1);
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* A long name is cut, its symbol never. */
+    & > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & small,
+    & i {
+      flex: none;
+    }
     & small {
       color: var(--w3);
       font-size: 11px;
@@ -408,7 +466,7 @@
       border-radius: 50%;
       background: var(--w2);
       margin-left: 7px;
-      vertical-align: 2.5px;
+      align-self: center;
     }
   }
   & .m-line .way {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cell } from './cell';
-import { derive, lingering, live, type Store } from './store';
+import { derive, lingering, live, perKeyLately, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -166,4 +166,41 @@ it('keeps a read going from one screen to the next, and ends it once nobody came
   vi.advanceTimersByTime(20_000);
   expect(open).toBe(0);
   vi.useRealTimers();
+});
+
+// Catches: every search somebody ever typed into Activity kept for as long as the page is open, each with its hundred lines.
+describe('questions somebody types', () => {
+  const asks = (most: number) => {
+    const made: string[] = [];
+    const ask = perKeyLately((key) => (made.push(key), source(key)), most);
+    return { ask, made };
+  };
+
+  it('keeps the last few and lets the older ones go', () => {
+    const { ask, made } = asks(3);
+    for (let i = 0; i < 1000; i++) ask(`q${i}`).watch(() => undefined)();
+    made.length = 0;
+    for (const key of ['q997', 'q998', 'q999', 'q0']) ask(key);
+    expect(made).toEqual(['q0']);
+  });
+
+  it('never lets go of one that is watched, and tells it what is new', () => {
+    const { ask, made } = asks(1);
+    const list = ask('btc');
+    const [first, second] = [list.watch(() => undefined), vi.fn()];
+    const off = list.watch(second);
+    // one of the two leaves, and says so twice
+    first();
+    first();
+    for (let i = 0; i < 50; i++) ask(`q${i}`);
+    expect(ask('btc')).toBe(list);
+    (ask('btc') as ReturnType<typeof source>).set('new');
+    expect(second).toHaveBeenCalledTimes(1);
+    off();
+    ask('a');
+    ask('b');
+    made.length = 0;
+    ask('btc');
+    expect(made).toEqual(['btc']);
+  });
 });

@@ -1,5 +1,6 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
 import type { Draft, MarketId, Outcome, Plug } from '../../plug.ts';
+import { heldIn } from '../held.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
 export interface Did {
@@ -18,10 +19,12 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     base = 'market' in d && d.market ? (by.get(d.market)?.base ?? d.market) : '',
     at = (id: MarketId) => val(plug.positions.read())?.find((p) => p.market === id);
   if (d.do === 'protect') {
-    const p = at(d.market),
+    const held = () => heldIn(d.market, { positions: val(plug.positions.read()), owned: plug.owned ? val(plug.owned.read()) : null }),
+      p = held(),
       stop = p?.stop?.trigger ?? 'none',
       target = p?.target?.trigger ?? 'none';
-    if (!p) return null;
+    // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
+    if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
       words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
       do: {
@@ -29,7 +32,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         draft: { do: 'protect', market: d.market, stop: d.stop === 'keep' ? 'keep' : stop, target: d.target === 'keep' ? 'keep' : target },
       },
       still: () => {
-        const n = at(d.market);
+        const n = held();
         return !!n && n.side === p.side && ((n.stop?.trigger ?? 'none') !== stop || (n.target?.trigger ?? 'none') !== target);
       },
     };
@@ -46,6 +49,39 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
           },
         }
       : null;
+  }
+  if (d.do === 'margin') {
+    const p = at(d.market);
+    return p
+      ? {
+          words: d.change === 'add' ? `the margin you put into ${base}` : `the margin you took out of ${base}`,
+          do: { to: 'review', draft: { do: 'margin', market: d.market, change: d.change === 'add' ? 'take' : 'add', amount: d.amount } },
+          still: () => {
+            const n = at(d.market);
+            return !!n && n.side === p.side && n.size === p.size && n.marginMode === 'isolated';
+          },
+        }
+      : null;
+  }
+  if (d.do === 'top up') {
+    const now = () => {
+        const k = plug.topUp?.(d.market).read();
+        return k && 'value' in k ? k.value : undefined;
+      },
+      was = now();
+    // Undefined: it couldn't be read, so what it was before isn't known.
+    if (was === undefined || (d.set === 'off' && !was)) return null;
+    return {
+      words: `the top-up of your ${base}`,
+      do: {
+        to: 'review',
+        draft: { do: 'top up', market: d.market, set: was ? { at: was.at, each: was.each, most: was.most } : 'off' },
+      },
+      still: () => {
+        const n = now();
+        return n !== undefined && !!at(d.market) && (n?.at !== was?.at || n?.each !== was?.each || n?.most !== was?.most);
+      },
+    };
   }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);

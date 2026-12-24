@@ -1,6 +1,12 @@
-/** The person's name at the top. Pressed, it says where their account is and lets them sign out. In a house that has neither, it is only a name. */
+/**
+ * The person's name at the top, with a quiet sign when something new happened. Pressed, it opens their account. Where the account can't be read, it says where
+ * it is and lets them sign out; in a house that has neither, it is only a name.
+ */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
+import { Eye } from '../you/eye.tsx';
+import { NewMark } from '../you/news.tsx';
+import '../you/you.css';
 import './me.css';
 
 export function Me({
@@ -8,11 +14,13 @@ export function Me({
   known,
   leave,
   out,
+  account,
 }: {
   name: string | null;
   known: boolean;
   leave: ProductProps['leave'];
   out: ProductProps['out'];
+  /** Opens the account in this product, where it can be read. */ account?: (() => void) | null;
 }): JSX.Element | null {
   const [on, set] = useState(false),
     box = useRef<HTMLDivElement>(null);
@@ -36,6 +44,16 @@ export function Me({
     };
   }, [on]);
   if (!known) return null;
+  if (account)
+    return (
+      <div className="me">
+        <Eye />
+        <button type="button" onClick={account}>
+          <span className="me-name">{name ?? 'Account'}</span>
+          <NewMark />
+        </button>
+      </div>
+    );
   if (!leave && !out) return <b>{name ?? ''}</b>;
   return (
     <div className="me" ref={box}>

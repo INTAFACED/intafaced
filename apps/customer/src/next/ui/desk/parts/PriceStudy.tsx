@@ -98,6 +98,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
       >
         {r?.ends ?? 'If reached'}
       </Pair>
+      {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
       {r && (
         <Pair name="Estimated P&L">
           <span className={tone(r.whole ?? r.profit)}>{cash(r.whole ?? r.profit, true)}</span>

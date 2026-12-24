@@ -8,8 +8,8 @@ import { Activity, AwayIs, Find, LineIs, Markets, Next, OrderIs, Told } from './
 import { Add, Everything, MoveIs, NAME, People, PlaceIs, Send, Shift } from './money.tsx';
 import { Money, Month, Trades } from './mine.tsx';
 import { Sold, SureSell } from './sell.tsx';
-import { Done, Sure, SureMoney } from './sure.tsx';
-import { known, type Page } from './trail.ts';
+import { Done, Lost, Sure, SureMoney } from './sure.tsx';
+import { baseOf, known, type Page } from './trail.ts';
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
@@ -53,6 +53,15 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <Alarm {...p} />;
     case 'told':
       return <Told {...p} />;
+    case 'lost':
+      return <Lost {...p} />;
+    // The Mac and the phone each draw these themselves.
+    case 'deal':
+    case 'margin':
+    case 'account':
+    case 'taken':
+    case 'share':
+      return <></>;
     case 'add':
       return <Add />;
     case 'people':
@@ -110,12 +119,24 @@ export function titleOf(plug: Plug, p: Page): string {
       return `${p.way === 'buy' ? 'Buy' : 'Sell'} ${p.id}`;
     case 'trade':
       return `${p.side === 'long' ? 'Long' : 'Short'} ${p.id}`;
+    case 'taken':
+      return 'A trade for you';
+    case 'share':
+      return 'Share a trade';
     case 'exit':
       return `${name(p.id)} ${p.what}`;
+    case 'margin':
+      return `Margin of ${name(p.id)}`;
     case 'alert':
       return 'Alert';
     case 'told':
       return 'Done';
+    case 'lost':
+      return 'Your order';
+    case 'deal':
+      return `${baseOf(plug, p.market)} trade`;
+    case 'account':
+      return 'Your account';
     case 'add':
       return 'Add money';
     case 'people':

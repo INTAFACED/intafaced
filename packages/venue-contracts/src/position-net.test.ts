@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { openingOf } from './position-net.js';
+import { fillChainFrom, openingOf } from './position-net.js';
 
 const val = parseAmount;
 const permute = <T>(a: readonly T[]): T[][] =>
@@ -18,6 +18,17 @@ describe('openingOf with fills that share a time (#16302)', () => {
     });
     const position = { side: direction, size: val('0.5') };
     const opened = leg(true, '0', '0.25', '0.10', 1000);
+
+    // Catches: losing the open trade's costs when the same size occurs twice. Only one ordering reaches the final size.
+    it(`${direction}: uses a repeated position only where the complete path is unique`, () => {
+      const out = leg(true, '1', '0.5', '0.01');
+      const back = leg(false, '1.5', '0.5', '0.02');
+      const last = leg(false, '1', '0.5', '0.03');
+      const path = [out, back, last];
+      for (const rows of permute(path)) expect(fillChainFrom(out.positionBefore, rows)).toEqual(path);
+      // A second round trip could have come first or last.
+      expect(fillChainFrom(out.positionBefore, [...path, leg(true, '0.5', '0.5', '0.04')])).toBeNull();
+    });
 
     // Catches: a split close and split reopen at one moment walked in row order, which names the old trade or charges its fees.
     it(`${direction}: a split close and split reopen at one moment open the new trade, in every row order`, () => {

@@ -3,13 +3,17 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
+import { paidOn } from '../columns/happened.ts';
 import { Did, summed } from '../columns/state.tsx';
 import {
   Face,
+  Sign,
   cash,
   day,
   everyTrade,
   hour,
+  inCoin,
   long,
   many,
   plain,
@@ -21,6 +25,8 @@ import {
   usePlug,
   useSize,
 } from '../columns/kit.tsx';
+import { useRecordOf } from '../columns/made.ts';
+import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
 
@@ -171,6 +177,7 @@ const Fact = ({ n, v, more, t }: { n: ReactNode; v?: ReactNode; more?: ReactNode
 );
 /** Every step of a trade in the order in which it happened, and their sum: the same figure as everywhere else. */
 function Steps({
+  id,
   market,
   from,
   to,
@@ -179,6 +186,7 @@ function Steps({
   last,
   open,
 }: {
+  id?: string;
   market: MarketId;
   from: number;
   to: number;
@@ -188,25 +196,50 @@ function Steps({
   /** It goes on: the last figure is one more part of it, not the sum. */ open?: boolean;
 }): JSX.Element {
   const plug = usePlug(),
-    all = [...(useKnown(plug.money?.activity({ what: 'all', market, from: from - 1000, to: to + 1000 }))?.lines ?? [])]
-      .filter((l) => l.at >= from - 1000 && !(Math.abs(l.at - from) < 1000 && / closed /.test(`${l.words} `)))
-      .reverse(),
-    funding = all.filter((l) => l.what === 'funding'),
-    rest = all.filter((l) => l.what !== 'funding'),
-    shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
-  const at = (l: Line): string => {
-      const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
-      return x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '';
-    },
-    word = (l: Line): string => {
-      const x = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
-      return x.charAt(0).toUpperCase() + x.slice(1);
-    };
-  const line = (l: Line): JSX.Element => (
+    deal = useKnown(plug.deal?.(market, id ?? null)),
+    own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
+    // The all-activity read carries the funding between orders. A funding-only page ends after 100 payments.
+    activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
+    complete = activity && !activity.more && !activity.gaps.length,
+    all = activity?.lines ?? [],
+    funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
+  // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
+  const rest = plug.deal
+    ? (own?.steps ?? []).flatMap((o) => {
+        if (o.what !== 'order' || !o.did) return [];
+        const entry = o.did === 'opened' || o.did === 'added';
+        return [
+          {
+            id: o.id,
+            at: o.at,
+            word: o.side === 'buy' ? 'Bought' : 'Sold',
+            more: `${many(o.size, 8)} at ${priced(m, o.price)}`,
+            effect: entry ? neg(o.fee) : o.brings,
+            end: o.did === 'closed',
+          },
+        ];
+      })
+    : all
+        .filter((l) => l.what !== 'funding' && l.at >= from && l.at <= to)
+        .reverse()
+        .map((l) => {
+          const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
+          const word = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
+          return {
+            id: l.id,
+            at: l.at,
+            word: word.charAt(0).toUpperCase() + word.slice(1),
+            more: x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '',
+            effect: l.effect,
+            end: !open && l.at === to,
+          };
+        });
+  const shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
+  const line = (l: (typeof shown)[number]): JSX.Element => (
     <Fact
       key={l.id}
-      n={word(l)}
-      more={at(l)}
+      n={l.word}
+      more={l.more}
       v={
         <>
           <Did of={l.effect} />
@@ -216,19 +249,18 @@ function Steps({
     />
   );
   // The way out comes last, after what holding it cost.
-  const over = (l: Line): boolean => / closed/.test(l.words) || (!open && / (bought|sold)$/.test(l.words) && Math.abs(l.at - to) < 1000),
-    ends = shown.filter(over),
-    before = shown.filter((l) => !over(l));
+  const ends = shown.filter((l) => l.end),
+    before = shown.filter((l) => !l.end);
   return (
     <div className="s-steps">
       {before.map(line)}
-      {funding.length ? (
+      {funding.length || (own && !isZero(own.funding)) ? (
         <Fact
           n="Funding"
-          more={funding.length > 1 ? `${funding.length} times` : undefined}
+          more={complete && funding.length > 1 ? `${funding.length} times` : undefined}
           v={
             <>
-              <Did of={summed(funding)} />
+              <Did of={own?.funding ?? (complete ? summed(funding) : null)} />
               <em />
             </>
           }
@@ -248,7 +280,18 @@ function Steps({
     </div>
   );
 }
-function OfTrade({ t }: { t: Trade }): JSX.Element {
+/** The order that was pressed, as its receipt tells it. Its size, price and fee stand in the steps of the trade as well. */
+function OfOrder({ line }: { line: string }): JSX.Element | null {
+  const made = useRecordOf(line);
+  return made ? (
+    <div className="s-steps s-order">
+      <OrderRows market={made.record!.market} made={made} as={Told} />
+      <GuardedNow market={made.record!.market} since={made.record!.at} as={Told} />
+    </div>
+  ) : null;
+}
+const Told = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX.Element => <Fact n={name} v={children} />;
+function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Element {
   const m = useMarket(t.market),
     s = t.said,
     parts: string[] = [];
@@ -264,7 +307,7 @@ function OfTrade({ t }: { t: Trade }): JSX.Element {
   return (
     <>
       <Path c={{ market: t.market, side: t.side, entry: t.entry, exit: t.exit, from: t.openedAt, to: t.closedAt, stop: s?.stop ?? null }} />
-      <Steps market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
+      <Steps id={t.id} market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
       {s ? (
         <p className="s-said">
           Its stop at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'} <b>{cash(s.amount).replace('−', '')}</b>.
@@ -273,14 +316,16 @@ function OfTrade({ t }: { t: Trade }): JSX.Element {
       ) : s === null ? (
         <p className="s-said">It had no stop.</p>
       ) : null}
+      {children}
       <Foot
         market={t.market}
+        id={t.id}
         more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
   );
 }
-function OfOpen({ p }: { p: Position }): JSX.Element {
+function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Element {
   const m = useMarket(p.market),
     [now] = useState(() => Date.now()),
     from = p.openedAt ?? now;
@@ -290,17 +335,36 @@ function OfOpen({ p }: { p: Position }): JSX.Element {
         c={{ market: p.market, side: p.side, entry: p.entry, exit: p.mark, from, to: now, stop: p.stop?.trigger ?? null, running: true }}
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
-      <Foot market={p.market} more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`} />
+      {children}
+      <Foot
+        market={p.market}
+        id={null}
+        more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`}
+      />
     </>
   );
 }
-function Foot({ market, more }: { market: MarketId; more: string }): JSX.Element {
+function Foot({
+  market,
+  more,
+  id,
+}: {
+  market: MarketId;
+  more: string;
+  /** A trade by its own id. Null: the one that is open. */ id: string | null;
+}): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     b = baseOf(plug, market);
   return (
     <footer>
       <span>{more}</span>
+      {plug.deal ? (
+        <button type="button" onClick={() => open('', { k: 'deal', market, id })}>
+          <Sign of="chart" />
+          The whole trade
+        </button>
+      ) : null}
       <button type="button" onClick={() => open('', coinOf(plug, market))}>
         <Face of={b} share={market.includes(':')} />
         Go to {b}
@@ -319,22 +383,25 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     if (of.length > 1)
       return (
         <div className="s-steps">
-          {of.map((x) => {
-            const b = baseOf(plug, x.market!),
-              p = positions.find((q) => q.market === x.market);
+          {paidOn(of).markets.map((market) => {
+            const b = baseOf(plug, market),
+              paid = of.filter((x) => x.market === market),
+              p = positions.find((q) => q.market === market);
             return (
-              <div key={x.id} className="s-fact">
+              <div key={market} className="s-fact">
                 <span>
-                  <Face of={b} share={x.market!.includes(':')} />
+                  <Face of={b} share={market.includes(':')} />
                   {b}
-                  {p ? (
+                  {paid.length > 1 ? (
+                    <small>{paid.length} times</small>
+                  ) : p ? (
                     <small>
                       {p.side}, worth {cash(p.value)}
                     </small>
                   ) : null}
                 </span>
                 <b>
-                  <Did of={x.effect} />
+                  <Did of={summed(paid)} />
                 </b>
               </div>
             );
@@ -346,9 +413,10 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
       );
     const t =
       trade ?? (l.market ? trades.find((x) => x.market === l.market && x.openedAt - 1000 <= l.at && l.at <= x.closedAt + 1000) : undefined);
-    if (t) return <OfTrade t={t} />;
+    const order = <OfOrder line={l.id} />;
+    if (t) return <OfTrade t={t}>{order}</OfTrade>;
     const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;
-    if (p) return <OfOpen p={p} />;
+    if (p) return <OfOpen p={p}>{order}</OfOpen>;
     const move = l.move ? moves.find((x) => x.id === l.move) : undefined;
     return (
       <div className="s-steps">
@@ -373,10 +441,10 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
           <p className="s-said">{plain(l.more)}</p>
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
-        {l.amount ? <Fact n="Amount" v={cash(l.amount)} /> : null}
-        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? cash(neg(l.fee), true) : 'Nothing'} />
+        {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
+        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
         <Fact
-          n="What it changed in all you have"
+          n={l.words.endsWith(' sold') ? 'What its price made you, after this fee' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
         />
         {l.proof ? (

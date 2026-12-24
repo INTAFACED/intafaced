@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { Visit } from '../../base/house.ts';
 import { pageAt, type Page } from '../columns/trail.ts';
+import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import type { Room } from './palette.tsx';
 import { useOn } from '../columns/kept.ts';
 
@@ -10,34 +11,44 @@ export interface Stand {
   trail: readonly Page[];
 }
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
-/** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. */
-const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told']);
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity']);
-/** Where a stand is, for the address: the coin that lies open, or else the room. */
+/** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
+const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account']);
+/** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
-  const p = s.trail.findLast((x) => x.k === 'coin');
-  return p ? { room: 'coin', part: p.id } : { room: s.room };
+  const p = s.trail.findLast((x) => x.k === 'coin' || dealOfPage(x)),
+    deal = p && dealOfPage(p);
+  if (deal) return { room: 'deal', market: deal.market, ...(deal.id ? { part: deal.id } : {}) };
+  return p?.k === 'coin' ? { room: 'coin', part: p.id } : { room: s.room };
 }
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 export function standAt(at: Visit | undefined): Stand {
   const kept = history.state as { glass?: unknown; s?: Stand } | null;
   if (typeof kept?.glass === 'number' && kept.s) {
     const cut = kept.s.trail.findIndex((p) => ONCE.has(p.k));
-    return cut < 0 ? kept.s : { room: kept.s.room, trail: kept.s.trail.slice(0, cut) };
+    if (cut < 0) return kept.s;
+    // What was sent has a page that stands: it says what became of it, and never sends it again.
+    const before = kept.s.trail.slice(0, cut),
+      deal = pressedIn(history.state) ?? dealOfPage(kept.s.trail.at(-1)!),
+      there = before.at(-1);
+    return { room: kept.s.room, trail: !deal || (there?.k === 'deal' && there.market === deal.market) ? before : [...before, deal] };
   }
   const page = pageAt(at);
-  return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page ? [page] : [] };
+  return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
 }
-/** `href`: the address of a stand, where the house has addresses. */
-export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string): void {
+/** `href`: the address of a stand, where the house has addresses. `under`: the door lies over this page, and the address is its own. */
+export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string, under = false): void {
   const url = useRef(href);
   url.current = href;
   const put = useRef(restore);
   put.current = restore;
-  const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number }>({ all: [], at: 0, mute: 0 }),
+  const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number; under: boolean }>({ all: [], at: 0, mute: 0, under }),
     key = JSON.stringify(now);
-  useOn([key], () => {
-    const w = way.current;
+  useOn([key, under], () => {
+    const w = way.current,
+      through = w.under && !under;
+    w.under = under;
+    if (under) return;
     // After a reload the steps before this one still stand in the browser, so the count goes on from where it was.
     if (!w.all.length) {
       const n = Number((history.state as { glass?: number } | null)?.glass) || 0;
@@ -45,6 +56,13 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
       w.all[n] = { key, s: now };
       w.at = n;
       history.replaceState({ glass: n, s: now }, '', url.current?.(now));
+      return;
+    }
+    // They came through the door: the step it stood on is this page's next one now. The browser's own Back leads to a step that is known already.
+    if (through && typeof (history.state as { glass?: number } | null)?.glass !== 'number') {
+      w.all = [...w.all.slice(0, w.at + 1), { key, s: now }];
+      w.at++;
+      history.replaceState({ glass: w.at, s: now }, '', url.current?.(now));
       return;
     }
     const cur = w.all[w.at]!;
@@ -58,6 +76,13 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
           w.at = i;
           return;
         }
+    // The same trade under its own address, where it was opened by another one.
+    const [last, next] = [cur.s.trail.at(-1), now.trail.at(-1)];
+    if (last?.k === 'deal' && next?.k === 'deal' && last.market === next.market && cur.s.trail.length === now.trail.length) {
+      w.all[w.at] = { key, s: now };
+      history.replaceState({ glass: w.at, s: now }, '', url.current?.(now));
+      return;
+    }
     // A receipt takes the place of its review, so that Back never leads into something that was sent.
     if (REVIEW.has(cur.s.trail.at(-1)?.k ?? '')) {
       w.all = [...w.all.slice(0, w.at), { key, s: now }];

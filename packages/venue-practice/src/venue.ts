@@ -13,12 +13,21 @@ import {
   isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
+  type AccountCopyForget,
+  type AccountCopyFrom,
+  type AccountReading,
+  type AccountCopyPast,
+  type AccountCopyUndo,
+  type AccountCopyWanted,
+  type AccountFound,
   type AsOf,
+  type BorrowedBook,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAccountCopy,
   type UserVenueAccountHistory,
   type UserVenueAccountMode,
   type UserVenueAccountSummary,
@@ -65,6 +74,7 @@ import {
   type VenueBuilderTotals,
   type VenueCandle,
   type VenueCandleInterval,
+  type VenueCandleQuery,
   type VenueFeeRates,
   type VenueFeeStatus,
   type VenueFundingRow,
@@ -79,6 +89,7 @@ import {
   type VenueRefusal,
   type VenueSignature,
   type VenueSpotDay,
+  type VenueSpotNow,
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
@@ -88,13 +99,16 @@ import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
   bookFill,
+  coinHoldsOf,
   entryPriceOf,
+  freeCoin,
   holdsOf,
   hourOf,
   HOUR_MS,
   isWaiting,
   madeOf,
   moneyIn,
+  newAccount,
   settingOf,
   walkBook,
   type AccountState,
@@ -105,6 +119,10 @@ import {
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
+import { BorrowedBooks, type BookReads } from './books.js';
+import { AccountCopies, type AddressReads, type Standing } from './copies.js';
+import { AccountPasts, type PastReads } from './past.js';
+import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
@@ -123,6 +141,9 @@ import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
+/** Everything that is asked about a public account of the real exchange. */
+export type PublicReads = AddressReads & BookReads & PastReads;
+
 export interface PracticeVenueOptions extends PracticeOptions {
   readonly appEnv: string | null | undefined;
   readonly betaPosture?: string | null;
@@ -130,14 +151,29 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly chainId: number;
   /** Where dollars come in from a wallet and go out to one, on a TEST chain. Null: none can. */
   readonly deposit?: UserVenueDepositRoute | null;
+  /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
+  readonly addresses?: PublicReads | null;
 }
 
 const DAY_MS = 86_400_000;
+/** What a person allows or sets before they trade. None of it makes an account one they have traded on. */
+const SETS_ONLY: ReadonlySet<VenueIntent['kind']> = new Set([
+  'approve_agent',
+  'approve_builder_fee',
+  'revoke_agent',
+  'schedule_cancel',
+  'update_leverage',
+]);
 const NONCE_WINDOW_MS = 2 * DAY_MS;
 const NONCE_AHEAD_MS = DAY_MS;
 const ACTIONS_FORGOTTEN_AFTER_MS = NONCE_WINDOW_MS + 2 * NONCE_AHEAD_MS;
 const FORGET_EVERY_MS = 3_600_000;
 const AGENT_VALIDITY_MAX_MS = 180 * DAY_MS;
+/**
+ * External: Hyperliquid removes a session some seconds after it was ended or replaced, and until then refuses every approval with these
+ * words. On its test network that took 5.5 to 7.1 seconds, seven times over (25 Dec 2026).
+ */
+const REMOVAL_MS = 6_000;
 const NAMED_AGENTS = 3;
 const AGENT_NAME_MAX = 16;
 const ORDERS_PER_ACTION = 10;
@@ -196,6 +232,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listing: AsOf<readonly UserVenueMarket[]> | null = null;
+  private readonly copies: AccountCopies | null;
+  private readonly books: BorrowedBooks | null;
+  private readonly pasts: AccountPasts | null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -231,10 +270,53 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+    const nobody = (): AccountChange => new AccountChange(newAccount(0, '', this.clock()), this.clock());
+    const books = options.addresses
+      ? new BorrowedBooks(options.addresses, {
+          now: () => this.clock().getTime(),
+          ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
+          look: (source) => this.writeCopy(nobody(), source),
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
+    this.books = books;
+    this.copies = options.addresses
+      ? new AccountCopies(options.addresses, {
+          now: () => this.clock().getTime(),
+          standing: (owner) => this.standing(owner),
+          look: (no, source) => this.writeCopy(no === null ? nobody() : this.successor(no), source),
+          take: (standing, source, reading) => this.takeCopy(standing, source, reading),
+          undo: (no, before) => this.goBack(no, before),
+          forget: (no) => this.store.forgetAddress(no),
+          bookOf: (id) => books?.addressOf(id) ?? null,
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
+    this.pasts = options.addresses
+      ? new AccountPasts(options.addresses, {
+          now: () => this.clock().getTime(),
+          missing: () =>
+            this.store
+              .withoutPast<KeptCopy>()
+              .flatMap(({ no, body: { address, at, futures = null }, begins }) =>
+                address === null ? [] : [{ no, address, at, futures, begins }],
+              ),
+          keep: (no, past) => this.store.keepPast(no, past),
+          cloidOf: (no, id) => this.copiedOrder(no, id),
+          madeNow: (no) => {
+            const s = this.loaded(no);
+            const now = s.used ? null : this.riskIn(s);
+            return now && madeOf(s, now.equity);
+          },
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
   }
 
   override tick(): void {
     super.tick();
+    this.pasts?.tick();
+    this.copies?.tick();
     const now = this.clock().getTime();
     this.creditDue(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
@@ -342,7 +424,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       symbol: coinSymbol(m.coin),
       kind: 'spot',
       marginBalance: null,
-      timeInForce: ['IOC'],
+      timeInForce: ['GTC', 'IOC', 'ALO'],
       marginModes: [],
       maxLeverageBps: null,
       makerFeeBps: rates?.makerFeeBps ?? { known: false },
@@ -428,6 +510,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     );
   }
 
+  async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
+    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => ({ m, symbol: coinSymbol(m.coin) }));
+    return this.asOf(
+      await Promise.all(
+        coins.map(async ({ m, symbol }) => ({
+          ...(await this.bestPrices(symbol)).value,
+          newest: this.named(m.prints.slice(-1), symbol)[0] ?? null,
+        })),
+      ),
+    );
+  }
+
   private readable(symbol: string): Market | null {
     try {
       return this.shownBy(symbol);
@@ -502,12 +596,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     );
   }
 
-  async candles(
-    symbol: string,
-    interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
-  ): Promise<AsOf<readonly VenueCandle[]>> {
-    const { limit, since, openBefore } = typeof query === 'number' ? { limit: query, since: undefined, openBefore: undefined } : query;
+  async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
+    const { limit, since, openBefore, soFar }: VenueCandleQuery = typeof query === 'number' ? { limit: query } : query;
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
       this.refuse('not_offered', `the real market publishes no ${interval} candles`);
@@ -517,7 +607,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return this.asOf([]);
-    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1, turn: turnNow() }));
+    const want = { coin, interval, startMs, endMs: endMs - 1, turn: turnNow() };
+    const { history } = this.options;
+    const { rows, wholeToMs } = await this.history(async () =>
+      soFar ? history.candlesSoFar(want) : { rows: await history.candles(want), wholeToMs: null },
+    );
     return this.asOf(
       rows
         .filter((c) => c.openMs < endMs)
@@ -530,6 +624,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           closePrice: parseAmount(c.close),
           baseVolume: parseAmount(c.volume),
         })),
+      wholeToMs === null ? undefined : new Date(wholeToMs),
     );
   }
 
@@ -619,20 +714,26 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     { intent, coin }: { readonly intent: PlaceUserOrderIntent; readonly coin: string },
   ): VenueOrderPreview {
     const { side, price, amount } = intent;
-    const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
-    const sumBy = (of: (t: Level) => Amount) => takes.reduce((sum, t) => add(sum, of(t)), ZERO);
+    const against = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+    const takes = intent.timeInForce === 'ALO' ? [] : walkBook(against, { side, limit: price, size: amount }, new Map());
+    const sumBy = (of: (t: Level) => Amount, over: readonly Level[] = takes) => over.reduce((sum, t) => add(sum, of(t)), ZERO);
     const filled = sumBy((t) => t.size);
     const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
-    const venueFee =
-      side === 'buy' ? sumBy((t) => feeOn(t.size, coinTaker, COIN_UNIT)) : sumBy((t) => feeOn(mul(t.price, t.size), coinTaker));
+    // What waits is counted as filled at its own price, with the fee of one that waited.
+    const later = intent.timeInForce === 'IOC' || filled === amount ? [] : [{ price, size: sub(amount, filled) }];
+    const feeAt = (bps: Amount) => (t: Level) => (side === 'buy' ? feeOn(t.size, bps, COIN_UNIT) : feeOn(mul(t.price, t.size), bps));
+    const venueFee = add(sumBy(feeAt(coinTaker)), sumBy(feeAt(coinMaker), later));
     const builderBps = intent.builderFee?.feeBps ?? ZERO;
     return {
       symbol: intent.symbol,
       kind: 'spot',
       lock: side === 'buy' ? { asset: ASSET, amount: mul(price, amount, 'ceil') } : { asset: coin, amount },
-      role: 'taker',
+      role: filled === ZERO && later.length > 0 ? 'maker' : 'taker',
       venueFee: { known: true, value: { asset: side === 'buy' ? coin : ASSET, amount: venueFee } },
-      builderFee: { known: true, value: { asset: ASSET, amount: sumBy((t) => feeOn(mul(t.price, t.size), builderBps)) } },
+      builderFee: {
+        known: true,
+        value: { asset: ASSET, amount: sumBy((t) => feeOn(mul(t.price, t.size), builderBps), [...takes, ...later]) },
+      },
       rates: { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } },
       fill: {
         known: true,
@@ -672,7 +773,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Level[]; readonly fees: Amount },
   ): UserVenuePosition['liquidationPrice'] {
     const { state, now } = new AccountChange(before, this.clock());
-    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now }));
+    const { mark } = this.openFor(m);
+    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now, mark }));
     const after = this.riskIn(state);
     return after?.positions.find((p) => p.symbol === m.symbol)?.liquidation ?? { known: false };
   }
@@ -857,7 +959,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // From here to the end nothing waits: two copies of one signed action can never both be applied.
     const { no } = this.of(prepared.account);
     const seen = this.store.action(no, prepared.nonce);
-    if (seen) return seen.digest === digest ? seen.outcome : { definite: false, reason: 'already_submitted' };
+    // External: Hyperliquid does one signed action once, and answers the second copy only that it was used ("duplicate nonce"), never with
+    // what the first one did. Whoever lost the first answer has to read the account.
+    if (seen) return { definite: false, reason: 'already_submitted' };
     const now = this.clock();
     const nonce = /^\d{1,16}$/.test(prepared.nonce) ? Number(prepared.nonce) : 0;
     if (nonce + NONCE_WINDOW_MS <= now.getTime() || nonce > now.getTime() + NONCE_AHEAD_MS)
@@ -900,7 +1004,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
     this.checkIntent(tx.state, intent, true);
-    const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, holdsOf(tx.state, this.marketOf));
+    if (!SETS_ONLY.has(intent.kind)) tx.state.used = true;
+    const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
         return this.accepted(seen(this.placeOrder(tx, intent).order));
@@ -942,9 +1047,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'withdraw': {
         const { amount, destination } = intent;
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
-        const free = this.freeNow(tx.state);
-        if (free < ZERO)
-          this.refuse('insufficient_balance', `you have ${formatAmount(atLeastZero(add(free, amount)))} ${ASSET} of practice money free`);
+        const { leaves } = this.riskNow(tx.state);
+        if (leaves < ZERO)
+          this.refuse(
+            'insufficient_balance',
+            `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your practice money can leave`,
+          );
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
       }
       case 'approve_builder_fee':
@@ -953,21 +1061,33 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return this.accepted(null);
       case 'approve_agent': {
         const address = intent.agentAddress.toLowerCase();
-        for (const a of tx.state.agents.values())
+        this.checkRemoval(tx.state.no);
+        for (const a of tx.state.agents.values()) {
+          if (a.name === intent.agentName) this.removals.set(tx.state.no, tx.now.getTime() + REMOVAL_MS);
           if (a.name === intent.agentName || (a.validUntil !== null && a.validUntil <= tx.now)) this.retire(tx, a.address);
+        }
         tx.state.agents.set(address, { address, name: intent.agentName, validUntil: intent.validUntil });
         tx.dirty = true;
         return this.accepted(null);
       }
       case 'revoke_agent': {
         const address = intent.agentAddress.toLowerCase();
+        this.checkRemoval(tx.state.no);
         if (!tx.state.agents.has(address)) this.refuse('venue_rejected', 'this trading session is not open on your practice account');
         this.retire(tx, address);
+        this.removals.set(tx.state.no, tx.now.getTime() + REMOVAL_MS);
         return this.accepted(null);
       }
       default:
         return this.refuse('not_offered', `${intent.kind} is not offered in practice`);
     }
+  }
+
+  private readonly removals = new Map<number, number>();
+
+  private checkRemoval(no: number): void {
+    if (this.clock().getTime() < (this.removals.get(no) ?? 0)) this.refuse('agent_removal_pending', 'User has pending agent removal');
+    this.removals.delete(no);
   }
 
   private retire(tx: AccountChange, address: string): void {
@@ -1015,11 +1135,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (p) {
       const { mark } = this.openFor(m);
       const needed = div(mul(abs(p.size), mark, 'ceil'), times(x), 'ceil');
-      if (before.mode === 'isolated' && compare(needed, p.margin) > 0 && x < before.x) {
-        const more = sub(needed, p.margin);
-        s.cash = sub(s.cash, more);
-        p.margin = add(p.margin, more);
-      }
+      // External: Hyperliquid moves no money for this. "Isolated position does not have sufficient margin available to decrease leverage.
+      // To decrease leverage, add margin to the position." (its test network, 25 Dec 2026).
+      if (before.mode === 'isolated' && x < before.x && compare(needed, add(p.margin, sub(mul(p.size, mark), p.cost))) > 0)
+        this.refuse('venue_rejected', `this position's own margin is too small for ${x}x: add margin to it first`);
     }
     s.settings.set(m.symbol, { x, mode: intent.marginMode });
     tx.dirty = true;
@@ -1047,6 +1166,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   // The account
 
+  /** What each resting order keeps aside, in its own `lockedAsset`: dollars, or the coin a sale is about. */
+  private holdsIn(s: AccountState): ReadonlyMap<string, Amount> {
+    return new Map([...holdsOf(s, this.marketOf), ...coinHoldsOf(s)]);
+  }
+
   private shown(order: UserVenueOrder, holds: ReadonlyMap<string, Amount>): UserVenueOrder {
     return { ...order, locked: holds.get(String(order.venueClientOrderId ?? order.venueOrderId)) ?? ZERO };
   }
@@ -1056,7 +1180,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const total = moneyIn(s);
     const now = s.positions.size === 0 ? null : this.risk(s);
     const inOrders = now?.held ?? [...holdsOf(s, this.marketOf).values()].reduce(add, ZERO);
-    const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
+    const free = min(atLeastZero(now?.leaves ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);
     const ordered = min(inOrders, atLeastZero(locked));
     const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
@@ -1067,7 +1191,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
     const coins = [...s.coins]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([asset, amount]): UserVenueBalance => ({ asset, free: amount, locked: ZERO, total: amount }));
+      .map(([asset, total]): UserVenueBalance => {
+        const free = freeCoin(s, asset);
+        return { asset, free, locked: sub(total, free), total };
+      });
     return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
@@ -1081,8 +1208,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       asset: ASSET,
       equity: r.equity,
       free,
-      // all that lies free may leave, and the fee comes out of what arrives
-      ...(this.paysOn ? { withdrawable: toMoney(free) } : {}),
+      // the fee comes out of what arrives
+      ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -1107,9 +1234,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
     const since = Math.max(0, now.getTime() - span);
     // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
-    const all = this.store.points(s.no, since).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
-    const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
-    const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+    const kept = this.store.line(s.no, since, HISTORY_POINTS).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const live = this.riskIn(s);
     const ends = live ? [...kept, { at: now, value: live.equity, pnl: madeOf(s, live.equity) }] : kept;
     const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>
@@ -1128,7 +1253,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       symbol: p.symbol,
       side: p.position.size > ZERO ? 'long' : 'short',
       size: abs(p.position.size),
-      entryPrice: entryPriceOf(p.position),
+      entryPrice: entryPriceOf(p.position, this.market(p.symbol).tick),
       markPrice: p.mark,
       unrealisedPnl: p.unrealised,
       marginMode: p.mode,
@@ -1152,7 +1277,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const s = this.of(account);
-    const holds = holdsOf(s, this.marketOf);
+    const holds = this.holdsIn(s);
     return this.asOf([...s.orders.values()].sort((a, b) => a.seq - b.seq).map((o) => this.shown(o.order, holds)));
   }
 
@@ -1160,24 +1285,30 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const s = this.of(account);
     const id = String(cloid).toLowerCase();
     const live = s.orders.get(id);
-    if (live) return this.asOf(this.shown(live.order, holdsOf(s, this.marketOf)));
+    if (live) return this.asOf(this.shown(live.order, this.holdsIn(s)));
     return this.asOf(this.store.order(s.no, id)?.order ?? null);
   }
 
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     const s = this.of(account);
-    const holds = holdsOf(s, this.marketOf);
+    const holds = this.holdsIn(s);
     const read = () =>
       this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
     return this.asOf(this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
-    return this.asOf(this.store.fills(this.of(account).no, since.getTime()));
+  async fills(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFill[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastFills(no, since.getTime()) : [];
+    const own = this.store.fills(no, since.getTime());
+    return this.asOf(before.length === 0 ? own : [...before, ...own]);
   }
 
-  async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
-    return this.asOf(this.store.fundings(this.of(account).no, since.getTime()));
+  async fundingPayments(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastFundings(no, since.getTime()) : [];
+    const own = this.store.fundings(no, since.getTime());
+    return this.asOf(before.length === 0 ? own : [...before, ...own]);
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
@@ -1332,14 +1463,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.store.chainDeposits(this.of(account).no));
   }
 
-  async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    return this.asOf(this.store.arrivals(this.of(account).no));
+  async arrivals(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueArrival[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'arrival' ? [one.row] : [])) : [];
+    return this.asOf([...before, ...this.store.arrivals(no)]);
   }
 
-  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
-    const list = this.store.withdrawals(this.of(account).no).filter((w) => w.status !== 'failed');
-    return this.asOf(
-      list.map((one) => ({
+  async departures(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'departure' ? [one.row] : [])) : [];
+    const list = this.store.withdrawals(no).filter((w) => w.status !== 'failed');
+    return this.asOf([
+      ...before,
+      ...list.map((one) => ({
         departureId: `withdrawal:${one.nonce}`,
         kind: 'withdrawal' as const,
         asset: one.asset,
@@ -1350,13 +1486,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         leftAt: one.requestedAt,
         nonce: one.nonce,
       })),
-    );
+    ]);
   }
 
   /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
   credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
-    const { no } = this.of(account);
-    if (this.store.arrived(no, paid.ref)) return false;
+    const { no, owner } = this.of(account);
+    if (this.store.arrived(owner, paid.ref)) return false;
     this.change(no, (tx) => payIn(tx, paid));
     return true;
   }
@@ -1402,11 +1538,83 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return true;
   }
 
+  // A public account of the real exchange, as play money
+
+  private standing(owner: string): Standing {
+    const { no, used } = this.accountOf(owner);
+    const copy = this.store.copyOf<KeptCopy>(no);
+    return {
+      no,
+      traded: used || this.store.hasPast(no),
+      moving: this.store.moving(no),
+      copy: copy && { ...toldOf(copy.body), past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
+      before: copy?.before ?? null,
+    };
+  }
+
+  private noPastYet(no: number): AccountCopyPast {
+    return { state: this.pasts?.notHere(no) ?? 'missing', trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
+  }
+
+  /** The name here of an order from there. */
+  private copiedOrder(no: number, id: string): string {
+    return venueClientOrderId(this.venue.id, `copy:${this.store.epoch}-${no}:${id}`);
+  }
+
+  private writeCopy(tx: AccountChange, source: CopySource): AccountFound | null {
+    const { epoch } = this.store;
+    const cloidOf = (id: string) => this.copiedOrder(tx.state.no, id);
+    return writeCopy(tx, source, { epoch, cloidOf, marketOf: (symbol) => this.traded.get(symbol), markOf: this.markOf });
+  }
+
+  private takeCopy({ no, traded, before }: Standing, source: CopySource, reading: string): void {
+    const tx = this.successor(no);
+    const found = this.writeCopy(tx, source);
+    // A copy nobody touched is not what a person wants back.
+    if (!found) return;
+    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, source, { reading, copiedAt: tx.now }) });
+    this.pasts?.wake();
+  }
+
+  private copying(): AccountCopies {
+    return this.copies ?? this.refuse('not_offered', 'no public account can be copied here');
+  }
+
+  async accountCopy(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().view(this.of(account).owner));
+  }
+
+  async readForCopy(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().read(this.of(account).owner, from));
+  }
+
+  async visitorReading(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>> {
+    const copies = this.copying();
+    return this.asOf(from === null ? copies.readingFor(visitor) : copies.readFor(visitor, from));
+  }
+
+  async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
+    return this.asOf(this.books?.list() ?? this.refuse('not_offered', 'no public account can be copied here'));
+  }
+
+  async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().copy(this.of(account).owner, wanted));
+  }
+
+  async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().undo(this.of(account).owner, undo));
+  }
+
+  async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().forget(this.of(account).owner, forget));
+  }
+
   // What practice money never does
 
-  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
-    this.of(account);
-    return this.asOf([]);
+  /** No account here has a sub-account or a vault, so there are only those from before a copy. */
+  async ownMoves(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueOwnMove[]>> {
+    const { no } = this.of(account);
+    return this.asOf(past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : []);
   }
 
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {

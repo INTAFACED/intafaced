@@ -8,9 +8,12 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { CopyPart } from './plug/copy.ts';
+import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
-import type { Person } from './plug/person.ts';
+import type { PersonHere } from './plug/person.ts';
+import type { Reading } from './plug/reading.ts';
 import type { Rest, Story } from './plug/rest.ts';
 
 /** An exact amount as text: "0.25", "45048.5". Never a float. `base/dec.ts` adds and compares it, `base/format.ts` draws it. */
@@ -132,12 +135,15 @@ export interface Account {
   marginUsed: Dec;
   openProfit: Dec;
   today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %. The last 24 hours, without deposits and withdrawals
-  /** Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. */
+  /**
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. Not there
+   * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
+   */
   everything?: Dec;
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly 'withdrawable'[];
+  unread?: readonly ('withdrawable' | 'equity')[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
@@ -157,6 +163,8 @@ export interface Exit {
   /** Only once a part was closed: what is left makes or loses there by itself, from its entry, the fee of leaving paid. What was paid before stays out: the stop
    * doesn't change it. The one figure for "what does it still cost me", the same as `Preview.restIfStop` and `restIfTarget`. */
   rest?: Dec;
+  /** From the price of now to there: what it still gains or loses, the fee of leaving paid. The figure for what lies ahead, where `result` counts from the entry. */
+  ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
 }
@@ -254,6 +262,42 @@ export interface Fill {
   brings?: Dec | null;
   at: Time;
 }
+/**
+ * One order, told from the exchange's own lists and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
+ * another device all say the same. One without an answer is in `holds`, and what became of it in `told`.
+ */
+export interface OrderRecord {
+  /** Its own id at the exchange: one of `Outcome.orders`. */
+  id: string;
+  market: MarketId;
+  side: 'buy' | 'sell';
+  /** What was asked for, and when. Absent, like `state`: the exchange doesn't list it any more, or not yet, so only what filled is known. */
+  asked?: Pick<Order, 'kind' | 'size' | 'price' | 'trigger' | 'closesOnly' | 'at'>;
+  /** `waits`: it still rests there, also with a part of it filled. The others are over, and `size` says how much of it went through. */
+  state?: 'waits' | Past['ended'];
+  /** Why the exchange ended it before all of it filled, in a few plain words. Absent: it doesn't say. */
+  why?: string;
+  /** What it did to the trade. `bought` and `sold`: a coin, which opens and closes nothing. Null: nothing of it filled. */
+  did: 'opened' | 'added' | 'made smaller' | 'closed' | 'turned' | 'bought' | 'sold' | null;
+  /** What filled of it, and at what price on average. */
+  size: Dec;
+  price: Dec | null;
+  /** When the first part of it filled, and the last. Of one that filled nothing: when it was asked for. */
+  from: Time;
+  at: Time;
+  /** Its parts, as `Fill.id` and `Line.id` name them. */
+  fills: readonly string[];
+  fee: { amount: Dec; asset: string };
+  /** A coin: what arrived for it, a fee in the same asset paid. */
+  arrives?: { amount: Dec; asset: string };
+  /** What it made by closing, its own fees paid. Null: it closed nothing. */
+  brings: Dec | null;
+  /**
+   * What the whole trade made that it ended, the same figure as `Trade.result`: every fee, funding and what closed before included. Null: it ended
+   * none, or nobody can say. Absent: it is still being read, so `brings` alone is no answer yet.
+   */
+  whole?: Dec | null;
+}
 /** One whole trade from opening to closing, however many fills it took. */
 /**
  * The same dollars in the same minute, elsewhere: what he opened, beside what each of the busiest markets has made of the same money
@@ -281,6 +325,8 @@ export interface Trade {
   exit: Dec;
   openedAt: Time;
   closedAt: Time;
+  /** Which fill ended it, where the exchange lists the fills. */
+  closingFillId?: string;
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
   /** `unknown`: the exchange no longer lists the order that ended it, so nobody can say whether that was a stop. */
@@ -322,6 +368,28 @@ export interface Holding {
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
   onItsWay?: true;
 }
+/**
+ * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also
+ * while no page is open. `target` is the sale that waits nearest above, an order like any other; its `orderId` is that order's.
+ */
+export interface Owned {
+  market: MarketId;
+  asset: string;
+  /** All of it, also what a sale that waits keeps aside. */
+  size: Dec;
+  value: Dec | null;
+  /** What one of it cost on average, the fees of buying inside. Null: some of it came another way, or that isn't known. */
+  cost: Dec | null;
+  /** `result` is what selling there makes or loses against what it cost. */
+  stop: Exit | null;
+  /** Every stop that stands, each with what it sells: `stop` is the one the price meets first. */
+  guards?: readonly { price: Dec; size: Dec }[];
+  target: Exit | null;
+  /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
+  stopsRead: 'known' | 'old' | 'unknown';
+  /** Its last stop was reached and didn't sell, and no other stands since. */
+  failed?: { stop: Dec; words: string };
+}
 export interface Event {
   id: string;
   at: Time;
@@ -330,7 +398,9 @@ export interface Event {
   /** A few plain words: "BTC long opened". */
   words: string;
   market: MarketId | null;
-  amount: Dec | null; // in quote, signed. For a `transfer`: what reached the other side
+  amount: Dec | null; // in quote, signed. For a `transfer`: what reached the other side. For a trade: before its fee
+  /** What it did to everything somebody has, its fee inside. Null: nobody knows. Absent: this list doesn't say. */
+  effect?: Dec | null;
   state: 'done' | 'on its way' | 'failed';
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };
@@ -394,8 +464,12 @@ export interface Danger {
     'no stop' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
   market: MarketId | null;
   words: string;
-  /** The most it would cost, when that can be worked out. `words` say this same figure, so a screen shows one of the two. */
+  /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */
   cost: Dec | null;
+  /** What is wrong, short, for a list: "BNB has no stop". Of a trade that a stop covers in part it says the part that is open: "NEAR: 120 of 500 has no stop". */
+  title?: string;
+  /** Goes on after `cost`, and never without it: "if it falls 50%", "a day at this rate". */
+  when?: string;
   /** `near liquidation`: how far the price still has to go, "0.091" is 9.1 %. There is a stop before it: without one the danger is `no stop`. */
   far?: Dec;
   /** `weekend`: when its price from outside comes back. Left out: nobody says. */
@@ -516,15 +590,35 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'move orders'; market: MarketId; side?: 'buy' | 'sell'; by: { in: 'share' | 'price'; amount: Dec } }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
+  /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
+  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
+  /**
+   * Margin that goes into such a trade by itself: `each` time no more than `at` is left in it, its result counted, and never more than `most`
+   * in all. Our service watches it, also when no page is open. `off` ends that; what it added stays in the trade.
+   */
+  | { do: 'top up'; market: MarketId; set: { at: Dec; each: Dec; most: Dec } | 'off' }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
+/** A top-up that is switched on for a trade. `added`: what it put in so far. */
+export interface TopUp {
+  at: Dec;
+  each: Dec;
+  most: Dec;
+  added: Dec;
+  /** `watches`: it adds the next time. `waits`: it just did, or couldn't, and starts again once more than the level is left. `spent`: no more goes in. `asks`: one has no answer from the exchange yet. */
+  is: 'watches' | 'waits' | 'spent' | 'asks';
+  /** What became of each, the newest first. */
+  adds: readonly { amount: Dec; time: Time; state: 'sending' | 'added' | 'refused'; why?: string }[];
+}
 export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
-  field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to';
+  field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to' | 'most';
   words: string;
   /** `stops` means it can't be reviewed. `warns` is shown and can be accepted. */
   weight: 'stops' | 'warns';
+  /** What is missing is on its way: nothing is wrong with what was typed, and nobody has to fill anything in. */
+  reading?: true;
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
   /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */
@@ -566,12 +660,40 @@ export interface Preview {
   inAndOut?: InAndOut | null;
   /** A breakdown of fee when both charges can be identified, in quote. */
   feeParts?: { venue: Dec; platform: Dec };
+  /** Only for a coin that is bought or sold to own: what reaches the person once all of it has gone through, every fee taken off. */
+  arrives?: { asset: string; amount: Dec };
   liquidation: { before: Dec | null; after: Dec | null };
   /** Only true when no price can liquidate the projected position. */
   noLiquidationAfter?: boolean;
+  /**
+   * Only for `margin`: what the trade holds of its own and what is free, now and after it, and the `most` that can go in or come out now.
+   * `keeps`: what the exchange wants to stay in it. `after` is null until the amount fits. `safe`: no price can liquidate it as it is now.
+   */
+  ownMargin?: {
+    asset: string;
+    most: Dec;
+    keeps: Dec;
+    safe?: true;
+    before: { margin: Dec; free: Dec };
+    after: { margin: Dec; free: Dec } | null;
+  };
+  /**
+   * Only for `top up`: what is `left` in the trade now, its result counted, and what is `free`. `starts` is the price at which no more than the
+   * level is left. `times`: how often it can still add. `ends`: where the exchange closes the trade by force now, after one of them and after all
+   * of them; 'none' is no price, null can't be told.
+   */
+  topUp?: {
+    left: Dec;
+    free: Dec | null;
+    starts: Dec | null;
+    times: number;
+    ends: { now: Dec | 'none' | null; once: Dec | 'none' | null; all: Dec | 'none' | null };
+  };
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
   ifTarget: Dec | null;
+  /** Only while the exchange's fee isn't known yet, for an order that opens a trade: what the move of the price alone makes there. Say "before fees" beside it. */
+  bare?: { stop: Dec | null; target: Dec | null };
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
@@ -587,9 +709,25 @@ export interface Preview {
    * `why` says what keeps it from standing there, and without `why` it is an offer.
    */
   cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
+  /** Only when it adds to a position: the stop and the target of this order alone. `exits` names the ones that are met first, also older ones. */
+  ownAt?: { stop: Dec | null; target: Dec | null };
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
+  /**
+   * Only for a market order that opens or adds: what this order alone makes at its stop and its target if all of it fills at `price`, both of its
+   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay to get in: say both, because a stop close
+   * by loses far less than that when the price holds.
+   */
+  filled?: { ifStop: Dec | null; ifTarget: Dec | null };
+  /**
+   * How far past the stop of this draft the exchange may still fill it, and what the same trade makes there: `ifStop`, or `ownIfStop` where the order
+   * adds to a trade. When a price leaps further than that at once it may not fill at all. So no figure at a stop is the most that can be lost, and
+   * no screen calls it that. Absent: the exchange doesn't say how far.
+   */
+  stopReach?: { price: Dec; makes: Dec };
+  /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
+  closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
@@ -684,6 +822,11 @@ export type Outcome =
       price: Dec | null;
       orders: readonly string[];
       protected: boolean;
+      /**
+       * What is open in its market once it filled: read afterwards, and exactly what was open before and what filled of it make. Null: nothing.
+       * Absent: it isn't known yet, and that never means that nothing is open.
+       */
+      left?: { side: Side; size: Dec } | null;
       /** When one press was several orders, each with its own answer. "All clear" only when every part is done. */
       parts?: readonly {
         market: MarketId;
@@ -691,7 +834,7 @@ export type Outcome =
         state: 'done' | 'refused' | 'unanswered';
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
       }[];
-      /** What everything this press closed earned, fees and funding included: the sum of its `parts`. */
+      /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
     }
   | { result: 'refused'; code: string; words: string }
@@ -724,6 +867,8 @@ export interface Told {
   words: string;
   /** It did arrive, and it bought, sold or rests. */
   reached: boolean;
+  /** An order itself arrived, and nothing that was asked for with it is left unsent or left over: nobody has to do anything. Without it, `reached` may only speak of a stop or a cancel. */
+  whole?: boolean;
 }
 
 /** The whole account at other prices: point at a price in the chart, and everything answers. */
@@ -732,6 +877,13 @@ export interface WhatIf {
   equity: Dec | null;
   /** `equity` there, less what it is now. */
   change?: Dec;
+  /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
+  unsure?: boolean;
+  /**
+   * Only where some of it is closed by force: `change` when the exchange also keeps what was left behind those trades. It may. Null: how much
+   * that is isn't known.
+   */
+  worst?: Dec | null;
   openProfit: Dec;
   free: Dec | null;
   positions: readonly {
@@ -741,6 +893,8 @@ export interface WhatIf {
     whole?: Dec;
     /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
     fills?: number;
+    /** Only with `fills`: everything of its own that fills on the way there, the nearest first. The stop and the target are among them. */
+    met?: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
     ends: 'stop' | 'target' | 'liquidation' | null;
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;
@@ -796,12 +950,16 @@ export interface Plug {
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
   changeSince?(from: Time): Live<Change>;
+  /** `fees` of `change(range, 'everything')`, the same sum: it is known long before the rest, which waits for the prices of every coin. */
+  fees?(range: Range): Live<Dec>;
   /** The first moment that `worth` and `change` of everything can reach back to: they had something here, and it is known what. Null: nothing yet. */
   began?: Live<Time | null>;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
   holdings: Live<readonly Holding[]>;
+  /** The coins in the trading account that can be sold there, each with its stop and its target. */
+  owned?: Live<readonly Owned[]>;
   /**
    * What stood here at the last visit, as `old`, until the newest answers are there, and then those: so that a page has its figures at once.
    * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why
@@ -812,12 +970,21 @@ export interface Plug {
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;
   trades?: Live<readonly Trade[]>; // newest first
+  /** Every order of the last seven days that filled something, and every other one that the exchange still lists. The newest first. */
+  records?: Live<readonly OrderRecord[]>;
+  /**
+   * One trade of a market from its first order until it is flat. `id` is any order, fill, stop or target of it, and `Deal.id` is the one of its address.
+   * Null: what is open there now, else what was sent last, else the last one that ended.
+   */
+  deal?(market: MarketId, id: string | null): Live<Deal>;
   past?: Live<readonly Past[]>; // orders that are over, newest first
   /** The latest opening first. */
   beside?: Live<readonly Beside[]>;
   events: Live<readonly Event[]>;
   /** What all of `events` adds up to. Only while a public account is watched; on your own it is `money.activity(ask).sums`. */
   sums?: Live<Sums>;
+  /** What their own account tells them that they didn't know: one thing to open with, and the rest for when they ask. `plug/reading.ts`. */
+  reading?: Live<Reading>;
   dangers: Live<readonly Danger[]>;
   /** The same with the trade that is being drafted, as if it had gone through. */
   dangersWith?(draft: Draft): readonly Danger[];
@@ -836,9 +1003,18 @@ export interface Plug {
    * and says it, so that nobody sends an order again that did arrive.
    */
   told?: Live<readonly Told[]>;
+  /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
+  became?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;
+  /**
+   * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
+   * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
+   */
+  marginFor?(market: MarketId, price: Dec): { change: 'add' | 'take'; amount: Dec } | null;
+  /** Whether margin goes into this trade by itself. Null: it doesn't. */
+  topUp?(market: MarketId): Live<TopUp | null>;
   /** With `after`, as if that draft had gone through: while an order is being looked at, it is exactly what can hurt. */
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */
@@ -883,9 +1059,11 @@ export interface Plug {
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */
-  person?: Person;
+  person?: PersonHere;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
+  /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
+  copy?: CopyPart;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
   /** Practice only: forget everything this person did and begin again. */

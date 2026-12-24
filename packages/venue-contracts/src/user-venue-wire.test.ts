@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
+import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
+import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
@@ -23,6 +24,63 @@ describe('user-venue wire', () => {
       };
       expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(glance))))).toEqual(glance);
     }
+  });
+
+  // Catches: a copied account whose times and amounts arrive as text, so nobody can copy one: "at.toISOString is not a function" (#17555).
+  // The tests of the copy itself never see it, because there both sides run in one process.
+  it('carries a public account that was read, and the copy made of it, with every time and amount', () => {
+    const [n, at] = [parseAmount, new Date('2026-12-24T13:00:00.000Z')];
+    const source = {
+      address: '0xa',
+      at,
+      steady: true,
+      there: n('1200.5'),
+      here: n('1190'),
+      left: [
+        { what: 'coin', name: 'PURR', side: null, size: n('12'), worth: n('4.1'), why: 'not_here' },
+        { what: 'coin', name: 'ODD', side: null, size: n('3'), worth: null, why: 'not_here' },
+      ],
+      leftInAll: 2,
+      turned: [{ coin: 'USDH', amount: n('10'), dollars: n('9.99'), why: 'other_dollar' }],
+    } as const;
+    const place = { symbol: 'BTC-PERP', leverage: 5, isolated: false, size: n('0.1'), margin: n('900'), value: n('4500') } as const;
+    const order = {
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: n('44000'),
+      size: n('0.1'),
+      closesOnly: true,
+      placedAt: at,
+      behind: null,
+    } as const;
+    const found: AccountFound = {
+      ...source,
+      elsewhere: n('50'),
+      history: [
+        { at, worth: n('0') },
+        { at, worth: n('1250.5') },
+      ],
+      dollars: n('1000'),
+      positions: [
+        { ...place, side: 'long', entry: n('44800'), result: n('20'), liquidation: n('36000') },
+        { ...place, side: 'short', entry: n('45200'), result: n('-20'), liquidation: null },
+      ],
+      orders: [
+        { ...order, id: '1', kind: 'stop', trigger: n('44100'), limit: false },
+        { ...order, id: '2', kind: 'limit', trigger: null, limit: true },
+      ],
+      coins: [{ coin: 'BTC', size: n('0.01'), worth: n('450') }],
+    };
+    const past = { state: 'here', trades: 1612, tradesFrom: at, fundingFrom: null, left: 3 } as const;
+    const copy: AccountCopyMade = { ...source, elsewhere: null, reading: '1-1', copiedAt: at, positions: 2, orders: 2, coins: 1, past };
+    const reading = { id: '1-1', state: 'done', ahead: 0, failure: null, byKey: false, others: [], found } as const;
+    const answer: UserVenueAccountCopy = { reading, stands: '3', traded: false, copy, refused: null };
+    const books: readonly BorrowedBook[] = [{ id: 'b', worth: n('281000'), trades: 5, markets: ['BTC-PERP'], noStop: 2 }];
+    for (const value of [answer, books])
+      expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire({ venueId: 'v', value }))))).toEqual({ venueId: 'v', value });
+    // everywhere else these names keep their meaning
+    const other = { at: '2026-12-24', trigger: { price: n('44100'), role: 'stop_loss' }, entry: { price: n('44800') } };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(other))))).toEqual(other);
   });
 
   it('refuses a JSON number in a money field', () => {
@@ -61,5 +119,26 @@ describe('user-venue wire', () => {
     expect(decodeVenueWire({ selfTrade: { known: true, value: 'cancel_new' } })).toEqual({
       selfTrade: { known: true, value: 'cancel_new' },
     });
+  });
+
+  // Catches: a trade passed on to its owner with another amount, time or word than the exchange said, or a value that changes after its text was kept.
+  it('passes on what an exchange said under a value in the very words it came in, and writes anything else itself', () => {
+    const answer = {
+      venueId: 'practice',
+      value: [{ fillId: 'f "1"', price: parseAmount('63521.5'), realisedPnl: null, filledAt: new Date(5), typedData: { price: '01.0' } }],
+      asOf: new Date(7),
+      reportedAt: null,
+    };
+    const text = JSON.stringify(encodeVenueWire(answer));
+    const read = readVenueAnswer<typeof answer>(text);
+    expect(read).toEqual(answer);
+    expect(isLastingWire(read.value)).toBe(true);
+    expect(() => read.value.pop()).toThrow(TypeError);
+    for (const said of [read, answer, { ...read, test: true, more: undefined, asOf: new Date(9) }, { ...read, value: null }, null, 'x'])
+      expect(venueWireText(said)).toBe(JSON.stringify(encodeVenueWire(said)));
+    // An answer laid out another way is read all the same, and nothing of its text is kept.
+    for (const other of [text.replace(',"asOf"', ',"more":true,"asOf"'), text.replace('"venueId"', '"figures":[],"venueId"')])
+      expect(isLastingWire(readVenueAnswer<typeof answer>(other).value)).toBe(false);
+    expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
   });
 });

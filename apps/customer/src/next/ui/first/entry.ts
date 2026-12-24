@@ -1,0 +1,169 @@
+/** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePart } from '../../base/use-live.ts';
+import { onFirstLook } from '../../base/first-look.ts';
+import { cmp, isZero, mul, round } from '../../base/dec.ts';
+import type { Live, Plug } from '../../plug.ts';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { useWould } from '../glass/would.ts';
+
+export function riskDollars(total?: string | null) {
+  if (!total || cmp(total, '0') <= 0) return null;
+  const proposed = mul(total, '0.01', 'floor');
+  return cmp(proposed, '1') < 0 ? round(proposed, 2, 'floor') : round(proposed, 0, 'half-up');
+}
+export function idea(plug: Plug) {
+  const account = plug.account.read();
+  const amount = account.is === 'known' ? riskDollars(account.value.everything) : null;
+  return amount && !isZero(amount) ? 'long ETH risk $' + amount + ' stop 2%' : null;
+}
+export function useExample(plug: Plug) {
+  usePart(plug.positions, (p) => p.map((x) => x.market).join());
+  usePart(plug.account, (a) => riskDollars(a.everything));
+  const live = plug.positions.read();
+  const copy = useKnown(plug.copy?.now);
+  if (copy?.at === 'read' || copy?.at === 'reading') return 'Find a market';
+  return live.is !== 'known' ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (idea(plug) ?? 'Find a market');
+}
+
+const NOT_YET: Live<boolean> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+
+/** Open the ordinary line at either edge of the page. No command is run. */
+const lines = new WeakMap<Plug, (text: string) => void>();
+export function useFirstLine(plug: Plug, show: (text: string) => void) {
+  useEffect(() => {
+    lines.set(plug, show);
+    return () => {
+      lines.delete(plug);
+    };
+  }, [plug, show]);
+}
+export function showLine(plug: Plug, text: string) {
+  lines.get(plug)?.(text);
+}
+
+export function useFirst() {
+  const plug = usePlug(),
+    who = useKnown(plug.who);
+  // The list of markets says whether this is the practice exchange, so once it is there this looks again.
+  usePart(plug.markets, (all) => all.length > 0);
+  const account = usePart(plug.account, (a) => a.everything !== undefined && a.inTrading !== null);
+  const holdings = usePart(plug.holdings, (h) => h.every((x) => x.asset === 'USDC' && !x.onItsWay));
+  const trades = usePart(plug.positions, (ps) => ps.length);
+  const orders = usePart(plug.orders, (os) => os.length);
+  const fills = usePart(plug.fills, (fs) => fs.length);
+  const todo = useKnown(plug.daily?.todo);
+  const gaps = useKnown(plug.money?.gaps);
+  const saved = useMemo(() => plug.kept?.('first-look-dismissed', false), [plug]);
+  const dismissed = useKnown(saved);
+  const copy = plug.copy;
+  const now = useKnown(copy?.now);
+  const [page, set] = useState<'begin' | 'show' | 'edit' | 'no'>('begin');
+  const asking = useWould((w) => w.key);
+  /** Without an account they read one all the same. What they read comes along through the door, and stays until it is their own copy. */
+  const visitor = who?.as === 'visitor',
+    carried = now?.at === 'read' && !!now.visiting;
+  const available = plug.mode === 'practice' && !!copy && (visitor || carried || (who?.as === 'person' && !who.next?.wallet));
+  const newAccount =
+    account.is === 'known' &&
+    account.value &&
+    holdings.is === 'known' &&
+    holdings.value &&
+    trades.is === 'known' &&
+    !trades.value &&
+    orders.is === 'known' &&
+    !orders.value &&
+    fills.is === 'known' &&
+    !fills.value &&
+    (!plug.money || (plug.money.gaps.read().is === 'known' && gaps?.length === 0)) &&
+    plug.daily?.todo.read().is === 'known' &&
+    todo?.some((t) => t.id === 'trade' && t.state === 'open');
+  const ready =
+    trades.is === 'known' &&
+    holdings.is === 'known' &&
+    orders.is === 'known' &&
+    account.is === 'known' &&
+    account.value &&
+    !gaps?.some((g) => g.id === 'trading');
+  const visible =
+    available &&
+    (visitor ||
+      page === 'show' ||
+      page === 'edit' ||
+      (page === 'begin' && (carried || (!dismissed && newAccount && (!copy || now?.at === 'none')))));
+  // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
+  const stamp = now?.at === 'copied' ? now.made.copied : 0;
+  const current = usePart(plug.positions, () => {
+    const state = plug.positions.read();
+    return !!stamp && state.is === 'known' && state.at >= stamp;
+  });
+  const refreshed = usePart(plug.account, () => {
+    const state = plug.account.read();
+    return !!stamp && state.is === 'known' && state.at >= stamp;
+  });
+  const held = usePart(copy?.stands ?? NOT_YET, (yes) => yes);
+  const resting = usePart(plug.orders, () => {
+    const state = plug.orders.read();
+    return !!stamp && state.is === 'known' && state.at >= stamp;
+  });
+  const copied =
+    held.is === 'known' &&
+    held.value &&
+    resting.is === 'known' &&
+    resting.value &&
+    visible &&
+    now?.at === 'copied' &&
+    !!ready &&
+    current.is === 'known' &&
+    current.value &&
+    refreshed.is === 'known' &&
+    refreshed.value;
+  const active = visible && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied');
+  const leave = useCallback(() => {
+    // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
+    if (visitor) return void copy?.clear();
+    set('no');
+    saved?.set(true);
+  }, [saved, visitor, copy]);
+  const back = useCallback(() => {
+    set('edit');
+  }, []);
+  // Another person begins anew. Somebody who comes through the door with what they read goes on with it, also once their name is known.
+  const as = who?.as,
+    name = who?.name ?? null,
+    before = useRef({ as, name, plug });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { as, name: name ?? (as === 'person' ? was.name : null), plug };
+    if (carried) set('show');
+    else if (plug !== was.plug || (was.as === 'person' && as === 'visitor') || (was.name && name && was.name !== name)) set('begin');
+  }, [as, name, plug, carried]);
+  useEffect(() => {
+    if (available && copy && !visitor) return onFirstLook(copy, back);
+  }, [available, copy, visitor, back]);
+  useEffect(() => {
+    if (!visible) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh,.dr')) return;
+      leave();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [visible, leave]);
+  return {
+    visible: !!visible && !asking,
+    previewing: !!visible && !!asking,
+    active: !!active && !asking,
+    copy,
+    now,
+    copied,
+    ready,
+    visitor,
+    leave,
+    back,
+    open: () => set('show'),
+  };
+}
+export type First = ReturnType<typeof useFirst>;
+
+export const amount = (value: string): boolean => /^\d{1,14}(?:\.\d{1,12})?$/.test(value) && !isZero(value);

@@ -206,6 +206,7 @@ import * as m_support_views_list_procedures from './support-views-list-procedure
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
+import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
@@ -234,6 +235,7 @@ import * as m_trade_venue_action_procedures from './trade-venue-action-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
+import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions-procedures.js';
 import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
@@ -835,6 +837,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_FINISH,
+  m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_SHORT,
   m_identity_auth_procedures.IDENTITY_AUTH_OAUTH_START,
   m_identity_auth_procedures.IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   m_identity_auth_procedures.IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -1121,6 +1124,7 @@ const part_identity_totp_manage_procedures: readonly ProcedureRecord[] = [
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_STATUS,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_REPLACE_START,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_DISABLE,
+  m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_NEW_CODES,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_RENAME,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 ];
@@ -1527,6 +1531,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_AUTHORIZE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHECK,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_SCREEN,
+  m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLETS_OF,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_STATUS,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,
@@ -1838,6 +1843,17 @@ const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_CHANGE,
 ];
 
+const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
+  m_trade_account_copy_procedures.ACCOUNT_COPY_GET,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_BOOKS,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_READ,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_TAKE,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_CLEAR,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_FORGET,
+  m_trade_account_copy_procedures.ACCOUNT_LOOK_READ,
+  m_trade_account_copy_procedures.ACCOUNT_LOOK_BOOKS,
+];
+
 const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_AGENT_DESK_CONNECTIONS,
   m_trade_admin_procedures.TRADE_ADMIN_AGENT_DESK_AUDIT,
@@ -1975,6 +1991,8 @@ const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [m_trade_ve
 const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
+
+const part_trade_venue_own_actions_procedures: readonly ProcedureRecord[] = [m_trade_venue_own_actions_procedures.VENUE_OWN_ACTIONS_LIST];
 
 const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_review_procedures.VENUE_REVIEW_POSITIONS,
@@ -2190,6 +2208,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
+  ...part_trade_account_copy_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,
   ...part_trade_builder_mode_procedures,
@@ -2218,5 +2237,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
+  ...part_trade_venue_own_actions_procedures,
   ...part_trade_venue_review_procedures,
 ];

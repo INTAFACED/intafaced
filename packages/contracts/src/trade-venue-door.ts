@@ -542,7 +542,10 @@ export const venueFillSchema = z.object({
   realisedPnl: signedDecimalSchema.nullable(),
   filledAt: isoTime,
   positionBefore: signedDecimalSchema.optional(),
-  /** What its order was, when the read asked for it (`origins=true`). Absent: the venue no longer lists that order, so it isn't known. */
+  /**
+   * What its order was, when the read asked for it (`origins=true`). Absent: the venue no longer lists that order, so it isn't known.
+   * That the venue closed it by force stands on the fill itself.
+   */
   origin: venueOrderOriginSchema.optional(),
 });
 export type VenueFill = z.infer<typeof venueFillSchema>;
@@ -862,6 +865,7 @@ export const venueMarketStateSchema = z.object({
   baseAsset: z.string(),
   quoteAsset: z.string(),
   tickSize: decimalSchema,
+  priceSignificantFigures: venueMarketSchema.shape.priceSignificantFigures,
   lotSize: decimalSchema,
   status: venueMarketSchema.shape.status.unwrap(),
   session: venueMarketSchema.shape.session,
@@ -1189,6 +1193,8 @@ export const protectionAgentSchema = z.object({
   renewBefore: z.string().nullable().optional(),
   needsRenewal: z.boolean().optional(),
   activeUses: z.number().int().nonnegative().optional(),
+  otherUses: z.number().int().nonnegative().optional(),
+  waitingExits: z.number().int().nonnegative().optional(),
   revokePending: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;

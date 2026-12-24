@@ -208,6 +208,8 @@ export function outerLoginReader({ app, certs = fetchCerts, now = () => Date.now
 }
 
 const OUTER_LOGIN_CALL = 'auth.outerLogin';
+/** A new address behind the same login: the front adds the ticket, and nothing about the person is asked. */
+const SHORT_SIGN_UP_CALL = 'auth.signUpShort';
 const TICKET_SECONDS = 30;
 
 /** What svc-identity's outer-login.ts reads. */
@@ -220,6 +222,7 @@ const TEST_DOMAIN = 'local-test.invalid';
 const IDENTITY_TRPC = '/api/identity/trpc/';
 export const ADDRESS_CALLS = Object.freeze({
   'auth.signUpFinish': 'sign-up',
+  [SHORT_SIGN_UP_CALL]: 'sign-up',
   'auth.register': 'sign-up',
   'auth.registerFounder': 'sign-up',
   'auth.loginCodeRequest': 'code',
@@ -746,24 +749,30 @@ export function readTry(dir, name) {
   }
 }
 
+const showsNext = (front) => front === 'next' || front === 'everyone';
+
 /**
  * The page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), set before its first script reads
  * it. Once for each time the link is opened: a visitor gets a no from the server and signs in on today's screens, and a page that
- * asked again each time would load for ever.
+ * asked again each time would load for ever. `everyone` shows what the beta's own setting of that name would: the new screens also
+ * before signing in.
  */
 const tryFrontScript = ({ front, opened }) =>
-  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${front === 'next' ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
+  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${showsNext(front) ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
 
-/** The server's answer to a sign-in, with the front this preview shows. Every other answer passes as it came. */
-function tellFront(text, front) {
+/** The server's answer to a sign-in, or about a visitor, with the front this preview shows. Every other answer passes as it came. */
+const VISITOR_FRONT_CALL = 'auth.visitorFront';
+function tellFront(text, front, call) {
   try {
     const body = JSON.parse(text);
     const signedIn = [].concat(body).flatMap((one) => (typeof one?.result?.data?.accessToken === 'string' ? [one.result.data] : []));
     for (const session of signedIn) {
-      if (front === 'next') session.front = front;
+      if (showsNext(front)) session.front = 'next';
       else delete session.front;
     }
-    return signedIn.length > 0 ? JSON.stringify(body) : text;
+    const visitors = front === 'everyone' && call === VISITOR_FRONT_CALL && body?.result?.data;
+    if (visitors) visitors.front = 'next';
+    return signedIn.length > 0 || visitors ? JSON.stringify(body) : text;
   } catch {
     return text;
   }
@@ -968,13 +977,23 @@ export function frontApp({
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
   const outerLogin = outerLoginReader({ app: accessApp, certs });
+  const passedBy = async (req) => {
+    const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
+    return email && secrets()?.internal ? { email, ticket: outerLoginTicket(outerLoginKey(secrets()), email) } : null;
+  };
   /** The body `auth.outerLogin` is asked with. Whatever the visitor wrote there is dropped. */
   const outerLoginBody = async (req) => {
-    const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
-    if (!email || !secrets()?.internal) return Buffer.from('{}');
+    const passed = await passedBy(req);
+    if (!passed) return Buffer.from('{}');
     const { recordInvited } = await import('./beta-invited.mjs');
-    recordInvited(invitedFile, viewerToken(email), new Date(), email);
-    return Buffer.from(JSON.stringify({ ticket: outerLoginTicket(outerLoginKey(secrets()), email) }));
+    recordInvited(invitedFile, viewerToken(passed.email), new Date(), passed.email);
+    return Buffer.from(JSON.stringify({ ticket: passed.ticket }));
+  };
+  /** The body `auth.signUpShort` is asked with: the visitor's own, and the ticket in place of whatever they wrote there. */
+  const shortSignUpBody = async (req, body) => {
+    const { passed: _dropped, ...asked } = Object(JSON.parse(body.toString('utf8').replace(/^\uFEFF/, '')));
+    const passed = await passedBy(req);
+    return Buffer.from(JSON.stringify({ ...asked, ...(passed ? { passed: passed.ticket } : {}) }));
   };
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
@@ -1159,7 +1178,7 @@ export function frontApp({
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
           if (answer) {
-            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front);
+            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front, identityCallOf(req.url));
             res.writeHead(200, { ...out, 'content-length': Buffer.byteLength(told) });
             return res.end(told);
           }
@@ -1200,6 +1219,11 @@ export function frontApp({
       }
       const body = Buffer.concat(chunks);
       const refusal = addressRefusal(calls, body.toString('utf8'), viewer, viewerEmailFromAccess(req.headers));
+      if (!refusal && calls.length === 1 && calls[0] === SHORT_SIGN_UP_CALL)
+        return void shortSignUpBody(req, body).then((asked) => {
+          headers['content-length'] = String(asked.length);
+          forward().end(asked);
+        });
       if (!refusal) return void forward().end(body);
       failed(400, errorCodeOf(refusal));
       send(res, 400, 'application/json; charset=utf-8', refusal);

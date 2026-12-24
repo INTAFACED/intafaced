@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atTarget, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -34,6 +34,8 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { useMeant } from '../columns/meant.ts';
+import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
@@ -43,10 +45,10 @@ import { isTrade, type Kept } from './after/receipt';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
   const { popup } = useShell();
   return (
-    <Drawer title={title} close={() => popup(null)}>
+    <Drawer title={title} close={() => popup(null)} typed={typed}>
       {children}
     </Drawer>
   );
@@ -61,9 +63,22 @@ const names: Record<Draft['do'], string> = {
   'move orders': 'Move orders',
   cancel: 'Cancel order',
   leverage: 'Change leverage',
+  margin: 'Change margin',
+  'top up': 'Automatic top-up',
   withdraw: 'Withdraw',
 };
+/** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
+function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
+  const coin = base(market),
+    at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
+    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
+  if (target === 'keep') return one('stop', stop);
+  if (stop === 'keep') return one('target', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
+  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
+}
 function headline(d: Draft) {
+  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -119,7 +134,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
           <Pair name="Our fee">{cash(v.feeParts.platform)}</Pair>
         </>
       )}
-      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage') && (
+      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage' || d.do === 'margin') && (
         <Pair name="Liquidation">
           {v.liquidation.before && price(v.liquidation.before) + ' → '}
           {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
@@ -280,6 +295,7 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = d.do === 'open' && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
+  const { near, reach } = stopOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -369,7 +385,13 @@ function Confirm({
             )}
             {at !== 'keep' && !stays && (
               <Pair
-                name={at === 'none' ? 'Stop' : at === 'entry' ? 'Break-even' : 'Stop ' + price(at) + (adds ? ' · this order' : ' · est.')}
+                name={
+                  at === 'none'
+                    ? 'Stop'
+                    : at === 'entry'
+                      ? 'Break-even'
+                      : 'Stop ' + price(at) + (adds ? ' · this order, about' : ' · about')
+                }
               >
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
@@ -382,6 +404,16 @@ function Confirm({
                 ) : (
                   'Unknown'
                 )}
+              </Pair>
+            )}
+            {near && (
+              <Pair name={STOP_SAYS.opened(price(v.price))}>
+                <span className={tone(near)}>{cash(near, true)}</span>
+              </Pair>
+            )}
+            {reach && (
+              <Pair name={STOP_SAYS.reach(price(reach.price))}>
+                <span className={tone(reach.makes)}>{cash(reach.makes, true)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
@@ -530,7 +562,7 @@ function Confirm({
               'Sending…'
             ) : (
               <>
-                {'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
               </>
             )}
           </button>
@@ -606,9 +638,11 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
+    press = useMeant(stepped && step ? step.words : '', false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
@@ -622,7 +656,7 @@ function Receipt({
               : 'Check the order before trying again.'}
         </p>
         {stepped || late ? (
-          <button className="primary" onClick={stepped && step ? () => void step.start() : again}>
+          <button className="primary" {...press}>
             {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (
@@ -647,6 +681,10 @@ function Receipt({
         o.role !== 'target' &&
         cmp(o.filled, o.size) < 0,
     );
+  /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
+  const became = filled ? becameOf(d, out, made.record, undefined) : null;
+  /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
+  const less = d.do === 'close' && filled && !!market && became !== 'closed';
   const waiting = d.do === 'open' && !filled,
     failed = out.parts?.some((r) => r.state !== 'done');
   const flat =
@@ -671,11 +709,11 @@ function Receipt({
             : 'No fill confirmed'
         : d.do === 'close'
           ? filled
-            ? !fresh
-              ? 'Close filled'
-              : pos
+            ? became === 'closed'
+              ? 'Position closed'
+              : became === 'smaller'
                 ? 'Position reduced'
-                : 'Position closed'
+                : 'Close filled'
             : 'Close order accepted'
           : d.do === 'close all'
             ? flat
@@ -709,7 +747,7 @@ function Receipt({
   const missing =
     ((d.do === 'open' && filled) || d.do === 'protect' || d.do === 'flip') && !checked && !parted && sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
-  const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage'].includes(d.do);
+  const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
   if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
     return (
       <Bare
@@ -739,6 +777,7 @@ function Receipt({
       {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
       {filled && market && d.do !== 'flip' && (
         <p className="statement">
+          {less && out.left ? (out.left.side === 'long' ? 'Sold ' : 'Bought back ') : ''}
           {units(out.filled)}
           {partial ? ' of ' + units(requested) : ''} {base(market)}
           {out.price ? ' at ' + price(out.price) : ''}
@@ -746,7 +785,17 @@ function Receipt({
       )}
       {!filled && !out.parts && <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>}
       {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
-      {((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip' || (pos && d.do === 'close')) && (
+      {less && (
+        <Rest
+          b={base(market)}
+          left={out.left}
+          pos={pos}
+          read={orders.is === 'known' && orders.at >= since}
+          made={made}
+          records={!!p.records}
+        />
+      )}
+      {!less && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
           <Pair name="Stop">
             {waiting ? (
@@ -820,6 +869,47 @@ function Receipt({
     </div>
   );
 }
+/** How much of what is still open one of its exits ends. */
+function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
+  const { status, full, all, trigger } = coverage(pos, kind);
+  if (/^(Unknown|Check|Unconfirmed|Waiting)/.test(status)) return 'Checking';
+  if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
+  if (all) return <span className="pos">{status}, all of it</span>;
+  const part = /^Partial · (.+)$/.exec(status)?.[1];
+  return <span className="warn">{part ? `${trigger ? price(trigger) + ', ' : ''}${units(part)} of ${units(pos.size)}` : status}</span>;
+}
+/** After a part of a trade was closed: what that part made, what is still open, and what each exit still ends of it. Nothing from before the order. */
+function Rest({
+  b,
+  left,
+  pos,
+  read,
+  made,
+  records,
+}: {
+  b: string;
+  left: Extract<Outcome, { result: 'accepted' }>['left'];
+  pos: Position | null | undefined;
+  /** The orders were read after it. */ read: boolean;
+  made: Made;
+  records: boolean;
+}) {
+  const now = pos && left && pos.side === left.side && cmp(pos.size, left.size) === 0 ? pos : null;
+  return (
+    <div className="facts">
+      {records && (made.reads || (made.record && closes(made.record))) ? (
+        <Pair name={'It made, ' + countsWords(made)}>
+          {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
+        </Pair>
+      ) : null}
+      <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
+      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+      {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
+    </div>
+  );
+}
 function Leaves({ close }: { close: () => void }) {
   const go = useRef(close);
   go.current = close;
@@ -829,7 +919,11 @@ function Leaves({ close }: { close: () => void }) {
   }, []);
   return null;
 }
-const NOTRADES: NonNullable<Plug['trades']> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => {} };
+/** Where the engine keeps no such list. One answer for good: a new one at every look would draw the page without end. */
+const NOTHING = { is: 'known', value: [], at: 0 } as const,
+  none = { read: () => NOTHING, watch: () => () => {} };
+const NORECORDS: NonNullable<Plug['records']> = none;
+const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
   out,
@@ -920,7 +1014,8 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;
   const far = pos.mark && mul(pos.mark, pos.side === 'long' ? '0.' + (100 - by) : '1.' + by, 'half-up'),
     there = p.preview(again).ifStop;
-  const without = far ? p.whatIf({ [pos.market]: far }).positions.find((x) => x.market === pos.market) : null;
+  const then = far ? p.whatIf({ [pos.market]: far }) : null,
+    without = then?.positions.find((x) => x.market === pos.market);
   return (
     <div className="receipt" role="alert">
       <h2 className="warn">Your {base(pos.market)} has no stop</h2>
@@ -937,7 +1032,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
         {without && (
           <Pair name={'Without · ' + base(pos.market) + (pos.side === 'long' ? ' −' : ' +') + by + '%'}>
             <span className={tone(without.whole ?? without.profit)}>
-              {without.ends === 'liquidation' ? 'Liquidated · ' : ''}
+              {without.ends === 'liquidation' ? 'Liquidated · ' : then?.unsure ? 'Liquidation can’t be ruled out · ' : ''}
               {cash(without.whole ?? without.profit, true)}
             </span>
           </Pair>
@@ -1315,7 +1410,7 @@ function EditPosition({ r }: { r: Position }) {
       </Card>
     );
   return (
-    <Card title={base(r.market) + ' · ' + r.side}>
+    <Card typed title={base(r.market) + ' · ' + r.side}>
       <Pair name="Size">
         {units(r.size)} {base(r.market)}
       </Pair>
@@ -1414,7 +1509,7 @@ function EditOrder({ r }: { r: Order }) {
     else review({ do: 'change order', orderId: r.id, price: value, size });
   }
   return (
-    <Card title={'Change ' + base(r.market) + ' ' + r.kind}>
+    <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}

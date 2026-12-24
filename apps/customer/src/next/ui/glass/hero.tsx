@@ -5,21 +5,23 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Account, Dec, Plug, Point } from '../../plug.ts';
+import { totalOf } from '../../base/total.ts';
+import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
-import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
+import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
-import { fits, notYet, useGain, useSpans } from './reach.ts';
-import { useLook } from './tone.ts';
+import { fits, useGain, useSpans } from './reach.ts';
+import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
+import { useOutside } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -31,7 +33,6 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
 
-const all = (a: Account): Dec => a.everything ?? a.equity;
 export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
@@ -41,7 +42,10 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
       <header className="hero-head">
         <Total span={span} />
         {children}
-        <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+        {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
+        <div className="reach-room">
+          <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+        </div>
       </header>
       <Line times={times} span={span} />
     </>
@@ -51,15 +55,16 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
 function Total({ span }: { span: Span }): JSX.Element {
   const plug = usePlug(),
     seen = seenOf(plug),
-    k = usePart(seen.account, all),
+    k = usePart(seen.account, totalOf),
     whole_ = known(usePart(seen.account, (a) => a.everything !== undefined)),
-    /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
-    part = usePart(seen.holdings, () => true).is === 'loading' && whole_ === false,
+    part = usePartOnly(),
     has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
     why = useWhy('Your account', plug.account, plug.holdings),
-    out = useLeftOut(),
+    left = useLeftOut(),
+    unread = useUnread(),
+    out = whole_ === false ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
@@ -70,10 +75,10 @@ function Total({ span }: { span: Span }): JSX.Element {
           ? 'You would have'
           : at
             ? at.word
-            : (had ?? out)
-              ? (had ?? SOME)
-              : whole_ === false && !part
-                ? 'In your trading account'
+            : whole_ === false && !part
+              ? 'In your trading account'
+              : (had ?? out)
+                ? (had ?? SOME)
                 : 'Everything you have'}
       </h2>
       <strong>
@@ -82,7 +87,7 @@ function Total({ span }: { span: Span }): JSX.Element {
         ) : (
           <>
             {whole}
-            {cents ? <i>.{cents}</i> : null}
+            {cents ? <i>{`.${cents}`}</i> : null}
           </>
         )}
       </strong>
@@ -92,7 +97,11 @@ function Total({ span }: { span: Span }): JSX.Element {
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
         ) : had || (why ?? out) ? (
-          <span>{why ?? out}</span>
+          why === null && unread.length > 1 && out ? (
+            <Unread all={unread} />
+          ) : (
+            <span>{why ?? out}</span>
+          )
         ) : (
           <>
             <Gain span="day" />
@@ -107,7 +116,26 @@ function Total({ span }: { span: Span }): JSX.Element {
     </div>
   );
 }
-/** Today always stands beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
+/** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
+function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {
+  const [on, set] = useState(false);
+  return (
+    <span className="unread">
+      <button type="button" aria-expanded={on} onClick={() => set(!on)} onKeyDown={(e) => (e.key === 'Escape' && on ? set(false) : null)}>
+        {all.length} places couldn’t be read
+      </button>
+      {on ? (
+        <span className="unread-list" role="status">
+          {all.map((g) => (
+            <span key={g.id}>{g.words}</span>
+          ))}
+          <span className="dim">We keep asking. Nothing you have to do.</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+/** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
   const { did, share, word, why } = useGain(span);
   return did ? (
@@ -117,7 +145,8 @@ function Gain({ span }: { span: Span }): JSX.Element {
       <span>{word}</span>
     </>
   ) : why ? (
-    <span>{notYet(why, word === 'since you began' ? 'What it made' : `${word[0]!.toUpperCase()}${word.slice(1)}`)}</span>
+    // the reason is a whole sentence: it stands in "In the last 24 hours" beside this, and in the line's own place where there is none
+    <span>{`What it made ${word} isn’t known`}</span>
   ) : (
     <> </>
   );
@@ -130,6 +159,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     out = useLeftOut(),
+    noLine = useNoLine('Your line begins today'),
     said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     // what couldn't be read stands under the sum already
     note = out
@@ -145,7 +175,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const step = useRef(4),
     stood = useRef<number | null>(null),
     k = usePart(seenOf(plug).account, (a) => {
-      const v = Number(all(a));
+      const v = toPixel(totalOf(a) ?? '0');
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;
@@ -154,7 +184,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
     ),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
-    base = useRef(0);
+    base = useRef(0),
+    counted = useCounted();
   if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0005) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
   const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
@@ -175,11 +206,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     most = past.reduce((x, p) => Math.max(x, p.v), total ?? 0),
     gut = w > 420 ? gutOf(most, total ?? 0, h) : 0;
   // Money that came in or went out, and the trades that ended.
-  const events = usePart(plug.events, (l) =>
-      l.reduce((n, e) => n + (e.what === 'deposit' || e.what === 'withdrawal' ? e.id + e.state : ''), ''),
-    ),
+  const came = useOutside(),
     over = usePart(everyTrade(plug) ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
-    marks = useKept(['value' in events && events.value, 'value' in over && over.value, plug], () => marksOf(plug));
+    marks = useKept([came, 'value' in over && over.value, plug], () => marksOf(plug, came));
   const x0 = then + GAP,
     x1 = w - END,
     xOf = (x: Moment): number =>
@@ -214,9 +243,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
   const right = useKept(
-    [w > 0, plug, total === null, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    [w > 0, plug, total === null, counted, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
     () => {
-      if (!w || total === null) return null;
+      if (!w || total === null || counted !== 'all') return null;
       const n = readNow(plug),
         stops = [...n.positions.values()].flatMap((p) =>
           (
@@ -229,13 +258,21 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
           }),
         ),
+        // A coin that is owned bends it where its stop or its order waits.
+        waits = n.lying.flatMap((c) => {
+          const now = c.price ? toPixel(c.price) : 0;
+          return now
+            ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
+            : [];
+        }),
+        met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
         at = [
           ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
-          ...stops.flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
+          ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
         ]
           .filter((v) => Math.abs(v) <= REACH + 1e-9)
           .sort((a, b) => a - b);
-      return { stops, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
+      return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
     },
   );
   const l = useLook(),
@@ -251,9 +288,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, turn, l, marks, gut], () => {
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut], () => {
     const cv = ink.current;
-    if (!cv || !w || h < 60 || total === null || !right) return;
+    if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
       W = Math.round(w * k),
       H = Math.round(h * k);
@@ -263,14 +300,25 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, w, h);
     (g as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
-    const bent = right.flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
-      leaning = bent.some((x, i) => Math.abs(x.change - right.flat[i]!.change) > 0.5),
-      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...right.flat] : right.flat, h)),
+    const flat = right?.flat ?? [],
+      bent = flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
+      leaning = bent.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5),
+      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h)),
       p = pen(g, k, h),
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
     drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
-    drawRight(p, { flat: right.flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    if (right) drawRight(p, { flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    else {
+      g.font = '500 11px Glass, sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = tint('t3', 0.58);
+      wrapped(
+        g,
+        counted === 'reading' ? 'Reading your trades…' : 'Your trades can’t be read right now, so this isn’t known.',
+        x1 - x0,
+      ).forEach((line, i) => g.fillText(line, x0, s.mid - 12 + i * 15));
+    }
     shape.current++;
   });
   const x = xOf(m),
@@ -334,7 +382,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       <canvas ref={ink} />
       {w && total !== null && past.length < 2 ? (
         <div className="line-why" style={{ left: gut, width: then - gut - 20 }}>
-          <Why what="What it was worth" of={[worth]} none="Your line begins today." />
+          <Why what="What it was worth" of={[worth]} none={`${noLine}.`} />
         </div>
       ) : null}
       {w && total !== null ? (
@@ -344,7 +392,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
               {note}
             </span>
           ) : null}
-          <span className="line-word" style={{ left: x0 }}>
+          <span className="line-word line-if" style={{ left: x0 }}>
             If every price moves
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
@@ -367,11 +415,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
 }
 const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} };
 /** Money that came in or went out, and what each trade that ended had made. */
-function marksOf(plug: Plug): readonly Mark[] {
+function marksOf(plug: Plug, came: readonly Event[]): readonly Mark[] {
   const out: Mark[] = [];
-  for (const e of known(plug.events.read()) ?? [])
-    if ((e.what === 'deposit' || e.what === 'withdrawal') && e.amount && e.state === 'done' && !/ in transit /.test(e.words))
-      out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount)) : toPixel(e.amount), is: 'money' });
+  for (const e of came) out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount!)) : toPixel(e.amount!), is: 'money' });
   for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }
@@ -439,13 +485,22 @@ function Told({
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
-            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : p?.liquidation;
+            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
           return line(
             `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
             e.whole ?? e.profit,
           );
         }),
+        ...i.own.flatMap((c) => {
+          const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
+            last = c.met.at(-1)!;
+          return c.ends
+            ? [line(`${c.asset} you own, ${c.ends} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what} ${priced(m, x.price)} fills~~~`);
+        }),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
+        ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
+        ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no stop`, '', '', 'dim'].join('~')] : []),
       ].join('|');
     });

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cmp, div, round, sub, toStep } from '../../../base/dec';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Refused, Side } from '../../../plug';
+import { useMeant } from '../../columns/meant.ts';
 import { base, cash, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
 import { Field, Window } from '../look';
 import { coverage } from '../protection';
@@ -14,9 +15,10 @@ import './shared.css';
 interface OnRecord {
   market: MarketId;
   side: Side;
-  openedAt: number;
+  onRecord: boolean;
+  openedAt: number | null;
   closedAt: number | null;
-  size: Dec;
+  size: Dec | null;
   entry: Dec;
   exit: Dec | null;
   result: Dec | null;
@@ -25,7 +27,7 @@ interface OnRecord {
   stop: { price: Dec; part: { covers: Dec; of: Dec } | null; late: boolean } | null;
   target: Dec | null;
   gotOut: boolean;
-  taking: { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string };
+  taking: { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string; own?: true };
 }
 interface TakeHow {
   risk: Dec;
@@ -144,7 +146,8 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
     [said, say] = useState(''),
     [busy, wait] = useState(false);
   // Closing this window forgets the link, so a step that is missing, such as opening the wallet, is taken from here.
-  const step = val(useFeed(p.who))?.next;
+  const step = val(useFeed(p.who))?.next,
+    go = useMeant(step?.words ?? '', false, () => void step?.start());
   useFeed(p.positions);
   const { side, taking } = t,
     risk = typed ?? (equity ? round(div(equity, '100', 'floor'), 0, 'floor') : ''),
@@ -176,11 +179,12 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
         <b>
           {m.base} · <span className={side === 'long' ? 'pos' : 'neg'}>{side === 'long' ? 'Long' : 'Short'}</span>
         </b>
-        <small>From the exchange’s record</small>
+        <small>{t.onRecord ? 'From the exchange’s record' : 'What the link says'}</small>
       </div>
       <div className="facts">
-        <Pair name={stamp(t.openedAt)}>
-          {units(t.size)} {m.base} at {price(t.entry, m)}
+        <Pair name={t.openedAt === null ? 'Entry' : stamp(t.openedAt)}>
+          {t.size === null ? null : `${units(t.size)} ${m.base} at `}
+          {price(t.entry, m)}
         </Pair>
         {t.closedAt !== null && (
           <Pair name={'Closed ' + stamp(t.closedAt)}>
@@ -214,9 +218,9 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
       {taking.is === 'no' ? (
         <>
           <p className="warn">{taking.words}</p>
-          {step && (
+          {step && !taking.own && (
             <div className="orderAction">
-              <button type="button" className={'cta ' + side} onClick={() => void step.start()}>
+              <button type="button" className={'cta ' + side} {...go}>
                 {step.words}
               </button>
             </div>
@@ -232,6 +236,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           </div>
           <form
             className="orderForm sharedOrder"
+            data-open={!!typed || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               void take();
@@ -272,11 +277,11 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             ) : null}
             <div className="orderAction">
               {step ? (
-                <button type="button" className={'cta ' + side} onClick={() => void step.start()}>
+                <button type="button" className={'cta ' + side} {...go}>
                   {step.words}
                 </button>
               ) : (
-                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy}>
+                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy} onPointerDown={go.onPointerDown}>
                   {busy ? (
                     'Reading their trade again…'
                   ) : (
@@ -439,6 +444,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
       </div>
       <form
         className="orderForm sharedOrder"
+        data-open={!!typed || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           if (!blocked) review(d);

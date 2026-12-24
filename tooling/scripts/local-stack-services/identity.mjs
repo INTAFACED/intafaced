@@ -188,6 +188,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_CLOSURE_TRADE_URL: urlOf('trade'),
     IDENTITY_CLOSURE_P2P_URL: urlOf('p2p'),
     IDENTITY_CLOSURE_PAY_URL: urlOf('pay'),
+    IDENTITY_ACCOUNT_CLOSE_ENABLED: 'true',
+    IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS: testValue('IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS'),
     ...(process.env.LOCAL_STACK_IDENTITY_KEY_CAP === 'off'
       ? {}
       : { IDENTITY_API_KEYS_MAX_BY_TIER: 'none=3,basic=3,full=3,institutional=3' }),

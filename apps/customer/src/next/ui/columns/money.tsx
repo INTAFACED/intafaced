@@ -1,12 +1,11 @@
 /** Money: everything together, one place, putting some in, taking some out, sending it, and where it is on its way. */
-import { isZero } from '../../base/dec.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { ToReview } from './act.tsx';
 import { Between, Moves } from './below.tsx';
-import { PASTE, looksUpNames, staysHome } from './can.ts';
+import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
@@ -14,7 +13,7 @@ import { Dollars } from './sure.tsx';
 import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
-import { useMadeToday } from '../glass/reach.ts';
+import { useMadeInADay } from '../glass/reach.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Chips,
@@ -44,6 +43,7 @@ import {
   useStep,
   when,
 } from './kit.tsx';
+import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf, known, type Page } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -119,8 +119,8 @@ export function Everything(): JSX.Element {
       {line('It was', START, true, ['You have now', (t) => money(t.engine.now.all)])}
       {Number(c.deposits) ? line('You added', (x) => x.deposits, false, ['Your dollars', () => ['stay', 'old']]) : null}
       {Number(c.withdrawals) ? line('You took out', (x) => x.withdrawals) : null}
-      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money((t.ahead?.change ?? 0) - (t.ahead?.trades ?? 0), true)])}
-      {line('Your trades', (x) => x.trading, false, ['Your trades, stops inside', (t) => money(t.ahead?.trades ?? 0, true)])}
+      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money(t.ahead && t.ahead.change - t.ahead.trades, true)])}
+      {line('Your trades', (x) => x.trading, false, ['Your trades, stops inside', (t) => money(t.ahead && t.ahead.trades, true)])}
       {line('Funding', (x) => x.funding, false, ['Stops reached', (t) => ended(t, 'stop')])}
       {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
@@ -203,10 +203,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
-    [range, set] = useState<Range>('1M'),
+    /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
+      useState<Range>('1W'),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
-    today = useMadeToday(trades ? 'place' : null),
+    today = useMadeInADay(trades ? 'place' : null),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
   if (!p)
@@ -227,7 +228,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         more={
           today ? (
             <>
-              <span className={tone(today)}>{cash(today, true)}</span> today
+              <span className={tone(today)}>{cash(today, true)}</span> in 24h
             </>
           ) : (
             ''
@@ -273,7 +274,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
         ) : null}
-        <Part name="What lies here" a="amount" b="worth" c="today" />
+        <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine
           .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))
           .map((h) => (
@@ -386,7 +387,9 @@ export function Add(): JSX.Element {
 /** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
 function NothingToSend(): JSX.Element {
   const money = usePlug().money,
-    unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-'));
+    unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
+    trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${cash(trading.most)} from your trading account.`}</Words>;
   return unread ? (
     <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
   ) : (
@@ -414,7 +417,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
             id={p.id}
             to={{ k: 'send', to: p.address, name: p.name, ...what }}
             face={<Sign of="person" />}
-            name={p.name ?? p.address}
+            name={p.name ?? ends(p.address)}
             more={sentTo(p)}
             c={p.lastSent ? when(p.lastSent) : ''}
           />
@@ -571,7 +574,7 @@ export function Shift({ from: a, to: z }: { from: Where; to: Where }): JSX.Eleme
         name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${NAME[to].toLowerCase()}`}
         sub={`From ${NAME[from].toLowerCase()}`}
         figure={way?.most ? cash(way.most) : null}
-        more={way?.most ? 'can go' : ''}
+        more={way?.most ? 'available' : ''}
       />
       <div className="body">
         <Field
@@ -639,31 +642,18 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const usd = m.asset === 'USDC',
     sum = (x: string | null): string => (x === null ? 'Not known' : usd ? cash(x) : `${many(x, 8)} ${m.asset}`),
     need = m.endedAt ? null : m.needs,
-    title =
-      m.state === 'needs you'
-        ? 'It waits for you'
-        : m.state === 'moving'
-          ? 'On its way'
-          : m.state === 'arrived'
-            ? 'It arrived'
-            : m.state === 'came back'
-              ? 'It came back'
-              : m.state === 'stopped'
-                ? 'Called back'
-                : m.state === 'asking'
-                  ? 'We are finding out'
-                  : 'Not credited';
+    o = outcomeOf(m);
   return (
     <>
       <Head
         face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' ? 'in' : 'between'} />}
-        name={title}
-        sub={m.words}
-        figure={sum(m.amount)}
+        name={o.lead}
+        sub={o.under}
+        figure={o.figure}
         more={when(m.startedAt)}
       />
       <div className="body">
-        <p className="lead">{m.now.words}</p>
+        {m.state === 'arrived' ? null : <p className="lead">{m.state === 'moving' ? dueWords(m) : m.now.words}</p>}
         {m.problem ? <Words warn>{m.problem}</Words> : null}
         {need?.what === 'code' ? (
           <>
@@ -728,8 +718,12 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
-        <Fact name="Leaves">{sum(m.amount)}</Fact>
-        <Fact name="Fee">{m.fee === null ? 'Not known' : !isZero(m.fee) ? sum(m.fee) : 'None'}</Fact>
+        {m.from.where === 'outside' ? null : (
+          <>
+            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
+            <Fact name="Fee">{feeOf(m)}</Fact>
+          </>
+        )}
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>{sum(m.arrives)}</Fact>
         {m.canStop && !m.endedAt ? (
           <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />

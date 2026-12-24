@@ -10,12 +10,31 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   signed, and gives them back if they can't be paid. `@intafaced/venue-sim` watches the chain and pays, and it accepts only an
   Anvil node on this machine. Each payment is on disk before it is sent, so a restart never pays one twice. Without such a chain
   nothing can leave.
-- **Coins** (`src/coins.ts`) are bought and sold at once, on the live book of the coin's own future: of most of them the real
-  exchange has no market of the coin itself. An order for a coin never waits. The dollars and the coin are written under one key.
+- **Coins** (`src/coins.ts`) are bought and sold on the live book of the coin's own future: of most of them the real exchange has no
+  market of the coin itself. An order for one fills at once or waits at its price, by the exchange's rules for coins: a purchase that
+  waits holds its whole price in dollars, a sale holds the coin, and what waited pays the lower fee. The exchange takes no stop and no
+  target for a coin, so there is none here. The dollars and the coin are written under one key.
 - **What futures made** is the account's worth less what was put into it. A coin, a deposit and a withdrawal are never a gain or a
   loss there.
 - **Its fees aren't ours.** `svc-trade` posts, collects, sweeps and compares no builder fee of an exchange that says it is
   practice (project-state decision PR #5418).
+- **A public account of the real exchange can be copied into it** (`src/copies.ts`, `src/copy.ts`, project-state decision PR #5606). It is
+  read once by `@intafaced/address-reader` and opens as a new account of the same person at its own size. Nothing they do on it can reach
+  the real one. The dollars are what was there without the open results, and each trade keeps its size, its entry and its leverage, so the
+  copy is worth what the account was worth, to a millionth. What isn't here is named, never dropped.
+  - Who has never traded here gets it by itself. Anybody else is asked, and what they had is set aside whole, not deleted.
+  - Taking the copy back puts the account from before in its place again, as it was. Orders sent before go with the person from one to the
+    other, so none of them is filled twice.
+  - The reading is the copy's key. One reading makes one copy, also when the call comes twice or the server stops in the middle.
+  - **What happened there before stands beside the copy** (`src/past.ts`), some seconds later and once. Its fills and its funding begin with
+    `copied:` and only `fills` and `fundingPayments` with `past` tell them, as `arrivals`, `departures` and `ownMoves` do the money that came and went:
+    they moved no dollar here, so no fee tier, daily limit or notice counts
+    them. `past` says from when on nothing is missing. The line of what it was worth is worked out from those lists and from what futures made in the
+    exchange's record, and begins where they stop explaining that record. A stop in the middle leaves the copy without it, and the next start reads it.
+  - The address lies only in this file, and no log line holds it. It goes on one press (`forgetCopied`), out of every copy of theirs, and with a copy that is taken back:
+    a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
+  - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
+    Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and

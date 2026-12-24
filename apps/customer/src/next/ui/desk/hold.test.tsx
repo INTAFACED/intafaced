@@ -4,6 +4,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Known, Live, Outcome, Plug, Position, Reviewed, Underway } from '../../plug';
+import { openVeil } from '../../base/veil';
 import { Engine, Shell } from './core';
 import { RowExit, type RowHold } from './parts/RowExit';
 import { Review } from './Review';
@@ -240,4 +241,57 @@ test('a press that sends nothing, because the price stood still, says so once', 
   expect(sent).toHaveLength(1);
   expect(said()).toContain('Sending…');
   expect(said()).not.toContain('Not sent');
+});
+
+// Catches: a receipt after closing a part that says the same size twice and nothing of the target, or that counts exits from before the order.
+test('a part that was closed says what it made, what is still open and what each exit still ends of it', async () => {
+  const guard = (kind: 'stop' | 'target', trigger: string, covers: string) =>
+      ({ orderId: kind, kind, trigger, covers, state: 'armed', rests: 'exchange' }) as const,
+    exits = [guard('stop', '2900', '0.5'), guard('target', '3300', '0.1')],
+    record = { id: 'A', did: 'made smaller', size: '0.25', price: '3000', at: 1, brings: '-1.5', fills: [] } as never,
+    at = (size: string): Live<readonly Position[]> => {
+      const known = { is: 'known', value: [{ ...position, size, guards: exits, guardsRead: 'known' }], at: Date.now() + 60_000 } as const;
+      return { read: () => known, watch: () => () => {} };
+    },
+    none = plug.orders;
+  answers = async () => ({
+    result: 'accepted',
+    filled: '0.25',
+    price: '3000',
+    orders: ['a'],
+    protected: false,
+    left: { side: 'long', size: '0.25' },
+  });
+  const facts = () => [...document.querySelectorAll('.receipt .facts > *')].map((x) => x.textContent);
+  try {
+    Object.assign(plug, { orders: at('0.5') as never, records: live([record]) });
+    // The list of positions is still the one from before the order.
+    now = at('0.5');
+    await act(async () => button('Half').click());
+    await pass(1_000);
+    await act(async () => button('Confirm close half').click());
+    await pass(1_000);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'StopChecking', 'TargetChecking']);
+    now = at('0.25');
+    await act(async () => root.render(<Desk />));
+    await pass(1_000);
+    expect(facts().slice(2)).toEqual(['Stop2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
+  } finally {
+    Object.assign(plug, { orders: none, records: undefined });
+  }
+});
+
+// Catches: an order confirmed on the desk without its amounts in sight, because the person hides what they have.
+test('with amounts hidden a review still says every amount', async () => {
+  const lift = openVeil({ read: () => true, watch: () => () => {} });
+  try {
+    await act(async () => button('Half').click());
+    await pass(1_000);
+    expect(said()).toContain('Confirm close half');
+    for (const amount of ['$0.30', '$100.00', '$1,000.00']) expect(said()).toContain(amount);
+    expect(said()).not.toContain('•');
+  } finally {
+    lift();
+  }
 });

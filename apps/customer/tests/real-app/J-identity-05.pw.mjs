@@ -778,6 +778,8 @@ test.describe('recovery keys', () => {
     await heirPage.getByRole('button', { name: /^sign in$/i }).click();
     await expect(heirPage).not.toHaveURL(/\/login/);
     await heirPage.goto('/bank');
+    // The links stand below the balances and move down when those arrive: a press in that moment lands beside the link.
+    await expect(heirPage.getByText('No spaces yet', { exact: true })).toBeVisible();
     await heirPage.getByRole('link', { name: /Recovery claim/ }).click();
     await expect(heirPage.getByRole('heading', { name: 'Recovery claim', level: 1, exact: true })).toBeVisible();
     await expect(heirPage.getByText(`Account of @${owner.handle}`, { exact: true })).toBeVisible();

@@ -8,6 +8,7 @@ import {
   coverOf,
   exitsOf,
   isLive,
+  liquidationAfterStops,
   moveBy,
   percentMove,
   stopToOffer,
@@ -30,7 +31,7 @@ export interface Around {
   readonly fills: readonly VenueFill[] | null;
   /** Null: not known, and then no share of it is said. */
   readonly equity: Scaled | null;
-  /** What the trade makes at its one stop, as its own row says it. Null: that isn't known, or it has several. */
+  /** What the trade makes at its one stop from its entry on, as its own row says it. Null: that isn't known, or it has several. */
   readonly atStop: (market: MarketId) => Scaled | null;
   /** What leaving at the market costs, in hundredths of a percent. */
   readonly leaveBps: (market: MarketId) => Scaled | null;
@@ -62,10 +63,17 @@ const only =
   (market) =>
     market === one.symbol ? against(one, share) : null;
 
-/** What a move costs with no stop on the way. Null: nobody can tell what goes with it. */
-function costs(account: HurtAccount, move: Move): Scaled | null {
-  const { change, unknown } = moveBy({ ...account, orders: [], protections: [] }, move);
+/** What a move costs, by itself with no stop on the way, and with `stops` each of them filled at its price. Null: nobody can tell what goes with it. */
+function costs(account: HurtAccount, move: Move, stops = false): Scaled | null {
+  const { change, unknown } = moveBy(stops ? account : { ...account, orders: [], protections: [] }, move);
   return unknown.length > 0 ? null : -dec(change)!;
+}
+
+/** How far the price can go against what is left after the stop of a part. Null: nothing closes it, or the exchange doesn't say enough. */
+function leftUntil(account: HurtAccount, one: VenuePosition): Scaled | null {
+  const at = dec(liquidationAfterStops(account, one)?.at ?? null);
+  const mark = dec(one.markPrice);
+  return at === null || mark === null ? null : ratio(one.side === 'long' ? sub(mark, at) : sub(at, mark), mark);
 }
 
 /** The nearest stop that would help, on the market's step. Null: none can be offered. */
@@ -83,9 +91,11 @@ export function shield({ account }: Pick<Around, 'account'>, one: VenuePosition)
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What the open part makes at each of its stops that counts, the nearest first, its way out paid. Null: that fee isn't known. */
-function fromStops(around: Around, one: VenuePosition): Scaled | null {
-  const bps = around.leaveBps(one.symbol);
+/**
+ * What the way from the price now to each of its stops that counts does, the nearest first, its way out paid. Null: that fee isn't known, or the
+ * stops don't close all of it.
+ */
+function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.symbol)): Scaled | null {
   if (bps === null) return null;
   let left = dec(one.size) ?? ZERO;
   const parts: Scaled[] = [];
@@ -96,12 +106,20 @@ function fromStops(around: Around, one: VenuePosition): Scaled | null {
     const size = dec(exit.size) ?? ZERO;
     if (left <= ZERO || size <= ZERO) continue;
     const part = size < left ? size : left;
-    parts.push(leaves(one, str(part), exit.price, bps));
+    const now = times(part, sub(mark, dec(one.entryPrice) ?? ZERO));
+    parts.push(sub(leaves(one, str(part), exit.price, bps), one.side === 'long' ? now : -now));
     left = sub(left, part);
   }
   return left > ZERO ? null : sumOf(parts);
 }
 
+/** The same in a few words, for a list. */
+const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string) => string> = {
+  late: (name) => `${name}: the stop comes too late`,
+  limit: (name) => `${name}: a fast move can jump over the stop`,
+  server: (name) => `${name}: the stop isn’t at the exchange`,
+  unsure: (name) => `${name}: the stop may come too late`,
+};
 /** Why a stop that is there doesn't protect. */
 const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string) => string> = {
   late: (name, at) => `Your ${name} stop at ${at} comes after the liquidation`,
@@ -128,12 +146,20 @@ function ranked(around: Around): Ranked[] {
     const market = one.symbol;
     const name = coinOf(market);
     const way = one.side === 'long' ? 'lower' : 'higher';
+    const goes = (move: Scaled): string => `if it ${one.side === 'long' ? 'falls' : 'rises'} ${pct(move > ZERO ? move : ZERO)}`;
     const value = worth(one);
     const far = dec(liquidationDistance(one));
     const cover = coverOf(one, account, around.fills);
     const fix = ready(market) ? shield(around, one) : null;
     const near = far !== null && far < TENTH;
-    const toEnd = far === null || far > HALF ? null : costs(account, only(one, add(far > ZERO ? far : ZERO, OVER)));
+    const size = dec(one.size) ?? ZERO;
+    const covered = dec(cover.covers) ?? ZERO;
+    /** A stop closes a part of it on the way, and no other stop is in doubt: then that part loses no more than to its stop. */
+    const inPart = cover.kind === 'part' && cover.not === null && covered > ZERO && covered < size;
+    const lossAt = (move: Scaled) => costs(account, only(one, move), inPart);
+    /** How far the price has to go until the exchange closes it: with a part closed by its stop, what is left can stand longer. */
+    const reach = inPart ? leftUntil(account, one) : far;
+    const toEnd = reach === null || reach > HALF ? null : lossAt(add(reach > ZERO ? reach : ZERO, OVER));
     const stops = cover.kind === 'whole';
     if (!stops) {
       const why =
@@ -141,25 +167,31 @@ function ranked(around: Around): Ranked[] {
           ? WHY[cover.not.worth](name, num(dec(cover.not.price) ?? ZERO))
           : cover.kind === 'lost'
             ? `Your ${name} stop is gone`
-            : (dec(cover.covers) ?? ZERO) > ZERO
-              ? `The stop on ${name} covers ${num(dec(cover.covers)!)} of ${num(dec(one.size) ?? ZERO)}`
+            : covered > ZERO
+              ? `The stop on ${name} covers ${num(covered)} of ${num(size)}`
               : cover.kind === 'unread'
                 ? `${name} has no stop at the exchange`
                 : `${name} has no stop`;
       const kind = cover.not?.worth === 'late' ? 'late stop' : 'no stop';
       const unread = far === null && !(!one.liquidationPrice.known && one.liquidationPrice.none);
       // An end farther away than half the price is none one can picture, so half of it is said instead.
-      const [move, cost] =
-        toEnd !== null ? [far!, toEnd] : unread ? [TENTH, costs(account, only(one, TENTH))] : [HALF, costs(account, only(one, HALF))];
+      const [move, cost] = toEnd !== null ? [reach!, toEnd] : unread ? [TENTH, lossAt(TENTH)] : [HALF, lossAt(HALF)];
       const then =
         cost === null
           ? 'What that can cost can’t be worked out right now'
-          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${loss(cost)}`;
+          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${loss(cost)}${inPart ? ', if that stop fills' : ''}`;
       put(near ? 0 : 1, cost ?? value, {
         kind,
         market,
         words: `${why}. ${then}.${unread ? ' Its liquidation price isn’t known right now.' : ''}`,
         cost: cost === null ? null : str(cost),
+        title:
+          cover.not !== null
+            ? SHORT[cover.not.worth](name)
+            : covered > ZERO
+              ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no stop`
+              : `${name} has no stop`,
+        when: goes(move),
         fix,
       });
     } else {
@@ -169,21 +201,28 @@ function ranked(around: Around): Ranked[] {
           market,
           words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its stop that is ${loss(toEnd)}`}.`,
           cost: toEnd === null ? null : str(toEnd),
+          title: `${name} is ${pct(far > ZERO ? far : ZERO)} from liquidation`,
+          when: 'there, without its stop',
           far: str(far > ZERO ? far : ZERO),
           fix: half(market),
         });
-      const own = around.atStop(market);
-      const makes = own ?? fromStops(around, one);
+      const [ahead, whole] = [toStops(around, one), around.atStop(market)];
       const at = dec(cover.price) ?? ZERO;
       const away = ratio(bare(sub(dec(one.markPrice) ?? ZERO, at)), dec(one.markPrice) ?? ZERO) ?? ZERO;
-      const note = own === null && makes !== null ? ' What it cost so far isn’t in this.' : '';
-      const lost = makes !== null && makes < ZERO ? -makes : ZERO;
-      put(makes === null || lost > ZERO ? 1 : 2, lost, {
+      const lost = ahead !== null && ahead < ZERO ? -ahead : ZERO;
+      // Until the fee is read the way there alone tells whether it is much, so that nobody hears first that it can be left alone.
+      const least = ahead ?? toStops(around, one, ZERO);
+      const much = equity !== null && least !== null && -least * 10n > equity;
+      // what is lost from now on is what somebody asks; that the trade as a whole may still have made something is said beside it, by its name
+      const since = whole === null ? '' : ` From its entry it then ${whole < ZERO ? `lost ≈${cash(whole)}` : `made ≈${cash(whole)}`}.`;
+      put(ahead === null || much || whole === null || whole < ZERO ? 1 : 2, lost, {
         kind: 'stop',
         market,
-        words: `${name} ${pct(away)} ${way}: ${makes === null ? 'what its stop costs isn’t known right now' : lost > ZERO ? `${loss(lost)} if it fills at the stop` : `your stop still brings ≈${cash(makes)}`}.${note}`,
+        words: `${name} ${pct(away)} ${way}: ${ahead === null ? 'what its stop costs isn’t known right now' : `${loss(lost)} from now if it fills at the stop`}.${since}`,
         cost: lost > ZERO ? str(lost) : null,
-        fix: equity !== null && lost * 10n > equity ? half(market) : null,
+        title: `${name}: a large loss at its stop`,
+        when: `from now, ${goes(away)}`,
+        fix: much ? half(market) : null,
       });
       if (equity !== null && value > equity * 2n)
         put(1, value / 1000n, {
@@ -218,6 +257,7 @@ function ranked(around: Around): Ranked[] {
         market,
         words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a stop`}.`,
         cost: cost === null ? null : str(cost),
+        when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
         ...(pause.reopensAt === null ? {} : { until: Date.parse(pause.reopensAt) }),
         fix: half(market),
       });
@@ -234,6 +274,8 @@ function ranked(around: Around): Ranked[] {
           market,
           words: `${name} funding is ≈−${cash(paid)} a day at this rate.`,
           cost: str(paid),
+          title: `${name}: funding costs you`,
+          when: 'a day at this rate',
           fix: half(market),
         });
     }

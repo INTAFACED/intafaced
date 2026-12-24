@@ -5,6 +5,7 @@ import { grouped, useNumber } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { useOn } from '../columns/kept.ts';
+import { useMeant } from '../columns/meant.ts';
 
 export const Say = ({ children, warn, lead }: { children: ReactNode; warn?: boolean; lead?: boolean }): JSX.Element => (
   <p className={`say-so${warn ? ' warn' : ''}${lead ? ' leads' : ''}`} role={warn ? 'status' : undefined}>
@@ -15,12 +16,14 @@ export const Tell = ({
   name,
   children,
   was,
+  open,
 }: {
   name: ReactNode;
   children: ReactNode;
+  /** It is the market's and nobody's own, so it can be read while amounts are hidden. */ open?: boolean;
   /** How it stands now, before it. */ was?: ReactNode;
 }): JSX.Element => (
-  <div className={`tell${was !== undefined ? ' two' : ''}`}>
+  <div className={`tell${was !== undefined ? ' two' : ''}`} data-open={open || undefined}>
     <span>{name}</span>
     {was !== undefined ? <small>{was}</small> : null}
     <b>{children}</b>
@@ -232,7 +235,7 @@ export const Picks = ({
     ))}
   </div>
 );
-export const Press = ({
+export function Press({
   children,
   press,
   off,
@@ -246,23 +249,22 @@ export const Press = ({
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
-}): JSX.Element => (
-  <button
-    type="button"
-    className={`press${quiet ? ' quiet' : ''}`}
-    aria-disabled={(!step && off) || undefined}
-    onKeyDown={(e) => {
-      if (e.repeat && e.key === 'Enter') e.preventDefault();
-    }}
-    onClick={() => {
-      if (step) void step.start();
-      else if (!off) press();
-    }}
-  >
-    {step ? step.words : children}
-    {quiet ? null : <kbd>{hint}</kbd>}
-  </button>
-);
+}): JSX.Element {
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  return (
+    <button
+      type="button"
+      className={`press${quiet ? ' quiet' : ''}`}
+      {...go}
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === 'Enter') e.preventDefault();
+      }}
+    >
+      {step ? step.words : children}
+      {quiet ? null : <kbd>{hint}</kbd>}
+    </button>
+  );
+}
 
 /** How many times its own money a trade is. The numbers stand where they belong on the way from 1 to the most, and any number between can be taken. */
 export function Lever({ value, most, set }: { value: number; most: number; set(v: number): void }): JSX.Element {

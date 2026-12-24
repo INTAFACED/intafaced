@@ -1,13 +1,13 @@
 /**
  * Where the colour is chosen, while the page behind it changes. One row: the tones, how strong the colour is, how dark it lies, a way between
- * green and blue of one's own, how sharp the corners are, and whether coins keep the colours of their makers. [ and ] walk through the tones.
+ * green and blue of one's own, how sharp the corners are, and whether coins keep the colours of their makers. While it is open, [ and ] walk
+ * through the tones.
  */
 import { useEffect, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { TONES, look, useLook, type Look } from './tone.ts';
 import { useKept } from '../columns/kept.ts';
 import './tuner.css';
 
-const OPEN = 'glass:look:open-2';
 const css = (c: readonly number[], a = 1): string =>
   `rgba(${c
     .slice(0, 3)
@@ -27,19 +27,13 @@ const step = (by: number): void => {
   look.set({ tone: TONES[(i + by + TONES.length) % TONES.length]!.id, h: null });
 };
 
-export function useTuner(first: boolean): [boolean, (on: boolean) => void] {
-  open_ ??= ((): boolean => {
-    const q = new URLSearchParams(location.search).get('colours');
-    if (q) return q === '1';
-    try {
-      return (localStorage.getItem(OPEN) ?? (first ? '1' : '0')) === '1';
-    } catch {
-      return first;
-    }
-  })();
+/** Typing "colours" opens it, and its line in the account: `turn(true)`. It is closed again the next time the page opens. */
+export function useTuner(): [boolean, (on: boolean) => void] {
+  open_ ??= new URLSearchParams(location.search).get('colours') === '1';
   const on = useSyncExternalStore(watch, () => open_!);
-  // Every letter belongs to the line at the top, so these two keys are taken before it hears them.
+  // While it is open every letter still belongs to the line at the top, so these two keys are taken before it hears them.
   useEffect(() => {
+    if (!on) return;
     const f = (e: KeyboardEvent): void => {
       if (
         (e.key !== '[' && e.key !== ']') ||
@@ -55,7 +49,7 @@ export function useTuner(first: boolean): [boolean, (on: boolean) => void] {
     };
     addEventListener('keydown', f, true);
     return () => removeEventListener('keydown', f, true);
-  }, []);
+  }, [on]);
   return [on, turn];
 }
 let open_: boolean | null = null;
@@ -66,24 +60,10 @@ const heard = new Set<() => void>(),
       heard.delete(f);
     };
   };
-function turn(v: boolean): void {
+export function turn(v: boolean): void {
   open_ = v;
   for (const f of heard) f();
-  try {
-    localStorage.setItem(OPEN, v ? '1' : '0');
-  } catch {
-    /* private window */
-  }
 }
-/** The press that opens it. */
-export const Drop = ({ on, set, words = true }: { on: boolean; set(v: boolean): void; words?: boolean }): JSX.Element => (
-  <button type="button" className={`tone-press${on ? ' on' : ''}`} aria-pressed={on} aria-label="Colours" onClick={() => set(!on)}>
-    <svg viewBox="0 0 16 16" aria-hidden>
-      <path d="M8 2.200c2.300 2.600 3.900 4.700 3.900 6.900a3.900 3.900 0 0 1-7.800 0c0-2.200 1.600-4.300 3.900-6.900z" />
-    </svg>
-    {words ? 'Colours' : null}
-  </button>
-);
 
 export function Tuner({ shut }: { shut(): void }): JSX.Element {
   const l = useLook(),

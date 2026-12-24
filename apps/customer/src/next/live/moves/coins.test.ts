@@ -38,6 +38,11 @@ const refusedBy = async ({ coins }: Tab, draft: Draft): Promise<string> => {
   const answer = await coins.review(draft);
   return 'refused' in answer ? answer.refused : 'reviewed';
 };
+/** The button that stands under a refusal. */
+const stepAfter = async ({ coins }: Tab, draft: Draft) => {
+  const answer = await coins.review(draft);
+  return 'refused' in answer ? answer.next : undefined;
+};
 /** Whoever waits for the exchange: our side asks every three seconds. */
 const later = (tab: Tab, ms = 7_000) => {
   const stop = tab.orders.start();
@@ -355,13 +360,37 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC lies on the futures side');
   });
 
+  // Catches: somebody who paid in, can't buy a coin with it and is told of no way, or is offered one balance where even that wouldn't pay.
+  it('dollars that lie with the futures come with the step that makes one balance, as long as both together would pay', async () => {
+    const tab = w.tab();
+    const ask = { from: 'USDC', to: 'BTC', give: '100' } as const;
+    const first = () => tab.coins.swap(ask).problems[0];
+    const step = { words: 'balance' };
+    w.state.dollars = ZERO;
+    w.state.aside = dec('500')!;
+    expect(first()).toMatchObject({ field: 'account', next: step });
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
+    w.state.dollars = dec('40')!;
+    expect(first()).toMatchObject({ field: 'size', fits: '40', next: step });
+    expect(first()!.words).toContain('You have 40.00 USDC to buy with, and 500.00 USDC on the futures side.');
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
+    w.state.turnedDown = { balance: 'You turned it down in your wallet.' };
+    expect(first()).toMatchObject({ words: 'You turned it down in your wallet.', next: step });
+    w.state.aside = dec('59.99')!;
+    expect(first()).toMatchObject({ words: 'You have 40.00 USDC to buy with.', fits: '40' });
+    expect(first()!.next).toBeUndefined();
+    expect(await refusedBy(tab, buying('0.002'))).toBe('next.not_enough');
+  });
+
   it('a wallet that isn’t there, trading that isn’t allowed, and a fee nobody agreed to', async () => {
     const tab = w.tab();
     w.state.agreed = '9';
     expect(await refusedBy(tab, selling('0.5'))).toBe('next.fee_not_agreed');
+    expect(await stepAfter(tab, selling('0.5'))).toMatchObject({ words: 'fee' });
     expect(await refusedBy(tab, buying('0.002'))).toBe('reviewed');
     w.state.session = 'needed';
     expect(await refusedBy(tab, buying('0.002'))).toBe('trade.venue_session_needed');
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject({ words: 'trading' });
     w.state.missing = ['trading'];
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' })).toMatchObject({
       draft: null,
@@ -376,6 +405,7 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     w.state.quote = 'no connection';
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.confirm_wallet');
     expect(w.state.prompts).toBe(0);
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject({ words: 'Confirm your wallet' });
     const [problem] = tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems;
     await problem!.next!.start();
     expect(w.state.prompts).toBe(1);
@@ -445,30 +475,53 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
 describe('what a person types', () => {
   const swap = (ask: SwapAsk) => w.tab().coins.swap(ask);
 
-  it('turns dollars into the coin and back, and never gives more than was typed', () => {
+  it('turns dollars into the coin and back, and never costs more than was typed, not even at the worst price', () => {
     expect(swap({ from: 'USDC', to: 'BTC', give: '100' })).toMatchObject({
-      gives: { asset: 'USDC', amount: '100' },
-      gets: { asset: 'BTC', amount: '0.0019986' },
-      worst: '101.5',
+      gives: { asset: 'USDC', amount: '98.5' },
+      gets: { asset: 'BTC', amount: '0.001968621' },
+      worst: '99.9775',
       price: '50000',
-      fee: '0.07',
-      cost: '0.08',
       problems: [],
-      draft: buying('0.002'),
+      draft: { ...buying('0.002'), size: { in: 'quote', amount: '100' } },
     });
     expect(swap({ from: 'BTC', to: 'USDC', give: 'all' })).toMatchObject({ gives: { asset: 'BTC', amount: '0.5' }, draft: selling('1') });
     expect(swap({ from: 'USDC', to: 'BTC', get: '0.002' }).draft).toEqual(buying('0.002'));
   });
 
-  it('keeps room for a price that runs when all of it goes in, and says so', async () => {
+  it('keeps room for a price that runs when all of it goes in', async () => {
     const all = swap({ from: 'USDC', to: 'BTC', give: 'all' });
     expect(Number(all.worst)).toBeLessThanOrEqual(1000);
-    const nearly = swap({ from: 'USDC', to: 'BTC', give: '1000' });
-    expect(nearly).toMatchObject({
-      draft: all.draft,
-      problems: [{ weight: 'warns', words: expect.stringContaining('So this buys a little less.') }],
+    const typed = swap({ from: 'USDC', to: 'BTC', give: '1000' });
+    expect(typed).toMatchObject({ gets: all.gets, worst: all.worst, problems: [] });
+    expect(await refusedBy(w.tab(), typed.draft!)).toBe('reviewed');
+  });
+
+  // Catches: "buy $120" that costs $120.57, because the size was fitted to the price of the moment it was typed in.
+  it('buys less, and never for more than was typed, when the price rises before the review', async () => {
+    const { draft } = swap({ from: 'USDC', to: 'BTC', give: '120' });
+    w.state.ask = '52000';
+    const tab = w.tab();
+    const review = await reviewed(tab, draft!);
+    const { size, worst } = review.preview;
+    expect([size, mul(dec(size)!, dec(worst)!, 'ceil') <= dec('120')!]).toEqual(['0.00227', true]);
+    expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
+    expect(w.went).toEqual([expect.objectContaining({ size, limit: worst })]);
+    expect(dec('1000')! - w.state.dollars <= dec('120')!).toBe(true);
+  });
+
+  it('leaves one that waits for a price of its own to the orders, and shows the size they will review', () => {
+    const ask: SwapAsk = { from: 'USDC', to: 'BTC', give: '100', at: '40000' };
+    expect(swap(ask)).toMatchObject({
+      gives: { asset: 'USDC', amount: '100' },
+      gets: { asset: 'BTC', amount: '0.002499' },
+      price: '40000',
+      problems: [],
+      draft: { do: 'open', market: 'BTC-USDC', side: 'long', size: { in: 'base', amount: '0.0025' }, kind: 'limit', price: '40000' },
     });
-    expect(await refusedBy(w.tab(), nearly.draft!)).toBe('reviewed');
+    w.state.waits = 'That price is on the other side of the market.';
+    expect(swap(ask)).toMatchObject({ problems: [{ words: w.state.waits }], draft: null });
+    // Not a price yet: nothing to say, and nothing to send.
+    expect(swap({ ...ask, at: '0' })).toMatchObject({ problems: [], draft: null });
   });
 
   it('names what can’t be done in one sentence', () => {
@@ -476,10 +529,7 @@ describe('what a person types', () => {
     expect(words({ from: 'BTC', to: 'ETH', give: '1' })).toEqual(['This goes through USDC: sell your BTC first, then buy ETH.']);
     expect(words({ from: 'USDC', to: 'AAPL', give: '1' })).toEqual(['You can’t buy or sell AAPL here to own it.']);
     expect(words({ from: 'USDC', to: 'OLD', give: '1' })).toEqual(['OLD can’t be bought or sold right now.']);
-    expect(words({ from: 'USDC', to: 'BTC', give: '100', at: '40000' })).toEqual([
-      'A coin can only go at the price of now here. It can’t wait for a price of your own.',
-    ]);
-    expect(words({ from: 'USDC', to: 'BTC', give: '3' })).toEqual(['The smallest buy is about 10.00 USDC now.']);
+    expect(words({ from: 'USDC', to: 'BTC', give: '3' })).toEqual(['The smallest buy is about 10.15 USDC now.']);
     expect(words({ from: 'USDC', to: 'BTC', give: '5000' })).toEqual(['You have 1,000.00 USDC to buy with.']);
     expect(words({ from: 'BTC', to: 'USDC', give: '2' })).toEqual(['You have 0.5 BTC free to sell.']);
     w.state.coin = ZERO;
@@ -518,12 +568,11 @@ describe('invariants, over many amounts, prices and faults', () => {
         : { from: 'BTC', to: 'USDC', give: pick(['all', (next() * 2).toFixed(6)]) };
       const { draft, gives } = tab.coins.swap(ask);
       if (!draft) continue;
-      const least = dec(w.pair.minOrderNotional)!;
       const review = await tab.coins.review(draft);
       if ('refused' in review) throw new Error(`${review.refused} ${review.words} ${JSON.stringify(ask)} ${cents} ${w.pair.lotSize}`);
-      if (buys && dec(typed)! >= mul(dec(w.pair.lotSize)!, dec(w.state.ask)!, 'ceil') + least)
-        expect(dec(gives!.amount)! <= dec(typed)!).toBe(true);
       const { size, worst, fee } = review.preview;
+      // What somebody types to spend is the most it can cost, in the form and in the review.
+      if (buys) expect([dec(gives!.amount)! <= dec(typed)!, mul(dec(size)!, dec(worst)!, 'ceil') <= dec(typed)!]).toEqual([true, true]);
       const [dollars, coin] = [w.state.dollars, w.state.coin];
       // The price of the moment it goes out is another one.
       w.state.ask = String(Math.max(1, Math.round(cents * (0.98 + next() * 0.04))) + 1);

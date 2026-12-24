@@ -17,7 +17,7 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
-import { coinPrice, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
+import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { derive, has, live, map, perKey, type Answer, type Get } from './store';
 
@@ -89,7 +89,10 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined): Market
     closed: open ? null : mode === null ? 'We do not know whether this market is open.' : CLOSED[mode],
     maxLeverage: leverage,
     sizeStep: state.lotSize,
-    priceStep: priceStep(state.symbol, { tickSize: state.tickSize, priceSignificantFigures: own?.priceSignificantFigures ?? null }),
+    priceStep: priceStep(state.symbol, {
+      tickSize: state.tickSize,
+      priceSignificantFigures: own?.priceSignificantFigures ?? state.priceSignificantFigures ?? null,
+    }),
     minValue: own?.minOrderNotional ?? '0',
     ...(own?.marginModes.length === 1 && own.marginModes[0] === 'isolated' ? { isolatedOnly: true } : {}),
     ...(unread.length > 0 ? { unread } : {}),
@@ -139,7 +142,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       index: row?.index ?? null,
       bid: row?.bid ?? null,
       ask: row?.ask ?? null,
-      change24h: row?.changePct ?? null,
+      change24h: dayMove(row, mark),
       high24h: row?.high ?? null,
       low24h: row?.low ?? null,
       volume24h: row?.quoteVolume ?? null,

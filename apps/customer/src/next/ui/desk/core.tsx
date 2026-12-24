@@ -1,6 +1,7 @@
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { useLive, useNow } from '../../base/use-live';
+import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
 import { cmp, sub } from '../../base/dec';
@@ -88,7 +89,7 @@ export function usePosition(id: MarketId) {
   const feed = useFeed(usePlug().positions),
     pos = val(feed)?.find((x) => x.market === id),
     quiet = useWaking();
-  return pos && feed.is === 'old' && !quiet ? { ...pos, guardsRead: 'old' as const } : pos;
+  return pos && feed.is === 'old' && !quiet ? aged(pos) : pos;
 }
 export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 /** "BTC-PERP", and "XYZ100" instead of the engine's "xyz:XYZ100-PERP". */
@@ -245,7 +246,7 @@ export function HeroAmount({ value }: { value?: Dec }) {
   return (
     <strong>
       {whole}
-      {cents && <span>.{cents}</span>}
+      {cents && <span>{`.${cents}`}</span>}
     </strong>
   );
 }

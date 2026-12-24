@@ -1,3 +1,4 @@
+import { venueBound } from '@intafaced/contracts/venue-price';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
@@ -33,7 +34,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
-import type { Allow } from '../access';
+import type { Allow, Offered } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
@@ -44,11 +45,20 @@ import { cents, coinOf, passedWords, shown } from './words';
 export interface Found extends Problem {
   readonly code: string;
   /** What the person has to allow first. */
-  readonly allow?: Allow;
+  readonly allow?: Offered;
 }
 type Open = Extract<Draft, { do: 'open' }>;
 type Close = Extract<Draft, { do: 'close' }>;
 type Protect = Extract<Draft, { do: 'protect' }>;
+
+/** How far past its price the exchange may still fill a stop, as our service sends it. Null: it doesn't say. */
+function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
+  const [from, bps] = [dec(stop), status.closeSlippageBps];
+  if (from === null || !bps) return null;
+  const [one, by] = [10_000n, BigInt(bps)];
+  const moved = closes === 'sell' ? (from * (one - by)) / one : (from * (one + by) + one - 1n) / one;
+  return moved > ZERO ? venueBound(closes, { moved: str(moved), reference: stop, tick: market.tickSize }) : null;
+}
 
 export interface OpenOrder {
   readonly side: 'buy' | 'sell';
@@ -73,7 +83,7 @@ export interface Judged<T> {
 
 const above = (value: string | null | undefined): boolean => (dec(value) ?? ZERO) > ZERO;
 
-const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStopped>>, string>> = {
+export const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStopped>>, string>> = {
   routing_stopped: 'takes no orders through INTAFACED right now',
   delisted_here: 'is no longer offered here',
   close_only: 'only lets you close what you have',
@@ -123,7 +133,7 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 }
 
 /** Practice orders fill at the real market's prices. While those are away nothing goes out but a cancel, as on today's desk. */
-const onlyCancels = ({ market, status }: Facts): boolean =>
+export const onlyCancels = ({ market, status }: Facts): boolean =>
   market.status === 'cancel_only' || (status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale');
 
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
@@ -538,6 +548,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const atTarget = resultAt(exitAt('take_profit'));
   /** What this order alone makes there, both of its fees paid. Without a rate that isn't known. */
   const own = (one: ReturnType<typeof resultAt>) => (one?.afterFees ? one.money : null);
+  const bare = (one: ReturnType<typeof resultAt>) => (one && !one.afterFees ? one.money : null);
+  const unpaid = held ? null : { stop: bare(atStop), target: bare(atTarget) };
   /** With what is held already, each part closed where it is guarded, up to the end that is forced on it. */
   const grown = (role: ExitLeg[0], end: string | null): Grown | null => {
     if (held?.side !== draft.side) return null;
@@ -546,8 +558,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     return onceAdded(held, { size: size!, price: price!, inBps: basis.entryFeeBps }, exits, role, f, end);
   };
   const targets = grown('take_profit', null);
+  const reach = atStop && reachOf(side === 'buy' ? 'sell' : 'buy', exitAt('stop_loss')!, f);
+  const atReach = own(resultAt(reach));
   const now = short(f);
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
+  const likely = filled?.average ?? fillAt ?? price;
+  const ifThere = (kind: ExitLeg[0]) => {
+    const at = exitAt(kind);
+    return at === null ? null : own(exitResultAt(at, { ...basis, entry: likely }));
+  };
   const parts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
     ...preview,
@@ -555,13 +574,17 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     size,
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
-    price: filled?.average ?? fillAt ?? price,
+    price: likely,
+    ...(draft.kind === 'market' ? { filled: { ifStop: ifThere('stop_loss'), ifTarget: ifThere('take_profit') } } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' ? price : null,
     fee,
     ...(parts?.venueFee ? { feeParts: { venue: parts.venueFee.amount, platform: parts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
+    ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
+    ...(held ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
+    ...(reach && atReach ? { stopReach: { price: reach, makes: atReach } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
     ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),
@@ -846,7 +869,7 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
 }
 
 /** What our service calls it when a rule of the person's own turns an order down. */
-const OWN_RULE = {
+export const OWN_RULE = {
   done: 'trade.trading_done',
   dayLoss: 'trade.daily_loss_limit_reached',
   pause: 'trade.cool_down_active',
@@ -1085,6 +1108,10 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const stop = there('stop_loss', stopAt, now.stop);
   const target = there('take_profit', draft.target, now.target);
   const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));
+  const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
+  const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
+  /** In the same terms as `atStop`: what is left of the trade by itself once a part of it was closed, else the whole trade. */
+  const makesThere = sum?.parted ? decOrNull(atReach) : whole(atReach);
   /** The one exit that is asked for, by itself. */
   const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
@@ -1101,6 +1128,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
+      ...(reach && makesThere ? { stopReach: { price: reach, makes: makesThere } } : {}),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
     },

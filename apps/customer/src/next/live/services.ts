@@ -8,12 +8,14 @@ import { createWalletConnection } from '../../features/protocol/wallet/connectio
 import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
-import { heldReadSeconds, venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
+import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { chosenOf } from './chosen';
+import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
-import { derive, LOADING, type Answer, type Store } from './store';
+import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- who
 
@@ -34,6 +36,23 @@ export interface Reading<T> {
 }
 
 const readings = new Map<string, Store<Reading<unknown>>>();
+
+/**
+ * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
+ * watches only this often, and all of them at once. Who asks gets the exact time at any moment: a review or an order judges by that one.
+ */
+export const TIME_ALONE_MS = 10_000;
+const untold = new Set<() => void>();
+let telling: ReturnType<typeof setTimeout> | undefined;
+function tellLater(tell: () => void) {
+  untold.add(tell);
+  telling ??= setTimeout(() => {
+    telling = undefined;
+    const all = [...untold];
+    untold.clear();
+    for (const one of all) one();
+  }, TIME_ALONE_MS);
+}
 
 /**
  * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
@@ -65,19 +84,32 @@ export function read<T>(
     watch(onChange) {
       let clock: () => void = () => undefined;
       let of: unknown;
+      let told = readingNow();
+      const tell = () => {
+        untold.delete(tell);
+        told = readingNow();
+        onChange();
+      };
+      const newer = () => {
+        const now = readingNow();
+        if (now === told) return;
+        if (now.data === told.data && now.failure === told.failure) tellLater(tell);
+        else tell();
+      };
       const follow = () => {
         const { data } = one.getSnapshot();
         if (data === of) return;
         of = data;
         clock();
-        clock = clockOf(data as { asOf: string } | null).watch(onChange);
+        clock = clockOf(data as { asOf: string } | null).watch(newer);
       };
       const stop = one.subscribe(() => {
         follow();
-        onChange();
+        tell();
       });
       follow();
       return () => {
+        untold.delete(tell);
         stop();
         clock();
       };
@@ -144,14 +176,34 @@ export const statusRead = (user: string) =>
     undefined,
     4_000,
   );
-/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. `asking`: its first answer is on its way. */
-export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null; asking?: true } => {
+/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
+export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
   const user = get(userId);
   if (user === null) return { up: null, closed: null };
-  const { data, failure } = get(statusRead(user));
-  if (!data) return { up: null, closed: null, ...(failure ? {} : { asking: true }) };
+  const { data } = get(statusRead(user));
+  if (!data) return { up: null, closed: null };
   if (!data.value.enabled) return { up: null, closed: 'Trading is switched off here.' };
   return data.value.available ? { up: data.value, closed: null } : { up: null, closed: data.value.refusal.detail };
+});
+
+/**
+ * What the exchange said of itself last, for what doesn't change because it is silent or closed for a moment: which dollars it takes and pays
+ * out, and where. Null: trading is switched off here. While nobody knows it, the dollars in a wallet can't be told from a coin that calls itself so.
+ */
+export const describedBy = (status: (get: Get) => Answer<VenueStatus>): Store<Answer<VenueUp | null>> => {
+  let last: { value: VenueUp; at: number } | null = null;
+  return derive((get) => {
+    const now = status(get);
+    if (!has(now)) return now;
+    if (!now.value.enabled) return { ...now, value: null };
+    if (now.value.available) return (last = { ...now, value: now.value });
+    return last ? { ...last, late: true } : { missing: 'unread', why: now.value.refusal.detail };
+  });
+};
+const described = perKey((user) => describedBy((get) => answered(get(statusRead(user)))));
+export const venueSays = derive((get): Answer<VenueUp | null> => {
+  const user = get(userId);
+  return user === null ? LOADING : get(described(user));
 });
 
 const meRead = (user: string) =>
@@ -177,6 +229,17 @@ export const me = derive((get) => {
 /** The wallet this tab signs with: the same connection, remembered in the same place, as in the old front. */
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
+
+const keptChoice = keeper(userId)<string | null>('wallet', null);
+/** The other wallet they chose to trade with on this device, by the name it signs with; null: the one we made. */
+export const choice: Store<string | null> & { set(next: string | null): void } = {
+  read() {
+    const now = keptChoice.read();
+    return 'value' in now ? now.value : null;
+  },
+  watch: keptChoice.watch,
+  set: keptChoice.set,
+};
 
 export const madeWallet = (user: string) =>
   read(
@@ -204,8 +267,10 @@ export const owner = derive((get): { address: string | null; unknown: boolean } 
   const user = get(userId);
   if (user === null) return { address: null, unknown: get(signIn).restoring };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
-  const { status, address } = get(walletNow);
+  const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
+  // Theirs isn't open yet: the money of the one we made isn't what they asked to see.
+  if (chosenOf(wallets, get(choice))) return { address: null, unknown: true };
   const { data } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
   if (own) return { address: own.toLowerCase(), unknown: false };

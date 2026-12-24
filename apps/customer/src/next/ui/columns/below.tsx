@@ -23,6 +23,7 @@ import {
   when,
   Left,
 } from './kit.tsx';
+import { outcomeOf } from './outcome.ts';
 import { baseOf, idOf, needs } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -115,6 +116,7 @@ export function Others({ but }: { but: MarketId | null }): JSX.Element | null {
             n.market ? <Face of={baseOf(plug, n.market)} share={marketsBy(plug).get(n.market)?.group === 'stock'} /> : <Sign of="between" />
           }
           name={n.words}
+          more={n.when}
           b={n.cost ? <span className="down">{cash(`-${n.cost}`)}</span> : ''}
           c=""
         />
@@ -131,7 +133,7 @@ export function Soonest({ most }: { most: number }): JSX.Element | null {
   const all = soon(plug).slice(0, Math.max(4, most));
   return all.length ? (
     <>
-      <Part name="Comes next" a="at" b="brings" c="away" />
+      <Part name="Comes next" a="at" b="from now" c="away" />
       {all.map((x) => (
         <SoonRow key={x.id} x={x} />
       ))}
@@ -150,7 +152,7 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
           to={{ k: 'move', id: m.id }}
           warn={!!m.needs && !m.endedAt}
           face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
-          name={m.words}
+          name={outcomeOf(m).line}
           c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}

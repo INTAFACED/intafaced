@@ -17,14 +17,14 @@ const SHOWS = 60_000;
 const PAYS_ON = { on: 'TEST chain', 'hl-testnet': 'Arbitrum Sepolia' };
 
 /** `units` on the exchange's price rule: a multiple of the tick with at most 5 significant figures, rounded up or down. */
-function onPriceRule(units, tick, up) {
+export function onPriceRule(units, tick, up) {
   const digits = (units / SCALE).toString().length;
   const five = digits >= 5 ? SCALE * 10n ** BigInt(digits - 5) : SCALE / 10n ** BigInt(5 - digits);
   const step = five > toUnits(tick) ? five : toUnits(tick);
   const down = (units / step) * step;
   return fromUnits(up && down < units ? down + step : down);
 }
-const upToLot = (units, lot) => {
+export const upToLot = (units, lot) => {
   const step = toUnits(lot);
   return fromUnits(((units + step - 1n) / step) * step);
 };
@@ -163,6 +163,10 @@ export async function tradingWalk(page, { exchange, owner, keysBefore, start }) 
   await cancelWhatIsLeft(page, { exchange, owner });
   await exchangeSays(() => statusOf(changed.cloid), 'the exchange cancelled the order').toBe('canceled');
   expect(await orders()).toEqual([]);
+
+  // Opening the desk and the order's three steps spend almost all of what the box may ask the exchange in a minute. Without this
+  // wait the next Review sometimes gets no answer to open on. A run on the simulator has no such minute.
+  if (exchange.live) await venueMinutePassed(Date.now());
 
   // An entry with its stop and its target, sent together: the exchange holds the position and both exits, each for all of it.
   const entry = sizeAt(bid);

@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
+import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Trade } from '../../plug';
-import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
-import { ago, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
+import {
+  activityFile,
+  activityOf,
+  coinsSold,
+  daysOf,
+  resultsOf,
+  rowsOf,
+  statementsOf,
+  sumsOf,
+  uncounted,
+  yearsOf,
+  type Row,
+} from './activity';
+import { ago, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
 
@@ -23,6 +36,15 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: a fill opening the other trade's result when both trades ended together.
+  it('links each closing fill to its own trade', () => {
+    const first = { ...trade, closingFillId: 'first' };
+    const second = { ...trade, id: 'second trade', openedAt: trade.closedAt, closingFillId: 'second' };
+    const exit = { ...fill('BTC-PERP', 'buy', '0.01', '92000', 10, '-2', '0.1'), fillId: 'second' };
+    const [row] = rowsOf(movedOf({ ...none, fills: [exit] }), price, [first, second]);
+    expect(row?.trade).toBe(second.id);
+  });
+
   // Catches: sums above a list that aren't the sums of its lines, and another answer here than in "what changed".
   it('adds up to its lines, and says the same as the change of the total', () => {
     const all = ask({});
@@ -40,11 +62,69 @@ describe('the list of what happened', () => {
     expect(all.sums.lines).toBe(8);
   });
 
+  // Catches: a trade held for ten days whose story said what a hundred hours had cost, and an order of last week that no page could open (25 Dec 2026).
+  it('brings all the funding between the orders of a page, and any order by its id', () => {
+    const paid = rows.find((one) => one.group === 'funding')!,
+      did = rows.find((one) => one.group === 'trades')!,
+      hours = Array.from({ length: 240 }, (_, i): Row => ({ ...paid, id: `paid-${i}`, at: ago(1) - i * 3_600_000 })),
+      orders = Array.from({ length: 5 }, (_, i): Row => ({ ...did, id: `did-${i}`, order: undefined, at: ago(1) - i * 172_800_000 - 1 })),
+      all = [...hours, ...orders].sort((a, b) => b.at - a.at),
+      page = activityOf(all, { what: 'all' }, 4, [], NOW);
+    expect(page.lines.filter((one) => one.what !== 'funding').map((one) => one.id)).toEqual(['did-0', 'did-1', 'did-2', 'did-3']);
+    expect(page.lines.filter((one) => one.what === 'funding')).toHaveLength(8 * 24 + 1);
+    expect(page.more).toBe(true);
+    expect(activityOf(all, {}, 5, [], NOW)).toMatchObject({ more: false, lines: { length: 245 } });
+    expect(activityOf(all, { what: 'funding' }, 100, [], NOW)).toMatchObject({ more: true, lines: { length: 100 } });
+    expect(activityOf(all, { id: 'did-4' }, 1, [], NOW).lines.map((one) => one.id)).toEqual(['did-4']);
+  });
+
+  // Catches: one press as five lines, and a sum that changes when they become one.
+  it('tells an order that filled in parts as one line, and splits it where a sum is asked for a part of its time', () => {
+    const part = (n: number, days: number, amount: string, at: string, made: string | null): VenueFill => ({
+      ...fill('BTC-PERP', 'sell', amount, at, days, made, '0.2'),
+      fillId: `part-${n}`,
+    });
+    // An hour is a 24th of a day; the first two on one day of the device, whatever its clock says, and the last a day later.
+    const noon = new Date(ago(3)).setHours(12, 0, 0, 0);
+    const daysAgo = (hours: number) => (NOW - noon) / DAY - hours / 24;
+    const fills = [
+      part(3, daysAgo(24), '0.005', '91000', '1'),
+      part(2, daysAgo(1), '0.03', '92000', '-6'),
+      part(1, daysAgo(0), '0.01', '90000', '2'),
+    ];
+    const orders = new Map(fills.map((one) => [one.fillId, '0xone']));
+    const [apart, joined] = [undefined, orders].map((of) => rowsOf(movedOf({ ...none, fills }), price, [], of));
+    const { lines, sums } = ask({}, joined);
+    expect(lines).toMatchObject([
+      { id: 'part-3', more: '0.005 at 91000', amount: '1' },
+      {
+        id: 'part-1',
+        parts: ['part-1', 'part-2'],
+        at: noon + 3_600_000,
+        more: '0.04 at 91500',
+        amount: '-4',
+        fee: '0.42',
+        effect: '-4.42',
+      },
+    ]);
+    expect(sums).toEqual({ ...ask({}, apart).sums, lines: 2 });
+    expect(ask({ text: '4.42' }, joined).lines).toHaveLength(1);
+    // Asked from between the two parts on, only the later one counts.
+    expect(ask({ from: noon + 60_000 }, joined).lines.map((one) => [one.id, one.amount])).toEqual([
+      ['part-3', '1'],
+      ['part-2', '-6'],
+    ]);
+    // A price nobody knows a dollar for stays unknown for the whole.
+    expect(
+      ask({}, rowsOf(movedOf({ ...none, fills: [part(1, 3, '1', '2', null), part(2, 3, '1', '2', '1')] }), price, [], orders)).lines,
+    ).toMatchObject([{ amount: null }]);
+  });
+
   it('tells a move between a person’s own places as what it cost, and nothing more', () => {
     const own = ask({ what: 'money' }).lines.filter((one) => one.what === 'transfer');
-    expect(own.map((one) => [one.words, one.effect, one.fee])).toEqual([
-      ['USDC withdrawn', '-1', '1'],
-      ['USDC deposited', '0', '0'],
+    expect(own.map((one) => [one.words, one.more, one.effect, one.fee])).toEqual([
+      ['USDC moved to your wallet', 'From trading', '-1', '1'],
+      ['USDC moved to trading', 'From your wallet', '0', '0'],
     ]);
   });
 
@@ -68,17 +148,19 @@ describe('the list of what happened', () => {
     expect(['mara', 'mar', 'dec', 'december', 'sept', '22 dec'].map(lines)).toEqual([1, 0, 1, 1, 0, 1]);
   });
 
-  // Catches: a coin that came in on a day without a known price, told as a line that changed nothing.
-  it('says of a line that its worth isn’t known, and leaves it out of the sums by name', () => {
+  // Catches: a coin that came in on a day without a known price, told as a line that changed nothing, and 10,000 of it as "+$10,000.00": a screen
+  // writes `amount` in dollars.
+  it('says of a line that its worth isn’t known, how much of the coin it was, and leaves it out of the sums by name', () => {
     const all = rowsOf(
       movedOf({ ...none, passed: [passed('in', 'SOL', '3', 1, hash('f')), passed('in', 'USDC', '5', 1, hash('e'))] }),
       price,
     );
     const { lines, sums, gaps } = ask({}, all);
-    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: '3' });
+    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: null, coin: '3' });
+    expect(ask({ text: 'sol 3' }, all).lines).toHaveLength(1);
     expect(sums.in).toBe('5');
     expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
-    expect(activityFile({ lines, sums, gaps, more: false })).toContain('not known');
+    expect(activityFile({ lines, sums, gaps, more: false })).toContain(',SOL,3,not known,not known,');
   });
 
   it('writes no cell that a spreadsheet would run', () => {
@@ -86,6 +168,70 @@ describe('the list of what happened', () => {
     const text = activityFile({ lines: [line], sums: sumsOf([]), gaps: [], more: false });
     expect(text).toContain(`"'=HYPERLINK(""x"")",'-cmd,`);
     expect(text).toContain(',-30,');
+  });
+});
+
+describe('what a coin made when it was sold', () => {
+  const day = rowsOf(movedOf({ ...none, fills: soldOut }), price);
+  // Catches: a coin bought for $7,976.96 and sold for $7,967.54 told as a loss of its fees alone, $11.56, or as none.
+  it('is what came back less what was paid, the same by line, by day, by market, by coin and by year', () => {
+    const { lines, sums, gaps } = ask({}, day);
+    expect(sums).toMatchObject({
+      earned: '-9.885966',
+      net: '-9.885966',
+      fees: '-11.971696425',
+      sold: '2.142550425',
+      closed: '2.085730425',
+    });
+    expect(sum(lines.map((one) => one.effect!))).toBe('-9.885966');
+    expect(gaps).toEqual([]);
+    const days = daysOf(day, [], ago(1), NOW);
+    expect(sum(days.map((one) => one.booked))).toBe('-9.885966');
+    const xrp = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.booked));
+    expect(sum(xrp)).toBe('-9.421458');
+    expect(days.flatMap((one) => one.markets!.filter((x) => x.sold).map((x) => x.market))).toContain('XRP-USDC');
+    expect(coinsSold(day)).toEqual({ 'XRP-USDC': '-9.421458' });
+    expect(yearsOf(day, [], NOW)).toMatchObject([{ booked: '-9.885966', sold: '2.142550425' }]);
+  });
+
+  it('takes the average of what was paid, and begins again once everything is sold', () => {
+    const one = (side: 'buy' | 'sell', amount: string, at: string, days: number) => ({
+      ...fill('ETH-USDC', side, amount, at, days, null, '0'),
+      builderFee: '0',
+    });
+    const made = (...fills: VenueFill[]) =>
+      rowsOf(movedOf({ ...none, fills }), price).flatMap((row) => (row.sold === null ? [] : [str(row.sold)]));
+    // 1 at 2,000 and 1 at 3,000: half of it for 1,500 made 250, the rest for 3,900 made 150, and the next purchase has a price of its own
+    expect(
+      made(
+        one('buy', '1', '2000', 9),
+        one('buy', '1', '3000', 8),
+        one('sell', '0.5', '3000', 7),
+        one('sell', '1.5', '2600', 6),
+        one('buy', '1', '100', 5),
+        one('sell', '1', '90', 4),
+      ),
+    ).toEqual(['-10', '150', '250']);
+  });
+
+  // Catches: a coin that somebody was sent, sold and told as if all of it were gain, or as if it had made nothing.
+  it('says that it isn’t known of a coin that wasn’t bought here, and counts its fee', () => {
+    const arrivals = [
+      { arrivalId: 'x', kind: 'transfer_in', asset: 'ETH', amount: '1', arrivedAt: new Date(ago(9)).toISOString() } as const,
+    ];
+    const fills = [
+      fill('ETH-USDC', 'sell', '1', '3000', 8, null, '0.99'),
+      fill('ETH-USDC', 'buy', '1', '2000', 7, null, '0.99'),
+      fill('ETH-USDC', 'sell', '1', '2100', 6, null, '0.99'),
+    ];
+    const all = rowsOf(movedOf({ ...none, arrivals, fills }), () => dec('2900')!);
+    const first = ask({ what: 'trades', to: ago(7.5) }, all);
+    expect(first.lines).toMatchObject([{ effect: null, fee: '1' }]);
+    expect(first.sums).toMatchObject({ earned: '-1', blind: ['ETH'] });
+    expect(first.gaps).toEqual(['What you made on the ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted']);
+    // once all of it was gone, what is bought next has a price again
+    expect(ask({ what: 'trades', from: ago(7.5) }, all)).toMatchObject({ gaps: [], sums: { earned: '98', sold: '100' } });
+    expect(coinsSold(all)).toEqual({ 'ETH-USDC': null });
   });
 });
 

@@ -22,6 +22,7 @@ export interface MarketReads {
   positions: Store<Known<readonly Position[]>>;
   trades: Store<Known<readonly Trade[]>>;
   untold: Store<Known<readonly Untold[]>>;
+  sold: Store<Known<Readonly<Record<MarketId, string | null>>>>;
   now(): Time;
 }
 export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'> &
@@ -29,7 +30,7 @@ export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'
 
 const MINUTE = 60_000;
 const MOST = 8;
-const NOT_LISTED = { missing: 'unread', why: 'Not listed.' } as const;
+const NOT_LISTED = { missing: 'unread', why: 'This market isn’t traded here. Type its name in the search line to see what is.' } as const;
 const everywhere = () => '';
 
 /** Worked out again when what it is about changes, and otherwise at most once in `everyMs`: rows must not jump under a finger. */
@@ -117,9 +118,14 @@ export function createMarkets(reads: MarketReads): MarketPart {
       () => id,
       (get) => {
         const one = asKnown(get(asset(id)));
-        const mine = [asKnown(get(reads.positions)), asKnown(get(reads.trades)), asKnown(get(reads.untold))] as const;
+        const mine = [
+          asKnown(get(reads.positions)),
+          asKnown(get(reads.trades)),
+          asKnown(get(reads.untold)),
+          asKnown(get(reads.sold)),
+        ] as const;
         if (!has(one)) return one;
-        return all(mine, (positions, trades, untold) => didOf(one.value.markets, { positions, trades, untold }));
+        return all(mine, (positions, trades, untold, sold) => didOf(one.value.markets, { positions, trades, untold, sold }));
       },
     ),
   );

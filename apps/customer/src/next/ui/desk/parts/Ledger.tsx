@@ -7,7 +7,7 @@ import type { Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { SavedHours } from './Snapshot';
 import { FirstSteps } from '../FirstTrade';
-import { asRead, coverage, urgency, useNearLiquidation } from '../protection';
+import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
@@ -202,8 +202,12 @@ function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean
           {price(r.trigger ?? r.price, m)} {!watching && <Icon name="edit" size={11} />}
         </button>
       </td>
-      <td>{units(r.size)}</td>
-      <td className={partial ? 'partial' : ''} aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}>
+      <td data-own>{units(r.size)}</td>
+      <td
+        data-own
+        className={partial ? 'partial' : ''}
+        aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}
+      >
         {units(r.filled)}
         {partial && <small> / {units(r.size)}</small>}
       </td>
@@ -405,7 +409,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={onItsWay(os, r.market)}
-                          row={visible.is === 'known' || quiet ? r : { ...r, guardsRead: 'old' }}
+                          row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />
                       ))}

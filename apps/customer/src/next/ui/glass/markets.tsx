@@ -69,7 +69,7 @@ const num = (v: string | null | undefined): number | null => (v === null || v ==
 const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
-  { k: 'day', w: 58, word: 'Today', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
+  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
   { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
@@ -254,11 +254,14 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
   }, [walk]);
+  const [said, tell] = useState('');
   const first = lists?.[0]?.id,
     star = useCallback(
       (a: Asset, yes: boolean): void => {
         const id = first;
-        if (id) void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
+        if (!id) return;
+        void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
+        tell(`${yes ? 'You follow' : 'You no longer follow'} ${a.name ?? a.symbol}`);
       },
       [plug, first],
     );
@@ -280,12 +283,12 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
   return (
     <div className="overview">
-      <Pane className="whole" edge={20} label="The whole market today">
+      <Pane className="whole" edge={20} label="The whole market in 24 hours">
         <header className="w-head">
           <div>
             <h1>
               {!whole
-                ? 'The market today'
+                ? 'The market in 24 hours'
                 : far
                   ? `${far} of ${counted.length} move at least twice as far as usual`
                   : `A calm day: none of ${counted.length} moves twice as far as usual`}
@@ -293,8 +296,8 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             <p>
               {whole ? (
                 <>
-                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. The middle one{' '}
-                  {(middle ?? 0) < 0 ? 'lost' : 'gained'} <b>{pct(String(Math.abs(middle ?? 0)), 1, false)}</b>
+                  <b className="up">{rose}</b> rose and <b className="down">{fell}</b> fell. Median move{' '}
+                  <b>{pct(String(middle ?? 0), 1)}</b>
                 </>
               ) : (
                 (why ??
@@ -305,7 +308,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             </p>
           </div>
           <div className="w-sum">
-            <strong>{whole ? `$${brief(traded)}` : ''}</strong>
+            <strong data-open>{whole ? `$${brief(traded)}` : ''}</strong>
             <p>{whole ? 'traded in 24 hours' : ''}</p>
           </div>
         </header>
@@ -317,11 +320,11 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           <span>
             {far && sort.k !== 'times' ? (
               <button type="button" onClick={() => by({ k: 'times', up: false })}>
-                Most unusual first
+                Sort by unusual
               </button>
             ) : sort.k !== 'volume' ? (
               <button type="button" onClick={() => by({ k: 'volume', up: false })}>
-                Most traded first
+                Sort by traded
               </button>
             ) : null}
           </span>
@@ -340,6 +343,9 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           mine={mine}
           empty={!!all && !walkable.length}
         />
+        <p className="unseen" role="status">
+          {said}
+        </p>
       </Pane>
     </div>
   );
@@ -499,9 +505,21 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       case 'carry':
         return f?.carry ? <span className={tone(String(-Number(f.carry)))}>{cash(String(-Number(f.carry)), true)}</span> : '–';
       case 'interest':
-        return f?.interest ? <span className="soft">${brief(f.interest)}</span> : '–';
+        return f?.interest ? (
+          <span className="soft" data-open>
+            ${brief(f.interest)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'volume':
-        return f?.volume ? <span className="soft">${brief(f.volume)}</span> : '–';
+        return f?.volume ? (
+          <span className="soft" data-open>
+            ${brief(f.volume)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'listed':
         return f?.listed ? (
           <span className="soft">{Date.now() - f.listed > 300 * 86_400_000 ? new Date(f.listed).getFullYear() : date(f.listed)}</span>
@@ -520,7 +538,8 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
     >
       <button
         type="button"
-        tabIndex={-1}
+        /* The chosen line's own star is reached with Tab; two hundred of them would be a wall. */
+        tabIndex={on ? 0 : -1}
         className="m-star"
         aria-pressed={follows}
         aria-label={follows ? `Stop following ${a.symbol}` : `Follow ${a.symbol}`}
@@ -536,7 +555,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       </button>
       <Face of={a.symbol} share={a.group === 'stock'} />
       <span className="m-name">
-        {a.name ?? a.symbol}
+        <span>{a.name ?? a.symbol}</span>
         {a.name && a.name !== a.symbol ? <small>{a.symbol}</small> : null}
         {mine ? <i title="You have some" /> : null}
       </span>

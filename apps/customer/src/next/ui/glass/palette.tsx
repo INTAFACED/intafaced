@@ -1,3 +1,4 @@
+import { idea, useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -6,12 +7,13 @@ import { add } from '../../base/dec.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
-import type { Visit } from '../../base/house.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import {
+  costOf,
   Face,
   HouseIs,
   Moved,
@@ -30,30 +32,44 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
+import {
+  baseOf,
+  coinOf,
+  futureOf,
+  idOf,
+  known,
+  marketOf,
+  needs,
+  repairs,
+  waitsFor,
+  whereOf,
+  laterPage,
+  pageAt,
+  type Page,
+} from '../columns/trail.ts';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
-import { WouldIs, wouldOf } from './would.ts';
-import { useKept, useOn } from '../columns/kept.ts';
+import { DraftSum, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { turn } from './tuner.tsx';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk'): void;
+  room(r: Room | 'desk' | 'door'): void;
   here(): MarketId | null;
-  /** A room this product doesn't have. */ away?(to: Visit): void;
 }
 
-export function useCommand({ plug, go, room, here, away }: Props) {
-  const now = useRef({ go, room, here, away });
-  now.current = { go, room, here, away };
+export function useCommand({ plug, go, room, here }: Props) {
+  const now = useRef({ go, room, here });
+  now.current = { go, room, here };
   return useMemo(() => {
     let caught: Page | null = null,
       looking = false;
@@ -63,9 +79,9 @@ export function useCommand({ plug, go, room, here, away }: Props) {
     };
     const places: Place[] = (
       [
-        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins shares', { k: 'markets' }],
         ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
         ['people', 'Send money', 'pay transfer', { k: 'people' }],
@@ -73,8 +89,25 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+        [
+          'account',
+          'Your account',
+          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
+          { k: 'account' },
+        ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    places.push({
+      id: 'colours',
+      title: 'Colours',
+      also: 'colors tones themes look dark light corners',
+      kind: 'setting',
+      go: () => {
+        if (looking) return;
+        turn(true);
+      },
+    });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -85,12 +118,16 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       money: (draft) => to({ k: 'suremoney', draft }),
       sale: (ask) => to({ k: 'suresell', ask }),
       told: (words, good) => to({ k: 'told', words, good }),
+      person: (act) => to({ k: 'account', act }),
       visit: (v) => {
-        if (v.market) to(coinOf(plug, v.market));
+        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+        else if (v.market) to(coinOf(plug, v.market));
         else if (looking) return;
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
-        else now.current.away?.(v);
+        else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
+        else if (v.room === 'door') now.current.room('door');
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {
@@ -98,10 +135,10 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       const t = r.thing;
       if (t.is === 'market') return coinOf(plug, t.market.id);
       if (t.is === 'position') return coinOf(plug, t.position.market);
-      if (t.is === 'trade') return coinOf(plug, t.trade.market);
+      if (t.is === 'trade') return { k: 'deal', market: t.trade.market, id: t.trade.id };
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
-        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+        return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
       if (t.is === 'place') {
         caught = null;
         looking = true;
@@ -113,7 +150,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         return caught;
       }
       if (r.off) return null;
-      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
+      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
       const d = r.do ?? r.acts?.[0]?.do;
       if (d?.to === 'review') return { k: 'sure', draft: d.draft };
       if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
@@ -132,6 +169,8 @@ export function useCommand({ plug, go, room, here, away }: Props) {
   }, [plug]);
 }
 
+/** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
+const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
 interface Entry {
   key: string;
@@ -163,6 +202,7 @@ const ABOUT: Record<string, readonly [string, string]> = {
   wallet: ['wallet', 'The coins and dollars that only you can move.'],
   buy: ['in', 'Pick a coin, say how much.'],
   desk: ['chart', 'The full trading desk.'],
+  account: ['person', 'How safe it is, who is signed in, and what happened.'],
   home: ['go', 'What you have, what needs you, what comes next.'],
 };
 /** What it is written as, and at which place when two things carry its name. */
@@ -172,11 +212,16 @@ const written = (plug: Plug, a: Asset): string => {
 };
 const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['more'] => {
   const a = known(plug.daily?.asset(id).read()),
-    m = a ? marketOf(plug, a) : main;
+    m = a ? marketOf(plug, a) : main,
+    future = a ? futureOf(plug, a) : known(plug.markets.read())?.find((x) => x.id === main)?.kind === 'perp' ? main : null;
   return [
     ...(own ? [['Buy', { k: 'swap', id, way: 'buy' }] as const] : []),
-    ['Long', { k: 'trade', id, market: m, side: 'long' }],
-    ['Short', { k: 'trade', id, market: m, side: 'short' }],
+    ...(future
+      ? [
+          ['Long', { k: 'trade', id, market: future, side: 'long' }] as const,
+          ['Short', { k: 'trade', id, market: future, side: 'short' }] as const,
+        ]
+      : []),
     ['Alert', { k: 'alert', id, market: m }],
   ] as Entry['more'];
 };
@@ -194,7 +239,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
       page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page,
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -231,6 +276,7 @@ function starts(plug: Plug): Entry[] {
       page: { k: 'coin', id },
       look: <CoinLook id={id} />,
       more: [
+        ['All of this trade', { k: 'deal', market: p.market, id: null }],
         ['Move the stop', { k: 'exit', id, market: p.market, what: 'stop' }],
         ['Close half', { k: 'sure', draft: { do: 'close', market: p.market, share: '0.5', kind: 'market' } }],
       ],
@@ -258,9 +304,13 @@ function starts(plug: Plug): Entry[] {
   for (const [say, words] of [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
-      : [['buy btc 25', 'Buys Bitcoin for 25 dollars. You see the review first.']]),
-    ['tell me when eth hits 1600', 'It rings while this page is open.'],
-    ['what if everything falls 10%', 'What your trades would make or lose.'],
+      : idea(plug)
+        ? [[idea(plug)!, 'See the size and estimated cost at the stop.']]
+        : []),
+    ...(first
+      ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
+      : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
+    ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
   ] as [string, string][])
     out.push({
       key: `say:${say}`,
@@ -284,7 +334,7 @@ function found(
     q = text.trim().toLowerCase(),
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
-  const clear = groups.some((g) => g.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line'))),
+  const clear = groups.some((g) => understood(g.rows)),
     told = asked(plug, text, clear),
     forms = told || clear ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
@@ -405,6 +455,7 @@ function found(
           look: id ? <CoinLook id={id} /> : null,
           more: id
             ? [
+                ['All of this trade', { k: 'deal', market: t.position.market, id: null }],
                 ['Move the stop', { k: 'exit', id, market: t.position.market, what: 'stop' }],
                 ['Close half', { k: 'sure', draft: { do: 'close', market: t.position.market, share: '0.5', kind: 'market' } }],
               ]
@@ -413,13 +464,13 @@ function found(
         continue;
       }
       if (t.is === 'danger') {
-        const n = needs(plug).find((x) => x.market === t.danger.market);
+        const n = repairs(plug).find((x) => x.market === t.danger.market);
         if (!n || !m || !id) continue;
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
           page: n.page.k === 'sure' ? coinOf(plug, n.market!) : n.page,
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
@@ -433,9 +484,9 @@ function found(
           title: `${m.base} ${t.trade.side}, closed`,
           note: when(t.trade.closedAt),
           end: <span className={`n ${tone(t.trade.result)}`}>{cash(t.trade.result, true)}</span>,
-          page: { k: 'coin', id },
+          page: cmd.lead(r),
           look: <CoinLook id={id} />,
-          more: [],
+          more: [[`See ${m.base}`, { k: 'coin', id }]],
         });
         continue;
       }
@@ -552,6 +603,9 @@ function found(
   return forms.length ? out.filter((e) => e.key.startsWith('form') || !e.page || !opens.has(JSON.stringify(e.page))) : out;
 }
 
+/** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
+const GAP = 14,
+  LEAST = 290;
 export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
@@ -559,9 +613,15 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     list = useRef<HTMLDivElement>(null),
     [own, pick] = useState<{ text: string; i: number } | null>(null),
     blank = !s.text.trim(),
-    would = useContext(WouldIs),
     times = useContext(HouseIs).times;
-  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd], () =>
+  const suggestion = useExample(plug);
+  useFirstLine(plug, (text) => {
+    if (!cmd.c.read().open) cmd.c.open();
+    cmd.c.type(text);
+    field.current?.focus();
+  });
+  const time = useAskedTime(plug, s.open ? s.text : '');
+  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
@@ -609,10 +669,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   const answer = s.open && !blank && !!on?.sum && !on.off,
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
-    page = answer ? JSON.stringify(on!.page ?? null) : '';
-  useOn([answer, move, page, plug, would], () => {
-    would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
-  });
+    lists = s.open && !answer && entries.length > 0;
   useEffect(() => {
     if (move === null) return;
     times?.line.put({ is: 'if', move }, true);
@@ -622,6 +679,17 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     };
   }, [move, times]);
   const stays = useRef(false);
+  // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
+  // the middle of the line, which stays where it is while the line grows.
+  const line = useRef<HTMLDivElement>(null),
+    [ends, setEnds] = useState<number | null>(null);
+  useOnLayout([move === null, s.open], () => {
+    const side = move === null ? null : document.querySelector('.home .line-if')?.getBoundingClientRect(),
+      box = line.current?.getBoundingClientRect();
+    if (!side || !box) return setEnds(null);
+    const past = side.left - GAP - (box.left + box.width / 2);
+    setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
+  });
   const shut = (): void => {
     cmd.c.type('');
     cmd.c.close();
@@ -654,7 +722,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   };
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
-      if (e.isComposing) return;
+      // The door lies over this page: what is typed there is no word for this line.
+      if (e.isComposing || field.current?.closest('[inert]')) return;
       const el = document.activeElement,
         mine = el === field.current,
         inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
@@ -693,6 +762,12 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         e.preventDefault();
         e.stopPropagation();
         choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
+        // the sentences of an answer are pressed too, so Tab goes on to them
+        return;
+      } else if (e.key === 'Tab' && !entries.length) {
+        // Nothing to choose from: Tab goes on to what stands there, and out of the line.
+        return;
       } else if (e.key === 'Tab' && st.open) {
         e.preventDefault();
         if (st.ghost && !e.shiftKey) cmd.c.take();
@@ -726,7 +801,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
           }}
         />
       ) : null}
-      <div className={`palette${s.open ? ' open' : ''}`}>
+      <div className={`palette${s.open ? ' open' : ''}`} ref={line}>
         <Pane as="div" className="say" r={8} edge={15}>
           <label>
             <Sign of="find" />
@@ -734,8 +809,13 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <input
                 ref={field}
                 value={s.text}
-                placeholder="Search, or say it: “close half of btc”"
+                placeholder={`Search, or say it: “${suggestion}”`}
                 aria-label="Search or say what to do"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={lists}
+                aria-controls={lists ? LIST : undefined}
+                aria-activedescendant={lists && on ? `${LIST}-${at}` : undefined}
                 autoComplete="off"
                 spellCheck={false}
                 onFocus={() => {
@@ -762,16 +842,16 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         </Pane>
         {s.open ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}`}
+            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
-            style={lens.style}
+            style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
             {answer ? (
               <>
                 <div className="a-top">
                   {move === null ? on!.face : <Sign of="line" />}
-                  <h4>
+                  <h4 aria-live="polite">
                     {move === null
                       ? on!.title
                       : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
@@ -786,7 +866,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                     </button>
                   )}
                 </div>
-                {on!.sum}
+                <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
@@ -807,7 +887,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <div className="a-none">
                 <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
                 <div>
-                  {['close half of btc', 'send 200 to mara', 'tell me when eth hits 1600'].map((w) => (
+                  {[suggestion, 'ETH', 'Markets'].map((w) => (
                     <button
                       key={w}
                       type="button"
@@ -824,12 +904,16 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               </div>
             ) : (
               <>
-                <div className="found-list" ref={list}>
+                <div className="found-list" ref={list} id={LIST} role="listbox" aria-label="What this can mean">
                   {entries.map((e, i) => (
-                    <div key={e.key}>
-                      {entries[i - 1]?.group !== e.group ? <h3>{e.group}</h3> : null}
+                    <div key={e.key} role="presentation">
+                      {entries[i - 1]?.group !== e.group ? <h3 role="presentation">{e.group}</h3> : null}
                       <button
                         type="button"
+                        id={`${LIST}-${i}`}
+                        role="option"
+                        aria-selected={i === at}
+                        aria-disabled={!!e.off || undefined}
                         className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
@@ -907,13 +991,15 @@ const verb = (e: Entry, plug: Plug): string => {
       ? 'Copy it'
       : p?.k === 'exit'
         ? `Set a ${p.what}`
-        : p?.k === 'move'
-          ? waitsFor(plug, p.id)
-          : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
-            ? 'Review'
-            : p?.k === 'people'
-              ? 'Choose who'
-              : 'Open';
+        : p?.k === 'margin'
+          ? 'Change it'
+          : p?.k === 'move'
+            ? waitsFor(plug, p.id)
+            : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
+              ? 'Review'
+              : p?.k === 'people'
+                ? 'Choose who'
+                : 'Open';
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (
@@ -952,7 +1038,7 @@ function CoinLook({
         <Price live id={market} />
       </strong>
       <p>
-        <Moved live id={market} /> today
+        <Moved live id={market} /> in 24h
       </p>
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
@@ -999,7 +1085,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   useLive(plug.account);
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
-    b = market ? baseOf(plug, market) : '';
+    b = market ? baseOf(plug, market) : '',
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <div className="coin-look">
       <header>
@@ -1020,14 +1108,29 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
-            {cash(atStop(v), true)}
+        {stop.at ? (
+          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {v.exits?.target ? (
-          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
-            {cash(atTarget(v), true)}
+        {stop.near ? (
+          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
+            {cash(stop.near, true)}
+          </Pair>
+        ) : null}
+        {stop.reach ? (
+          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+            {cash(stop.reach.makes, true)}
+          </Pair>
+        ) : null}
+        {stop.whole ? (
+          <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
+            {cash(stop.whole, true)}
+          </Pair>
+        ) : null}
+        {target.at ? (
+          <Pair name={`Target at ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

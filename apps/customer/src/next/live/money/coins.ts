@@ -1,4 +1,4 @@
-/** What a coin did for the person who holds it: in the last 24 hours, and since they bought it at the exchange. */
+/** What a coin did for the person who holds it: in the last 24 hours, since they bought it at the exchange, and when they sold it there. */
 import { add, compare, dec, ratio, roundScaled, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Holding, Time } from '../../plug';
 import type { Moved } from './moved';
@@ -11,12 +11,18 @@ const ROUNDED = dec('0.00000001')!;
 type Of = Pick<Holding, 'asset' | 'where' | 'amount' | 'price' | 'value' | 'change24h' | 'onItsWay'>;
 
 interface Step {
+  /** The move it is a part of. */
+  readonly id: string;
   readonly at: Time;
   readonly many: Scaled;
   /** Null: it wasn't bought or sold for dollars. */
   readonly paid: Scaled | null;
   readonly bare: Scaled;
   readonly size: Scaled;
+  /** What a fee that was taken in this very coin came to in dollars. */
+  readonly fee: Scaled;
+  /** It was traded, for dollars or for another coin. */
+  readonly traded: boolean;
 }
 /** What each move did to each coin in each place, the oldest first: how many came or went, and the dollars that were paid or got for them, with the fee and without. */
 function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
@@ -31,9 +37,16 @@ function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
       // a coin that was sent, or exchanged for another coin, has no price here
       const traded = move.kind === 'spot' && dollars !== ZERO && here.every((leg) => leg.asset === own.asset || isDollar(leg.asset));
       const [inCoin, fee] = [move.fee?.asset === own.asset, move.fee?.amount ?? ZERO];
+      const base = { id: move.id, at: move.at, many, traded: move.kind === 'spot' };
       const step: Step = traded
-        ? { at: move.at, many, paid: -dollars, bare: inCoin ? -dollars : sub(-dollars, fee), size: inCoin ? add(many, fee) : many }
-        : { at: move.at, many, paid: null, bare: ZERO, size: many };
+        ? {
+            ...base,
+            paid: -dollars,
+            bare: inCoin ? -dollars : sub(-dollars, fee),
+            size: inCoin ? add(many, fee) : many,
+            fee: inCoin ? times(fee, move.each?.price ?? ZERO) : ZERO,
+          }
+        : { ...base, paid: null, bare: ZERO, size: many, fee: ZERO };
       const steps = all.get(key);
       if (steps) steps.push(step);
       else all.set(key, [step]);
@@ -45,11 +58,12 @@ function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
 const keyOf = (one: Pick<Holding, 'asset' | 'where'>) => `${one.where} ${one.asset}`;
 /** Read once for each list: a price that moves doesn't go through years of trades again. */
 const read = new WeakMap<readonly Moved[], Map<string, Step[]>>();
-function stepsOf(one: Of, moved: readonly Moved[]): readonly Step[] {
+function everyStep(moved: readonly Moved[]): ReadonlyMap<string, readonly Step[]> {
   const known = read.get(moved) ?? readSteps(moved);
   read.set(moved, known);
-  return known.get(keyOf(one)) ?? [];
+  return known;
 }
+const stepsOf = (one: Of, moved: readonly Moved[]): readonly Step[] => everyStep(moved).get(keyOf(one)) ?? [];
 
 /** What it made in 24 hours, with what was paid and got for it since. Null: some of it came or went another way, or a price is missing. */
 export function dayOf(one: Of, moved: readonly Moved[], now: Time): string | null {
@@ -76,6 +90,39 @@ interface Lot {
   readonly bare: Scaled;
   readonly size: Scaled;
 }
+/**
+ * What every sale of a coin for dollars made, by the id of its move: what came back less what those coins had cost on average, both without their
+ * fees, because a fee is counted on the day it was paid. Null: some of these coins didn't come from a purchase here, so nobody knows their cost.
+ * What the sales take away together is to the last digit what the purchases brought in, so together with the fees they come to the dollars that moved.
+ */
+export function soldOf(moved: readonly Moved[]): ReadonlyMap<string, Scaled | null> {
+  const made = new Map<string, Scaled | null>();
+  for (const [key, steps] of everyStep(moved)) {
+    if (isDollar(key.slice(key.indexOf(' ') + 1))) continue;
+    /** How many are there, and what they cost without fees. Null: not known. */
+    let held: Scaled = ZERO;
+    let cost: Scaled | null = ZERO;
+    /** More went than ever came: the lists begin after the first of them, so nobody can say either when none is left. */
+    let lost = false;
+    for (const step of steps) {
+      if (step.many > ZERO) {
+        held = add(held, step.many);
+        cost = cost === null || step.paid === null ? null : add(cost, sub(step.bare, step.fee));
+        continue;
+      }
+      const left = add(held, step.many);
+      if (left < -ROUNDED) lost = true;
+      const last = left <= ROUNDED;
+      // a part takes its share along, rounded up so that no gain is told larger than it is, and the last ones take all that is left
+      const share: Scaled | null = lost || cost === null ? null : last ? cost : (cost * -step.many + held - 1n) / held;
+      if (step.traded) made.set(step.id, share === null || step.paid === null ? null : sub(sub(step.fee, step.bare), share));
+      // what is bought once they are gone has nothing to do with those
+      [held, cost] = last && !lost ? [ZERO, ZERO] : [left, share === null || cost === null ? null : sub(cost, share)];
+    }
+  }
+  return made;
+}
+
 /** Since when it is held, at what average price, what it cost with its fees and what it gained. Null: some of it came another way. */
 export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding['bought']> | null {
   const [value, amount] = [dec(one.value), dec(one.amount)];

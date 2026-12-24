@@ -4,9 +4,9 @@ import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/id
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { IDENTITY_AUTH_OUTER_LOGIN } from '@intafaced/contracts/identity-auth-procedures';
 import { betaRooms } from '../../../app/beta-volt';
-import { currentReturnLocation, navigate } from '../../../app/location';
+import { currentReturnLocation, navigate, opensNext } from '../../../app/location';
 import { safeReturnTo } from '../../../app/navigation';
-import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
+import { cameByTheFrontDoor, closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
 import { useVenueMarketStatesIf } from '../../../data/venue-market-states';
 import { callAs } from '../../../shared/api';
 import { unheard, useAskAgain } from '../../../shared/ask-again';
@@ -70,6 +70,12 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   const leave = (to?: string) => {
     const onSignIn = location.pathname.startsWith('/login');
     const back = to ?? returnTo ?? (onSignIn ? DESK_PATH : undefined);
+    // Whoever signed in here and has the new front goes on in it. The page behind this sheet is the old one, so it stays covered until then.
+    const on = back ?? currentReturnLocation();
+    if (way.step !== 'checks' && opensNext(on)) {
+      const home = !returnTo && on === DESK_PATH && cameByTheFrontDoor();
+      return navigate(home ? '/home' : on, home || onSignIn);
+    }
     closeWayIn({ changed: userId !== null });
     if (back && back !== currentReturnLocation()) navigate(back, onSignIn);
   };

@@ -1,8 +1,24 @@
 /** A figure that nobody knows right now is never told as zero. */
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Change, CoinChange, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
+import type {
+  Account,
+  Change,
+  CoinChange,
+  Danger,
+  Exit,
+  Holding,
+  Live,
+  Market,
+  Order,
+  Owned,
+  Plug,
+  Position,
+  Quote,
+  Trade,
+} from '../../plug.ts';
+import { countedOf } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -53,14 +69,14 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const dark = plugWith(null, {});
   expect(title(dark, 'how much btc do i have')).toBe('You own 0.00000012 BTC. What it is worth isn’t known now');
   expect(title(dark, 'what if btc drops 20%')).toBe('What that does to your BTC can’t be counted right now');
-  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved today isn’t known now');
+  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved in 24 hours isn’t known now');
   expect(title(dark, 'how much money do i have')).toBe('You have $100.00 in trading. The rest isn’t known now');
 });
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
   expect(title(lit, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $1,000.00');
-  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% today');
+  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
@@ -93,6 +109,37 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: "No trade ended −$132,357.47" for a half that was closed, and a coin that was sold told as nothing or as its fees alone.
+it('keeps what a closed part and a sold coin brought apart from the count of trades', () => {
+  const day = partial<Day>({
+      at: new Date().setHours(0, 0, 0, 0),
+      closed: '-132355.33',
+      sold: '2.14',
+      funding: '0',
+      fees: '-117.35',
+      booked: '-132472.68',
+      won: 0,
+      lost: 0,
+      markets: [{ market: 'BTC-PERP', booked: '-132472.68' }],
+    }),
+    plug = (one: Day): Plug => ({
+      ...plugWith('5000', {}),
+      money: partial<Money>({ people: live([]), places: live([]), days: () => live([one]) }),
+    }),
+    told = asked(plug(day), 'how many trades did i win this week', false);
+  expect(told?.title).toBe('No trade of yours ended this week');
+  expect(told?.lines.map((l) => [l.words, l.text])).toEqual([
+    ['Trades that ended', 'none'],
+    ['Closed, whole or in part', '−$132,357.47'],
+    ['Coins you sold', '+$2.14'],
+    ['Funding', '$0.00'],
+    ['Fees', '−$117.35'],
+  ]);
+  // some of what was sold came as a gift
+  const blind = plug({ ...day, blind: ['BTC'] });
+  expect(title(blind, 'how much did i lose on btc today')).toBe('What you made on the BTC you sold isn’t known');
+});
+
 // Catches: "move everything to wallet" and "sell my best coin" answered with the coin that moved most, first in the list and on Enter, so that the transfer or
 // the form that was asked for never opens.
 it('never answers something to do with a figure', () => {
@@ -105,7 +152,7 @@ it('never answers something to do with a figure', () => {
       board: live(partial<Board>({ groups: [], rows: { BTC: partial<Figures>({ day: '0.05', counts: true }) } })),
     }),
   };
-  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most today');
+  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most in 24 hours');
   for (const does of [
     'move everything to wallet',
     'can you move everything to my wallet',
@@ -114,6 +161,14 @@ it('never answers something to do with a figure', () => {
     'buy the top coin',
   ])
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
+});
+
+// Catches: "use my trades" answered with "You have no open trade", so that nothing ever asks for the account it should bring.
+it('leaves bringing an account to the line that does it', () => {
+  const here = { ...plugWith('5000', {}), positions: live<readonly Position[]>([]), copy: partial<NonNullable<Plug['copy']>>({}) };
+  for (const brings of ['use my trades', 'copy my trades', 'use the trades of ', 'import my account'])
+    expect(asked(here, brings, false)?.title ?? null, brings).toBeNull();
+  expect(title(here, 'my trades')).not.toBe('no answer');
 });
 
 // Catches: a risk told too small. A stop that closes a part of a trade was counted as if it closed all of it, and of two trades in one coin only the first counted.
@@ -148,14 +203,69 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     });
   const risk = 'how much can i lose';
   expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
-    'From now, your trades can lose $1,000.00 down to the stop',
+    'From now, your trades can lose about $1,000.00 down to the stop',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
   expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
+  // Catches: "6 of your 7 trades can lose about $2,318.93" over four of them, which come to $1,901.11 (seen on the beta).
+  const eight = plug(...Array.from({ length: 8 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: String(49000 + i * 100) })));
+  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 down to their stops');
+  expect(asked(eight, risk, false)?.lines.map((l) => l.text)).toEqual([
+    '−$1,000.00',
+    '−$900.00',
+    '−$800.00',
+    '−$700.00',
+    '−$600.00',
+    '−$1,200.00',
+  ]);
+  expect(asked(eight, risk, false)?.lines.at(-1)?.words).toBe('3 more trades, to their stops');
+  // Catches: a seventh line, which no screen draws: the coins without a stop were the first to go.
+  const many = Array.from({ length: 6 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: '49000' })),
+    full = {
+      ...plug(...many, trade('A-PERP', 'long', null), trade('B-PERP', 'short', null)),
+      holdings: live([partial<Holding>({ asset: 'ETH', name: 'Ethereum', where: 'wallet', amount: '1', value: '3000' })]),
+    };
+  expect(asked(full, risk, false)?.lines.map((l) => `${l.words}: ${l.text}`)).toEqual([
+    'A long has no stop: up to $50,000.00',
+    'B short has no stop: no limit',
+    'T0 long, to its stop: −$1,000.00',
+    'T1 long, to its stop: −$1,000.00',
+    '4 more trades, to their stops: −$4,000.00',
+    'Your coins have no stop, worth: $3,000.00',
+  ]);
   const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
   expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
+});
+
+// Catches: a short told as ending at its target for all of the sum, while a buy that waits closes a part of it first, and a forced close that nobody can
+// rule out left unsaid.
+it('names what really fills, says that fees are not in it, and what can’t be ruled out', () => {
+  const at = (then: Partial<ReturnType<Plug['whatIf']>>): Plug => ({
+    ...plugWith('5000', {}),
+    holdings: live([]),
+    positions: live([partial<Position>({ market: 'BTC-PERP', side: 'short', size: '0.4968', mark: '47543', leverage: '2' })]),
+    whatIf: () => partial<ReturnType<Plug['whatIf']>>({ change: '1129.85', ...then }),
+    daily: partial<MarketsPart>({
+      find: (w: string) => (/^(btc|bitcoin)$/i.test(w) ? [partial<Found>({ asset })] : []),
+      asset: () => live(asset),
+      assets: live([asset]),
+    }),
+  });
+  const met = [
+    { what: 'buy', price: '46860' },
+    { what: 'target', price: '45410' },
+  ] as const;
+  const told = asked(
+    at({ positions: [{ market: 'BTC-PERP', profit: '1471.15', ends: 'target', fills: 1, met }] }),
+    'what if btc falls 10%',
+    false,
+  );
+  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
+  expect(told?.foot).toContain('before fees');
+  const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
 });
 
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
@@ -227,8 +337,16 @@ it('says whether the account can be left alone, and what needs the person', () =
   const leaving = { words: 'Your 1 stop stays at the exchange.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null },
     fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
     walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
-    bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
-    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+    bare = {
+      kind: 'no stop',
+      market: 'BTC-PERP',
+      words: 'BTC has no stop.',
+      title: 'BTC has no stop',
+      cost: '2090.92',
+      when: 'if it falls 50%',
+      fix,
+    } as const,
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), holds: live([]), ...one });
   const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
     const x = asked(plug(one), text, false);
     return [x?.title, x?.topic?.text, x?.page?.[0]];
@@ -241,7 +359,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
   expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
     'One thing needs you',
-    [['BTC has no stop', 'up to $2,090.92']],
+    [['BTC has no stop', '$2,090.92 if it falls 50%']],
   ]);
 
   // A market that is closed now leaves nothing to press, and that is no reason to say that nothing is wrong.
@@ -261,8 +379,119 @@ it('says whether the account can be left alone, and what needs the person', () =
   expect(said({ ...bare, fix: null }, shut)).toEqual(['2 things to know', [bare.words, shut.words]]);
   expect(said(bare, crash)).toEqual([
     '2 things to know',
-    ['BTC has no stop: up to $2,090.92.', expect.stringContaining('That liquidates you.')],
+    ['BTC has no stop: $2,090.92 if it falls 50%.', expect.stringContaining('That liquidates you.')],
   ]);
   expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
+});
+
+// Catches: "if everything falls 10%" that says $0, or the coins alone, while the trading account is still being read (#17643, #17612).
+it('counts a move of everything only once the account, the trades and the coins are there', () => {
+  const none = <T>(is: 'loading' | 'unknown'): Live<T> => ({
+    read: () => (is === 'loading' ? { is } : { is, why: 'No.' }),
+    watch: () => () => undefined,
+  });
+  const all: Plug = { ...plugWith('5000', {}), account: live(partial<Account>({})), positions: live([]) };
+  expect(countedOf(all)).toBe('all');
+  for (const part of ['account', 'positions', 'holdings'] as const) {
+    expect(countedOf({ ...all, [part]: none('loading') })).toBe('reading');
+    expect(countedOf({ ...all, [part]: none('unknown') })).toBe('unread');
+  }
+  const gap = { id: 'trading', where: 'trading', words: 'Your trading account couldn’t be read' };
+  expect(countedOf({ ...all, money: partial<NonNullable<Plug['money']>>({ gaps: live([gap as never]) }) })).toBe('unread');
+});
+
+// Catches: a coin with a stop or a waiting sale told as falling or rising past it, a waiting buy told as "nothing changes for you", and "falls to 0" told
+// as no fall at all. The figures are those of the trading review of 24 December.
+describe('what waits on a coin is counted when somebody asks what a move does', () => {
+  const COIN = partial<Market>({ id: 'XRP-USDC', kind: 'spot', base: 'XRP', quote: 'USDC', name: 'XRP', priceStep: () => '0.0001' }),
+    xrp = partial<Asset>({ id: 'XRP', symbol: 'XRP', name: 'XRP', group: 'crypto', main: 'XRP-USDC', markets: ['XRP-USDC'], about: null }),
+    order = (side: 'buy' | 'sell', price: string, size: string): Order =>
+      partial<Order>({
+        id: side,
+        market: 'XRP-USDC',
+        kind: 'limit',
+        side,
+        price,
+        size,
+        filled: '0',
+        trigger: null,
+        closesOnly: false,
+        role: 'entry',
+      });
+  const plug = (amount: string | null, orders: Order[], stop: string | null = null): Plug => ({
+    ...plugWith('5000', {}),
+    markets: live([COIN]),
+    orders: live(orders),
+    holdings: live(
+      amount
+        ? [
+            partial<Holding>({
+              asset: 'XRP',
+              name: 'XRP',
+              where: 'trading',
+              amount,
+              price: '0.8',
+              value: String(Number(amount) * 0.8),
+              day: null,
+            }),
+          ]
+        : [],
+    ),
+    owned: live(
+      amount
+        ? [
+            partial<Owned>({
+              market: 'XRP-USDC',
+              asset: 'XRP',
+              size: amount,
+              value: String(Number(amount) * 0.8),
+              cost: null,
+              stop: stop ? { orderId: 's', trigger: stop, result: null, open: null } : null,
+              target: null,
+              stopsRead: 'known',
+              guards: stop ? [{ price: stop, size: amount }] : [],
+            }),
+          ]
+        : [],
+    ),
+    quotes: live({ 'XRP-USDC': partial<Quote>({ mark: '0.8', change24h: null }) }),
+    quote: () => live(partial<Quote>({ mark: '0.8', change24h: null })),
+    daily: partial<MarketsPart>({
+      find: (w: string) => (/^xrp$/i.test(w) ? [partial<Found>({ asset: xrp })] : []),
+      asset: () => live(xrp),
+      assets: live([xrp]),
+    }),
+  });
+  const words = (of: Plug, text: string) => asked(of, text, false)?.lines.map((l) => `${l.words}: ${l.text}`);
+  const both = plug('9993', [order('sell', '0.95', '9993')], '0.65');
+  it('a stop and a target end it on the way', () => {
+    expect(title(both, 'what if xrp falls to 0.50')).toBe('If XRP falls 38%, you lose $1,498.95');
+    expect(words(both, 'what if xrp falls to 0.50')).toContain('Your 9,993 XRP, sold at your stop at 0.6500: −$1,498.95');
+    expect(title(both, 'what if xrp rises to 1')).toBe('If XRP rises 25%, you make $1,498.95');
+    expect(words(both, 'what if xrp rises to 1')).toContain('Your 9,993 XRP, sold at your target at 0.9500: +$1,498.95');
+  });
+  it('a buy that waits is told with its condition, and where it isn’t reached that is told', () => {
+    const waiting = plug(null, [order('buy', '0.65', '153')]);
+    expect(title(waiting, 'what if xrp falls to 0.50')).toBe('If XRP falls 38%, you lose $22.95');
+    expect(words(waiting, 'what if xrp falls to 0.50')).toContain('If your buy of 153 XRP at 0.6500 fills: −$22.95');
+    expect(title(waiting, 'what if xrp falls to 0.70')).toBe('If XRP falls 13%, nothing changes for you');
+    expect(words(waiting, 'what if xrp falls to 0.70')).toContain('Your buy at 0.6500: isn’t reached');
+  });
+  it('the digit zero is the word zero, and all of it is gone', () => {
+    const bare = plug('9993', []);
+    for (const line of ['what if xrp falls to 0', 'what if xrp falls to zero', 'what if xrp goes to $0', 'what if xrp falls 100%'])
+      expect(title(bare, line)).toBe('If XRP goes to zero, you lose $7,994.40');
+    expect(title(both, 'what if xrp falls to 0')).toBe('If XRP goes to zero, you lose $1,498.95');
+  });
+  it('a move of everything is answered for somebody who only owns coins', () => {
+    expect(title(both, 'what if everything falls 30%')).toBe('If everything falls 30%, you lose $1,498.95');
+    expect(words(both, 'what if everything falls 20%')).toContain('End at their stop: XRP you own');
+    expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
+      'Fill on the way: XRP coin, buy at 0.6500',
+    );
+  });
+  it('what can be lost begins with the stop of the coin', () => {
+    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 down to its stop');
+  });
 });

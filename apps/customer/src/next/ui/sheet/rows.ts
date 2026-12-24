@@ -1,5 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
-import { toPixel } from '../../base/dec.ts';
+import { add, toPixel } from '../../base/dec.ts';
+import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
+import { totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
@@ -60,32 +62,68 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
 export interface Now {
   quotes: Readonly<Record<MarketId, Quote>>;
   positions: ReadonlyMap<MarketId, Position>;
+  /** One for each thing in each place, with what is on its way there in it. */
   holdings: ReadonlyMap<string, Holding>;
+  /** The same as they were read: what is on its way to a place stands beside what lies there. */
+  each: readonly Holding[];
   /** What they own of each thing, wherever it lies. */
   coins: ReadonlyMap<string, Own>;
   places: ReadonlyMap<string, Place>;
   orders: readonly Order[];
+  /** What a move of the prices does something to, each coin with the stops and the orders that wait on it. */
+  lying: readonly Coin[];
   markets: ReadonlyMap<MarketId, Market>;
   board: Board | null;
   /** The trades that are over. */
   over: ReadonlyMap<string, Trade>;
   all: number;
 }
+/** The coin that a market buys and sells for dollars. Null: it is a market of futures, or one that is paid in something else. */
+export const coinIn = (m: Market | undefined): string | null => (m?.kind === 'spot' && m.quote === 'USDC' ? m.base : null);
+function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
+  const by = new Map<string, Holding>();
+  for (const h of holdings) {
+    const key = `${h.asset}|${h.where}`,
+      was = by.get(key);
+    by.set(
+      key,
+      was
+        ? {
+            ...(was.onItsWay ? h : was),
+            amount: add(was.amount, h.amount),
+            value: was.value === null || h.value === null ? null : add(was.value, h.value),
+          }
+        : h,
+    );
+  }
+  return by;
+}
 export function readNow(plug: Plug): Now {
   const { account, holdings: own } = plug.seen ?? plug,
     holdings = held(own.read()) ?? [],
-    a = held(account.read());
+    a = held(account.read()),
+    quotes = held(plug.quotes.read()) ?? {},
+    orders = held(plug.orders.read()) ?? [],
+    markets = new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m]));
   return {
-    quotes: held(plug.quotes.read()) ?? {},
+    quotes,
     positions: new Map((held(plug.positions.read()) ?? []).map((p) => [p.market, p])),
-    holdings: new Map(holdings.map((h) => [`${h.asset}|${h.where}`, h])),
+    holdings: inPlaces(holdings),
+    each: holdings,
     coins: ownOf(holdings),
     places: new Map((held(plug.money?.places.read()) ?? []).map((p) => [p.where, p])),
-    orders: held(plug.orders.read()) ?? [],
-    markets: new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m])),
+    orders,
+    lying: withWaits(
+      holdings,
+      resting(orders),
+      guarding(held(plug.owned?.read())),
+      (id) => coinIn(markets.get(id)),
+      (id) => quotes[id]?.mark ?? null,
+    ),
+    markets,
     over: new Map((held(plug.trades?.read()) ?? []).slice(0, 80).map((t) => [t.id, t])),
     board: held(plug.daily?.board?.read()),
-    all: toPixel(a?.everything ?? a?.equity ?? '0'),
+    all: toPixel((a && totalOf(a)) ?? '0'),
   };
 }
 
@@ -94,7 +132,7 @@ const OWN: Record<Kind, readonly string[]> = {
   coin: ['Amount', 'Worth', 'Price', '24 h', '24 h, $', 'Of everything', 'Order'],
   dollars: ['', 'Worth', '', '', '', 'Can leave now', ''],
   done: ['Size', 'Worth', 'Got in at', 'Got out at', 'After', 'Made', 'Closed by'],
-  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', 'Today'],
+  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', '× usual'],
 };
 const PLACE: Record<string, string> = { wallet: 'Your wallet', trading: 'Trading account', spending: 'Spending' };
 
@@ -192,7 +230,7 @@ export function partsOf(plug: Plug, room: Room, found: readonly Asset[] | null, 
     parts.push({
       id: 'watch',
       kind: 'watch',
-      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded today',
+      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded',
       heads: OWN.watch,
       rows,
     });
@@ -249,13 +287,35 @@ export interface If {
   change: number;
   /** Of that, in the open trades. */ trades: number;
   ends: WhatIf['positions'];
+  /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
+  /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
+  /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
+}
+/**
+ * Whether the trades and every coin are there to be counted. What "if every price moves" makes is a sum over all of them: with the trading account
+ * still being read it would be a nought, or the coins alone (#17643, #17612). What stood at the last visit isn't enough, because it has no trades.
+ */
+export type Counted = 'all' | 'reading' | 'unread';
+export function countedOf(plug: Plug): Counted {
+  const is = [plug.account, plug.positions, plug.holdings].map((one) => one.read().is);
+  if (is.includes('loading')) return 'reading';
+  const gaps = held(plug.money?.gaps.read()) ?? [];
+  return is.includes('unknown') || gaps.some((one) => one.id === 'trading') ? 'unread' : 'all';
 }
 export function ifAll(plug: Plug, n: Now, move: number): If {
-  const prices: Record<MarketId, string> = {};
-  for (const [id, p] of n.positions) prices[id] = String(toPixel(p.mark) * (1 + move));
-  const w = n.positions.size ? plug.whatIf(prices) : null;
-  const trades = Number(w?.change ?? 0);
-  let change = trades;
-  for (const h of n.holdings.values()) if (h.asset !== 'USDC') change += Number(h.value ?? 0) * move;
-  return { move, change, trades, ends: w?.positions ?? [] };
+  const opening = n.orders.flatMap(({ market }) => {
+    const mark = n.positions.has(market) ? null : n.quotes[market]?.mark;
+    return mark ? [{ market, mark }] : [];
+  });
+  const x = ifMoved(plug.whatIf, [...n.positions.values()], n.lying, move.toFixed(12), opening);
+  const trades = toPixel(x.trades ?? '0');
+  return {
+    move,
+    change: trades + toPixel(x.coins),
+    trades,
+    ends: x.ends,
+    own: x.own,
+    unsure: x.unsure,
+    ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
+  };
 }

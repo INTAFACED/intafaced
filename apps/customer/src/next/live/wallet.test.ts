@@ -1,0 +1,143 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const at = vi.hoisted(() => ({
+  user: 'TEST-user' as string | null,
+  /** What our service said about the wallet it made; null: nothing yet. */
+  said: null as { wallet: object | null; provider: object | null } | null,
+  wallets: [] as { info: object; provider: object }[],
+  opens: true,
+  held: null as { provider: object } | null,
+  problem: null as string | null,
+  /** The wallets that say no when they are asked. */
+  no: new Set<object>(),
+  choice: null as string | null,
+  connect: vi.fn(async (wallet: { provider: object }) => {
+    const no = at.no.has(wallet);
+    Object.assign(at, { held: no ? null : wallet, problem: no ? 'connectRejected' : null });
+  }),
+}));
+const wallet = (name: string, rdns: string, lets: boolean) => ({
+  info: { uuid: `TEST-${name}`, name, rdns },
+  provider: { TEST: name, request: async () => (lets ? ['0x1111111111111111111111111111111111111111'] : []) },
+});
+const OURS = wallet('INTAFACED wallet', 'com.intafaced.wallet', true);
+const METAMASK = wallet('MetaMask', 'io.metamask', false);
+const RABBY = wallet('Rabby', 'io.rabby', true);
+const store = (read: () => unknown) => ({ read, watch: () => () => undefined });
+
+vi.mock('./services', () => ({
+  userId: store(() => at.user),
+  madeWallet: () => store(() => ({ data: at.said && { value: at.said }, failure: null, at: 0 })),
+  made: store(() => at.said),
+  walletNow: store(() => ({
+    status: at.held ? 'connected' : 'disconnected',
+    connected: at.held,
+    problem: at.problem,
+    wallets: at.wallets,
+    address: null,
+  })),
+  choice: { ...store(() => at.choice), set: (next: string | null) => void (at.choice = next) },
+  wallet: { connect: at.connect, start: () => undefined, stop: () => undefined },
+}));
+vi.mock('../../features/protocol/embedded-wallet/embedded-provider', () => ({
+  EMBEDDED_WALLET_RDNS: 'com.intafaced.wallet',
+  announce: () => {
+    if (!at.wallets.includes(OURS)) at.wallets = [...at.wallets, OURS];
+  },
+}));
+vi.mock('../../features/protocol/embedded-wallet/announced-wallet', () => ({ announcedWallet: () => (at.opens ? OURS : null) }));
+
+beforeEach(() => {
+  vi.resetModules();
+  at.connect.mockClear();
+  at.no.clear();
+  Object.assign(at, { user: 'TEST-user', said: null, wallets: [METAMASK], opens: true, held: null, problem: null, choice: null });
+});
+const HAS_OURS = { wallet: {}, provider: {} };
+const HAS_NONE = { wallet: null, provider: null };
+const CAN_HAVE_ONE = { wallet: null, provider: {} };
+
+// Catches: "Open your wallet" opening somebody's MetaMask, which signs from another address, while their own wallet was still loading.
+it.each([
+  ['nobody has said yet whether they have one of ours', null, true, null],
+  ['they have one of ours', HAS_OURS, true, OURS],
+  ['they have none of ours', HAS_NONE, true, METAMASK],
+  ['they have one of ours that cannot be opened here', HAS_OURS, false, METAMASK],
+])('opens the right wallet when %s', async (_what, said, opens, opened) => {
+  Object.assign(at, { said, opens });
+  const { connect } = await import('./wallet');
+  const refused = await connect();
+  if (!opened) expect(refused).toMatchObject({ refused: 'next.wallet_unread' });
+  expect(at.connect.mock.calls.every(([one]) => one === opened)).toBe(true);
+  expect(at.held).toBe(opened);
+});
+
+it('offers none before theirs has arrived', async () => {
+  at.said = HAS_OURS;
+  const { suggested } = await import('./wallet');
+  expect(suggested()).toBe('unread');
+  at.said = HAS_NONE;
+  expect(suggested()).toBe(METAMASK);
+});
+
+const isPicking = async () => (await import('./wallet')).picking.read();
+// Catches: with several wallets in the browser and none of ours, "Open your wallet" did nothing at all.
+it.each([
+  ['two others are here and none can be made', HAS_NONE, [METAMASK, RABBY]],
+  ['one other is here and ours can be made', CAN_HAVE_ONE, [METAMASK]],
+  ['none is here', HAS_NONE, []],
+])('asks which one when %s', async (_what, said, wallets) => {
+  Object.assign(at, { said, wallets });
+  const { connect, suggested } = await import('./wallet');
+  expect(suggested()).toBe('choose');
+  expect(await isPicking()).toMatchObject({ value: false });
+  expect(await connect()).toBeNull();
+  expect(await isPicking()).toMatchObject({ value: true });
+  expect(at.connect).not.toHaveBeenCalled();
+});
+
+it('goes on with the wallet they chose, on this device and at the next visit', async () => {
+  Object.assign(at, { said: HAS_OURS, wallets: [METAMASK, RABBY] });
+  const { connect, use } = await import('./wallet');
+  await connect();
+  expect(at.held).toBe(OURS);
+  expect(await use(RABBY as never)).toBe('used');
+  expect(at.choice).toBe('io.rabby');
+
+  // the page opens again: it lets us in without a question, so nobody has to press
+  vi.resetModules();
+  at.held = null;
+  const again = await import('./wallet');
+  await again.connect();
+  expect(at.held).toBe(RABBY);
+  expect(await again.use(OURS as never)).toBe('used');
+  expect(at.choice).toBeNull();
+});
+
+// Catches: the money of the wallet we made shown to somebody who trades from another one that is still locked.
+it('opens neither ours nor a locked one by itself when they chose the locked one', async () => {
+  Object.assign(at, { said: HAS_OURS, choice: 'io.metamask' });
+  const { startWallet, suggested } = await import('./wallet');
+  vi.stubGlobal('window', new EventTarget());
+  startWallet();
+  await vi.waitFor(() => expect(at.wallets).toContain(OURS));
+  vi.useFakeTimers();
+  await vi.advanceTimersByTimeAsync(1_000);
+  vi.useRealTimers();
+  expect(at.held).toBeNull();
+  expect(suggested()).toBe(METAMASK);
+  // it is gone from this browser: ours again
+  at.wallets = [OURS];
+  expect(suggested()).toBe(OURS);
+});
+
+it('keeps the wallet before it when the other one says no', async () => {
+  Object.assign(at, { said: HAS_OURS });
+  const { connect, use } = await import('./wallet');
+  await connect();
+  at.no.add(METAMASK);
+  expect(await use(METAMASK as never)).toBe('declined');
+  expect(at.held).toBe(OURS);
+  expect(at.choice).toBeNull();
+});

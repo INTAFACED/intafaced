@@ -9,7 +9,7 @@ import type { ListedCoin } from './market.js';
 import type { RealBook, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
 import { PracticeStore } from './store.js';
-import { PracticeVenue } from './venue.js';
+import { PracticeVenue, type PublicReads } from './venue.js';
 
 export const a = (value: string): Amount => parseAmount(value);
 export const f = (value: Amount): string => formatAmount(value);
@@ -59,8 +59,11 @@ export interface World {
   /** The real market's book in wide steps, by its coin and its figures: "BTC 3". */
   readonly wide: Map<string, RealBook>;
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
-  restart(): void;
+  /** `between` gets the file while no venue has it. */
+  restart(between?: () => void): void;
   close(): void;
+  /** Whether this address stands anywhere in the file. */
+  knows(address: string): boolean;
   /** The whole file as a backup takes it, while the venue goes on. */
   copy(): string;
   /** One level each side, `gap` apart, unless whole sides are given. */
@@ -70,7 +73,9 @@ export interface World {
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
-export function world(over: { readonly path?: string; readonly start?: string; readonly now?: string } = {}): World {
+export function world(
+  over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
+): World {
   const path = over.path ?? join(mkdtempSync(join(tmpdir(), 'practice-')), 'accounts.sqlite');
   let store = new PracticeStore(path);
   let trades = 0;
@@ -87,9 +92,11 @@ export function world(over: { readonly path?: string; readonly start?: string; r
       store,
       markets: COINS,
       start: a(over.start ?? '10000'),
+      addresses: over.addresses ?? null,
       warn: (message) => kept.warnings.push(message),
       history: {
         candles: async () => kept.opens,
+        candlesSoFar: async ({ endMs }) => ({ rows: kept.opens, wholeToMs: endMs }),
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
         wideBook: async ({ coin, figures }) => {
           const book = kept.wide.get(`${coin} ${figures}`);
@@ -109,8 +116,10 @@ export function world(over: { readonly path?: string; readonly start?: string; r
     path,
     ...kept,
     close: () => store.close(),
-    restart() {
+    knows: (address: string) => store.knows(address),
+    restart(between) {
       store.close();
+      between?.();
       store = new PracticeStore(path);
       w.venue = open();
     },

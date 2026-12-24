@@ -25,9 +25,11 @@ import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
+import { accountCopyRouter, accountLookRouter, type AccountCopyDoor } from './venue/account-copy.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { venueOwnActionsRouter } from './venue/own-actions-router.js';
 import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
@@ -235,7 +237,7 @@ export function createTradeRouter(
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
   dailyLoss?: VenueDailyLossLimits | null,
-  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf' | 'withdrawUnsent' | 'orderByKey'> | null,
+  venueDoor?: (Pick<UserVenueDoor, 'orderLabelsOf' | 'ownActionsOf' | 'withdrawUnsent' | 'orderByKey'> & AccountCopyDoor) | null,
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
   entryExits?: VenueEntryExits | null,
@@ -301,9 +303,12 @@ export function createTradeRouter(
     journal: tradeJournalRouter(journal),
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
+    accountCopy: accountCopyRouter(venueDoor),
+    accountLook: accountLookRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    venueOwnActions: venueOwnActionsRouter(venueDoor),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
     venueReview: venueReviewRouter(venues),
     venueAction: venueActionRouter(venues),

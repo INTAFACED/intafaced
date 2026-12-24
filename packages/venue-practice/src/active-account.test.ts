@@ -100,7 +100,12 @@ describe('an account that is filled with a past', () => {
       clock: () => new Date(FROM + DAYS * DAY),
       store: theirs,
       markets: COINS,
-      history: { wideBook: () => Promise.reject(new Error('not here')), candles: async () => [], fundingHistory: async () => [] },
+      history: {
+        wideBook: () => Promise.reject(new Error('not here')),
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+      },
       start: parseAmount('10000'),
     });
     const before = [];
@@ -127,9 +132,12 @@ describe('an account that is filled with a past', () => {
     const fills = bodies('fills');
     let total = parseAmount('25000');
     const coins: Record<string, bigint> = {};
+    const open: Record<string, bigint> = {};
     for (const fill of fills) {
       if (!fill.symbol.endsWith('-USDC')) {
-        total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+        const by = fill.side === 'buy' ? n(fill.amount) : -n(fill.amount);
+        open[fill.symbol] = (open[fill.symbol] ?? 0n) + by;
+        total -= (by * n(fill.price)) / 10n ** 18n + n(fill.venueFee) + n(fill.builderFee);
         continue;
       }
       const [coin, way] = [fill.symbol.slice(0, -5), fill.side === 'buy' ? 1n : -1n];
@@ -154,7 +162,12 @@ describe('an account that is filled with a past', () => {
     const [first, mine] = after.load();
     after.close();
     expect([first?.owner, formatAmount(first!.booked)]).toEqual([other, formatAmount(before[0]!.value[0]!.total)]);
-    expect([mine?.owner, formatAmount(mine!.booked)]).toEqual([owner, formatAmount(total)]);
+    // What the open positions cost has left with their purchases, and stands in the account until they are closed.
+    const positions = [...mine!.positions.entries()];
+    expect([mine?.owner, formatAmount(positions.reduce((sum, [, p]) => sum - p.cost, mine!.booked))]).toEqual([owner, formatAmount(total)]);
+    expect(Object.fromEntries(positions.map(([symbol, p]) => [symbol, p.size]))).toEqual(
+      Object.fromEntries(Object.entries(open).filter(([, size]) => size !== 0n)),
+    );
     expect([...mine!.positions.keys()]).toContain('BTC-PERP');
     expect(Object.fromEntries(mine!.coins)).toEqual(coins);
     expect(Object.keys(coins).sort()).toEqual(['BTC', 'HYPE']);

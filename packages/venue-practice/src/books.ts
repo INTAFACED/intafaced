@@ -1,0 +1,111 @@
+import type { AddressReader } from '@intafaced/address-reader';
+import type { AccountFound, BorrowedBook } from '@intafaced/venue-contracts';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import type { CopySource } from './copy.js';
+
+export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
+
+export interface BooksDeps {
+  readonly now: () => number;
+  /** Somebody of ours: they have an account here, or it is an address that one of them pasted. */
+  readonly ours: (address: string) => boolean;
+  readonly look: (source: CopySource) => AccountFound | null;
+  readonly warn: (message: string) => void;
+}
+
+const BOOKS = 3;
+const KEPT_MS = 30 * 60_000;
+/** After a round that found too few. */
+const AGAIN_MS = 60_000;
+const LOOKED_AT_MOST = 60;
+/** So many more are looked at for one whose trades matter, once there are enough that would do. */
+const BETTER_MOST = 15;
+const AT_ONCE = 2;
+/** Whoever trades one of these now may be anybody. Together they are what most books here are made of. */
+const WHERE = ['HYPE', 'SOL', 'XRP', 'DOGE', 'SUI', 'LINK', 'AAVE', 'xyz:NVDA', 'xyz:TSLA', 'xyz:GOLD'] as const;
+const SMALLEST = parseAmount('2000');
+const LARGEST = parseAmount('1000000');
+
+/** A book a person can take in at a glance and that comes over whole: a few trades in different markets, and no machine's hundred orders. */
+export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFound): boolean =>
+  steady &&
+  leftInAll === 0 &&
+  positions.length >= 3 &&
+  positions.length <= 10 &&
+  orders.length <= 20 &&
+  here >= SMALLEST &&
+  here <= LARGEST;
+
+/** Its trades are what the account is about: three of them are more than a crumb, and together they are at least half of what it is worth. */
+const matters = ({ positions, here }: AccountFound): boolean =>
+  positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
+
+const withoutStop = ({ positions, orders }: AccountFound): number =>
+  positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
+
+/**
+ * Two or three real books from the public chain, for whoever has no address of their own. They are picked among those who trade right now,
+ * only while somebody asks for them. Whose they are is known here and told to nobody, and none is ever one of our own people.
+ */
+export class BorrowedBooks {
+  private books: { readonly book: BorrowedBook; readonly address: string }[] = [];
+  private pickedAt = Number.NEGATIVE_INFINITY;
+  private picking = false;
+  private named = 0;
+  private readonly since: number;
+
+  constructor(
+    private readonly reads: BookReads,
+    private readonly deps: BooksDeps,
+  ) {
+    this.since = deps.now();
+  }
+
+  /** What there is now. The first who asks waits for them a little, and asks again. */
+  list(): readonly BorrowedBook[] {
+    const age = this.deps.now() - this.pickedAt;
+    if (!this.picking && age > (this.books.length < BOOKS ? AGAIN_MS : KEPT_MS)) void this.pick();
+    return this.books.map(({ book }) => book);
+  }
+
+  addressOf(id: string): string | null {
+    const address = this.books.find(({ book }) => book.id === id)?.address;
+    return address === undefined || this.deps.ours(address) ? null : address;
+  }
+
+  /** It can't be copied any more: its owner closed everything, or it is one of ours by now. */
+  drop(id: string): void {
+    this.books = this.books.filter(({ book }) => book.id !== id);
+  }
+
+  private async pick(): Promise<void> {
+    this.picking = true;
+    try {
+      const [coins, traders] = await Promise.all([this.reads.coins(), this.reads.traders(WHERE)]);
+      const found: ((typeof this.books)[number] & { readonly good: boolean })[] = [];
+      const best = () => [...found.filter(({ good }) => good), ...found.filter(({ good }) => !good)].slice(0, BOOKS);
+      // Nobody waits for the end of the round while there is nothing to offer.
+      const none = this.books.length === 0;
+      let better = BETTER_MOST;
+      const enough = () => found.filter(({ good }) => good).length >= BOOKS || (found.length >= BOOKS && better-- <= 0);
+      const left = traders.filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
+      const lookOn = async (): Promise<void> => {
+        for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
+          const real = await this.reads.account(address).catch(() => null);
+          const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
+          if (!one || !suits(one)) continue;
+          const markets = one.positions.map(({ symbol }) => symbol);
+          const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
+          found.push({ address, book, good: matters(one) });
+          if (none) this.books = best();
+        }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
+      if (found.length > 0) this.books = best();
+    } catch (error) {
+      this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.pickedAt = this.deps.now();
+    this.picking = false;
+  }
+}

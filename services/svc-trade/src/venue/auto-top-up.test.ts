@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { add, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PreparedVenueAction, type VenueSignature, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
@@ -11,8 +11,9 @@ import { InMemoryAutoTopUpStore } from './auto-top-up-store.js';
 import { VenueAutoTopUp, autoTopUpChangeKey } from './auto-top-up.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
+import { VenueBotRuntime } from './venue-bot-runtime.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
@@ -62,9 +63,11 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let person: Principal;
   let connection: MemoryWalletConnectionGate;
 
-  const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(TEST_NOW_MS) });
+  let clock: number;
+  const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date(clock) });
 
   beforeEach(async () => {
+    clock = TEST_NOW_MS;
     sim.setMark(ETH, a('3000'));
     sim.setIndex(ETH, a('3000'));
     await seedTestVenue(sim);
@@ -161,7 +164,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       actionKey: view.next!.actionKey,
       signature: await signed(view.next!),
     });
-    expect(after.permission).toMatchObject({ approved: true, agentName: 'auto-top-up' });
+    expect(after.permission).toMatchObject({ approved: true, agentName: 'protections' });
     expect(after.next).toBeNull();
     return after;
   }
@@ -334,11 +337,161 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect((await position()).margin).toBe(add(start.margin, a('10')));
   });
 
+  // Catches: turning top-ups off stops the key that also places the person's stops, or a stop's permission that was taken back goes on adding margin.
+  it('signs with the permission of the stops: turned off it leaves that one alone, and taken back there it adds nothing more', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    const stops = new VenueBotRuntime({
+      kind: 'protections',
+      sharedWith: () => [engine],
+      door,
+      keys,
+      keySeed: SEED,
+      freeze,
+      now: () => new Date(clock),
+      seedUnsetError: () => new Error('TEST: no seed'),
+    });
+    const summary = () => stops.agentSummary({ principal: person, owner, activeUses: async () => 0 });
+    await send(await stops.prepareAgentApproval({ principal: person, owner, frozenError: () => new Error('TEST: frozen') }));
+    const terms = { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '30', capsAddUp: true };
+
+    const on = await engine.set(person, terms);
+    expect(on).toMatchObject({ next: null, permission: { approved: true, agentName: 'protections', cap: '30' }, setting: { on: true } });
+    expect(await summary()).toMatchObject({ approved: true, otherUses: 1 });
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 1 });
+
+    expect(await engine.off(person, owner, ETH)).toMatchObject({ next: null, setting: { on: false } });
+    expect(await summary()).toMatchObject({ approved: true, otherUses: 0 });
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 0 });
+
+    expect(await engine.set(person, terms)).toMatchObject({ next: null, setting: { on: true, added: '0' } });
+    await stops.revokeAgent({ principal: person, owner });
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect((await view()).setting).toMatchObject({ on: false });
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+  });
+
+  // Catches: a freeze that ends the old agent and leaves the shared one adding margin.
+  it('a freeze ends it under the shared permission too', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    await engine.applySelfFreeze(person.userId);
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect((await view()).permission).toMatchObject({ approved: false });
+    expect((await position()).margin).toBe(start.margin);
+  });
+
+  // The invariant of a total that nobody types: it is never more than what the caps the person agreed to can add.
+  it('adds no more than the caps the person agreed to, however often they are given', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '10', permissionCap: '10' });
+    const cross = async () => {
+      await marginTo(add(level, a('5')));
+      await engine.tick();
+      await marginTo(sub(level, a('1')));
+      await engine.tick();
+      await engine.tick();
+    };
+    await cross();
+    await cross();
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+
+    let agreed = a('10');
+    for (const cap of ['10', '25', '30']) {
+      await engine.off(person, owner, ETH);
+      const on = await engine.set(person, {
+        owner,
+        symbol: ETH,
+        triggerLevel: formatAmount(level),
+        amountEach: '10',
+        cap,
+        capsAddUp: true,
+      });
+      const had = a(on.permission!.used);
+      expect(on.permission!.cap).toBe(formatAmount(add(had, a(cap))));
+      agreed = add(agreed, a(cap));
+      for (let i = 0; i < 5; i += 1) await cross();
+      const v = await view();
+      expect(compare(a(v.setting!.added), a(cap)) <= 0).toBe(true);
+      expect(compare(a(v.permission!.used), agreed) <= 0).toBe(true);
+      expect((await position()).margin).toBe(add(start.margin, a(v.permission!.used)));
+    }
+    // 10, then 10 of 10, 20 of 25 and 30 of 30.
+    expect((await view()).permission!.used).toBe('70');
+    await expect(
+      engine.set(person, {
+        owner,
+        symbol: ETH,
+        triggerLevel: formatAmount(level),
+        amountEach: '10',
+        cap: '10',
+        permissionCap: '5',
+        capsAddUp: true,
+      }),
+    ).rejects.toMatchObject({ code: 'trade.auto_top_up_field_invalid', field: 'Agent permission cap' });
+  });
+
+  // Catches: a top-up somebody set for one trade puts money into the next one they open in that market.
+  it('ends with its trade: the next one in that market gets nothing, and one missing look ends nothing', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const real = door.venue.bind(door);
+    let shows = true;
+    vi.spyOn(door, 'venue').mockImplementation(async () => {
+      const v = await real();
+      return new Proxy(v, {
+        get(target, prop) {
+          const value: unknown = Reflect.get(target, prop, target);
+          if (prop === 'positions' && !shows) return async (who: never) => ({ ...(await target.positions(who)), value: [] });
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    shows = false;
+    await engine.tick();
+    clock += 30_000;
+    shows = true;
+    await engine.tick();
+    clock += 45_000;
+    shows = false;
+    await engine.tick();
+    expect((await store.enabled()).length).toBe(1);
+    clock += 60_000;
+    await engine.tick();
+    expect((await store.enabled()).length).toBe(0);
+    shows = true;
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect((await position()).margin).toBe(start.margin);
+  });
+
   it('turned off, it stops signing and offers revoke; turned on again, it uses a new key, its cap counts afresh and its keys never repeat', async () => {
     await isolatedLong();
     const start = await position();
     const level = sub(start.withResult, a('20'));
-    const initial = await turnOn({ level, each: '10', cap: '10', permissionCap: '100' });
+    // Approved under its old name, before top-ups shared the agent of the stops.
+    const old = new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => new Date(clock) });
+    await send((await old.prepareApproval({ door, principal: person, kind: 'auto-top-up', owner })).answer);
+    const initial = await engine.set(person, {
+      owner,
+      symbol: ETH,
+      triggerLevel: formatAmount(level),
+      amountEach: '10',
+      cap: '10',
+      permissionCap: '100',
+    });
+    expect(initial.permission).toMatchObject({ approved: true, agentName: 'auto-top-up' });
+    expect(initial.next).toBeNull();
     const firstAgent = initial.permission!.agentAddress;
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 1 });

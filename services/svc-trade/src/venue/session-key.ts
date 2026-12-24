@@ -51,10 +51,20 @@ export interface SessionPlaces {
   readonly full: boolean;
 }
 
+/** A key that another sign-in of the same person started for this wallet, and that the venue still lists. */
+export interface SessionElsewhere {
+  readonly sessionId: string;
+  readonly startedAt: Date;
+  readonly validUntil: Date | null;
+  /** False: that sign-in has ended, so we take no order from its key any more. Null: nobody could say. */
+  readonly signedIn: boolean | null;
+}
+
 export interface SessionStatus {
   readonly venueId: string;
   readonly owner: string;
   readonly current: SessionKeyView | null;
+  readonly elsewhere: readonly SessionElsewhere[];
   readonly next: { readonly replaces: SessionReplaced | null };
   readonly places: SessionPlaces;
   readonly lastsSeconds: number;
@@ -298,6 +308,16 @@ export class SessionKeys {
       venueId: venue.venue.id,
       owner: account.owner,
       current: this.runningOrLatest(sid, { all, ends, agents }),
+      elsewhere: all
+        .filter((p) => p.sid !== sid)
+        .map((p) => ({ p, shown: this.view(p, all, ends, agents) }))
+        .filter(({ shown }) => shown.state === 'live')
+        .map(({ p, shown }) => ({
+          sessionId: shown.sessionId,
+          startedAt: p.row.prepared.preparedAt,
+          validUntil: shown.validUntil,
+          signedIn: live === 'unknown' ? null : live.has(p.sid),
+        })),
       next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
       places,
       lastsSeconds: this.ttlMs / 1000,
@@ -307,7 +327,7 @@ export class SessionKeys {
   }
 
   /** The answer about a wallet that isn't connected yet: no session, and nothing about its account. Starting one asks to connect first. */
-  async unconnected(owner: string): Promise<Omit<SessionStatus, 'places'>> {
+  async unconnected(owner: string): Promise<Omit<SessionStatus, 'places' | 'elsewhere'>> {
     const { venue } = await this.deps.door.venue();
     return {
       venueId: venue.id,
@@ -390,15 +410,21 @@ export class SessionKeys {
     return { ...answer, sessionId: `${sid}.${n}` };
   }
 
-  async end(principal: Principal, owner: string): Promise<PreparedAnswer & { sessionId: string }> {
+  /** Ends this sign-in's key, or with `sessionId` the one another sign-in of the same person started for this wallet. The wallet signs either. */
+  async end(principal: Principal, owner: string, sessionId?: string): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
     const { account, all, ends, agents } = await this.read(principal, owner);
     const status = { owner: account.owner };
     const listed = new Set(agents.value.map((a) => a.address.toLowerCase()));
-    const mine = all.filter((p) => p.sid === sid && listed.has(p.agentAddress)).sort((a, b) => b.n - a.n)[0];
+    const meant = (p: Parsed) => (sessionId === undefined ? p.sid === sid : `${p.sid}.${p.n}` === sessionId);
+    const mine = all.filter((p) => meant(p) && listed.has(p.agentAddress)).sort((a, b) => b.n - a.n)[0];
     const current = mine ? this.view(mine, all, ends, agents) : null;
     if (!current || !current.onVenue) {
-      throw new UserVenueDoorError('this sign-in has no trading session on the venue to end', 'trade.venue_session_none', 409);
+      throw new UserVenueDoorError(
+        `${sessionId === undefined ? 'this sign-in' : 'that sign-in'} has no trading session on the venue to end`,
+        'trade.venue_session_none',
+        409,
+      );
     }
     const answer = await this.deps.door.prepare(
       principal,

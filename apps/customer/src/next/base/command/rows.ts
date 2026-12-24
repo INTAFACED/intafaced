@@ -2,13 +2,15 @@
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
+import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
+import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
-import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
+import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import type { Mine, Word } from './mine.ts';
@@ -22,7 +24,7 @@ import { amountOf, describe, meaning } from './words.ts';
 export interface Place {
   id: string;
   title: string;
-  kind: 'room' | 'setting' | 'help';
+  kind: 'room' | 'setting' | 'help' | 'later';
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -45,6 +47,8 @@ export interface Host {
   money?(draft: MoneyDraft): void;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
+  /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */
+  person?(to: { do: PersonOrder['do']; id?: string }): void;
   /** The product's own review window. Without it the box shows the review itself. Either way nothing is sent from here. */
   review?(draft: Draft): void;
   /** An order was answered while the box was closed. Say it where the person is. */
@@ -282,7 +286,7 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
+const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', later: '' } as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
@@ -321,19 +325,18 @@ function steps(s: Seen): { row: Row; also: string }[] {
     add('trade order long short buy sell new', 'trade', 'New trade', 'the whole trade in one line', { to: 'line', text: 'long ' });
     add('withdraw pay out money cash send', 'withdraw', 'Take money out', '', { to: 'line', text: 'withdraw ' });
   }
-  if (plug.look)
-    add('address wallet paste watch follow see whale public', 'look', 'See any account', 'paste its address', {
-      to: 'ask',
-      ask: {
-        title: 'See any account',
-        note: 'Read only. Nothing can be traded from it.',
-        fields: [{ id: 'address', label: 'Address', first: '', hint: '0x…' }],
-        done: ({ address = '' }) =>
-          ADDRESS.test(address.trim())
-            ? { to: 'look', address: address.trim() }
-            : { field: 'address', words: 'An address is 0x and 40 more characters.' },
-      },
-    });
+  add('address wallet paste watch follow see whale public', 'look', 'See any account', 'paste its address', {
+    to: 'ask',
+    ask: {
+      title: 'See any account',
+      note: 'Read only. Nothing can be traded from it.',
+      fields: [{ id: 'address', label: 'Address', first: '', hint: '0x…' }],
+      done: ({ address = '' }) =>
+        ADDRESS.test(address.trim())
+          ? seeAccount(plug, address.trim())
+          : { field: 'address', words: 'An address is 0x and 40 more characters.' },
+    },
+  });
   add('own short words alias save', 'word', 'Save a word of your own', '“scalp” for a whole trade', {
     to: 'ask',
     ask: askWord(wording(s), '', ''),
@@ -493,12 +496,18 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   let said = s.plug.say(line, s.here);
-  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures.
+  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
+  // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
-    const own = said.next.find((n) => /\bcoin\b/i.test(n));
+    const asked = line.trimEnd(),
+      // "Get" is said of many things; before an amount it is a purchase.
+      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
       said = s.plug.say(line, s.here);
+      said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
@@ -601,13 +610,26 @@ interface Hit {
 
 /** Outside the desk a number in a sentence is read as in every field: "sell 0,125 sol" is an eighth of one, never 125. The desk reads its own way. */
 const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) : text);
+/**
+ * A product that can't show another account itself opens the page that can, beside it. The address stays behind the #, which no server sees.
+ */
+const seeAccount = (plug: Plug, address: string): Do =>
+  plug.look ? { to: 'look', address } : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
+const USE = 'step:use ';
+/** The trades of a typed address as play money. Without an account there is nothing to copy them into, so they are only read. */
+function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
+  if (val(s.plug.who.read())?.as === 'visitor')
+    return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
+  const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
+  return asks
+    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
+    : step(s, `use ${address}`, 'Use its trades as play money', KEEPS, go);
+}
 export function find(s: Seen, raw: string): readonly Group[] {
   const text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
-  // Where nobody can look at another account there is nothing to offer for its address.
-  if (ADDRESS.test(text.trim()) && !s.plug.look) return [];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -621,9 +643,12 @@ export function find(s: Seen, raw: string): readonly Group[] {
             { is: 'look', address: text.trim() },
             `look|${text.trim()}`,
           ),
+          ...(s.plug.copy ? [useRow(s, s.plug.copy, text.trim())] : []),
         ],
       },
     ];
+  const used = s.plug.copy && usedIn(text);
+  if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
   // A row is only made when it fits: hundreds of past trades are asked on every key.
@@ -639,13 +664,27 @@ export function find(s: Seen, raw: string): readonly Group[] {
       weight: s.mine.points(r.id) * 1e15 + weight,
     });
   };
+  if (s.plug.copy && s.host.owns && typed === USING.trim())
+    hits.push({
+      part: 'do',
+      row: step(s, 'use', 'Paste the account’s public address here', KEEPS, { to: 'line', text: USING }),
+      tier: -2,
+      weight: 0,
+    });
   const typedNow = typedRow(s, names, expand(s, text)),
     line = typedNow ? null : lineRow(s, text, names);
   if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
-  if (line) {
+  const offers = deeds(s, names);
+  // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
+  const signIn =
+    line?.off && /can’t be read right now/.test(line.off) && val(s.plug.who.read())?.as === 'visitor'
+      ? offers.find((x) => x.row.id === 'do:in')?.row
+      : undefined;
+  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
+  else if (line) {
     hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     const t = line.thing as Line;
     for (const next of t.said.next)
@@ -735,7 +774,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
-  for (const x of deeds(s, names)) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
+  for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   if (!typedNow && (!line || line.off)) {
     const acts = actRows(s, names, typed);
@@ -1151,6 +1190,8 @@ export function again(s: Seen, r: Row, raw: string): Row | null {
   if (r.id === 'step:none') return r;
   if (r.id.startsWith('step:watched:')) return actRows(s, marketsOf(s.plug), text.trim().toLowerCase())[0] ?? null;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
+  // it stands under a typed address and nowhere else, so no list has it
+  if (r.id.startsWith(USE)) return s.plug.copy ? useRow(s, s.plug.copy, r.id.slice(USE.length)) : null;
   return byId(s, marketsOf(s.plug), r.id);
 }
 
@@ -1267,6 +1308,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         m = t.market,
         id = p.market;
       act('open', `Open ${m?.base ?? id}`, open(id));
+      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       act(
         'stop',
@@ -1331,6 +1373,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
     case 'trade':
+      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', t.trade.id, t.trade.market));
       act('open', `Open ${t.market?.base ?? t.trade.market}`, open(t.trade.market));
       if (t.market)
         act(
@@ -1348,12 +1391,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('go', t.place.stays ? 'Change it' : 'Open', { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() });
       break;
     case 'look':
-      act(
-        'look',
-        'See this account',
-        { to: 'look', address: t.address },
-        plug.look ? {} : { off: 'This desk shows only your own account.' },
-      );
+      act('look', 'See this account', seeAccount(plug, t.address));
       break;
     case 'more':
       act('take', 'Go on with this', { to: 'line', text: t.line });

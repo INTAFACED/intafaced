@@ -53,6 +53,9 @@ export const SERVER_AGENT_TTL_MS = 90 * DAY_MS;
 const VENUE_MAX_SAFETY_MS = 60 * 60 * 1000;
 export const SERVER_AGENT_RENEW_BEFORE_MS = 14 * DAY_MS;
 
+/** How long a permission that was just given may be missing from the exchange's list. */
+const LISTED_WITHIN_MS = 60_000;
+
 export type NextMode = 'strict' | 'ifConnected' | 'none';
 
 const WALLET_NOT_CONNECTED: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
@@ -304,6 +307,8 @@ export interface ServerAgentVenueStatus {
   readonly validUntil: Date | null;
   readonly renewBefore: Date | null;
   readonly needsRenewal: boolean;
+  /** The names of the permissions this account gave that still run, this kind's own among them. */
+  readonly given: readonly string[];
 }
 
 const isListedLive = (agents: readonly UserVenueAgent[], address: string, nowMs: number): UserVenueAgent | null => {
@@ -396,13 +401,15 @@ export class ServerAgentKeys {
     readonly kind: ServerAgentKeyKind;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
+    /** The exchange itself is asked what it lists: an answer kept from before can miss what a person did there since. */
+    readonly now?: boolean;
   }): Promise<ServerAgentVenueStatus> {
     const { userId, kind, venue, account } = input;
     const owner = account.owner.toLowerCase();
     const scope: ServerAgentKeyScope = { userId, venueId: account.venueId, owner, kind };
     const now = this.deps.now();
     const nowMs = now.getTime();
-    const agents = (await venue.agents(account)).value;
+    const agents = (await venue.agents(account, input.now)).value;
     let all = await this.deps.store.list(scope);
 
     if (all.length === 0 && this.deps.keySeed.trim() !== '') {
@@ -448,7 +455,11 @@ export class ServerAgentKeys {
     const pendingRevoke =
       [...all].reverse().find((r) => r.status === 'stopped' && isListedLive(agents, r.agentAddress, nowMs) !== null) ?? null;
 
-    return { active, pendingRenewal, pendingRevoke, approved, validUntil: effectiveValidUntil, renewBefore, needsRenewal };
+    const given = agents
+      .filter((a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > nowMs))
+      .map((a) => a.name.replace(/ valid_until \d+$/, '').trim());
+
+    return { active, pendingRenewal, pendingRevoke, approved, validUntil: effectiveValidUntil, renewBefore, needsRenewal, given };
   }
 
   async prepareApproval(input: {
@@ -456,12 +467,22 @@ export class ServerAgentKeys {
     readonly principal: Principal;
     readonly kind: ServerAgentKeyKind;
     readonly owner: string;
-    readonly retryRefused?: boolean;
+    /** The person asks for this permission by itself, and has to get one that works or hear why not before they sign. */
+    readonly pressed?: boolean;
   }): Promise<{ readonly key: ServerAgentKey; readonly answer: PreparedAnswer; readonly renewal: boolean }> {
-    const { door, principal, kind, owner, retryRefused } = input;
+    const { door, principal, kind, owner, pressed } = input;
     const venue = await door.venue();
     const account = await door.account(owner);
-    const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account });
+    const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account, now: pressed });
+    const limit = venue.venue.namedAgentsOnMain;
+    // One that takes over its own name needs no other place.
+    if (pressed && limit !== undefined && status.given.length >= limit && !status.given.includes(SERVER_AGENT_NAMES[kind])) {
+      throw new UserVenueDoorError(
+        `the exchange takes ${limit} permissions from one account, and all ${limit} are in use: end one you no longer need, such as trading in another browser, then allow this again. Nothing was sent`,
+        'trade.venue_permission_places_full',
+        409,
+      );
+    }
     const scope: ServerAgentKeyScope = { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind };
     let target: ServerAgentKey;
     let renewal = false;
@@ -471,9 +492,20 @@ export class ServerAgentKeys {
     } else {
       target = await this.ensureActive(scope, venue.venue.agentValidityMaxMs);
     }
-    const baseKey = serverAgentApprovalKey(kind, account.owner, target.agentAddress);
-    const actionKey = retryRefused ? await door.fixedAgentApprovalKey(principal, target.agentAddress, baseKey) : baseKey;
-    const stored = await door.stored(principal, actionKey);
+    const asked = async (key: ServerAgentKey) => {
+      const baseKey = serverAgentApprovalKey(kind, account.owner, key.agentAddress);
+      const actionKey = pressed ? await door.fixedAgentApprovalKey(principal, key.agentAddress, baseKey) : baseKey;
+      return { actionKey, stored: await door.stored(principal, actionKey) };
+    };
+    let { actionKey, stored } = await asked(target);
+    const was = stored?.lastOutcome;
+    // The exchange took it and no longer lists it: somebody ended it there, or it went with the account's last money. A key is approved
+    // once, so the same approval would answer "accepted" for ever and never work again.
+    if (pressed && !status.approved && was?.definite && was.accepted && this.deps.now().getTime() - was.asOf.getTime() > LISTED_WITHIN_MS) {
+      await this.deps.store.stopOne(scope, { generation: target.generation, reason: 'ended_at_venue', at: this.deps.now() });
+      target = await this.ensureActive(scope, venue.venue.agentValidityMaxMs);
+      ({ actionKey, stored } = await asked(target));
+    }
     const validUntil =
       stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
         ? stored.prepared.intent.validUntil

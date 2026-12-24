@@ -4,7 +4,7 @@ import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId } from '../../plug.ts';
+import type { Dec, Draft, Live, MarketId, Owned } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, sendable } from './can.ts';
 import { Prices, useSpan, type Mark, type Span } from './chart.tsx';
@@ -35,6 +35,7 @@ import {
   useMarket,
   usePlug,
   when,
+  rough,
 } from './kit.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -56,16 +57,20 @@ const GROUP: Record<Asset['group'], string> = {
 };
 export const spans = SPANS;
 /** Everything of yours that has a price, for the chart. */
+const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
   usePart(plug.positions, (p) => p.map((x) => x.market + x.entry + x.stop?.trigger + x.target?.trigger).join());
+  usePart(plug.owned ?? NONE, (all) => all.map((x) => x.market + x.stop?.trigger).join());
   const alerts = useKnown(plug.daily?.alerts);
-  const orders = known(plug.orders.read()),
+  const owned = known(plug.owned?.read()),
+    orders = known(plug.orders.read()),
     positions = known(plug.positions.read()),
     key =
       (orders ?? []).map((o) => o.id + o.price).join() +
       (positions ?? []).map((x) => x.market + x.entry + x.stop?.trigger + x.target?.trigger).join() +
+      (owned ?? []).map((x) => x.market + x.stop?.trigger).join() +
       a?.id +
       (alerts?.list.length ?? 0);
   return useKept([key], () => {
@@ -74,9 +79,12 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out: Mark[] = [];
     if (p) {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
-      if (p.stop) out.push({ price: p.stop.trigger, word: 'Stop', kind: 'stop' });
-      if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target' });
+      if (p.stop) out.push({ price: p.stop.trigger, word: 'Stop', kind: 'stop', of: p.market });
+      if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
     }
+    // Its target is a sale that waits, and that is drawn with the orders.
+    const coin = owned?.find((x) => a.markets.includes(x.market));
+    if (coin?.stop) out.push({ price: coin.stop.trigger, word: p ? `Stop, ${a.symbol} you own` : 'Stop', kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)}`, kind: o.side });
@@ -125,14 +133,14 @@ export function Coin({ id }: { id: string }): JSX.Element {
         name={a.name ?? a.symbol}
         sub={`${a.symbol} · ${GROUP[a.group]}`}
         figure={
-          <>
+          <span data-open>
             {m?.quote === 'USDC' ? '$' : ''}
             <Price live id={a.main} />
-          </>
+          </span>
         }
         more={
           <>
-            <Moved live id={a.main} /> today{a.own && a.own !== a.main ? ', price to trade it' : ''}
+            <Moved live id={a.main} /> in 24h{a.own && a.own !== a.main ? ', price to trade it' : ''}
           </>
         }
       />
@@ -176,36 +184,43 @@ const Range = memo(function Range({ a }: { a: Asset }): JSX.Element {
     lo = known(usePart(q, (x) => x.low24h)),
     hi = known(usePart(q, (x) => x.high24h)),
     m = useMarket(a.main);
-  return <>{lo && hi ? `Today ${priced(m, lo)} to ${priced(m, hi)}` : ''}</>;
+  return <>{lo && hi ? `${priced(m, lo)} to ${priced(m, hi)} in 24h` : ''}</>;
 });
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
+    // Somebody nobody knows yet has nothing here, and no line is needed to say so.
+    stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
     p = (useKnown(plug.positions) ?? []).find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
-    own = useMarket(a.main);
+    own = useMarket(a.main),
+    coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
+    coinIs = useMarket(coin?.market);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
-    did = useKnown(plug.daily?.did?.(a.id));
+    did = useKnown(plug.daily?.did?.(a.id)),
+    sold = !!did && (!!did.sold || !!did.unread?.includes('coins'));
   const used =
     (mine.length ? 1 + mine.length * 2 : 0) +
+    (coin ? 2 : 0) +
     (p ? 9 : 0) +
     (orders.length ? 1 + orders.length : 0) +
     (alerts.length ? 1 + alerts.length : 0) +
-    (did ? 4 : 0);
+    (did ? 4 : 0) +
+    (sold ? 1 : 0);
   return (
     <>
       {mine.length ? (
         <>
-          <Part name="You own" a="amount" b="worth" c="today" />
+          <Part name="You own" a="amount" b="worth" c="24h" />
           {mine.map((h) => (
             <Row
               key={h.where}
               id={`own:${h.where}`}
               to={{ k: 'place', where: h.where }}
               name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
-              a={many(h.amount)}
+              a={<span data-own>{many(h.amount)}</span>}
               b={cash(h.value)}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
@@ -219,9 +234,33 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 c=""
               />
             ) : h.day ? (
-              <Fact key={h.where} name="Made you today" b={<span className={tone(h.day)}>{cash(h.day, true)}</span>} c="" />
+              <Fact key={h.where} name="Made you in 24h" b={<span className={tone(h.day)}>{cash(h.day, true)}</span>} c="" />
             ) : null,
           )}
+          {coin
+            ? (['stop', 'target'] as const).map((what) => {
+                const e = coin[what],
+                  makes = atExit(e) ?? e?.open ?? null,
+                  word = what === 'stop' ? 'Stop' : 'Target';
+                return (
+                  <Row
+                    key={what}
+                    id={`own:${what}`}
+                    to={{ k: 'exit', id: a.id, market: coin.market, what }}
+                    warn={what === 'stop' && !e}
+                    name={e ? word : what === 'stop' && coin.stopsRead === 'unknown' ? 'Stop not read' : `No ${what}`}
+                    a={e ? priced(coinIs, e.trigger) : ''}
+                    b={e ? <span className={tone(makes)}>{makes ? cash(makes, true) : ''}</span> : 'Set one'}
+                    c={e ? <Away id={coin.market} to={e.trigger} /> : ''}
+                  />
+                );
+              })
+            : null}
+          {coin?.failed ? (
+            <Fact name={`Its stop at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
+              {undefined}
+            </Fact>
+          ) : null}
         </>
       ) : null}
       {p ? (
@@ -236,8 +275,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               </>
             }
             a="at"
-            b="brings"
-            c="away"
+            b="from entry"
+            c="from now"
           />
           <Fact
             name="So far"
@@ -283,6 +322,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
               c=""
             />
+          ) : null}
+          {plug.deal ? (
+            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
           ) : null}
         </>
       ) : null}
@@ -330,14 +372,21 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
+      {did && (did.trades || sold) ? <Part name="What it made you" b="in dollars" /> : null}
+      {did && sold ? (
+        <Fact
+          name="What you sold, fees inside"
+          b={did.sold ? <span className={tone(did.sold)}>{cash(did.sold, true)}</span> : <span className="old">not known</span>}
+          c=""
+        />
+      ) : null}
       {did && did.trades ? (
         <>
-          <Part name="What it made you" b="in dollars" />
-          <Fact name={`${did.trades} trades, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
+          <Fact name={`${did.trades} ended, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
           <Fact
             name="Best and worst"
             b={<span className={tone(did.best)}>{cash(did.best, true)}</span>}
-            c={<span className={tone(did.worst)}>{did.worst ? cash(did.worst, true).split('.')[0] : ''}</span>}
+            c={<span className={tone(did.worst)}>{did.worst ? rough(did.worst) : ''}</span>}
           />
         </>
       ) : null}
@@ -367,13 +416,13 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {!mine.length && !p && !orders.length ? (
+      {!mine.length && !p && !orders.length && !stranger ? (
         <>
           <Part name="Yours" />
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions, plug.orders]}
-            none={`You have no ${a.name ?? a.symbol}. ${a.own ? 'Buy some, or trade its price.' : 'You can trade its price.'}`}
+            none={`You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`}
           />
         </>
       ) : null}
@@ -408,6 +457,7 @@ function Does({ a }: { a: Asset }): JSX.Element {
     wallet = known(usePart(plug.holdings, (all) => all.some((x) => x.asset === a.symbol && x.where === 'wallet')));
   const market = p?.split('|')[0],
     side = p?.split('|')[1],
+    future = market ?? a.future,
     act = (id: string, face: string, name: string, page: Page, more = ''): JSX.Element => (
       <Row id={`do:${id}`} to={page} face={<Sign of={face} />} name={name} more={more} />
     );
@@ -447,10 +497,14 @@ function Does({ a }: { a: Asset }): JSX.Element {
           {act('flip', 'between', `Turn it ${side === 'long' ? 'short' : 'long'}`, sure({ do: 'flip', market }))}
         </>
       ) : null}
-      {act('long', 'chart', 'Long', { k: 'trade', id: a.id, market: a.main, side: 'long' }, 'earns when it rises')}
-      {act('short', 'chart', 'Short', { k: 'trade', id: a.id, market: a.main, side: 'short' }, 'earns when it falls')}
+      {future ? (
+        <>
+          {act('long', 'chart', 'Long', { k: 'trade', id: a.id, market: future, side: 'long' }, 'earns when it rises')}
+          {act('short', 'chart', 'Short', { k: 'trade', id: a.id, market: future, side: 'short' }, 'earns when it falls')}
+        </>
+      ) : null}
       {act('alert', 'bell', 'Tell me at a price', { k: 'alert', id: a.id, market: a.main })}
-      <Row id="do:desk" press={() => h.desk(a.main)} face={<Sign of="chart" />} name="Open on the desk" />
+      <Row id="do:desk" press={() => h.desk(future ?? a.main)} face={<Sign of="chart" />} name="Open on the desk" />
     </>
   );
 }
@@ -492,7 +546,7 @@ export function Moves({
           {one('Past 90 days', r?.quarter)}
           {r?.usual ? (
             <Fact
-              name={r.times && Number(r.times) >= 1.5 ? `A usual day. Today is ${Number(r.times).toFixed(1)}×` : 'A usual day'}
+              name={r.times && Number(r.times) >= 1.5 ? `A usual day. The last 24h: ${Number(r.times).toFixed(1)}×` : 'A usual day'}
               b=""
               c={`±${pct(r.usual, 1, false)}`}
             />
@@ -504,9 +558,10 @@ export function Moves({
               c={<span className="down">{pct(r.top.below, 0)}</span>}
             />
           ) : null}
-          {r?.volume ? <Fact name="Traded in a day" b={`$${short(r.volume)}`} c="" /> : null}
+          {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact
+              open
               name="A long of $1,000 costs a day"
               b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
               c=""
@@ -516,7 +571,7 @@ export function Moves({
       )}
       {facts?.alike.length ? (
         <>
-          <Part name="Moves like it" b="price" c="today" />
+          <Part name="Moves like it" b="price" c="24h" />
           {facts.alike.slice(0, tall ? Math.max(12, Math.min(20, rows - (bare ? 48 : 60))) : 6).map((x) => (
             <Row
               key={x.asset.id}

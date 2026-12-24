@@ -346,6 +346,48 @@ test('the reader of public accounts can only read, and only the page without an 
   );
 });
 
+test('the reader of an account somebody pastes can only read, and only the play-money exchange may load it', () => {
+  const rel = 'packages/address-reader/src/door.ts';
+  const door = accountDoorText.replace('const LINE_URL', 'const INFO_URL = `https://${HOST}/info`;\nconst LINE_URL');
+  eq(checkReader(door, rel), [], 'its door');
+  for (const [from, to] of [
+    ['${HOST}/info', '${HOST}/exchange'],
+    ['`https://${HOST}/info`', "'https://example.com/info'"],
+    ["type: 'info'", "type: 'action'"],
+    ['method:', 'signature, method:'],
+  ])
+    eq(
+      checkReader(
+        door.replace(from, () => to),
+        rel,
+      ).length > 0,
+      true,
+      to,
+    );
+  eq(checkReader("await fetch('/info');", 'packages/address-reader/src/reader.ts').length, 1, 'a second connection');
+  const load = "import { AddressReader } from '@intafaced/address-reader';";
+  eq(checkReaderUse(load, 'packages/venue-practice/src/copies.ts'), [], 'the play-money exchange');
+  for (const other of [
+    'packages/venue-hyperliquid/src/a.ts',
+    'packages/venue-sim/src/a.ts',
+    'services/svc-trade/src/a.ts',
+    'apps/customer/src/next/public/main.tsx',
+    'apps/customer/src/next/boot.tsx',
+    'tooling/scripts/a.mjs',
+  ])
+    eq(checkReaderUse(load, other).length, 1, other);
+  eq(
+    checkReaderUse("import { ask } from '../../address-reader/src/door.js';", 'packages/venue-practice/src/a.ts').length,
+    1,
+    'from inside, the exchange too',
+  );
+  eq(
+    checkReaderUse("import { AccountReader } from '@intafaced/account-reader';", 'packages/venue-practice/src/a.ts').length,
+    1,
+    'the other one',
+  );
+});
+
 test('nobody else loads a file of the page without an account, or the reader comes along behind it', () => {
   const inNext = 'apps/customer/src/next/boot.tsx';
   for (const [rel, code] of [

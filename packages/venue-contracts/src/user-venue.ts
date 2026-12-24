@@ -3,6 +3,15 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
+import type {
+  AccountCopyForget,
+  AccountCopyFrom,
+  AccountReading,
+  AccountCopyUndo,
+  AccountCopyWanted,
+  BorrowedBook,
+  UserVenueAccountCopy,
+} from './account-copy.js';
 
 export interface UserVenueAccount {
   readonly venueId: string;
@@ -587,8 +596,12 @@ export interface UserVenueFill {
   readonly builderFee: Amount;
   readonly feeAsset: string;
   readonly realisedPnl: Amount | null;
+  /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
+  readonly settledPnl?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
+  /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
+  readonly origin?: 'liquidation';
 }
 
 export interface UserVenueOrder {
@@ -703,7 +716,10 @@ export interface UserVenueAccountHistory {
 export interface UserVenueAccountSummary {
   readonly asset: string;
   readonly equity: Amount;
-  /** What the whole account is worth, given only where `equity` is a part of it. Not known where the venue names no such figure. */
+  /**
+   * What the whole account is worth, given only where the venue's own record of its futures holds a part of it. `equity` says the same
+   * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
+   */
   readonly whole?: MaybeKnown<Amount>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
@@ -1399,6 +1415,11 @@ export interface VenuePrint {
   readonly tradedAt: Date;
 }
 
+/** A coin's own market right now: the best of its book, and its newest trade. */
+export interface VenueSpotNow extends VenueBestPrices {
+  readonly newest: VenuePrint | null;
+}
+
 export const VENUE_CANDLE_INTERVALS = {
   '1m': 60,
   '3m': 180,
@@ -1414,6 +1435,14 @@ export const VENUE_CANDLE_INTERVALS = {
   '1w': 604_800,
 } as const;
 export type VenueCandleInterval = keyof typeof VENUE_CANDLE_INTERVALS;
+
+export interface VenueCandleQuery {
+  readonly limit: number;
+  readonly since?: Date;
+  readonly openBefore?: Date;
+  /** What the venue knows right now is enough: `reportedAt` says until when, and it may be a while ago. */
+  readonly soFar?: boolean;
+}
 
 export interface VenueCandle {
   readonly openAt: Date;
@@ -1680,6 +1709,9 @@ export interface UserVenue {
 
   spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
 
+  /** `bestPrices` and the newest of `trades`, of every coin in one answer. */
+  spotNow?(): Promise<AsOf<readonly VenueSpotNow[]>>;
+
   fundingHistory?(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>>;
 
   priceHistory?(
@@ -1696,11 +1728,7 @@ export interface UserVenue {
 
   watchMarks?(listener: VenueMarksListener): () => void;
 
-  candles?(
-    symbol: string,
-    interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
-  ): Promise<AsOf<readonly VenueCandle[]>>;
+  candles?(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>>;
 
   prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;
 
@@ -1711,7 +1739,8 @@ export interface UserVenue {
   balanceGlance?(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
-  fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>>;
+  /** `past`: with the trades that came along when a public account was copied (`COPIED`). Only what a person reads asks for them. */
+  fills(account: UserVenueAccount, since: Date, past?: boolean): Promise<AsOf<readonly UserVenueFill[]>>;
   positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */
@@ -1724,13 +1753,15 @@ export interface UserVenue {
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
-  arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
-  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
+  arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;
+  departures?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
-  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
+  ownMoves?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
-  fundingPayments?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>>;
+  /** `past`: as with `fills`. */
+  fundingPayments?(account: UserVenueAccount, since: Date, past?: boolean): Promise<AsOf<readonly UserVenueFundingPayment[]>>;
 
   scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   feeStatus?(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>>;
@@ -1738,7 +1769,8 @@ export interface UserVenue {
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
-  agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>>;
+  /** `now`: asked of the venue itself, never answered from what was read before. */
+  agents(account: UserVenueAccount, now?: boolean): Promise<AsOf<readonly UserVenueAgent[]>>;
   leverage(account: UserVenueAccount, symbol: string, opts?: { readonly fresh?: boolean }): Promise<AsOf<UserVenueLeverage | null>>;
 
   leverageChange?(
@@ -1765,6 +1797,24 @@ export interface UserVenue {
   adlRules?(): Promise<AsOf<UserVenueAdlRules | null>>;
   deleverages?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueDeleverage[]>>;
   liquidationAlerts?(symbol: string | null, limit: number): Promise<AsOf<readonly VenueLiquidationAlert[]>>;
+
+  /** What was read of a public account of the real exchange, and what this account is a copy of. */
+  accountCopy?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Starts to read a public account and answers at once. Somebody who has never traded here gets the copy by itself, right behind it. */
+  readForCopy?(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>>;
+  /**
+   * Reads a public account for somebody without an account here, and says how far it is when `from` is null. `visitor` is a name nobody can guess, and
+   * whoever has it sees this reading. It waits behind everybody with an account, is never copied, and is forgotten after a quarter of an hour.
+   */
+  visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
+  /** Books anybody may borrow. Empty: they are being picked, or none was found. */
+  borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;
+  /** Puts what was read in the place of this account. The same reading is never copied twice. */
+  copyAccount?(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Takes the copy back: the account from before stands there again, as it was. */
+  undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Nobody knows any more whose account the copy was made of. The copy stays. */
+  forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
 }
 
 export interface UserVenueSubAccountReads {

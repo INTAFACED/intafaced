@@ -129,6 +129,35 @@
     transition: flex-grow 0.5s var(--ease);
   }
 }
+.money .m-lies {
+  container-type: inline-size;
+}
+.money .m-keys em {
+  font-style: normal;
+  &.brief {
+    display: none;
+  }
+}
+@container (max-width: 900px) {
+  .money .m-keys.many em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
+@container (max-width: 1240px) {
+  .money .m-keys.most em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
 .money .m-keys {
   display: flex;
   gap: 4px;
@@ -374,7 +403,7 @@
 .money .v-row {
   flex: 1 1 28px;
   min-height: 25px;
-  max-height: 34px;
+  max-height: 40px;
   border-radius: calc(5px * var(--k));
   & .n {
     color: var(--w1);
@@ -433,28 +462,12 @@
     color: var(--down);
   }
 }
-.money .v-coins.pair {
-  display: grid;
-  grid: 26px repeat(var(--rows), minmax(25px, 124px)) / 1fr 1fr;
-  grid-auto-flow: column;
-  column-gap: 26px;
-  & .v-group {
-    grid-area: 1 / 1 / 2 / -1;
-  }
-  & .v-coin {
-    max-height: none;
-  }
-  & .way {
-    flex-grow: 2.6;
-    height: min(62%, 72px);
-  }
-}
 @container (max-width: 400px) {
   .money .v-coin .each {
     display: none;
   }
 }
-@container (max-width: 330px) {
+@container (max-width: 356px) {
   .money .v-coin .many {
     display: none;
   }
@@ -479,6 +492,61 @@
     }
   }
 }
+.money .v-coins.fields {
+  display: grid;
+  grid: 26px repeat(var(--rows), minmax(110px, 320px)) / repeat(var(--cols), minmax(0, 1fr));
+  column-gap: 22px;
+  & .v-group {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  & .v-coin {
+    display: grid;
+    grid: 22px 18px minmax(0, 1fr) / 20px auto auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 0;
+    max-height: none;
+    padding: 10px 10px 12px;
+    & > * {
+      width: auto;
+      min-width: 0;
+      margin: 0;
+    }
+    & .name {
+      grid-area: 1 / 2 / 2 / 5;
+    }
+    & .n:not(.many, .each, .made, .far) {
+      grid-area: 1 / 5 / 2 / -1;
+    }
+    & .many {
+      grid-area: 2 / 2;
+    }
+    & .each {
+      grid-area: 2 / 3;
+      &::before {
+        content: 'at ';
+        color: var(--w3);
+      }
+    }
+    & .made {
+      grid-area: 2 / 5;
+    }
+    & .far {
+      grid-area: 2 / 6;
+    }
+    & .way {
+      grid-area: 3 / 1 / 4 / -1;
+      width: 100%;
+      height: calc(100% - 10px);
+      align-self: end;
+      overflow: hidden;
+    }
+    &::after {
+      left: 10px;
+      width: calc((100% - 20px) * var(--size));
+    }
+  }
+}
 .money .v-row .so {
   display: none;
   width: 74px;
@@ -493,6 +561,19 @@
 @container (min-width: 300px) {
   .money .v-row .so {
     display: block;
+  }
+}
+.money .v-row .so.dim {
+  color: var(--w3);
+}
+.money .v-row .name small {
+  margin-left: 6px;
+  font-size: 11.5px;
+  color: var(--w3);
+}
+@container (max-width: 232px) {
+  .money .v-row .name small {
+    display: none;
   }
 }
 .money .v-row .track {
@@ -711,6 +792,7 @@
   position: absolute;
   display: flex;
   justify-content: space-between;
+  gap: 4px;
   align-items: flex-start;
   height: 24px;
   margin-top: -18px;
@@ -959,7 +1041,7 @@
   }
   & .p-in {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
     padding: 0 8px 8px;
     min-height: 0;
     overflow: hidden;
@@ -1436,8 +1518,10 @@
     font-weight: 480;
     color: var(--w1);
     text-align: right;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 16px;
+    padding: 5px 0;
   }
   & b i {
     font-style: normal;
@@ -1662,6 +1746,12 @@
   flex-direction: column;
   padding: 0 18px 12px;
 }
+.money .mo-in .words {
+  padding: 2px 0 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--w3);
+}
 .money .mo-line {
   flex: 1 1 0;
   max-height: 34px;
@@ -1833,6 +1923,9 @@
   .money .p-one {
     height: 54px;
   }
+  .money .people .p-in {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
   .money .l-list {
     padding-top: 4px;
     align-content: start;
@@ -1919,6 +2012,15 @@
   .money .v-head {
     gap: 10px;
   }
+  .money .v-two:not(.one) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .money .outside .o-in {
+    padding-right: 7px;
+    & em {
+      --bp: 8px;
+    }
+  }
   .money .trading .v-head strong {
     font-size: 20px;
   }
@@ -1955,17 +2057,36 @@
   .money {
     grid-template-rows: minmax(0, 1fr) 212px;
   }
+  .money .v-in .list :is(.v-coin, .v-row) {
+    min-height: 21px;
+  }
+  .money .v-held .v-group {
+    height: 23px;
+  }
+  .money .v-held .v-row ~ .v-group {
+    margin-top: 3px;
+  }
   .money .m-keys {
     margin-top: 7px;
   }
   .money .f-right :is(.outside, .wallet) {
-    margin-bottom: 26px;
+    margin-bottom: 24px;
   }
   .money .outside {
     height: 44px;
   }
   .money .vessel.wallet {
-    min-height: 108px;
+    min-height: 122px;
+  }
+  .money .spending .v-head {
+    height: 46px;
+  }
+  .money .people .title {
+    height: 32px;
+  }
+  /* two lines of people, and the way to all of them */
+  .money .p-one:nth-child(n + 4):not(:last-child) {
+    display: none;
   }
   .money .p-one {
     height: 36px;
@@ -1975,6 +2096,12 @@
   }
   .money .hand:has(.m-waits) .m-hand {
     flex: 1;
+  }
+}
+/* One line of people, whole, and not a second one cut in half. The heading leads to all of them. */
+@media (max-height: 840px) {
+  .money .p-one:nth-child(n + 2):not(:last-child) {
+    display: none;
   }
 }
 /* The three ways to move money, where another product has them. */

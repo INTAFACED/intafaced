@@ -26,6 +26,7 @@ import { exitTold, type Trade } from './figures';
 import { HOLE, holed } from './money/past';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
+import { byOrder } from './orders/record';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -209,15 +210,16 @@ function lastDay({ pnl, accountValue }: VenueAccountHistory): Account['today'] {
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const day = historyOf(get, 'day');
-    const leaves = withdrawable(get, now);
+    const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
+    const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     return {
-      equity: worthNow(now) ?? now.equity,
+      equity: worth ?? now.equity,
       free: now.free,
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
       today: has(day) ? lastDay(day.value) : null,
-      ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
+      ...(unread.length > 0 ? { unread } : {}),
     };
   }),
 );
@@ -275,6 +277,17 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
   );
 }
 
+/**
+ * By market, the time of the orders that were on the page when this page last sent one there: the exchange's own time, because this computer's clock may be
+ * wrong. Until newer ones are read they say nothing about what stands there now, and a trade without a stop among them may have one.
+ */
+const sentAfter = new Map<string, number>();
+export function orderSent(market: string): void {
+  const seen = openOrders((one) => one.read());
+  if (has(seen)) sentAfter.set(market, seen.at);
+}
+const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market) ?? -1);
+
 function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
@@ -293,6 +306,7 @@ function positionOf(
     ...(one.liquidationPrice.known || one.liquidationPrice.none ? [] : (['liquidation'] as const)),
     ...(paid ? [] : (['paid'] as const)),
   ];
+  const stop = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -309,10 +323,10 @@ function positionOf(
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
     ...(sum && market && trade.bps !== null ? { breakEven: evenAt(one, sum, market, trade.bps) } : {}),
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
-    stop: orders ? exitTold(one, orders, 'stop_loss', trade) : null,
+    stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     guards: orders ? guardsOf(one, orders) : [],
-    guardsRead: !has(open) ? 'unknown' : open.late ? 'old' : 'known',
+    guardsRead: !has(open) || (!stop && mayMiss(one.symbol, open)) ? 'unknown' : open.late ? 'old' : 'known',
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,
@@ -362,19 +376,23 @@ const kept = own(
     return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
   },
 );
-/** The account as the sums about risk need it. Without its positions or its orders nobody can say what is protected. */
-export const atRisk = (get: Get): Answer<HurtAccount> => {
+/** The account as the sums about risk need it, one for all of them. Without its positions or its orders nobody can say what is protected. */
+export const risked = derive((get): Answer<HurtAccount> => {
   const [how, now] = [orNull(mode(get)), orNull(summary(get))];
   const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
-  return all([heldPositions(get), openOrders(get)], (held, orders) => ({
-    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO),
+  const open = openOrders(get);
+  // A trade that has just opened is told once its orders are read too: until then it would stand there without the stop it was sent with.
+  const told = (one: VenuePosition): boolean =>
+    !has(open) || !mayMiss(one.symbol, open) || restingExits(one, open.value, 'stop_loss').length > 0;
+  return all([heldPositions(get), open], (held, orders) => ({
+    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO && told(one)),
     orders,
     protections: stops,
     markets,
     mode: how?.mode ?? null,
     crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
   }));
-};
+});
 const everywhere = derive((get): Whole | null => {
   const [held, rests] = [orNull(heldPositions(get)), orNull(openOrders(get))];
   const listed = orNull(get(ownListing))?.map((one) => one.symbol) ?? null;
@@ -479,15 +497,22 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
         amount: `-${one.amount}`,
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
       })),
-      ...traded.map((one) => ({
-        id: one.fillId,
-        at: Date.parse(one.filledAt),
-        what: 'trade' as const,
-        words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
-        market: one.symbol,
-        amount: one.realisedPnl,
-        state: 'done' as const,
-      })),
+      ...byOrder(traded).map((parts) => {
+        const made = parts.map((one) => dec(one.realisedPnl));
+        const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
+        // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
+        const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
+        return {
+          id: parts[0].fillId,
+          at: Date.parse(parts.at(-1)!.filledAt),
+          what: 'trade' as const,
+          words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+          market: parts[0].symbol,
+          amount: amount === null ? null : str(amount),
+          ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
+          state: 'done' as const,
+        };
+      }),
       ...paid.map((one) => ({
         id: one.paymentId,
         at: Date.parse(one.periodAt),

@@ -4,6 +4,7 @@ import {
   decodeVenueWire,
   encodeVenueWire,
   readFillPages,
+  readVenueAnswer,
   userVenueReads,
   type PreparedVenueAction,
   type UserVenueAccount,
@@ -137,10 +138,13 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-/** The markets are worth keeping, and what a busy account has traded: a list this long. */
+/** The lists that come back the very same for a long time: the markets, and what a busy account has done. A chart moves with every price. */
+const LISTS_KEPT: ReadonlySet<string> = new Set(['/markets', '/fills', '/funding-payments', '/order-history']);
 const LONG_LIST = 50_000;
-const LONG_LISTS_KEPT = 16;
-const endOfLongList = (path: string, text: string): number => (path === '/markets' || text.length >= LONG_LIST ? endOfList(text) : 0);
+/** As much text as may be kept of them together. */
+const LONG_LISTS_KEPT = 16_000_000;
+const endOfLongList = (path: string, text: string): number =>
+  path === '/markets' || (LISTS_KEPT.has(path) && text.length >= LONG_LIST) ? endOfList(text) : 0;
 
 /** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
 const LIST_END = '],"asOf":';
@@ -155,6 +159,7 @@ function endOfList(text: string): number {
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
+  private longListsSize = 0;
 
   private constructor(
     readonly venue: UserVenueDescriptor,
@@ -169,8 +174,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
-      fills: (account: UserVenueAccount, since: Date) =>
-        readFillPages(info.venue.id, (from) => client.read<UserVenueFillsPage>('/fills', { account, since: from }), since),
+      fills: (account: UserVenueAccount, since: Date, past = false) =>
+        readFillPages(info.venue.id, (from) => client.read<UserVenueFillsPage>('/fills', { account, since: from, past }), since),
     });
   }
 
@@ -250,7 +255,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
-      const value = decodeVenueWire<T>(parsed);
+      const value = readVenueAnswer<T>(text, parsed);
       this.keepList(path, text, value);
       return { ok: true, value };
     } catch (err) {
@@ -275,9 +280,14 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private keepList(path: string, text: string, read: unknown): void {
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
-    this.longLists.set(text.slice(0, end), read);
-    const oldest = this.longLists.keys().next().value;
-    if (this.longLists.size > LONG_LISTS_KEPT && oldest !== undefined) this.longLists.delete(oldest);
+    const list = text.slice(0, end);
+    if (!this.longLists.has(list)) this.longListsSize += end;
+    this.longLists.set(list, read);
+    for (const oldest of this.longLists.keys()) {
+      if (this.longListsSize <= LONG_LISTS_KEPT) break;
+      this.longLists.delete(oldest);
+      this.longListsSize -= oldest.length;
+    }
   }
 
   private async read<T>(path: string, body: unknown): Promise<T> {

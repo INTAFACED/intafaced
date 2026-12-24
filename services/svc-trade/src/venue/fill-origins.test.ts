@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
-import type { UserVenue, UserVenueAccount, UserVenueFill, UserVenueOrder, UserVenueOrderRecord } from '@intafaced/venue-contracts';
+import {
+  lastingWire,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenueOrder,
+  type UserVenueOrderRecord,
+} from '@intafaced/venue-contracts';
 import { withOrigins } from './fill-origins.js';
 
 const account: UserVenueAccount = { venueId: 'practice', owner: '0x01', subAccount: null };
@@ -20,8 +27,29 @@ describe('what the order of a fill was', () => {
     expect(told.value.map((one) => one.origin)).toEqual(['stop', 'take_profit', 'user', undefined, undefined]);
   });
 
+  // Catches: a trade that the venue closed by force told as one whose ending nobody knows, because its order is off the list by now.
+  it('keeps what the venue said on the fill itself, whatever the list of orders says or doesn’t', async () => {
+    const forced = { ...fills, value: [{ ...fill('older'), origin: 'liquidation' as const }] };
+    const lists: UserVenue['orderHistory'][] = [
+      async () => ({ ...fills, value: [listed('older', 'user')] }),
+      async () => ({ ...fills, value: [] }),
+    ];
+    for (const orderHistory of lists) expect((await withOrigins({ orderHistory }, account, forced)).value).toEqual(forced.value);
+  });
+
   it('gives the fills without it when the orders can’t be read', async () => {
     const venue: Pick<UserVenue, 'orderHistory'> = { orderHistory: () => Promise.reject(new Error('TEST: the order history failed')) };
     expect(await withOrigins(venue, account, fills)).toEqual(fills);
+  });
+
+  // Catches: a trade that still reads as "ended by hand" after the venue listed the stop that ended it, because an earlier answer was kept.
+  it('tells the same lists once, and a new order at once', async () => {
+    const kept = { ...fills, value: lastingWire([fill('stop')]) };
+    const venueWith = (value: readonly UserVenueOrderRecord[]) => ({ orderHistory: async () => ({ ...fills, value }) });
+    const before = venueWith(lastingWire([]));
+    const first = await withOrigins(before, account, kept);
+    expect((await withOrigins(before, account, kept)).value).toBe(first.value);
+    const after = await withOrigins(venueWith(lastingWire([listed('stop', 'stop')])), account, kept);
+    expect(after.value.map((one) => one.origin)).toEqual(['stop']);
   });
 });

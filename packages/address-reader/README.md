@@ -1,0 +1,23 @@
+# address-reader
+
+Reads one public account at the real exchange, on our server, for whoever wants it as play money (project-state decision PR #5606): its
+positions, orders, coins and dollars at one moment. It can only read.
+
+- The real exchange's address stands in one file, `src/door.ts`. That file also holds the closed list of what may be asked. No option
+  changes either. Nothing here can sign or place an order. `tooling/ci/boundary-scan.mjs` holds this (rules `R-host`, `R-reader` and
+  `R-deps`), and `src/only-reads.test.ts` follows every import to its end.
+- **Only `packages/venue-practice` may load it.** Which address somebody pasted is their private matter: no error and no log line here
+  holds one.
+- **The account itself costs none of the reads the prices live on.** The exchange's live connection hands it over whole in about half a
+  second. Only the list of coins, what it traded and what it keeps elsewhere are asked for, through the line of `market-reader`, which
+  counts them and gives them a third at most.
+- **One moment, not a mixture.** Positions and dollars come in two messages, and one can be a price older than the other. The dollars would
+  then be wrong by that much. So an account is read until two readings agree. One that trades all the time is `steady: false` after three
+  seconds, and says so.
+- **Three ways to keep money.** By market list, all together, or with coins that stand behind a loan: `money` says which, because in the
+  second the dollars already hold the open results.
+- **What was before is asked for last,** after everybody who waits for an account: the fills the exchange still tells of (at most 2,000), those
+  of orders it worked off in slices, which stand in a list of their own, the funding as far back as those (at most 6,000 lines), what came and left without a trade, and what the account was worth over time. A full
+  answer may lack older lines, so each says from when on nothing is missing.
+- What can't be read is an error, never an empty account. Only the exchange itself says that nothing is there.
+- It differs from `account-reader`, which follows an account live in the visitor's own browser, on a page that can't reach our servers.

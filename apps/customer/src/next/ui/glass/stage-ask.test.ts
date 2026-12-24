@@ -1,9 +1,11 @@
 /** What a sentence with a part left out opens. */
 import { expect, it } from 'vitest';
-import type { Account, Holding, Live, Market, Plug, Position } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
+import type { Row } from '../../base/command/index.ts';
+import { understood } from './asked.tsx';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -16,6 +18,7 @@ const TWO = [asset('BTC', 'BTC-PERP'), asset('BTC@other', 'other:BTC-PERP')];
 const plug = (positions: readonly Position[]): Plug =>
   partial<Plug>({
     mode: 'test',
+    who: live(partial<Who>({ as: 'person' })),
     markets: live(TWO.map((one) => market(one.main))),
     positions: live(positions),
     holdings: live([]),
@@ -34,8 +37,8 @@ it('asks which one is meant only where there is something to choose between', ()
     partial<Position>({ market: id, side: 'long', leverage: '2', value: '100', profit: '1', size: '1', guardsRead: 'known' });
   const other = formsOf(plug([trade('other:BTC-PERP')]), 'close half of btc');
   expect(other.map((one) => one.page)).toEqual([
-    { k: 'sure', draft: { do: 'close', market: 'other:BTC-PERP', share: '1', kind: 'market' } },
     { k: 'sure', draft: { do: 'close', market: 'other:BTC-PERP', share: '0.5', kind: 'market' } },
+    { k: 'sure', draft: { do: 'close', market: 'other:BTC-PERP', share: '1', kind: 'market' } },
   ]);
   expect(formsOf(plug([trade('BTC-PERP'), trade('other:BTC-PERP')]), 'close half of btc').every((one) => one.which)).toBe(true);
 });
@@ -61,51 +64,69 @@ it('works out no sale from what was there at the last visit', () => {
   };
   for (const line of ['sell half of my btc', 'sell all my btc'])
     expect(formsOf(back, line).map((one) => one.title)).toEqual(['Your coins can’t be read right now']);
+  // Signed out there is nothing to wait for: the line's own row offers signing in.
+  expect(formsOf({ ...back, who: live(partial<Who>({ as: 'visitor' })) }, 'sell all my btc')).toEqual([]);
+});
+
+/** One coin, Solana, with the engine's own reader behind it. */
+const sol = partial<Market>({
+    id: 'SOL-PERP',
+    base: 'SOL',
+    quote: 'USDC',
+    name: 'Solana',
+    kind: 'perp',
+    group: 'crypto',
+    open: true,
+    closed: null,
+    maxLeverage: 20,
+    sizeStep: '0.01',
+    priceStep: () => '0.001',
+    minValue: '10',
+  }),
+  solana = partial<Asset>({
+    id: 'SOL',
+    symbol: 'SOL',
+    name: 'Solana',
+    group: 'crypto',
+    main: 'SOL-PERP',
+    markets: ['SOL-PERP'],
+    own: null,
+    future: 'SOL-PERP',
+  }),
+  here = (positions: readonly Position[]): Plug => ({
+    ...plug(positions),
+    markets: live([sol]),
+    daily: partial<MarketsPart>({ assets: live([solana]), asset: () => live(solana) }),
+    say: createSay({
+      markets: live([sol]),
+      quotes: live({ 'SOL-PERP': { mark: '60', bid: '60', ask: '60' } }),
+      account: live({ equity: '10000', free: '10000' }),
+      positions: live(positions),
+      orders: live([]),
+      holdings: live([]),
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as SayDeps),
+  });
+
+// Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
+it('opens a typed long or short on the futures market, and says so where there is none', () => {
+  const coin = (more: Partial<Asset>): Plug => {
+    const one = partial<Asset>({ ...asset('BTC', 'BTC-USDC'), markets: ['BTC-USDC', 'BTC-PERP'], own: 'BTC-USDC', ...more });
+    return { ...plug([]), daily: partial<MarketsPart>({ assets: live([one]), asset: () => live(one) }) };
+  };
+  for (const side of ['long', 'short'] as const) {
+    expect(formsOf(coin({ future: 'BTC-PERP' }), `${side} btc`)[0]?.page).toEqual({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side });
+    const none = formsOf(coin({ future: null }), `${side} btc`)[0];
+    expect([none?.title, none?.page]).toEqual([`Nobody can go ${side} on Bitcoin here`, { k: 'coin', id: 'BTC' }]);
+  }
 });
 
 // Catches: "long sol 1500 3x at 55" opening a trade of 5× that goes out at once (#17475). The engine's own reader stands behind it.
 it('keeps the leverage, the price and the stop that were typed, or says that it can’t read them', () => {
-  const sol = partial<Market>({
-      id: 'SOL-PERP',
-      base: 'SOL',
-      quote: 'USDC',
-      name: 'Solana',
-      kind: 'perp',
-      group: 'crypto',
-      open: true,
-      closed: null,
-      maxLeverage: 20,
-      sizeStep: '0.01',
-      priceStep: () => '0.001',
-      minValue: '10',
-    }),
-    solana = partial<Asset>({
-      id: 'SOL',
-      symbol: 'SOL',
-      name: 'Solana',
-      group: 'crypto',
-      main: 'SOL-PERP',
-      markets: ['SOL-PERP'],
-      own: null,
-    }),
-    here: Plug = {
-      ...plug([]),
-      markets: live([sol]),
-      daily: partial<MarketsPart>({ assets: live([solana]), asset: () => live(solana) }),
-      say: createSay({
-        markets: live([sol]),
-        quotes: live({ 'SOL-PERP': { mark: '60', bid: '60', ask: '60' } }),
-        account: live({ equity: '10000', free: '10000' }),
-        positions: live([]),
-        orders: live([]),
-        holdings: live([]),
-        watchlist: live([]),
-        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
-        lastRisk: () => null,
-      } as SayDeps),
-    };
   const opens = (line: string) => {
-    const { page, title, note } = formsOf(here, line)[0]!;
+    const { page, title, note } = formsOf(here([]), line)[0]!;
     const { k, id, market: where, side, ...typed } = page as Record<string, unknown>;
     expect([k, id, where, side]).toEqual(['trade', 'SOL', 'SOL-PERP', 'long']);
     return { typed, title, note };
@@ -121,4 +142,174 @@ it('keeps the leverage, the price and the stop that were typed, or says that it 
   expect(opens('long sol 1500').typed).toEqual({ amount: '1500' });
   expect(opens('long sol').typed).toEqual({});
   expect(opens('long sol 1500 3x at 55 at 52').note).toBe('I can’t read all of that. Check every field before you go on.');
+});
+
+// Catches: "close half sol at 65 reduce only" opening a review of all of it at market, one press from going out.
+it('ends a trade at market only for a sentence that says no more than that', () => {
+  const trade = (side: 'long' | 'short') =>
+      partial<Position>({
+        market: 'SOL-PERP',
+        side,
+        leverage: '5',
+        value: '120',
+        profit: '1',
+        size: '2',
+        mark: '60',
+        guards: [],
+        guardsRead: 'known',
+      }),
+    does = (line: string, side: 'long' | 'short' = 'long') =>
+      formsOf(here([trade(side)]), line).map(({ page }) =>
+        page.k === 'sure' ? { ...page.draft, do: undefined, market: undefined } : page.k,
+      );
+  const half = { share: '0.5', kind: 'limit', price: '65' };
+  for (const line of ['close half sol at 65 reduce only', 'close half of my sol at 65 reduce-only', 'sell half sol at 65 reduce only'])
+    expect([line, does(line)]).toEqual([line, [half]]);
+  expect(formsOf(here([trade('long')]), 'close half sol at 65 reduce only')[0]!.title).toBe('Close half of SOL, at 65.000');
+  // What nobody reads opens the coin, and never an order that leaves the rest of the sentence out.
+  for (const line of [
+    'close sol tomorrow',
+    'close sol if btc falls',
+    'close half sol at 65 gtc',
+    'close ½ sol',
+    'close my sol short',
+    'sell sol when it hits 65',
+  ])
+    expect([line, does(line)]).toEqual([line, ['coin']]);
+  expect(does('close my trades at 65')).toEqual(['trades']);
+  // Said plainly it is still one Enter away, and half stands before all.
+  const [all, part] = [
+    { share: '1', kind: 'market' },
+    { share: '0.5', kind: 'market' },
+  ];
+  expect(does('close my sol')).toEqual([all, part]);
+  expect(does('close sol reduce only')).toEqual([all, part]);
+  expect(does('close my sol short', 'short')).toEqual([all, part]);
+  expect(does('exit half of my solana position')).toEqual([part, all]);
+  expect(does('sell half my sol long')).toEqual([part]);
+});
+
+// Catches: "buy 500 of sol at 55" opening a purchase at the price of now, and "buy sol at 55" one of 55 dollars.
+it('takes the price a coin has to come to out of the sentence, and never for how much', () => {
+  const owned = partial<Asset>({ ...solana, markets: ['SOL-PERP', 'SOL-USDC'], own: 'SOL-USDC' }),
+    lies = partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' }),
+    mine: Plug = {
+      ...here([]),
+      quotes: live({ 'SOL-USDC': partial<Quote>({ mark: '60' }) }),
+      holdings: live([lies]),
+      daily: partial<MarketsPart>({ assets: live([owned]), asset: () => live(owned) }),
+    },
+    opens = (line: string) => {
+      const { page, title, note } = formsOf(mine, line)[0]!;
+      const { k, id, ...typed } = page as Record<string, unknown>;
+      expect([k, id]).toEqual(['swap', 'SOL']);
+      return { typed, title, note };
+    };
+  for (const line of [
+    'buy 500 of sol at 55',
+    'buy $500 sol @ 55',
+    'buy sol at 55 500',
+    'buy 500 of sol when it falls to 55',
+    'buy 500 of sol under $55',
+  ])
+    expect([line, opens(line).typed]).toEqual([line, { way: 'buy', amount: '500', at: '55' }]);
+  expect(opens('buy 500 of sol at 55').title).toBe('Buy Solana, $500, at 55');
+  // Catches: "$0.001" standing there as "$0".
+  expect(opens('buy $0.001 sol').title).toBe('Buy Solana, $0.001');
+  expect(opens('buy $99.75 sol').title).toBe('Buy Solana, $99.75');
+  expect(opens('buy 2 sol at 55').typed).toEqual({ way: 'buy', amount: '2 sol', at: '55' });
+  expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
+  expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
+  expect(opens('sell 2 sol at 70').typed).toEqual({ way: 'sell', amount: '2', at: '70' });
+  expect(opens('sell $100 of my sol above 70').typed).toEqual({ way: 'sell', amount: '$100', at: '70' });
+  expect(opens('sell half of my sol at 70').typed).toEqual({ way: 'sell', amount: '1.75', at: '70' });
+  expect(opens('sell all my sol at 70').typed).toEqual({ way: 'sell', amount: '3.5', at: '70' });
+  // At once, or never, isn't what these ask for: the form opens without a price and says why.
+  for (const line of ['buy 500 of sol when it hits 65', 'sell 2 sol if it drops to 50']) {
+    expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
+    expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
+  }
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+});
+
+// Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
+it('says plainly that no order is spread over time or sent later', () => {
+  const owned = partial<Asset>({ ...solana, markets: ['SOL-PERP', 'SOL-USDC'], own: 'SOL-USDC' }),
+    mine: Plug = {
+      ...here([]),
+      quotes: live({ 'SOL-USDC': partial<Quote>({ mark: '60' }) }),
+      holdings: live([partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' })]),
+      daily: partial<MarketsPart>({ assets: live([owned]), asset: () => live(owned) }),
+    };
+  for (const [line, left] of [
+    ['sell 2 SOL over 30 minutes TWAP', 'over 30 minutes twap'],
+    ['sell 2 sol twap 30m', 'twap 30m'],
+    ['buy $500 sol over the next 2 hours', 'over the next 2 hours'],
+    ['long sol 1500 in 5 minutes', 'in 5 minutes'],
+    ['stop sol in 30 minutes', 'in 30 minutes'],
+    ['buy $20 sol every week', 'every week'],
+  ])
+    expect([line, formsOf(mine, line!).map(({ title, note, page }) => [title, note, page])]).toEqual([
+      line,
+      [['An order goes in at once here', `It can’t be spread over time or wait for one. Leave out “${left}”.`, { k: 'coin', id: 'SOL' }]],
+    ]);
+  // With trades open and no coin named, no close at the price of now is offered either.
+  const open = partial<Position>({
+    market: 'SOL-PERP',
+    side: 'long',
+    leverage: '5',
+    value: '120',
+    profit: '1',
+    size: '2',
+    guardsRead: 'known',
+  });
+  for (const line of ['get me out of everything in 5 minutes', 'get out of all longs tomorrow', 'close everything over the next hour'])
+    expect([line, formsOf(here([open]), line).map(({ title, page }) => [title, page])]).toEqual([
+      line,
+      [['An order goes in at once here', { k: 'trades' }]],
+    ]);
+  // Without a time the same words are still a price.
+  expect(formsOf(mine, 'sell 2 sol over 70')[0]!.page).toEqual({ k: 'swap', id: 'SOL', way: 'sell', amount: '2', at: '70' });
+});
+
+// Catches: "long doge risk 200 stop 0.047 target 2r" turned into a form that asked "Say how much" while its market was still being read (#17636).
+it('keeps a whole line standing while only the market is being read', () => {
+  const line = (...problems: object[]): Row => partial<Row>({ id: 'line', off: 'No.', thing: { is: 'line', said: { problems } } as never });
+  const reading = { field: 'target', words: 'Reading the market.', weight: 'stops', reading: true };
+  expect(understood([line(reading)])).toBe(true);
+  expect(understood([line(reading, { field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
+  expect(understood([line({ field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
+});
+
+// Catches: a number of a top-up standing in the wrong place, or "stop topping sol up" read as a stop at the exchange.
+it('opens the margin of a trade, by hand or by itself, with what was said in its place', () => {
+  const mine = here([
+      partial<Position>({ market: 'SOL-PERP', side: 'long', marginMode: 'isolated', size: '10', value: '600', profit: '5' }),
+    ]),
+    to = (line: string, plug = mine) => formsOf(plug, line).map((one) => one.page);
+  const self = { k: 'margin', id: 'SOL', market: 'SOL-PERP', way: 'self' };
+  for (const line of [
+    'auto top up sol',
+    'automatically top up my sol',
+    'top up sol by itself',
+    'let sol top itself up',
+    'auto margin on sol',
+  ])
+    expect([line, to(line)]).toEqual([line, [self]]);
+  for (const line of [
+    'auto top up sol at 40 add 25 max 100',
+    'auto top up sol when 40 is left, 25 each time, 100 in all',
+    'auto top-up sol below $40 with $25 up to $100',
+  ])
+    expect([line, to(line)]).toEqual([line, [{ ...self, top: { at: '40', each: '25', most: '100' } }]]);
+  expect(to('auto top up sol max 1.5k')).toEqual([{ ...self, top: { most: '1500' } }]);
+  expect(to('sol margin')).toEqual([{ k: 'margin', id: 'SOL', market: 'SOL-PERP' }]);
+  // Without a trade there is no margin, and money for the account is something else.
+  expect(to('auto top up sol', here([]))).not.toContainEqual(self);
+  expect(to('top up')[0]).toEqual({ k: 'add' });
+  const on = { at: '40', each: '25', most: '100', added: '0', is: 'watches' as const, adds: [] };
+  expect(to('stop topping sol up', { ...mine, topUp: () => live(on) })).toEqual([
+    { k: 'sure', draft: { do: 'top up', market: 'SOL-PERP', set: 'off' } },
+  ]);
+  expect(to('stop topping sol up')).toEqual([self]);
 });

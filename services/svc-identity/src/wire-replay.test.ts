@@ -750,8 +750,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'd98bfd5e3e983da9c949038e6a5a6fb4bafdec0fa18c9db99a265a81aa1882ec';
-const EXPECTED_INPUTS_SHA256 = 'e76c4a1478ece7788be5691236716b2e51964246f516af6273f290bf1c3bf0b7';
+const EXPECTED_CALLERS_SHA256 = '7ff105236168b59a1bad7a7b055231202d9c97627cd4095df3f86c9519a93196';
+const EXPECTED_INPUTS_SHA256 = '1d953a58142aded9d0e9b4e774a350277072a2a0dc56fa36b33513cad00e7674';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -889,6 +889,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'auth.selfFreezeStatus': '6a23cdaccf2c034d6efc494aa6f967ae3d49e319a4bccb7509c6410455dde5d2',
   'auth.signUpFinish': '9108d29c12b7e507adeaaac131a5a5cd7cf759e1b024127f7bdd36c99e1978ad',
   'auth.signUpPasswordScreening': 'c604541461fa64bba505bf0110433c823aa8893a0961ce39dfd10262c738a15a',
+  'auth.signUpShort': 'cc7511b5b078501c0d1e0f51ee2d89275433e126b019ff4aa5e79c5d0f89d93c',
   'auth.stepUp': '5a1972fc273536c494678845c5b54103b7083c7e448e7fcd7a70604c79827fe8',
   'auth.stepUpOptions': '05baf61b7f01ff8a82eeece5c70f424ea6e193ad546f54909f71b2ae72c11281',
   'auth.stepUpPay': '9304058089f5d52b280f84cc90822e26caac0894dd09b08e901c27b21bb960b3',
@@ -1067,6 +1068,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'totp.confirm': '013122f8162c754c57d9d37a5ba4ebf2a94489ac8753eaf777a1b7ea4284986c',
   'totp.enrol': '3d2b7eb648b0910e3fcaf4fde096c6972bdf1e70178cb41577bea93ba279eb55',
   'totpManage.disable': '7f6908037abc5868cbe273a4df41854542dd5978daa5b4735c0a1652e65d8156',
+  'totpManage.newRecoveryCodes': '2dc30b35c6e94ca486b200e2905429777afea2be336ff4ec9bda11fa2b4e8361',
   'totpManage.rename': '5212db4d246265f83a8167cda1933ac098f5ee940670c173d34033b784935503',
   'totpManage.replaceConfirm': 'e81ee105633cc04872eda7a7777b2279528b5e4b4729073ca42347cb3c33516f',
   'totpManage.replaceStart': '2e31f0a186d26554b2b1d8d97ed38341af70390cb7af91c981ed88b933c39645',

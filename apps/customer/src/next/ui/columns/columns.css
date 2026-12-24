@@ -771,11 +771,11 @@
       0 0 0 1px var(--ground),
       0 0 0 2px var(--mark);
   }
-  &[aria-disabled] {
+  &[aria-disabled]:not([data-fresh]) {
     background: #202426;
     color: var(--dim);
   }
-  &[aria-disabled] kbd {
+  &[aria-disabled]:not([data-fresh]) kbd {
     color: var(--faint);
     border-color: var(--line);
   }
@@ -786,7 +786,7 @@
   &.red:focus {
     background: #ff977e;
   }
-  &.red[aria-disabled] {
+  &.red[aria-disabled]:not([data-fresh]) {
     background: #202426;
   }
   &.quiet {

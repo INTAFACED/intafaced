@@ -28,6 +28,13 @@ const SIMULATED = new Set(['on', 'two']);
 let onSimulator = false;
 
 /**
+ * The walks of the new front ask the exchange itself what happened and keep no recording. Then the page reads the exchange from the
+ * person's own browser, as it does for people: behind a recorder every one of its questions goes through our server, which has to share
+ * what one address may ask between all of them.
+ */
+const keepsNoRecording = (recording) => (recording ?? '').startsWith('next-');
+
+/**
  * Turns the door on for this file and always off after it, so every other file in the shard sees the door off. Trade's
  * restart with the setting on also starts the TEST venue (local-test-stack.mjs `cmdStart`); off, the venue may keep
  * running, and trade no longer points at it. A worker that exits before afterAll (an uncaught error, process.exit)
@@ -46,6 +53,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     else process.env[STRICT] = strictBefore;
   };
   const hl = hyperliquidFileSettings(value, recording, trader);
+  const readsItself = value === 'hl-testnet' && keepsNoRecording(recording);
   const offOnExit = () => {
     if (!on) return;
     on = false;
@@ -64,6 +72,8 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
     // recorded into it, for the address the file's wallet signs as.
     withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
+    // The page may then reach the test network, which its own server says in the page's policy.
+    if (readsItself) restartWithSetting('customer', SWITCH, value);
     onSimulator = SIMULATED.has(value);
   });
   test.afterAll(async () => {
@@ -79,7 +89,8 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     on = false;
     process.off('exit', offOnExit);
     // A live file's recording is written here, once trade asks the venue nothing more: writing it holds up every answer, and the venue may run on after the last file.
-    if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
+    if (readsItself) restartWithSetting('customer', SWITCH, 'off');
+    else if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
     expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });
 }
@@ -122,6 +133,7 @@ function hyperliquidFileSettings(value, recording, trader) {
   // Live, the file signs with the funded test-network wallet: no key refuses by name, and the trader must be its address.
   if (value === 'hl-testnet' && hlLiveTrader().address.toLowerCase() !== trader.toLowerCase())
     throw new HyperliquidFileError('hl_live_trader_mismatch', `hl-testnet records for ${HL_TRADER_KEY_ENV}'s address, not ${trader}`);
+  if (value === 'hl-testnet' && keepsNoRecording(recording)) return { LOCAL_STACK_HL_RECORDING: '', LOCAL_STACK_HL_TRADER: '' };
   return { LOCAL_STACK_HL_RECORDING: recording, LOCAL_STACK_HL_TRADER: trader.toLowerCase() };
 }
 

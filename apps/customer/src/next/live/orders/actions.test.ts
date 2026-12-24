@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { VenuePosition } from '../../../features/trade/venue-api';
 import type { Orders } from './engine';
 import { exchange, type Exchange, type Fault } from './exchange.testkit';
+import { openAfter } from './facts';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
 const T0 = Date.parse('2026-12-13T00:00:00.000Z');
@@ -53,6 +55,11 @@ describe('close everything', () => {
     // Bought 0.4 at 50,001 and sold at 49,999: 0.80 lost. Sold 2 at 2,999.9 and bought at 3,000.1: 0.40 lost.
     // In: 20,000.4 and 5,999.8. Out: 19,999.6 and 6,000.2. At 5.5 in 10,000 that is 52,000 in all: 28.60. Together 29.80.
     expect(made.preview).toMatchObject({ effect: 'closes', removes: ['stop'], earns: { amount: '-29.8', whole: true }, problems: [] });
+    // What stood behind both of them comes free, 4,000 and 1,200, and not only what the first one had.
+    const { before, after, fee } = made.preview;
+    expect(Number(after.marginUsed)).toBe(Number(before.marginUsed) - 5_200);
+    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee), 6);
+    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee), 6);
     expect(made.words).toBe(
       'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Each stop stays until its position is closed.',
     );
@@ -252,6 +259,10 @@ describe('reverse', () => {
     // The price is 50,000: 2,000 below becomes 2,000 above, and 3,000 above becomes 3,000 below.
     expect(made.preview).toMatchObject({ effect: 'turns', size: '0.8', exits: { stop: '52000', target: '47000' } });
     expect(made.words).toContain('Turn your BTC long of 0.4 into a short of the same size.');
+    // Catches: "never worse than 49,750" over two orders of which the first may go at 45,000.
+    const bounds = [...made.words.matchAll(/at no less than ([\d,.]+\d)/g)].map((one) => Number(one[1]!.replaceAll(',', '')));
+    expect(bounds).toHaveLength(2);
+    expect(Number(made.preview.worst)).toBe(Math.min(...bounds));
     const answer = await running(tab.send(made));
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.4', protected: true });
     expect(x.took.slice(1).map((one) => [one.reduceOnly, one.from, one.to])).toEqual([
@@ -561,6 +572,31 @@ describe('a limit for all of a position whose stop and target both rest', () => 
   });
 });
 
+// Catches: "SOL is closed" over a long that had just opened, because the list of trades was still the one from before the order.
+describe('what an accepted order leaves open', () => {
+  it('is read after it, for a half, for the rest and for one that turns nothing round', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const close = (share: string): Draft => ({ do: 'close', market: BTC, share, kind: 'market' });
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ left: { side: 'long', size: '0.4' } });
+    expect(await press(tab, close('0.5'))).toMatchObject({ filled: '0.2', left: { side: 'long', size: '0.2' } });
+    expect(await press(tab, close('1'))).toMatchObject({ filled: '0.2', left: null });
+  });
+  it('is not said by an account that doesn’t show the order yet, nor of a coin', () => {
+    const long = (size: string) => ({ side: 'long', size }) as VenuePosition;
+    const bought = { side: 'buy', filled: '2.46' } as const;
+    expect(openAfter(null, bought, null)).toBeUndefined();
+    expect(openAfter(long('1'), bought, long('1'))).toBeUndefined();
+    expect(openAfter(long('1'), bought, long('3.46'))).toEqual({ side: 'long', size: '3.46' });
+    expect(openAfter(long('2.46'), { side: 'sell', filled: '2.46' }, null)).toBeNull();
+    expect(openAfter(long('2.46'), { side: 'sell', filled: '2.46' }, long('2.46'))).toBeUndefined();
+    expect(openAfter(long('1'), { side: 'sell', filled: '3' }, { side: 'short', size: '2' } as VenuePosition)).toEqual({
+      side: 'short',
+      size: '2',
+    });
+  });
+});
+
 describe('a second review of the same draft', () => {
   const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
   const long = async (stop = '45000') => {
@@ -754,8 +790,42 @@ describe('an answer that is lost beside the order', () => {
     expect(x.took).toEqual([]);
     x.faults.clear();
     // On another page: what is known has to outlive this one.
-    expect(await later(x.tab())).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    const next = x.tab();
+    expect(await later(next)).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    // Only an order that is there itself is called a received one.
+    expect(next.told.read()).toMatchObject({ value: [{ reached: true }] });
+    expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
     expect(await press(tab, draft)).toMatchObject({ result: 'accepted', filled: '0.4' });
+  });
+
+  // Catches: "your order did reach the exchange" as the last word after a turn of which only the close went out: flat, and told that all is well.
+  it.each<[string, Draft, string]>([
+    [
+      'a turn',
+      { do: 'flip', market: BTC },
+      "Your order did reach the exchange: sold 0.4 of 0.4 BTC at 49,999. If anything still rests in BTC, it stays. The new short wasn't opened.",
+    ],
+    [
+      'a close with an order that rests',
+      { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'cancel' },
+      'Your order did reach the exchange: sold 0.4 of 0.4 BTC at 49,999. Your resting BTC order stays.',
+    ],
+  ])('says what was never sent after the first order of it: %s', async (_name, draft, says) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    if (draft.do === 'close') await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
+    const made = await reviewed(tab, draft);
+    x.state.onTheWay = () => {
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
+    expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
+    x.state.reads = true;
+    const next = x.tab();
+    expect(await later(next, 180_000)).toEqual([says]);
+    expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
   });
 
   it('says that the new order was not placed when the cancel before it has no answer', async () => {

@@ -8,6 +8,7 @@ import {
   type UserVenueOrder,
   type VenueMarginMode,
 } from '@intafaced/venue-contracts';
+import { coinOf, heldOf } from './coins.js';
 import { firstSetting, type PracticeMarket } from './market.js';
 
 export const HOUR_MS = 3_600_000;
@@ -73,6 +74,8 @@ export interface AccountState {
   putIn: Amount;
   /** The coins the person owns here, beside the dollars. No order stands behind them, and none of them is margin. */
   readonly coins: Map<string, Amount>;
+  /** The person placed, moved or cancelled something here, or moved money. A leverage or a trading key alone doesn't count. */
+  used: boolean;
   seq: number;
   readonly positions: Map<string, Position>;
   readonly orders: Map<string, PlacedOrder>;
@@ -97,6 +100,7 @@ export function newAccount(no: number, owner: string, createdAt: Date): AccountS
     granted: ZERO,
     putIn: ZERO,
     coins: new Map(),
+    used: false,
     seq: 0,
     positions: new Map(),
     orders: new Map(),
@@ -122,17 +126,29 @@ export const isWaiting = (o: PlacedOrder): boolean => o.order.trigger?.state ===
 
 const times = (x: number): Amount => parseAmount(String(x));
 
+const MILLIONTH = parseAmount('0.000001');
+/** Cut toward zero, never rounded up: what is owned or owed is not made larger by a step. */
+const cutTo = (a: Amount, step: Amount): Amount => (a / step) * step;
+
 export interface Fill {
   readonly side: 'buy' | 'sell';
   readonly size: Amount;
   readonly price: Amount;
   readonly fees: Amount;
   readonly at: Date;
+  /** The mark price of that moment: what a position on isolated margin is given is counted from it. */
+  readonly mark: Amount;
 }
 
 export interface BookedFill {
-  /** Null when the fill only opened. */
+  /**
+   * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
+   * which it cuts (`entryPriceOf`), so it can differ from the money (its test network, 25 Dec 2026). No balance is
+   * counted from it: the money that moves is `change`, from the exact cost.
+   */
   readonly pnl: Amount | null;
+  /** Gross result at the exact cost, before fees and any separate cover of an isolated loss. */
+  readonly settledPnl: Amount;
   readonly before: Amount;
   /** What an isolated position lost beyond its own margin, which is never taken from the rest of the account. */
   readonly covered: Amount;
@@ -153,16 +169,21 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
   const closeFees = sub(f.fees, openFees);
   let pnl: Amount | null = null;
   let covered = ZERO;
+  let made = ZERO;
   if (closes !== ZERO) {
-    const whole = closes === held;
-    const cost = whole ? p.cost : (p.cost * closes) / held;
-    const margin = whole ? p.margin : (p.margin * closes) / held;
     const value = mul(closes, f.price);
-    pnl = sub(before > ZERO ? value : -value, cost);
+    const asShown = mul(closes, entryPriceOf(p, m.tick));
+    pnl = before > ZERO ? sub(value, asShown) : sub(asShown, value);
+    // External: what stays open keeps its share of the cost, cut to a millionth. On isolated margin the fee comes out of the position's
+    // own margin first, and what stays open keeps its share of what is left of that (Hyperliquid's test network, 25 Dec 2026).
+    const stays = (whole: Amount): Amount => cutTo((whole * sub(held, closes)) / held, MILLIONTH);
+    const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(atLeastZero(sub(p.margin, closeFees))) : ZERO];
+    // The money stays exact: what the cut takes off the cost that stays is counted in what this part made, so nothing is lost or gained.
+    made = sub(before > ZERO ? value : -value, sub(p.cost, cost));
+    let back = sub(add(sub(p.margin, margin), made), closeFees);
     p.size = before > ZERO ? sub(p.size, closes) : add(p.size, closes);
-    p.cost = sub(p.cost, cost);
-    p.margin = sub(p.margin, margin);
-    let back = sub(add(margin, pnl), closeFees);
+    p.cost = cost;
+    p.margin = margin;
     if (mode === 'isolated' && back < ZERO) {
       covered = -back;
       back = ZERO;
@@ -174,14 +195,18 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
     p.size = bought ? add(p.size, opens) : sub(p.size, opens);
     p.cost = bought ? add(p.cost, value) : sub(p.cost, value);
     if (mode === 'isolated') {
-      const posted = div(value, times(x), 'ceil');
+      // External: the position is given what its value at the mark price needs, and what the fill is ahead or behind of that price is
+      // counted in. The fee then comes out of it (Hyperliquid's test network, 25 Dec 2026: two fills, right to the millionth).
+      const worth = mul(opens, f.mark);
+      const ahead = bought ? sub(worth, value) : sub(value, worth);
+      const posted = atLeastZero(cutTo(sub(div(worth, times(x)), ahead), MILLIONTH));
       s.cash = sub(s.cash, posted);
       p.margin = add(p.margin, sub(posted, openFees));
     } else s.cash = sub(s.cash, openFees);
   }
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
-  return { pnl, before, covered, change: add(sub(pnl ?? ZERO, f.fees), covered) };
+  return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };
 }
 
 export function moneyIn(s: AccountState): Amount {
@@ -214,17 +239,46 @@ export interface Risk {
   readonly held: Amount;
   /** What a new order may still use. Below zero while the open positions already need more than the account has. */
   readonly free: Amount;
+  /**
+   * What may leave the account or buy a coin. External: behind trades on cross margin at least a tenth of their value stays, however
+   * high their leverage is (Hyperliquid's `hold` on its test network, 25 Dec 2026: a withdrawal just above it was refused).
+   */
+  readonly leaves: Amount;
 }
 
 type MarketOf = (symbol: string) => PracticeMarket;
 
-/** What each resting order keeps aside: the margin of the part that would open, never of the part that closes. */
+/** An order for a coin itself, and not for its future. */
+export const isForCoin = ({ order }: Pick<PlacedOrder, 'order'>): boolean => coinOf(order.symbol) !== null;
+
+/** What each resting sale of a coin keeps aside, in that coin: what is still to be sold (Hyperliquid's spot `hold`, read 24 Dec 2026). */
+export function coinHoldsOf(s: AccountState): Map<string, Amount> {
+  const holds = new Map<string, Amount>();
+  for (const [cloid, o] of s.orders) if (o.order.side === 'sell' && isForCoin(o)) holds.set(cloid, o.order.remaining);
+  return holds;
+}
+
+/** How much of a coin no resting sale stands on. */
+export function freeCoin(s: AccountState, coin: string): Amount {
+  let free = heldOf(s.coins, coin);
+  for (const { order } of s.orders.values()) if (order.side === 'sell' && coinOf(order.symbol) === coin) free = sub(free, order.remaining);
+  return free;
+}
+
+/**
+ * The dollars each resting order keeps aside. For a future that is the margin of the part that would open, never of the part that closes.
+ * External: a purchase of a coin holds its whole price, and a sale holds the coin and no dollars (Hyperliquid's spot `hold`).
+ */
 export function holdsOf(s: AccountState, marketOf: MarketOf): Map<string, Amount> {
   const holds = new Map<string, Amount>();
   const closable = new Map<string, Amount>();
   for (const [cloid, o] of [...s.orders].sort((a, b) => a[1].seq - b[1].seq)) {
     const { symbol, side, reduceOnly, remaining, price } = o.order;
     if (reduceOnly || isWaiting(o)) continue;
+    if (isForCoin(o)) {
+      if (side === 'buy') holds.set(cloid, mul(remaining, price, 'ceil'));
+      continue;
+    }
     const size = s.positions.get(symbol)?.size ?? ZERO;
     const opposes = size !== ZERO && size > ZERO === (side === 'sell');
     const left = closable.get(symbol) ?? abs(size);
@@ -241,6 +295,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
   let crossValue = s.cash;
   let crossMaintenance = ZERO;
   let crossInitial = ZERO;
+  let crossSize = ZERO;
   let isolatedValue = ZERO;
   for (const [symbol, position] of s.positions) {
     const mark = markOf(symbol);
@@ -255,6 +310,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
       crossValue = add(crossValue, unrealised);
       crossMaintenance = add(crossMaintenance, maintenance);
       crossInitial = add(crossInitial, initial);
+      crossSize = add(crossSize, abs(value));
     } else isolatedValue = add(isolatedValue, add(position.margin, unrealised));
     list.push({ symbol, position, mode, x, mark, value, unrealised, initial, maintenance });
   }
@@ -280,15 +336,15 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
     holds,
     held,
     free: sub(sub(crossValue, crossInitial), held),
+    leaves: sub(sub(crossValue, max(crossInitial, div(crossSize, times(10), 'ceil'))), held),
   };
 }
 
-const ENTRY_STEP = parseAmount('0.000001');
-
-export function entryPriceOf(p: Position): Amount {
-  const exact = div(abs(p.cost), abs(p.size));
-  return ((exact + ENTRY_STEP / 2n) / ENTRY_STEP) * ENTRY_STEP;
-}
+/**
+ * External: Hyperliquid shows an average entry price on the market's own price step, and cuts what is finer: BTC to 49,744.6, a price of
+ * 0.0039667 to 0.003966, long and short alike (its test network, 25 Dec 2026).
+ */
+export const entryPriceOf = (p: Position, tick: Amount): Amount => cutTo(div(abs(p.cost), abs(p.size)), tick);
 
 export const atLeastZero = (a: Amount): Amount => max(ZERO, a);
 

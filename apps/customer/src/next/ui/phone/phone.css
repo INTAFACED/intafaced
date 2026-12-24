@@ -48,6 +48,10 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* What is only hidden can still be pushed: a field that was touched low on the screen left the whole page standing higher. */
+  overflow: clip;
+  /* An address is one long word. It goes on in the next line, and never over the edge. */
+  overflow-wrap: break-word;
   background: #000;
   color: var(--w2);
   font:
@@ -172,6 +176,7 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  overflow: clip;
   background: rgb(var(--g0));
   transform-origin: 50% 30%;
 }
@@ -423,7 +428,7 @@ body {
 .ph .scrub {
   position: relative;
   margin-top: 2px;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   & canvas {
     display: block;
   }
@@ -691,10 +696,10 @@ body {
   opacity: 0.9;
 }
 
-/* ---- the four presses: one piece of glass, four flat cells */
+/* ---- the presses, at most four and only those that lead somewhere: one piece of glass, a flat cell for each */
 .ph .presses {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid: auto / auto-flow minmax(0, 1fr);
   & button {
     position: relative;
     height: 52px;
@@ -987,6 +992,42 @@ body {
     bottom: 0;
   }
 }
+/* All of the trades together, as the last line under them. */
+.ph .together {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 16px 0;
+  padding: 9px 0 7px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.15);
+  & .sum {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 17px;
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+    text-wrap: balance;
+  }
+  & .old {
+    color: var(--w3);
+  }
+  & .press {
+    flex: none;
+    width: auto;
+    --bh: 36px;
+    --bf: 13px;
+    --bp: 12px;
+  }
+}
 .ph .others .ln b {
   color: var(--w2);
 }
@@ -1119,7 +1160,7 @@ body {
 /* a line pushed aside for its quick actions */
 .ph .swipe {
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   position: relative;
 }
 .ph .sw-in {
@@ -1297,7 +1338,7 @@ body {
 }
 .ph .bars {
   margin: 0 calc(-1 * var(--side));
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   & .b-in {
     position: relative;
     display: flex;
@@ -1499,7 +1540,9 @@ body {
     color: var(--w3);
     opacity: 1;
   }
+  /* above the bar's own touch area, or a finger never reaches the cross */
   & .clear {
+    position: relative;
     width: 40px;
     height: 42px;
     display: grid;
@@ -1693,22 +1736,25 @@ body {
     display: grid;
     grid-template-columns: repeat(3, auto);
     justify-content: space-between;
+    align-items: end;
     gap: 7px 12px;
     margin-top: 5px;
     padding-top: 9px;
     border-top: 1px solid var(--hair);
-    white-space: nowrap;
   }
   & .a-sum dt {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
+    text-wrap: balance;
   }
   & .a-sum dd {
     font-size: 13px;
     line-height: 17px;
     font-weight: 560;
     color: var(--w1);
+    white-space: normal;
+    text-wrap: balance;
   }
   & .a-sum dd.up {
     color: var(--up);
@@ -1738,11 +1784,12 @@ body {
     gap: 10px;
     min-height: 26px;
     font-size: 12.5px;
+    line-height: 16px;
     white-space: nowrap;
   }
   & p span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
     color: var(--w2);
   }
   & p strong {
@@ -1844,6 +1891,76 @@ body {
     white-space: nowrap;
   }
 }
+.ph .a-told.a-read {
+  & small {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & > small {
+    display: block;
+    margin-top: 8px;
+  }
+  & > div {
+    border-radius: 10px;
+    margin: 0 -10px;
+  }
+  & > div.on {
+    background: rgba(var(--t3), 0.05);
+  }
+  & > div > button {
+    display: block;
+    width: 100%;
+    padding: 12px 10px;
+    border-radius: 10px;
+    text-align: start;
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--w1);
+    text-wrap: pretty;
+  }
+  /* each is the frame of its own touch area */
+  & > div > button,
+  & .r-go {
+    position: relative;
+  }
+  & > div > button::before {
+    inset: 0;
+  }
+  @media (hover: hover) {
+    & > div > button:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
+  & .r-rests {
+    padding: 0 10px 11px;
+  }
+  & .r-rests p {
+    grid-template-columns: minmax(0, 1fr) 0 auto;
+  }
+  & .r-rests small {
+    display: block;
+    margin-top: 5px;
+  }
+  & h5 {
+    margin: 9px 0 1px;
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--w3);
+  }
+  & .r-go {
+    margin-top: 8px;
+    font-size: 12.5px;
+    font-weight: 560;
+    line-height: 44px;
+    color: var(--w1);
+    text-decoration: underline;
+    text-decoration-color: var(--hair);
+    text-underline-offset: 4px;
+  }
+}
 /* what would change stands in light, and the rest steps back for that moment */
 .ph .home :is(.ln-row, .presses, .tiles, .needs, .coming, .while) {
   transition: opacity 0.28s;
@@ -1914,6 +2031,11 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* what waits is set right from its line, so all of it is read there */
+  &.whole :is(b, small) {
+    white-space: normal;
+    text-wrap: pretty;
+  }
   & .fp {
     text-align: right;
     display: flex;
@@ -1950,7 +2072,7 @@ body {
 }
 .ph .quick {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid: auto / auto-flow minmax(0, 1fr);
   gap: 6px;
   padding: 6px 8px 5px;
   flex: none;
@@ -1987,7 +2109,11 @@ body {
   flex-direction: column;
   border-radius: calc(11px * var(--k));
   overflow: hidden;
-  transition: bottom 0.24s var(--ease);
+  overflow: clip;
+  /* After the keyboard it comes down and grows in one move, so that its upper edge never flies past its place. While somebody types it is at once as tall as it stays: the field is looked for in it. */
+  transition:
+    bottom 0.24s var(--ease),
+    max-height 0.24s var(--ease);
   will-change: transform;
   transform-origin: 50% 0;
   isolation: isolate;
@@ -1997,6 +2123,9 @@ body {
   background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
   -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
   backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
+}
+.ph .sh.typing {
+  transition-property: bottom;
 }
 .ph .sh.tall {
   left: 0;
@@ -2409,7 +2538,7 @@ body {
     inset: 0;
     width: 100%;
     height: 100%;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
   & .chart canvas[style*='ns-resize'] {
     touch-action: none;
@@ -2450,7 +2579,7 @@ body {
     font-weight: 560;
     color: var(--w1);
   }
-  & .two:not(.fct) {
+  & .two:not(.fct, .y-row) {
     display: block;
   }
   & .spark {
@@ -2622,6 +2751,16 @@ body {
     flex: 1;
     text-align: center;
   }
+  & .c-tell {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    margin-left: 8px;
+    border-radius: var(--r);
+    color: var(--w2);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  }
 }
 .ph .cells {
   display: grid;
@@ -2646,6 +2785,13 @@ body {
   & dd.down {
     color: var(--down);
   }
+}
+.ph .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .ph .own-trade {
   margin: 2px 12px 6px;
@@ -2683,6 +2829,28 @@ body {
     font-size: 11.5px;
     line-height: 16px;
     color: var(--w3);
+  }
+  /* The whole line under each end is pressed, as high as a finger is wide. */
+  & p button {
+    margin: -8px -14px -9px;
+    padding: 10px 14px 12px;
+    min-width: 40%;
+    text-align: left;
+    color: var(--w3);
+  }
+  & p button:last-child {
+    text-align: right;
+  }
+  & p button .face,
+  & p button svg {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    vertical-align: -1px;
+    color: var(--w4);
+  }
+  & p button:active {
+    color: var(--w1);
   }
   & p b {
     margin-left: 3px;
@@ -2758,6 +2926,146 @@ body {
     --bh: 44px;
     --bf: 13px;
     --bp: 4px;
+  }
+}
+
+/* ---- a price that is pointed at: what they'd have there, right under the chart. The bar under the thumb says what can be done at it */
+.ph .t-ask {
+  padding: 2px var(--pad) 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--w3);
+}
+.ph .c-there {
+  margin: 6px 12px 4px;
+  padding: 0 0 6px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.04);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+  animation: come 0.16s var(--ease);
+  & header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 0 0 14px;
+    color: var(--w3);
+  }
+  & header b {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & header i {
+    flex: 1;
+    font-style: normal;
+    font-weight: 540;
+  }
+  & header .t-shut {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--w3);
+  }
+  & header svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linecap: round;
+  }
+  & .t-big {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 14px 8px;
+  }
+  & .t-big small {
+    display: block;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & .t-big strong {
+    font-size: 24px;
+    line-height: 28px;
+    font-weight: 590;
+    letter-spacing: -0.022em;
+    color: var(--w1);
+  }
+  & .t-big b {
+    font-size: 15px;
+    line-height: 24px;
+    font-weight: 590;
+  }
+  & .t-big + .fct::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 0;
+    height: 1px;
+    background: var(--hair);
+  }
+  & .up {
+    color: var(--up);
+  }
+  & .down {
+    color: var(--down);
+  }
+  & > p {
+    padding: 5px 14px 2px;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & > p.up {
+    color: var(--up);
+  }
+  & > p.warn {
+    color: var(--warn);
+  }
+}
+.ph .c-bar .act {
+  flex-direction: column;
+  gap: 0;
+  line-height: 16px;
+  white-space: nowrap;
+  &.main {
+    flex: 1.5;
+  }
+  & small {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 520;
+    opacity: 0.86;
+  }
+  & small i {
+    font-style: normal;
+  }
+  &.main small i {
+    color: inherit;
+  }
+}
+/* What an amount means is chosen where its name would stand. */
+.ph .f-by {
+  display: flex;
+  align-self: stretch;
+  gap: 14px;
+  max-width: none !important;
+  & button {
+    color: var(--w4);
+    font-size: 13px;
+    font-weight: 520;
+    transition: color var(--quick);
+  }
+  & button[aria-pressed='true'] {
+    color: var(--w1);
+    box-shadow: inset 0 -1.5px 0 0 rgba(var(--t1), 0.8);
   }
 }
 
@@ -2856,6 +3164,9 @@ body {
     flex: 1;
     margin: 6px 12px 4px 10px;
     gap: 4px;
+  }
+  &.f-fromto > span {
+    width: 30px;
   }
 }
 .ph .f-tabs {
@@ -3060,6 +3371,16 @@ body {
 .ph .f-say.warn {
   color: var(--warn);
 }
+.ph .f-say.old {
+  color: var(--w3);
+}
+/* a trade that came as a link: what it says stands apart from what the reader answers */
+.ph .facts + .f-amount {
+  margin-top: 12px;
+}
+.ph .f-ends.one {
+  grid-template-columns: 1fr;
+}
 .ph .f-part {
   padding: 12px var(--pad) 0;
   font-size: 13.5px;
@@ -3106,6 +3427,10 @@ body {
     line-height: 15px;
     color: var(--w3);
     text-align: center;
+    text-wrap: balance;
+  }
+  & .f-note .warn {
+    color: var(--warn);
   }
 }
 
@@ -3151,6 +3476,11 @@ body {
   }
   & .lead {
     padding-bottom: 6px;
+  }
+  /* small enough to stand in one line on the smallest iPhone: its last four are compared */
+  & .lead .to {
+    font-size: 13px;
+    letter-spacing: 0;
   }
   & .note {
     padding: 4px var(--pad) 4px;

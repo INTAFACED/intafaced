@@ -515,6 +515,11 @@
       "caller": "public"
     },
     {
+      "path": "auth.signUpShort",
+      "type": "mutation",
+      "caller": "public"
+    },
+    {
       "path": "auth.stepUp",
       "type": "mutation"
     },
@@ -1362,6 +1367,11 @@
     },
     {
       "path": "totpManage.disable",
+      "type": "mutation",
+      "caller": "scope"
+    },
+    {
+      "path": "totpManage.newRecoveryCodes",
       "type": "mutation",
       "caller": "scope"
     },

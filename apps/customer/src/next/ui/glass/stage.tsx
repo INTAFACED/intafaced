@@ -24,18 +24,21 @@ import {
 } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
+import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
-import { AlertForm, ExitForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
+import { DealMain, DealSide } from './stage-deal.tsx';
+import { AlertForm, ExitForm, MarginForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, isMoney } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { onItsWay } from './stage-parts.tsx';
-import { Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
+import { ShareTrade, TakenForm } from './stage-taken.tsx';
+import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
 
@@ -46,12 +49,19 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
   switch (p.k) {
     case 'coin':
     case 'exit':
+    case 'margin':
     case 'trade':
     case 'swap':
     case 'alert':
       return p.id;
     case 'order':
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
+    case 'lost':
+    case 'share':
+    case 'deal':
+      return of(p.market);
+    case 'taken':
+      return of(takenIn(plug));
     case 'sure':
     case 'done':
       return 'market' in p.draft ? of(p.draft.market) : null;
@@ -85,6 +95,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
     key = trail.map(keyOf).join();
   usePart(plug.daily!.assets, (a) => a.length);
   usePart(plug.orders, (o) => o.length);
+  useTakenIn();
   let id: string | null = null;
   for (let i = trail.length - 1; i >= 0 && !id; i--) id = coinIn(plug, trail[i]);
   // An order that is filled while its page is open is gone from the list; its coin stays.
@@ -153,9 +164,7 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
   return (
     <>
       {id ? (
-        <Guard>
-          <CoinIs id={id} shown={shown} free={!side} />
-        </Guard>
+        <Guard>{last.k === 'deal' ? <DealAt page={last} at={trail.length - 1} /> : <CoinIs id={id} shown={shown} free={!side} />}</Guard>
       ) : null}
       <div className={`side${side ? '' : ' at-rest'}`} ref={box}>
         {up ? (
@@ -196,12 +205,18 @@ function own(p: Page): JSX.Element | null {
       return <SwapForm {...p} />;
     case 'exit':
       return <ExitForm {...p} />;
+    case 'taken':
+      return <TakenForm />;
+    case 'share':
+      return <ShareTrade market={p.market} />;
+    case 'margin':
+      return <MarginForm {...p} />;
     case 'alert':
       return <AlertForm {...p} />;
     case 'order':
       return <OrderForm id={p.id} />;
     case 'sure':
-      return <Review draft={p.draft} />;
+      return <Review draft={p.draft} said={p.said} />;
     case 'suresell':
       return <ReviewSale ask={p.ask} />;
     case 'done':
@@ -220,11 +235,24 @@ function own(p: Page): JSX.Element | null {
       return <LineIs id={p.id} />;
     case 'told':
       return <ToldIs {...p} />;
+    case 'lost':
+      return <LostIs {...p} />;
+    case 'deal':
+      return <DealSide {...p} />;
     case 'markets':
       return <Buy />;
     default:
       return null;
   }
+}
+/** Its picture reads the same trade as the column beside it, and the address follows once. */
+function DealAt({ page, at }: { page: Extract<Page, { k: 'deal' }>; at: number }): JSX.Element {
+  const col = useMemo<Col>(() => ({ ...LONE, at }), [at]);
+  return (
+    <ColIs.Provider value={col}>
+      <DealMain {...page} />
+    </ColIs.Provider>
+  );
 }
 function At({ page, at }: { page: Page; at: number }): JSX.Element {
   const col = useMemo<Col>(() => ({ ...LONE, at }), [at]),
@@ -244,6 +272,18 @@ function At({ page, at }: { page: Page; at: number }): JSX.Element {
   );
 }
 
+/** Each range in its whole word and in two letters: beside a narrow chart the switch grows shorter before anything else goes. */
+const BRIEF: Partial<Record<Span, string>> = { '1D': '1D', '1W': '1W', '1M': '1M', '1Y': '1Y' };
+const BOTH = spans.map(
+  ([k, w]) =>
+    [
+      k,
+      <span key={k} className="both">
+        <span>{w}</span>
+        <abbr title={w}>{BRIEF[k] ?? w}</abbr>
+      </span>,
+    ] as const,
+);
 function CoinIs({
   id,
   shown,
@@ -281,23 +321,31 @@ function CoinIs({
       turn(to);
       cut(WAY[to][0] === l ? null : l);
     };
-  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; price: Dec } | null>(null);
+  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; of: MarketId; price: Dec } | null>(null);
   useEffect(() => pull(null), [marks, id, free]);
   const lines = useMemo<readonly Line[]>(
     () =>
       shown?.lines ??
       marks.map((x, i): Line => {
-        const line: Line = { id: `${x.kind}:${i}`, price: x.price, word: x.word, kind: x.kind };
-        if (!free || !mine || (x.kind !== 'stop' && x.kind !== 'target')) return line;
-        const kind = x.kind;
+        const line: Line = {
+          id: `${x.kind}:${i}`,
+          price: x.price,
+          word: x.word,
+          kind: x.kind,
+          ...(free && mine && x.kind === 'entry' && plug.deal
+            ? { open: () => house.open('stage', 0, '', { k: 'deal', market: mine, id: null }) }
+            : {}),
+        };
+        if (!free || !x.of || (x.kind !== 'stop' && x.kind !== 'target')) return line;
+        const { kind, of } = x;
         return {
           ...line,
-          ...(pulled?.kind === kind ? { price: pulled.price, bright: true } : {}),
-          drag: (price) => pull({ kind, price }),
-          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: mine, what: kind, at: price }),
+          ...(pulled?.kind === kind && pulled.of === of ? { price: pulled.price, bright: true } : {}),
+          drag: (price) => pull({ kind, of, price }),
+          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: of, what: kind, at: price }),
         };
       }),
-    [shown, marks, free, mine, pulled, id, house],
+    [shown, marks, free, mine, pulled, id, house, plug],
   );
   if (!a)
     return (
@@ -313,11 +361,11 @@ function CoinIs({
     );
   const where = whereOf(plug, a);
   const cells: [string, string, string?][] = [
-    ...(lo && hi ? ([['Today', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
+    ...(lo && hi ? ([['24 hours', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
     ['Week', pct(f?.week, 1), tone(f?.week)],
     ['Month', pct(f?.month, 1), tone(f?.month)],
     ['3 months', pct(f?.quarter, 1), tone(f?.quarter)],
-    ['Traded today', f?.volume ? `$${brief(f.volume)}` : '–'],
+    ['Traded in 24h', f?.volume ? `$${brief(f.volume)}` : '–'],
     ['Usual day', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
     ['From its top', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
   ];
@@ -328,7 +376,7 @@ function CoinIs({
         <div className="c-name">
           <h1>{a.name ?? a.symbol}</h1>
           <p>
-            {a.symbol}
+            <b>{a.symbol}</b>
             {where ? ` on ${where}` : ''}, {GROUP[a.group]}
           </p>
         </div>
@@ -337,15 +385,15 @@ function CoinIs({
             <Price live id={market} />
           </strong>
           <p>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </p>
         </div>
         <div className="c-len">
           <small>One candle</small>
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
-        <Lens<Span> of={spans} on={span} set={set} label="How far back" />
-        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(trades)}>
+        <Lens<Span> of={BOTH} on={span} set={set} label="How far back" />
+        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
           <Sign of="go" />
           <span>Open on the desk</span>
         </button>
@@ -355,7 +403,7 @@ function CoinIs({
       </div>
       <dl className="c-facts">
         {cells.map(([w, v, t]) => (
-          <div key={w}>
+          <div key={w} data-open={w === 'Traded in 24h' || undefined}>
             <dt>{w}</dt>
             <dd className={t}>{v}</dd>
           </div>

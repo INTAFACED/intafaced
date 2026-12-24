@@ -104,6 +104,7 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   totp_added: 'notify.identity.security.totp_added.title',
   totp_removed: 'notify.identity.security.totp_removed.title',
   totp_replaced: 'notify.identity.security.totp_replaced.title',
+  recovery_codes_renewed: 'notify.identity.security.recovery_codes_renewed.title',
   passkey_added: 'notify.identity.security.passkey_added.title',
   passkey_removed: 'notify.identity.security.passkey_removed.title',
   password_changed: 'notify.identity.security.password_changed.title',

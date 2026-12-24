@@ -89,7 +89,7 @@ export function SellForm({
         more={
           a ? (
             <>
-              <Moved live id={a.main} /> today
+              <Moved live id={a.main} /> in 24h
             </>
           ) : (
             ''

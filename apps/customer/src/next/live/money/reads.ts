@@ -21,7 +21,7 @@ import {
 } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Coin, Network, Spending } from './have';
-import { answered, api, madeWallet, owner, read, userId, venueStatus, walletNow } from '../services';
+import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
@@ -142,17 +142,25 @@ const same = (a: string | null, b: string | null | undefined) => a !== null && a
 export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 /** The person's wallet on the exchange's network, and on the app's own where that is another one. */
 export function wallet(get: Get): Network[] {
-  const [user, { address }, { up, asking }] = [get(userId), get(owner), get(venueStatus)];
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
   if (user === null || address === null) return [];
+  const up = has(says) ? says.value : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
-    const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
-    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
+    const none = (coins: Network['coins']): Network => ({
+      chainId,
+      name,
+      coins,
+      unread: [],
+      gas: gas?.symbol ?? null,
+      ...(up?.venue.practice ? { play: true } : {}),
+    });
     // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
-    if (asking) return none(LOADING);
+    if (!has(says)) return none(says);
+    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
     if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
     const by = nodeOf(get, address, chainId);
     if (by === 'loading') return none(LOADING);
@@ -179,11 +187,47 @@ export function wallet(get: Get): Network[] {
 
 // ---------------------------------------------------------------- Spending
 
+/** So long an account that held money can't have become none: a partner that has just started again knows nobody for a minute or two, and says so. */
+const FORGOT_MS = 10 * 60_000;
+type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/**
+ * Money somebody had a moment ago doesn't vanish because its account does. Such an answer counts as none at all, so the last one stands and is called old.
+ * An account that says zero by itself is believed: it was emptied. Kept in the browser, so that a page loaded again in that minute says the same.
+ */
+export function partnerMemory(user: string, box: Kept = localStorage) {
+  const name = `if.next.partner-held.${user}`;
+  let forgot = false;
+  const heldAt = (): number => {
+    try {
+      return Number(box.getItem(name)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  return (now: ApiResult<BankSpace[]>): ApiResult<BankSpace[]> => {
+    if (!now.ok) return now;
+    const held = partnerReadOf(now.data, null);
+    const money = held.state === 'read' && held.rows.length > 0;
+    forgot = !money && (forgot || held.state !== 'read') && Date.now() - heldAt() < FORGOT_MS;
+    if (forgot) return { ok: false, reason: 'unreachable', message: 'Spending couldn’t be read.' };
+    try {
+      if (money) box.setItem(name, String(Date.now()));
+      else box.removeItem(name);
+    } catch {
+      // full, or a private window: then only this page's own last answer stands
+    }
+    return now;
+  };
+}
+const memoryOf = perKey((user) => partnerMemory(user));
+
 /** The accounts at the payment partner. Null: this person can't have one before they are verified. */
 const spaces = mine<BankSpace[] | null>(
   'money-spaces',
   async (signal) => {
-    const now = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const user = userId.read();
+    const said = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const now = user === null ? said : memoryOf(user)(said);
     if (now.ok) return now;
     const failed = partnerReadOf(null, now);
     return failed.state === 'unread' && failed.verify ? { ok: true, data: null } : now;
@@ -207,11 +251,70 @@ export function spending(get: Get): Answer<Spending> | null {
   return { ...now, value: { label: held.label, coins: sure(held.rows), leaves } };
 }
 
-const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), SLOW_MS);
-/** Where a payment from trading into Spending arrives, or null while it takes none in. `fee` is what the partner keeps, null when nobody said it. */
-export function intoSpending(get: Get): Answer<{ address: string; chainId: number; fee: string | null } | null> {
+/** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */
+const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
+type Summary = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][0];
+export interface Into {
+  readonly address: string;
+  readonly chainId: number;
+  readonly token: string;
+  readonly decimals: number;
+  readonly asset: string;
+  /** How many blocks later it can be spent. */
+  readonly blocks: number;
+  /** What the partner keeps of it. Null: nobody said it. */
+  readonly fee: string | null;
+}
+const intoOf = ({ payIn, partnerFee }: Summary): Into | null =>
+  'unset' in payIn
+    ? null
+    : {
+        address: payIn.address.toLowerCase(),
+        chainId: payIn.chainId,
+        token: payIn.token.toLowerCase(),
+        decimals: payIn.tokenDecimals,
+        asset: payIn.asset,
+        blocks: payIn.confirmations,
+        fee: partnerFee,
+      };
+/** Where a payment into Spending arrives, or null while it takes none in. */
+export function intoSpending(get: Get): Answer<Into | null> {
   const now = summary(get);
-  if (!has(now)) return now;
-  const { payIn, partnerFee } = now.value;
-  return { ...now, value: 'unset' in payIn ? null : { address: payIn.address, chainId: payIn.chainId, fee: partnerFee } };
+  return has(now) ? { ...now, value: intoOf(now.value) } : now;
+}
+/** What came into Spending from outside or from the person's other places since the bank last started. */
+export function credits(get: Get): Answer<Summary['credits']> {
+  const now = summary(get);
+  return has(now) ? { ...now, value: now.value.credits } : now;
+}
+/** Both answers of the bank, this second. */
+async function tillNow() {
+  const [now, held] = await Promise.all([
+    api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined),
+    api.read().call(BANK_PARTNER_HOLDS, undefined),
+  ]);
+  if (!now.ok) return now;
+  return held.ok ? { ok: true as const, data: [now.data, held.data] as const } : held;
+}
+type Held = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][1];
+/** An account that lists no such coin holds none. */
+function mayLeaveOf(held: Held, asset: string): string | null {
+  if (!held.held) return null;
+  const row = held.balances.find((one) => one.assetId === asset);
+  return row ? row.withdrawable : '0';
+}
+/** What may leave Spending in the coin it takes in, and where it takes it in. Null: it takes none in. */
+export async function askTill() {
+  const now = await tillNow();
+  if (!now.ok) return now;
+  const [bank, held] = now.data;
+  const into = intoOf(bank);
+  return { ok: true as const, data: into && { into, leaves: mayLeaveOf(held, into.asset), credits: bank.credits } };
+}
+export function till(get: Get): Answer<{ readonly into: Into; readonly leaves: string | null } | null> {
+  const [into, held] = [intoSpending(get), holds(get)];
+  if (!has(into)) return into;
+  if (into.value === null) return { ...into, value: null };
+  if (!has(held)) return held;
+  return { ...into, value: { into: into.value, leaves: mayLeaveOf(held.value, into.value.asset) } };
 }

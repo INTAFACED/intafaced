@@ -4,6 +4,7 @@ import { Shell } from '../core';
 import { atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, mul, sub, toPixel } from '../../../base/dec';
+import { veil } from '../../../base/veil';
 import type { Dec, Market, MarketId, Time, Trade } from '../../../plug';
 import {
   cash,
@@ -23,7 +24,7 @@ import {
   val,
   units,
 } from '../core';
-import { FrameContext, useHands, type BoxProps, type Part } from '../parts';
+import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -40,6 +41,7 @@ import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
+import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
 
@@ -272,6 +274,7 @@ function View({
   useLayoutEffect(() => {
     stage?.repaint();
   }, [stage, look]);
+  useEffect(() => veil.watch(() => stage?.repaint()), [stage]);
   useLayoutEffect(() => {
     stage?.change(setup);
   }, [stage, setup]);
@@ -293,9 +296,11 @@ function View({
   }, [stage, shell.asking, shell.accepted]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
+  // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
+  const tabbed = !!useFrame()?.tabs;
   return (
     <section className="chart panel" data-market={m.id}>
-      <div className="tools">
+      <div className={tabbed ? 'tools tabbed' : 'tools'}>
         <Named more={false} />
         <Drop say="Chart type" face={<Glyph d={STYLES.find((s) => s[0] === chosen.style)![2]} />}>
           {(close) => (
@@ -717,7 +722,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
             <span className={ink}>{(share >= 0 ? '+' : '−') + (Math.abs(share) * 100).toFixed(2)}%</span>
           )}
           {w >= 640 && !waits && (
-            <span>
+            <span data-open>
               <i>Vol</i> {volume(c.v)} {m.base}
             </span>
           )}
@@ -1018,9 +1023,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const r = live ? plug.whatIf({ [m.id]: card.price }) : null,
     here = r?.positions.find((p) => p.market === m.id);
   const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
-  const between = (p: Dec) =>
-    now ? (cmp(card.price, now) < 0 ? cmp(p, card.price) >= 0 && cmp(p, now) <= 0 : cmp(p, card.price) <= 0 && cmp(p, now) >= 0) : false;
-  const fills = orders.filter((o) => o.market === m.id && o.kind === 'limit' && o.price && !o.closesOnly && between(o.price));
+  const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
     ends = fired ? here!.whole : undefined;
   const room = mine?.liquidation && !fired ? div(abs(sub(card.price, mine.liquidation)), card.price, 'half-up') : null;
@@ -1053,10 +1056,15 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
           {fired && (
             <p className={fired === 'target' ? 'pos' : 'warn'}>
               {fired === 'liquidation'
-                ? 'Liquidated on the way, at ' + price(mine!.liquidation, m) + '. This is the least it costs.'
+                ? 'Liquidated on the way, at ' +
+                  price(here!.price ?? mine!.liquidation, m) +
+                  '. This is the least it costs' +
+                  (r.worst ? ', at worst ' + dollars(r.worst) : '') +
+                  '.'
                 : 'Your ' + fired + ' closes it on the way, at ' + price(fired === 'stop' ? mine!.stop?.trigger : mine!.target?.trigger, m)}
             </p>
           )}
+          {r.unsure && <p className="warn">A liquidation on the way can’t be ruled out.</p>}
           {fills.length > 0 && (
             <p>
               {fills.length === 1
@@ -1064,13 +1072,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
                 : fills.length + ' of your orders fill on the way'}
             </p>
           )}
-          {fired !== 'liquidation' && (
-            <PointActions
-              row={mine!}
-              price={card.price}
-              waiting={fills.filter((o) => o.side === (mine!.side === 'long' ? 'buy' : 'sell'))}
-            />
-          )}
+          {fired !== 'liquidation' && <PointActions row={mine!} price={card.price} waiting={growing(fills, mine!)} />}
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}

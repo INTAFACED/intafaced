@@ -41,6 +41,29 @@ describe('where money is that moves', () => {
     ]);
   });
 
+  // Catches: a fee that was paid in another coin told as no fee at all.
+  it('names a fee in another coin beside the amount, and never as none', () => {
+    const departed: Departed[] = [
+      {
+        departureId: 'd',
+        kind: 'transfer_out',
+        asset: 'ETH',
+        amount: '0.5',
+        accountFee: '1',
+        accountFeeAsset: 'USDC',
+        destination: '0xmara',
+        leftAt: iso(ago(1)),
+      },
+    ];
+    expect(first({ departed })).toMatchObject({
+      asset: 'ETH',
+      amount: '0.5',
+      fee: '0',
+      arrives: '0.5',
+      also: { asset: 'USDC', amount: '1' },
+    });
+  });
+
   // Catches: a deposit under the smallest amount told as one that is still on its way.
   it('says when a deposit is lost, and how far one is that isn’t', () => {
     const way = [passed('out', 'USDC', '50', minutes(3), hash('9'), { with: '0xdoor' })];
@@ -185,23 +208,21 @@ describe('money that goes to Spending', () => {
       sentAt: iso(ago(1)),
     };
     // Catches: money that still lies in Spending told as lying in the wallet.
-    for (const [direction, from, to] of [
-      ['out', 'spending', 'wallet'],
-      ['in', 'wallet', 'spending'],
-    ] as const)
+    // Catches: one that goes on from the wallet to trading told as money going into Spending. That second half is a deposit of its own.
+    for (const direction of ['out', 'in'] as const)
       for (const [partnerFee, arrives] of [
         [null, null],
         ['0.5', '49.5'],
       ] as const)
         expect(first({ own: [{ ...own, direction, partnerFee, status: 'opening', sentAt: null, deliveryTx: null }] })).toMatchObject({
-          from: { where: from },
-          to: { where: to },
-          now: { where: from },
+          from: { where: 'spending' },
+          to: { where: 'wallet' },
+          now: { where: 'spending' },
           amount: '50',
           fee: partnerFee,
           arrives,
         });
-    expect(first({ own: [own] })).toMatchObject({ amount: '50', fee: null, arrives: null, state: 'moving' });
+    expect(first({ own: [own] })).toMatchObject({ amount: '50', fee: null, arrives: null, state: 'arrived' });
     const passage = [passed('in', 'USDC', '49.5', 1, hash('f'))];
     expect(first({ own: [own], passed: passage })).toMatchObject({ amount: '50', fee: '0.5', arrives: '49.5', state: 'arrived' });
   });
@@ -262,8 +283,13 @@ describe('the ways money can go', () => {
   it('knows the way into Spending, with both fees', () => {
     const bank = { label: 'the partner', leaves: [] };
     const id = 'trading-spending-USDC';
-    expect(way(ways({ spending: bank, into: { chainId: 1, fee: '0.5' } }), id)).toMatchObject({ fee: '1.75', least: '1.76', off: null });
-    expect(way(ways({ spending: bank, into: { chainId: 1, fee: null } }), id)).toMatchObject({
+    expect(way(ways({ spending: bank, into: { chainId: 1, fee: '0.5', asset: 'USDC', takes: 60, mined: 5 } }), id)).toMatchObject({
+      fee: '1.75',
+      takes: 80,
+      least: '1.76',
+      off: null,
+    });
+    expect(way(ways({ spending: bank, into: { chainId: 1, fee: null, asset: 'USDC', takes: null, mined: null } }), id)).toMatchObject({
       fee: null,
       least: null,
       feeWords: expect.stringContaining('isn’t known'),

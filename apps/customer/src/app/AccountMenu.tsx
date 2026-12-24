@@ -114,7 +114,7 @@ function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
         </li>
       ) : null}
       <li>
-        <a className={`${parts}-account-item`} href="/uc/account#subaccount-list-heading" onClick={close}>
+        <a className={`${parts}-account-item`} href="/uc/sub-accounts#subaccount-list-heading" onClick={close}>
           {t('subAccounts')}
         </a>
       </li>

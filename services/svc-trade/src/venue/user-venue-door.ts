@@ -18,6 +18,8 @@ import type { StepUpCheck } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
+import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
+import { readOwnActions } from './own-actions.js';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
@@ -81,12 +83,14 @@ import {
   type AsOf,
   type VenueBookListener,
   type VenuePrint,
+  type VenueSpotNow,
   type VenueTradesListener,
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
+  type VenueCandleQuery,
   orderWorthAtMost,
   withOwnOrderLabel,
   triggerChangeRule,
@@ -413,6 +417,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_key_reused'
   | 'trade.venue_session_pending'
   | 'trade.venue_session_places_full'
+  | 'trade.venue_permission_places_full'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
   | 'trade.public_agent_key_seed'
@@ -582,13 +587,12 @@ const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean =
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
   row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
 /**
- * External: An agent approval sent while the venue still removes an agent ended moments before is refused `agent_removal_pending`
- * (Hyperliquid holds the removal a few seconds). The same signed approval is sent again after each pause, at most this
- * many times, and only while the pause and a send as slow as the last one still end before the app's 15-second request timeout.
+ * External: Hyperliquid removes an agent some seconds after it was revoked or another one took its name, and refuses every approval until
+ * then (`agent_removal_pending`). That refusal uses the nonce up, so the same signed approval sent again is only a duplicate and never
+ * lands. An approval therefore waits before it is sent. On its test network the removal took 5.5 to 7.1 seconds, seven times over (25 Dec
+ * 2026); with this and a slow send the answer still comes before the app's 15-second request timeout.
  */
-const REMOVAL_PENDING_RESENDS = 4;
-const REMOVAL_PENDING_PAUSE_MS = 2_000;
-const REMOVAL_PENDING_WITHIN_MS = 12_000;
+const REMOVAL_TAKES_MS = 8_000;
 const REMOVAL_PENDING_WORDS = 'the venue is still ending your last trading session; nothing was approved: try again in a few seconds';
 
 export function orderKeyOfIdempotencyKey(header: string | null | undefined): string {
@@ -1676,6 +1680,7 @@ export class UserVenueDoor {
           baseAsset: m.baseAsset,
           quoteAsset: m.quoteAsset,
           tickSize: m.tickSize,
+          priceSignificantFigures: m.priceSignificantFigures ?? null,
           lotSize: m.lotSize,
           status: m.status,
           session: m.session,
@@ -1906,13 +1911,13 @@ export class UserVenueDoor {
   /** When a person last needed the candles of a market: not who, and only for the listed ones. */
   readonly lookedAt = new Map<string, number>();
 
-  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
+  async marketCandles(read: VenueCandleQuery & { readonly symbol: string; readonly interval: VenueCandleInterval }) {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
     if (requestLane() === 'person') this.lookedAt.set(read.symbol, this.deps.now().getTime());
-    const { limit, since, openBefore } = read;
-    const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
+    const { symbol: _, interval: _interval, ...wish } = read;
+    const query = wish.since || wish.openBefore || wish.soFar ? wish : wish.limit;
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
@@ -2051,7 +2056,8 @@ export class UserVenueDoor {
 
   /**
    * External: Public venue tickers (J-cex-spot-14 #8): every listed spot market's last print and best prices from the venue's own
-   * tape and book, and its day's figures as the venue publishes them (`spotDays`); every listed perpetual's from the
+   * tape and book, all in one read where it gives one (`spotNow`), and its day's figures as the venue publishes them
+   * (`spotDays`); every listed perpetual's from the
    * venue's own published prices (`perpetualPrices`); each published read once for all of them. A day's figure is never
    * summed from the tape, which may answer only the newest trades (Hyperliquid's answers 10): a venue that
    * publishes none, or a read that fails, leaves it null. A venue that publishes no perpetual prices leaves the
@@ -2063,15 +2069,23 @@ export class UserVenueDoor {
     const spots = listed.value.filter((m) => m.kind === 'spot');
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
-    const days = spots.length > 0 && venue.spotDays ? await venue.spotDays().catch(() => null) : null;
+    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+    const [days, now, futures] = await Promise.all([
+      spots.length > 0 && venue.spotDays ? venue.spotDays().catch(() => null) : null,
+      spots.length > 0 ? spotNow(venue) : NOTHING_TOLD,
+      perps.size > 0 && venue.perpetualPrices ? venue.perpetualPrices().catch(() => null) : null,
+    ]);
     if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
     const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
     await Promise.all(
       spots.map(async (m) => {
-        const [best, tape] = await Promise.all([
-          venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
-          venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
-        ]);
+        const told = now.get(m.symbol);
+        const [best, tape] = told
+          ? [told, { ...told, value: told.value.newest ? [told.value.newest] : [] }]
+          : await Promise.all([
+              venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
+              venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
+            ]);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         if (tape && tape.asOf.getTime() > asOf.getTime()) asOf = tape.asOf;
         const bid = best?.value.bid ?? null;
@@ -2095,17 +2109,15 @@ export class UserVenueDoor {
         };
       }),
     );
-    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
-    if (perps.size > 0 && venue.perpetualPrices) {
-      const read = await venue.perpetualPrices().catch(() => null);
-      if (read && read.asOf.getTime() > asOf.getTime()) asOf = read.asOf;
+    if (futures) {
+      if (futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
       const closed = new Map(
         listed.value.flatMap((m): [string, Date][] => {
           const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
           return at ? [[m.symbol, at]] : [];
         }),
       );
-      for (const p of read?.value ?? []) {
+      for (const p of futures.value) {
         if (!perps.has(p.symbol)) continue;
         const closedAt = closed.get(p.symbol);
         const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
@@ -2120,9 +2132,10 @@ export class UserVenueDoor {
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
     let asOf = listed.asOf;
+    const now = spots.length > 0 ? await spotNow(venue) : NOTHING_TOLD;
     const rows = await Promise.all(
       spots.map(async (m) => {
-        const best = venue.bestPrices ? await venue.bestPrices(m.symbol) : null;
+        const best = now.get(m.symbol) ?? (venue.bestPrices ? await venue.bestPrices(m.symbol) : null);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
@@ -3704,7 +3717,7 @@ export class UserVenueDoor {
         const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
         return { actionKey: key, outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: loaded, signature, caller, at })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -3712,11 +3725,12 @@ export class UserVenueDoor {
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller; at: Date },
+    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller, at } = req;
+    const { key, row, signature, caller } = req;
     let signed = row;
     if (!row.signature) {
+      await this.outlastRemoval(row.prepared);
       try {
         const venue = await this.venue();
         await checkAll([
@@ -3795,11 +3809,8 @@ export class UserVenueDoor {
         return { actionKey: key, outcome, readBack: readBackOf(outcome) };
       }
       const sent = signed.signature as VenueSignature;
-      const sentAt = this.deps.now().getTime();
-      answered = await venue.submit(signed.prepared, sent);
-      const tookMs = this.deps.now().getTime() - sentAt;
-      const until = at.getTime() + REMOVAL_PENDING_WITHIN_MS;
-      answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent, tookMs, until }, answered);
+      const removes = await this.removesAgent(venue, signed.prepared);
+      answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';
       if (down && row.signature) {
@@ -3863,32 +3874,40 @@ export class UserVenueDoor {
     };
   }
 
-  private async waitOutRemoval(
-    venue: ConnectedUserVenue,
-    { prepared, signature, tookMs, until }: { prepared: PreparedVenueAction; signature: VenueSignature; tookMs: number; until: number },
-    first: VenueSubmitOutcome,
-  ): Promise<VenueSubmitOutcome> {
-    const pending = (o: VenueSubmitOutcome) => o.definite && !o.accepted && o.refusal.code === 'agent_removal_pending';
-    if (prepared.intent.kind !== 'approve_agent' || !pending(first)) return first;
+  private readonly removals = new Map<string, number>();
+
+  private removalOf(prepared: PreparedVenueAction): string {
+    return `${prepared.venueId}:${prepared.account.owner.toLowerCase()}`;
+  }
+
+  /** Only this process knows of the removal it began. For one it doesn't know of, the refusal tells the person to try again, and that try waits. */
+  private async outlastRemoval(prepared: PreparedVenueAction): Promise<void> {
+    if (prepared.intent.kind !== 'approve_agent' && prepared.intent.kind !== 'revoke_agent') return;
+    const left = (this.removals.get(this.removalOf(prepared)) ?? 0) - this.deps.now().getTime();
+    if (left <= 0) return;
     const wait = this.deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-    let answered = first;
-    let lastMs = tookMs;
-    for (let i = 0; i < REMOVAL_PENDING_RESENDS && pending(answered); i++) {
-      if (this.deps.now().getTime() + REMOVAL_PENDING_PAUSE_MS + lastMs > until) break;
-      await wait(REMOVAL_PENDING_PAUSE_MS);
-      const sentAt = this.deps.now().getTime();
-      let again: VenueSubmitOutcome;
-      try {
-        again = await venue.submit(prepared, signature);
-      } catch (error) {
-        if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') break;
-        throw error;
-      }
-      lastMs = this.deps.now().getTime() - sentAt;
-      if (!again.definite && again.reason === 'already_submitted') break;
-      answered = again;
+    await wait(Math.min(left, REMOVAL_TAKES_MS));
+  }
+
+  /** Whether this action makes the venue remove an agent: a revocation does, and an approval does when its name is taken. Unread counts as yes. */
+  private async removesAgent(venue: ConnectedUserVenue, { intent, account }: PreparedVenueAction): Promise<boolean> {
+    if (intent.kind === 'revoke_agent') return true;
+    if (intent.kind !== 'approve_agent') return false;
+    try {
+      return (await venue.agents(account)).value.some((agent) => agent.name === intent.agentName);
+    } catch {
+      return true;
     }
-    if (!pending(answered) || answered.definite !== true || answered.accepted) return answered;
+  }
+
+  private notedRemoval(prepared: PreparedVenueAction, removes: boolean, answered: VenueSubmitOutcome): VenueSubmitOutcome {
+    const pending = answered.definite && !answered.accepted && answered.refusal.code === 'agent_removal_pending';
+    const now = this.deps.now().getTime();
+    if (pending || (removes && (!answered.definite || answered.accepted))) {
+      for (const [key, until] of this.removals) if (until <= now) this.removals.delete(key);
+      this.removals.set(this.removalOf(prepared), now + REMOVAL_TAKES_MS);
+    }
+    if (!pending || prepared.intent.kind !== 'approve_agent') return answered;
     return {
       ...answered,
       refusal: { ...answered.refusal, detail: `${REMOVAL_PENDING_WORDS} (the venue said: ${answered.refusal.detail})` },
@@ -4042,6 +4061,19 @@ export class UserVenueDoor {
       labels: [...notes.labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })),
       types: [...notes.types].map(([venueClientOrderId, type]) => ({ venueClientOrderId, type })),
     };
+  }
+
+  /** What this person signed in one market, whichever device or session of theirs sent it. Rows of anybody else are never read. */
+  async ownActionsOf(
+    principal: Principal,
+    ask: { owner: string; symbol: string; since: string; until?: string | undefined },
+  ): Promise<VenueOwnActions> {
+    const account = await this.account(ask.owner);
+    return readOwnActions(
+      this.deps.store,
+      { userId: principal.userId, account, symbol: ask.symbol, since: new Date(ask.since), until: ask.until ? new Date(ask.until) : null },
+      this.deps.now(),
+    );
   }
 
   async orderByClientId(principal: Principal, account: UserVenueAccount, cloid: string) {
@@ -4231,6 +4263,13 @@ export class UserVenueDoor {
       await this.deps.store.releaseSend(userId, row.businessKey);
     }
   }
+}
+
+const NOTHING_TOLD: ReadonlyMap<string, AsOf<VenueSpotNow>> = new Map();
+/** Every coin's best prices and newest trade out of one answer. Empty from a venue that has no such answer: there each coin is asked. */
+async function spotNow(venue: UserVenue): Promise<ReadonlyMap<string, AsOf<VenueSpotNow>>> {
+  const read = await (venue.spotNow?.() ?? Promise.resolve(null)).catch(() => null);
+  return new Map(read?.value.map((one) => [one.symbol, { ...read, value: one }]));
 }
 
 function annualised(rate: Amount, intervalSeconds: number | null): Amount | null {

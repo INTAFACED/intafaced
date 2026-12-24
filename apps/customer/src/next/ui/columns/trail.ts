@@ -2,14 +2,21 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
-import { plain as bare, toPixel } from '../../base/dec.ts';
-import { isLeft } from './left.ts';
-import { dateWords, numberWords } from './locale.ts';
+import { plain as bare } from '../../base/dec.ts';
+import { isHeard, isLeft } from './left.ts';
+import { dateWords, timeWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
-import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
+import { laterOf, type Later } from '../../base/later.ts';
+import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
+import type { PersonOrder } from '../../plug/person.ts';
 
+/** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
+export interface Act {
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'letters' | 'letter';
+  id?: string;
+}
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -26,7 +33,7 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string }
+  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
   | {
       k: 'trade';
       id: string;
@@ -37,15 +44,30 @@ export type Page =
       at?: Dec;
       stop?: Dec;
       target?: Dec;
+      /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
+        Dec | '';
     }
+  /** The trade behind the link this page was opened with. It says nothing itself: the link is the engine's until it is over. */
+  | { k: 'taken' }
+  /** An open trade of their own, as a link for somebody else. */
+  | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
+  /** The money behind a trade that has its own. `self`: it goes in by itself. */
+  | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take' | 'self'; amount?: Dec; top?: { at?: Dec; each?: Dec; most?: Dec } }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
-  | { k: 'told'; words: string; good: boolean }
+  /** `title`: what it is about, where nothing was done. */
+  | { k: 'told'; words: string; good: boolean; title?: string }
+  /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
+  | { k: 'lost'; market: MarketId; since: number; words: string }
+  /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
+  | { k: 'deal'; market: MarketId; id: string | null }
+  | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  | { k: 'sure'; draft: Draft }
+  /** `said`: what was typed for it, where it came from a typed line. */
+  | { k: 'sure'; draft: Draft; said?: string }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
@@ -88,9 +110,12 @@ export const baseOf = (plug: Plug, m: MarketId): string =>
   known(plug.markets.read())?.find((x) => x.id === m)?.base ?? m.replace(/^.*:/, '').replace(/-.*$/, '');
 export const idOf = (plug: Plug, m: MarketId): string => known(plug.daily?.asset(m).read())?.id ?? baseOf(plug, m);
 export const coinOf = (plug: Plug, m: MarketId): Page => ({ k: 'coin', id: idOf(plug, m) });
-/** Where he trades a thing: where his own trade in it is open, and otherwise where most of it is traded. */
-export const marketOf = (plug: Plug, a: Asset): MarketId =>
-  known(plug.positions.read())?.find((p) => a.markets.includes(p.market))?.market ?? a.main;
+const openIn = (plug: Plug, a: Asset): MarketId | undefined =>
+  known(plug.positions.read())?.find((p) => a.markets.includes(p.market))?.market;
+/** Whose price stands for a thing: that of his own trade in it, and otherwise of where most of it is traded. */
+export const marketOf = (plug: Plug, a: Asset): MarketId => openIn(plug, a) ?? a.main;
+/** Where a long or a short goes: to his own trade in it, and otherwise to its futures market. Null: it has none, so neither is offered. */
+export const futureOf = (plug: Plug, a: Asset): MarketId | null => openIn(plug, a) ?? a.future;
 
 const PLACES: Readonly<Record<string, string>> = {
   xyz: 'XYZ',
@@ -130,8 +155,25 @@ export function whereOf(plug: Plug, a: Asset): string | null {
 }
 
 /** What an address of the house opens in a room of ours, the other way round: a link to "send" stands at once in the form that sends. */
+const ACTS: Readonly<Record<string, Act>> = {
+  password: { do: 'change password' },
+  passkey: { do: 'add passkey' },
+  authenticator: { do: 'add authenticator' },
+  keys: { do: 'keys' },
+  telling: { do: 'telling' },
+  support: { do: 'letters' },
+  close: { do: 'close account' },
+  compromised: { do: 'someone got in' },
+  codes: { do: 'new recovery codes' },
+};
+/** The sentence for what isn't here yet. */
+export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
 export function pageAt(at: Visit | undefined): Page | null {
+  const later = at?.room === 'home' ? laterOf(at.part) : null;
+  if (later) return laterPage(later);
+  if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
+  if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;
   return at.part === 'add'
     ? { k: 'add' }
@@ -154,13 +196,66 @@ export interface Need {
   market: MarketId | null;
   words: string;
   cost: Dec | null;
-  /** What has to fail before it costs that, after "up to $552.39". */
+  /** In what case it costs that, after "$4,094.39": "if it falls 50%". A price can always go farther, so it is never "up to". */
   when?: string;
+  /** What stands under it where it costs nothing. */
+  says?: string;
   /** What pressing it leads to, in words. */
   act: string;
   page: Page;
 }
-export function needs(plug: Plug): Need[] {
+/** For this long Home says what became of an order, unless somebody read it before. */
+const TOLD_FOR = 86_400_000;
+const answered = (plug: Plug, whole: boolean): readonly Told[] =>
+  (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
+  id: `need:${id}`,
+  market,
+  words: `${baseOf(plug, market)}: ${words}`,
+  cost: null,
+  says,
+  act: 'Look at it',
+  page: { k: 'lost', market, since, words: waits },
+});
+/** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
+function sent(plug: Plug): Need[] {
+  return [
+    ...(known(plug.holds.read()) ?? []).map((x) =>
+      about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
+    ),
+    ...answered(plug, false).map((x) =>
+      about(
+        plug,
+        `told:${x.market}:${x.at}`,
+        x.market,
+        x.reached ? `an answer came at ${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}` : 'it didn’t go through',
+        'See what became of it',
+        x.at,
+      ),
+    ),
+  ];
+}
+/** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
+export const received = (plug: Plug): Need[] =>
+  answered(plug, true).map((x) => {
+    const did = x.words.replace(/^Your order did reach the exchange(?: and|:)? ?/, '').replace(/\.$/, '');
+    return {
+      ...about(
+        plug,
+        `told:${x.market}:${x.at}`,
+        x.market,
+        'order received',
+        `${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}, ${did}`,
+        x.at,
+      ),
+      act: 'See',
+    };
+  });
+const NEVER: Known<never> = { is: 'loading' };
+/** First what became of an order: until somebody knows it, they may send it again. */
+export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/** What can be done about the trades and the money themselves. */
+export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
   for (const d of known(plug.dangers.read()) ?? []) {
     if (!d.fix || !d.market || isLeft(d)) continue;
@@ -171,43 +266,38 @@ export function needs(plug: Plug): Need[] {
         ? { k: 'exit', id: idOf(plug, d.market), market: d.market, what: 'stop', at: fix.stop }
         : { k: 'sure', draft: fix };
     const words =
-      d.kind === 'no stop'
-        ? `${b} has no stop`
-        : d.kind === 'near liquidation'
-          ? d.far
-            ? `${b} is ${numberWords(toPixel(d.far) * 100, { maximumFractionDigits: 1 })}% from liquidation`
-            : `${b} is close to liquidation`
-          : d.kind === 'late stop'
-            ? `${b}: the stop comes too late`
-            : d.kind === 'weekend'
-              ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
-              : d.words;
+      d.kind === 'weekend'
+        ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
+        : (d.title ?? d.words);
     out.push({
       id: `need:${d.kind}:${d.market}`,
       market: d.market,
       words,
       cost: d.cost,
-      ...(d.kind === 'near liquidation' ? { when: 'without its stop' } : {}),
+      ...(d.cost && d.when ? { when: d.when } : {}),
       act: page.k === 'exit' ? 'Set a stop' : 'Look at it',
       page,
     });
   }
   const money = (known(plug.money?.moves.read()) ?? [])
     .filter((m) => m.needs && !m.endedAt)
-    .map((m): Need => ({
-      id: `need:${m.id}`,
-      market: null,
-      cost: null,
-      page: { k: 'move', id: m.id },
-      words:
-        m.needs!.what === 'code'
-          ? `$${bare(m.amount)} waits for your code`
-          : m.needs!.what === 'signature'
-            ? `$${bare(m.amount)} waits for your signature`
-            : // why it waits is a long sentence, and the page behind it says it whole
-              `$${bare(m.amount)} waits for you`,
-      act: waitsFor(plug, m.id),
-    }));
+    .map((m): Need => {
+      const sum = m.asset === 'USDC' ? `$${bare(m.amount)}` : `${bare(m.amount)} ${m.asset}`;
+      return {
+        id: `need:${m.id}`,
+        market: null,
+        cost: null,
+        page: { k: 'move', id: m.id },
+        words:
+          m.needs!.what === 'code'
+            ? `${sum} waits for your code`
+            : m.needs!.what === 'signature'
+              ? `${sum} waits for your signature`
+              : // why it waits is a long sentence, and the page behind it says it whole
+                `${sum} waits for you`,
+        act: waitsFor(plug, m.id),
+      };
+    });
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
 }

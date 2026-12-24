@@ -11,7 +11,7 @@ import { usePolled } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import type { VenueListedWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
-import { useVenueApi } from '../../trade';
+import { useVenueApi, worthOf } from '../../trade';
 import type { VenueStakingAccount, VenueVaultHoldings } from '../../trade';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { isTestBuild } from '../../../shared/test-build';
@@ -176,41 +176,49 @@ export type VenueStakingRead = { read: true; asOf: string; account: VenueStaking
 export interface VenueRead {
   asOf: string;
   rows: VenueRow[];
+  /**
+   * What the exchange says the account is worth, open results included, in the dollar of its row. The row's own `total` leaves them out at
+   * some exchanges and not at others. Null: the exchange names no such figure, and the row is all there is.
+   */
+  worth: { asset: string; amount: string } | null;
   vaults: VenueVaults;
   staking: VenueStakingRead;
 }
 
+export async function readVenue(venue: ReturnType<typeof useVenueApi>, owner: string, signal?: AbortSignal): Promise<ApiResult<VenueRead>> {
+  const [balances, orders, vaults, staking, summary] = await Promise.all([
+    venue.balances(owner, signal),
+    venue.openOrders(owner, signal),
+    venue.vaultHoldings(owner, signal),
+    venue.stakingAccount(owner, signal),
+    venue.accountSummary(owner, signal),
+  ]);
+  if (!balances.ok) return balances;
+  if (!orders.ok) return orders;
+  // without it nobody knows whether an open result is missing from the rows, so the account counts as unread
+  if (!summary.ok && !(summary.code ?? '').endsWith('not_offered')) return summary;
+  const now = summary.ok ? summary.data.value : null;
+  const amount = now && worthOf(now);
+  const worth = now && amount !== null ? { asset: now.asset, amount } : null;
+  return {
+    ok: true,
+    data: {
+      asOf: balances.data.asOf,
+      rows: venueRows(balances.data.value, orders.data.value, now, worth),
+      worth,
+      vaults: vaults.ok
+        ? { read: true, asOf: vaults.data.asOf, holdings: vaults.data.value }
+        : { read: false, notOffered: (vaults.code ?? '').endsWith('not_offered') },
+      staking: staking.ok
+        ? { read: true, asOf: staking.data.asOf, account: staking.data.value }
+        : { read: false, detail: staking.message ?? '' },
+    },
+  };
+}
+
 function useVenueRead(owner: string) {
   const venue = useVenueApi();
-  return usePolled<VenueRead>(
-    async (signal) => {
-      const [balances, orders, vaults, staking, summary] = await Promise.all([
-        venue.balances(owner, signal),
-        venue.openOrders(owner, signal),
-        venue.vaultHoldings(owner, signal),
-        venue.stakingAccount(owner, signal),
-        venue.accountSummary(owner, signal),
-      ]);
-      if (!balances.ok) return balances;
-      if (!orders.ok) return orders;
-      return {
-        ok: true as const,
-        data: {
-          asOf: balances.data.asOf,
-          rows: venueRows(balances.data.value, orders.data.value, summary.ok ? summary.data.value : null),
-          vaults: vaults.ok
-            ? { read: true, asOf: vaults.data.asOf, holdings: vaults.data.value }
-            : { read: false, notOffered: (vaults.code ?? '').endsWith('not_offered') },
-          staking: staking.ok
-            ? { read: true, asOf: staking.data.asOf, account: staking.data.value }
-            : { read: false, detail: staking.message ?? '' },
-        },
-      };
-    },
-    `assets:venue:${owner}`,
-    READ_EVERY_MS,
-    'foreground',
-  );
+  return usePolled<VenueRead>((signal) => readVenue(venue, owner, signal), `assets:venue:${owner}`, READ_EVERY_MS, 'foreground');
 }
 
 export interface WithdrawalsRead {
@@ -345,17 +353,19 @@ export function vaultsUnavailable(data: VenueRead | null) {
   return data !== null && !data.vaults.read && !data.vaults.notOffered;
 }
 
-function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
+export function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
   if (vaultsUnavailable(read.data) && !read.data.rows.some((row) => /[1-9]/.test(row.total))) {
     return { state: 'unread' };
   }
   const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];
+  const { worth } = read.data;
   return {
     state: 'read',
     asOf: read.data.asOf,
     rows: [
-      ...read.data.rows.map((row) => ({ asset: row.asset, amount: row.total })),
+      // in place of the row's own total, never on top of it: some exchanges count the open result there already
+      ...read.data.rows.map((row) => ({ asset: row.asset, amount: row.asset === worth?.asset ? worth.amount : row.total })),
       ...vaults.map((p) => ({ asset: p.asset, amount: p.equity, key: `vault:${p.vault}` })),
     ],
   };

@@ -212,7 +212,6 @@ installAgentKeyConfinement(app, {
   confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
 });
 retainRawBody(app);
-registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
@@ -245,6 +244,7 @@ const stepUp = createStepUpCheck({
     : null,
 });
 const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
   userVenue,
@@ -312,13 +312,15 @@ const venueEntryExits = userVenue
       now: () => new Date(),
     })
   : null;
-const venueProtections =
+const venueProtections: VenueProtections | null =
   userVenue && venueEntryExits
     ? new VenueProtections({
         door: userVenue,
         entryExits: venueEntryExits,
         store: new SqlEngineProtectionStore(sql),
         keys: serverAgentKeys,
+        sharedWith: () => [venueSpotConditionals, venueAutoTopUp],
+        waitingExits: (userId, owner) => venueEntryExits.waitingFor(userId, owner),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
@@ -327,11 +329,13 @@ const venueProtections =
       })
     : null;
 let venueAlgoRef: VenueAlgoOrders | null = null;
-const venueSpotConditionals = userVenue
+const venueSpotConditionals: VenueSpotConditionals | null = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
       keys: serverAgentKeys,
+      sharedWith: () => [venueProtections, venueAutoTopUp],
+      waitingExits: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
       activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
       cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -363,7 +367,7 @@ const venueAlgo =
       })
     : null;
 venueAlgoRef = venueAlgo;
-const venueAutoTopUp = userVenue
+const venueAutoTopUp: VenueAutoTopUp | null = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
@@ -1012,7 +1016,7 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => edgeContext(req),
+    createContext: ({ req }) => ({ ...edgeContext(req), callerIp: String(req.headers['x-intafaced-client-ip'] ?? '') }),
     onError: ({ path, type, error }) => logTrpcServerFault(app.log, { path, type, error }),
   } satisfies FastifyTRPCPluginOptions<TradeRouter>['trpcOptions'],
 });

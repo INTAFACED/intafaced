@@ -4,7 +4,8 @@
   position: relative;
   transition: width 0.42s var(--ease);
   &.open {
-    width: min(900px, 62vw);
+    /* what stands at the right of the line, up to their name, needs 320px */
+    width: min(900px, 62vw, max(46vw, 100vw - 640px));
   }
   & .say {
     animation-duration: 0.5s;
@@ -119,7 +120,8 @@
   background: rgba(var(--g1), 0.62);
 }
 .glass .palette.open:has(.answer, .none) {
-  width: min(760px, 56vw);
+  /* never as wide as to lie over the column at the right */
+  width: min(760px, 44vw);
 }
 .glass .answer {
   & .a-top {
@@ -160,19 +162,32 @@
   }
   & .a-sum {
     display: flex;
-    gap: 0;
-    margin: 11px 0 0;
+    flex-wrap: wrap;
+    gap: 8px 0;
+    /* the first figure of each row has its line cut off */
+    margin: 11px 0 0 -15px;
+    clip-path: inset(0 0 0 15px);
     padding: 10px 0 9px;
     border-top: 1px solid var(--hair);
   }
   & .a-sum > div {
     flex: 1 1 auto;
-    padding-right: 14px;
+    padding: 0 14px;
+    border-left: 1px solid var(--hair);
     white-space: nowrap;
   }
-  & .a-sum > div + div {
-    padding-left: 14px;
-    border-left: 1px solid var(--hair);
+  &.beside .a-top .face {
+    display: none;
+  }
+  &.beside h4 {
+    font-size: 14px;
+  }
+  &.beside .a-sum {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  &.beside .a-sum > div {
+    white-space: normal;
   }
   & dt {
     font-size: 11px;
@@ -323,6 +338,71 @@
     line-height: 15px;
     color: var(--w3);
     white-space: nowrap;
+  }
+}
+.glass .a-told.a-read {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 10px;
+  margin-inline: -10px;
+  & small {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & > small {
+    display: block;
+    margin-top: 8px;
+  }
+  & > div {
+    border-radius: 10px;
+    margin: 0 -10px;
+  }
+  & > div.on {
+    background: rgba(var(--t3), 0.05);
+  }
+  & > div > button {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    text-align: start;
+    font-size: 13.5px;
+    line-height: 19px;
+    color: var(--w1);
+    text-wrap: pretty;
+  }
+  & > div > button:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & .r-rests {
+    padding: 0 10px 11px;
+  }
+  & .r-rests p {
+    grid-template-columns: minmax(0, 1fr) 0 auto;
+  }
+  & .r-rests small {
+    display: block;
+    margin-top: 5px;
+  }
+  & h5 {
+    margin: 9px 0 1px;
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--w3);
+  }
+  & .r-go {
+    margin-top: 8px;
+    font-size: 12.5px;
+    font-weight: 560;
+    line-height: 24px;
+    color: var(--w1);
+    text-decoration: underline;
+    text-decoration-color: var(--hair);
+    text-underline-offset: 4px;
   }
 }
 .glass .found .a-more {
@@ -551,6 +631,7 @@
   }
   & .look-do {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding-top: 12px;
   }
@@ -560,8 +641,10 @@
     --bh: 32px;
     --bf: 12px;
   }
+  /* Three of them don't fit beside each other: the last then takes a line of its own. */
   & .look-do div {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
   & .look-do .main-do {

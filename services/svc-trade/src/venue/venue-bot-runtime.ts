@@ -48,8 +48,19 @@ export function sha256UuidV5(namespace: string, userId: string, clientRequestId:
 export const isTypedData = (v: unknown): v is TypedDataDefinition =>
   typeof v === 'object' && v !== null && 'domain' in v && 'types' in v && 'primaryType' in v && 'message' in v;
 
+/** What signs with the same agent. The exchange gives an account three places for named agents, and each device that trades takes one, so what guards a person's trades and coins shares one. */
+export interface AgentUse {
+  /** How much runs with it now. */
+  uses(userId: string, owner: string): Promise<number>;
+  /** The agent is taken back: nothing that needs it goes on. */
+  stopUses(userId: string, owner: string, reason: string): Promise<void>;
+}
+
 export interface VenueBotRuntimeDeps {
   readonly kind: ServerAgentKeyKind;
+  readonly sharedWith?: () => readonly (AgentUse | null)[];
+  /** How many stops and targets of entries that haven't filled yet need this agent once they do. */
+  readonly waitingExits?: (userId: string, owner: string) => Promise<number>;
   readonly door: UserVenueDoor;
   readonly keys?: ServerAgentKeyStore;
   readonly keySeed: string;
@@ -69,6 +80,14 @@ export class VenueBotRuntime {
       keySeed: deps.keySeed,
       now: deps.now,
     });
+  }
+
+  get kind(): ServerAgentKeyKind {
+    return this.deps.kind;
+  }
+
+  private sharers(): readonly AgentUse[] {
+    return (this.deps.sharedWith?.() ?? []).filter((one) => one !== null);
   }
 
   requireSeed(): void {
@@ -365,12 +384,20 @@ export class VenueBotRuntime {
     renewBefore: Date | null;
     needsRenewal: boolean;
     activeUses: number;
+    /** What else signs with this agent, and ends with it. */
+    otherUses: number;
+    /** What stays on the list without this agent, and isn't set when its entry fills. */
+    waitingExits: number;
     revokePending: boolean;
   }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     const status = await this.keys.statusOnVenue({ userId: spec.principal.userId, kind: this.deps.kind, venue, account });
-    const activeUses = await spec.activeUses(account);
+    const [activeUses, waitingExits, ...others] = await Promise.all([
+      spec.activeUses(account),
+      this.deps.waitingExits?.(spec.principal.userId, account.owner) ?? 0,
+      ...this.sharers().map((one) => one.uses(spec.principal.userId, account.owner)),
+    ]);
     const nextGen = status.active
       ? status.active.generation
       : await this.keys.nextGeneration({
@@ -388,6 +415,8 @@ export class VenueBotRuntime {
       renewBefore: status.renewBefore,
       needsRenewal: status.needsRenewal,
       activeUses,
+      otherUses: others.reduce((all, one) => all + one, 0),
+      waitingExits,
       revokePending: status.active === null && status.pendingRevoke !== null,
     };
   }
@@ -401,7 +430,7 @@ export class VenueBotRuntime {
         principal: spec.principal,
         kind: this.deps.kind,
         owner: spec.owner,
-        retryRefused: true,
+        pressed: true,
       })
     ).answer;
   }
@@ -414,12 +443,16 @@ export class VenueBotRuntime {
   }): Promise<{ readonly revoked: true; readonly agentAddress: string | null; readonly revoke: PreparedAnswer | null }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
+    // Asked while the key still signs, because what goes on with another one isn't ended, and first, so that nothing has ended when it fails.
+    const ending: AgentUse[] = [];
+    for (const one of this.sharers()) if ((await one.uses(spec.principal.userId, account.owner)) > 0) ending.push(one);
     if (spec.beforeStop) await spec.beforeStop(account);
     const stopped = await this.keys.stopKey(
       { userId: spec.principal.userId, venueId: account.venueId, owner: account.owner, kind: this.deps.kind },
       'user_revoke',
     );
     if (spec.afterStop) await spec.afterStop(account);
+    for (const one of ending) await one.stopUses(spec.principal.userId, account.owner, 'agent_revoked');
     const rev = await this.keys.prepareRevokeIfListed({
       door: this.deps.door,
       principal: spec.principal,

@@ -5,6 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
 import { coinOf as shortName, passedWords } from '../orders/words';
@@ -19,6 +20,7 @@ import {
   parse,
   posOf,
   round,
+  targetOf,
   text,
   toStep,
   usd,
@@ -53,8 +55,12 @@ const LONG = ['long', 'buy', 'bid', 'longing', 'buying'],
 const SMALLER = ['reduce', 'trim'];
 const CLOSE = ['close', 'exit', 'out', ...SMALLER],
   FLIP = ['flip', 'reverse'],
-  CANCEL = ['cancel'],
+  CANCEL = ['cancel', 'remove', 'delete'],
   ADD = ['add'];
+/** Beside the word "margin" they are about the money behind a trade, never about its size. */
+const MARGIN_IN = ['add', 'put', 'more', 'top', 'increase', 'raise'],
+  MARGIN_OUT = ['take', 'remove', 'reduce', 'out', 'pull', 'withdraw', 'less', 'lower'],
+  MARGIN_FILL = ['to', 'into', 'in', 'from', 'up', 'extra', 'by'];
 const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss'],
   TARGET = ['target', 'targets', 'tp', 'tps', 'takeprofit', 'take-profit'],
   ENTRY = ['entry', 'entries', 'enter', 'limit'];
@@ -126,6 +132,7 @@ const KNOWN = [
   'isolated',
   'longs',
   'shorts',
+  'margin',
 ];
 
 /** Names of markets, looked up once for each list. */
@@ -368,7 +375,7 @@ export function say(
   }
 
   // ---- what each word is
-  type Verb = 'open' | 'add' | 'close' | 'flip' | 'cancel' | 'withdraw';
+  type Verb = 'open' | 'add' | 'close' | 'flip' | 'cancel' | 'withdraw' | 'margin in' | 'margin out';
   const verbs: { v: Verb; side?: 'long' | 'short'; t: Token }[] = [];
   /** Every number, by the job it has. Two for one job is a question. */
   const has = {
@@ -468,6 +475,8 @@ export function say(
     else targetAim = targetAim ?? a;
   };
 
+  // "isolated margin" and "cross margin" are how a trade is set up, not what is in it.
+  const aboutMargin = tk.some((t) => t.low === 'margin') && !tk.some((t) => t.low === 'cross' || t.low === 'isolated');
   while (i < tk.length) {
     const t = tk[i]!,
       w = t.low;
@@ -545,6 +554,17 @@ export function say(
       t.means = 'not';
       notWord ??= t;
       continue;
+    }
+    if (aboutMargin) {
+      const way = MARGIN_IN.includes(w) ? 'margin in' : MARGIN_OUT.includes(w) ? 'margin out' : null;
+      if (way) {
+        verb(way, way === 'margin in' ? 'put into the trade' : 'take out of the trade');
+        continue;
+      }
+      if (w === 'margin' || MARGIN_FILL.includes(w)) {
+        t.means = w === 'margin' ? 'margin' : '';
+        continue;
+      }
     }
     if (LONG.includes(w)) {
       verb('open', 'long', 'long');
@@ -748,6 +768,17 @@ export function say(
     problems.length = 0;
     return no('account', `A line with “${(notWord as Token).text.toLowerCase()}” does nothing here.`);
   }
+  const later = laterIn(line);
+  if (
+    later.length &&
+    (verbs.length || stopAim !== undefined || targetAim !== undefined) &&
+    !verbs.some(({ v }) => v === 'withdraw' || v === 'cancel')
+  ) {
+    problems.length = 0;
+    const gone = new Set(tk.filter((t) => later.some((x) => t.at >= x.at && t.end <= x.at + x.text.length)));
+    for (const t of gone) t.means = 'not possible here';
+    return no('account', `${AT_ONCE.title}. ${AT_ONCE.note(later)}`, cut(gone));
+  }
   if (problems.length) return done(null);
   const joined = verbs.map((v) => v.v).filter((v, k, l) => l.indexOf(v) === k);
   const sides = [...new Set(verbs.flatMap((v) => (v.side ? [v.side] : [])))];
@@ -813,6 +844,17 @@ export function say(
       ...ways,
     );
   }
+  // "Stop on my btc at 45000": the price comes after the name, and with nothing to open or close it can only be the stop's.
+  if (verbs.length === 0 && !has.risk.length && (stopAim === null) !== (targetAim === null)) {
+    const what = stopAim === null ? 'stop' : 'target';
+    const [far, ...more] = [...has.entry, ...has.size.filter((one) => one.unit === '')];
+    if (far && !more.length && !has[what].length) {
+      has.entry = [];
+      has.size = has.size.filter((one) => one !== far);
+      has[what].push(far);
+      far.uses.at(-1)!.means = `${what} ${num(far.n)}`;
+    }
+  }
   if (has.stop[0]) {
     if (stopAim !== undefined && stopAim !== null) return no('stop', 'Two different things about the stop. Keep one.');
     stopAim = has.stop[0];
@@ -820,6 +862,12 @@ export function say(
   if (has.target[0]) {
     if (targetAim !== undefined && targetAim !== null) return no('target', 'Two different things about the target. Keep one.');
     targetAim = has.target[0];
+  }
+  // "Cancel my sol stop" is "sol no stop" in other words.
+  if (verb === 'cancel' && !everything && (stopAim === null) !== (targetAim === null) && (stopAim ?? targetAim ?? null) === null) {
+    if (stopAim === null) stopAim = 'none';
+    else targetAim = 'none';
+    verb = null;
   }
   const size = has.size[0] ?? null,
     risk = has.risk[0] ?? null,
@@ -832,10 +880,14 @@ export function say(
   /** Positions that weren't read are never "none". */
   const lacks = (words: string): string => (s.unread ? 'Your positions can’t be read right now. Try again in a moment.' : words);
   const owned = (m: Market): boolean => !!posOf(s, m.id) || s.coins.some((c) => c.where === 'trading' && c.market === m.id);
-  const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || (selling && partly);
+  const margin = verb === 'margin in' ? 'add' : verb === 'margin out' ? 'take' : null;
+  const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || margin !== null || (selling && partly);
   const pick = (f: { t: Token; ms: readonly Market[] }): Market | null => {
     // A coin that is paid in something this account doesn't hold is no answer.
     let ms = f.ms.some((m) => m.quote === 'USDC') ? f.ms.filter((m) => m.kind === 'perp' || m.quote === 'USDC') : f.ms;
+    // Only a trade has leverage and margin. A coin somebody owns has neither, so it isn't what they mean.
+    if ((margin !== null || (verb === null && (mode || lev !== null))) && ms.some((m) => m.kind === 'perp'))
+      ms = ms.filter((m) => m.kind === 'perp');
     if (dex) ms = ms.filter((m) => m.id.toLowerCase().startsWith(`${dex}:`));
     if (!ms.length) {
       stop('market', `There is no ${f.t.text.toUpperCase()} on ${dex}.`);
@@ -1046,6 +1098,15 @@ export function say(
     }
     return text(a.n);
   };
+  /** The same trade with its target in R where that much is really made, fees paid. */
+  const paid = <D extends Draft, U>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec | U) => D, unknown: U): D => {
+    if (typeof targetAim !== 'object' || targetAim?.unit !== 'r' || at === 'none' || at === 'keep') return draft;
+    const found = targetOf(look, m!, at, dir === 1, targetAim.n, aim);
+    // Twice the way to the stop is too near, so until the fees are read there is no target, and nothing that could be sent. A target that stands stays.
+    if (found === null)
+      problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops', reading: true });
+    return aim(found ?? unknown);
+  };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
   if (verb === 'flip') {
@@ -1053,6 +1114,19 @@ export function say(
     if (stopAim !== undefined || targetAim !== undefined || size || risk || share !== null || limit !== null || lev !== null || mode)
       return no('stop', 'A flip goes on its own. Type the flip first, then the stop for the new side.', `flip ${coin}`);
     return spare('market') ? done({ do: 'flip', market: m.id }) : done(null);
+  }
+  if (margin) {
+    if (!p) return nothing();
+    if (!spare('size')) return done(null);
+    const like = (amount: string): string =>
+      margin === 'add' ? `add ${amount} margin to ${coin}` : `take ${amount} margin out of ${coin}`;
+    if (!size || size.unit === '%') return no('size', 'How much margin, in dollars?', like('100'));
+    if (size.n === 0n) return no('size', 'Enter an amount above zero.');
+    return done({ do: 'margin', market: m.id, change: margin, amount: text(size.n) });
+  }
+  if (aboutMargin) {
+    if (!p) return nothing();
+    return no('size', `Put margin into ${m.base}, or take some out?`, `add 100 margin to ${coin}`, `take 100 margin out of ${coin}`);
   }
   if (verb === 'open' && selling && (size?.unit === '%' || m.kind === 'spot') && (p?.dir === 1 || (!p && owned(m)))) verb = 'close';
   const said = verbs.find((v) => ['long', 'short'].includes(v.t.low))?.side;
@@ -1125,9 +1199,11 @@ export function say(
     side = p.dir === 1 ? 'long' : 'short';
     verb = 'open';
   }
+  const coinOnly = !p && m.kind === 'spot' && owned(m);
   // Two prices and how much: which one is the stop says which way it goes.
   if (
     verb === null &&
+    !(coinOnly && !risk && !size && limit === null) &&
     has.stop[0]?.unit === '' &&
     has.target[0]?.unit === '' &&
     (risk || size || limit !== null || !p || OR.includes(tk[tk.indexOf(has.target[0]!.uses.at(-1)!) + 1]?.low ?? ''))
@@ -1137,6 +1213,27 @@ export function say(
     verb = 'open';
   }
   if (verb === null) {
+    // A coin of their own: a stop is watched for them, and a target is an order to sell that waits.
+    if (coinOnly && (stopAim !== undefined || targetAim !== undefined)) {
+      if (!spare('stop target')) return done(null);
+      if (stopAim !== undefined && targetAim !== undefined)
+        return no(
+          'target',
+          'For a coin you own, set the two one after the other: first the stop, then the target.',
+          `${coin} stop `,
+          `${coin} target `,
+        );
+      if (stopAim === null) {
+        next = [`${coin} stop ${suggest(m, 1, mark)}`];
+        return no('stop', 'Enter a stop price.');
+      }
+      if (targetAim === null) return no('target', 'Enter a target price.');
+      const at = stopAim === 'entry' ? 'entry' : price((stopAim ?? targetAim)!, stopAim === undefined ? 'target' : 'stop', 1, mark, null);
+      if (!at) return done(null);
+      if (stopAim !== undefined) return done({ do: 'protect', market: m.id, stop: at, target: 'keep' });
+      if (at === 'none') return no('target', 'A target on a coin is an order to sell. Cancel that order.', `cancel ${m.id}`);
+      return done({ do: 'close', market: m.id, share: '1', kind: 'limit', price: at });
+    }
     if (stopAim !== undefined || targetAim !== undefined) {
       if (!p) return nothing();
       if (!spare('stop target')) return done(null);
@@ -1154,7 +1251,9 @@ export function say(
         targetAim === undefined
           ? 'keep'
           : price(targetAim, 'target', p.dir, typeof targetAim === 'object' && targetAim.unit === 'r' ? div(p.cost, p.size) : mark, at);
-      return done(st && tg ? { do: 'protect', market: m.id, stop: st, target: tg } : null);
+      if (!st || !tg) return done(null);
+      const guard = (target: Dec | 'none' | 'keep') => ({ do: 'protect', market: m!.id, stop: st, target }) as const;
+      return done(paid(guard(tg), tg, p.dir, guard, 'keep' as const));
     }
     if ((lev !== null || mode) && spare('lev mode')) {
       // Half of it was said. The other half is what stands there now, and while that isn't read nothing is made up.
@@ -1274,17 +1373,19 @@ export function say(
   }
   if (targetAim === undefined && st !== 'none') on('target 2r');
   if (limit === null && !atMarket) on(`at ${num(toStep(m, dir === 1 ? start - start / 200n : start + start / 200n)).replace(/,/g, '')}`);
-  return done({
-    do: 'open',
-    market: m.id,
-    side: side!,
-    size: how,
-    kind: limit !== null ? 'limit' : 'market',
-    ...(limit !== null ? { price: text(limit) } : {}),
-    ...(lev !== null ? { leverage: text(lev) } : {}),
-    stop: st,
-    target: tg,
-  });
+  const trade = (target: Dec | 'none') =>
+    ({
+      do: 'open',
+      market: m.id,
+      side: side!,
+      size: how,
+      kind: limit !== null ? 'limit' : 'market',
+      ...(limit !== null ? { price: text(limit) } : {}),
+      ...(lev !== null ? { leverage: text(lev) } : {}),
+      stop: st,
+      target,
+    }) as const;
+  return done(paid(trade(tg), tg, dir, trade, 'none' as const));
 }
 
 /** Two percent away, on the market's step, written as it is typed. */

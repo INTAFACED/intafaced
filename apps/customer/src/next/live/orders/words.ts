@@ -1,14 +1,17 @@
 import { dec, roundScaled, str } from '../../../data/decimal';
+import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
-import { stamp } from '../../../shared/time';
-import type { Allow } from '../access';
+import { clockTime, dayDate } from '../../../shared/time';
+import { moment } from '../../base/reviews';
+import type { Offered } from '../access';
+import { nextDay } from '../rest/met';
 
 export interface Refusal {
   readonly refused: string;
   readonly words: string;
   /** What the person has to allow first. */
-  readonly allow?: Allow;
+  readonly allow?: Offered;
 }
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */
@@ -43,6 +46,9 @@ export const MOVE_UNFINISHED = 'next.move_unfinished';
 
 export const coinOf = (market: string): string => market.replace(/-(?:PERP|USDC)$/, '').replace(/^[a-z0-9]+:/, '');
 
+/** Whether what trades there is a coin itself: every future of the exchange has "-PERP" at the end of its name. */
+export const tradesCoins = (market: string): boolean => !market.endsWith('-PERP');
+
 /** Said of an entry on the far side of the price: it can't wait there. Null when it can, or when it is the price itself. */
 export function passedWords(side: 'long' | 'short', entry: string, now: string): string | null {
   const [asked, at] = [dec(entry), dec(now)];
@@ -50,20 +56,16 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
   return `${shown(entry)} is ${side === 'long' ? 'above' : 'below'} the price, so this ${side === 'long' ? 'buys' : 'sells'} at once, at about ${shown(now)}. It doesn’t wait for ${shown(entry)}.`;
 }
 
-const said = (words: string): string => {
-  const text = words.trim();
+/** A moment as a service writes it down. Nobody reads "2026-12-25T00:00:00.000Z". */
+const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g;
+export const said = (words: string): string => {
+  const text = words.trim().replace(WRITTEN, (at) => clock(at));
   if (!text) return 'Nothing was sent.';
   const first = text[0]!.toUpperCase() + text.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;
 };
 
 export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
-
-/** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
-export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : said(answer.message);
-  return { refused: answer.code ?? `next.${answer.reason}`, words };
-}
 
 const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
@@ -74,18 +76,32 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
     'What rests already closes all of this position, so this order can’t go next to it. Nothing was sent. Review it again.',
   'idempotency.conflict': 'This order was already sent with other terms. Review it again.',
   'trade.trading_done': 'You are done for now, so nothing new opens. Nothing was sent.',
-  'trade.daily_loss_limit_reached': 'You reached your own loss limit for today, so nothing new opens. Nothing was sent.',
   'trade.daily_loss_unreadable': 'Today’s loss can’t be read right now, so your own limit holds. Nothing was sent.',
   'trade.cool_down_active': 'Your own pause after a loss still runs. Nothing was sent.',
 };
+
+/** Our own words for a refusal, by its code. The limit for a day also says when that day is over, on the person's own clock. */
+function ownWords(code: string | null | undefined): string | undefined {
+  if (code !== 'trade.daily_loss_limit_reached') return OWN_WORDS[code ?? ''];
+  const now = Date.now();
+  return `You reached your own loss limit for today. New trades open again ${moment(nextDay(now), now)}. Nothing was sent.`;
+}
+
+/** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
+export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
+  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
+  return { refused: answer.code ?? `next.${answer.reason}`, words };
+}
 
 /** What stopped an action before the exchange took it. Null when it may have gone out, or did. */
 export function notSent(result: ActionResult): Refusal | null {
   switch (result.kind) {
     case 'outcome':
-      return result.outcome.accepted ? null : { refused: result.outcome.refusal.code, words: said(result.outcome.refusal.detail) };
+      return result.outcome.accepted
+        ? null
+        : { refused: result.outcome.refusal.code, words: ownWords(result.outcome.refusal.code) ?? said(result.outcome.refusal.detail) };
     case 'refused':
-      return { refused: result.code ?? 'next.refused', words: OWN_WORDS[result.code ?? ''] ?? said(result.message) };
+      return { refused: result.code ?? 'next.refused', words: ownWords(result.code) ?? said(result.message) };
     case 'rejected':
       return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
     case 'waiting':
@@ -97,4 +113,33 @@ export function notSent(result: ActionResult): Refusal | null {
   }
 }
 
-export const clock = (at: string | number): string => (Number.isNaN(new Date(at).getTime()) ? 'later' : stamp(at));
+/** Reads on after "at", "since" and "until": the time alone when it was today, else "20:04 on 23 Dec". */
+export function clock(at: string | number): string {
+  if (Number.isNaN(new Date(at).getTime())) return 'later';
+  const day = dayDate(at);
+  return day === dayDate(Date.now()) ? clockTime(at) : `${clockTime(at)} on ${day}`;
+}
+
+const ENDED_BY: Record<VenueEndReason, string> = {
+  position_closed: 'its trade was closed',
+  linked: 'the other exit filled first',
+  sibling_filled: 'the other exit filled first',
+  entry_ended: 'its entry ended before it filled',
+  scheduled_cancel: 'its time was up',
+  self_trade: 'it would have met an order of your own',
+  margin: 'there wasn’t enough free money for it',
+  reduce_only: 'there was nothing left to close',
+  liquidated: 'the exchange closed a trade by force',
+  delisted: 'the exchange took this market away',
+  open_interest_cap: 'this market was full',
+  no_liquidity: 'nobody traded at that price',
+  post_only: 'it would have filled at once',
+  price_step: 'the exchange doesn’t take that price',
+  trigger_price: 'the exchange doesn’t take that price',
+  below_minimum: 'it was smaller than the exchange takes',
+  spot_balance: 'there wasn’t enough in your trading place',
+  far_from_oracle: 'its price was too far away',
+  position_limit: 'it was larger than this market allows',
+};
+/** Why the exchange ended an order. Null: it gave no reason that these words know. */
+export const endedBy = (reason: string): string | null => (Object.hasOwn(ENDED_BY, reason) ? ENDED_BY[reason as VenueEndReason] : null);

@@ -5,9 +5,9 @@ import { MarketReaderError, type ReadTurn } from './types.js';
 
 /**
  * External: one address may spend a weight of 1,200 a minute on reads. What money and the list of markets need always fits; a
- * person's chart comes next, and what nobody waits for uses only what they leave.
+ * person's chart comes next, then the past of a copied account, and what nobody waits for uses only what they leave.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, later: 600 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, later: 600 };
 /** While people open charts, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
@@ -15,9 +15,13 @@ const PEOPLE_LEFT_MS = 120_000;
 const AT_ONCE_WEIGHT = 600;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
+/** What the reader of public accounts may ask of it in a minute, less than half. It waits here like every other read. */
+const BESIDE_WEIGHT = 500;
+/** The past of one account leaves room for the next person, who waits for the account itself. */
+const BESIDE_PAST_WEIGHT = 340;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -34,7 +38,8 @@ function weightOf(request: InfoRequest): number {
 }
 
 interface Waiting {
-  readonly request: InfoRequest;
+  /** Null: the reader beside this one asks, and only its weight is known here. */
+  readonly request: InfoRequest | null;
   readonly weight: number;
   turn: ReadTurn;
   wantedMs: number;
@@ -44,13 +49,14 @@ interface Waiting {
 
 export interface Asked {
   readonly answer: Promise<Json>;
-  /** Somebody asks for the same thing again: it moves to the front of their turn. */
+  /** Somebody asks for the same thing again: it moves to the front of their turn. With `later` it keeps its place. */
   want(turn: ReadTurn): void;
 }
 
 /** The one line to the exchange. The chart asked for last is read first: it is the one somebody looks at. */
 export class InfoLine {
   private readonly budget: MinuteBudget;
+  private readonly beside: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
   private nextPacedMs = 0;
@@ -63,17 +69,39 @@ export class InfoLine {
     private readonly clock: () => number,
   ) {
     this.budget = new MinuteBudget(clock);
+    this.beside = new MinuteBudget(clock);
+  }
+
+  /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
+  async room(weight: number, turn: ReadTurn): Promise<void> {
+    const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
+    for (let waitMs = this.beside.waitMs(weight, most); waitMs > 0; waitMs = this.beside.waitMs(weight, most)) {
+      await new Promise((ready) => setTimeout(ready, waitMs).unref?.());
+      if (this.closed) break;
+    }
+    this.beside.spend(weight);
+    await this.queue(null, weight, turn).answer;
+  }
+
+  /** The exchange turned it away for asking too often. That holds for everybody here. */
+  held(ms: number): void {
+    this.heldUntilMs = Math.max(this.heldUntilMs, this.clock() + Math.min(ms, HOLD_MAX_MS));
   }
 
   ask(request: InfoRequest, turn: ReadTurn): Asked {
+    return this.queue(request, weightOf(request), turn);
+  }
+
+  private queue(request: InfoRequest | null, weight: number, turn: ReadTurn): Asked {
     let one: Waiting;
     const answer = new Promise<Json>((take, refuse) => {
-      one = { request, weight: weightOf(request), turn, wantedMs: this.clock(), take, refuse };
+      one = { request, weight, turn, wantedMs: this.clock(), take, refuse };
       if (this.closed) refuse(new MarketReaderError('closed', 'the reader is closed'));
       else this.waiting.add(one);
     });
     const want = (again: ReadTurn) => {
-      one.wantedMs = this.clock();
+      // what nobody waits for keeps its place in the line, however often our own services come back for it
+      if (again !== 'later') one.wantedMs = this.clock();
       if (TURNS.indexOf(again) < TURNS.indexOf(one.turn)) one.turn = again;
       this.send();
     };
@@ -105,7 +133,7 @@ export class InfoLine {
     const before = (a: Waiting, b: Waiting): boolean => {
       const turns = TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn);
       if (turns !== 0) return turns < 0;
-      return a.turn === 'later' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
+      return a.turn === 'later' || a.turn === 'past' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
     };
     let best: Waiting | undefined;
     for (const one of this.waiting) if (!best || before(one, best)) best = one;
@@ -117,7 +145,7 @@ export class InfoLine {
     this.timer = null;
     const now = this.clock();
     for (const one of this.waiting) {
-      if (one.turn !== 'person' || now - one.wantedMs < WANTED_MS) continue;
+      if (one.request === null || one.turn !== 'person' || now - one.wantedMs < WANTED_MS) continue;
       this.waiting.delete(one);
       one.refuse(new MarketReaderError('busy', `nobody asked for ${one.request.type} again`));
     }
@@ -135,12 +163,12 @@ export class InfoLine {
           this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
       }
       this.budget.spend(one.weight);
-      void this.read(one);
+      if (one.request === null) one.take(null);
+      else void this.read(one, one.request);
     }
   }
 
-  private async read(one: Waiting): Promise<void> {
-    const { request } = one;
+  private async read(one: Waiting, request: InfoRequest): Promise<void> {
     let got: InfoAnswer;
     try {
       got = await askInfo(this.fetchImpl, request);

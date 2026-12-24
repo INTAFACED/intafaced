@@ -23,6 +23,13 @@ export function useOnLayout(by: readonly unknown[], run: Run): void {
   useLayoutEffect(() => go(), [time]);
 }
 
+/** What stood there last before it became still, for as long as it is. */
+export function useStill<T>(now: T, still: boolean): T {
+  const was = useRef(now);
+  if (!still) was.current = now;
+  return was.current;
+}
+
 const AGAIN_MS = 4000;
 /**
  * Asks for a review, and after a refusal once more, 4 seconds after that answer came. Counted from the question instead, an answer that took longer was thrown
@@ -31,18 +38,18 @@ const AGAIN_MS = 4000;
 export function askReview<R extends object>(
   ask: () => Promise<R | Refused>,
   wait: number,
-  heard: { got(r: R): void; not(words: string): void; again(): void },
+  heard: { got(r: R): void; not(words: string, next?: Refused['next']): void; again(): void },
 ): () => void {
   let on = true,
     t: ReturnType<typeof setTimeout>;
-  const not = (words: string): void => {
+  const not = (words: string, next?: Refused['next']): void => {
     if (!on) return;
-    heard.not(words);
+    heard.not(words, next);
     t = setTimeout(heard.again, AGAIN_MS);
   };
   t = setTimeout(() => {
     ask().then(
-      (x) => ('refused' in x ? not(x.words) : on && heard.got(x)),
+      (x) => ('refused' in x ? not(x.words, x.next) : on && heard.got(x)),
       () => not('No answer. Try again.'),
     );
   }, wait);

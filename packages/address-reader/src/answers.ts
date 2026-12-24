@@ -1,0 +1,434 @@
+import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { arr, int, obj, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
+import { readAddress } from './door.js';
+import type {
+  RealAccount,
+  RealCoin,
+  RealCoins,
+  RealFill,
+  RealFunding,
+  RealLeverage,
+  RealList,
+  RealMoney,
+  RealMove,
+  RealOrder,
+  RealRecord,
+  RealPosition,
+  RealRole,
+  RealSubAccount,
+  RealSlicedOrder,
+  RealTotal,
+} from './types.js';
+
+type Answer = Json | undefined;
+
+/** External: some figures have more decimals than our amounts hold. They are cut there, 18 places behind the point. */
+export function amountOf(value: Answer, what: string): Amount {
+  const [, kept] = /^(-?\d+(?:\.\d{1,18})?)\d*$/.exec(str(value, what)) ?? [];
+  if (kept === undefined) throw new Error(`venue answer: ${what} is not an amount`);
+  return parseAmount(kept);
+}
+
+const sideOf = (value: Answer): 'buy' | 'sell' => {
+  if (value === 'B') return 'buy';
+  if (value === 'A') return 'sell';
+  throw new Error('venue answer: an order has no side');
+};
+
+export function leverageOf(raw: Answer): RealLeverage {
+  const { type, value } = obj(raw, 'a leverage');
+  if (type !== 'isolated' && type !== 'cross') throw new Error('venue answer: a leverage has no kind of margin');
+  return { leverage: int(value, 'a leverage'), isolated: type === 'isolated' };
+}
+
+/** A market and the leverage set there. Null: nothing here can use it, and a copy goes on without. */
+export function leverageSet(data: Json): [string, RealLeverage] | null {
+  try {
+    const { coin, leverage } = obj(data, 'a leverage');
+    return [str(coin, 'a market’s name'), leverageOf(leverage)];
+  } catch {
+    return null;
+  }
+}
+
+function positionOf(raw: Answer): RealPosition {
+  const position = obj(obj(raw, 'an open position').position, 'a position');
+  const size = amountOf(position.szi, 'a position’s size');
+  const value = amountOf(position.positionValue, 'a position’s value');
+  return {
+    coin: str(position.coin, 'a position’s market'),
+    size,
+    value: size < ZERO !== value < ZERO ? -value : value,
+    profit: amountOf(position.unrealizedPnl, 'an open profit'),
+    margin: amountOf(position.marginUsed, 'a position’s margin'),
+    ...leverageOf(position.leverage),
+  };
+}
+
+export interface Places {
+  readonly atMs: number;
+  readonly lists: readonly Omit<RealList, 'token'>[];
+}
+
+export function placesOf(data: Json): Places {
+  let atMs = Number.MAX_SAFE_INTEGER;
+  const lists = arr(obj(data, 'an account').clearinghouseStates, 'the lists of an account').map((row) => {
+    const [list, state] = arr(row, 'a list of an account');
+    const place = obj(state, 'the state of a list');
+    atMs = Math.min(atMs, int(place.time, 'the time of a list'));
+    return {
+      list: str(list, 'a list’s name'),
+      worth: amountOf(obj(place.marginSummary, 'a margin summary').accountValue, 'the money of a list'),
+      positions: arr(place.assetPositions, 'open positions')
+        .map(positionOf)
+        .filter(({ size }) => size !== ZERO),
+    };
+  });
+  if (lists.length === 0) throw new Error('venue answer: an account has no market list');
+  return { atMs, lists };
+}
+
+export const coinsOf = (data: Json): RealCoin[] =>
+  arr(obj(obj(data, 'the coins').spotState, 'the coins').balances, 'the coins')
+    .map((raw) => {
+      const coin = obj(raw, 'a coin');
+      return {
+        token: int(coin.token, 'a coin’s number'),
+        name: str(coin.coin, 'a coin’s name'),
+        total: amountOf(coin.total, 'a coin’s amount'),
+      };
+    })
+    .filter(({ total }) => total !== ZERO);
+
+type Kind = Pick<RealOrder, 'kind' | 'limit'>;
+/** External: the exchange's words for orders that wait for a price. Its page on order types names the last two, its answers the four before. */
+const WAKING: ReadonlyMap<Answer, Kind> = new Map([
+  ['Stop Market', { kind: 'stop', limit: false }],
+  ['Stop Limit', { kind: 'stop', limit: true }],
+  ['Take Profit Market', { kind: 'target', limit: false }],
+  ['Take Profit Limit', { kind: 'target', limit: true }],
+  ['Take Market', { kind: 'target', limit: false }],
+  ['Take Limit', { kind: 'target', limit: true }],
+]);
+const UNKNOWN: Kind = { kind: 'unknown', limit: false };
+
+/** Entries with the exits that hang on them, each once: the exchange writes an exit inside its entry, or beside it. */
+export function ordersOf(data: Json): RealOrder[] {
+  const found = new Map<string, RealOrder>();
+  const read = (raw: Json, behind: string | null): void => {
+    const order = obj(raw, 'an open order');
+    const id = String(int(order.oid, 'an order’s number'));
+    const wakes = order.isTrigger === true;
+    const kind = wakes ? WAKING.get(order.orderType) : order.orderType === 'Limit' ? { kind: 'limit' as const, limit: true } : undefined;
+    if (behind !== null || !found.has(id))
+      found.set(id, {
+        id,
+        coin: str(order.coin, 'an order’s market'),
+        side: sideOf(order.side),
+        ...(kind ?? UNKNOWN),
+        price: amountOf(order.limitPx, 'an order’s price'),
+        trigger: wakes ? amountOf(order.triggerPx, 'a trigger price') : null,
+        size: amountOf(order.sz, 'an order’s size'),
+        wholePosition: order.isPositionTpsl === true,
+        closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
+        placedAtMs: int(order.timestamp, 'an order’s time'),
+        behind,
+      });
+    for (const child of arr(order.children ?? [], 'the exits of an order')) read(child, id);
+  };
+  for (const raw of arr(obj(data, 'open orders').orders, 'the open orders')) read(raw, null);
+  return [...found.values()];
+}
+
+/** External: the stream sends pairs of a number and an order. */
+export const slicedOf = (data: Json): RealSlicedOrder[] =>
+  arr(obj(data, 'sliced orders').states, 'the sliced orders').map((raw) => {
+    const order = obj(Array.isArray(raw) ? raw[1] : raw, 'a sliced order');
+    const left = amountOf(order.sz, 'a sliced order’s size') - amountOf(order.executedSz, 'what a sliced order has done');
+    return { coin: str(order.coin, 'a sliced order’s market'), side: sideOf(order.side), left };
+  });
+
+/** External: the exchange's words for how an account keeps its money. */
+const MONEY: ReadonlyMap<string, RealMoney> = new Map([
+  ['default', 'by list'],
+  ['disabled', 'by list'],
+  ['dexAbstraction', 'by list'],
+  ['unifiedAccount', 'together'],
+  ['portfolioMargin', 'with loans'],
+]);
+
+/** The same word on the live line. Null: it doesn't say, and has to be asked. */
+export function moneySaid(data: Json): RealMoney | null {
+  const { abstraction = null } = obj(obj(data, 'an account').userState, 'an account');
+  return abstraction === null ? null : moneyOf(abstraction);
+}
+
+export function moneyOf(data: Json): RealMoney {
+  const money = MONEY.get(str(data, 'how an account keeps its money'));
+  if (!money) throw new Error('venue answer: an account keeps its money in a way that is not known here');
+  return money;
+}
+
+/** External: an address without an account, and a key that only trades for one. All other kinds hold money of their own. */
+export function roleOf(data: Json): RealRole {
+  const { role, data: more } = obj(data, 'a role');
+  if (role === 'agent') return { is: 'trading key', of: addressIn(obj(more, 'a role').user) };
+  return { is: role === 'missing' ? 'never used' : 'account' };
+}
+
+export const subAccountsOf = (data: Json): readonly RealSubAccount[] =>
+  data === null
+    ? []
+    : arr(data, 'the sub-accounts').map((raw) => {
+        const { name, subAccountUser } = obj(raw, 'a sub-account');
+        return { name: str(name, 'a name'), address: addressIn(subAccountUser) };
+      });
+
+function addressIn(value: Json | undefined): string {
+  const address = readAddress(value);
+  if (address === null) throw new Error('venue answer: an address is none');
+  return address;
+}
+
+/** What the account traded on each of the last days: "2026-12-10". */
+export const volumeOf = (data: Json): ReadonlyMap<string, Amount> =>
+  new Map(
+    arr(obj(data, 'the fees').dailyUserVlm, 'the traded days').map((raw) => {
+      const day = obj(raw, 'a traded day');
+      const { userCross, userAdd } = day;
+      return [str(day.date, 'a day'), amountOf(userCross, 'what was taken') + amountOf(userAdd, 'what was given')];
+    }),
+  );
+
+function totalOf(data: Json): RealTotal {
+  const spans = arr(data, 'the portfolio').map((row) => arr(row, 'a time of the portfolio'));
+  const last = (span: string, of: 'accountValueHistory' | 'pnlHistory'): Amount => {
+    const drawn = arr(obj(spans.find(([name]) => name === span)?.[1], 'a time of the portfolio')[of], 'the worth over time');
+    return drawn.length === 0 ? ZERO : amountOf(arr(drawn.at(-1), 'the worth now')[1], 'the worth now');
+  };
+  return { worth: last('day', 'accountValueHistory'), futures: last('perpAllTime', 'pnlHistory') };
+}
+
+/** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
+/** `address`: whose they are. The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
+export const fillsOf = (data: Json, address: string): RealFill[] =>
+  arr(data, 'the fills')
+    .map((raw) => {
+      const line = obj(raw, 'a fill');
+      const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
+      const opens = str(fill.dir, 'what a fill did').startsWith('Open');
+      const forced = fill.liquidation == null ? null : obj(fill.liquidation, 'a fill’s liquidation').liquidatedUser;
+      return {
+        id: String(int(fill.tid, 'a fill’s number')),
+        orderId: String(int(fill.oid, 'the number of a fill’s order')),
+        coin: str(fill.coin, 'a fill’s market'),
+        side: sideOf(fill.side),
+        price: amountOf(fill.px, 'a fill’s price'),
+        size: amountOf(fill.sz, 'a fill’s size'),
+        before: amountOf(fill.startPosition, 'what was held before a fill'),
+        made: opens ? null : amountOf(fill.closedPnl, 'what a fill made'),
+        taker: fill.crossed === true,
+        fee: amountOf(fill.fee, 'a fill’s fee'),
+        feeCoin: str(fill.feeToken, 'what a fee was paid in'),
+        liquidates:
+          fill.liquidation != null && (forced === undefined || str(forced, 'who was liquidated').toLowerCase() === address.toLowerCase()),
+        atMs: int(fill.time, 'a fill’s time'),
+      };
+    })
+    .reverse();
+
+export const fundingOf = (data: Json): RealFunding[] =>
+  arr(data, 'the funding').map((raw) => {
+    const { time, delta } = obj(raw, 'a funding');
+    const paid = obj(delta, 'a funding');
+    return {
+      coin: str(paid.coin, 'a funding’s market'),
+      size: amountOf(paid.szi, 'a funding’s position'),
+      rate: amountOf(paid.fundingRate, 'a funding rate'),
+      amount: amountOf(paid.usdc, 'a funding’s amount'),
+      atMs: int(time, 'a funding’s time'),
+    };
+  });
+
+const SPANS = ['day', 'week', 'month', 'allTime'] as const;
+const FUTURES_SPANS = ['perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'] as const;
+/** The exchange draws four times over, the shorter the finer, and each ends now. So each one fills in what the finer ones before it don't reach. */
+export function recordOf(data: Json): RealRecord {
+  const drawn = new Map(arr(data, 'the portfolio').map((row) => [str(arr(row, 'a time')[0], 'a time'), arr(row, 'a time')[1]] as const));
+  const line = (raw: Answer): (readonly [number, Amount])[] =>
+    arr(raw, 'the worth over time').map((point) => {
+      const [atMs, value] = arr(point, 'the worth then');
+      return [int(atMs, 'a time'), amountOf(value, 'the worth then')];
+    });
+  /** A longer time has fewer points in it, so it tells only what is older than the shorter one. */
+  const over = <T extends { readonly atMs: number }>(names: readonly string[], one: (span: Answer) => T[]): T[] =>
+    names.reduce<T[]>((all, name) => {
+      const from = all[0]?.atMs ?? Number.POSITIVE_INFINITY;
+      return [...one(drawn.get(name)).filter(({ atMs }) => atMs < from), ...all];
+    }, []);
+  const madeIn = (span: Answer) => {
+    const made = line(obj(span, 'a time of the portfolio').pnlHistory);
+    const now = made.at(-1)?.[1] ?? ZERO;
+    return made.map(([atMs, so]) => ({ atMs, made: so - now }));
+  };
+  return {
+    now: totalOf(data),
+    points: over(SPANS, (span) => {
+      const made = new Map(madeIn(span).map((one) => [one.atMs, one.made]));
+      return line(obj(span, 'a time of the portfolio').accountValueHistory).flatMap(([atMs, worth]) => {
+        const so = made.get(atMs);
+        return so === undefined ? [] : [{ atMs, worth, made: so }];
+      });
+    }),
+    futures: over(FUTURES_SPANS, madeIn),
+  };
+}
+
+export interface MoveRow {
+  readonly atMs: number;
+  readonly move: RealMove | 'nothing' | null;
+}
+/** Moves that change nothing here: between the two parts of one account, or told by the trades already. */
+const NO_MOVE: ReadonlySet<string> = new Set(['accountClassTransfer', 'liquidation', 'vaultLeaderCommission']);
+
+/**
+ * What came and left without a trade, as the exchange lists it: `address` stands at one end of each. A kind that isn't known here is told as
+ * null, so that nobody takes the list for whole. What each kind costs and brings stands in the adapter (`venue-hyperliquid/src/reads.ts`), and
+ * that together they are every jump in the exchange's own record was seen on real accounts (24 Dec 2026).
+ */
+export function movesOf(data: Json, address: string): MoveRow[] {
+  const seen = new Map<string, number>();
+  return arr(data, 'the moves').map((raw) => {
+    const row = obj(raw, 'a move');
+    const atMs = int(row.time, 'a move’s time');
+    const d = obj(row.delta, 'a move');
+    const what = str(d.type, 'a move’s kind');
+    const hash = str(row.hash, 'a move’s number').toLowerCase();
+    const n = seen.get(hash) ?? 0;
+    seen.set(hash, n + 1);
+    const id = n === 0 ? hash : `${hash}/${n}`;
+    const sum = (field: string): Amount => (typeof d[field] === 'string' ? amountOf(d[field], `a move’s ${field}`) : ZERO);
+    const dollars = (kind: RealMove['what'], amount: Amount, more: Partial<RealMove> = {}): MoveRow => {
+      const fee = more.fee ?? ZERO;
+      return {
+        atMs,
+        move: { id, what: kind, coin: 'USDC', amount, fee, feeCoin: 'USDC', worth: amount - fee, other: null, atMs, ...more },
+      };
+    };
+    const nothing: MoveRow = { atMs, move: 'nothing' };
+    const unknown: MoveRow = { atMs, move: null };
+    if (NO_MOVE.has(what) || (what === 'spotGenesis' && sum('amount') === ZERO)) return nothing;
+    if (what === 'deposit') return dollars('deposit', sum('usdc'));
+    if (what === 'withdraw') return dollars('withdrawal', -sum('usdc'), { fee: sum('fee') });
+    if (what === 'cStakingTransfer') {
+      const amount = d.isDeposit === true ? -sum('amount') : sum('amount');
+      return dollars('staking', amount, { coin: str(d.token, 'a move’s coin'), worth: ZERO });
+    }
+    if (what === 'vaultCreate' || what === 'vaultDeposit') {
+      // A vault lists what its followers put in, too: that is no move of its own money.
+      const vault = readAddress(d.vault);
+      return vault === address
+        ? unknown
+        : dollars('vault', -sum('usdc'), { fee: what === 'vaultCreate' ? sum('fee') : ZERO, worth: ZERO, other: vault });
+    }
+    if (what === 'vaultWithdraw' || what === 'vaultDistribution') {
+      const vault = readAddress(d.vault);
+      if (vault === address) return unknown;
+      return dollars('vault', sum(what === 'vaultWithdraw' ? 'netWithdrawnUsd' : 'usdc'), { worth: ZERO, other: vault });
+    }
+    const [from, to] = [readAddress(d.user), readAddress(d.destination)];
+    if (from === null || to === null) return unknown;
+    if (from === to) return nothing;
+    const left = from === address;
+    const other = left ? to : from;
+    if (what === 'subAccountTransfer') return dollars('sub_account', left ? -sum('usdc') : sum('usdc'), { other });
+    if (what === 'internalTransfer') {
+      // Its fee is a part of what was sent: 1,000 with a fee of 1 brought 999.
+      const lands = sum('usdc') - sum('fee');
+      return dollars('transfer', left ? -lands : lands, { fee: left ? sum('fee') : ZERO, other });
+    }
+    if (what !== 'send' && what !== 'spotTransfer') return unknown;
+    const coin = str(d.token, 'a move’s coin');
+    const [size, worth] = [sum('amount'), coin === 'USDC' ? sum('amount') : sum('usdcValue')];
+    if (!left) return dollars('transfer', size, { coin, worth, other });
+    // The sender pays on top: in the coin the exchange names, or a little of its own coin.
+    const [fee, gas] = [sum('fee'), sum('nativeTokenFee')];
+    const feeCoin = fee === ZERO ? 'HYPE' : typeof d.feeToken === 'string' && d.feeToken !== '' ? d.feeToken : 'USDC';
+    return dollars('transfer', -size, {
+      coin,
+      fee: fee === ZERO ? gas : fee,
+      feeCoin,
+      worth: feeCoin === 'USDC' ? -worth - fee : -worth,
+      other,
+    });
+  });
+}
+
+/** The token each market list is paid in, by the list's name. The exchange's own list comes first and has none. */
+export const tokensOf = (data: Json): ReadonlyMap<string, number> =>
+  new Map(
+    arr(data, 'the market lists').map((raw, place) => {
+      const { universe, collateralToken } = obj(raw, 'a market list');
+      const first = str(obj(arr(universe, 'the markets')[0], 'a market').name, 'a market’s name');
+      return [place === 0 ? '' : first.slice(0, first.indexOf(':')), int(collateralToken, 'a list’s money')];
+    }),
+  );
+
+const DOLLAR = 0;
+export function coinPricesOf(data: Json): RealCoins {
+  const [meta, contexts] = arr(data, 'the coins');
+  const marks = new Map(
+    arr(contexts, 'the prices').map((raw) => {
+      const price = obj(raw, 'a price');
+      return [str(price.coin, 'a price’s pair'), price.markPx] as const;
+    }),
+  );
+  const prices = new Map<number, Amount>([[DOLLAR, parseAmount('1')]]);
+  const pairs = new Map<string, { token: number; paidIn: number }>();
+  const named = new Map<string, number | null>();
+  for (const raw of arr(obj(meta, 'the coins').tokens, 'the coins')) {
+    const { name, index } = obj(raw, 'a coin');
+    const coin = str(name, 'a coin’s name');
+    named.set(coin, named.has(coin) ? null : int(index, 'a coin’s number'));
+  }
+  for (const raw of arr(obj(meta, 'the coins').universe, 'the pairs')) {
+    const pair = obj(raw, 'a pair');
+    const name = str(pair.name, 'a pair’s name');
+    const [token, paidIn] = arr(pair.tokens, 'the two sides of a pair').map((side) => int(side, 'a coin’s number'));
+    if (token === undefined || paidIn === undefined) throw new Error('venue answer: a pair has no two sides');
+    pairs.set(name, { token, paidIn });
+    const mark = marks.get(name);
+    // The first pair for dollars is the coin's own; a coin nobody trades has no price, and that is never zero.
+    if (paidIn === DOLLAR && typeof mark === 'string' && !prices.has(token)) prices.set(token, amountOf(mark, 'a price'));
+  }
+  return { prices, pairs, named };
+}
+
+const near = (a: Amount, b: Amount): boolean => (a > b ? a - b : b - a) < parseAmount('0.01');
+
+/**
+ * Whether two readings are of the same moment. The exchange sends positions, coins and orders one after the other, so one reading may mix
+ * two prices: then the dollars without the open profit are not the same in the next one.
+ */
+export function agree(a: Omit<RealAccount, 'steady' | 'leverage'>, b: Omit<RealAccount, 'steady' | 'leverage'>): boolean {
+  const booked = ({ money, lists, coins }: typeof a): Map<number, Amount> => {
+    const held = new Map(coins.map(({ token, total }) => [token, total]));
+    for (const { token, worth, positions } of lists) {
+      const profit = positions.reduce((sum, p) => sum + p.profit, ZERO);
+      held.set(token, (held.get(token) ?? ZERO) + (money === 'by list' ? worth : ZERO) - profit);
+    }
+    return held;
+  };
+  const shape = ({ lists, orders, sliced }: typeof a): string =>
+    JSON.stringify([
+      lists.flatMap(({ positions }) => positions.map(({ coin, size, isolated, leverage }) => [coin, String(size), isolated, leverage])),
+      orders.map(({ id, size }) => [id, String(size)]),
+      sliced.length,
+    ]);
+  const [one, two] = [booked(a), booked(b)];
+  return (
+    a.money === b.money &&
+    shape(a) === shape(b) &&
+    [...new Set([...one.keys(), ...two.keys()])].every((token) => near(one.get(token) ?? ZERO, two.get(token) ?? ZERO))
+  );
+}

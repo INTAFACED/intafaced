@@ -33,6 +33,8 @@ const heldSchema = z.object({
   lost: z.boolean(),
   /** A close whose position is gone since. Once it is answered for, it has nothing to say about the next one in that market. */
   gone: z.boolean().optional(),
+  /** What was still to be sent after it, each as the sentence that says it wasn't. Absent: nobody wrote down whether there was anything. */
+  after: z.array(z.string()).optional(),
 });
 export type Held = z.infer<typeof heldSchema>;
 /** What became of something that had no answer, and which fronts have said so. */
@@ -44,6 +46,8 @@ const toldSchema = z.object({
   at: z.number(),
   words: z.string(),
   reached: z.boolean(),
+  /** An order itself arrived, and nothing that was asked for with it is left unsent or left over. Absent: that isn't known. */
+  whole: z.boolean().optional(),
   said: z.array(z.string()),
 });
 export type Told = z.infer<typeof toldSchema>;
@@ -108,8 +112,12 @@ export function holdBook(owner: string, box: Box = localStorage) {
      * What became of it is kept before the hold goes, so that a reload in between can't lose the answer. `by`: the front that
      * says it at this moment; null when nobody asked, and then every front still says it once.
      */
-    settle: ({ review, market, does, since }: Held, by: Front | null, { reached, words }: Pick<Told, 'reached' | 'words'>) => {
-      tell([{ review, market, does, since, at: Date.now(), words, reached, said: by ? [by] : [] }, ...told()]);
+    settle: (
+      { review, market, does, since }: Held,
+      by: Front | null,
+      { reached, words, whole }: Pick<Told, 'reached' | 'words' | 'whole'>,
+    ) => {
+      tell([{ review, market, does, since, at: Date.now(), words, reached, ...(whole ? { whole } : {}), said: by ? [by] : [] }, ...told()]);
       drop(review);
     },
     /** A lost order that did arrive, and that this front hasn't said yet. Asking for it is saying it. */

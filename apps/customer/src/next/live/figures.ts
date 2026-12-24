@@ -153,7 +153,11 @@ const NO_FEES = { ok: true, openingFees: ZERO, closeFeeBps: ZERO, trade: null } 
  * The same where other orders fill on the way: each adds to the position, or closes a part of it, at its own price. `fills`: how many do.
  * Null where none does, or where nobody can say what it would leave behind.
  */
-export function standsWith(position: VenuePosition, orders: readonly VenueOrder[], asked: Dec): (Stands & { fills: number }) | null {
+export function standsWith(
+  position: VenuePosition,
+  orders: readonly VenueOrder[],
+  asked: Dec,
+): (Stands & { fills: number; met: NonNullable<WhatIf['positions'][number]['met']> }) | null {
   const at = dec(asked) ?? ZERO;
   const end = position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null;
   const over = end !== null && (position.side === 'long' ? at <= end : at >= end);
@@ -163,10 +167,14 @@ export function standsWith(position: VenuePosition, orders: readonly VenueOrder[
   const last = path.met.at(-1);
   const profit = dec(path.net);
   if (fills === 0 || !last || profit === null) return null;
+  const met = path.met.map((one) => ({
+    what: isOwnExit(one) ? (one.trigger?.role === 'stop_loss' ? ('stop' as const) : ('target' as const)) : one.side,
+    price: one.trigger?.price ?? one.price,
+  }));
   const open = (dec(path.open) ?? ZERO) > ZERO;
-  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills };
+  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills, met };
   const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
-  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills };
+  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills, met };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */
@@ -213,6 +221,9 @@ export function exitTold(
   const size = dec(position.size) ?? ZERO;
   const entry = dec(position.entryPrice) ?? ZERO;
   const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+  const mark = dec(position.markPrice);
+  const made =
+    mark === null ? null : sumOf(parts.map((one) => times(position.side === 'long' ? sub(mark, entry) : sub(entry, mark), dec(one.size)!)));
   const moved = sumOf(parts.map((one) => times(sub(dec(one.at)!, entry), dec(one.size)!)));
   return {
     orderId: first.order.venueClientOrderId ?? first.order.venueOrderId ?? '',
@@ -220,6 +231,7 @@ export function exitTold(
     result: makes === null || !sum ? null : str(add(dec(sum.net)!, makes)),
     open: str(position.side === 'long' ? moved : -moved),
     ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
+    ...(makes !== null && made !== null ? { ahead: str(sub(makes, made)) } : {}),
     // rounded down: never said to cover more than it does
     ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
   };
@@ -234,4 +246,13 @@ export function coinPrice({ last, bid, ask }: { last?: Dec | null; bid?: Dec | n
   if (was === null) return low === null || high === null ? null : str(times(add(low, high), HALF));
   if (low !== null && was < low) return str(low);
   return str(high !== null && was > high ? high : was);
+}
+/**
+ * What a price did in the last day, from where it stood a day ago to the very price it is said beside. The exchange's own percentage comes six times as
+ * seldom as the price: with it the day would begin somewhere else after every price. That stands only where the start isn't known.
+ */
+export function dayMove(row: { open?: Dec | null | undefined; changePct?: Dec | null | undefined } | undefined, now: Dec): Dec | null {
+  const [from, to] = [dec(row?.open), dec(now)];
+  const move = from === null || to === null || from <= ZERO ? null : ratio(sub(to, from), from);
+  return move === null ? (row?.changePct ?? null) : str(move);
 }

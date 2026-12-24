@@ -153,7 +153,9 @@ function alike(a: string, b: string): boolean {
 export const Track = memo(function Track({
   id,
   would,
+  projected,
 }: {
+  projected?: Dec | undefined;
   id: MarketId;
   /** After what is typed at the top: other ends, or a trade that isn't there yet. */ would?: TradeThen;
 }): JSX.Element | null {
@@ -193,12 +195,12 @@ export const Track = memo(function Track({
     at = (v: number): number => Math.max(0, Math.min(100, ((v - a) / (b - a || 1)) * 100)),
     was = then?.split('|'),
     away = was?.[1] === 'not open',
-    price = was?.[0] ? e + (Number(was[0]) / toPixel(size)) * up : now,
+    price = projected ? toPixel(projected) : was?.[0] ? e + (Number(was[0]) / toPixel(size)) * up : now,
     win = (price - e) * up >= 0,
     x = at(price),
     xe = at(e);
   return (
-    <span className={`track${then ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
+    <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
       <i className={`rail${S ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />

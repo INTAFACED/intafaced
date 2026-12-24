@@ -1,10 +1,11 @@
 /**
  * What trading had made at the moments between two records of the exchange: from the person's own trades, at the prices the market really had.
- * Nothing is guessed. What they hold now, taken back trade by trade, has to come to nothing before the first one, a moment counts only when every
+ * Nothing is guessed. What they hold now, taken back trade by trade, has to come to what the first one found, a moment counts only when every
  * price it needs is known, and only beside records that say the same. Everywhere else the exchange's own records stand alone.
  */
 import { SCALE, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { MarketId, Time } from '../../plug';
+import { perObject } from '../store';
 import { closeAt, near, type Closes } from './closes';
 import type { Moved } from './moved';
 import { isDollar, type Made } from './past';
@@ -37,12 +38,35 @@ const MARK_OFF = 500n;
 const BESIDE = 2 * 60_000;
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 
-/** Whether everything this person traded comes to what they hold now. Otherwise a trade is missing, and nobody knows what they held before. */
+/**
+ * Whether everything this person traded comes to what they hold now. Otherwise a trade is missing, and nobody knows what they held before. A trade
+ * that began before the list does come to it, when the way back ends at exactly what the exchange says was held before the oldest fill it lists.
+ */
 export function explains(open: readonly Open[], moved: readonly Moved[]): boolean {
-  const left = new Map(open.map((one) => [one.market, one.size]));
-  for (const { traded } of moved) if (traded) left.set(traded.market, (left.get(traded.market) ?? ZERO) - traded.size);
-  return [...left.values()].every((one) => one === ZERO);
+  const traded = tradedOf(moved);
+  const now = new Map(open.map((one) => [one.market, one.size]));
+  return [...new Set([...traded.keys(), ...now.keys()])].every((market) => {
+    const all = traded.get(market);
+    const left = (now.get(market) ?? ZERO) - (all?.sum ?? ZERO);
+    return left === ZERO || all?.found.includes(left) === true;
+  });
 }
+/** Everything ever traded in each market, bought less sold, and what its oldest fills found: some at once can stand in any order. */
+const tradedOf = perObject((moved: readonly Moved[]) => {
+  const all = new Map<MarketId, { sum: Scaled; at: Time; found: Scaled[] }>();
+  for (const { at, traded } of moved) {
+    if (!traded) continue;
+    const known = all.get(traded.market) ?? { sum: ZERO, at, found: [] };
+    const found = at < known.at ? [] : known.found;
+    if (at <= known.at && traded.before !== undefined) found.push(traded.before);
+    all.set(traded.market, { sum: known.sum + traded.size, at: Math.min(at, known.at), found });
+  }
+  return all;
+});
+/** What trading and funding moved, newest first. */
+const tradingOf = perObject((moved: readonly Moved[]) =>
+  moved.filter((one) => one.traded || one.funding !== ZERO).sort((a, b) => b.at - a.at),
+);
 
 export function between({ now, made, drift, open, moved, closes, every, seen }: BetweenIn): readonly Made[] {
   const first = made[0]?.at;
@@ -59,7 +83,7 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
     if (mark === null) return made;
     all += times(amount, mark);
   }
-  const rows = moved.filter((one) => one.traded || one.funding !== ZERO).sort((a, b) => b.at - a.at);
+  const rows = tradingOf(moved);
   let next = 0;
   let later = ZERO;
   /** What had been made since then, at these prices. Null: one of them isn't known. */

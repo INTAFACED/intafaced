@@ -1,9 +1,9 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul } from '../../base/dec.ts';
+import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Year } from '../../plug/money.ts';
-import { Face, Sign, cash, day, hour, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
@@ -88,7 +88,7 @@ export function Lately(): JSX.Element {
                 )}
               </span>
               <span className={`n ${l.what === 'deposit' && l.state === 'done' ? 'up' : ''}`}>
-                {c?.usd ? cash(c.usd) : l.amount ? cash(l.amount, l.what !== 'transfer') : ''}
+                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? cash(l.amount, l.what !== 'transfer') : ''))}
               </span>
               <span className="n far">{when(l.at) === hour(l.at) ? hour(l.at) : day(l.at)}</span>
             </button>
@@ -224,7 +224,8 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
     all = useKnown(plug.money?.years) ?? [],
     [said, tell] = useState<Readonly<Record<string, string>>>({}),
     of = (y: Year): readonly (readonly [string, Dec])[] => [
-      ['Trades', y.closed],
+      ['Trades', sub(y.closed, y.sold ?? '0')],
+      ...(y.sold ? [['Coins you sold', y.sold] as const] : []),
       ['Funding', y.funding],
       ['Fees', y.fees],
       [y.running ? 'So far' : 'Together', y.booked],
@@ -318,7 +319,9 @@ export function Costs(): JSX.Element {
           ) : null}
           {fees?.next ? (
             <div className="co-line">
-              <span className="name dim">Cheaper from {cash(fees.next.volume).split('.')[0]}</span>
+              <span className="name dim" data-open>
+                Cheaper from {cash(fees.next.volume).split('.')[0]}
+              </span>
               <span className="n">{rate(fees.next.now)}</span>
               <span className="n">{rate(fees.next.waits)}</span>
             </div>
@@ -338,7 +341,9 @@ export function Costs(): JSX.Element {
                     {END[x.from]} to {END[x.to]!.toLowerCase()}
                     {twice(x) && x.network ? <small>on {x.network}</small> : null}
                   </span>
-                  <span className="n">{x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}</span>
+                  <span className="n" data-open>
+                    {x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}
+                  </span>
                   <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
                 </div>
               ))}

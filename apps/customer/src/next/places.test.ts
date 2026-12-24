@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from 'vitest';
+import { takeFromMail } from './live/door/from-mail';
+import { PLACES } from './base/house';
+import { laterOf } from './base/later';
+import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
+
+const origin = 'https://app.example';
+const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
+
+describe('the way back from the door', () => {
+  it('leads to a page of this app, with what stood in its address', () => {
+    expect(back('/trade/futures?symbol=ETH-PERP#book')).toBe('/trade/futures?symbol=ETH-PERP#book');
+    expect(back('/uc/safe')).toBe('/uc/safe');
+    expect(backFrom({ origin, search: '' })).toBeNull();
+  });
+
+  // Catches: a link to our own sign-in page that hands whoever signs in to somebody else's site, where a copy of the page asks again.
+  it.each([
+    'https://evil.example/',
+    '//evil.example',
+    '/\\evil.example',
+    '/.//evil.example',
+    '/..//evil.example',
+    '/x/..//evil.example',
+    '/%2e//evil.example',
+    '/\t/evil.example',
+    'javascript:alert(1)',
+  ])('never leads out of the app: %j', (to) => {
+    const way = back(to);
+    expect(way === null || new URL(way, origin).origin === origin).toBe(true);
+    expect(way ?? '').not.toMatch(/^\/[\\/]/);
+  });
+
+  it('never leads back to a way in', () => {
+    for (const to of ['/login', '/login?redirect=/login', '/register', '/findPwd']) expect(back(to)).toBeNull();
+  });
+});
+
+describe('the door for somebody new', () => {
+  const invite = '018f3b7a-0000-7000-8000-000000000002';
+
+  it('stands at the addresses that were sent out, and takes the invitation along', () => {
+    for (const pathname of ['/register', '/reg', '/invite']) {
+      expect(visitAt({ pathname, search: '' })).toEqual({ room: 'door', part: 'new' });
+      expect(inviteIn({ pathname, search: `?invite=${invite}` })).toBe(invite);
+    }
+    expect(inviteIn({ pathname: '/register', search: `?token=${invite}` })).toBe(invite);
+    expect(inviteIn({ pathname: '/login', search: `?token=${invite}` })).toBeNull();
+    expect(inviteIn({ pathname: '/register', search: '?invite=<b>hello</b>' })).toBeNull();
+  });
+
+  it('leads to signing in and back without losing where they were going', () => {
+    const search = `?redirect=%2Fmoney&invite=${invite}`;
+    expect(otherDoor('new', { pathname: '/login', search })).toBe(`/register${search}`);
+    expect(otherDoor(undefined, { pathname: '/invite', search })).toBe(`/login${search}`);
+    expect(otherDoor(undefined, { pathname: '/register', search: `?token=${invite}` })).toBe(`/login?invite=${invite}`);
+  });
+});
+
+describe('getting back in', () => {
+  // Catches: a link in an old mail, or a page of today's app, that leads to another page than it says.
+  it('stands at the addresses that today’s app has', () => {
+    for (const [href, part] of [
+      ['/findPwd', 'password'],
+      ['/findPwd?at=handle', 'handle'],
+      ['/findPwd?at=second-step', 'second step'],
+      ['/findPwd?at=locked-out', 'write'],
+      ['/findPwd?at=appeal', 'frozen'],
+      ['/appeal', 'frozen'],
+      ['/cannot-sign-in', 'help'],
+      ['/completePasswordReset?code=abc', 'password'],
+      ['/recover-account?token=abc', 'help'],
+    ] as const) {
+      const [pathname, search = ''] = href.split('?');
+      expect(visitAt({ pathname: pathname!, search: `?${search}` })).toEqual({ room: 'door', part });
+      if (!/code|token|at=appeal/.test(search)) expect(otherDoor(part, { pathname: '/login', search: '' })).toBe(href);
+    }
+  });
+
+  // Catches: a code from a mail that stays in the address, where the browser's history and every later page can read it.
+  it('takes what a mail’s link brings out of the address', () => {
+    const leave = vi.fn();
+    const take = (pathname: string, search: string) => takeFromMail({ pathname, search }, leave);
+    expect(take('/completePasswordReset', '?code=abc')).toEqual({ for: 'new password', token: 'abc' });
+    expect(take('/findPwd', '?code=abc')).toEqual({ for: 'new password', token: 'abc' });
+    expect(take('/recover-account', '?token=abc')).toEqual({ for: 'get back in', token: 'abc' });
+    expect(leave.mock.calls).toEqual([['/findPwd'], ['/findPwd'], ['/cannot-sign-in']]);
+    expect(take('/completePasswordReset', '')).toEqual({ for: 'new password', token: '' });
+    expect(take('/findPwd', '')).toBeNull();
+  });
+});
+
+// Catches: somebody who signs in while they look at a coin, and stands on Home afterwards, or a stranger who sees an account's empty page behind the door.
+describe('the room behind the door', () => {
+  it('is the one they pressed "Sign in" in, or one that holds something without an account', () => {
+    const coin = hrefOf({ room: 'coin', part: 'BTC' });
+    expect(behind(coin, false)).toEqual({ room: 'coin', part: 'BTC' });
+    expect(behind(hrefOf({ room: 'money' }), true)).toEqual({ room: 'money' });
+    expect(behind(hrefOf({ room: 'money' }), false)).toEqual({ room: 'home' });
+    expect(behind(hrefOf({ room: 'desk' }), true)).toEqual({ room: 'home' });
+    expect(behind(null, false)).toEqual({ room: 'home' });
+  });
+});
+
+describe('the addresses of the account', () => {
+  const at = (href: string) => visitAt(new URL(href, origin));
+  // Catches: a reload, a mail's link or Back inside the account that opens Home or today's page instead.
+  it('open the account, and the way out of trouble its own form', () => {
+    expect(at('/uc/account')).toEqual({ room: 'account' });
+    expect(at('/uc/safe/')).toEqual({ room: 'account', part: 'security' });
+    for (const href of ['/uc/safe/compromised', '/uc/safe?at=compromised'])
+      expect(at(href)).toEqual({ room: 'account', part: 'compromised' });
+    for (const part of [undefined, 'security', 'compromised'] as const) {
+      const to = { room: 'account' as const, ...(part ? { part } : {}) };
+      expect(at(hrefOf(to))).toEqual(to);
+      expect(drawn(to)).toBe(true);
+    }
+  });
+  // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
+  it('open the door first for somebody who isn’t signed in, and lead back there', () => {
+    const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
+    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised', '/money', '/money/move?do=deposit', '/money/activity']) {
+      const door = new URL(asks(href)!, origin);
+      expect(visitAt(door)).toEqual({ room: 'door' });
+      expect(backFrom(door)).toBe(href);
+      expect(asks(href, true)).toBeNull();
+    }
+    for (const href of ['/home', '/trade', '/trade/futures', '/coin/BTC', '/login', '/findPwd']) expect(asks(href)).toBeNull();
+    const helped = new URL(
+      otherDoor(undefined, { pathname: '/cannot-sign-in', search: '?redirect=%2Fmoney' }, '/uc/safe/compromised'),
+      origin,
+    );
+    expect([visitAt(helped), backFrom(helped)]).toEqual([{ room: 'door' }, '/uc/safe/compromised']);
+  });
+  // Catches: a link in a mail that opens a sentence instead of doing what it says.
+  it('leave to today’s app only what a mail’s link does there', () => {
+    for (const href of ['/support/guest/verify', '/status/unsubscribe']) expect(drawnAt(href)).toBe(false);
+    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
+      expect(drawnAt(href)).toBe(true);
+  });
+});
+
+describe('the address of one trade', () => {
+  it('comes back as it was written, also for a market with a colon, and without its order', () => {
+    for (const to of [
+      { room: 'deal', market: 'ETH-PERP', part: '0xab' },
+      { room: 'deal', market: 'xyz:GOLD-PERP' },
+    ] as const) {
+      const href = hrefOf(to);
+      expect(drawnAt(href)).toBe(true);
+      expect(visitAt({ pathname: href, search: '' })).toEqual(to);
+    }
+    expect(visitAt({ pathname: '/deal/%E0%A4%A/x', search: '' })).toEqual({ room: 'home' });
+  });
+});
+
+describe('an address from before', () => {
+  const at = (href: string) => visitAt(new URL(href, origin));
+  // Catches: a notice, a push, a mail or a bookmark that opens Home, or nothing, where this app has the very thing it is about.
+  it.each([
+    ['/trade/futures?symbol=BTC-PERP', { room: 'desk', market: 'BTC-PERP' }],
+    ['/trade/perps?symbol=xyz%3AGOLD-PERP', { room: 'desk', market: 'xyz:GOLD-PERP' }],
+    ['/trade/futures/btc-perp', { room: 'desk', market: 'BTC-PERP' }],
+    ['/trade/spot/BTC-USDT', { room: 'coin', part: 'BTC' }],
+    ['/trade/spot/PURR%2FUSDC', { room: 'coin', part: 'PURR' }],
+    ['/charts/ETHUSDT', { room: 'coin', part: 'ETH' }],
+    ['/charts/%E0%A4%A', { room: 'markets' }],
+    ['/money/balance/ETH', { room: 'coin', part: 'ETH' }],
+    ['/trade/spot', { room: 'markets' }],
+    ['/trade/positions', { room: 'home' }],
+    ['/trade/orders/0198-abc', { room: 'activity' }],
+    ['/trade/journal', { room: 'activity' }],
+    ['/money/pnl', { room: 'activity' }],
+    ['/money/activity?tab=transfers', { room: 'activity' }],
+    ['/wallet/venue', { room: 'money' }],
+    ['/bank/cards', { room: 'money' }],
+    ['/uc/withdraw/address', { room: 'money', part: 'withdraw' }],
+    ['/notifications', { room: 'account' }],
+    ['/uc/safe?at=codes', { room: 'account', part: 'codes' }],
+    ['/uc/safe/all', { room: 'account', part: 'security' }],
+    ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
+    ['/support/requests/0198', { room: 'account', part: 'support' }],
+  ])('%s opens the same thing here', (href, to) => expect(at(href)).toEqual(to));
+
+  it.each([
+    ['/agents/0198', 'AI agents'],
+    ['/p2p/orders/0198', 'Trading with people'],
+    ['/uc/order?tradeId=1', 'Trading with people'],
+    ['/developers/permissions', 'For developers'],
+    ['/uc/sub-accounts#subaccount-list-heading', 'Sub-accounts'],
+    ['/verification', 'Verification'],
+    ['/help', 'Help'],
+    ['/no/such/page', 'Nothing is here'],
+  ])('%s says that it isn’t here', (href, title) => {
+    const to = at(href);
+    expect(to.room).toBe('home');
+    expect(laterOf(to.part)?.title).toBe(title);
+  });
+
+  // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
+  it('leaves no room of the house without a place', () => {
+    for (const room of PLACES)
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door']).toContain(whereIs({ room }).room);
+    expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
+    expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
+    expect(laterOf(whereIs({ room: 'agents', part: 'new' }).part)?.title).toBe('AI agents');
+  });
+  it('is Home without a word at the front door', () => {
+    for (const href of ['/', '/home', '/home/']) expect(at(href)).toEqual({ room: 'home' });
+  });
+});

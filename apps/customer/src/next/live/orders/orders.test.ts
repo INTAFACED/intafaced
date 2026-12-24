@@ -435,7 +435,8 @@ describe('one confirmation is one order', () => {
     const tab = w.tab();
     const made = await reviewed(tab);
     expect(made.words).toContain('Stop at 2,900');
-    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true });
+    // Read after it filled: whoever tells of it needs no list from before the order.
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true, left: { side: 'long', size: '0.5' } });
     expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
     expect(w.state.submits).toBe(1);
   });
@@ -538,7 +539,9 @@ describe('an answer that is missing', () => {
     w.state.way = 'open';
     await vi.advanceTimersByTimeAsync(4_000);
     expect(reloaded.holds.read()).toMatchObject({ value: [] });
-    expect(reloaded.told.read()).toMatchObject({ value: [{ words: expect.stringContaining(words) }] });
+    expect(reloaded.told.read()).toMatchObject({
+      value: [{ words: expect.stringContaining(words), ...(orders ? { whole: true } : { reached: false }) }],
+    });
     expect(w.held.size).toBe(orders);
     expect(w.state.submits).toBe(1);
     stop();
@@ -849,6 +852,8 @@ describe('the stop its owner asked for', () => {
     expect(words).toContain('before fees');
     expect(words).not.toContain('fees included');
     expect(preview.ifStop).toBeNull();
+    // what the move alone costs is still said, as that: 0.5 from 3015, the worst price it may get, to 2900
+    expect(preview).toMatchObject({ size: '0.5', worst: '3015', bare: { stop: '-57.5', target: null } });
   });
 
   // Catches: a limit that somebody gets past, one that shuts the way out, and one that only warns and stops all the same.

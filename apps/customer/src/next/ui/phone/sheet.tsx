@@ -11,12 +11,15 @@ import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
-import { AlertForm, CloseForm, ExitForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { PhoneDeal } from './deal.tsx';
+import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { ShareTrade, TakenForm } from './taken.tsx';
+import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, meant, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
@@ -27,7 +30,22 @@ export interface Sheet {
   /** The line it was opened from. */ line: From | null;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
-const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+/** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
+const FORMS: ReadonlySet<string> = new Set([
+  'sure',
+  'suremoney',
+  'suresell',
+  'sell',
+  'trade',
+  'swap',
+  'exit',
+  'close',
+  'shift',
+  'send',
+  'add',
+]);
+const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -46,6 +64,11 @@ interface SheetProps {
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
 }
+/** It comes down after the keyboard: the way its style gives it, and no second one over that. */
+const comesDown = (box: HTMLElement): boolean =>
+  box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
+/** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
+const NAME_UP = 22;
 export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
@@ -64,7 +87,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       const b = body.getBoundingClientRect(),
         r = f.getBoundingClientRect(),
         below = r.bottom - b.bottom + (body.querySelector<HTMLElement>('.hold-box')?.offsetHeight ?? 0) + 8,
-        above = b.top + (body.scrollTop > 46 ? 44 : 0) - r.top;
+        above = b.top + (body.scrollTop > NAME_UP ? 44 : 0) - r.top;
       if (below > 0) body.scrollTop += below;
       else if (above > 0) body.scrollTop -= above;
     };
@@ -213,7 +236,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         was = high,
         by = h - was;
       high = h;
-      if (!by || aside || latest.current.out || box.classList.contains('typing')) return;
+      if (!by || aside || latest.current.out || box.classList.contains('typing') || comesDown(box)) return;
       if (slide.flying) {
         const v = slide.hold();
         slide.set(slide.p + by);
@@ -412,7 +435,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const box = el.current!,
       f = (): void => {
         const b = box.querySelector<HTMLElement>('.sh-body'),
-          over = (b?.scrollTop ?? 0) > 46;
+          over = (b?.scrollTop ?? 0) > NAME_UP;
         thin(over ? (b!.querySelector('h2,.c-name b,.s-head b')?.textContent ?? '') : null);
       };
     box.addEventListener('scroll', f, { capture: true, passive: true });
@@ -425,8 +448,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${TALL.has(p.k) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
-        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, TALL.has(p.k)) : {}) }}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}
@@ -444,7 +467,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           </button>
         </div>
         <ColIs.Provider value={col}>
-          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`}>
+          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
             <Guard close={close}>{body(p, at)}</Guard>
           </div>
         </ColIs.Provider>
@@ -478,10 +501,12 @@ function body(p: Any, at: number): JSX.Element {
   switch (p.k) {
     case 'coin':
       return <PhoneCoin id={p.id} at={at} />;
+    case 'deal':
+      return <PhoneDeal {...p} at={at} />;
     case 'sure':
       return (
         <div className="sh-body">
-          <PhoneSure draft={p.draft} at={at} />
+          <PhoneSure draft={p.draft} said={p.said} at={at} />
         </div>
       );
     case 'suremoney':
@@ -499,11 +524,26 @@ function body(p: Any, at: number): JSX.Element {
     case 'sell':
       return <SellForm id={p.id} at={at} />;
     case 'trade':
-      return <TradeForm id={p.id} market={p.market} side={p.side} at={at} />;
+      return <TradeForm page={p} at={at} />;
+    case 'taken':
+      return <TakenForm at={at} />;
+    case 'share':
+      return <ShareTrade market={p.market} />;
     case 'swap':
-      return <SwapForm id={p.id} way={p.way} at={at} />;
+      return <SwapForm id={p.id} way={p.way} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'exit':
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
+    case 'margin':
+      return (
+        <MarginForm
+          id={p.id}
+          market={p.market}
+          {...(p.way ? { way: p.way } : {})}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.top ? { top: p.top } : {})}
+          at={at}
+        />
+      );
     case 'close':
       return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;
     case 'shift':
@@ -537,6 +577,8 @@ function body(p: Any, at: number): JSX.Element {
       );
     case 'worth':
       return <Worth />;
+    case 'account':
+      return <AccountSheet act={p.act} at={at} />;
     default:
       return (
         <div className="sh-body">

@@ -4,11 +4,12 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
+import { SOME, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Account, Dec, Point } from '../../plug.ts';
+import { totalOf } from '../../base/total.ts';
+import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
@@ -24,6 +25,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
   ROOM = 36,
@@ -43,7 +45,6 @@ const SPANS: readonly (readonly [Span, string])[] = [
   ['year', 'Year'],
 ];
 
-const whole = (a: Account): Dec => a.everything ?? a.equity;
 /** What an eye can see of a change: the line and its dot move by such steps, so four prices a second don't draw them four times. */
 const seeing = (total: number): number => 10 ** Math.floor(Math.log10(Math.max(total * 0.012, 1) / 40));
 /** Where the wallet couldn’t be read, the figure is that of trading alone, and the line above it says so. */
@@ -64,23 +65,29 @@ export function Scrub(): JSX.Element {
     line = times.line,
     stood = useRef<Dec | null>(null),
     read = usePart(seenOf(plug).account, (a) => {
-      const v = whole(a),
+      const v = totalOf(a),
         s = stood.current;
+      if (v === null) return null;
       return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
     }),
     lost = read.is === 'unknown',
-    all = known(read),
+    only = usePartOnly(),
+    all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
     m = useSyncExternalStore(line.watch, () => line.moment);
   const points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
-    spans = useSpans(SPANS);
+    spans = useSpans(SPANS),
+    noLine = useNoLine('Your line begins here');
   // Who has only dollars has nothing that a price could move: the line takes the whole width, and less of the page.
   const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
-    moves_ = coins !== false || trades !== false || asked,
-    H = moves_ && !lost ? HIGH : LOW;
+    some = coins !== false || trades !== false || asked,
+    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
+    counted = useCounted(),
+    moves_ = some && counted === 'all',
+    H = some && !lost ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     [w, setW] = useState(0),
@@ -119,6 +126,7 @@ export function Scrub(): JSX.Element {
     if (x < then + ROOM || !ahead) return { is: 'now' };
     return { is: 'if', move: Math.max(-REACH, Math.min(REACH, Math.round((((x - then - ROOM) / ahead) * 2 * REACH - REACH) * 200) / 200)) };
   };
+  const came = useOutside();
   const pts = useMemo<readonly Point[]>(() => {
     const from = Date.now() - ms;
     return (points ?? []).filter((p) => p.t >= from && p.v > 0);
@@ -141,13 +149,15 @@ export function Scrub(): JSX.Element {
     const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (H - FOOT - TOP);
     return { now, lo, hi, y, end: y(now) };
   });
-  const away = m.is !== 'now'; // the words under the thumb stand where the lowest figure stood
+  const away = m.is !== 'now', // the words under the thumb stand where the lowest figure stood
+    /** On the side where the thumb is, the figure over the line says it, and the rule would run through the one at its end. */
+    under = m.is === 'if' ? Math.sign(m.move) : 0;
   const l = useLook(),
     [inked, ready] = useState(false);
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, inked, turn, away, l], () => {
+  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -206,8 +216,8 @@ export function Scrub(): JSX.Element {
       const taken: [number, number][] = [];
       // Money that came in is not a win: it is written where it happened.
       if (!away)
-        for (const e of known(plug.events.read()) ?? []) {
-          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms || / in transit /.test(e.words)) continue;
+        for (const e of came) {
+          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms) continue;
           const X = here - ((Date.now() - e.at) / ms) * here;
           g.save();
           g.setLineDash([2, 3]);
@@ -247,9 +257,11 @@ export function Scrub(): JSX.Element {
     } else if (points) {
       g.fillStyle = tint('t3', 0.42);
       g.textAlign = 'left';
-      g.fillText('Your line begins here', 16, mid - 10);
+      g.fillText(noLine, 16, mid - 10);
       g.fillRect(16, mid, here - 16, 1 / s);
     }
+    // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
+    if (!ahead) return;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -258,6 +270,7 @@ export function Scrub(): JSX.Element {
         [40, true],
         [0, false],
       ] as const) {
+        if (under === (right ? 1 : -1)) continue;
         const v = moves[i]!.change;
         g.fillStyle = v < 0 ? DOWN : UP;
         g.textAlign = right ? 'right' : 'left';
@@ -316,6 +329,8 @@ export function Scrub(): JSX.Element {
     const el = box.current!;
     let on = false,
       rested = false,
+      // Two fingers enlarge the page, and one from the edge goes back: until the next touch the line stays out of it.
+      notMine = false,
       x0 = 0,
       y0 = 0,
       at = 0,
@@ -356,10 +371,8 @@ export function Scrub(): JSX.Element {
       };
     const ts = (e: TouchEvent): void => {
       const t = e.touches[0]!;
-      if (e.touches.length > 1 || (SWIPES && t.clientX < EDGE)) {
-        end();
-        return;
-      }
+      notMine = e.touches.length > 1 || (SWIPES && t.clientX < EDGE);
+      if (notMine) return cancel();
       x0 = at = t.clientX;
       y0 = t.clientY;
       wait = setTimeout(() => {
@@ -368,6 +381,7 @@ export function Scrub(): JSX.Element {
       }, REST);
     };
     const tm = (e: TouchEvent): void => {
+      if (notMine) return;
       const t = e.touches[0]!,
         dx = Math.abs(t.clientX - x0),
         dy = Math.abs(t.clientY - y0);
@@ -421,15 +435,21 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur =
-    m.is === 'if'
-      ? (curve.current[Math.round(((m.move + REACH) / (2 * REACH)) * 40)] ?? (total === null ? null : ifAll(plug, readNow(plug), m.move)))
-      : null;
-  const dotY = m.is === 'if' ? bend.current(cur?.change ?? 0) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  /** The height of the drawn line there, also between two of its points. */
+  const onLine = (move: number): number => {
+    const at = ((move + REACH) / (2 * REACH)) * 40,
+      a = curve.current[Math.floor(at)]?.change ?? 0,
+      b = curve.current[Math.ceil(at)]?.change ?? a;
+    return a + (b - a) * (at % 1);
+  };
+  const dotY = m.is === 'if' ? bend.current(onLine(m.move)) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  /** So wide the words under the thumb may be: further right stands what the end of the line would bring. */
+  const beside = then + ROOM - 28;
   const ends = cur ? endsOf(plug, cur, m.is === 'if' ? m.move : 0) : '';
   return (
     <div className="total">
-      <Words m={m} span={span} change={cur?.change ?? null} leave={() => line.now()} />
+      <Words m={m} span={span} leave={() => line.now()} />
       <div
         className="scrub nodrag"
         style={{ height: H }}
@@ -441,16 +461,18 @@ export function Scrub(): JSX.Element {
         aria-valuenow={0}
       >
         <canvas ref={ink} style={{ width: '100%', height: H }} />
-        {w && total !== null ? (
+        {w && total !== null && (ahead || m.is !== 'if') ? (
           <>
             <i className="s-rule" style={{ transform: `translateX(${x}px)` }} />
             <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
           </>
         ) : null}
         {m.is === 'if' && ends ? (
-          <em className={/without a stop|force/.test(ends) ? 'warn' : ''}>{ends}</em>
+          <em className={/without a stop|force/.test(ends) ? 'warn' : ''} style={{ maxWidth: beside }}>
+            {ends}
+          </em>
         ) : m.is === 'then' ? (
-          <em>What you have now, at the prices of then</em>
+          <em style={{ maxWidth: beside }}>What you have now, at the prices of then</em>
         ) : null}
       </div>
       <div className="s-foot">
@@ -477,29 +499,27 @@ export function Scrub(): JSX.Element {
   );
 }
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
-function Words({
-  m,
-  span,
-  change,
-  leave,
-}: {
-  m: Moment;
-  span: Span;
-  /** What a move of every price would make. */ change: number | null;
-  leave(): void;
-}): JSX.Element {
+function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
-    read = usePart(seenOf(plug).account, whole),
+    read = usePart(seenOf(plug).account, totalOf),
+    only = usePartOnly(),
     lost = read.is === 'unknown',
-    all = known(read),
-    part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true,
+    all = only ? null : known(read),
+    part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true && !only,
     why = useWhy('Your account', plug.account),
-    out = useLeftOut(),
+    left = useLeftOut(),
+    /** The line over it already says that it is trading alone. */ out = part ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
-    soon = would !== null && all !== null && m.is === 'now';
+    soon = would !== null && all !== null && m.is === 'now',
+    bent = useWould((t) => t.bend);
+  // Worked out from the prices of this very moment, as the answer under a typed "what if" is: one sum, and the two never differ.
+  useKnown(m.is === 'if' ? plug.account : undefined);
+  const counted = useCounted();
+  const change =
+    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),
@@ -521,7 +541,9 @@ function Words({
             ? 'Not known'
             : dollars(was, 0)
           : total === null || change === null
-            ? gap
+            ? counted === 'unread'
+              ? 'Not known'
+              : gap
             : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down');
   const more = soon ? (
@@ -569,7 +591,7 @@ function Words({
     </>
   );
 }
-/** Today stands there always; what the longer span brought comes after it, and steps back whole when there is no room for it. */
+/** The last 24 hours stand there always; what the longer span brought comes after it, and steps back whole when there is no room for it. */
 function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
@@ -596,9 +618,11 @@ function Gains({ span }: { span: Span }): JSX.Element {
 function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e).map((q) => base(q.market));
-  const stops = of('stop'),
-    targets = of('target'),
+    of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
+  const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
+  const stops = [...of('stop'), ...met('stop')],
+    targets = [...of('target'), ...met('sell')],
+    buys = met('buy'),
     gone = of('liquidation'),
     bare = [...n.positions.values()]
       .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
@@ -606,11 +630,14 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+    return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
+    i.unsure ? 'a forced close can’t be ruled out' : '',
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
+    buys.length ? `${count(buys.length, 'buy')} filled` : '',
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)

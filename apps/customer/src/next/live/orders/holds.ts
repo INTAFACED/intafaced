@@ -2,11 +2,17 @@ import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
 import type { Step } from './plan';
-import { clock, coinOf, shown, type Refusal } from './words';
+import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
 
-/** What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. */
+/**
+ * What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. Selling a coin
+ * is one of those: nothing keeps a second sale from selling more, as a position does that is already closed. Margin is one too: asked for
+ * again, the same amount goes in twice.
+ */
 export function doesOf(draft: Draft): Held['does'] {
-  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders') return 'open';
+  if (draft.do === 'close' && tradesCoins(draft.market)) return 'open';
+  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders' || draft.do === 'margin')
+    return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
 
@@ -14,7 +20,8 @@ export function doesOf(draft: Draft): Held['does'] {
  * It closes the whole position now and can never do more than that, so nothing unanswered stands in its way. A limit that closes may
  * rest: a second one beside it would be one too many.
  */
-export const closesAll = (draft: Draft): boolean => draft.do === 'close' && draft.kind === 'market' && dec(draft.share) === dec('1');
+export const closesAll = (draft: Draft): boolean =>
+  draft.do === 'close' && draft.kind === 'market' && dec(draft.share) === dec('1') && !tradesCoins(draft.market);
 
 /** Today's desk writes no words with what it sends: it says them on its own screen. */
 const wordsOf = ({ market, since, words }: Held): string =>
@@ -44,7 +51,13 @@ export function nameOf(step: Step, market: string): string {
     const role = step.do === 'move' ? (step.order.trigger?.role ?? '') : step.role;
     return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;
   }
-  return step.do === 'act' && step.intent.kind === 'update_leverage' ? `The new leverage in ${coin}` : `The cancel in ${coin}`;
+  if (step.do !== 'act') return `The cancel in ${coin}`;
+  const { kind } = step.intent;
+  return kind === 'update_leverage'
+    ? `The new leverage in ${coin}`
+    : kind === 'update_isolated_margin'
+      ? `The change of margin in ${coin}`
+      : `The cancel in ${coin}`;
 }
 /** What is known while one step around an order has no answer: about that step, and about the order. */
 export const besideWords = (name: string, since: number, undone: readonly string[], went: readonly string[]): string =>
@@ -63,7 +76,17 @@ export function became(held: Held, found: Exclude<Found, { is: 'waiting' }>, sta
   return `${says} The old ${role} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
 }
 
-function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+/** The order itself is there, with nothing left to send or to cancel: whoever sent it has nothing to do. */
+export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>, stays: VenueOrder | null): boolean =>
+  found.is === 'reached' &&
+  !!found.order &&
+  !found.order.trigger &&
+  !didNothing(found.order) &&
+  !stays &&
+  held.after?.length === 0 &&
+  !BESIDE.test(held.words);
+
+function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
   const coin = coinOf(market);
   const [, name, said = ''] = BESIDE.exec(words) ?? [];
   const rest = said.replace(` ${BOTH_MAY_REST}`, '');
@@ -79,10 +102,12 @@ function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
   if (order.trigger)
     return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
+  // What was to follow it never goes out by itself.
+  const unsent = after.map((one) => ` ${one}`).join('');
   if ((dec(order.filled) ?? ZERO) === ZERO)
-    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.`;
+    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.${unsent}`;
   const at = order.averagePrice ? ` at ${shown(order.averagePrice)}` : '';
-  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.`;
+  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.${unsent}`;
 }
 
 /** The same, also for what today's desk found out: it keeps no words. */

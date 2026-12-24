@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState, type JSX,
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
+import { heldIn, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -11,7 +12,8 @@ import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
 import { useNumber } from './number.ts';
-import { known, type Page } from './trail.ts';
+import { known, type Need, type Page } from './trail.ts';
+import { useMeant } from './meant.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -19,6 +21,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'swap',
   'trade',
   'exit',
+  'margin',
   'alert',
   'send',
   'shift',
@@ -40,11 +43,14 @@ export interface House {
   plug: Plug;
   open(lane: string, at: number, id: string, page: Page | null, walk?: boolean): void;
   desk(market?: MarketId): void;
+  home?(): void;
   /** A room of another product, and the way out. Absent where the product stands alone. */
   leave?: ProductProps['leave'];
   out?: ProductProps['out'];
   /** The house has this place in another product. */
   elsewhere?: ProductProps['elsewhere'];
+  /** The address of a place, for what the browser loads next once the sign-in here has ended. */
+  href?: ProductProps['href'];
   /** What the line at the top found. */
   finds: { use(): State; pick(at: number): void; say(text: string): void };
   /** The one line through time and prices. A house without it always shows now. */
@@ -64,6 +70,11 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** What stands in this market and a stop or a target can end: a trade, or a coin that is owned. */
+export function useHeld(market: MarketId): Held | null {
+  const plug = usePlug();
+  return heldIn(market, { positions: useKnown(plug.positions), owned: useKnown(plug.owned) });
+}
 /** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
 export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
 let shelfOf: { from: readonly Market[]; by: Map<string, Market> } | null = null;
@@ -92,12 +103,19 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
   const s = sign(round(a, places, 'half-up'));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
-export function cash(of: Dec | null | undefined, plus = false): string {
+export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus });
+  const t = f.money(a, { plus, places });
   return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
 }
+/** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */
+export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? cash(d, true).split('.')[0]! : cash(d, true));
+/** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
+export const costOf = (n: Need): string =>
+  n.cost
+    ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
+    : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
 /** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);
@@ -111,6 +129,9 @@ export function many(of: Dec, most = 6): string {
   const cut = round(a, Math.min(18, keep), 'floor').split('.');
   return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
 }
+/** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
+export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
+  coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
 export const pct = (of: Dec | null | undefined, places = 2, plus = true): string => {
   const a = seen(of);
   return a === null ? '–' : f.percent(a, { places, plus });
@@ -160,6 +181,22 @@ export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): J
     return n ? Math.round(Math.abs(Number(to) / n - 1) * 1000) / 10 : null;
   });
   return <span>{p === null || p === undefined ? '–' : p >= 100 ? '>99%' : `${p.toFixed(1)}%`}</span>;
+});
+/** The same with its direction, which no side and no kind of exit tells for certain: "6.1% below now". */
+export const Off = memo(function Off({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
+  const p = quoteOf(id, false, (q) => {
+    const n = toPixel(q.mark);
+    return n ? Math.round((Number(to) / n - 1) * 1000) / 10 : null;
+  });
+  return (
+    <span>
+      {p === null || p === undefined
+        ? '–'
+        : p === 0
+          ? 'at the price now'
+          : `${Math.abs(p) >= 100 ? '>99' : Math.abs(p).toFixed(1)}% ${p < 0 ? 'below' : 'above'} now`}
+    </span>
+  );
 });
 /** What a price did since another moment. */
 export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec }): JSX.Element {
@@ -288,6 +325,7 @@ export const Fact = ({
   b,
   c,
   title,
+  open,
 }: {
   name: ReactNode;
   children?: ReactNode;
@@ -295,8 +333,10 @@ export const Fact = ({
   b?: ReactNode;
   c?: ReactNode;
   title?: string;
+  /** It is the market's and nobody's own, so it can be read while amounts are hidden. */
+  open?: boolean;
 }): JSX.Element => (
-  <div className="row bare fact" title={title}>
+  <div className="row bare fact" title={title} data-open={open || undefined}>
     <span className="name">{name}</span>
     {children !== undefined ? <span className="n wide">{children}</span> : null}
     {a !== undefined ? <span className="n a">{a}</span> : null}
@@ -528,7 +568,7 @@ export function useStep(wallet?: 'wallet'): Step | undefined {
   const next = useKnown(usePlug().who)?.next;
   return next && (!wallet || next.wallet) ? next : undefined;
 }
-export const Go = ({
+export function Go({
   children,
   press,
   off,
@@ -542,26 +582,25 @@ export const Go = ({
   kind?: string;
   hint?: string;
   step?: Step | undefined;
-}): JSX.Element => (
-  <div className="gobox">
-    <button
-      type="button"
-      className={`go ${kind}`}
-      data-go=""
-      aria-disabled={(!step && off) || undefined}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-      onClick={() => {
-        if (step) void step.start();
-        else if (!off) press();
-      }}
-    >
-      {step ? step.words : children}
-      <kbd>{hint}</kbd>
-    </button>
-  </div>
-);
+}): JSX.Element {
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  return (
+    <div className="gobox">
+      <button
+        type="button"
+        className={`go ${kind}`}
+        data-go=""
+        {...go}
+        onKeyDown={(e) => {
+          if (e.repeat && e.key === 'Enter') e.preventDefault();
+        }}
+      >
+        {step ? step.words : children}
+        <kbd>{hint}</kbd>
+      </button>
+    </div>
+  );
+}
 export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') > 0 ? t.trim() : null);
 /** A price or an amount as it was typed, with or without a dollar sign. Undefined: nothing was typed. Null: something was, and it can't be read, so nothing may be put in its place. */
 export function typedNumber(t: string): Dec | null | undefined {
@@ -577,15 +616,6 @@ export function amountSaid(t: string, symbol: string | undefined): { n: Dec | nu
     coins = !!word && word === symbol?.toLowerCase();
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
-}
-/** The latest value, but only once the hand rests: for what is asked of the engine. */
-export function useRest<T>(value: T, ms = 160): T {
-  const [v, set] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => set(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
   const ref = useRef<E>(null),

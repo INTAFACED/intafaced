@@ -1,9 +1,10 @@
-import { atStop, atTarget } from '../../../base/exits.ts';
+import { atStop, atTarget, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
+import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
@@ -143,6 +144,7 @@ function OrderTicket({ m }: { m: Market }) {
   const part = t.draft?.do === 'open' && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
+  const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
       ? null
@@ -157,7 +159,9 @@ function OrderTicket({ m }: { m: Market }) {
     v?.value != null &&
     cmp(round(t.draft.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
   const depth = v?.problems.find((issue) => issue.field === 'size' && issue.weight === 'warns');
-  const reason = depth ? 'Book depth' : smaller ? 'Size step' : null;
+  // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
+  const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
+  const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; these are the parts of it the chart is told.
   const { draft, issue: wrong, stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo } = t;
   useEffect(() => {
@@ -266,6 +270,8 @@ function OrderTicket({ m }: { m: Market }) {
       document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
     }
   }, [limit, m.id, t]);
+  // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
+  const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   return (
     <section className="panel ticket" data-market={m.id}>
       <Head name={m.open ? 'Order' : 'Market closed'}>
@@ -286,6 +292,7 @@ function OrderTicket({ m }: { m: Market }) {
         onFocus={() => edit(true)}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -499,7 +506,16 @@ function OrderTicket({ m }: { m: Market }) {
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
               {reason && (
-                <small title={depth?.words ?? 'Trades in steps of ' + m.sizeStep + ' ' + m.base + '. Size rounds down.'}>{reason}　</small>
+                <small
+                  title={
+                    depth?.words ??
+                    (roomy
+                      ? 'Sized at the worst price this order may get, so it never costs more than you typed.'
+                      : 'Trades in steps of ' + m.sizeStep + ' ' + m.base + '. Size rounds down.')
+                  }
+                >
+                  {reason}　
+                </small>
               )}
               {cash(v.value)}
             </Pair>
@@ -578,6 +594,8 @@ function OrderTicket({ m }: { m: Market }) {
                     <span>
                       <span aria-label="Estimated profit or loss if filled at the stop">At stop</span>
                       <b className={tone(ifStop)}>{cash(ifStop, true)}</b>
+                      {near && <small>{cash(near, true) + ' opened at ' + price(v?.price, m)}</small>}
+                      {reach && <small>{cash(reach.makes, true) + ' if it only fills at ' + price(reach.price, m)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -638,11 +656,16 @@ function OrderTicket({ m }: { m: Market }) {
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
           {t.next ? (
-            <button className={'cta ' + side} type="button" onClick={() => void t.next?.start()}>
+            <button className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
           ) : (
-            <button className={'cta ' + (selected ? 'short' : side)} disabled={!!t.issue || !v} type="submit">
+            <button
+              className={'cta ' + (selected ? 'short' : side)}
+              disabled={!!t.issue || !v}
+              type="submit"
+              onPointerDown={go.onPointerDown}
+            >
               {m.open ? (
                 <>
                   Review · {label} <kbd>↵</kbd>

@@ -66,6 +66,7 @@ const agentKey = testKey('agent');
 const strangerKey = testKey('stranger');
 const OWNER = ownerKey.address.toLowerCase();
 const AGENT = agentKey.address.toLowerCase();
+const NOBODY = `0x${'0'.repeat(40)}`;
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
 const agentSigner: VenueSigner = { role: 'agent', address: AGENT };
@@ -476,7 +477,7 @@ describe('prepare builds exactly what the wallet signs', () => {
       actionHash({ type: 'updateLeverage', asset: 1, isCross: false, leverage: 10 }, null, BigInt(prepared.nonce)),
     );
     await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 105_000)), 'not_offered');
-    await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 260_000)), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 260_000)), 'leverage_above_cap');
     await refusedWith(venue.prepare(account, ownerSigner, lev('ISO-PERP', 20_000, 'cross')), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, lev('PURR-USDC', 20_000)), 'not_offered');
   });
@@ -617,35 +618,37 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
   });
 
-  it("revoke_agent approves, under the agent's own name, a keyless address new to this revoke that lapses in a day", async () => {
+  // Hyperliquid's test network, 25 Dec 2026: the zero address under a name takes that one off the list at once, and another name has its
+  // place some 7 seconds later. An address nobody holds, which was approved here before, kept the place for as long as it was valid.
+  it("revoke_agent names the zero address under the agent's own name, which ends it and frees its place; one without a name is replaced", async () => {
     const fake = fakeVenue();
     fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
     const venue = venueWith(fake);
     const revoke = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
     const message = (revoke.typedData as UserSignedTypedData).message;
     expect((revoke.typedData as UserSignedTypedData).primaryType).toBe('HyperliquidTransaction:ApproveAgent');
-    expect(message.agentAddress).toBe(keylessStandIn(AGENT, revoke.nonce));
+    expect(message.agentAddress).toBe(NOBODY);
     expect(keylessStandIn('0x00000000000000000000000000000000000000a1', '1762646400000')).toBe(
       '0x81ac6ec1caafeda86fe627ea69432025ca9610af',
     );
-    expect(message.agentAddress).not.toBe(AGENT);
-    expect(message.agentName).toBe(`trading-session valid_until ${Number(revoke.nonce) + 86_400_000}`);
+    expect(message.agentName).toBe('trading-session');
     const outcome = await venue.submit(revoke, await sign(ownerKey, revoke));
     expect(outcome).toMatchObject({ definite: true, accepted: true });
-    expect(fake.exchangeBodies[0]!.action).toMatchObject({ type: 'approveAgent', agentAddress: keylessStandIn(AGENT, revoke.nonce) });
-    fake.info.extraAgents = () => [
-      { name: `trading-session valid_until ${NOW + 86_400_000}`, address: keylessStandIn(AGENT, revoke.nonce), validUntil: null },
-    ];
+    expect(fake.exchangeBodies[0]!.action).toMatchObject({ type: 'approveAgent', agentAddress: NOBODY, agentName: 'trading-session' });
+    fake.info.extraAgents = () => [];
     expect(await venue.submit(revoke, await sign(ownerKey, revoke))).toMatchObject({ definite: true, accepted: true });
     expect(fake.exchangeBodies).toHaveLength(1);
     await refusedWith(venue.submit(revoke, { ...(await sign(strangerKey, revoke)), signedBy: OWNER }), 'signature_mismatch');
     expect(fake.exchangeBodies).toHaveLength(1);
     fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
     const again = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
-    expect((again.typedData as UserSignedTypedData).message.agentAddress).not.toBe(message.agentAddress);
+    expect(again.digest).not.toBe(revoke.digest);
     fake.info.extraAgents = () => [{ name: '', address: AGENT, validUntil: null }];
     const unnamed = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
-    expect((unnamed.typedData as UserSignedTypedData).message.agentName).toBe('');
+    expect((unnamed.typedData as UserSignedTypedData).message).toMatchObject({
+      agentAddress: keylessStandIn(AGENT, unnamed.nonce),
+      agentName: '',
+    });
     await refusedWith(
       venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, {
         kind: 'revoke_agent',
@@ -654,6 +657,25 @@ describe('prepare builds exactly what the wallet signs', () => {
       'not_offered',
     );
     await refusedWith(venue.prepare(account, agentSigner, { kind: 'revoke_agent', agentAddress: AGENT }), 'agent_not_permitted');
+  });
+
+  // Catches: a person ends one at the exchange itself to make room, and for half an hour still hears that every place is taken.
+  it('the list of agents is kept for half an hour, and asked again when somebody has to know it now', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      shareReads: true,
+      keepMs: { extraAgents: 1_800_000 },
+    });
+    const names = async (now?: boolean) => (await venue.agents(account, now)).value.map((one) => one.name);
+    fake.info.extraAgents = () => [{ name: 'trading-session', address: AGENT, validUntil: NOW + 3_600_000 }];
+    expect(await names()).toEqual(['trading-session']);
+    fake.info.extraAgents = () => [];
+    expect(await names()).toEqual(['trading-session']);
+    expect(await names(true)).toEqual([]);
+    expect(await names()).toEqual([]);
   });
 
   it('approveBuilderFee and approveAgent: the testnet typed data; a nameless agent and a revoke of no agent refuse', async () => {
@@ -1124,7 +1146,7 @@ describe('preview reads the venue and sends nothing', () => {
     expect(p.role).toBe('taker');
     expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.26991') } });
     expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
-    expect(p.fill).toEqual({ known: false });
+    expect(p.fill).toEqual({ known: true, value: { amount: a('0.2'), averagePrice: a('1999') } });
   });
 
   // Catches: the fee of the part the book shows given as the fee of the order, half of it here; both are valid amounts.
@@ -1156,6 +1178,45 @@ describe('preview reads the venue and sends nothing', () => {
     fake.info.userFees = () => FEES;
     const known = (await venueWith(fake).preview(account, spot)).value;
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
+  });
+
+  // Catches: a coin that nobody can buy or sell because how much goes through, and at what price, is called unknown while the book is there;
+  // an average that flatters the person; and one that is named although the book goes on past what the exchange shows.
+  it('says how much goes through now and at what average price, and nothing where the book it was shown ends', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    const steps = (from: number, n: number): [string, string][] => Array.from({ length: n }, (_, i) => [String((from + i) / 1000), '10']);
+    const fills = async (side: 'buy' | 'sell', amount: string, price: string, more: object = {}) => {
+      const asked = order({ symbol: 'PURR-USDC', side, amount: a(amount), price: a(price), timeInForce: 'IOC', ...more });
+      const { fill } = (await venueWith(fake).preview(account, asked)).value;
+      if (!fill.known) return 'unknown';
+      return `${formatAmount(fill.value.amount)} at ${fill.value.averagePrice === null ? 'none' : formatAmount(fill.value.averagePrice)}`;
+    };
+    fake.info.l2Book = book(
+      [
+        ['0.199', '7'],
+        ['0.198', '7'],
+        ['0.19', '90'],
+      ],
+      [
+        ['0.2', '3'],
+        ['0.21', '3'],
+        ['0.3', '90'],
+      ],
+    );
+    expect(await fills('buy', '3', '0.21')).toBe('3 at 0.2');
+    // (3 × 0.20 + 1 × 0.21) ÷ 4, and (7 × 0.199 + 2 × 0.198) ÷ 9 cut, never rounded up for a seller
+    expect(await fills('buy', '4', '0.21')).toBe('4 at 0.2025');
+    expect(await fills('sell', '9', '0.198')).toBe('9 at 0.198777777777777777');
+    expect(await fills('buy', '50', '0.21'), 'what lies past the worst price is not bought').toBe('6 at 0.205');
+    expect(await fills('buy', '50', '0.21', { timeInForce: 'GTC' }), 'the rest waits').toBe('6 at 0.205');
+    expect(await fills('buy', '50', '0.15')).toBe('0 at none');
+    fake.info.l2Book = book([], steps(200, 20));
+    expect(await fills('buy', '200', '0.4')).toBe('200 at 0.2095');
+    expect(await fills('buy', '201', '0.4')).toBe('unknown');
+    expect(await fills('buy', '201', '0.218'), 'the book reaches past the worst price').toBe('190 at 0.209');
+    fake.info.l2Book = book([], steps(200, 19));
+    expect(await fills('buy', '201', '0.4'), 'that is all there is').toBe('190 at 0.209');
   });
 
   it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {
@@ -1281,7 +1342,10 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Insufficient spot balance asset=10000' }))).toBe('insufficient_balance');
     expect(await code(orderStatus({ error: 'Builder fee has not been approved.' }))).toBe('builder_fee_not_approved');
     expect(await code(err('User or API Wallet 0xabc does not exist.'))).toBe('signer_not_authorised');
-    expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
+    expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('order_below_venue_min');
+    expect(await code(orderStatus({ error: 'Order price cannot be more than 95% away from the reference price' }))).toBe(
+      'price_outside_venue_band',
+    );
   });
 
   it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
@@ -1428,7 +1492,7 @@ describe('a placed order is read back until the venue record shows what its answ
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
-    expect(outcome.order?.status).toBe('filled');
+    expect(outcome.order).toMatchObject({ status: 'filled', averagePrice: a('2000') });
     expect(outcome.venueRef).toBe('77');
     expect(reads(), 'read until the record caught up, no further').toBe(3);
   });
@@ -1535,9 +1599,51 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       return { equity, whole };
     };
     const unified = recorded.accounts[4]!;
-    expect(await wholeOf(unified)).toEqual({ equity: a('128.665817'), whole: { known: true, value: a('1083.860182') } });
-    expect((await wholeOf(unified, 'portfolioMargin')).whole).toEqual({ known: false });
+    expect(await wholeOf(unified)).toEqual({ equity: a('1083.860182'), whole: { known: true, value: a('1083.860182') } });
+    expect(await wholeOf(unified, 'portfolioMargin')).toEqual({ equity: a('128.665817'), whole: { known: false } });
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
+  });
+
+  // Catches: an account with one balance told that it can use and take out nothing, and that all of its margin is in use, because the futures
+  // state holds only the part its positions use.
+  it('accountSummary: one balance says itself what may leave and what a trade may use, not the futures state', async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const read = async (state: unknown, spot: unknown) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => state as never;
+      fake.info.spotClearinghouseState = () => spot as never;
+      fake.info.userAbstraction = () => 'unifiedAccount';
+      const { free, withdrawable, marginRatio, asset } = (await venueWith(fake).accountSummary(account)).value;
+      return { free, withdrawable, marginRatio, asset };
+    };
+    // The test network, 2026-12-24, 0.3 ETH open at 25x: it took a withdrawal of the rest, refused one above it, and named 94.04106 as
+    // what the next buy may use.
+    const cross = { accountValue: '46.35', totalNtlPos: '463.5', totalRawUsd: '-417.15', totalMarginUsed: '18.54' };
+    const open = { marginSummary: cross, crossMarginSummary: cross, crossMaintenanceMarginUsed: '9.27', withdrawable: '0.0', time: NOW };
+    const usdc = (total: string, hold: string) => ({ balances: [{ coin: 'USDC', token: 0, total, hold, entryNtl: '0.0' }] });
+    expect(await read(open, usdc('112.58520562', '46.35'))).toEqual({
+      asset: 'USDC',
+      free: a('94.04520562'),
+      withdrawable: a('66.23520562'),
+      marginRatio: { known: true, value: expect.any(BigInt) },
+    });
+    // Nothing open: all of it. No dollars at all: nothing, and nobody guesses a ratio.
+    const flat = { accountValue: '0.0', totalNtlPos: '0.0', totalMarginUsed: '0.0' };
+    const none = { marginSummary: flat, crossMarginSummary: flat, crossMaintenanceMarginUsed: '0.0', withdrawable: '0.0', time: NOW };
+    expect(await read(none, usdc('112.94', '0.0'))).toMatchObject({ free: a('112.94'), withdrawable: a('112.94') });
+    expect(await read(none, { balances: [] })).toMatchObject({ free: a('0'), withdrawable: a('0'), marginRatio: { known: false } });
+    // Recorded on the exchange: a tenth of the positions held back above their margin, and margin of their own beside shared margin.
+    const [, , , , tenth, apart] = recorded.accounts;
+    expect(await read(tenth!.clearinghouseState, tenth!.spotClearinghouseState)).toMatchObject({
+      free: a('1017.806815'),
+      withdrawable: a('953.469055'),
+    });
+    expect(await read(apart!.clearinghouseState, apart!.spotClearinghouseState)).toMatchObject({
+      free: a('960.970795'),
+      withdrawable: a('960.970795'),
+    });
   });
 
   // Catches: a lock with no word of the position that holds it (#16668).
@@ -1698,6 +1804,39 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
   ])('passes on why the venue ended an order as %s (J-derivatives-04 #7)', (venueStatus, status, reason) => {
     expect(mapOrderStatus(venueStatus)).toBe(status);
     expect(withCancelReason({ cancelReason: null }, venueStatus).cancelReason).toBe(reason);
+  });
+
+  // Catches: an order that got a part of what it asked for, shown as filled, with no word that the rest is gone.
+  it('says that the rest is cancelled where an order for now traded only a part, and not of one that closes', async () => {
+    const fake = fakeVenue();
+    // External: what the test network answered to a purchase of 1.61 at a price where 1.07 was for sale, 25 Dec 2026.
+    const row = (over: object = {}) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '59.606',
+        sz: '0.54',
+        origSz: '1.61',
+        oid: 9,
+        cloid: `0x${'9'.repeat(32)}`,
+        tif: 'Ioc',
+        orderType: 'Limit',
+        reduceOnly: false,
+        timestamp: NOW,
+        ...over,
+      },
+      status: 'filled',
+      statusTimestamp: NOW,
+    });
+    const both = async (one: object) => {
+      fake.info.historicalOrders = () => [one];
+      fake.info.orderStatus = () => ({ status: 'order', order: one });
+      const venue = venueWith(fake);
+      return [(await venue.orderHistory(account)).value[0]!.order, (await venue.orderByClientId(account, `0x${'9'.repeat(32)}`)).value!];
+    };
+    for (const order of await both(row())) expect(order).toMatchObject({ status: 'canceled', filled: a('1.07'), amount: a('1.61') });
+    for (const order of await both(row({ sz: '0.0' }))) expect(order).toMatchObject({ status: 'filled', filled: a('1.61') });
+    for (const order of await both(row({ reduceOnly: true }))) expect(order.status).toBe('filled');
   });
 
   it('order history: every state the venue reports, newest placed first, with when it was placed (J-cex-spot-06 #1)', async () => {
@@ -1984,6 +2123,16 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
     ]);
     expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+
+    // The order is off the venue's list by then, and the fill still says that the venue closed the trade.
+    const told = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(Object.fromEntries(told.map((one) => [one.fillId.split(':')[2], one.origin]))).toEqual({
+      501: 'liquidation',
+      502: 'liquidation',
+      503: undefined,
+      504: undefined,
+      505: 'liquidation',
+    });
   });
 
   it("liquidation status: the venue's latest liquidation on the market, its price and fee rules in its own words (#14493)", async () => {
@@ -3230,7 +3379,7 @@ describe('moving a resting order: one signed `modify`, never cancel then place (
     fake.exchange.push(err('Order must have minimum value of $10.'));
     const refused = await venue.submit(other, await sign(ownerKey, other));
     expect(refused.definite && !refused.accepted ? refused.refusal : null).toMatchObject({
-      code: 'venue_rejected',
+      code: 'order_below_venue_min',
       detail: 'Order must have minimum value of $10.',
     });
   });
@@ -3737,7 +3886,7 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     expect(small).toMatchObject({
       definite: true,
       accepted: false,
-      refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
+      refusal: { code: 'order_below_venue_min', detail: 'Order must have minimum value of $10.' },
     });
     expect(unfunded).toMatchObject({
       definite: true,

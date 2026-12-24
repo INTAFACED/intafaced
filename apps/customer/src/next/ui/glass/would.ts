@@ -4,7 +4,7 @@
  */
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { add, cmp, mul, neg, sub, toPixel } from '../../base/dec.ts';
-import type { Dec, Draft, MarketId, Plug, Position, Side } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Plug, Position, Preview, Side } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import { known, type Page } from '../columns/trail.ts';
 
@@ -37,7 +37,7 @@ export class Would {
     return () => this.ears.delete(f);
   };
   say(next: Then | null): void {
-    if (next === this.at || (next && this.at?.key === next.key)) return;
+    if (next === this.at) return;
     this.at = next;
     for (const f of this.ears) f();
   }
@@ -65,8 +65,7 @@ const makes = (side: Side, size: number, mark: number, stop: Dec | null, target:
   if (target && (p - Number(target)) * up > 0) p = Number(target);
   return size * (p - mark) * up;
 };
-function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
-  const v = plug.preview(d);
+function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 'money'> | null {
   if (v.problems.some((p) => p.weight === 'stops')) return null;
   const all = known(plug.positions.read()) ?? [],
     trades = new Map<MarketId, TradeThen>(),
@@ -91,24 +90,36 @@ function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
   const market = 'market' in d && d.market ? d.market : null,
     m = market ? known(plug.markets.read())?.find((x) => x.id === market) : null,
     p = all.find((x) => x.market === market);
-  if (d.do === 'close all') for (const x of all) put(x, { size: '0', brings: x.profit });
+  const exits = v.exits === undefined ? {} : { stop: v.exits?.stop ?? null, target: v.exits?.target ?? null };
+  // What the review closes, and only that: a trade that stays, or that refuses, keeps its row.
+  if (d.do === 'close all')
+    for (const c of v.closes ?? []) {
+      const x = all.find((one) => one.market === c.market);
+      if (x) put(x, { size: less(x.size, c.size), brings: c.brings });
+    }
+  // Until a limit fills it changes no trade and no coin.
+  else if ((d.do === 'open' || d.do === 'close') && d.kind === 'limit') return null;
   else if (m?.kind === 'spot' && d.do === 'open' && v.size && v.value) {
     const has = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
       buys = d.side === 'long',
-      n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y));
+      n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y)),
+      net = less(v.value, v.fee ?? '0');
+    // A purchase pays its fee in the coin, a sale in the dollars.
     coins.set(m.base, {
       amount: n(
         has.map((h) => h.amount).reduce<Dec>((x, y) => add(x, y), '0'),
-        v.size,
+        buys ? (v.arrives?.amount ?? v.size) : v.size,
       ),
       value: n(
         has.map((h) => h.value ?? '0').reduce<Dec>((x, y) => add(x, y), '0'),
-        v.value,
+        buys ? net : v.value,
       ),
     });
-    cash.set('trading', sub(buys ? neg(v.value) : v.value, v.fee ?? '0'));
-  } else if (d.do === 'close' && p && v.size) put(p, { size: less(p.size, v.size), brings: v.earns?.amount ?? null });
-  else if (d.do === 'protect' && p) put(p, { stop: v.exits?.stop ?? null, target: v.exits?.target ?? null });
+    cash.set('trading', buys ? neg(v.value) : net);
+  } else if (d.do === 'close' && p && v.size) put(p, { ...exits, size: less(p.size, v.size), brings: v.earns?.amount ?? null });
+  else if (d.do === 'protect' && p) put(p, exits);
+  else if (d.do === 'flip' && p && v.size)
+    put(p, { ...exits, side: p.side === 'long' ? 'short' : 'long', size: less(v.size, p.size), brings: v.earns?.amount ?? null });
   else if (d.do === 'open' && market && v.size && v.value && d.kind === 'market') {
     if (p) {
       const turns = v.effect === 'turns',
@@ -117,7 +128,7 @@ function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
         size,
         ...(turns ? { side: d.side } : {}),
         brings: v.effect === 'adds' ? null : (v.earns?.amount ?? null),
-        ...(v.exits ? { stop: v.exits.stop, target: v.exits.target } : {}),
+        ...exits,
       });
     } else {
       marks.set(market, toPixel(v.price ?? '0'));
@@ -199,10 +210,10 @@ function ofSale(plug: Plug, ask: SaleAsk): Omit<Then, 'key' | 'money'> | null {
     bend: (move) => -sold * move,
   };
 }
-export function wouldOf(plug: Plug, page: Page | null | undefined): Then | null {
+export function wouldOf(plug: Plug, page: Page | null | undefined, preview?: Preview): Then | null {
   const x =
     page?.k === 'sure'
-      ? ofDraft(plug, page.draft)
+      ? ofDraft(plug, page.draft, preview)
       : page?.k === 'suremoney'
         ? ofMoney(plug, page.draft)
         : page?.k === 'suresell'

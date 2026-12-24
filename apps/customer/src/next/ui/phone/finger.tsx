@@ -1,5 +1,6 @@
 /**
  * A finger on a picture of prices. On a chart that is only looked at it shows a line, the time and the exact price at once, above the thumb.
+ * Where a price can be pointed at, a touch puts a line there, and so does a finger that rests and then goes up or down; sideways it still reads the time.
  * On one with a line of yours it takes that line by its own place, never by jumping to the finger, and a loupe over the thumb says the price
  * and what it costs in the same moment. Everything else on the picture still scrolls the page. Crossing the entry, a stop or a target ticks.
  */
@@ -11,6 +12,12 @@ import { words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, pct, priced, tone } from '../columns/kit.tsx';
 import { tick } from './touch.ts';
 
+/** Where the price of the line that can be dragged is drawn, to the right edge. It moves aside when another one needs the room; its line doesn't. */
+export interface Grip {
+  left: number;
+  top: number;
+  bottom: number;
+}
 /** What a chart says about itself each time it was drawn. While a line is dragged `still` keeps its prices in their place. */
 export interface Seen {
   lo: number;
@@ -20,21 +27,35 @@ export interface Seen {
   plot: number;
   pitch: number;
   bars: readonly Candle[];
+  /** Null: no line in this picture can be taken. */ grip: Grip | null;
   still: { current: { lo: number; hi: number } | null };
   again(): void;
 }
-/** How near the line a finger takes it, in px. */
-const NEAR = 30;
+/** The line in hand: the first one marked `new`. */
+export const lineOf = (marks: readonly Mark[]): Mark | undefined => marks.find((q) => q.kind === 'new');
+/** How near the line a finger takes it, in px, and how far beside its price. */
+const NEAR = 30,
+  BESIDE = 11;
+/**
+ * The height at which a finger takes the line, or null when it touches neither the line nor its price. It is always the line's own height, also
+ * when its price is drawn aside or at the edge of the picture: so the price stays what it is until the finger moves, and then goes as far as the finger.
+ */
+export function takes(at: { x: number; y: number }, line: number | null, grip: Grip | null): number | null {
+  if (line === null) return null;
+  const held = grip !== null && at.x >= grip.left - BESIDE && at.y >= grip.top - BESIDE && at.y <= grip.bottom + BESIDE;
+  return held || Math.abs(at.y - line) <= NEAR ? line : null;
+}
 interface Props {
   m: Market | null;
   marks: readonly Mark[];
   span?: Span;
   /** The line that can be dragged is the one marked `new`. */ drag?: ((p: Dec) => void) | undefined;
+  /** Besides reading the time, a touch or a slow finger up or down puts that line at its price. */ point?: ((p: Dec) => void) | undefined;
   /** What it would cost or bring there. */ says?: ReactNode;
   children: ReactNode;
 }
 
-export function Finger({ m, marks, span = '1D', drag, says, children }: Props): JSX.Element {
+export function Finger({ m, marks, span = '1D', drag, point, says, children }: Props): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
     rule = useRef<HTMLElement>(null),
     dot = useRef<HTMLElement>(null),
@@ -43,8 +64,8 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
     glass = useRef<HTMLCanvasElement>(null),
     spot = useRef({ x: 0, y: 0 }),
     [held, hold] = useState(false),
-    latest = useRef({ m, marks, span, drag });
-  latest.current = { m, marks, span, drag };
+    latest = useRef({ m, marks, span, drag, point });
+  latest.current = { m, marks, span, drag, point };
   const seen = (): Seen | null => (box.current?.querySelector('canvas') as (HTMLCanvasElement & { seen?: Seen }) | null)?.seen ?? null;
   useEffect(() => {
     const el = box.current!;
@@ -56,12 +77,15 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       moved = false,
       mine_ = false,
       from = 0,
+      /** The page was still moving under the finger: that touch only stops it. */ flows = false,
+      rolled = -1e9,
       was: number | null = null;
     const at = (t: { clientX: number; clientY: number }): [number, number] => {
       const r = el.getBoundingClientRect(),
         z = r.width / (el.offsetWidth || 1) || 1;
       return [(t.clientX - r.left) / z, (t.clientY - r.top) / z];
     };
+    const zoom = (): number => el.getBoundingClientRect().height / (el.offsetHeight || 1) || 1;
     /** Ticks when a price passes one of the lines that end or began a trade. */
     const cross = (now: number, skip?: string): void => {
       if (was !== null)
@@ -120,12 +144,13 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
     };
     const mine = (): number | null => {
       const s = seen(),
-        q = latest.current.marks.find((k) => k.kind === 'new');
+        q = lineOf(latest.current.marks);
       return s && q ? s.bottom - ((toPixel(q.price) - s.lo) / (s.hi - s.lo || 1)) * (s.bottom - s.top) : null;
     };
     const pull = (y: number): void => {
       const s = seen(),
-        { m: market, drag: put } = latest.current;
+        { m: market } = latest.current,
+        put = latest.current.drag ?? latest.current.point;
       if (!s || !market || !put) return;
       const g = s.still.current ?? s,
         v = g.lo + ((s.bottom - y) / (s.bottom - s.top)) * (g.hi - g.lo);
@@ -141,19 +166,22 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       y0 = t.clientY;
       t0 = e.timeStamp;
       moved = mine_ = false;
+      flows = e.timeStamp - rolled < 90;
       was = null;
       if (!s) return;
-      if (!latest.current.drag) {
-        look(x, y);
+      const here = takes({ x, y }, mine(), s.grip);
+      if (here === null) {
+        if (!latest.current.drag) look(x, y);
         return;
       }
-      // A line out of the picture is written at its edge, and is taken there.
-      const line = mine(),
-        here = line === null ? null : Math.max(8, Math.min(s.bottom - 4, line));
-      if (here === null || Math.abs(y - here) > NEAR) return;
       if (e.cancelable) e.preventDefault();
+      grab(here, t);
+    };
+    const grab = (at: number, t: { clientX: number; clientY: number }): void => {
+      const s = seen();
+      if (!s) return;
       grabbed = true;
-      from = here;
+      from = at;
       s.still.current = { lo: s.lo, hi: s.hi };
       spot.current = { x: t.clientX, y: t.clientY };
       tick(4);
@@ -169,15 +197,25 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
         if (e.cancelable) e.preventDefault();
         spot.current = { x: t.clientX, y: t.clientY };
         put();
-        pull(from + (t.clientY - y0) / (el.getBoundingClientRect().height / (el.offsetHeight || 1) || 1));
+        pull(from + (t.clientY - y0) / zoom());
         return;
       }
       if (!on) return;
       // Sideways, or after a moment of rest, the finger reads prices; quickly up or down it scrolls the page or throws the sheet.
       if (!mine_) {
-        if (dx + dy < 3) return;
-        if (dx > dy || e.timeStamp - t0 > 220) mine_ = true;
-        else {
+        if (dx + dy < 3) {
+          // An iPhone begins to scroll when the first move is let through, and a finger that rested here isn't going to.
+          if (e.timeStamp - t0 > 220 && x < (seen()?.plot ?? 0) && e.cancelable) e.preventDefault();
+          return;
+        }
+        if (dx > dy || (e.timeStamp - t0 > 220 && !latest.current.point)) mine_ = true;
+        else if (e.timeStamp - t0 > 220 && x < (seen()?.plot ?? 0)) {
+          if (e.cancelable) e.preventDefault();
+          rest();
+          grab(y - (t.clientY - y0) / zoom(), t);
+          pull(y);
+          return;
+        } else {
           rest();
           return;
         }
@@ -185,8 +223,9 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       if (e.cancelable) e.preventDefault();
       look(x, y);
     };
-    const stop = (t: { clientX: number; clientY: number } | null, e: Event): void => {
-      const tapped = !!t && !moved && !grabbed && !!latest.current.drag && e.timeStamp - t0 < 350;
+    const stop = (t: { clientX: number; clientY: number } | null): void => {
+      // How long it rested says nothing: a busy page is told late that the finger has left.
+      const tapped = !!t && !moved && !grabbed && !flows && !!(latest.current.drag ?? latest.current.point);
       rest();
       if (tapped) {
         const [x, y] = at(t);
@@ -203,7 +242,7 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       tm = (e: TouchEvent): void => {
         if (e.touches[0]) go(e.touches[0], e);
       },
-      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null, e),
+      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null),
       tc = (): void => rest();
     let mouse = false;
     const md = (e: PointerEvent): void => {
@@ -218,9 +257,14 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       mu = (e: PointerEvent): void => {
         if (mouse) {
           mouse = false;
-          stop(e, e);
+          stop(e);
         }
       };
+    const page = el.closest('.sh-body'),
+      roll = (e: Event): void => {
+        rolled = e.timeStamp;
+      };
+    page?.addEventListener('scroll', roll, { passive: true });
     el.addEventListener('touchstart', ts, { passive: false });
     el.addEventListener('touchmove', tm, { passive: false });
     el.addEventListener('touchend', te);
@@ -230,6 +274,7 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
     el.addEventListener('pointerup', mu);
     return () => {
       rest();
+      page?.removeEventListener('scroll', roll);
       el.removeEventListener('touchstart', ts);
       el.removeEventListener('touchmove', tm);
       el.removeEventListener('touchend', te);
@@ -250,7 +295,7 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
       over = high > 14;
     l.style.transform = `translate3d(${over ? Math.max(10, Math.min(innerWidth - w - 10, x - w / 2)) : x > innerWidth / 2 ? 12 : innerWidth - w - 12}px,${over ? high : Math.max(14, y - h / 2)}px,0)`;
   };
-  const mark = marks.find((q) => q.kind === 'new'),
+  const mark = lineOf(marks),
     price = held && mark ? mark.price : null;
   useLayoutEffect(() => {
     if (!held) return;
@@ -288,7 +333,7 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
           <>
             <i ref={rule} className="fg-rule" />
             <i ref={dot} className="fg-dot" />
-            <em ref={tag} className="fg-tag">
+            <em ref={tag} className="fg-tag" data-open>
               <small />
               <b />
               <span />
@@ -300,7 +345,7 @@ export function Finger({ m, marks, span = '1D', drag, says, children }: Props): 
         ? createPortal(
             <div className="loupe" ref={loupe} aria-hidden>
               <canvas ref={glass} />
-              <b>
+              <b data-open>
                 {m.quote === 'USDC' ? '$' : ''}
                 {priced(m, price)}
               </b>

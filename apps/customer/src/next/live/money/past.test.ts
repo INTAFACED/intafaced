@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import type { Change } from '../../plug';
-import { ago, d, DOLLARS, drift, fill, hash, input, iso, month, moved, none, NOW, passed, past, price, result } from './month.testkit';
+import {
+  ago,
+  d,
+  DOLLARS,
+  drift,
+  fill,
+  hash,
+  input,
+  iso,
+  month,
+  moved,
+  none,
+  NOW,
+  passed,
+  past,
+  price,
+  result,
+  soldOut,
+} from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, madeOf, pastOf, within } from './past';
+import { changeOf, driftOf, feesBefore, madeOf, pastOf, within } from './past';
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -25,6 +43,31 @@ describe('what changed everything a person has', () => {
       funding: '-0.37',
       fees: '-2.04',
     });
+  });
+
+  // Catches: a second count of the fees that says another figure than the change of the same time, or that guesses where the time begins.
+  it('knows the fees of a time before any price, as the very sum the change has', () => {
+    const before = { ...input, paid: () => null };
+    const { moments } = past();
+    const says = (range: '1D' | '1W' | '1M' | 'ALL') => {
+      const fees = feesBefore(before, range);
+      const rows = within({ moments, note: null, stopped: null }, range);
+      return [fees === null ? null : str(fees), changeOf(rows[0]!, rows.at(-1)!).fees];
+    };
+    expect([says('1D'), says('1M'), says('ALL')]).toEqual([
+      ['0', '0'],
+      ['-2.04', '-2.04'],
+      ['-2.04', '-2.04'],
+    ]);
+    // the ETH was bought between the exchange's last record before the week and the week itself: whether its fee counts, only the whole past can tell
+    expect(says('1W')[0]).toBeNull();
+    const [late] = moved.filter((one) => one.fee);
+    // one paid in a coin whose price nobody knows yet, a move that is missing from the lists, and a part that isn't known so far back
+    const inCoin = { ...late!, at: NOW - 60_000, each: undefined, fee: { where: 'trading' as const, asset: 'ETH', amount: d('0.01') } };
+    expect(feesBefore({ ...before, moved: [inCoin] }, '1D')).toBeNull();
+    expect(str(feesBefore({ ...before, moved: [inCoin], paid: () => d('3000') }, '1D')!)).toBe('-30');
+    expect(feesBefore({ ...before, drift: null }, '1M')).toBeNull();
+    expect(feesBefore({ ...before, known: [{ from: NOW, words: 'TEST' }] }, '1M')).toBeNull();
   });
 
   // Catches: parts that add up over the whole range and not up to a moment in the middle of it, where a finger stands on the line.
@@ -68,6 +111,45 @@ describe('what changed everything a person has', () => {
   });
 });
 
+describe('a past asked for again at every new price', () => {
+  // Catches: months of moves walked again for each new balance, and the moments of before told after something else of them changed.
+  it('looks no price up again for new dollars, and says the same as a fresh one', () => {
+    let asked = 0;
+    const counted = (asset: string, at: number) => {
+      asked += 1;
+      return price(asset, at);
+    };
+    const own = { ...input, price: counted, paid: counted };
+    const kept = {};
+    const both = (all: typeof own) => {
+      const again = pastOf(all, kept);
+      const looked = asked;
+      expect(again).toEqual(pastOf(all));
+      asked = looked;
+    };
+    both(own);
+    expect(asked).toBeGreaterThan(0);
+
+    asked = 0;
+    const more = (by: string) => own.has.map((one) => (one.asset === 'USDC' ? { ...one, amount: one.amount + d(by) } : one));
+    for (const by of ['1.25', '-40', '0.000001']) both({ ...own, drift: d(by), has: more(by), worth: own.worth + d(by) });
+    expect(asked).toBe(0);
+
+    const coins = own.has.map((one) => (one.asset === 'USDC' ? one : { ...one, amount: one.amount + d('0.5') }));
+    const other = (asset: string, at: number) => ((one) => one && times(one, d('2')))(price(asset, at));
+    for (const changed of [
+      { has: coins },
+      { made: own.made.slice(1) },
+      { moved: own.moved.slice(1) },
+      { known: [{ from: ago(7), words: 'Not listed before then.' }] },
+      { price: other },
+      { paid: other },
+      { only: ['trading'] as const },
+    ])
+      both({ ...own, ...changed });
+  });
+});
+
 describe('every move once', () => {
   it('joins the two lists that tell a move between a person’s own places', () => {
     const own = moved.filter((one) => one.kind === 'own');
@@ -100,7 +182,7 @@ describe('every move once', () => {
   // Catches: a worthless coin that somebody called "USDC" and sent to everybody, counted as a deposit.
   it('gives no worth to a coin that is only known by its name', () => {
     const all = movedOf({ ...none, passed: [passed('in', 'USDC', '5000', 1, hash('e'), { sure: false })] });
-    expect(all).toMatchObject([{ legs: [], more: 'It has no price, so it isn’t in your total' }]);
+    expect(all).toMatchObject([{ asset: 'Other USDC', legs: [], more: 'It has no price, so it isn’t in your total' }]);
   });
 });
 
@@ -169,6 +251,13 @@ describe('what each coin did in a day', () => {
     const sum = cents(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]));
     expect(str(sum)).toBe('39.12');
     expect(str(sub(sum, sumOf(one.by!.map((x) => d(x.made)))))).toBe('19.72');
+  });
+
+  // Catches: −$9.43 on Home beside −$9.42 in Activity and in the search, for the same coin that was bought and sold out.
+  it('says of a coin that is sold out what every other screen says', () => {
+    const one = day(movedOf({ ...none, arrivals: [deposit], fills: soldOut }), { XRP: '0.81' }, { XRP: '0.79' });
+    expect(one.by!.map(({ asset, made, exact }) => [asset, made, exact])).toEqual([['XRP', '-9.42', '-9.421458']]);
+    expect(str(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]))).toBe('-9.885966');
   });
 
   // Catches: +0.5 % beside a coin that rose 1 %, because it went from trading to their own wallet that day and counted in both.

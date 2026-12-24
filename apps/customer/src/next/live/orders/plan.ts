@@ -13,6 +13,7 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
+import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
@@ -31,6 +32,7 @@ import {
   type ExitChange,
   type Found,
 } from './rules';
+import { nearStep } from './so-far';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -119,6 +121,8 @@ export interface Plan {
   readonly again: (now: Facts) => Refusal | null;
   /** The same review where the exchange itself says at which price it would close the position by force afterwards. Null: at none. */
   readonly ending?: (end: string | null) => Pick<Plan, 'preview' | 'words'>;
+  /** Only for a coin: the same review with what the exchange itself says it takes, or why it can't go. */
+  readonly priced?: (its: VenuePreview) => Pick<Plan, 'preview' | 'words'> | Refusal;
 }
 
 let counter = 0;
@@ -258,8 +262,16 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const before = steps.map((step) => step.words);
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
+  // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
+  const near = preview.filled?.ifStop && preview.price ? cents(preview.filled.ifStop) : null;
+  const both = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
+  // A stop is no limit: where the price leaps over it, it fills at what is there.
+  const reach = preview.stopReach?.makes.startsWith('-') ? preview.stopReach : null;
+  const leaps = reach
+    ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
+    : '';
   const costs = lost
-    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}`
+    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
   const brings = ({ stops, cover }: Preview): string => {
@@ -471,6 +483,15 @@ export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'
   return ids.length === 0 ? [] : [ids.slice(0, most), ...batches(ids.slice(most), { status })];
 }
 
+/** The dollars that waiting purchases of a coin keep aside are free again once they are cancelled. */
+function givesBack(f: Facts, orders: readonly VenueOrder[]): Pick<Preview, 'before' | 'after'> {
+  const now = { ...blank(f).before, free: f.coins ? str(f.coins.dollars) : null };
+  const [free, aside] = [dec(now.free), dec(now.marginUsed)];
+  const locked = orders.filter((o) => o.side === 'buy').reduce((sum, o) => add(sum, dec(o.locked) ?? ZERO), ZERO);
+  if (free === null || aside === null) return { before: now, after: now };
+  return { before: { ...now, marginUsed: str(add(aside, locked)) }, after: { ...now, free: str(add(free, locked)) } };
+}
+
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -517,7 +538,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), removes },
+      preview: { ...blank(f), ...(market.kind === 'spot' ? givesBack(f, wanted) : {}), removes },
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [

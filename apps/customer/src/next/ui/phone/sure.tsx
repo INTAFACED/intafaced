@@ -1,27 +1,32 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { tellPressed } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
+import { marginRows } from '../columns/margin.ts';
+import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { useMust } from '../columns/must.ts';
-import { useCuts } from '../columns/sure.tsx';
+import { GOING, arrives, closesWhat, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
+import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { costs, gets, makes } from './cents.ts';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
-import { askReview, useOn } from '../columns/kept.ts';
+import { askReview, useOn, useStill } from '../columns/kept.ts';
+import { useMeant } from '../columns/meant.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
-const TITLE = (d: Draft, b: string, spot: boolean): string => {
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string => {
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
@@ -34,7 +39,7 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
             ? `Close half of ${b}`
             : `Close part of ${b}`;
     case 'protect':
-      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+      return guarded(d).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
@@ -42,23 +47,36 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
-      return 'Close everything';
+      return closesWhat(d, name);
     case 'leverage':
       return 'Change the leverage';
+    case 'margin':
+      return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
+    case 'top up':
+      return topUpTitle(d, b);
     default:
       return 'Send it';
   }
 };
 
 /** What has to be allowed first stands where the hold would stand. */
-const StepBar = ({ step }: { step: Step }): JSX.Element => (
-  <button type="button" className="go" onClick={() => void step.start()}>
-    {step.words}
-  </button>
-);
-export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Element {
+function StepBar({ step }: { step: Step }): JSX.Element {
+  const go = useMeant(step.words, false, () => void step.start(), true);
+  return (
+    <button type="button" className="go" {...go}>
+      {step.words}
+    </button>
+  );
+}
+/** Under the title, from the press on. */
+const SAYS = {
+  checking: 'Checking the price and your account once more',
+  sending: 'On its way, no second press needed',
+  sent: 'Sent',
+} as const;
+export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
-    step = useStep(),
+    first = useStep('wallet'),
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
@@ -66,9 +84,11 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [r, set] = useState<Reviewed | null>(null),
     [no, refuse] = useState<string | null>(null),
+    [allow, asks] = useState<Step>(),
+    step = allow ?? first,
     [awake, wake] = useState(false),
     [turn, again] = useState(0),
-    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
@@ -76,10 +96,12 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     return askReview(() => plug.review(draft), 60, {
       got(x) {
         refuse(null);
+        asks(undefined);
         set(x);
       },
-      not(words) {
+      not(words, next) {
         refuse(words);
+        asks(next);
         set(null);
       },
       again: () => again((n) => n + 1),
@@ -104,39 +126,52 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
-    put('sending');
+    put('checking');
+    tellPressed(r.draft);
     navigator.vibrate?.(12);
     const undo = undoOf(plug, r.draft),
       since = Date.now();
-    plug.send(r).then(
-      (out) => {
-        if (out.result === 'accepted') {
-          did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
-          if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
-        }
-        put('sent');
-        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
-      },
-      () => {
-        put('sent');
-        afterLift(() =>
-          open(
-            {
-              k: 'done',
-              draft: r.draft,
-              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-              words: r.words,
-              since,
-            },
-            at,
-          ),
-        );
-      },
-    );
+    plug
+      .send(
+        r,
+        leaving(() => put('sending')),
+      )
+      .then(
+        (out) => {
+          if (out.result === 'accepted') {
+            keepTyped(plug, said, out);
+            did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
+            if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
+          }
+          put('sent');
+          tellPressed(null);
+          afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
+        },
+        () => {
+          put('sent');
+          tellPressed(null);
+          afterLift(() =>
+            open(
+              {
+                k: 'done',
+                draft: r.draft,
+                out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
+                words: r.words,
+                since,
+              },
+              at,
+            ),
+          );
+        },
+      );
   };
   const v = r?.preview,
+    own = v ? marginRows(m, v) : null,
+    tops = v ? topUpRows(draft, m, v) : null,
+    stop = stopOf(v),
+    target = targetOf(v),
     cuts = useCuts(draft, v),
-    title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
+    title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
     value === null ? null : (
@@ -151,9 +186,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>
-            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
-          </small>
+          <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
         </span>
       </div>
       {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
@@ -170,37 +203,65 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       ))}
       {v ? (
         <div className="facts">
-          {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
+          {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
+            ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
+            : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
-          {v.price && draft.do !== 'protect' ? fact('Price you get', priced(m, v.price)) : null}
+          {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
           {v.fee ? fact('Fee', costs(v.fee)) : null}
-          {v.exits?.stop
-            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{makes(atStop(v))}</span>)
+          {v.arrives ? fact('You get', arrives(v.arrives)) : null}
+          {stop.at
+            ? fact(STOP_SAYS.at(priced(m, stop.at)), <span className={tone(stop.makes)}>{makes(stop.makes)}</span>)
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
-          {v.exits?.target
-            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>)
+          {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
+          {stop.reach
+            ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
             : null}
-          {v.liquidation.after || v.noLiquidationAfter
-            ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
-            : null}
-          <div className="fct head">
-            <span>Your money</span>
-            <small>now</small>
-            <small>after</small>
-          </div>
-          {(
-            [
-              ['Trading account', v.before.equity, v.after.equity],
-              ['Free to use', v.before.free, v.after.free],
-              ['Set aside', v.before.marginUsed, v.after.marginUsed],
-            ] as const
-          ).map(([w, a1, z]) => (
-            <BeforeAfter key={w} name={w} a={a1} z={z} />
-          ))}
+          {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
+          {target.at ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>) : null}
+          {tops ? (
+            tops.map(([name, value]) => <Fragment key={name}>{fact(name, value)}</Fragment>)
+          ) : own ? (
+            <>
+              <div className="fct head">
+                <span>Your money</span>
+                <small>now</small>
+                <small>after</small>
+              </div>
+              {own.map(([name, was, then]) => (
+                <div key={name} className="fct two">
+                  <span>{name}</span>
+                  <small>{was}</small>
+                  <b className={was === then ? 'same' : ''}>{then}</b>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              {v.liquidation.after || v.noLiquidationAfter
+                ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
+                : null}
+              <div className="fct head">
+                <span>Your money</span>
+                <small>now</small>
+                <small>after</small>
+              </div>
+              {(
+                [
+                  ['Trading account', v.before.equity, v.after.equity],
+                  ['Free to use', v.before.free, v.after.free],
+                  ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                ] as const
+              ).map(([w, a1, z]) =>
+                // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                m?.kind === 'spot' && z === null ? null : <BeforeAfter key={w} name={w} a={a1} z={z} />,
+              )}
+            </>
+          )}
         </div>
       ) : null}
       <div className="hold-box nodrag">
@@ -208,7 +269,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           <StepBar step={step} />
         ) : (
           <Hold thumb off={!r || !awake || state !== 'read'} red={red} go={go}>
-            {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+            {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
       </div>
@@ -225,6 +286,19 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
   );
 }
 
+/** The sentence word for word, with the address in it as one piece that stands in one line. */
+const named = (words: string, to: string): ReactNode => {
+  const at = to ? words.indexOf(to) : -1;
+  return at < 0 ? (
+    words
+  ) : (
+    <>
+      {words.slice(0, at)}
+      <span className="to">{to}</span>
+      {words.slice(at + to.length)}
+    </>
+  );
+};
 /**
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
@@ -277,11 +351,19 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           ? 'Withdraw to your wallet'
           : draft.to === 'trading'
             ? 'Move to trading'
-            : 'Move your money';
+            : 'Move to spending';
   const usd = draft.asset === 'USDC',
     sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${draft.asset}`),
     typed = (x: Dec | null | undefined): string => (usd && x && draft.amount !== 'all' ? exact(x) : sum(x)),
     m = useMarket(v?.risk?.market);
+  // once it is on its way, what lies there has it inside already, and it would be counted twice
+  const pairs = useStill(
+    [
+      v?.amount ? lies(plug, draft.asset, draft.from, neg(v.amount)) : null,
+      draft.do === 'move' && v?.arrives ? lies(plug, draft.asset, draft.to, v.arrives) : null,
+    ],
+    state !== 'read',
+  );
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;
     once.current = true;
@@ -322,7 +404,11 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           </small>
         </span>
       </div>
-      {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      {no || bad ? (
+        <p className="lead warn">{bad ?? no}</p>
+      ) : (
+        <p className="lead">{r ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -339,10 +425,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None')}
           {fact('Arrives', <b>{typed(v.arrives)}</b>)}
           {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
-          {[
-            v.amount ? lies(plug, draft.asset, draft.from, neg(v.amount)) : null,
-            draft.do === 'move' && v.arrives ? lies(plug, draft.asset, draft.to, v.arrives) : null,
-          ].map((x) =>
+          {pairs.map((x) =>
             x ? (
               <div key={x.name} className="fct">
                 <span>{x.name}</span>

@@ -94,6 +94,15 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return { title: name ? `Cancel the ${name} orders` : d.orders === 'all' ? 'Cancel all orders' : 'Cancel the order', note: '' };
     case 'leverage':
       return { title: `${name} at ${short(d.leverage)}×`, note: d.marginMode };
+    case 'margin':
+      return {
+        title: d.change === 'add' ? `Add margin to ${name}` : `Take margin out of ${name}`,
+        note: `${cash(d.amount)} ${m?.quote ?? ''}`.trim(),
+      };
+    case 'top up':
+      return d.set === 'off'
+        ? { title: `Stop topping ${name} up by itself`, note: '' }
+        : { title: `Let ${name} top itself up`, note: `${cash(d.set.each)} at ${cash(d.set.at)} left, at most ${cash(d.set.most)}` };
     case 'withdraw':
       return { title: `Send out ${comma(d.amount)} ${d.asset}`, note: `to ${d.to.slice(0, 6)}…${d.to.slice(-4)}` };
   }
@@ -122,6 +131,10 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return `${o.parts?.length ?? 0} ${o.parts?.length === 1 ? 'order' : 'orders'} moved.`;
     case 'cancel':
       return 'Cancelled.';
+    case 'margin':
+      return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
+    case 'top up':
+      return d.set === 'off' ? 'Nothing tops it up by itself any more.' : 'It tops itself up from now on.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
     default:

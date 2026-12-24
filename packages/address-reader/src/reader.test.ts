@@ -1,0 +1,193 @@
+import { expect, it, vi } from 'vitest';
+import { formatAmount } from '@intafaced/ledger-client/money';
+import { ADDRESS, FakeExchange, order, position, usdc, type Moment } from './fake-exchange.testkit.js';
+import { AddressReader } from './index.js';
+
+const free = () => ({ room: vi.fn(async () => undefined), held: vi.fn() });
+const reading = (...moments: Moment[]) => {
+  const exchange = new FakeExchange(moments);
+  const allowance = free();
+  return { exchange, allowance, reader: new AddressReader({ ...exchange, allowance }) };
+};
+
+it('reads until two readings agree: the first one mixed two prices, and its dollars would have been wrong', async () => {
+  const later = [position({ positionValue: '10100.0', unrealizedPnl: '1100.0' })];
+  const { exchange, reader } = reading(
+    // the price moved after the positions were sent and before the coins were
+    { open: [position()], coins: [usdc('6100.0')] },
+    { open: later, coins: [usdc('6100.0')] },
+    { open: later, coins: [usdc('6100.0')] },
+  );
+  const account = await reader.account(ADDRESS);
+  expect(account.steady).toBe(true);
+  expect(account.money).toBe('together');
+  expect(account.atMs).toBe(5_002);
+  expect(formatAmount(account.lists[0]!.positions[0]!.profit)).toBe('1100');
+  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(15);
+  // all that was subscribed is given back, and the connection ends with the last reading
+  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(15);
+  expect(exchange.open).toBe(0);
+  // Nothing about the account itself was asked for, so it cost the prices nothing.
+  expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
+});
+
+it('asks how an account keeps its money only when the live line does not say it', async () => {
+  const { exchange, reader } = reading({ coins: [usdc('5.0')] });
+  exchange.money = null;
+  expect((await reader.account(ADDRESS)).money).toBe('by list');
+  expect(exchange.asked.map(({ body }) => body.type)).toContain('userAbstraction');
+});
+
+it('of an account that never stands still the last reading counts, and it says so', async () => {
+  let size = 1;
+  const exchange = new FakeExchange(Array.from({ length: 50 }, () => ({ coins: [usdc(String(size++))] })));
+  let now = 0;
+  const reader = new AddressReader({ ...exchange, allowance: free(), clock: () => (now += 500) });
+  const { steady, coins } = await reader.account(ADDRESS);
+  expect(steady).toBe(false);
+  expect(coins).toHaveLength(1);
+});
+
+it('says that the exchange does not answer, waits when it was asked too often, and names no address', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const silent = reading().reader.account(ADDRESS);
+    const said = expect(silent).rejects.toMatchObject({ code: 'down', message: expect.not.stringContaining(ADDRESS) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await said;
+  } finally {
+    vi.useRealTimers();
+  }
+  const busy = reading({});
+  busy.exchange.refusals.push(429, 429, 429, 429);
+  await expect(busy.reader.account(ADDRESS)).rejects.toMatchObject({ code: 'down', message: expect.not.stringContaining(ADDRESS) });
+  expect(busy.allowance.held).toHaveBeenCalled();
+  const strange = reading({ open: [position({ szi: 'much' })] });
+  await expect(strange.reader.account(ADDRESS)).rejects.toMatchObject({ code: 'unreadable' });
+});
+
+it('two people who paste the same address get one reading', async () => {
+  const { exchange, reader } = reading({ coins: [usdc('5.0')] });
+  const [one, two] = await Promise.all([reader.account(ADDRESS), reader.account(ADDRESS)]);
+  expect(one).toBe(two);
+  expect(exchange.urls).toHaveLength(1);
+});
+
+it('tells every kind of order apart, and an exit from the entry it hangs on', async () => {
+  const stop = { orderType: 'Stop Market', isTrigger: true, triggerPx: '90000.0', side: 'A' };
+  const { reader } = reading({
+    orders: [
+      order({ children: [order({ ...stop, oid: 8, reduceOnly: true })] }),
+      order({ ...stop, oid: 8, reduceOnly: true }),
+      order({ ...stop, oid: 9, sz: '0.0', isPositionTpsl: true, reduceOnly: true }),
+      order({ oid: 10, orderType: 'Take Profit Limit', isTrigger: true, triggerPx: '99000.0' }),
+      order({ oid: 11, orderType: 'Something New', isTrigger: true, triggerPx: '1.0' }),
+      order({ oid: 12, coin: 'ETH' }),
+    ],
+    sliced: [[4, { coin: 'BTC', side: 'B', sz: '3.0', executedSz: '1.0' }]],
+  });
+  const { orders, sliced, leverage } = await reader.account(ADDRESS);
+  expect(orders.map(({ id, kind, limit, behind, wholePosition }) => [id, kind, limit, behind, wholePosition])).toEqual([
+    ['7', 'limit', true, null, false],
+    ['8', 'stop', false, '7', false],
+    ['9', 'stop', false, null, true],
+    ['10', 'target', true, null, false],
+    ['11', 'unknown', false, null, false],
+    ['12', 'limit', true, null, false],
+  ]);
+  expect(sliced.map(({ coin, left }) => [coin, formatAmount(left)])).toEqual([['BTC', '2']]);
+  expect(leverage.get('ETH')).toEqual({ leverage: 3, isolated: true });
+});
+
+it('says whose account a trading key trades for, and which other accounts somebody has', async () => {
+  const { exchange, reader } = reading({});
+  exchange.answers['userRole'] = { role: 'agent', data: { user: ADDRESS } };
+  exchange.answers['subAccounts'] = [{ name: 'second', subAccountUser: ADDRESS, master: ADDRESS }];
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'trading key', of: ADDRESS });
+  expect(await reader.others(ADDRESS)).toEqual([{ name: 'second', address: ADDRESS }]);
+  exchange.answers['userRole'] = { role: 'missing' };
+  exchange.answers['subAccounts'] = null;
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
+  expect(await reader.others(ADDRESS)).toEqual([]);
+});
+
+// Catches: an order worked off in slices is told in a list of its own, so without it every trade after one begins with a size nobody bought.
+it('tells every fill from the moment on at which both lists are whole, and counts what long lists cost', async () => {
+  const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+  const fill = (n: number, time: number, extra: object = {}) => ({
+    ...usual,
+    fee: '0.01',
+    feeToken: 'USDC',
+    tid: n,
+    oid: n,
+    time,
+    ...extra,
+  });
+  const { exchange, allowance, reader } = reading();
+  // the newest first, as the exchange sends them, and full: older ones may be missing
+  exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => fill(i, 9_000 - i));
+  exchange.answers.userTwapSliceFills = [
+    { twapId: 1, fill: fill(5_001, 8_500, { side: 'A', dir: 'Close Long', closedPnl: '3.5' }) },
+    // theirs was closed by force, and in the other one they were on the other side of somebody's
+    { twapId: 1, fill: fill(5_002, 8_600, { liquidation: { liquidatedUser: ADDRESS, markPx: '99.0', method: 'market' } }) },
+    { twapId: 1, fill: fill(5_003, 8_700, { liquidation: { liquidatedUser: `0x${'7'.repeat(40)}`, markPx: '99.0', method: 'market' } }) },
+    { twapId: 1, fill: fill(5_000, 6_000) },
+  ];
+  const { fromMs, lines } = await reader.fills(ADDRESS);
+  expect(fromMs).toBe(7_002);
+  expect(lines).toHaveLength(2_002);
+  expect(lines.filter((one) => one.liquidates).map(({ id }) => id)).toEqual(['5002']);
+  expect(lines.map(({ atMs }) => atMs)).toEqual(lines.map(({ atMs }) => atMs).sort((a, b) => a - b));
+  expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
+  // a question costs 20, and every twenty lines of its answer one more
+  expect(allowance.room.mock.calls).toEqual([
+    [20, 'past'],
+    [100, 'past'],
+    [20, 'past'],
+    [1, 'past'],
+  ]);
+});
+
+// Catches: money that came or left there told wrong, or a kind nobody knows passed over, so that the line of an earlier day is off by it.
+it('tells what came and left with its fee, and is whole only behind a kind it does not know', async () => {
+  const other = `0x${'cd'.repeat(20)}`;
+  const { exchange, reader } = reading();
+  const move = (time: number, delta: Record<string, string | number | boolean>) => ({
+    time,
+    hash: `0x${String(time).padStart(64, '0')}`,
+    delta,
+  });
+  const send = { type: 'send', sourceDex: 'spot', destinationDex: 'spot', fee: '0.0', nativeTokenFee: '0.0', feeToken: '' };
+  exchange.answers['userNonFundingLedgerUpdates'] = [
+    move(1_000, { type: 'deposit', usdc: '500.0' }),
+    move(2_000, { type: 'somethingNew', usdc: '7.0' }),
+    move(3_000, { type: 'withdraw', usdc: '99.0', nonce: 2_500_000, fee: '1.0' }),
+    move(4_000, {
+      ...send,
+      user: ADDRESS,
+      destination: other,
+      token: 'USDC',
+      amount: '20.0',
+      usdcValue: '20.0',
+      nativeTokenFee: '0.00004',
+    }),
+    move(5_000, { ...send, user: other, destination: ADDRESS, token: 'HYPE', amount: '2.0', usdcValue: '120.0' }),
+    move(6_000, { ...send, user: ADDRESS, destination: ADDRESS, token: 'USDC', amount: '9.0', usdcValue: '9.0' }),
+    move(7_000, { type: 'internalTransfer', usdc: '1000.0', user: other, destination: ADDRESS, fee: '1.0' }),
+    move(8_000, { type: 'cStakingTransfer', token: 'HYPE', amount: '1.5', isDeposit: true }),
+    move(9_000, { type: 'accountClassTransfer', usdc: '40.0', toPerp: true }),
+    move(9_500, { type: 'vaultWithdraw', vault: other, user: ADDRESS, requestedUsd: '50.0', netWithdrawnUsd: '49.0' }),
+  ];
+  const { fromMs, lines } = await reader.moves(ADDRESS, 500);
+  expect(fromMs).toBe(2_001);
+  expect(
+    lines.map((one) => [one.what, one.coin, formatAmount(one.amount), formatAmount(one.fee), one.feeCoin, formatAmount(one.worth)]),
+  ).toEqual([
+    ['withdrawal', 'USDC', '-99', '1', 'USDC', '-100'],
+    ['transfer', 'USDC', '-20', '0.00004', 'HYPE', '-20'],
+    ['transfer', 'HYPE', '2', '0', 'USDC', '120'],
+    ['transfer', 'USDC', '999', '0', 'USDC', '999'],
+    ['staking', 'HYPE', '-1.5', '0', 'USDC', '0'],
+    ['vault', 'USDC', '49', '0', 'USDC', '0'],
+  ]);
+});

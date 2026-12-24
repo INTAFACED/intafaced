@@ -29,14 +29,18 @@ import {
 import { useGap, useWhy } from '../columns/state.tsx';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
-import { Copy, Dot, NAME, SIGN, short, sumOf, type Plan } from './money-form.tsx';
+import { Copy, Dot, NAME, SIGN, sumOf, type Plan } from './money-form.tsx';
+import { short } from '../columns/outcome.ts';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { useMadeInADay } from './reach.ts';
 import { Small } from './small.tsx';
 
 type Pour = (from: Where, to: Where, text: string) => void;
+/** What is less than this would stand there as "$0.00", so it gets no line of its own. */
+export const CENT = 0.005;
 export function Picture({
   plan,
   pour,
@@ -281,7 +285,9 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
     >
       <Face of={asset} />
       <span className="name">{usd ? 'Dollars' : name}</span>
-      <span className="n many">{usd ? '' : has}</span>
+      <span className="n many" data-own>
+        {usd ? '' : has}
+      </span>
       <span className="n each">{usd ? '' : price}</span>
       {usd ? <i className="way" /> : <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />}
       <span className={`n made ${madeIs ?? ''}`}>{usd ? '' : made}</span>
@@ -291,18 +297,19 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
   );
 });
 
-const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind your trades', orders: 'Behind your orders' };
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind trades', orders: 'Behind orders' };
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    account = useKnown(plug.account),
+    today = useMadeInADay('place'),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
-    held = (p?.stuck ?? []).filter((s) => s.why !== 'coins'),
+    held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
     [box, { w }] = useSize<HTMLDivElement>(),
-    // where one row would be drawn out into a long thin line, the coins stand in two columns
-    pair = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400;
+    // where a line would be drawn out long and thin, every coin stands in a field of its own, with its day as large as there is room
+    fields = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400,
+    cols = Math.max(3, Math.ceil(Math.sqrt(coins.length)));
   return (
     <Vessel
       where="trading"
@@ -312,9 +319,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       more={
         <>
           {p ? `Kept by ${p.keptBy}` : null}
-          {p && account?.today && Number(account.today.change) ? (
+          {p && today && Number(today) ? (
             <>
-              , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
+              , <i className={tone(today)}>{cash(today, true)}</i> in 24h
             </>
           ) : null}
         </>
@@ -330,7 +337,10 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     >
       <div className={`v-two${coins.length && held.length ? '' : ' one'}`} ref={box}>
         {coins.length ? (
-          <div className={`v-coins list${pair ? ' pair' : ''}`} style={{ '--rows': Math.ceil(coins.length / 2) } as CSSProperties}>
+          <div
+            className={`v-coins list${fields ? ' fields' : ''}`}
+            style={{ '--cols': cols, '--rows': Math.ceil(coins.length / cols) } as CSSProperties}
+          >
             <p className="v-group" title={lies?.words}>
               <span className="name">{coins.length === 1 ? 'One coin' : `${coins.length} coins`}. Only dollars can leave</span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>
@@ -343,7 +353,14 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         {held.length ? (
           <div className="v-held list">
             {held.map((s) => (
-              <Held key={s.why + s.words} name={HELD[s.why] ?? s.words} words={s.words} amount={s.amount} parts={s.parts} wide={w > 1500} />
+              <Held
+                key={s.why + s.words}
+                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                words={s.words}
+                amount={s.amount}
+                parts={s.parts}
+                wide={w > 1500}
+              />
             ))}
           </div>
         ) : null}
@@ -395,19 +412,29 @@ function Held({
         <span className="n">{cash(amount)}</span>
       </p>
       {parts?.map((x) => {
-        const t = trades.find((q) => q.market === x.market && x.words.includes(q.side));
+        const t = trades.find((q) => q.market === x.market && x.words.includes(q.side)),
+          o = /^(Buy|Sell) (\S+) (\S+)(?: at (\S+))?$/.exec(x.words); // "Buy 0.5 ETH at 1,650" said like the trades above it
         return (
           <button
             key={x.id}
             type="button"
             className="item v-row"
+            title={x.words}
             style={{ '--size': toPixel(x.amount) / most } as CSSProperties}
             onClick={() => open('', x.market ? coinOf(plug, x.market) : { k: 'place', where: 'trading' })}
           >
             {x.market ? <Face of={baseOf(plug, x.market)} share={by.get(x.market)?.group === 'stock'} /> : <Sign of="line" />}
-            <span className="name">{x.words}</span>
+            <span className="name">
+              {o ? `${o[3]} ${o[1]!.toLowerCase()}` : x.words}
+              {o?.[4] ? <small>{o[4]}</small> : null}
+            </span>
             {wide && t ? <Track id={t.market} /> : null}
             {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
+            {o ? (
+              <span className="n so dim" data-own>
+                {many(o[2]!, 5)}
+              </span>
+            ) : null}
             <span className="n">{cash(x.amount)}</span>
           </button>
         );
@@ -454,9 +481,9 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : SPENDING_STAYS.replace(/^.*?\. /, '')}
+      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here</span>}
       aside={
-        p && p.stuck.length ? (
+        moves && p && p.stuck.length ? (
           <span className="v-may">
             <small>Can leave now</small>
             <b>{cash(p.mayLeave)}</b>
@@ -480,7 +507,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
             : null}
           {p && Number(p.value) > 0 ? (
             <button type="button" onClick={() => pour('spending', 'wallet', '')}>
-              Take some back
+              Take back
             </button>
           ) : null}
         </div>

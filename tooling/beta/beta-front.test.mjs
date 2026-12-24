@@ -1397,6 +1397,7 @@ test('a preview shows only to whoever opened its link, until the way back, and l
   };
   make('one-1', new Date().toISOString());
   make('new-1', new Date().toISOString(), 'next');
+  make('all-1', new Date().toISOString(), 'everyone');
   make('old-1', new Date(Date.now() - 3 * 86_400_000).toISOString());
   const seen = [];
   const session = { result: { data: { accessToken: 'a', userId: 'u' } } };
@@ -1446,6 +1447,10 @@ test('a preview shows only to whoever opened its link, until the way back, and l
       assert.deepEqual(await refresh(other), session, 'the list on the server decides for everybody else');
     const asked = await ask('/api/identity/trpc/auth.visitorFront', 'intafaced_try=new-1.x');
     assert.deepEqual(JSON.parse(asked.text), visitor, 'a visitor still gets the screens that can sign them in');
+    assert.deepEqual(await refresh('intafaced_try=all-1.x'), { result: { data: { ...session.result.data, front: 'next' } } });
+    const everyone = await ask('/api/identity/trpc/auth.visitorFront', 'intafaced_try=all-1.x');
+    assert.deepEqual(JSON.parse(everyone.text), { result: { data: { front: 'next' } } });
+    assert.match((await ask('/__beta/try-front.js', 'intafaced_try=all-1.x')).text, /setItem\('intafaced\.front\.v1','next'\)/);
 
     await ask('/__beta/error', cookie, crash);
     assert.ok(!fs.existsSync(join(dir, 'front-events.log')));

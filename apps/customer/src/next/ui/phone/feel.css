@@ -8,7 +8,7 @@
   transition-duration: 0s !important;
 }
 .ph [data-down]:is(.main, .go, .ans-go, .main-do, .m-go, .bright):not(.quiet, .red),
-.ph .top > [data-down]:not(.tone-press) {
+.ph .top > [data-down] {
   background-image: linear-gradient(rgba(var(--g1), 0.2) 0 0);
 }
 /* A press of its own size gives way a little; a line of a list and a pane keep theirs, because the letters beside them would seem to move. */
@@ -79,7 +79,7 @@
 /* ---- a finger on a chart */
 .ph .finger {
   position: relative;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   & canvas {
     pointer-events: none;
   }

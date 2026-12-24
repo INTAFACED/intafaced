@@ -2,7 +2,7 @@
  * A pretend exchange with our service in front of it, for tests: three markets that really match, with exact amounts. It can lose an
  * answer, refuse, fill a part, or fall silent in one market. It only knows what an exchange knows: orders, positions, prices and fills.
  */
-import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { liquidationPriceOf, venueClientOrderId } from '@intafaced/venue-contracts';
 import { add, compare, dec, roundScaled, str, sub, times, ZERO } from '../../../data/decimal';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
@@ -34,6 +34,8 @@ interface Intent {
   parentClientOrderKey?: string;
   trigger?: Pick<Trigger, 'price' | 'source' | 'role'> | null;
   orders?: Intent[];
+  direction?: 'add' | 'remove';
+  changeKey?: string;
 }
 type Leg = { definite: true; accepted: boolean; venueRef: null; order: VenueOrder | null; asOf: string; refusal?: unknown };
 /** One order the exchange took, and what it did to the position. */
@@ -51,13 +53,24 @@ const MARKETS = [
   { symbol: 'BTC-PERP', baseAsset: 'BTC', tickSize: '1', lotSize: '0.001', price: '50000' },
   { symbol: 'ETH-PERP', baseAsset: 'ETH', tickSize: '0.1', lotSize: '0.01', price: '3000' },
   { symbol: 'SOL-PERP', baseAsset: 'SOL', tickSize: '0.01', lotSize: '0.1', price: '100' },
+  /** The coin itself, which is owned: no position comes of it. */
+  { symbol: 'SOL-USDC', baseAsset: 'SOL', tickSize: '0.01', lotSize: '0.01', price: '100' },
 ] as const;
+const ofCoin = (symbol: string) => symbol === 'SOL-USDC';
+/** What the exchange takes for a coin from an order that waited, and from one that didn't, in hundredths of a percent. */
+const COIN_BPS = { maker: 4n, taker: 7n };
 
 export function exchange() {
   const price = new Map<string, bigint>(MARKETS.map((one) => [one.symbol, dec(one.price)!]));
+  /** What is owned, free or kept aside. */
+  const owned = { USDC: dec('1000')!, SOL: dec('10')! };
   /** More than zero is a long. */
   const size = new Map<string, bigint>();
   const entry = new Map<string, bigint>();
+  /** Trades with a margin of their own, and how much that is. Every other trade shares the account's. */
+  const margins = new Map<string, bigint>();
+  /** Each change of a margin the exchange took, by its name: the same one again changes nothing. */
+  const changed = new Map<string, bigint>();
   const orders = new Map<string, VenueOrder>();
   const fills: Record<string, unknown>[] = [];
   const took: Took[] = [];
@@ -79,12 +92,18 @@ export function exchange() {
     submits: 0,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
+    /** The most this wallet agreed to as our fee, in hundredths of a percent. */
+    feeAgreed: '1',
     /** What our own engine says it still has to set on the parts of an entry that filled. */
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
     ends: undefined as string | ((intent: Intent) => string | undefined) | undefined,
     /** Where it says so for the position that is open now. Null: it doesn't say. */
     forced: null as string | null,
+    /** How the exchange keeps the dollars for coins and those behind trades: in one balance, or on two sides. */
+    mode: { mode: 'unified' } as { mode: string; spot?: object[]; perps?: object[] },
+    /** The dollars that no trade and no order holds. */
+    free: dec('80000')!,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -101,8 +120,37 @@ export function exchange() {
     ({ definite: true, accepted: false, venueRef: null, order: null, refusal: { venueId: 'sim', code, detail }, asOf: now() }) as Leg;
   const accepted = (order: VenueOrder | null): Leg => ({ definite: true, accepted: true, venueRef: null, order, asOf: now() });
 
+  /** What orders that wait keep aside: dollars for a purchase of a coin, the coin itself for a sale. */
+  const aside = (asset: 'USDC' | 'SOL') =>
+    [...orders.values()].reduce(
+      (sum, o) => (live(o) && ofCoin(o.symbol) && o.lockedAsset === asset ? add(sum, dec(o.locked)!) : sum),
+      ZERO,
+    );
+  const lockOf = ({ side, price: at }: Pick<Intent, 'side' | 'price'>, left: bigint): bigint =>
+    side === 'buy' ? times(left, dec(at)!) : left;
+  /** The same for a coin: the dollars and the coin change places, and the fee comes off what arrives. */
+  function swap(o: VenueOrder, at: bigint, amount: bigint, waited: boolean): VenueOrder {
+    if (amount <= ZERO) return o;
+    const [worth, bps] = [times(at, amount), waited ? COIN_BPS.maker : COIN_BPS.taker];
+    const way = o.side === 'buy' ? 1n : -1n;
+    owned.USDC += o.side === 'buy' ? -worth : worth - (worth * (bps + 1n)) / 10_000n;
+    owned.SOL += way * amount - (o.side === 'buy' ? (amount * bps) / 10_000n : ZERO);
+    const filled = add(dec(o.filled)!, amount);
+    const left = sub(dec(o.amount)!, filled);
+    took.push({ key: o.venueClientOrderId!, market: o.symbol, side: o.side, reduceOnly: false, filled: str(amount), from: '0', to: '0' });
+    return {
+      ...o,
+      filled: str(filled),
+      remaining: str(left),
+      locked: str(lockOf(o, left)),
+      averagePrice: str(at),
+      status: left === ZERO ? 'filled' : 'partially_filled',
+    };
+  }
+
   /** Fills up to `most` of an order at this price, and moves the position by it. */
-  function trade(o: VenueOrder, at: bigint, most: bigint): VenueOrder {
+  function trade(o: VenueOrder, at: bigint, most: bigint, waited = true): VenueOrder {
+    if (ofCoin(o.symbol)) return swap(o, at, most, waited);
     const was = size.get(o.symbol) ?? ZERO;
     const way = o.side === 'buy' ? 1n : -1n;
     const open = was === ZERO || was > ZERO === way > ZERO ? ZERO : abs(was);
@@ -169,13 +217,18 @@ export function exchange() {
       remaining: intent.amount,
       averagePrice: null,
       status: 'open',
-      locked: intent.reduceOnly ? '0' : str(times(amount, dec(intent.price)!) / 5n),
-      lockedAsset: 'USDC',
+      locked: ofCoin(symbol) ? str(lockOf(intent, amount)) : intent.reduceOnly ? '0' : str(times(amount, dec(intent.price)!) / 5n),
+      lockedAsset: ofCoin(symbol) && side === 'sell' ? 'SOL' : 'USDC',
       reduceOnly: intent.reduceOnly,
       ...(waits ? { waitsForEntry: true } : {}),
       ...(intent.parentClientOrderKey ? { parentClientOrderId: venueClientOrderId('sim', intent.parentClientOrderKey) } : {}),
       trigger: intent.trigger ? { ...intent.trigger, state: 'waiting', triggeredAt: null, failure: null } : null,
     };
+    if (ofCoin(symbol)) {
+      const asset = side === 'buy' ? 'USDC' : 'SOL';
+      if (intent.reduceOnly || intent.trigger) return refusal('bad', 'a coin has no position to close');
+      if (dec(o.locked)! > sub(owned[asset], aside(asset))) return refusal('insufficient_balance', `not enough ${asset}`);
+    }
     const held = size.get(symbol) ?? ZERO;
     if (intent.trigger) {
       // An exchange may refuse this: a stop that isn't part of an opening order, for more than is open.
@@ -217,7 +270,7 @@ export function exchange() {
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
     if (intent.timeInForce === 'ALO' && crosses) return refusal('venue_rejected', 'Post only order would have immediately matched');
     const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
-    let done = trade(o, meets, part);
+    let done = trade(o, meets, part, false);
     if (intent.timeInForce === 'IOC' && live(done)) done = { ...done, status: 'canceled', remaining: '0' };
     orders.set(id, done);
     return accepted(done);
@@ -256,6 +309,7 @@ export function exchange() {
         ],
       };
     }
+    if (intent.kind === 'update_isolated_margin') return changeMargin(intent);
     if (intent.kind === 'cancel_order') return cancel(intent.venueClientOrderId!, intent.symbol);
     if (intent.kind === 'cancel_orders')
       return { ...accepted(null), legs: intent.orders!.map((o) => cancel(o.venueClientOrderId!, o.symbol)) };
@@ -265,6 +319,40 @@ export function exchange() {
       orders.set(intent.venueClientOrderId!, next);
       return accepted(next);
     }
+    return accepted(null);
+  }
+
+  /** The exchange wants 1 % of a trade's worth kept in it, and doesn't let more out than leaves 10 %. */
+  const marginOf = (symbol: string) => {
+    const [held, margin] = [size.get(symbol) ?? ZERO, margins.get(symbol)];
+    if (margin === undefined || held === ZERO) return null;
+    const [mark, from] = [price.get(symbol)!, entry.get(symbol)!];
+    const minimum = times(mark, abs(held)) / 10n;
+    const spare = sub(add(margin, times(sub(mark, from), held)), minimum);
+    const end = liquidationPriceOf({
+      tiers: [{ maintenanceRate: dec('0.01')!, maintenanceDeduction: ZERO }],
+      size: held,
+      cash: sub(margin, times(held, from)),
+      step: dec(rules(symbol).tickSize)!,
+    })!;
+    return { held, margin, minimum, removable: spare > ZERO ? min(spare, margin) : ZERO, end };
+  };
+  const endOf = (symbol: string) => {
+    const { end } = marginOf(symbol)!;
+    return end > ZERO ? { known: true, value: str(end) } : { known: false, none: true };
+  };
+  function changeMargin({ symbol, direction, amount: asked, changeKey }: Intent): Leg {
+    if (changed.has(changeKey!)) return accepted(null);
+    const now = marginOf(symbol);
+    const amount = dec(asked)!;
+    if (faults.get(symbol) === 'orders') return refusal('bad', 'not today');
+    if (!now) return refusal('venue_rejected', `no isolated position is open on ${symbol}`);
+    if (direction === 'add' && amount > state.free) return refusal('insufficient_balance', 'not enough free');
+    if (direction === 'remove' && amount > now.removable) return refusal('venue_rejected', 'more than can be taken out');
+    const signed = direction === 'add' ? amount : -amount;
+    margins.set(symbol, add(now.margin, signed));
+    state.free = sub(state.free, signed);
+    changed.set(changeKey!, signed);
     return accepted(null);
   }
 
@@ -304,11 +392,12 @@ export function exchange() {
           size: str(abs(held)),
           entryPrice: str(from),
           markPrice: str(mark),
-          liquidationPrice: state.forced === null ? { known: false } : { known: true, value: state.forced },
+          liquidationPrice:
+            state.forced !== null ? { known: true, value: state.forced } : marginOf(symbol) ? endOf(symbol) : { known: false },
           unrealisedPnl: str(times(sub(mark, from), held)),
-          marginMode: 'cross',
+          marginMode: margins.has(symbol) ? 'isolated' : 'cross',
           leverageBps: 50_000,
-          margin: str(times(mark, abs(held)) / 5n),
+          margin: str(margins.get(symbol) ?? times(mark, abs(held)) / 5n),
         },
       ];
     });
@@ -317,7 +406,7 @@ export function exchange() {
     markets: read(() =>
       MARKETS.map((one) => ({
         ...one,
-        kind: 'perpetual',
+        kind: ofCoin(one.symbol) ? 'spot' : 'perpetual',
         quoteAsset: 'USDC',
         status: 'open',
         minOrderNotional: '10',
@@ -328,11 +417,14 @@ export function exchange() {
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
-        takerFeeBps: { known: true, value: state.taker },
-        makerFeeBps: { known: true, value: '1.5' },
+        takerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: state.taker },
+        makerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: '1.5' },
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
         maintenanceMarginBps: null,
+        ...(margins.has(one.symbol)
+          ? { marginTiers: { known: true, value: [{ maintenanceRate: '0.01', maintenanceDeduction: '0' }] } }
+          : {}),
       })),
     ),
     bestPrices: async (symbol: string) =>
@@ -353,14 +445,45 @@ export function exchange() {
     entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
       equity: '100000',
-      free: '80000',
+      free: str(state.free),
       usedMargin: '20000',
       crossAvailable: { known: true, value: '80000' },
     })),
-    feeTier: async () => as({ account: { perpetual: null } }),
+    balances: read(() =>
+      (['USDC', 'SOL'] as const).map((asset) => ({
+        asset,
+        free: str(sub(owned[asset], aside(asset))),
+        locked: str(aside(asset)),
+        total: str(owned[asset]),
+      })),
+    ),
+    accountMode: read(() => state.mode),
+    feeTier: async () =>
+      as({
+        account: {
+          perpetual: null,
+          spot: { makerFeeBps: { known: true, value: `${COIN_BPS.maker}` }, takerFeeBps: { known: true, value: `${COIN_BPS.taker}` } },
+        },
+      }),
+    isolatedMargin: async (_owner: string, { symbol }: { symbol: string }) => {
+      const now = marginOf(symbol);
+      if (!state.reads || !now) return unreadable;
+      return as({
+        symbol,
+        side: now.held > ZERO ? 'long' : 'short',
+        size: str(abs(now.held)),
+        margin: str(now.margin),
+        minimumMargin: str(now.minimum),
+        removable: str(now.removable),
+        free: str(state.free),
+        asset: 'USDC',
+        liquidationPrice: endOf(symbol),
+        rule: 'TEST',
+      });
+    },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
-    builderFeeApproval: async () => as('1'),
+    builderFeeApproval: async () => as(state.feeAgreed),
     preview: async (_owner: string, intent: Intent) => {
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
@@ -553,6 +676,16 @@ export function exchange() {
     priceTo,
     /** What is open now: more than zero is a long. */
     held: (symbol: string) => str(size.get(symbol) ?? ZERO),
+    /** What is owned of the dollars and of the coin, and how much of it nothing keeps aside. */
+    has: (asset: 'USDC' | 'SOL') => ({ all: str(owned[asset]), free: str(sub(owned[asset], aside(asset))) }),
+    /** The trade in this market gets a margin of its own. */
+    alone: (symbol: string, margin: string) => void margins.set(symbol, dec(margin)!),
+    /** What a trade with its own margin holds, and every change of it that the exchange took. */
+    margin: (symbol: string) => ({
+      held: str(margins.get(symbol) ?? ZERO),
+      free: str(state.free),
+      changes: [...changed.values()].map(str),
+    }),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
     /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
     fill(id: string, amount: string) {

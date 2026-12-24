@@ -1,5 +1,5 @@
 /** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
-import { toPixel } from '../../base/dec.ts';
+import { isZero, toPixel } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
@@ -7,6 +7,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Market } from '../../plug.ts';
 import type { Asset, Figures } from '../../plug/markets.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { booked } from './cents.ts';
 import { Spark } from './chart.tsx';
 import {
   Away as Far,
@@ -30,6 +31,7 @@ import {
   everyTrade,
   good,
   hour,
+  inCoin,
   long,
   many,
   pct,
@@ -45,9 +47,12 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
+import { Made, SinceMoved, SoonRow, soon, swapOf, swapped } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
+import { brought, onlyPaid } from './trade-line.ts';
 import { useKept } from './kept.ts';
+import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
+import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
 
 type Sort = 'busy' | 'up' | 'down' | 'yours';
 export function Markets({ buy }: { buy?: true }): JSX.Element {
@@ -88,16 +93,20 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         face={<Sign of={buy ? 'in' : 'chart'} />}
         name={buy ? 'Buy a coin' : 'Markets'}
         sub={
-          buy ? 'Pick one, then say how much' : moved ? `Today ${moved.rose} rose and ${moved.fell} fell` : `${all.length} to choose from`
+          buy
+            ? 'Pick one, then say how much'
+            : moved
+              ? `${moved.rose} rose and ${moved.fell} fell in 24 hours`
+              : `${all.length} to choose from`
         }
-        figure={buy ? '' : moved?.traded ? `$${short(moved.traded)}` : ''}
+        figure={buy ? '' : moved?.traded ? <span data-open>${short(moved.traded)}</span> : ''}
         more={buy ? '' : 'traded in a day'}
       />
       <Tabs<Sort>
         of={[
           ['busy', buy ? 'Largest' : 'Most traded'],
-          ['up', 'Up today'],
-          ['down', 'Down today'],
+          ['up', 'Up in 24h'],
+          ['down', 'Down in 24h'],
           ['yours', 'Your list'],
         ]}
         on={sort}
@@ -120,7 +129,7 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         <span className="name">Name</span>
         <span className="n s">day</span>
         <span className="n b">price</span>
-        <span className="n c">today</span>
+        <span className="n c">24h</span>
         {wide ? (
           <>
             <span className="n c">week</span>
@@ -138,9 +147,9 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         {all.length && !shown.length ? (
           <p className="empty">
             {sort === 'down'
-              ? 'None of these fell today.'
+              ? 'None of these fell in 24 hours.'
               : sort === 'up'
-                ? 'None of these rose today.'
+                ? 'None of these rose in 24 hours.'
                 : sort === 'yours'
                   ? 'Your list is empty.'
                   : buy
@@ -272,7 +281,7 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words))}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} />}
+                b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -288,12 +297,39 @@ export function Activity(): JSX.Element {
     </>
   );
 }
+/** One order of before, from the exchange's record. */
+const OrderFacts = ({ made }: { made: OrderMade }): JSX.Element => (
+  <>
+    <OrderRows market={made.record!.market} made={made} as={Fact} />
+    <GuardedNow market={made.record!.market} since={made.record!.at} as={Fact} />
+  </>
+);
+function OrderHead({ made }: { made: OrderMade }): JSX.Element {
+  const r = made.record!,
+    m = useMarket(r.market),
+    b = baseOf(usePlug(), r.market);
+  return (
+    <Head
+      face={<Face of={b} share={m?.group === 'stock'} />}
+      name={idleTitle(r) ?? `${b} ${r.side === 'buy' ? 'bought' : 'sold'}`}
+      sub={underOf(made, `${day(r.at)}, ${hour(r.at)}`)}
+      figure={figureOf(made)}
+    />
+  );
+}
 export function LineIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
+    l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    trades = useKnown(everyTrade(plug)) ?? [],
+    t = trades.find((y) => l?.trade === y.id),
+    // the trade this line is a part of, also when the line itself doesn't name it: over already, or still open
+    during = x?.market
+      ? (t ?? trades.find((y) => y.market === x.market && y.openedAt - 1000 <= x.at && x.at <= y.closedAt + 1000))
+      : undefined,
+    running = !!useKnown(plug.positions)?.some((p) => p.market === x?.market && p.openedAt && x.at >= p.openedAt - 1000),
+    made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x)
@@ -303,39 +339,67 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         <div className="empty">Reading…</div>
       </>
     );
-  const swap = swapped(plug, { ...x, more: l?.more ?? null });
+  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+    paid = !!l && onlyPaid(l);
   return (
     <>
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}
         name={plain(x.words)}
-        sub={`${day(x.at)}, ${hour(x.at)}`}
-        figure={swap ? <span className="old">{swap}</span> : x.amount ? <span className={tone(x.amount)}>{cash(x.amount, true)}</span> : ''}
+        sub={made ? underOf(made, `${day(made.record!.at)}, ${hour(made.record!.at)}`) : `${day(x.at)}, ${hour(x.at)}`}
+        figure={
+          made ? (
+            figureOf(made)
+          ) : swap ? (
+            // what came of it: the coin, or the dollars. What went stands under it.
+            <>{swap.bought ? swap.coin : cash(swap.usd)}</>
+          ) : brought(x) ? (
+            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
+          ) : (
+            ''
+          )
+        }
       />
       <div className="body">
-        {l?.more ? (
-          <Words>
-            {/^([\d.]+) at ([\d.]+)$/.exec(l.more)
-              ? l.more.replace(/^([\d.]+) at ([\d.]+)$/, (_, n: string, p: string) => `${many(n)} ${b ?? ''} at ${priced(m, p)}`)
-              : plain(l.more)}
-          </Words>
-        ) : null}
-        {x.did ? (
+        {made ? (
+          <OrderFacts made={made} />
+        ) : (
           <>
-            <Fact name="Size">
-              {many(x.did.size)} {b}
-            </Fact>
-            <Fact name="Price">{priced(m, x.did.price)}</Fact>
+            {swap ? (
+              <>
+                {swap.bought || !swap.sized ? null : <Fact name="Sold">{swap.coin}</Fact>}
+                {swap.price ? <Fact name="Price">{priced(m, swap.price)}</Fact> : null}
+                {swap.bought ? <Fact name="Worth">{cash(swap.usd)}</Fact> : null}
+              </>
+            ) : l?.more ? (
+              <Words>
+                {/^([\d.]+) at ([\d.]+)$/.exec(l.more)
+                  ? l.more.replace(/^([\d.]+) at ([\d.]+)$/, (_, n: string, p: string) => `${many(n)} ${b ?? ''} at ${priced(m, p)}`)
+                  : plain(l.more)}
+              </Words>
+            ) : null}
+            {x.did && !swap ? (
+              <>
+                <Fact name="Size">
+                  {many(x.did.size)} {b}
+                </Fact>
+                <Fact name="Price">{priced(m, x.did.price)}</Fact>
+              </>
+            ) : null}
+            {l ? (
+              <>
+                {paid ? null : (
+                  <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
+                    <Did of={l.effect} />
+                  </Fact>
+                )}
+                {l.fee !== null && isZero(l.fee) ? null : (
+                  <Fact name={paid ? 'Fee' : 'Fee inside it'}>{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
+                )}
+              </>
+            ) : null}
           </>
-        ) : null}
-        {l ? (
-          <>
-            <Fact name="Changed what you have by">
-              <Did of={l.effect} />
-            </Fact>
-            <Fact name="Fee inside it">{l.fee === null ? 'not known' : cash(l.fee)}</Fact>
-          </>
-        ) : null}
+        )}
         {t ? (
           <>
             <Part name="The whole trade" />
@@ -352,6 +416,14 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           </>
         ) : null}
         <Part name="From here" />
+        {plug.deal && x.market && (during || running) ? (
+          <Row
+            id="deal"
+            to={{ k: 'deal', market: x.market, id: during?.id ?? null }}
+            face={<Sign of="chart" />}
+            name="This trade, from its first order on"
+          />
+        ) : null}
         {x.market ? (
           <Row
             id="coin"
@@ -412,7 +484,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="At a price, the nearest first" a="at" b="brings" c="away" />
+            <Part name="At a price, the nearest first" a="at" b="from now" c="away" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
@@ -461,7 +533,7 @@ export function AwayIs(): JSX.Element {
               to={{ k: 'line', id: e.id }}
               face={e.market ? <Face of={baseOf(plug, e.market)} share={e.market.includes(':')} /> : <Sign of={KIND[e.what] ?? 'line'} />}
               name={e.words}
-              b={<Made what={e.what} words={e.words} amount={e.amount} />}
+              b={<Made what={e.what} words={e.words} amount={brought(e)} />}
               c={<span className="old">{when(e.at)}</span>}
             />
           ))}
@@ -485,6 +557,16 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     m = useMarket(o?.market),
     [text, set] = useState<string | null>(null),
     b = o ? baseOf(plug, o.market) : '';
+  const gone = useRecord(o ? null : id);
+  if (gone)
+    return (
+      <>
+        <OrderHead made={gone} />
+        <div className="body">
+          <OrderFacts made={gone} />
+        </div>
+      </>
+    );
   if (!o)
     return (
       <>
@@ -512,7 +594,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         figure={<Price live id={o.market} />}
         more={
           <>
-            <Moved live id={o.market} /> today
+            <Moved live id={o.market} /> in 24h
           </>
         }
       />
@@ -533,7 +615,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         />
         <Fact name="The price has to go">{at ? <Far id={o.market} to={at} /> : '–'}</Fact>
         <Fact name="Filled">
-          {many(o.filled)} of {many(o.size)}
+          <span data-own>
+            {many(o.filled)} of {many(o.size)}
+          </span>
         </Fact>
         <Fact name="Placed">{o.undated ? 'Not known' : `${day(o.at)}, ${hour(o.at)}`}</Fact>
         <Part name="Do" />
@@ -561,13 +645,17 @@ const SAY = [
   ['withdraw 500', 'to your wallet'],
 ] as const;
 /** What became of something that needs no review. */
-export function Told({ words, good }: { words: string; good: boolean }): JSX.Element {
+export function Told({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   return (
     <>
-      <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      {title ? (
+        <Head face={<Sign of="line" />} name={title} />
+      ) : (
+        <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      )}
       <div className="body">
         {good ? <p className="lead">{words}</p> : <Words warn>{words}</Words>}
-        <Soonest most={12} />
+        {title ? null : <Soonest most={12} />}
       </div>
     </>
   );

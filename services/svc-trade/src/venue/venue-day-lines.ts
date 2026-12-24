@@ -196,6 +196,7 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
  * that is longest overdue, and nothing while every line is fresh. The price at that close comes from the same read, which reaches
  * back to it. A fast pace makes the rounds shorter: what people look at and the rest each take at most a third of the paces.
  * Play money answers from what it hears live, and its reader keeps the allowance: there a fast pace asks the exchange for nothing more.
+ * After a restart its reader misses a minute or two of each market until it has read them, and says until when it knows the rest.
  *
  * The same pace reads every market's days: all of them once, in one read of at most about 45 units, and after that only the day that
  * just ended. When a line and the days are both due they take turns, so a pace never costs more than one read.
@@ -288,16 +289,21 @@ export class VenueDayLines implements DayLinesReader {
       symbol: next,
       interval: '30m',
       limit: (Math.max(WEEK_HOURS, back) * HOUR_MS) / SLICE_MS,
+      soFar: true,
     });
-    if (read.value.length === 0) return;
-    const last = toRead && read.value.findLast((c) => c.openAt.getTime() + SLICE_MS <= toRead.getTime());
-    const atClose = toRead ? { at: toRead.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
-    const value = read.value.map((c) => ({ ...c, openAt: c.openAt.getTime() })).filter((c) => c.openAt > at - HOURS * HOUR_MS);
-    const here = this.lines.get(next)?.here;
+    const before = this.lines.get(next);
+    // a line says when it was read, and after that nothing is known: an answer from before is a line read then
+    const knownTo = Math.min(at, read.reportedAt?.getTime() ?? at);
+    if (read.value.length === 0 || (before && knownTo <= Date.parse(before.readAt))) return;
+    const reached = toRead && toRead.getTime() <= knownTo ? toRead : null;
+    const last = reached && read.value.findLast((c) => c.openAt.getTime() + SLICE_MS <= reached.getTime());
+    const atClose = reached ? { at: reached.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
+    const value = read.value.map((c) => ({ ...c, openAt: c.openAt.getTime() })).filter((c) => c.openAt > knownTo - HOURS * HOUR_MS);
+    const here = before?.here;
     const line: KeptLine = {
-      ...lineOf(new Date(at).toISOString(), value),
+      ...lineOf(new Date(knownTo).toISOString(), value),
       ...(atClose ? { atClose } : {}),
-      weekAgo: weekAgoOf(read.value, at),
+      weekAgo: weekAgoOf(read.value, knownTo),
       ...(here ? { here } : {}),
     };
     this.lines.set(next, line);

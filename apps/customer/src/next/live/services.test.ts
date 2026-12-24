@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
-import { answered, read, type Reading } from './services';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { answered, describedBy, read, TIME_ALONE_MS, type Reading } from './services';
+import { derive, LOADING, type Answer, type Store } from './store';
 
 const failed = (retryAfterSeconds?: number): Reading<{ value: number }> => ({
   data: null,
@@ -40,4 +41,94 @@ it('stays the same answer while its time still lies ahead of this computer’s c
   expect(one.read()).toBe(first);
   later.mockRestore();
   stop();
+});
+
+describe('an answer that says the same figures with a newer time', () => {
+  afterEach(() => void vi.useRealTimers());
+  const SECOND = 1_000;
+  /** What an exchange says each second: its figure, or no answer. */
+  const said = (key: string) => {
+    const now = { value: 7, down: false };
+    const load = () =>
+      Promise.resolve(
+        now.down
+          ? { ok: false as const, reason: 'error' as const, status: 503, code: 'x', message: 'No answer.' }
+          : { ok: true as const, data: { value: now.value, asOf: new Date().toISOString() } },
+      );
+    return { now, one: read(key, load, SECOND) };
+  };
+
+  // Catches: an open page that works out every figure again several times a second although none of them changed.
+  it('wakes the page seldom, for all of them at once', async () => {
+    vi.useFakeTimers();
+    const [a, b] = [said('test-time-a'), said('test-time-b')];
+    let worked = 0;
+    const both = derive((get) => {
+      worked += 1;
+      return [get(a.one).at, get(b.one).at];
+    });
+    const stop = both.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(TIME_ALONE_MS);
+    worked = 0;
+    await vi.advanceTimersByTimeAsync(3 * TIME_ALONE_MS);
+    expect(worked).toBeGreaterThanOrEqual(2);
+    expect(worked).toBeLessThanOrEqual(3);
+    stop();
+  });
+
+  // Catches: a good order refused because the time of a price was held back, and a new price or a silent exchange told late.
+  it('still gives the exact time to whoever asks, and a new figure or a failure at once', async () => {
+    vi.useFakeTimers();
+    const { now, one } = said('test-time-c');
+    const heard: [number | undefined, boolean, number][] = [];
+    const stop = one.watch(() => {
+      const { data, failure, at } = one.read();
+      heard.push([(data as { value: number } | null)?.value, failure !== null, Date.now() - at]);
+    });
+    await vi.advanceTimersByTimeAsync(4.5 * SECOND);
+    expect(heard).toHaveLength(1);
+    expect(Date.now() - one.read().at).toBeLessThanOrEqual(SECOND);
+
+    now.value = 8;
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(heard.slice(1)).toEqual([[8, false, 0]]);
+
+    now.down = true;
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(heard.slice(2)).toEqual([[8, true, SECOND]]);
+    stop();
+  });
+
+  it('tells nobody who has left', async () => {
+    vi.useFakeTimers();
+    const heard = vi.fn();
+    const stop = said('test-time-d').one.watch(heard);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    heard.mockClear();
+    stop();
+    await vi.advanceTimersByTimeAsync(2 * TIME_ALONE_MS);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+// Catches: a wallet of 14,000 dollars told as "TESTUSD has no price", and the total as that much less, because the exchange was silent or closed
+// for a moment while the page opened.
+it('keeps which dollars the exchange takes while it is closed, and doesn’t guess before it said so', () => {
+  type Said = ReturnType<Parameters<typeof describedBy>[0]>;
+  let now: Said = LOADING;
+  const status: Store<Said> = { read: () => now, watch: () => () => undefined };
+  const says = describedBy((get) => get(status));
+  const say = (value: object): Answer<unknown> => {
+    now = { value: value as Extract<Said, { value: unknown }>['value'], at: 1 };
+    return says.read();
+  };
+  const [closed, open] = [
+    { enabled: true, available: false, refusal: { detail: 'Closed for a moment.' } },
+    { enabled: true, available: true, deposit: { token: '0xdollar' } },
+  ];
+  expect(says.read()).toEqual(LOADING);
+  expect(say(closed)).toEqual({ missing: 'unread', why: 'Closed for a moment.' });
+  expect(say(open)).toEqual({ value: open, at: 1 });
+  expect(say(closed)).toEqual({ value: open, at: 1, late: true });
+  expect(say({ enabled: false })).toEqual({ value: null, at: 1 });
 });

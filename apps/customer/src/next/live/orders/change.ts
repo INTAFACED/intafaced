@@ -16,6 +16,7 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
+import { isCoin, judgeCoin } from './coin';
 import { positionIn, type Facts } from './facts';
 import { exitsOf, isExit, kindOf } from './guards';
 import { owes } from './keep';
@@ -33,8 +34,18 @@ export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
   const free = dec(f.summary?.free);
-  const summary = f.summary && free !== null ? { ...f.summary, free: str(add(free, dec(order.locked) ?? ZERO)) } : f.summary;
-  return { ...f, orders: f.orders.filter((o) => !goes.includes(o)), summary: summary as VenueAccountSummary | null };
+  const locked = dec(order.locked) ?? ZERO;
+  // A sale of a coin keeps the coin aside, and no dollars.
+  const inCoin = isCoin(f) && order.side === 'sell';
+  const summary = f.summary && free !== null && !inCoin ? { ...f.summary, free: str(add(free, locked)) } : f.summary;
+  const { coins } = f;
+  const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
+  return {
+    ...f,
+    orders: f.orders.filter((o) => !goes.includes(o)),
+    summary: summary as VenueAccountSummary | null,
+    ...(back ? { coins: back } : {}),
+  };
 }
 
 export function planChange(draft: Change, f: Facts): Planned {
@@ -168,6 +179,7 @@ export function judge(
 ): Refusal | { preview: Preview; before: (preview: Preview) => Preview; ending?: OpenOrder['ending'] } {
   const market = f.market.symbol;
   const coin = coinOf(market);
+  if (isCoin(f)) return judgeOwned(order, { price, left }, f);
   const {
     problems,
     order: fine,
@@ -196,12 +208,45 @@ export function judge(
   if (order.reduceOnly && held && compare(dec(left)!, dec(held.size)!) > 0 && compare(dec(left)!, dec(order.remaining) ?? ZERO) > 0)
     return { refused: 'next.closes_too_much', words: `You have ${shown(held.size)} ${coin} open, so it can't close more.` };
   if (!fine) return first(problems as readonly Found[])!;
-  if (!fine.rests)
-    return { refused: 'next.fills_at_once', words: `At ${shown(price)} it would trade at once. Use a market order for that.` };
+  if (!fine.rests) return AT_ONCE(price);
   const now = blank(f);
   // The figures before the change are those with the order as it is.
   const before = f.summary ? { ...now.before, free: str(sub(dec(f.summary.free) ?? ZERO, dec(order.locked) ?? ZERO)) } : now.before;
   return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending } : {}) };
+}
+
+const AT_ONCE = (price: string): Refusal => ({
+  refused: 'next.fills_at_once',
+  words: `At ${shown(price)} it would trade at once. Use a market order for that.`,
+});
+/** The same for an order that buys or sells a coin. */
+function judgeOwned(order: VenueOrder, { price, left }: { price: string; left: string }, f: Facts): ReturnType<typeof judge> {
+  const {
+    problems,
+    order: fine,
+    preview,
+  } = judgeCoin(
+    {
+      do: 'open',
+      market: f.market.symbol,
+      side: order.side === 'buy' ? 'long' : 'short',
+      size: { in: 'base', amount: left },
+      kind: 'limit',
+      price,
+      stop: 'none',
+      target: 'none',
+    },
+    f,
+  );
+  if (!fine) return first(problems)!;
+  if (!fine.rests) return AT_ONCE(price);
+  // The figures before the change are those with the order as it is: what it keeps aside is a coin for a sale, and dollars for a purchase.
+  const [free, aside, locked] = [dec(preview.before.free), dec(preview.before.marginUsed), dec(order.locked) ?? ZERO];
+  const before =
+    free === null || aside === null || order.side === 'sell'
+      ? preview.before
+      : { ...preview.before, free: str(sub(free, locked)), marginUsed: str(add(aside, locked)) };
+  return { preview, before: (made) => ({ ...made, before }) };
 }
 
 /** A stop or a target of a position: moving it has its own rules and its own way, and only one of each. */

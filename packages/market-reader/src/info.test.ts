@@ -1,0 +1,54 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ReaderFetch } from './door.js';
+import { InfoLine } from './info.js';
+
+beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 24) }));
+afterEach(() => vi.useRealTimers());
+
+const fetchImpl: ReaderFetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => '[]' });
+
+// Catches: many people copying a public account at once, and nobody's chart loading for the rest of that minute.
+it('copies of public accounts take less than half of what may be asked, and a chart never waits behind them', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  let let_in = 0;
+  for (let i = 0; i < 100; i += 1) void line.room(20, 'person').then(() => (let_in += 1));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(let_in).toBe(25);
+  const chart = vi.fn();
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(chart);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(chart).toHaveBeenCalledTimes(1);
+
+  // The exchange said "too often" to the other reader: nobody at this address asks until that is over.
+  line.held(10_000);
+  const after = vi.fn();
+  void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'first').answer.then(after);
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(after).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(after).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(let_in).toBe(100);
+  line.close();
+});
+
+// Catches: the past of a copied account never arriving on the beta, where every restart leaves hundreds of our own charts to load first.
+it('the past of a copied account comes before what nobody waits for, and leaves the next person room', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const loaded = vi.fn();
+  for (let i = 0; i < 500; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(loaded, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(loaded).toHaveBeenCalledTimes(30);
+  let past = 0;
+  for (let i = 0; i < 20; i += 1) void line.room(20, 'past').then(() => (past += 1));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(past).toBe(17);
+
+  const account = vi.fn();
+  void line.room(160, 'person').then(account);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(account).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(past).toBe(20);
+  line.close();
+});

@@ -11,8 +11,11 @@ import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
+import { firstLook } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
+import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
+import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -74,6 +77,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
   wallet: 'your wallet',
   authenticator: 'your authenticator',
   'new authenticator': 'the new authenticator',
+  'new password': 'another new password',
   'recovery code': 'your recovery codes',
   password: 'your password',
   'mailed code': 'the mail',
@@ -81,7 +85,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
 };
 /** Never a password: that is typed in its room. */
 function prove(s: Seen, a: Proving): Do {
-  const good = a.good.filter((g) => g !== 'password' && g !== 'new authenticator'),
+  const good = a.good.filter((g) => g !== 'password' && g !== 'new password' && g !== 'new authenticator'),
     how = good.find((g) => g !== 'passkey' && g !== 'wallet') ?? good[0],
     p = s.plug.person!;
   if (!how) return sure('This needs your password', a.words, room(s, 'account', 'security'), 'Go to security');
@@ -131,9 +135,23 @@ function after(s: Seen, a: Answer, at?: string): Do {
       return told(a.words, false);
   }
 }
+/** The form of the product itself, where it has one: there every change to the account is seen, proved and sent, from wherever somebody comes. */
+function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null {
+  const { person: open } = host;
+  return open ? { to: 'go', run: () => open({ do: what, ...(id ? { id } : {}) }) } : null;
+}
+/** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
+export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
+  if (o.do === 'be findable' || o.do === 'tell me about') return null;
+  const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
+  return { do: o.do, ...(id ? { id } : {}) };
+}
 /** What it takes away is shown first. Without that it is done at once. */
 function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
-  const p = s.plug.person!;
+  const p = s.plug.person!,
+    to = formFor(o),
+    form = to && formOf(s, to.do, to.id);
+  if (form) return form;
   return {
     to: 'late',
     make: () => {
@@ -272,6 +290,60 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       row(`public:${e.address.slice(0, 10)}`, `See ${e.name}`, 'public account address whale watch look follow', 'read only', [
         act('look', 'See this account', { to: 'look', address: e.address }),
       ]);
+  if (plug.copy && !visitor) {
+    const copy = plug.copy,
+      now = val(copy.now.read()),
+      who = val(plug.who.read()),
+      visit = s.host.visit;
+    if (visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet)
+      one(
+        'first look',
+        'First look',
+        'welcome onboarding borrow a public account',
+        {
+          to: 'go',
+          run: () => firstLook(copy, () => visit({ room: 'home' })),
+        },
+        'Open the starting screen on Home',
+      );
+    one(
+      'use my trades',
+      'Use my trades',
+      'copy bring in hyperliquid account address import paste play money practice',
+      // Without a window the line itself asks: the address goes behind these words.
+      s.host.owns ? { to: 'line', text: USING } : askTrades(plug.copy),
+      s.host.owns ? 'as play money, from the account’s public address' : '',
+    );
+    // Whoever signs in with a wallet of their own has told us an address already.
+    for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
+      if (kind === 'wallet') {
+        const { asks, go } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
+        one(
+          `use my trades of ${id}`,
+          asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
+          'use the trades of my copy hyperliquid account wallet import play money practice',
+          go,
+          asks ?? 'the wallet you sign in with',
+        );
+      }
+    const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
+    if (now && now.at !== 'none' && now.made)
+      one(
+        'clear the copy',
+        asked ? 'Clear the copy, and what you did on it' : 'Clear the copied account',
+        'undo copy copied account trades hyperliquid back',
+        takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
+        asked ?? '',
+      );
+    if (now && now.at !== 'none' && now.made?.address)
+      one(
+        'forget the address',
+        'Forget the address I copied',
+        'delete remove hyperliquid account private privacy',
+        forgetIt(plug.copy),
+        'your copy stays',
+      );
+  }
   if (plug.again) {
     const { again } = plug;
     one(
@@ -596,49 +668,70 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function me(): void {
     const p = plug.person;
     if (!p) return;
-    const o = (id: string, title: string, also: string, order: PersonOrder, note = '', grave = false, more: { first?: true } = {}): void =>
-      one(id, title, also, person(s, order, title, grave), note, more);
+    // What this place can't do has no row. What it does only in its own room (a proof, a password) leads there.
+    const can = (what: PersonOrder['do']): boolean => p.can?.(what) ?? true;
+    const o = (
+      id: string,
+      title: string,
+      also: string,
+      order: PersonOrder,
+      note = '',
+      grave = false,
+      more: { first?: true } = {},
+    ): void => {
+      if (can(order.do)) one(id, title, also, person(s, order, title, grave), note, more);
+    };
     const type = (
+      what: PersonOrder['do'],
       id: string,
       title: string,
       also: string,
       fields: readonly Field[],
       order: (v: Record<string, string>) => PersonOrder | { field: string; words: string },
       note?: string,
-    ): void =>
+    ): void => {
+      if (!can(what)) return;
       one(
         id,
         title,
         also,
-        ask(
-          title,
-          fields,
-          (v) => {
-            const x = order(v);
-            return 'do' in x ? person(s, x, title) : x;
-          },
-          note ? { note } : {},
-        ),
+        formOf(s, what) ??
+          ask(
+            title,
+            fields,
+            (v) => {
+              const x = order(v);
+              return 'do' in x ? person(s, x, title) : x;
+            },
+            note ? { note } : {},
+          ),
       );
-    const by = (id: string, title: string, also: string, part = 'security'): void => one(id, title, also, room(s, 'account', part));
-    const first = val(p.first.read()),
-      who = val(p.me.read()),
+    };
+    const by = (what: PersonOrder['do'], id: string, title: string, also: string, part = 'security'): void => {
+      if (can(what)) one(id, title, also, formOf(s, what) ?? room(s, 'account', part));
+    };
+    const who = val(p.me.read()),
       safe = val(p.security.read()),
       st = val(p.standing.read()),
       dev = val(p.devices.read()),
-      keys = val(p.keys.read()),
-      tell = val(p.telling.read());
+      keys = p.keys && val(p.keys.read()),
+      tell = p.telling && val(p.telling.read());
     // The first minutes
-    if (first && !first.wallet) {
-      o('wallet', 'Make my wallet', 'create first', { do: 'make a wallet' });
-      o('connect', 'Connect a wallet of my own', 'metamask rabby ledger', { do: 'connect a wallet' });
-    }
-    if (first?.wallet && !first.wallet.backedUp) o('back up', 'Back up my wallet', 'seed key safe', { do: 'back up the wallet' });
+    const { picking } = p;
+    if (picking)
+      one('wallet', 'My wallet', 'make create first connect choose another metamask rabby ledger back up seed key safe address', {
+        to: 'go',
+        run: () => picking.set(true),
+      });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
     // Who I am
     if (who) {
-      type('name', 'Change my name', 'profile', [field('name', 'Name', who.name ?? '')], (v) => ({ do: 'change name', name: v['name']! }));
+      type('change name', 'name', 'Change my name', 'profile', [field('name', 'Name', who.name ?? '')], (v) => ({
+        do: 'change name',
+        name: v['name']!,
+      }));
       type(
+        'change handle',
         'handle',
         'Change my handle',
         'username profile',
@@ -654,8 +747,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         who.findable ? 'on' : 'off',
       );
       if (who.email && !who.email.proved) o('prove', 'Confirm my email', 'verify mail', { do: 'prove email' });
-      type('email', 'Change my email', 'mail address', [field('to', 'New email')], (v) => ({ do: 'change email', to: v['to']! }));
+      type('change email', 'email', 'Change my email', 'mail address', [field('to', 'New email')], (v) => ({
+        do: 'change email',
+        to: v['to']!,
+      }));
       type(
+        'change phone',
         'phone',
         'Change my phone number',
         'mobile text sms',
@@ -665,35 +762,38 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       one('id', 'Copy my account number', 'id support', { to: 'copy', text: who.id });
     }
     // Getting in, and proving it
-    by('password', 'Change my password', 'sign in security');
-    type('passkey', 'Add a passkey', 'sign in fingerprint face security', [field('label', 'Name it', '', 'My laptop')], (v) => ({
-      do: 'add passkey',
-      label: v['label']!,
-    }));
+    by('change password', 'password', 'Change my password', 'sign in security', 'password');
+    by('add passkey', 'passkey', 'Add a passkey', 'sign in fingerprint face security', 'passkey');
     by(
+      safe?.ways.some((w) => w.kind === 'authenticator') ? 'replace authenticator' : 'add authenticator',
       'authenticator',
       safe?.ways.some((w) => w.kind === 'authenticator') ? 'Replace my authenticator' : 'Add an authenticator',
       '2fa second step security app code',
+      'authenticator',
     );
-    by('recovery', 'Make new recovery codes', 'backup codes 2fa security');
+    by('new recovery codes', 'recovery', 'Make new recovery codes', 'backup codes 2fa security');
     o('link', 'Sign in with my wallet too', 'link connect wallet security', { do: 'link wallet' });
     for (const w of safe?.ways ?? [])
       row(`way in:${w.id}`, w.words, `way to sign in ${w.kind} security`, w.kind, [
-        ...(w.kind === 'passkey'
+        ...(w.kind === 'passkey' && can('rename passkey')
           ? [
               act(
                 'name',
                 'Rename it…',
-                ask('Rename the passkey', [field('label', 'Name', w.words)], (v) =>
-                  person(s, { do: 'rename passkey', id: w.id, label: v['label']! }, 'Rename'),
-                ),
+                formOf(s, 'rename passkey', w.id) ??
+                  ask('Rename the passkey', [field('label', 'Name', w.words)], (v) =>
+                    person(s, { do: 'rename passkey', id: w.id, label: v['label']! }, 'Rename'),
+                  ),
               ),
             ]
           : []),
         act('open', 'Open security', room(s, 'account', 'security')),
-        act('remove', 'Remove it', person(s, { do: 'remove way in', id: w.id }, `Remove ${w.words}`, true), { danger: true }),
+        ...(can('remove way in') && (w.kind === 'passkey' || w.kind === 'authenticator')
+          ? [act('remove', 'Remove it', person(s, { do: 'remove way in', id: w.id }, `Remove ${w.words}`, true), { danger: true })]
+          : []),
       ]);
     type(
+      'set mail word',
       'mail word',
       'Set the word in our real mails',
       'phishing security',
@@ -702,6 +802,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       'It stands in every real mail of ours. A mail without it is false.',
     );
     type(
+      'set idle sign-out',
       'idle',
       'Sign me out after a while',
       'idle timeout minutes auto lock security',
@@ -724,7 +825,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (dev && dev.list.filter((x) => x.signedIn).length > 1)
       o('others', 'Sign out my other devices', 'log out everywhere security', { do: 'sign out the others' }, '', true);
     for (const x of dev?.list ?? [])
-      if (!x.here)
+      if (!x.here && (x.signedIn || x.unseen))
         row(
           `device:${x.id}`,
           x.name,
@@ -732,10 +833,20 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           x.unseen ? 'new: was that you?' : x.signedIn ? 'signed in' : 'trusted',
           [
             ...(x.unseen ? [act('me', 'That was me', person(s, { do: 'that was me', id: x.id }, 'That was me'))] : []),
-            act('out', 'Sign it out', person(s, { do: 'sign out device', id: x.id }, `Sign out ${x.name}`)),
-            act('forget', 'Not mine: sign out and forget it', person(s, { do: 'forget device', id: x.id }, `Forget ${x.name}`, true), {
-              danger: true,
-            }),
+            ...(x.signedIn ? [act('out', 'Sign it out', person(s, { do: 'sign out device', id: x.id }, `Sign out ${x.name}`))] : []),
+            // Only a device the service remembers can be forgotten: a sign-in by itself is ended.
+            ...(!x.signedIn || !p.can
+              ? [
+                  act(
+                    'forget',
+                    'Not mine: sign out and forget it',
+                    person(s, { do: 'forget device', id: x.id }, `Forget ${x.name}`, true),
+                    {
+                      danger: true,
+                    },
+                  ),
+                ]
+              : []),
           ],
           x.unseen ? { first: true } : {},
         );
@@ -771,12 +882,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         else one(`todo ${x.what}`, x.words, 'security checked', room(s, 'account', 'security'));
       }
     if (st?.brokenInto)
-      type('stolen', 'Tell about stolen money', 'hacked police report', [field('words', 'What happened')], (v) => ({
+      type('tell of stolen money', 'stolen', 'Tell about stolen money', 'hacked police report', [field('words', 'What happened')], (v) => ({
         do: 'tell of stolen money',
         words: v['words']!,
       }));
     if (st?.limits.length && !st.appeal)
       type(
+        'appeal',
         'appeal',
         'Say that a limit is wrong',
         'appeal blocked limited',
@@ -787,23 +899,54 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (st?.closing) o('keep', 'Keep my account after all', 'closing stop delete', { do: 'keep account' }, '', false, { first: true });
     else o('close', 'Close my account', 'delete leave remove', { do: 'close account' }, '', true);
     // Keys
-    by('key', 'Make an API key', 'program bot keys', 'keys');
+    by('make key', 'key', 'Make an API key', 'program bot keys', 'keys');
     for (const k of keys?.list ?? [])
       if (!k.over)
         row(`key:${k.id}`, k.name, 'api key program agent', `starts with ${k.starts}`, [
           act('open', 'Open it', room(s, 'account', 'keys')),
-          act('replace', 'Replace it…', room(s, 'account', 'keys')),
+          ...(can('replace key') ? [act('replace', 'Replace it…', room(s, 'account', 'keys'))] : []),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
+    if (p.traders)
+      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key app', room(s, 'account', 'keys'));
+    for (const t of (p.traders && val(p.traders.read())) ?? [])
+      if (can('stop trading for me'))
+        o(
+          `trader:${t.id}`,
+          t.id === 'app'
+            ? 'Take this device’s permission to trade back'
+            : t.id === 'stops'
+              ? 'Take the stops’ permission back'
+              : `Take the permission to trade back from ${(p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
+          'revoke end agent session stop trading for me lost phone device',
+          { do: 'stop trading for me', id: t.id },
+          '',
+          true,
+        );
+    if (p.letters)
+      one(
+        'letters',
+        'Write to Support',
+        'support help contact customer service complaint message letter ticket chat person write to us',
+        room(s, 'account', 'support'),
+      );
     // Being told
+    if (p.telling)
+      one(
+        'telling',
+        'What we tell you',
+        'notifications notify messages mail push telegram text alerts tell me',
+        room(s, 'account', 'telling'),
+      );
+    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way !== 'app' && w.state !== 'off') {
-        const way = w.way,
-          by2 = { email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way];
+        const way = w.way;
         type(
+          'tell me by',
           `reach ${way}`,
-          `Reach me ${by2}`,
+          `Reach me ${by2[way]}`,
           'notifications tell',
           [{ ...field('to', 'Where'), hint: w.to ?? 'empty turns it off', free: true }],
           (v) => ({ do: 'tell me by', way, to: v['to'] || null }),
@@ -815,11 +958,11 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `tell:${a.id}`,
           `Tell me about ${a.words}`,
           'notifications messages',
-          a.on.length ? a.on.join(', ') : 'off',
+          a.on.length ? a.on.map((way) => by2[way]).join(', ') : 'off',
           a.can.map((way) =>
             act(
               `tell ${way}`,
-              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${{ app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way]}`,
+              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${by2[way]}`,
               person(s, { do: 'tell me about', id: a.id, way, on: !a.on.includes(way) }, a.words),
             ),
           ),
@@ -828,7 +971,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
 
   function settings(): void {
     const p = plug.person,
-      now = p && val(p.settings.read());
+      now = p?.settings && val(p.settings.read());
     if (!p || !now) return;
     const set = (x: Partial<typeof now>, words: string, was: Partial<typeof now>): Do =>
       work(async () => {
@@ -841,7 +984,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             }
           : a;
       });
-    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void =>
+    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void => {
+      if (now[k] === undefined) return;
       one(
         `set:${k}`,
         title,
@@ -849,12 +993,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         set({ [k]: !now[k] }, `${title}: ${now[k] ? 'off' : 'on'}.`, { [k]: now[k] }),
         now[k] ? 'on' : 'off',
       );
+    };
     // A product that covers amounts itself has a place for it.
     if (!s.places().some((x) => x.id === 'hide')) flip('hideAmounts', 'Hide amounts', 'cover privacy private balances show');
     flip('clearColours', 'Colours everyone can tell apart', 'colour blind red green');
     flip('sounds', 'Sounds', 'sound mute quiet');
     flip('keys', 'Trading keys', 'keyboard shortcuts hotkeys');
-    for (const l of now.languages)
+    for (const l of now.languages ?? [])
       if (l.code !== now.language)
         one(
           `language:${l.code}`,
@@ -862,7 +1007,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `language ${l.code} setting`,
           set({ language: l.code }, `Language: ${l.name}.`, { language: now.language }),
         );
-    for (const c of now.currencies)
+    for (const c of now.currencies ?? [])
       if (c !== now.currency)
         one(
           `currency:${c}`,

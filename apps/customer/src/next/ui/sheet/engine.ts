@@ -7,7 +7,7 @@ import { ahead, C, hair, kept, level, past, pen, upright, type Then } from './dr
 import { brief, dollars, held, pct, placesOf, plain, tone } from './figures.ts';
 import { Histories, type Want } from './histories.ts';
 import { dayWord, moveWord, placeOf, rangeOf, REACH, spanOf, stamp, timeWord, type Line } from './moment.ts';
-import { figuresOf, ifAll, marksOf, markOf, readNow, type If, type Kind, type Now, type Room, type Row } from './rows.ts';
+import { countedOf, figuresOf, ifAll, marksOf, markOf, readNow, type If, type Kind, type Now, type Room, type Row } from './rows.ts';
 
 type Cell = readonly [text: string, tone?: string];
 interface Drawn {
@@ -538,7 +538,7 @@ export class Engine {
       }
     }
     const m = this.line.moment,
-      i = m.is === 'if' ? ifAll(this.plug, this.now, m.move) : null,
+      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move) : null,
       then = this.time();
     this.fit(then.from);
     for (const d of this.rows.values()) {
@@ -859,12 +859,13 @@ export class Engine {
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
+          i.unsure ? 'A forced close can’t be ruled out.' : '',
           stops.length ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? 'their stops' : 'its stop'}.` : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -879,7 +880,7 @@ export class Engine {
         p.change,
         by === null || !c || (Math.abs(by) < 0.005 && !n.positions.size)
           ? ''
-          : `${dollars(by, 2, true)}  ${Number(c.from) ? pct(by / Number(c.from)) : ''} today`,
+          : `${dollars(by, 2, true)}  ${Number(c.from) ? pct(by / Number(c.from)) : ''} in 24h`,
         tone(by),
       );
       const l = held(this.plug.leaving?.read()),
@@ -1026,7 +1027,7 @@ export class Engine {
         .slice(0, 3);
     put(p.when, r.name);
     put(p.total, step(mark));
-    put(p.change, d === null ? '' : `${pct(d)} today`, tone(d));
+    put(p.change, d === null ? '' : `${pct(d)} in 24h`, tone(d));
     put(
       p.words,
       wild.length
@@ -1126,6 +1127,12 @@ export class Engine {
       }
     }
     // the right side: what is left of everything after a fall or a rise
+    if (countedOf(this.plug) !== 'all') {
+      g.fillStyle = C.soft;
+      g.fillText('Your trades aren’t counted yet', X(-REACH), cy - 11 * k);
+      this.axis(h, t, W1, W2);
+      return;
+    }
     const all: [number, number][] = [];
     for (let j = -40; j <= 40; j++) {
       const mv = (j / 40) * REACH;
@@ -1222,7 +1229,7 @@ export class Engine {
     g.font = `460 ${12 * k}px Inter`;
     g.textBaseline = 'middle';
     g.fillStyle = C.soft;
-    const say = 'How many moved how far today';
+    const say = 'How many moved how far in 24h';
     g.fillText(say, X(REACH) - g.measureText(say).width, 9 * k);
   }
   private axis(h: HeadParts, t: Then, W1: number, W2: number): void {

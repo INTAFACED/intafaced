@@ -1,5 +1,6 @@
 /** How a phone page opens another: as a sheet above the one at `at` (−1 is Home). Null closes what stands above `at`. */
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { drawnAt } from '../../base/larger-text.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Page } from '../columns/trail.ts';
 
@@ -50,7 +51,8 @@ export function afterLift(f: () => void): void {
 
 /**
  * The keyboard while somebody types. An iPhone lays it over the page and leaves the page as tall as it was, and moves what is seen up by `pan`
- * when the field would lie under it; an Android phone makes the page shorter by it. `lift` is what of the page's foot is covered then, and `see`
+ * when the field would lie under it; since iOS 26 it calls the window as short as what is left of it all the same, so the page itself is
+ * measured. An Android phone makes the page shorter by it. `lift` is what of the page's foot is covered then, and `see`
  * how much of the page can be seen. All three are 0 when nobody types: after the keyboard an iPhone may go on telling a rest of some 24 px.
  */
 export interface Keyboard {
@@ -70,19 +72,40 @@ export function keyboardAt(field: boolean, full: number, tallest: number, seen: 
   const by = Math.max(0, Math.min(over, Math.round(pan)));
   return { types: true, lift: Math.round(over - by), pan: by, see: Math.round(seen) };
 }
+/** What two fingers added to the size in which the page is drawn by itself. 1: nothing. */
+export const enlargedBy = (scale: number, drawn: number): number => (scale / drawn > 1.01 ? scale / drawn : 1);
+/**
+ * How tall the part in sight would be, and how far down it begins, without that: less of the page in sight is no keyboard then. `top`: where the
+ * page's own upper edge stands. An iPhone that moved the page up tells it there, or in `offsetTop`, or in both.
+ */
+export function inSight(v: Pick<VisualViewport, 'height' | 'scale' | 'offsetTop'>, drawn: number, top = 0): [seen: number, pan: number] {
+  const by = enlargedBy(v.scale, drawn);
+  return [v.height * by, by > 1 ? 0 : Math.max(v.offsetTop, -top)];
+}
 let keys = NONE,
-  tallest = 0;
+  tallest = 0,
+  rule: HTMLElement | null = null;
+/** As tall as every page that is drawn over the whole window, and it stands where they stand. */
+const ruler = (): HTMLElement => {
+  if (!rule?.isConnected) {
+    rule = document.createElement('i');
+    rule.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1';
+    document.documentElement.append(rule);
+  }
+  return rule;
+};
 const hear = new Set<() => void>();
 if (typeof window !== 'undefined') {
   const v = window.visualViewport,
     look = (): void => {
-      tallest = Math.max(tallest, innerHeight);
+      const page = ruler(),
+        full = page.offsetHeight || innerHeight;
+      tallest = Math.max(tallest, full);
       const next = keyboardAt(
         !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
-        innerHeight,
+        full,
         tallest,
-        v?.height ?? innerHeight,
-        v?.offsetTop ?? 0,
+        ...inSight(v ?? { height: innerHeight, scale: 1, offsetTop: 0 }, drawnAt(), page.getBoundingClientRect().top),
       );
       if (next.types === keys.types && next.lift === keys.lift && next.pan === keys.pan && next.see === keys.see) return;
       keys = next;
@@ -94,13 +117,14 @@ if (typeof window !== 'undefined') {
     // What an iPhone moved up for the keyboard it doesn't always move back.
     clearTimeout(after);
     after = setTimeout(() => {
-      if (!keys.types && (v?.offsetTop || scrollY)) scrollTo(0, 0);
+      if (!keys.types && enlargedBy(v?.scale ?? 1, drawnAt()) === 1 && (v?.offsetTop || scrollY)) scrollTo(0, 0);
     }, 360);
   };
   tallest = innerHeight;
   addEventListener('focusin', soon);
   addEventListener('focusout', soon);
   addEventListener('resize', look);
+  addEventListener('scroll', look);
   v?.addEventListener('resize', look);
   v?.addEventListener('scroll', look);
   addEventListener('orientationchange', () => {
@@ -125,3 +149,34 @@ export const useTyping = (): boolean =>
     () => keys.types,
     () => false,
   );
+
+const FORM = new Set<Any['k']>([
+  'swap',
+  'trade',
+  'taken',
+  'exit',
+  'margin',
+  'close',
+  'sell',
+  'send',
+  'shift',
+  'people',
+  'suresell',
+  'sure',
+  'suremoney',
+  'markets',
+]);
+/** An order that didn't go out offers itself again. Once the next one has its answer that offer is over: it would send the order a second time. */
+const over = (p: Any): boolean => FORM.has(p.k) || (p.k === 'done' && p.out.result === 'refused');
+/** How many of the sheets stay under a page that is opened from the one at `from`. */
+export function staysUnder(sheets: readonly Any[], from: number, page: Any): number {
+  const opener = sheets[from]?.k,
+    answers =
+      (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&
+      (opener === 'sure' || opener === 'suremoney' || opener === 'suresell');
+  if (!answers) return from + 1;
+  // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
+  let stays = from;
+  while (stays > 0 && over(sheets[stays - 1]!)) stays--;
+  return stays;
+}

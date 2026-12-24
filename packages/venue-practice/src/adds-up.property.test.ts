@@ -26,24 +26,30 @@ const HOUR = 3_600_000;
 const SCALE = 10n ** 18n;
 
 interface Held {
+  /** What the account is worth: its dollars and what its open positions made so far. */
   readonly dollars: Amount;
   readonly coins: Record<string, Amount>;
 }
 
 /**
- * What the account must hold by its own records, added up without the engine: start + profit - fees + funding + what was covered - what
- * was taken + what came in - what went out. A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
+ * What the account must be worth by its own records, added up without the engine: start + what its sales brought - what its purchases
+ * cost - fees + funding + what was covered - what was taken + what came in - what went out, and what is still open at the mark price. It
+ * uses no entry price, no cost and no result of the engine's: like Hyperliquid's those are cut, and the money must be exact all the same.
+ * A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
  */
-function byTheRecords(w: World, no: number): Held {
+function byTheRecords(w: World, no: number, marks: ReadonlyMap<string, Amount>): Held {
   const db = new DatabaseSync(w.copy(), { readOnly: true });
   const all = (sql: string) => db.prepare(sql).all(no) as { body: string; kind: string; amount: string }[];
   const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
   let total = ZERO;
   const coins: Record<string, Amount> = {};
+  const open = new Map<string, Amount>();
   for (const r of all('SELECT body FROM fills WHERE account = ?')) {
     const fill = JSON.parse(r.body);
     if (!fill.symbol.endsWith('-USDC')) {
-      total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+      const by = fill.side === 'buy' ? n(fill.amount) : -n(fill.amount);
+      open.set(fill.symbol, (open.get(fill.symbol) ?? ZERO) + by);
+      total -= (by * n(fill.price)) / SCALE + n(fill.venueFee) + n(fill.builderFee);
       continue;
     }
     const coin = fill.symbol.slice(0, -'-USDC'.length);
@@ -53,6 +59,7 @@ function byTheRecords(w: World, no: number): Held {
     total += bought ? -worth : worth - n(fill.venueFee) - n(fill.builderFee);
     coins[coin] = (coins[coin] ?? ZERO) + (bought ? n(fill.amount) - n(fill.venueFee) : -n(fill.amount));
   }
+  for (const [symbol, size] of open) if (size !== ZERO) total += (size * marks.get(symbol)!) / SCALE;
   for (const r of all('SELECT body FROM arrivals WHERE account = ?')) total += n(JSON.parse(r.body).amount);
   for (const r of all('SELECT body FROM withdrawals WHERE account = ?')) {
     const gone = JSON.parse(r.body);
@@ -65,10 +72,15 @@ function byTheRecords(w: World, no: number): Held {
   return { dollars: total, coins };
 }
 
-/** The same, as the exchange answers it. */
-async function byTheVenue(w: World, who: Person): Promise<Held> {
+/** The same, as the exchange answers it, with the mark prices it counts the open positions at. */
+async function byTheVenue(w: World, who: Person): Promise<Held & { readonly marks: ReadonlyMap<string, Amount> }> {
   const [dollars, ...coins] = (await w.venue.balances(who.account)).value;
-  return { dollars: dollars!.total, coins: Object.fromEntries(coins.map((c) => [c.asset, c.total])) };
+  const open = (await w.venue.positions(who.account)).value;
+  return {
+    dollars: open.reduce((sum, p) => sum + p.unrealisedPnl, dollars!.total),
+    coins: Object.fromEntries(coins.map((c) => [c.asset, c.total])),
+    marks: new Map(open.map((p) => [p.symbol, p.markPrice])),
+  };
 }
 const said = ({ dollars, coins }: Held) => ({
   dollars: f(dollars),
@@ -145,7 +157,10 @@ async function play(seed: number) {
       ...['BTC', 'HYPE'].flatMap((coin) => {
         const own = COINS.find((one) => one.coin === coin)!;
         const [amount, one] = [own.size(d.up(12)), { symbol: `${coin}-USDC`, builderFee: side === 'sell' ? more.builderFee : null }];
-        return [() => market(side, { amount, price: price(own, side === 'buy' ? 0.05 : -0.05), ...one })];
+        return [
+          () => market(side, { amount, price: price(own, side === 'buy' ? 0.05 : -0.05), ...one }),
+          () => order(side, { amount, price: price(own, (side === 'buy' ? -1 : 1) * d.next() * 0.01), ...one }),
+        ];
       }),
       () => ({
         kind: 'withdraw',
@@ -211,20 +226,33 @@ async function play(seed: number) {
     }
   }
   expect(w.warnings).toEqual([]);
-  let [fills, liquidated, coinTrades, wentOut] = [0, 0, 0, 0];
-  const totals = async () => Promise.all(people.map(async (who) => said(await byTheVenue(w, who))));
-  const before = await totals();
+  let [fills, liquidated, coinTrades, coinWaited, wentOut] = [0, 0, 0, 0, 0];
+  for (const who of people) {
+    const waits = (await w.venue.openOrders(who.account)).value.filter((o) => o.symbol.endsWith('-USDC') && o.side === 'sell');
+    for (const { asset, free, locked, total } of (await w.venue.balances(who.account)).value) {
+      expect(f(free + locked), `seed ${seed}: ${asset} free and held`).toBe(f(total));
+      if (asset === 'USDC') continue;
+      const promised = waits.filter((o) => o.symbol === `${asset}-USDC`).reduce((sum, o) => sum + o.remaining, ZERO);
+      expect([free >= ZERO, f(locked)], `seed ${seed}: no ${asset} is promised twice`).toEqual([true, f(promised)]);
+    }
+  }
+  const totals = async () => Promise.all(people.map((who) => byTheVenue(w, who)));
+  const held = await totals();
+  const before = held.map(said);
   expect(
-    people.map((_, i) => said(byTheRecords(w, i + 1))),
-    `seed ${seed}: the balances against the records`,
+    held.map(({ marks }, i) => said(byTheRecords(w, i + 1, marks))),
+    `seed ${seed}: what each is worth against the records`,
   ).toEqual(before);
   w.restart();
-  expect(await totals().catch(() => before), `seed ${seed}: the balances after a restart`).toEqual(before);
+  COINS.forEach(show);
+  expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {
     const own = (await w.venue.fills(who.account, new Date(0))).value;
     fills += own.length;
-    coinTrades += own.filter((one) => one.symbol.endsWith('-USDC')).length;
+    const coins = own.filter((one) => one.symbol.endsWith('-USDC'));
+    coinTrades += coins.length;
+    coinWaited += coins.filter((one) => one.role === 'maker').length;
     wentOut += (await w.venue.departures(who.account)).value.length;
     // What futures made is what is there now, less all that came in from outside and plus all that went out.
     const { value } = await w.venue.accountHistory(who.account, 'all');
@@ -242,13 +270,13 @@ async function play(seed: number) {
     expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }
-  return { acted, fills, liquidated, coinTrades, wentOut };
+  return { acted, fills, liquidated, coinTrades, coinWaited, wentOut };
 }
 
 // Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
 // commit against its own entries; this adds the fills, fees and funding up on their own and must reach the same balance.
 describe('money adds up after any mix of orders, coins, deposits, withdrawals, prices, liquidations, funding and restarts', () => {
-  const total = { fills: 0, liquidated: 0, coinTrades: 0, wentOut: 0 };
+  const total = { fills: 0, liquidated: 0, coinTrades: 0, coinWaited: 0, wentOut: 0 };
   it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
     'seed %i',
     async (seed) => {
@@ -256,6 +284,7 @@ describe('money adds up after any mix of orders, coins, deposits, withdrawals, p
       total.fills += run.fills;
       total.liquidated += run.liquidated;
       total.coinTrades += run.coinTrades;
+      total.coinWaited += run.coinWaited;
       total.wentOut += run.wentOut;
     },
     60_000,
@@ -265,6 +294,7 @@ describe('money adds up after any mix of orders, coins, deposits, withdrawals, p
     expect(total.fills).toBeGreaterThan(200);
     expect(total.liquidated).toBeGreaterThan(2);
     expect(total.coinTrades).toBeGreaterThan(40);
+    expect(total.coinWaited).toBeGreaterThan(20);
     expect(total.wentOut).toBeGreaterThan(20);
   });
 });

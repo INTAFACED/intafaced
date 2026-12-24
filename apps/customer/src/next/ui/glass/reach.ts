@@ -2,11 +2,12 @@
 import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
-import { add, round } from '../../base/dec.ts';
+import { add } from '../../base/dec.ts';
+import { madeBy } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Counted, Dec } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
-import { rangeOf, spanOf, type Span } from '../sheet/moment.ts';
+import { dayWord, rangeOf, spanOf, type Span } from '../sheet/moment.ts';
 
 export const fits = (points: readonly Point[] | null, ms: number): number => {
   const first = points?.find((p) => p.v > 0)?.t,
@@ -26,13 +27,13 @@ export function useSpans(all: readonly (readonly [Span, string])[]): readonly (r
 export const notYet = (why: string, what = 'This'): string =>
   forPeople(why) ? `${what} isn’t known: ${why[0]!.toLowerCase()}${why.slice(1, -1)}` : `${what} can’t be read right now`;
 /** What a place, or everything, made in the last 24 hours, in cents. Null: not known, or nobody asks. */
-export function useMadeToday(of: Counted | null): Dec | null {
+export function useMadeInADay(of: Counted | null): Dec | null {
   const plug = usePlug(),
     c = useKnown(of ? plug.change('1D', of) : undefined);
-  return c ? round(add(c.trading, c.coins, c.funding, c.fees), 2, 'half-up') : null;
+  return c ? madeBy(c) : null;
 }
-/** What the span on the line brought. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
-const SAYS: Record<Span, string> = { day: 'today', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
+/** What the span on the line brought. "Today" is the calendar day, as in Activity, so the last 24 hours never carry that name. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
+const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
 /** `why`: it can't be known now, and this is the reason, in words. */
 export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null } {
   const plug = usePlug(),
@@ -40,13 +41,15 @@ export function useGain(span: Span): { did: Dec | null; share: Dec | null; word:
     c = 'value' in k ? k.value : null,
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
-    young = span !== 'day' && fits(points, ms) < ms;
+    young = span !== 'day' && fits(points, ms) < ms,
+    first = points?.find((p) => p.v > 0);
   const did = c ? [c.trading, c.coins, c.funding, c.fees].reduce((x, y) => add(x, y), '0') : null,
     had = c ? Number(c.from) + Math.max(0, Number(c.deposits)) : 0;
   return {
     did,
     share: did && had > 0 ? (Number(did) / had).toFixed(6) : null,
-    word: young ? 'since you began' : SAYS[span],
+    // what they had before a gap isn't known, so that isn't their beginning
+    word: !young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began',
     why: k.is === 'unknown' ? k.why : null,
   };
 }

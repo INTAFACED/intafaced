@@ -259,10 +259,12 @@ function packageDeps(root) {
 const HOST_LINE = "const HOST = 'api.hyperliquid.xyz';";
 const PEOPLE = /\busers?\b|\bvault/i;
 /**
- * The two packages that reach the real exchange, each only to read, and in each the one file that names it. The first reads prices for our
+ * The three packages that reach the real exchange, each only to read, and in each the one file that names it. The first reads prices for our
  * servers and never names an account (project-state#5356). The second reads a public account in the visitor's own browser, and only the page
  * without an account of ours may load it: the app that can sign never holds a line to the real exchange (project-state#5318). So nobody
- * else loads a file of that page either, or the reader would come along behind it. `page` is its folder and the one file that opens it.
+ * else loads a file of that page either, or the reader would come along behind it: `named` finds a path into its folder, and `entry` is the
+ * one file that opens it. The third reads the public account that somebody wants to have as play money, and only the play-money exchange
+ * may load it (project-state decision PR #5606).
  */
 const READERS = [
   {
@@ -270,14 +272,21 @@ const READERS = [
     imports: ['@intafaced/venue-hyperliquid/public-wire', '@intafaced/ledger-client/money'],
     lines: [HOST_LINE, '`https://${HOST}/info`', '`wss://${HOST}/ws`'],
     never: PEOPLE,
-    page: null,
+    only: null,
   },
   {
     root: 'packages/account-reader/',
     imports: ['@intafaced/venue-hyperliquid/wire-json', '@intafaced/ledger-client/money'],
     lines: [HOST_LINE, '`wss://${HOST}/ws`'],
     never: null,
-    page: { folder: 'apps/customer/src/next/public/', named: /\bnext\/public\//, entry: 'apps/customer/walk-away.html' },
+    only: { folder: 'apps/customer/src/next/public/', named: /\bnext\/public\//, entry: 'apps/customer/walk-away.html' },
+  },
+  {
+    root: 'packages/address-reader/',
+    imports: ['@intafaced/venue-hyperliquid/wire-json', '@intafaced/ledger-client/money'],
+    lines: [HOST_LINE, '`https://${HOST}/info`', '`wss://${HOST}/ws`'],
+    never: null,
+    only: { folder: 'packages/venue-practice/src/', named: null, entry: null },
   },
 ].map((reader) => ({ ...reader, name: reader.root.split('/')[1], door: `${reader.root}src/door.ts` }));
 const readerOf = (rel) => READERS.find(({ root }) => rel.startsWith(root));
@@ -354,7 +363,7 @@ const pathsIn = (code, rel) =>
     ([, path]) => `${posix.normalize(path.startsWith('.') ? posix.join(posix.dirname(rel), path) : path)}/`,
   );
 /**
- * Everybody else goes through a reader's one entry, and the reader of accounts belongs to the page without an account. This names the line at
+ * Everybody else goes through a reader's one entry, and a reader of accounts belongs to one folder alone. This names the line at
  * fault early. What can't be read here, `noAccountReader` in the app's build settings still finds: it asks the build which files it took.
  */
 export function checkReaderUse(text, rel) {
@@ -363,13 +372,14 @@ export function checkReaderUse(text, rel) {
   const code = withoutComments(text.replace(ONLY_TYPES, ''));
   // A test that Node runs may read a reader's file as text. It ships nowhere.
   const loaded = SOURCE.test(rel) && !rel.endsWith('.node-test.mjs') ? pathsIn(code, rel) : [];
-  return READERS.flatMap(({ name, page }) => {
+  return READERS.flatMap(({ name, only }) => {
     if (loaded.some((path) => path.includes(`/${name}/`) && path !== `@intafaced/${name}/`))
       return [`loads a file from inside ${name}; use its one entry`];
-    if (page === null || rel.startsWith(page.folder) || rel === page.entry) return [];
+    if (only === null || rel.startsWith(only.folder) || rel === only.entry) return [];
+    const { folder, named, entry } = only;
     const out = [];
-    if (loaded.includes(`@intafaced/${name}/`)) out.push(`loads ${name}, and only ${page.folder} may`);
-    if (paths.some((path) => page.named.test(path))) out.push(`leads into ${page.folder}, and only ${page.entry} may`);
+    if (loaded.includes(`@intafaced/${name}/`)) out.push(`loads ${name}, and only ${folder} may`);
+    if (named && paths.some((path) => named.test(path))) out.push(`leads into ${folder}, and only ${entry} may`);
     return out;
   });
 }

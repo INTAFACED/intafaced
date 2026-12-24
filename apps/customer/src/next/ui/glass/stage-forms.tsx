@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
-import { COIN_NOW, buysWith, coinWaits, sells } from '../columns/can.ts';
+import { buysWith, sells } from '../columns/can.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -26,6 +27,7 @@ import {
   tone,
   typedNumber,
   useAsset,
+  useHeld,
   useKnown,
   useMarket,
   usePlug,
@@ -33,12 +35,15 @@ import {
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
+import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
+import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
-import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, useBack, useTyped } from './stage-parts.tsx';
-import { Ends, Review, ReviewSale } from './stage-sure.tsx';
+import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, onItsWay, useBack, useTyped } from './stage-parts.tsx';
+import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
+import { useRecord } from '../columns/made.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -50,12 +55,12 @@ const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?
  * The review stands in the place of the form, and the form waits under it with everything that was typed. What was asked for is frozen: a price that moves
  * by itself changes nothing in it, and going back takes the review away, so that never an older figure stands beside a newer one.
  */
-function useAsk<T>(): [T | null, (x: T) => void, () => void] {
+export function useAsk<T>(): [T | null, (x: T) => void, () => void] {
   const [asked, ask] = useState<T | null>(null);
   useBack(!!asked, () => ask(null));
   return [asked, ask, () => ask(null)];
 }
-const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; children: ReactNode }): JSX.Element => (
+export const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; children: ReactNode }): JSX.Element => (
   <>
     {asked ? review : null}
     <div className="form" hidden={asked}>
@@ -63,7 +68,7 @@ const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; 
     </div>
   </>
 );
-const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JSX.Element => (
+export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JSX.Element => (
   <div className="f-head">
     {children}
     {more}
@@ -474,7 +479,17 @@ export function TradeForm({
 
 // ---------------------------------------------------------------- buying and selling a coin
 /** A coin that lies in the wallet is sold there. Only one that was bought in trading is sold in trading. */
-export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 'sell'; amount?: string }): JSX.Element {
+export function SwapForm({
+  id,
+  way: first,
+  amount,
+  at,
+}: {
+  id: string;
+  way: 'buy' | 'sell';
+  amount?: string;
+  /** The price it waits for, when a sentence said one. */ at?: Dec;
+}): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
     sym = a?.symbol,
@@ -483,7 +498,8 @@ export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 
     here = mine.some((h) => h.where === 'trading'),
     could = !!a && sells(plug, a, mine),
     [way, turn] = useState(first),
-    [from, take] = useState<'wallet' | 'trading'>('wallet'),
+    // What lies in the wallet goes at the price of now. Only what lies in trading can wait for one.
+    [from, take] = useState<'wallet' | 'trading'>(at && here ? 'trading' : 'wallet'),
     was = useRef(wallet);
   if (wallet) was.current = true;
   const [asked, ask, back] = useAsk<Draft | SaleAsk>(),
@@ -531,7 +547,7 @@ export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 
       {sale ? (
         <Sell key="wallet" id={id} ask={ask} {...typed} />
       ) : (
-        <Exchange key={way} id={id} way={way} ask={ask} still={!!asked} {...typed} />
+        <Exchange key={way} id={id} way={way} ask={ask} still={!!asked} {...typed} {...(first === way && at ? { at } : {})} />
       )}
     </Form>
   );
@@ -540,12 +556,14 @@ function Exchange({
   id,
   way,
   amount,
+  at: first,
   ask: review,
   still,
 }: {
   id: string;
   way: 'buy' | 'sell';
   amount?: string;
+  at?: Dec;
   ask(d: Draft): void;
   still: boolean;
 }): JSX.Element {
@@ -559,10 +577,11 @@ function Exchange({
   useLive(a?.own ? plug.book(a.own) : NO_BOOK);
   const [text, set] = useState(amount ?? ''),
     [coins, count] = useState(way === 'sell'),
-    [at, wait] = useState(''),
-    [kind, turn] = useState<When>('now'),
+    [at, wait] = useState(first ?? ''),
+    [kind, turn] = useState<When>(first ? 'at' : 'now'),
     buys = way === 'buy',
-    waits = coinWaits(plug);
+    // At a price of its own nothing is about: that is what goes through, or nothing does.
+    about = kind === 'at' ? '' : 'about ';
   // "0.01 btc" and "$500" say themselves what they count.
   const said = amountSaid(text, a?.symbol),
     word = said.in,
@@ -594,13 +613,12 @@ function Exchange({
   };
   useShown({
     market: a?.own ?? undefined,
-    press:
-      still || !waits
-        ? undefined
-        : (p) => {
-            turn('at');
-            wait(stepped(p));
-          },
+    press: still
+      ? undefined
+      : (p) => {
+          turn('at');
+          wait(stepped(p));
+        },
     lines: [
       ...others(all),
       ...(kind === 'at' && good(at)
@@ -644,7 +662,7 @@ function Exchange({
             <span>
               {other ? (
                 <>
-                  {gives ? 'You get about ' : buys ? 'You pay about ' : 'You sell about '}
+                  {`${gives ? 'You get' : buys ? 'You pay' : 'You sell'} ${about}`}
                   <b>{sum(other)}</b>
                 </>
               ) : (
@@ -694,28 +712,21 @@ function Exchange({
           }}
         />
       )}
-      {waits ? (
-        <div className="f-when">
-          <Lens<When> label="When" of={WHEN} on={kind} set={start} />
-          {kind === 'at' ? (
-            <Small
-              label={buys ? 'At or below' : 'At or above'}
-              dollars
-              value={at}
-              set={wait}
-              go={go}
-              placeholder={m ? priced(m, quote?.mark) : ''}
-            />
-          ) : (
-            <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
-          )}
-        </div>
-      ) : (
-        <Say>
-          {quote ? `${priced(m, quote.mark)} for one now. ` : ''}
-          {COIN_NOW}
-        </Say>
-      )}
+      <div className="f-when">
+        <Lens<When> label="When" of={WHEN} on={kind} set={start} />
+        {kind === 'at' ? (
+          <Small
+            label={buys ? 'At or below' : 'At or above'}
+            dollars
+            value={at}
+            set={wait}
+            go={go}
+            placeholder={m ? priced(m, quote?.mark) : ''}
+          />
+        ) : (
+          <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
+        )}
+      </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {n ? 'Review' : 'Type how much'}
@@ -871,7 +882,7 @@ function One({
   const plug = usePlug(),
     a = useAsset(id),
     m = useMarket(market),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    p = useHeld(market),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -886,16 +897,18 @@ function One({
     [text, set] = useState<string | null>(null),
     value = text ?? from,
     price = good(value);
-  const draft: Draft | null = price ? { do: 'protect', market, stop: stops ? price : 'keep', target: stops ? 'keep' : price } : null,
-    v = draft && p ? plug.preview(draft) : null,
+  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
     changed = !!price && (!now || cmp(price, now) !== 0),
-    ready = !!draft && !!p && changed && trouble?.weight !== 'stops',
+    ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
     };
   const share = price && mark && isDec(mark) ? abs(sub(div(price, mark, 'half-up'), '1')) : null,
-    brings = stops ? atStop(v) : atTarget(v),
+    brings = p ? endMakes(p, what, v) : null,
+    spot = m?.kind === 'spot',
+    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -921,9 +934,13 @@ function One({
     return (
       <>
         <Head>
-          <b>{known(plug.positions.read()) ? 'This trade is closed' : (a?.name ?? id)}</b>
+          <b>{spot || !known(plug.positions.read()) ? (a?.name ?? id) : 'This trade is closed'}</b>
         </Head>
-        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+        {spot ? (
+          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+        ) : (
+          <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+        )}
       </>
     );
   return (
@@ -931,7 +948,13 @@ function One({
       <Head
         more={
           <small>
-            {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+            {p.coin ? (
+              `${many(p.size)} ${a?.symbol ?? id} you own`
+            ) : (
+              <>
+                {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+              </>
+            )}
           </small>
         }
       >
@@ -967,14 +990,17 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{stops ? 'If it fires, this trade makes' : 'If it gets there, this trade makes'}</span>
+        <span>{stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
         <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+        {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && price && mark ? (
           <>
             <small>
               From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.
             </small>
-            <small>The first counts from where you got in, {priced(m, p.entry)}.</small>
+            <small>
+              {p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first counts from where you got in, ${priced(m, p.entry)}.`}
+            </small>
           </>
         ) : null}
         {days ? (
@@ -988,17 +1014,298 @@ function One({
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stops && !p.stop ? (
         <Say>
-          {p.guardsRead === 'known'
-            ? `Without a stop you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
-            : 'Its stop can’t be read right now, so it may have one already.'}
+          {p.read !== 'known'
+            ? 'Its stop can’t be read right now, so it may have one already.'
+            : `Without a stop you can lose all of it: ${cash(p.value)}. ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`}
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {changed ? 'Review' : `Your ${what} stands here`}
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} /> : null}
-      <TradeCard market={market} a={a} quiet />
+      {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the money behind a trade
+const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
+/** By hand, or by itself each time too little is left in it. */
+const WAYS = [
+  ['add', 'Add margin'],
+  ['take', 'Take out'],
+  ['self', 'By itself'],
+] as const;
+export function MarginForm({
+  id,
+  market,
+  way,
+  amount,
+  top,
+}: {
+  id: string;
+  market: MarketId;
+  way?: Way | 'self';
+  amount?: Dec;
+  top?: { at?: Dec; each?: Dec; most?: Dec };
+}): JSX.Element {
+  const [asked, ask, back] = useAsk<Draft>(),
+    [on, turn] = useState<Way | 'self'>(way ?? 'add'),
+    plug = usePlug(),
+    own = useKnown(plug.positions)?.find((x) => x.market === market)?.marginMode === 'isolated';
+  return (
+    <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
+      {on === 'self' && own ? (
+        <ByItself id={id} market={market} said={top} ask={ask} turn={turn} />
+      ) : (
+        <Behind
+          id={id}
+          market={market}
+          way={on === 'self' ? 'add' : on}
+          amount={amount}
+          still={!!asked}
+          ask={ask}
+          self={() => turn('self')}
+        />
+      )}
+    </Form>
+  );
+}
+/** Our service adds the same amount each time no more than this is left in the trade. */
+function ByItself({
+  id,
+  market,
+  said,
+  ask,
+  turn,
+}: {
+  id: string;
+  market: MarketId;
+  said: { at?: Dec; each?: Dec; most?: Dec } | undefined;
+  ask(d: Draft): void;
+  turn(w: Way | 'self'): void;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    all = useMarks(a),
+    f = useTopUpForm(market, said),
+    { m, v, set, trouble } = f,
+    p = useKnown(plug.positions)?.find((x) => x.market === market) ?? null,
+    t = v.topUp,
+    price = (x: Dec | 'none' | null | undefined): Dec | null => (x && x !== 'none' ? x : null),
+    now = price(t?.ends.now),
+    last = price(t?.ends.all),
+    go = (): void => {
+      if (f.draft && f.ready) ask(f.draft);
+    };
+  useShown({
+    lines: [
+      ...others(all),
+      ...(now
+        ? [
+            {
+              id: 'was',
+              price: now,
+              word: last ? 'Liquidation until now' : 'Liquidation',
+              kind: last ? ('was' as const) : ('end' as const),
+            },
+          ]
+        : []),
+      ...(last ? [{ id: 'new:end', price: last, word: 'Liquidation then', kind: 'end' as const, bright: true }] : []),
+      ...(t?.starts ? [{ id: 'new:at', price: t.starts, word: 'Tops up here', kind: 'new' as const, bright: true }] : []),
+    ],
+  });
+  return (
+    <>
+      <Head
+        more={
+          p ? (
+            <small>
+              {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+            </small>
+          ) : null
+        }
+      >
+        <Lens<Way | 'self'> label="Which way" of={WAYS} on="self" set={turn} />
+      </Head>
+      <Big
+        label="Starts when no more than this is left in it"
+        dollars
+        value={f.at}
+        set={f.put.at}
+        go={go}
+        wrong={trouble?.field === 'price' && trouble.weight === 'stops'}
+        under={
+          <>
+            <span>{t ? `${cash(t.left)} left now` : ' '}</span>
+            <span>{t?.starts ? `at about ${priced(m, t.starts)}` : ''}</span>
+          </>
+        }
+      />
+      {f.picks.length ? (
+        <>
+          <Picks label="How much of the way to its liquidation the price has gone then" near on={f.at} of={f.picks} set={f.put.at} />
+          <p className="big-under">
+            <span>of the way to its liquidation</span>
+          </p>
+        </>
+      ) : null}
+      <Small label="Add each time" dollars value={f.each} set={f.put.each} go={go} />
+      <Small label="At most in all" dollars value={f.most} set={f.put.most} go={go} />
+      {f.rows.length ? (
+        <div className="tells">
+          {f.rows.map(([name, value]) => (
+            <Tell key={name} name={name}>
+              {value}
+            </Tell>
+          ))}
+        </div>
+      ) : null}
+      {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
+      {set ? <Say>{`${topUpWords(set)}.`}</Say> : null}
+      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
+        {f.stands ? 'This is switched on' : 'Review'}
+      </Press>
+      {set ? (
+        <Press quiet press={() => ask({ do: 'top up', market, set: 'off' })}>
+          Switch it off
+        </Press>
+      ) : null}
+      <TradeCard market={market} a={a} quiet />
+    </>
+  );
+}
+function Behind({
+  id,
+  market,
+  way,
+  amount,
+  still,
+  ask,
+  self,
+}: {
+  id: string;
+  market: MarketId;
+  way: Way | undefined;
+  amount: Dec | undefined;
+  still: boolean;
+  ask(d: Draft): void;
+  self(): void;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    all = useMarks(a),
+    f = useMarginForm(market, { way, amount }),
+    { m, p, own, trouble, ends } = f,
+    adds = f.way === 'add',
+    then = ends.after?.at ?? null,
+    go = (): void => {
+      if (f.draft && f.ready) ask(f.draft);
+    };
+  useShown({
+    lines: [
+      ...others(all),
+      ...(ends.now.at && then ? [{ id: 'was', price: ends.now.at, word: 'Liquidation until now', kind: 'was' as const }] : []),
+      ...(then || ends.now.at
+        ? [
+            {
+              id: 'new:end',
+              price: (then ?? ends.now.at)!,
+              word: 'Liquidation',
+              kind: 'end' as const,
+              bright: true,
+              drag: still ? undefined : f.drag,
+            },
+          ]
+        : []),
+    ],
+  });
+  if (!p)
+    return (
+      <>
+        <Head>
+          <b>{known(plug.positions.read()) ? 'This trade is closed' : (a?.name ?? id)}</b>
+        </Head>
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+      </>
+    );
+  const head = (
+    <small>
+      {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+    </small>
+  );
+  if (p.marginMode !== 'isolated')
+    return (
+      <>
+        <Head more={head}>
+          <b>Its margin</b>
+        </Head>
+        <Say lead>
+          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
+          liquidation away.
+        </Say>
+        <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
+        <TradeCard market={market} a={a} quiet />
+      </>
+    );
+  return (
+    <>
+      <Head more={head}>
+        <Lens<Way | 'self'> label="Which way" of={WAYS} on={f.way} set={(w) => (w === 'self' ? self() : f.turn(w))} />
+      </Head>
+      <Big
+        label={adds ? 'Put into this trade' : 'Take out of this trade'}
+        dollars
+        value={f.text}
+        set={f.set}
+        go={go}
+        wrong={trouble?.weight === 'stops'}
+        under={
+          <>
+            <span>{own ? `${cash(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
+            <span>{ends.after ? `Liquidation then ${farOf(ends.after)}` : ''}</span>
+          </>
+        }
+      />
+      {f.picks.length ? (
+        <>
+          <Picks label="How far away its liquidation then is" near on={f.text} of={f.picks} set={f.set} />
+          <p className="big-under">
+            <span>How far away its liquidation then is</span>
+          </p>
+        </>
+      ) : null}
+      <div className="f-if">
+        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
+        <small>
+          {ends.after
+            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
+            : `That is ${farOf(ends.now)}.`}
+        </small>
+      </div>
+      {own ? (
+        <div className="tells">
+          <div className="tell head">
+            <span>Your money</span>
+            <small>now</small>
+            <b>after</b>
+          </div>
+          <Tell name="In this trade" was={cash(own.before.margin)}>
+            {cash((own.after ?? own.before).margin)}
+          </Tell>
+          <Tell name="Free to use" was={cash(own.before.free)}>
+            {cash((own.after ?? own.before).free)}
+          </Tell>
+          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+        </div>
+      ) : null}
+      {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
+      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
+        Review
+      </Press>
+      <TradeCard market={market} a={a} quiet />
     </>
   );
 }
@@ -1173,7 +1480,10 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
 // ---------------------------------------------------------------- one order that waits
 export function OrderForm({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    o = (useKnown(plug.orders) ?? []).find((x) => x.id === id),
+    there = (useKnown(plug.orders) ?? []).find((x) => x.id === id),
+    last = useRef(there),
+    // A change takes the old order away before the new one stands: until its answer is here, the review stays where it is.
+    o = there ?? (onItsWay() ? last.current : undefined),
     m = useMarket(o?.market),
     asset = useKnown(plug.daily?.asset(o?.market ?? '')),
     all = useMarks(asset),
@@ -1181,6 +1491,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     [text, set] = useState<string | null>(null),
     [asked, ask, back] = useAsk<Draft>(),
     b = o ? baseOf(plug, o.market) : '';
+  if (there) last.current = there;
   const at = o?.price ?? o?.trigger ?? '',
     value = text ?? at,
     price = good(value),
@@ -1211,6 +1522,13 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
   useOn([!!o], () => {
     if (asked && !o) back();
   });
+  const gone = useRecord(o ? null : id);
+  if (gone)
+    return (
+      <div className="form receipt">
+        <OrderSlip made={gone} />
+      </div>
+    );
   if (!o)
     return (
       <div className="form">

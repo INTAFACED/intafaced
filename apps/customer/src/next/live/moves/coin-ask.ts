@@ -6,6 +6,7 @@ import type { Problem } from '../../plug';
 import type { Swap, SwapAsk } from '../../plug/markets';
 import { shown, type Refusal } from '../orders/words';
 import {
+  apartWords,
   downTo,
   estimate,
   getsCents,
@@ -33,12 +34,10 @@ const NOTHING: Swap = {
 const stop = (field: Problem['field'], words: string, more: Partial<Problem> = {}): Problem => ({ field, words, weight: 'stops', ...more });
 const stopped = (field: Problem['field'], words: string): Swap => ({ ...NOTHING, problems: [stop(field, words)] });
 
-export const ONLY_NOW = 'A coin can only go at the price of now here. It can’t wait for a price of your own.';
+const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
 export const PAUSED = 'Buying and selling coins is paused right now.';
 const nothingWords = (base: string): string =>
   `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here yet.`;
-export const asideWords = (aside: Scaled, quote: string): string =>
-  `Your ${getsCents(aside)} ${quote} lies on the futures side of your trading account. It has to move to the side for coins first, and that can’t be done here yet.`;
 
 /** The market a coin is bought or sold in, and which of the two it is. */
 export function wayOf({ pairs, restricted }: ConvertPairs, from: string, to: string): { pair: ConvertPair; side: CoinSide } | Refusal {
@@ -67,10 +66,11 @@ const leastOf = (pair: ConvertPair, price: Scaled): Scaled => {
 export interface AskFacts {
   readonly around: Around;
   readonly have: Have;
+  /** The step that makes one balance of both sides, and why it didn't come when it was last asked for. */
+  readonly join?: { readonly refused: string | null; readonly next: NonNullable<Problem['next']> };
 }
 
 export function swapOf(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: CoinSide }, facts: AskFacts): Swap {
-  if (ask.at !== undefined) return stopped('price', ONLY_NOW);
   const typed = 'give' in ask ? ask.give : ask.get;
   const amount = typed === 'all' ? null : dec(typed);
   if (typed !== 'all' && (amount === null || amount <= ZERO)) return NOTHING;
@@ -78,6 +78,33 @@ export function swapOf(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: 
   const [best, limit] = [dec(side === 'buy' ? around.ask : around.bid), dec(around.limit)];
   if (best === null || limit === null || best <= ZERO || limit <= ZERO) return stopped('price', 'Wait for a fresh price.');
   return (side === 'buy' ? buy : sell)({ give: 'give' in ask, amount, pair, best, limit }, facts);
+}
+
+/**
+ * The same for a price of the person's own: the draft that waits for it. The orders judge that one, so a form and a sentence follow the
+ * same rules. A sale by what it should bring counts both fees, as if it waited.
+ */
+export function waitingFor(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: CoinSide }, facts: AskFacts): CoinDraft | null {
+  const typed = 'give' in ask ? ask.give : ask.get;
+  const [amount, at] = [typed === 'all' ? null : dec(typed), dec(ask.at)];
+  if (at === null || at <= ZERO || (typed !== 'all' && (amount === null || amount <= ZERO))) return null;
+  const market = pair.symbol;
+  const order = { market, kind: 'limit', price: str(at), stop: 'none', target: 'none' } as const;
+  if (side === 'buy') {
+    const size =
+      amount === null
+        ? { in: 'free' as const, amount: '1' }
+        : { in: 'give' in ask ? ('quote' as const) : ('base' as const), amount: str(amount) };
+    return { do: 'open', side: 'long', size, ...order };
+  }
+  const { coin } = facts.have;
+  if (amount === null) return { do: 'close', market, share: '1', kind: 'limit', price: str(at) };
+  const bps = add(dec(facts.around.venueBps) ?? ZERO, dec(facts.around.ownBps) ?? ZERO);
+  const wants = 'give' in ask ? amount : div(amount, mul(at, sub(ONE, div(bps, dec('10000')!, 'ceil')), 'floor'), 'ceil');
+  const size = 'give' in ask ? downTo(wants, pair.lotSize) : upTo(wants, pair.lotSize);
+  if (size >= downTo(coin, pair.lotSize) && wants <= coin) return { do: 'close', market, share: '1', kind: 'limit', price: str(at) };
+  // The size itself, so that nothing is lost when it is turned into a share and back.
+  return { do: 'open', side: 'short', size: { in: 'base', amount: str(size) }, ...order };
 }
 
 interface Typed {
@@ -122,55 +149,52 @@ function told(
   };
 }
 
-/** The largest size on the market's steps that costs no more than this in the order book of now. */
-function sizeFor(spend: Scaled, { pair, best }: Typed, around: Around): Scaled {
-  let size = downTo(div(spend, best, 'floor'), pair.lotSize);
-  for (let i = 0; i < 6 && size > ZERO; i += 1) {
-    const costs = estimate('buy', size, { ...around, venueBps: '0' })!.gross;
-    if (costs <= spend) break;
-    const next = downTo(div(mul(size, spend, 'floor'), costs, 'floor'), pair.lotSize);
-    size = next < size ? next : sub(size, dec(pair.lotSize) ?? ONE);
-  }
-  return size > ZERO ? size : ZERO;
-}
+/**
+ * What somebody types to spend is the most they spend: the size whose cost stays within it even at the worst price the order may go to.
+ * The exchange takes its fee of a purchase in the coin, so nothing comes on top.
+ */
+const sizeWithin = (spend: Scaled, limit: Scaled, lotSize: string): Scaled => downTo(div(spend, limit, 'floor'), lotSize);
 
 function buy(typed: Typed, facts: AskFacts): Swap {
   const { give, amount, pair, best, limit } = typed;
-  const { dollars, aside } = facts.have;
+  const { dollars } = facts.have;
   const { base, quote, lotSize } = pair;
-  if (dollars <= ZERO) return stopped('account', aside > ZERO ? asideWords(aside, quote) : `You have no ${quote} to buy with in trading.`);
+  /** Null: more than both sides hold. */
+  const apart = (field: Problem['field'], needs: Scaled, more: Partial<Problem> = {}): Problem | null => {
+    const [words, { join }] = [apartWords(facts.have, needs, quote), facts];
+    return words === null ? null : stop(field, join?.refused ?? words, { ...more, ...(join ? { next: join.next } : {}) });
+  };
+  if (dollars <= ZERO) {
+    const problem = apart('account', ZERO);
+    return problem ? { ...NOTHING, problems: [problem] } : stopped('account', `You have no ${quote} to buy with in trading.`);
+  }
   const problems: Problem[] = [];
-  const most = downTo(div(dollars, limit, 'floor'), lotSize);
+  const most = sizeWithin(dollars, limit, lotSize);
   const least = leastOf(pair, best);
-  const smallest = mul(least, best, 'ceil');
+  const smallest = mul(least, give ? limit : best, 'ceil');
   const draft = (size: Scaled): CoinDraft => ({
     do: 'open',
     market: pair.symbol,
     side: 'long',
-    size: { in: 'base', amount: str(size) },
+    // Dollars stay dollars: the price can rise before the review, and then they buy less instead of costing more.
+    size: give && amount !== null ? { in: 'quote', amount: str(amount) } : { in: 'base', amount: str(size) },
     kind: 'market',
     stop: 'none',
     target: 'none',
   });
   const free = `You have ${getsCents(dollars)} ${quote} to buy with.`;
-  let size = amount === null ? most : give ? sizeFor(amount, typed, facts.around) : upTo(downTo(amount, lotSize), lotSize);
-  if (amount !== null && give && amount > dollars) problems.push(stop('size', free, { fits: str(downTo(dollars, '0.01')) }));
-  else if (size > most) {
-    const needs = `This needs up to ${paysCents(mul(size, limit, 'ceil'))} ${quote}, because the price can move while it goes out.`;
-    if (!give) problems.push(stop('size', `${needs} ${free}`));
-    else {
-      size = most;
-      problems.push({ field: 'size', words: `${needs} ${free} So this buys a little less.`, weight: 'warns' });
-    }
+  let size = amount === null ? most : give ? sizeWithin(amount, limit, lotSize) : upTo(downTo(amount, lotSize), lotSize);
+  if (amount !== null && give && amount > dollars) {
+    const fits = { fits: str(downTo(dollars, '0.01')) };
+    problems.push(apart('size', amount, fits) ?? stop('size', free, fits));
+  } else if (size > most) {
+    const costs = mul(size, limit, 'ceil');
+    const needs = `This needs up to ${paysCents(costs)} ${quote}, because the price can move while it goes out.`;
+    problems.push(apart('size', costs) ?? stop('size', `${needs} ${free}`));
   }
   if (size < least) {
-    const words = `The smallest buy is about ${paysCents(smallest)} ${quote} now.`;
-    const nearly = give && amount !== null && amount >= (dec(pair.minOrderNotional) ?? ZERO) && least <= most;
-    // Coins come in steps, so the smallest order itself often can't be made exactly. One step more can.
     size = least;
-    problems.push(
-      nearly ? { field: 'size', words: `${words} That is a little more than you typed.`, weight: 'warns' } : stop('size', words),
-    );
+    problems.push(stop('size', `The smallest buy is about ${paysCents(smallest)} ${quote} now.`));
   }
   if (!give && amount !== null && compare(size, amount) !== 0 && size > least)
     problems.push({ field: 'size', words: `${base} goes in steps of ${shown(lotSize)}: this is ${shown(str(size))}.`, weight: 'warns' });
@@ -208,12 +232,17 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
   return told('sell', size > ZERO ? size : least, pair, facts, draft, least, problems);
 }
 
-const NO_EXITS = 'A coin you own has no stop or target here yet. Leave them out.';
+const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
+export interface Sized {
+  readonly side: CoinSide;
+  readonly size: Scaled;
+  /** The dollars somebody typed: the size follows the price, and what it costs never goes past them. */
+  readonly within?: Scaled;
+}
 /** How much of the coin a draft is about. It refuses whatever our service can't do exactly as it is asked. */
-export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: AskFacts): { side: CoinSide; size: Scaled } | Refusal {
+export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: AskFacts): Sized | Refusal {
   const cant = (words: string) => refusal('next.not_for_coins', words);
-  if (draft.kind !== 'market') return cant(ONLY_NOW);
-  if (draft.wait !== undefined) return cant('An order for a coin can’t wait here yet.');
+  if (draft.kind !== 'market' || draft.wait !== undefined) return cant(ONLY_AT);
   const [best, limit] = [dec(draft.do === 'open' ? around.ask : around.bid), dec(around.limit)];
   if (best === null || limit === null || best <= ZERO || limit <= ZERO)
     return refusal('next.price_unread', 'The price can’t be read right now. Nothing was sent.');
@@ -230,17 +259,16 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
   }
   if (draft.side !== 'long') return cant('You can only sell a coin you own. A bet on a falling price goes through its futures market.');
   if (draft.stop !== 'none' || draft.target !== 'none') return cant(NO_EXITS);
-  if (draft.when !== undefined || (draft.lasts !== undefined && draft.lasts !== 'now or never')) return cant(ONLY_NOW);
+  if (draft.when !== undefined || (draft.lasts !== undefined && draft.lasts !== 'now or never')) return cant(ONLY_AT);
   if (draft.closesOnly || (draft.leverage !== undefined && dec(draft.leverage) !== ONE))
     return cant('A coin is bought with your own money only: no leverage, and nothing to close.');
   const amount = dec(draft.size.amount);
   if (amount === null || amount <= ZERO) return refusal('next.no_size', 'Type how much you want to buy.');
-  const typed = { give: true, amount, pair, best, limit };
   const size =
     draft.size.in === 'base'
       ? downTo(amount, pair.lotSize)
       : draft.size.in === 'quote'
-        ? sizeFor(amount, typed, around)
+        ? sizeWithin(amount, limit, pair.lotSize)
         : draft.size.in === 'free' && amount <= ONE
           ? downTo(div(mul(have.dollars, amount, 'floor'), limit, 'floor'), pair.lotSize)
           : null;
@@ -248,6 +276,6 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
   if (draft.size.in === 'base' && size !== amount)
     return refusal('next.off_step', `${pair.base} goes in steps of ${shown(pair.lotSize)}. Type ${shown(str(size))} instead.`);
   return size > ZERO
-    ? { side: 'buy', size }
+    ? { side: 'buy', size, ...(draft.size.in === 'quote' ? { within: amount } : {}) }
     : refusal('next.too_small', `That is less than one step of ${shown(pair.lotSize)} ${pair.base}.`);
 }

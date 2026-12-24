@@ -22,7 +22,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Draft, Known, Live, Looking } from '../../plug';
+import type { Draft, Known, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
   Buffered,
@@ -236,14 +236,24 @@ function Mode() {
     </span>
   );
 }
+/** Something happened that they haven't read: a dot at the way to it. One that can't wait is told apart by its shape and its words too. */
+function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
+  const box = val(useFeed(inbox));
+  if (!box?.unread) return null;
+  const urgent = box.list.some((m) => !m.read && m.weight === 'urgent'),
+    words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
+  return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
+}
 function Top() {
   const { go, popup } = useShell();
   const p = usePlug(),
-    who = val(useFeed(p.who));
+    who = val(useFeed(p.who)),
+    own = p.person ? 'Account' : 'Home';
   return (
     <header className="topbar">
-      <button className="brand" aria-label="Home" onClick={() => go('home')}>
+      <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
         <img src={mark} alt="" />
+        <span role="tooltip">Home</span>
       </button>
       <nav>
         <DeskBar />
@@ -269,8 +279,10 @@ function Top() {
         {p.mode === 'watching' ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button className="avatar" aria-label="Account" onClick={() => go('home')}>
+          <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
             {who?.name?.slice(0, 2).toUpperCase() ?? 'Me'}
+            <span role="tooltip">{own}</span>
+            {p.daily ? <NewHere inbox={p.daily.inbox} /> : null}
           </button>
         )}
       </div>

@@ -17,7 +17,7 @@ type Asked = Parameters<Door['marketCandles']>[0];
  */
 function exchange(began: number, quiet: readonly number[] = [], filled = began, symbols = ['BTC-PERP']) {
   const asked: Asked[] = [];
-  const it = { now: Date.parse('2026-12-24T10:20:00Z'), down: false, asked };
+  const it = { now: Date.parse('2026-12-24T10:20:00Z'), down: false, asked, knownTo: Infinity };
   const listed = symbols.map((symbol) =>
     partial<Markets['value'][number]>({
       symbol,
@@ -34,7 +34,8 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began, 
       asked.push(read);
       if (it.down) throw new Error('no answer');
       const step = read.interval === '30m' ? HALF : DAY;
-      const end = Math.min(read.openBefore?.getTime() ?? Infinity, (Math.floor(it.now / step) + 1) * step);
+      const known = Math.min(it.now, it.knownTo);
+      const end = Math.min(read.openBefore?.getTime() ?? Infinity, (Math.floor(known / step) + 1) * step);
       const value: Candles['value'][number][] = [];
       for (let at = Math.max(filled, end - read.limit * step); at < end; at += step) {
         if (step === DAY && quiet.includes(at)) continue;
@@ -48,7 +49,7 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began, 
           baseVolume: at < began ? 0n : 1n,
         });
       }
-      return partial<Candles>({ value });
+      return partial<Candles>({ value, reportedAt: new Date(known) });
     },
   };
   return Object.assign(it, { door, lookedAt });
@@ -159,5 +160,24 @@ describe('the last three months of every market', () => {
     market.now += 2 * 60_000;
     expect(await read(41)).toEqual(new Set(looked));
     expect(await read(400)).toEqual(new Set(symbols.filter((symbol) => !looked.includes(symbol))));
+  });
+
+  // Catches: a line that ends before the exchange's restart said to run up to now, or an older answer put in the place of a newer line.
+  it('says of a line until when it is known, and never goes back to an older one', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 1_000 });
+    const line = async () => (await lines.answer('30m')).lines['BTC-PERP']!;
+    market.knownTo = Date.parse('2026-12-24T10:12:00Z');
+    await ticks(lines, 2);
+    expect((await line()).readAt).toBe('2026-12-24T10:12:00.000Z');
+    market.knownTo = Infinity;
+    market.now += 60_000;
+    await ticks(lines, 2);
+    const newer = await line();
+    expect(newer.readAt).toBe('2026-12-24T10:21:00.000Z');
+    market.knownTo = Date.parse('2026-12-24T10:15:00Z');
+    market.now += 20 * 60_000;
+    await ticks(lines, 2);
+    expect(await line()).toEqual(newer);
   });
 });

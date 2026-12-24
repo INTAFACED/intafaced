@@ -1,10 +1,11 @@
-/** The address of every room, and the room of every address. A room the new front doesn't draw yet has its page in today's app. */
+/** The address of every room, and the room of every address, also of those that only today's app had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { inNext, NEXT_COIN } from '../app/next-paths';
+import { inNext, NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
+import type { LaterId } from './base/later';
 
 const DESK = '/trade/futures';
-const PATHS: Readonly<Record<Exclude<Room, 'coin'>, string>> = {
+const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   desk: DESK,
   home: '/home',
   markets: '/trade',
@@ -19,8 +20,32 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin'>, string>> = {
   help: '/help',
   door: '/login',
 };
+/** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
+const NEW = '/register';
+const MAKES = new Set([NEW, '/reg', '/invite']);
+/** Every page of the door, at the address it has in today's app. */
+const DOORS: Readonly<Record<string, string>> = {
+  new: NEW,
+  help: '/cannot-sign-in',
+  password: '/findPwd',
+  handle: '/findPwd?at=handle',
+  'second step': '/findPwd?at=second-step',
+  write: '/findPwd?at=locked-out',
+  frozen: '/appeal',
+};
+/** What a link in a mail opens. The door takes what it brings out of the address. */
+const MAILED: Readonly<Record<string, string>> = { '/completePasswordReset': 'password', '/recover-account': 'help' };
+const BACK_IN: Readonly<Record<string, string>> = {
+  handle: 'handle',
+  'second-step': 'second step',
+  'locked-out': 'write',
+  appeal: 'frozen',
+  'recovery-link': 'help',
+};
+const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
+  'account/compromised': '/uc/safe/compromised',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
   // The words of shared/move-ask.ts, so that a link from today's app means the same here.
@@ -28,8 +53,52 @@ const PARTS: Readonly<Record<string, string>> = {
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
 };
+const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal|completePasswordReset|recover-account)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
+const later = (part: LaterId): Visit => ({ room: 'home', part });
+/** A market in an old address: "BTC-PERP", "BTC_USDT", "btc/usdt", "btcusdt". Futures have the desk, a coin has its page. */
+function marketIn(raw: string | undefined): Visit {
+  let said: string;
+  try {
+    said = decodeURIComponent(raw ?? '').trim();
+  } catch {
+    return { room: 'markets' };
+  }
+  if (/-PERP$/i.test(said)) return { room: 'desk', market: said.replace(/^[^:]+$/, (x) => x.toUpperCase()) };
+  const coin = said
+    .split(/[-_/]/)[0]!
+    .replace(/(?<=.)USD[CT]$/i, '')
+    .toUpperCase();
+  return /^[A-Z0-9]+$/.test(coin) ? { room: 'coin', part: coin } : { room: 'markets' };
+}
+/**
+ * The addresses today's app has and this one doesn't. Mails, notices, bookmarks and messages from before still carry them, so each opens the same thing
+ * here, and what isn't here yet says so. The first that fits counts.
+ */
+const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) => Visit)])[] = [
+  [/^\/(?:index|app|more|portfolio|trade\/positions)$/, { room: 'home' }],
+  [/^\/(?:trade\/spot|trade\/analytics|charts|exchange)\/([^/]+)$/, marketIn],
+  [/^\/trade\/futures\/([^/]+)$/, marketIn],
+  [/^\/(?:portfolio|money\/asset|money\/balance|coin)\/([^/]+)(?:\/|$)/, marketIn],
+  [/^\/trade\/(?:perp$|risk(?:\/|$))/, { room: 'desk' }],
+  [/^\/(?:trade\/(?:orders|history|journal)|money\/(?:activity|pnl)|uc\/(?:entrust|record))(?:\/|$)/, { room: 'activity' }],
+  [/^\/(?:trade\/account|account\/investing|uc\/(?:assets|money|recharge)|wallet|bank)(?:\/|$)/, { room: 'money' }],
+  [/^\/uc\/withdraw(?:\/|$)/, { room: 'money', part: 'withdraw' }],
+  [/^\/(?:trade|charts|exchange|market)(?:\/|$)/, { room: 'markets' }],
+  [/^\/uc\/safe\/api-keys(?:\/|$)/, { room: 'account', part: 'keys' }],
+  [/^\/uc\/safe\//, { room: 'account', part: 'security' }],
+  [/^\/uc\/sub-accounts(?:\/|$)/, later('sub-accounts')],
+  [/^\/(?:p2p|ctc|uc\/(?:order|ad))(?:\/|$)/, later('people')],
+  [/^\/(?:account|uc|uc\/trade|view|notifications|notice|announcement)(?:\/|$)/, { room: 'account' }],
+  [/^\/(?:agents|bots)(?:\/|$)/, later('agents')],
+  [/^\/developers(?:\/|$)/, later('developers')],
+  [/^\/(?:verification|identbusiness)(?:\/|$)/, later('verification')],
+  [/^\/support(?:\/|$)/, { room: 'account', part: 'support' }],
+  [/^\/(?:help|helplist|helpdetail)(?:\/|$)/, later('help')],
+  [/^\/status(?:\/|$)/, later('status')],
+  [/^\/fees(?:\/|$)/, later('fees')],
+];
 /** What this address asks for, in the same words as today's app: both open the same thing. */
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
@@ -44,18 +113,109 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
       return { room: 'home' };
     }
   }
+  if (NEXT_DEAL.test(path)) {
+    try {
+      const [market, part] = path.split('/').slice(2).map(decodeURIComponent);
+      return { room: 'deal', market: market!, ...(part ? { part } : {}) };
+    } catch {
+      return { room: 'home' };
+    }
+  }
   if (path === PATHS.markets) return { room: 'markets' };
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
-  return { room: 'home' };
+  if (path === PATHS.account) return { room: 'account' };
+  if (path === PARTS['account/security']) {
+    const at = new URLSearchParams(search).get('at');
+    return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
+  }
+  if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
+  if (path === PATHS.door) return { room: 'door' };
+  if (MAKES.has(path)) return { room: 'door', part: 'new' };
+  if (path === DOORS.password) return { room: 'door', part: BACK_IN[new URLSearchParams(search).get('at') ?? ''] ?? 'password' };
+  if (path === DOORS.help) return { room: 'door', part: 'help' };
+  if (path === DOORS.frozen) return { room: 'door', part: 'frozen' };
+  if (MAILED[path]) return { room: 'door', part: MAILED[path] };
+  if (path === '/' || path === PATHS.home) return { room: 'home' };
+  for (const [fits, to] of BEFORE) {
+    const hit = fits.exec(path);
+    if (hit) return typeof to === 'function' ? to(hit[1]) : to;
+  }
+  return later('nothing');
 }
+
+/** Where somebody goes on who is signed in already and stands at the door; null anywhere else. */
+export const pastTheDoor = (at: Pick<Location, 'pathname' | 'search' | 'origin'>): string | null =>
+  visitAt(at).room === 'door' ? (backFrom(at) ?? '/home') : null;
 
 export function hrefOf(to: Visit): string {
   if (to.room === 'coin') return to.part ? NEXT_COIN + encodeURIComponent(to.part) : PATHS.home;
+  if (to.room === 'deal')
+    return to.market
+      ? `/deal/${[to.market, to.part]
+          .flatMap((x) => x ?? [])
+          .map(encodeURIComponent)
+          .join('/')}`
+      : PATHS.home;
   if (to.room === 'desk') return to.market ? `${DESK}?${new URLSearchParams({ symbol: to.market }).toString()}` : DESK;
-  if (to.room === 'door') return `${PATHS.door}?${new URLSearchParams({ redirect: PATHS.home }).toString()}`;
+  if (to.room === 'door')
+    return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
 }
+/** The door, with the way back to where somebody is now. `new`: where an account is made. */
+export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>, part?: string): string =>
+  `${part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
+const OWN: ReadonlySet<Room> = new Set(['account', 'money', 'activity']);
+/** Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. */
+export const isOwn = (to: Visit): boolean => OWN.has(to.room);
+/** The door in the place of this address, or null when it opens for anybody. */
+export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
+  !signedIn && isOwn(visitAt(at)) ? signInAt(at) : null;
+/** Another page of the door; none is signing in. Where they were going, or `going` from now on, and who invited them stays in its address. */
+export function otherDoor(part: string | undefined, { pathname, search }: Pick<Location, 'pathname' | 'search'>, going?: string): string {
+  const to = (part && DOORS[part]) || PATHS.door,
+    [path, asked] = to.split('?'),
+    said = new URLSearchParams(asked),
+    back = going ?? new URLSearchParams(search).get('redirect'),
+    invite = inviteIn({ pathname, search });
+  if (back) said.set('redirect', back);
+  if (invite) said.set('invite', invite);
+  return said.size > 0 ? `${path}?${said.toString()}` : path!;
+}
+/** The invitation in this address, or null. */
+export function inviteIn({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string | null {
+  const said = new URLSearchParams(search),
+    token = said.get('invite') ?? (pathname.startsWith(NEW) ? said.get('token') : null);
+  return token && GUID.test(token) ? token : null;
+}
+/** Where the door leads back to: a page of this app that isn't itself a way in, or null. Anything else in the address is somebody else's idea. */
+export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>): string | null {
+  const asked = new URLSearchParams(search).get('redirect');
+  if (!asked?.startsWith('/')) return null;
+  try {
+    const to = new URL(asked, origin),
+      way = to.pathname + to.search + to.hash;
+    // "/.//elsewhere" is a path here, and once its dot is gone, the name of somebody else's site.
+    if (to.origin !== origin || new URL(way, origin).origin !== origin || WAY_IN.test(to.pathname)) return null;
+    return way;
+  } catch {
+    return null;
+  }
+}
+const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
+/** Where a room really is: one that nothing here draws opens what its address opens. */
+export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
+/** Rooms that hold something for somebody nobody knows yet. */
+const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin']);
+/**
+ * The room behind the door, for somebody on their way to `back`. Where they press "Sign in" in a room, that room `stands`, and stays. Whoever comes to
+ * the door by its own address gets a room behind it that isn't empty without an account.
+ */
+export function behind(back: string | null, stands: boolean): Visit {
+  const to = back !== null && drawnAt(back) ? visitAt(new URL(back, 'https://here.invalid')) : null;
+  return to && to.room !== 'desk' && (stands || OPEN.has(to.room)) ? to : { room: 'home' };
+}
 /** Whether the new front draws it. */
-export const drawn = (to: Visit): boolean => inNext(hrefOf(to).split('?')[0]!);
+export const drawnAt = (href: string): boolean => inNext(href.split(/[?#]/)[0]!);
+export const drawn = (to: Visit): boolean => drawnAt(hrefOf(to));

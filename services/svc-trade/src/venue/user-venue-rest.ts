@@ -20,6 +20,7 @@ import {
   VENUE_CANDLE_INTERVALS,
   venueClientOrderId,
   venueSymbolBody,
+  venueWireText,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
 import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
@@ -303,7 +304,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         );
       const value = await run(await router.door(venueId), router);
       if (replayed?.(value)) reply.header('idempotent-replayed', 'true');
-      return reply.code(200).send(encodeVenueWire(value));
+      return reply.code(200).type('application/json; charset=utf-8').send(venueWireText(value));
     } catch (error) {
       return venueRefusalReply(reply, error);
     }
@@ -801,7 +802,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const since = new Date(q.since ?? '');
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
       const venue = await d.venue();
-      const read = await venue.fills(a, since);
+      const read = await venue.fills(a, since, true);
       return q.origins === 'true' ? withOrigins(venue, a, read) : read;
     },
     '/api/v1/venue/deposits': async (d, _q, { account: a }) => {
@@ -815,13 +816,13 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const venue = await d.venue();
       if (!venue.arrivals)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no credit list' });
-      return venue.arrivals(a);
+      return venue.arrivals(a, true);
     },
     '/api/v1/venue/departures': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.departures)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no list of sends out' });
-      return venue.departures(a);
+      return venue.departures(a, true);
     },
     '/api/v1/venue/own-moves': async (d, _q, { account: a }) => {
       const venue = await d.venue();
@@ -831,7 +832,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: 'this venue publishes no list of moves to sub-accounts and vaults',
         });
-      return venue.ownMoves(a);
+      return venue.ownMoves(a, true);
     },
     '/api/v1/venue/withdrawal-terms': async (d, q, { account: a }) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
@@ -1009,7 +1010,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} reports no funding payments`,
         });
-      return venue.fundingPayments(a, since);
+      return venue.fundingPayments(a, since, true);
     },
     '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();
@@ -1385,7 +1386,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       if (!principal) return;
       return answer(
         reply,
-        session((s) => s.end(principal, body<{ owner?: string }>(req).owner ?? '')),
+        session((s) => {
+          const b = body<{ owner?: string; sessionId?: unknown }>(req);
+          if (b.sessionId !== undefined && typeof b.sessionId !== 'string') throw new VenueWireError('sessionId is a text');
+          return s.end(principal, b.owner ?? '', b.sessionId);
+        }),
       );
     },
   );

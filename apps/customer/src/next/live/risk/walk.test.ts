@@ -10,6 +10,7 @@ import type { MarketRules, Own } from './walk';
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { untold, walkOf } = await import('./walk');
+const { sharedDollars } = await import('./own');
 
 const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
 /** A made-up account of the night, as our own services would show it. */
@@ -206,6 +207,18 @@ describe('can I walk away', () => {
     const open = [{ symbol: `${id}-PERP`, openInterest: { known: true, value: { size: '1', capSize: null } } }] as const;
     expect(walkOf({ ...own, ...untold(true, open) }).is).toBe('go');
     expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: expect.stringContaining('isn’t a market I know') });
+  });
+
+  // Catches: a losing account on play money judged by its balance, which leaves the loss out there, so it reads as safer than it is. Both are
+  // plain decimals, so types miss it.
+  it('takes what the account is worth for the money behind it, whether or not the balance holds the open result', () => {
+    const at = NOW;
+    const rows = (total: string) => ({ value: [{ asset: 'USDC', total }], at });
+    const now = (more: object) => ({ value: { asset: 'USDC', ...more } as never, at });
+    expect(sharedDollars(now({ equity: '9900' }), rows('10000'))).toEqual({ total: '9900', at });
+    expect(sharedDollars(now({ equity: '500', whole: { known: true, value: '9900' } }), rows('9900'))).toEqual({ total: '9900', at });
+    expect(sharedDollars(now({ equity: '500', whole: { known: false } }), rows('9900'))).toEqual({ total: '9900', at });
+    expect(sharedDollars({ missing: 'unread', why: '' }, rows('10000'))).toBeNull();
   });
 
   it.each<[string, Partial<Own>, RegExp]>([
