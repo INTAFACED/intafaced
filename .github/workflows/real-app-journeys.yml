@@ -61,10 +61,23 @@ jobs:
 
   # One stack, one filled account and the same recorded prices; each ref's front is served on it in turn, twice, so a slow machine is slow for all.
   measure:
-    name: The screens of a full account
+    name: ${{ matrix.part }}
     if: inputs.journeys != 'record'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          [
+            home desk mac,
+            money activity mac,
+            coin markets mac,
+            home desk phone,
+            money activity phone,
+            coin markets phone,
+            profile,
+          ]
     env:
       LOCAL_STACK_PROFILE: launch-desk
       LOCAL_STACK_TEST_MARKETS: 'off'
@@ -110,7 +123,8 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-        run: bash tooling/ruler/fronts.sh "$REFS"
+          NAMED: ${{ matrix.part == 'profile' && 'named' || '' }}
+        run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
           LOCAL_STACK_USER_VENUE: 'off'
@@ -122,33 +136,40 @@ jobs:
           node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
           cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/
       - name: Measure
+        if: matrix.part != 'profile'
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          mkdir -p ruler-out
+          read -r first second device <<<"$PART"
           for turn in 1 2; do
             for front in "$HOME"/ruler-fronts/*/; do
               name=$(basename "$front")
-              node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}"
+              node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
               echo "== $name, turn $turn"
-              node tooling/ruler/full-account.mjs measure --times 1 --rest 15 --open 8 --out "ruler-out/$name-$turn.json" $([ "$turn" = 1 ] && echo "--pictures ruler-out") | tee -a "ruler-out/$name.txt"
+              node tooling/ruler/full-account.mjs measure --only "$first/$device,$second/$device" --times 2 --rest 20 --open 8 \
+                --out "ruler-out/$name-$first-$device-$turn.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
             done
           done
           { for one in ruler-out/*.txt; do echo "### $(basename "$one" .txt)"; echo '```'; cat "$one"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
       - name: Where the time goes
-        env:
-          REFS: ${{ inputs.journeys }}
+        if: matrix.part == 'profile'
         run: |
-          rm -rf "$HOME/ruler-fronts"
-          bash tooling/ruler/fronts.sh "$REFS" named
           for front in "$HOME"/ruler-fronts/*/; do
-            node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}"
+            node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
             for screen in home/mac desk/mac money/mac activity/mac coin/mac home/phone; do
               node tooling/ruler/full-account.mjs profile $screen --out "ruler-out/profiles/$(basename "$front")" > /dev/null
             done
           done
+      - name: A name for what it made
+        id: out
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "name=ruler-${PART// /-}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: ruler
+          name: ${{ steps.out.outputs.name }}
           path: ruler-out
           retention-days: 14
       - name: What the stack said

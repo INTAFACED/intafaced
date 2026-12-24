@@ -263,6 +263,7 @@ async function measure() {
   const net = wire(cdp);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  if (given('pictures', null)) fs.mkdirSync(given('pictures'), { recursive: true });
   const all = {};
   const quiet0 = servicesCpu();
   await wait(8_000);
