@@ -470,6 +470,25 @@ describe('whose money it is', () => {
       ['USDC', '0'],
       ['BTC', '14.16'],
     ]);
+
+    // Catches: "+$4 in 24h" where it was +$303, for the minute in which the past of a copied account is still being read.
+    const { pastComes, standsAnew } = await import('./settled');
+    const day = () => then.change('1D', 'everything').read().is;
+    const coins = () => {
+      const now = then.holdings.read();
+      return 'value' in now ? now.value.map((one) => one.day) : null;
+    };
+    pastComes(true);
+    expect([day(), then.changeSince(Date.now() - 86_400_000).read().is, coins()]).toEqual(['loading', 'loading', [null, null]]);
+    pastComes(false);
+    standsAnew();
+    // it is there, and these lists were still read before that
+    expect(day()).toBe('loading');
+    for (const [key, one] of w.readings) {
+      const now = one.read() as { data?: unknown };
+      if (/0xann/.test(key) && now.data) one.set({ ...now, at: Date.now() + 1 });
+    }
+    expect([day(), coins()]).toEqual(['known', ['0', '14.16']]);
   });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {
