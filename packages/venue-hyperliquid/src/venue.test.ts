@@ -1470,6 +1470,28 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     }
   });
 
+  // Catches: a glance that asks for the account's mode, which weighs 20 where the rest weighs 4, so most looks are refused (#17251);
+  // and a settled figure that moves with the price. The types take any read and any amount.
+  it('balanceGlance: what the account holds without its mode, and a settled figure that a moving price leaves alone', async () => {
+    const fake = fakeVenue();
+    const at = (accountValue: string) => () => ({
+      marginSummary: { accountValue, totalRawUsd: '-900.5', totalNtlPos: '1000' },
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.clearinghouseState = at('99.5');
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    const venue = venueWith(fake);
+    expect((await venue.balanceGlance(account)).value).toEqual({
+      spot: [{ asset: 'USDC', total: a('50.1') }],
+      perps: { asset: PERP_COLLATERAL_ASSET, total: a('99.5'), settled: a('-900.5') },
+    });
+    expect([...fake.infoTypes].sort()).toEqual(['clearinghouseState', 'spotClearinghouseState']);
+    fake.info.clearinghouseState = at('101.5');
+    expect((await venue.balanceGlance(account)).value.perps).toMatchObject({ total: a('101.5'), settled: a('-900.5') });
+  });
+
   // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
   // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
   it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {

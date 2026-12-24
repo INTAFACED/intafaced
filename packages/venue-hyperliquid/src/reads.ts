@@ -20,6 +20,7 @@ import {
   type UserVenueHistoryPoint,
   type UserVenueHistoryRange,
   type UserVenueBalance,
+  type UserVenueBalanceGlance,
   type UserVenueFill,
   type UserVenueFundingPayment,
   type UserVenueLiquidation,
@@ -835,6 +836,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     list.sort((a, b) => a.asset.localeCompare(b.asset));
     return this.asOf(list, time);
+  }
+
+  /**
+   * External: the account's mode weighs 20 and these two reads weigh 2 each. `accountValue` is `totalRawUsd` plus what the open
+   * positions are worth, a short one counted below zero, so a moving price never touches `totalRawUsd`.
+   */
+  async balanceGlance(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>> {
+    const { spot, perps, perp, time } = await this.spotAndPerps(this.user(account));
+    const raw = obj(perp.marginSummary, 'marginSummary').totalRawUsd;
+    return this.asOf(
+      {
+        spot: spot.map(({ asset, total }) => ({ asset, total })),
+        perps: {
+          asset: PERP_COLLATERAL_ASSET,
+          total: perps.reduce((sum, p) => add(sum, p.total), ZERO),
+          settled: raw === undefined ? null : amt(raw, 'totalRawUsd'),
+        },
+      },
+      time,
+    );
   }
 
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {

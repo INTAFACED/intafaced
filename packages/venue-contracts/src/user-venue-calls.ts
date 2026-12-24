@@ -29,6 +29,7 @@ export const USER_VENUE_READS = {
   candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
+  balanceGlance: { path: '/balance-glance', args: ['account'] },
   openOrders: { path: '/open-orders', args: ['account'] },
   orderByClientId: { path: '/order-by-client-id', args: ['account', 'venueClientOrderId'] },
   orderHistory: { path: '/order-history', args: ['account'] },
