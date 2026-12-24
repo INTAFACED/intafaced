@@ -17,6 +17,10 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: 1
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   record:
     name: The recorded market

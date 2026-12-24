@@ -19,11 +19,12 @@ const REPO = path.resolve(HERE, '..', '..');
 const STATE = localStackState();
 const KEPT = path.join(STATE, 'ruler.json');
 const PROFILE = path.join(STATE, 'ruler-browser');
-/** `RULER_ORIGIN`: the same page through `h2.mjs`, as the beta gives it. */
-const ORIGIN = process.env.RULER_ORIGIN || stackUrl('customer');
 const REAL_APP = path.join(REPO, 'apps/customer/tests/real-app');
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const [command, ...rest] = process.argv.slice(2);
+const PLAIN = stackUrl('customer');
+/** `RULER_ORIGIN`: the same page through `h2.mjs`, as the beta gives it. A wallet signs the address it is linked at, so that happens at the stack's own. */
+const ORIGIN = (['setup', 'signup', 'fill', 'allow'].includes(command) ? null : process.env.RULER_ORIGIN) || PLAIN;
 const given = (name, or) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : or);
 
 const SCREENS = {
@@ -103,6 +104,16 @@ async function open({ wallet }) {
     args: ['--disable-best-effort-tasks', '--window-size=1710,1067'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
+  // What the browser remembers of this person lies under the address of before; the sign-in is a cookie, which doesn't know a port.
+  const moved = path.join(STATE, 'ruler-moved');
+  if (ORIGIN !== PLAIN && !fs.existsSync(moved)) {
+    await page.goto(`${PLAIN}/assets/no-eval-v1.js`);
+    const kept = await page.evaluate(() => Object.entries(localStorage));
+    await page.goto(`${ORIGIN}/assets/no-eval-v1.js`);
+    await page.evaluate((all) => all.forEach(([key, value]) => localStorage.setItem(key, value)), kept);
+    fs.writeFileSync(moved, '');
+    console.log('moved', kept.length, 'things to', ORIGIN);
+  }
   if (wallet) {
     const { installTestWallet, TEST_WALLET } = await import(path.join(REAL_APP, 'test-wallet.mjs'));
     await installTestWallet(page, { chainId: wallet.chainId, privateKey: wallet.privateKey });
