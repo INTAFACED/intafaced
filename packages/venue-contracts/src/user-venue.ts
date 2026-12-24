@@ -1716,7 +1716,8 @@ export interface UserVenue {
   balanceGlance?(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
-  fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>>;
+  /** `past`: with the trades that came along when a public account was copied (`COPIED`). Only what a person reads asks for them. */
+  fills(account: UserVenueAccount, since: Date, past?: boolean): Promise<AsOf<readonly UserVenueFill[]>>;
   positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */
@@ -1735,7 +1736,8 @@ export interface UserVenue {
   ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
-  fundingPayments?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>>;
+  /** `past`: as with `fills`. */
+  fundingPayments?(account: UserVenueAccount, since: Date, past?: boolean): Promise<AsOf<readonly UserVenueFundingPayment[]>>;
 
   scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   feeStatus?(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>>;

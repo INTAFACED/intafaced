@@ -5,10 +5,13 @@ import type {
   RealAccount,
   RealCoin,
   RealCoins,
+  RealFill,
+  RealFunding,
   RealLeverage,
   RealList,
   RealMoney,
   RealOrder,
+  RealPoint,
   RealPosition,
   RealRole,
   RealSubAccount,
@@ -200,6 +203,68 @@ export function totalOf(data: Json): Amount {
   const day = arr(data, 'the portfolio').find((row) => arr(row, 'a time of the portfolio')[0] === 'day');
   const line = arr(obj(arr(day, 'a time of the portfolio')[1], 'a time of the portfolio').accountValueHistory, 'the worth over time');
   return line.length === 0 ? ZERO : amountOf(arr(line.at(-1), 'the worth now')[1], 'the worth now');
+}
+
+/** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
+export const fillsOf = (data: Json): RealFill[] =>
+  arr(data, 'the fills')
+    .map((raw) => {
+      const line = obj(raw, 'a fill');
+      const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
+      const opens = str(fill.dir, 'what a fill did').startsWith('Open');
+      return {
+        id: String(int(fill.tid, 'a fill’s number')),
+        orderId: String(int(fill.oid, 'the number of a fill’s order')),
+        coin: str(fill.coin, 'a fill’s market'),
+        side: sideOf(fill.side),
+        price: amountOf(fill.px, 'a fill’s price'),
+        size: amountOf(fill.sz, 'a fill’s size'),
+        before: amountOf(fill.startPosition, 'what was held before a fill'),
+        made: opens ? null : amountOf(fill.closedPnl, 'what a fill made'),
+        taker: fill.crossed === true,
+        fee: amountOf(fill.fee, 'a fill’s fee'),
+        feeCoin: str(fill.feeToken, 'what a fee was paid in'),
+        atMs: int(fill.time, 'a fill’s time'),
+      };
+    })
+    .reverse();
+
+export const fundingOf = (data: Json): RealFunding[] =>
+  arr(data, 'the funding').map((raw) => {
+    const { time, delta } = obj(raw, 'a funding');
+    const paid = obj(delta, 'a funding');
+    return {
+      coin: str(paid.coin, 'a funding’s market'),
+      size: amountOf(paid.szi, 'a funding’s position'),
+      rate: amountOf(paid.fundingRate, 'a funding rate'),
+      amount: amountOf(paid.usdc, 'a funding’s amount'),
+      atMs: int(time, 'a funding’s time'),
+    };
+  });
+
+const SPANS = ['day', 'week', 'month', 'allTime'] as const;
+/** The exchange draws four times over, the shorter the finer, and each ends now. So each one fills in what the finer ones before it don't reach. */
+export function pointsOf(data: Json): RealPoint[] {
+  const drawn = new Map(arr(data, 'the portfolio').map((row) => [str(arr(row, 'a time')[0], 'a time'), arr(row, 'a time')[1]] as const));
+  const line = (raw: Answer): (readonly [number, Amount])[] =>
+    arr(raw, 'the worth over time').map((point) => {
+      const [atMs, value] = arr(point, 'the worth then');
+      return [int(atMs, 'a time'), amountOf(value, 'the worth then')];
+    });
+  let points: RealPoint[] = [];
+  for (const span of SPANS) {
+    const { accountValueHistory, pnlHistory } = obj(drawn.get(span), 'a time of the portfolio');
+    const made = line(pnlHistory);
+    const now = made.at(-1)?.[1] ?? ZERO;
+    const then = new Map(made);
+    const from = points[0]?.atMs ?? Number.POSITIVE_INFINITY;
+    const older = line(accountValueHistory).flatMap(([atMs, worth]) => {
+      const so = then.get(atMs);
+      return atMs < from && so !== undefined ? [{ atMs, worth, made: so - now }] : [];
+    });
+    points = [...older, ...points];
+  }
+  return points;
 }
 
 /** The token each market list is paid in, by the list's name. The exchange's own list comes first and has none. */

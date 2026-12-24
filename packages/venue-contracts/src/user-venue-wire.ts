@@ -202,6 +202,8 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'rewardedAt',
   'openingWindowEndsAt',
   'copiedAt',
+  'tradesFrom',
+  'fundingFrom',
 ]);
 /** `at` is a time only where the copy of an account says when it was read. */
 const READ_AT_PARENTS: ReadonlySet<string> = new Set(['found', 'copy']);

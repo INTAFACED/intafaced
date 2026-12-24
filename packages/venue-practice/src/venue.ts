@@ -14,7 +14,7 @@ import {
   triggerChangeRule,
   venueClientOrderId,
   type AccountCopyFrom,
-  type AccountCopyMade,
+  type AccountCopyPast,
   type AccountCopyUndo,
   type AccountCopyWanted,
   type AccountFound,
@@ -118,7 +118,8 @@ import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
 import { BorrowedBooks, type BookReads } from './books.js';
 import { AccountCopies, type AddressReads, type Standing } from './copies.js';
-import { keptOf, writeCopy, type CopySource } from './copy.js';
+import { AccountPasts, type PastReads } from './past.js';
+import { keptOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
@@ -137,6 +138,9 @@ import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
+/** Everything that is asked about a public account of the real exchange. */
+export type PublicReads = AddressReads & BookReads & PastReads;
+
 export interface PracticeVenueOptions extends PracticeOptions {
   readonly appEnv: string | null | undefined;
   readonly betaPosture?: string | null;
@@ -145,7 +149,7 @@ export interface PracticeVenueOptions extends PracticeOptions {
   /** Where dollars come in from a wallet and go out to one, on a TEST chain. Null: none can. */
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
-  readonly addresses?: (AddressReads & BookReads) | null;
+  readonly addresses?: PublicReads | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -222,6 +226,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private listing: AsOf<readonly UserVenueMarket[]> | null = null;
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
+  private readonly pasts: AccountPasts | null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -278,10 +283,23 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           warn: (message) => options.warn?.(message),
         })
       : null;
+    this.pasts = options.addresses
+      ? new AccountPasts(options.addresses, {
+          now: () => this.clock().getTime(),
+          missing: () =>
+            this.store
+              .withoutPast<KeptCopy>()
+              .flatMap(({ no, body: { address, copiedAt }, begins }) => (address === null ? [] : [{ no, address, copiedAt, begins }])),
+          keep: (no, past) => this.store.keepPast(no, past),
+          cloidOf: (no, id) => this.copiedOrder(no, id),
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
   }
 
   override tick(): void {
     super.tick();
+    this.pasts?.tick();
     const now = this.clock().getTime();
     this.creditDue(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
@@ -1235,12 +1253,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
-    return this.asOf(this.store.fills(this.of(account).no, since.getTime()));
+  async fills(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFill[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastFills(no, since.getTime()) : [];
+    const own = this.store.fills(no, since.getTime());
+    return this.asOf(before.length === 0 ? own : [...before, ...own]);
   }
 
-  async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
-    return this.asOf(this.store.fundings(this.of(account).no, since.getTime()));
+  async fundingPayments(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastFundings(no, since.getTime()) : [];
+    const own = this.store.fundings(no, since.getTime());
+    return this.asOf(before.length === 0 ? own : [...before, ...own]);
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
@@ -1469,19 +1493,28 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   private standing(owner: string): Standing {
     const { no, used } = this.accountOf(owner);
-    const copy = this.store.copyOf<AccountCopyMade>(no);
+    const copy = this.store.copyOf<KeptCopy>(no);
     return {
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no),
-      copy: copy?.body ?? null,
+      copy: copy && { ...copy.body, past: copy.body.address === null ? null : (this.store.pastOf(no) ?? this.noPastYet(no)) },
       before: copy?.before ?? null,
     };
   }
 
+  private noPastYet(no: number): AccountCopyPast {
+    return { state: this.pasts?.notHere(no) ?? 'missing', trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
+  }
+
+  /** The name here of an order from there. */
+  private copiedOrder(no: number, id: string): string {
+    return venueClientOrderId(this.venue.id, `copy:${this.store.epoch}-${no}:${id}`);
+  }
+
   private writeCopy(tx: AccountChange, source: CopySource): AccountFound | null {
     const { epoch } = this.store;
-    const cloidOf = (id: string) => venueClientOrderId(this.venue.id, `copy:${epoch}-${tx.state.no}:${id}`);
+    const cloidOf = (id: string) => this.copiedOrder(tx.state.no, id);
     return writeCopy(tx, source, { epoch, cloidOf, marketOf: (symbol) => this.traded.get(symbol), markOf: this.markOf });
   }
 
@@ -1489,7 +1522,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const tx = this.successor(no);
     const found = this.writeCopy(tx, source);
     // A copy nobody touched is not what a person wants back.
-    if (found) this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, reading, tx.now) });
+    if (!found) return;
+    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, reading, tx.now) });
+    this.pasts?.wake();
   }
 
   private copying(): AccountCopies {

@@ -20,6 +20,7 @@ import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
 import type { ListedCoin } from './market.js';
+import type { Past, PastPoint } from './past.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
@@ -44,6 +45,9 @@ CREATE TABLE IF NOT EXISTS margin_changes (account INTEGER NOT NULL, nonce TEXT 
 CREATE TABLE IF NOT EXISTS actions (account INTEGER NOT NULL, nonce TEXT NOT NULL, digest TEXT NOT NULL, at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
 CREATE TABLE IF NOT EXISTS points (account INTEGER NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, pnl TEXT NOT NULL, PRIMARY KEY (account, at)) STRICT;
 CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
+CREATE TABLE IF NOT EXISTS past_fundings (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT NULL) STRICT;
 `;
 
@@ -124,6 +128,8 @@ export class PracticeStore {
   private readonly versions = new Map<number, number>();
   private readonly fillLists = new KeptLists<UserVenueFill>();
   private readonly fundingLists = new KeptLists<UserVenueFundingPayment>();
+  private readonly pastFillLists = new KeptLists<UserVenueFill>();
+  private readonly pastFundingLists = new KeptLists<UserVenueFundingPayment>();
   private readonly liquidationLists = new KeptLists<UserVenueLiquidation>();
   readonly orderLists = new KeptLists<UserVenueOrderRecord>();
   /** Told apart from every other file, so an id is never used again after a fresh start. */
@@ -278,6 +284,46 @@ export class PracticeStore {
   copyOf<T>(no: number): { readonly before: number; readonly body: T } | null {
     const r = this.row('SELECT before, body FROM copies WHERE account = ?', no);
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
+  }
+
+  /** The copies that stand here now and have no past yet, those made last first. */
+  withoutPast<T>(): { readonly no: number; readonly body: T; readonly begins: Omit<PastPoint, 'at'> | null }[] {
+    const sql = `SELECT copies.account AS no, copies.body AS body FROM copies JOIN accounts ON no = copies.account
+      WHERE owner NOT LIKE ? AND copies.account NOT IN (SELECT account FROM pasts) ORDER BY copies.account DESC`;
+    return this.rows(sql, `%${SET_ASIDE}%`).map((r) => {
+      const no = whole(r, 'no');
+      return { no, body: thaw<T>(text(r, 'body')), begins: this.points(no, 0)[0] ?? null };
+    });
+  }
+
+  /** What was before the copy, whole and once: a second time changes nothing. */
+  keepPast(no: number, { told, fills, fundings, points }: Past): void {
+    const first = this.points(no, 0)[0]?.at.getTime() ?? 0;
+    this.atomic(() => {
+      if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze(told)) !== 1) return;
+      fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
+      fundings.forEach((f, seq) => this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
+      for (const { at, ...point } of points) if (at < first) this.point(no, at, point);
+    });
+    this.pastFillLists.forget(no);
+    this.pastFundingLists.forget(no);
+  }
+
+  pastOf(no: number): Past['told'] | null {
+    const r = this.row('SELECT body FROM pasts WHERE account = ?', no);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
+  pastFills(no: number, since: number): readonly UserVenueFill[] {
+    const all = () =>
+      this.rows('SELECT body FROM past_fills WHERE account = ? ORDER BY seq', no).map((r) => thaw<UserVenueFill>(text(r, 'body')));
+    return this.pastFillLists.since(no, since, { at: (f) => f.filledAt, all });
+  }
+
+  pastFundings(no: number, since: number): readonly UserVenueFundingPayment[] {
+    const sql = 'SELECT body FROM past_fundings WHERE account = ? ORDER BY seq';
+    const all = () => this.rows(sql, no).map((r) => thaw<UserVenueFundingPayment>(text(r, 'body')));
+    return this.pastFundingLists.since(no, since, { at: (f) => f.periodAt, all });
   }
 
   /** Whether this address is one of ours: somebody trades here with it, or pasted it. */
