@@ -1691,7 +1691,7 @@ body {
   }
   & .a-sum {
     display: grid;
-    grid-template-columns: repeat(3, fit-content(34%));
+    grid-template-columns: repeat(3, auto);
     justify-content: space-between;
     gap: 7px 12px;
     margin-top: 5px;
@@ -1702,6 +1702,7 @@ body {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
+    white-space: nowrap;
   }
   & .a-sum dd {
     font-size: 13px;
