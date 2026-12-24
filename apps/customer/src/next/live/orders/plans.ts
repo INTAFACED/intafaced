@@ -128,6 +128,12 @@ export function together(
       ...first.preview,
       problems,
       effect: closing ? 'closes' : undefined,
+      closes: closing
+        ? plans.flatMap((one) => {
+            const size = sizeOf(one);
+            return size === null ? [] : [{ market: one.market, size, brings: one.preview.earns?.amount ?? null }];
+          })
+        : undefined,
       removes: [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
       size: null,
       price: null,
