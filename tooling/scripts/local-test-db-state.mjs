@@ -4,7 +4,7 @@ import path from 'node:path';
 const PG_THROWAWAY_FLAGS = '-c fsync=off -c synchronous_commit=off -c full_page_writes=off';
 
 const PG_EPHEMERAL_TUNING =
-  '-c shared_buffers=16MB -c max_connections=40 -c max_locks_per_transaction=512 -c work_mem=2MB -c maintenance_work_mem=16MB -c wal_buffers=1MB -c max_worker_processes=2 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c autovacuum_max_workers=1';
+  '-c shared_buffers=8MB -c max_connections=40 -c max_locks_per_transaction=512 -c work_mem=1MB -c maintenance_work_mem=8MB -c wal_buffers=512kB -c max_worker_processes=2 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c autovacuum_max_workers=1 -c autovacuum_naptime=5min';
 
 const PG_DURABLE_TUNING =
   '-c shared_buffers=32MB -c max_connections=60 -c max_locks_per_transaction=512 -c work_mem=4MB -c maintenance_work_mem=16MB -c wal_buffers=2MB -c max_worker_processes=3 -c max_parallel_workers=0 -c max_logical_replication_workers=0 -c autovacuum_max_workers=1';
@@ -38,6 +38,10 @@ function namedAccountIds(stateDir, entry, { read = (f) => fs.readFileSync(f, 'ut
     return [];
   }
   return entry.ids(json).filter((id) => typeof id === 'string' && UUID_RE.test(id));
+}
+
+export function hasNamedAccountFiles(stateDir, { read } = {}) {
+  return ACCOUNT_FILES.some((entry) => namedAccountIds(stateDir, entry, { read }).length > 0);
 }
 
 export function lostAccountFiles(stateDir, present, { read } = {}) {

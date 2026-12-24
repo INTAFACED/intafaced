@@ -79,7 +79,7 @@ function clients() {
     rpcUrls: { default: { http: [rpcUrl] } },
   });
   const account = mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC);
-  const publicClient = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 50 });
+  const publicClient = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 5 });
   const walletClient = createWalletClient({ chain, account, transport: http(rpcUrl) });
   return { publicClient, walletClient, account };
 }
