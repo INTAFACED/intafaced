@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, Event, Fill, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
+import type { Account, Event, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Move, Place } from '../../plug/money';
 import { cell, type Cell } from '../cell';
 import { movedOf, type Landing } from '../money/moved';
 import { movesOf } from '../money/moves';
 import { untoldOf, type Untold } from '../trades-of';
+import { feesOf, type Paid } from './fees';
 import { answersFrom } from './index';
 import { spanOf } from './when';
 
@@ -27,7 +28,7 @@ function world() {
     past: cell<readonly Past[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
-    fills: cell<readonly Fill[]>(known([])),
+    paid: cell<readonly Paid[]>(known([])),
     events: cell<readonly Event[]>(known([])),
     moves: cell<readonly Move[]>(known([])),
     places: cell<readonly Place[]>(NOT_READ),
@@ -63,7 +64,7 @@ describe('questions about the own account', () => {
       reads.orders,
       reads.past,
       reads.trades,
-      reads.fills,
+      reads.paid,
       reads.events,
       reads.moves,
     ] as never;
@@ -175,9 +176,11 @@ describe('questions about the own account', () => {
   it('adds fees and results exactly, and only for a time it has read', () => {
     const { reads, told } = world();
     const at = NOW - DAY;
-    reads.fills.set(
-      known([partial<Fill>({ at, fee: '0.1' }), partial<Fill>({ at, fee: '0.2' }), partial<Fill>({ at: NOW - 9 * DAY, fee: '50' })]),
-    );
+    const fee = (symbol: string, venueFee: string, feeAsset: string, when = at) =>
+      ({ symbol, venueFee, feeAsset, price: '2', filledAt: new Date(when).toISOString() }) as Parameters<typeof feesOf>[0][number];
+    // whoever buys a coin pays its fee in that coin: 0.1 of it at a price of 2 dollars
+    const three = [fee('BTC-PERP', '0.1', 'USDC'), fee('HYPE-USDC', '0.1', 'HYPE'), fee('BTC-PERP', '50', 'USDC', NOW - 9 * DAY)];
+    reads.paid.set(known(feesOf(three)));
     reads.events.set(known([partial<Event>({ what: 'funding', at, amount: '-0.05' })]));
     expect(told('what did I pay in fees?')).toMatchObject({
       title: '−$0.30 in fees in the last 7 days',
@@ -187,6 +190,8 @@ describe('questions about the own account', () => {
       ],
     });
     expect(told('what did I pay in fees last month?')).toBeNull();
+    reads.paid.set(known(feesOf([...three, fee('HYPE-USDC', '0.1', 'XYZ')])));
+    expect(told('what did I pay in fees?')).toBeNull();
     const trade = (result: string) => partial<Trade>({ market: 'BTC-PERP', side: 'long', closedAt: at, result });
     reads.trades.set(known([trade('10.1'), trade('-30.3')]));
     expect(told('how did I do yesterday')).toMatchObject({ title: 'Your 2 trades lost $20.20 yesterday', lines: [{ amount: '-30.3' }] });

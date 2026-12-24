@@ -11,7 +11,6 @@ import type {
   Dec,
   Draft,
   Event,
-  Fill,
   Known,
   Live,
   Market,
@@ -29,6 +28,7 @@ import type { Move, Place } from '../../plug/money';
 import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
 import type { Untold } from '../trades-of';
+import type { Paid } from './fees';
 import { find } from './help';
 import { spanOf, type Span } from './when';
 
@@ -41,7 +41,8 @@ export interface ToldReads {
   trades: Live<readonly Trade[]>;
   /** Those that ended in the same time and aren't in `trades`, because they began before it. */
   untold: Live<readonly Untold[]>;
-  fills: Live<readonly Fill[]>;
+  /** What each fill cost. */
+  paid: Live<readonly Paid[]>;
   events: Live<readonly Event[]>;
   /** As the money rooms tell them: open ones first, then the newest. */
   moves: Live<readonly Move[]>;
@@ -252,10 +253,13 @@ const week = (now: Time): Span => {
 };
 
 function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', span: Span): Told | null {
-  const [fills, events] = [valueOf(reads.fills), valueOf(reads.events)];
-  if (!fills || !events) return null;
+  const [paid, events] = [valueOf(reads.paid), valueOf(reads.events)];
+  if (!paid || !events) return null;
   const inside = (one: { at: Time }) => one.at >= span.from && one.at < span.to;
-  const fees = str(-scaled(total(fills.filter(inside).map((one) => one.fee))));
+  const each = paid.filter(inside).flatMap(({ fee }) => fee ?? []);
+  // one that has no price in dollars leaves no sum of them
+  if (each.length < paid.filter(inside).length) return null;
+  const fees = str(-scaled(total(each)));
   const funding = total(events.filter((one) => one.what === 'funding' && inside(one)).map((one) => one.amount ?? '0'));
   const title = kind === 'fees' ? `${usd(fees)} in fees ${span.words}` : `${usd(funding)} in funding ${span.words}`;
   const lines = [
@@ -372,7 +376,7 @@ export function told(reads: ToldReads, asked: string): Told | null {
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
   const visitor = who?.as === 'visitor';
   if (kind === 'stop' && (visitor || open?.length === 0)) return example(reads, kind, topic);
-  if (kind === 'fees' && (visitor || (open?.length === 0 && valueOf(reads.fills)?.length === 0))) return example(reads, kind, topic);
+  if (kind === 'fees' && (visitor || (open?.length === 0 && valueOf(reads.paid)?.length === 0))) return example(reads, kind, topic);
   if (visitor) return null;
   // a time we can't place or didn't read is never answered with another one
   const time = span ?? week(now);

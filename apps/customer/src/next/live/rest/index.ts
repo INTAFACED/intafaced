@@ -8,17 +8,19 @@ import { passing } from '../money/lists';
 import { movesOf } from '../money/moves';
 import { derive, live, map } from '../store';
 import { untold } from '../trades';
+import { feesOf } from './fees';
 import { find } from './help';
 import { isAbove, isBare, isUnderWay, isWeak, told, valueOf, type ToldReads } from './told';
 
 const MOST = 6;
 const ALWAYS = ['How do stops work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
 
+const paid = live(account.whose, (get) => map(account.readFills(get), feesOf));
 const moves = live(account.whose, (get) => map(get(passing), (rows) => movesOf(rows, Date.now())));
 
 /** Its sources are the reads every other screen has. */
 export function createRest(trades: ToldReads['trades'], preview: Plug['preview']) {
-  const { who, positions, orders, past, fills, events } = account;
+  const { who, positions, orders, past, events } = account;
   const reach = Date.parse(account.since);
   return answersFrom({
     who,
@@ -28,7 +30,7 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
     past,
     trades,
     untold,
-    fills,
+    paid,
     events,
     moves,
     places,
@@ -57,7 +59,7 @@ export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'ask
         isAbove(account?.marginUsed) && 'Why can’t I withdraw?',
         now(reads.past)?.some((one) => one.ended === 'refused' || one.ended === 'failed') && 'Why was my order refused?',
         open.length > 0 && 'How far to liquidation?',
-        (now(reads.fills)?.length ?? 0) > 0 && 'What did I pay in fees?',
+        (now(reads.paid)?.length ?? 0) > 0 && 'What did I pay in fees?',
       ].filter((one) => typeof one === 'string');
       const others = ALWAYS.filter((one) => !(open.length > 0 && one === 'What is liquidation?'));
       return { is: 'known', value: [...theirs, ...others].slice(0, MOST), at: 0 };
