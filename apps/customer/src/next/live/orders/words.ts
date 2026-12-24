@@ -2,10 +2,13 @@ import { dec, roundScaled, str } from '../../../data/decimal';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { stamp } from '../../../shared/time';
+import type { Allow } from '../access';
 
 export interface Refusal {
   readonly refused: string;
   readonly words: string;
+  /** What the person has to allow first. */
+  readonly allow?: Allow;
 }
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */
@@ -27,6 +30,13 @@ export function cents(value: string): string {
   const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
   return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
+
+/** Asked for before anything is sent, so these words don't say that nothing was. */
+export const TRADING_FIRST: Refusal = {
+  refused: 'trade.venue_session_needed',
+  words: 'Allow trading in this browser first. Your wallet signs once; it can trade, and never withdraw.',
+  allow: 'trading',
+};
 
 /** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
 export const MOVE_UNFINISHED = 'next.move_unfinished';

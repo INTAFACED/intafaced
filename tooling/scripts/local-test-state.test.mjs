@@ -160,6 +160,24 @@ assert.doesNotThrow(
   () => assertStackOwnership(hosted(['/usr/bin/node', '/fixture/checkout/tooling/scripts/local-test-host.mjs', stateDir])),
   "ownership: this checkout's consolidated local-test-host passes",
 );
+const customer = (scriptName) => {
+  const f = fixture();
+  const argv = ['/usr/bin/node', `/fixture/checkout/tooling/scripts/${scriptName}`, '__serve-customer'];
+  f.marker.ports.customer = 14210;
+  f.services = ['edge', 'customer'];
+  f.records.customer = { pid: 23, argv, startedAt: new Date(startedAt + 123).toISOString() };
+  f.processes.set(23, { command: argv.join(' '), startedAt });
+  f.listeners.set(23, new Set(['127.0.0.1:14210']));
+  return f;
+};
+assert.doesNotThrow(
+  () => assertStackOwnership(customer('local-test-site.mjs')),
+  "ownership: this checkout's slim local-test-site customer process passes",
+);
+assert.doesNotThrow(
+  () => assertStackOwnership(customer('local-test-stack.mjs')),
+  "ownership: this checkout's legacy local-test-stack customer process still passes",
+);
 for (const [argv, why] of [
   [['/usr/bin/node', '/fixture/old/tooling/scripts/local-test-host.mjs', stateDir], "another checkout's host"],
   [['/usr/bin/node', '/fixture/checkout/tooling/scripts/local-test-host.mjs', '/fixture/other'], "another state's host"],

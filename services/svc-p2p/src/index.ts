@@ -38,7 +38,7 @@ import { createP2pRouter, type P2pRouter } from './router.js';
 import { isModerationConfigured, parseModeratorUserIds } from './moderation-auth.js';
 import { moderationOnPublicDoor } from './moderation-honesty.js';
 import { P2pErasure } from './erasure.js';
-import { assertNoLocalTestFixtures } from '@intafaced/config';
+import { assertNoLocalTestFixtures, betaShortcuts } from '@intafaced/config';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { instrumentKeyHealth } from './instrument-key-provider.js';
 import { parseVerificationLimits } from './verification-limits.js';
@@ -163,9 +163,10 @@ const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
-const takeStepUp = createTakeStepUp({ sql, approvals: actionApprovals });
-const releaseStepUp = createReleaseStepUp({ sql, approvals: actionApprovals });
-const instrumentStepUp = createInstrumentStepUp({ sql, approvals: actionApprovals });
+const { skipConfirm } = betaShortcuts();
+const takeStepUp = createTakeStepUp({ sql, approvals: actionApprovals, skip: skipConfirm });
+const releaseStepUp = createReleaseStepUp({ sql, approvals: actionApprovals, skip: skipConfirm });
+const instrumentStepUp = createInstrumentStepUp({ sql, approvals: actionApprovals, skip: skipConfirm });
 
 const contractEscrow = {
   tokens: parseContractEscrowTokens(env.P2P_CONTRACT_ESCROW_TOKENS),

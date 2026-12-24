@@ -156,8 +156,14 @@ describe('what a finished trade earned', () => {
       paid('12:00', '-90', 'ETH-PERP'),
       paid('13:00', '-50'),
     ];
-    const [one] = tradesOf(fills as never, payments as never, new Map());
+    const [one] = tradesOf(fills as never, payments as never);
     expect(one?.result).toBe('-3.2');
+  });
+  // Catches: a trade that its own stop ended months ago told as ended by hand, because only the newest orders were asked (intafaced#17450).
+  it('says what ended it, and that it isn’t known where the exchange no longer lists that order', () => {
+    const ended = (origin?: 'user' | 'stop' | 'take_profit') =>
+      tradesOf([fill('10:30', 'buy', '0', '0'), { ...fill('12:30', 'sell', '1', '10'), origin }] as never, [])[0]?.ended;
+    expect([ended('stop'), ended('take_profit'), ended('user'), ended()]).toEqual(['stop', 'target', 'by hand', 'unknown']);
   });
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);

@@ -181,9 +181,12 @@ describe('an account', () => {
     const due = { ref: 'slow:1', amount: a('2500'), due: new Date(w.now + 3 * 86_400_000) };
     w.venue.expectDeposit(ann.wallet.address, due);
     w.venue.expectDeposit(ann.wallet.address, due);
-    const seen = async () => (await w.venue.deposits(ann.account)).value.map((d) => `${f(d.amount)} ${d.status}`);
+    const seen = async () =>
+      (await w.venue.deposits(ann.account)).value.map(
+        (d) => `${f(d.amount)} ${d.status}${d.arrivesAt ? ` until ${d.arrivesAt.getTime() - due.due.getTime()}` : ''}`,
+      );
     w.venue.tick();
-    expect([await money(w, ann), await seen()]).toEqual(['10000', ['2500 confirming']]);
+    expect([await money(w, ann), await seen()]).toEqual(['10000', ['2500 confirming until 0']]);
     w.now += 3 * 86_400_000;
     w.restart();
     w.venue.tick();
@@ -505,6 +508,23 @@ describe('an entry with its stop and target', () => {
     expect((await exits()).map((o) => o.waitsForEntry === true)).toEqual([false, false]);
     w.live('BTC', { bid: '98990', ask: '99505' });
     expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
+  });
+
+  // Catches: a stop for the whole position that, after half was closed by hand, sells the other half twice and leaves a short.
+  it('a stop larger than what is left closes the rest and opens nothing the other way', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
+    await send(w, ann, exit('take_profit', 'sell', { amount: '0.1', at: '105000' }));
+    await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true }));
+    // External: Hyperliquid's "TP/SL associated with a position": one with a size keeps it, whatever the position does.
+    expect((await openOf(w, ann)).map((o) => f(o.amount))).toEqual(['0.1', '0.1']);
+    w.live('BTC', { bid: '98900', ask: '98910' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(f((await fillsOf(w, ann)).filter((x) => x.side === 'sell').reduce((sum, x) => sum + x.amount, 0n))).toBe('0.1');
+    expect(await openOf(w, ann)).toHaveLength(0);
+    w.live('BTC', { bid: '105100', ask: '105110' });
+    expect(await positionOf(w, ann)).toBeNull();
   });
 
   // Catches: a position turned round by the first half only, or by a pair a trading session may not sign.

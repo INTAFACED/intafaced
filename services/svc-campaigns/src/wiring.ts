@@ -144,7 +144,7 @@ export function wireCampaigns(deps: {
     passes.push({
       name: 'reward reconcile pass',
       everyMs: reconcileAfterSeconds * 1000,
-      maxIdleMs: 30_000,
+      maxIdleMs: 90_000,
       hasWork: (result) => Boolean(result),
       run: async () => {
         const released = await tasks.releaseHolds().catch(caught('reward hold release failed'));
@@ -159,7 +159,7 @@ export function wireCampaigns(deps: {
     passes.push({
       name: 'reward payment pass',
       everyMs: env.CAMPAIGNS_REWARD_PAY_INTERVAL_MS,
-      maxIdleMs: 30_000,
+      maxIdleMs: 90_000,
       hasWork: (result) => Boolean(result),
       run: async () => {
         const out = await payer.pass();
@@ -184,7 +184,7 @@ export function wireCampaigns(deps: {
     {
       name: 'fee rebate pass',
       everyMs: TICK_MS,
-      maxIdleMs: 30_000,
+      maxIdleMs: 90_000,
       hasWork: (result) => typeof result === 'number' && result > 0,
       run: () => feeRebates.tick(),
     },

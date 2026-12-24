@@ -427,7 +427,7 @@ export class Engine {
             : kept < 172_800_000
               ? `${Math.round(kept / 3_600_000)} h`
               : `${Math.round(kept / 86_400_000)} days`;
-      const ends = { 'by hand': 'You', stop: 'Stop', target: 'Target', liquidation: 'Forced' }[t.ended];
+      const ends = { 'by hand': 'You', stop: 'Stop', target: 'Target', liquidation: 'Forced', unknown: '–' }[t.ended];
       return {
         cells: [
           [plain(toPixel(t.size), t.size.split('.')[1]?.length ?? 0)],

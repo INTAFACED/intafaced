@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Change, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Change, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -82,8 +82,14 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plug, 'win rate')).toBe('You won 0 of 1 trade');
   expect(title(plug, 'which coin lost me most')).toBe('BTC cost you most: −$20.75');
   expect(title(plug, 'what did i lose on btc today')).toBe('Nothing was booked on BTC today');
+  // an account that is only watched has no `money.trades`: one by one, a week of it is known
   expect(title(plug, 'worst trade in 60 days')).toBe('One by one, trades are known here for 7 days only');
   expect(title(plug, 'worst trade')).toBe('No trade from the last 7 days ended');
+  const trades = live([partial<Trade>({ market: 'BTC-PERP', side: 'long', closedAt: old, result: '-20.75' })]),
+    own: Plug = { ...plug, money: { ...plug.money!, trades } };
+  expect(title(own, 'worst trade in 60 days')).toBe('Your worst trade in 60 days: BTC long, −$20.75');
+  expect(title(own, 'worst trade')).toBe('Your worst trade: BTC long, −$20.75');
+  expect(title(own, 'worst trade today')).toBe('No trade of yours ended today');
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
@@ -178,4 +184,68 @@ it('says that nothing changed, what was paid, or why nobody can say it', () => {
     ['how much did i pay in fees', 'in 30 days'],
   ] as const)
     expect(asked(dark, line, false)).toMatchObject({ title: `What changed ${span} isn’t known`, topic: { text: [why] } });
+});
+
+// Catches: a coin bought today at −$0.05 beside "Your trades, fees inside −$0.07" under a sum of −$0.05: its fee counted twice, on Home and here.
+it('counts the fee of a coin that was bought today once', () => {
+  const bought = { at: Date.now() - 60_000, price: '50000', cost: '100.07', gain: '-0.05' },
+    held = partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'trading', amount: '0.002', value: '100.02', day: '-0.05', bought }),
+    change = { from: '200', to: '199.95', deposits: '0', withdrawals: '0', trading: '0', coins: '0.02', funding: '0', fees: '-0.07' },
+    plug = (more: Partial<Change>): Plug => ({
+      ...plugWith('100.02', {}),
+      holdings: live([held]),
+      change: () => live(partial<Change>({ ...change, ...more })),
+    });
+  const lines = (more: Partial<Change>): unknown => asked(plug(more), 'why am i down today', false)?.lines.map((l) => [l.words, l.text]);
+  expect(title(plug({}), 'why am i down today')).toBe('You are down $0.05 in 24 hours');
+  expect(lines({})).toEqual([['Bitcoin', '−$0.05']]);
+  expect(lines({ trading: '-3', fees: '-1.07' })).toEqual([
+    ['Bitcoin', '−$0.05'],
+    ['Your trades, fees inside', '−$4.00'],
+  ]);
+});
+
+// Catches: "I can’t answer that yet" to "can i walk away", while Home and the desk both knew the answer, and "You can go" while it is still being read.
+it('says whether the account can be left alone, and what needs the person', () => {
+  const leaving = { words: 'Your 1 stop stays at the exchange.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null },
+    fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
+    walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
+    bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+  const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
+    const x = asked(plug(one), text, false);
+    return [x?.title, x?.topic?.text, x?.page?.[0]];
+  };
+  expect(asks({ leaving: live({ ...leaving, walk }) })).toEqual(['Not yet', ['BTC has no stop.'], 'Set a stop for BTC']);
+  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
+  expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
+    'Your trades are still being read',
+  );
+  const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
+  expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
+    'One thing needs you',
+    [['BTC has no stop', 'up to $2,090.92']],
+  ]);
+
+  // A market that is closed now leaves nothing to press, and that is no reason to say that nothing is wrong.
+  const shut = {
+      kind: 'closed market',
+      market: 'BTC-PERP',
+      words: 'BTC takes no orders now. You can’t get out until it opens.',
+      cost: null,
+      fix: null,
+    } as const,
+    crash = { kind: 'crash', market: null, words: 'Everything 20% lower: ≈−$900. That liquidates you.', cost: '900', fix } as const,
+    stop = { kind: 'stop', market: 'BTC-PERP', words: 'BTC 6% lower: ≈−$40 if it fills at the stop.', cost: '40', fix: null } as const,
+    said = (...all: Danger[]): unknown => {
+      const x = asked(plug({ dangers: live(all) }), 'am i in danger', false);
+      return [x?.title, x?.topic?.text];
+    };
+  expect(said({ ...bare, fix: null }, shut)).toEqual(['2 things to know', [bare.words, shut.words]]);
+  expect(said(bare, crash)).toEqual([
+    '2 things to know',
+    ['BTC has no stop: up to $2,090.92.', expect.stringContaining('That liquidates you.')],
+  ]);
+  expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
+  expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
 });

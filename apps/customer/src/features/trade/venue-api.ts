@@ -588,8 +588,16 @@ export function venueApi(api: ApiClient) {
       read('/orders/record', venueOrderRecordSchema, { owner, clientOrderId }, signal),
     orderByClientId: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId }, signal),
-    fills: (owner: string, since: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
-      ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since, ...at }, signal),
+    fills: (
+      owner: string,
+      since: string,
+      signal?: AbortSignal,
+      at: {
+        venueId?: string;
+        subAccount?: string;
+        /** Each with what its order was: a stop, a target or the person's own. */ origins?: 'true';
+      } = {},
+    ) => ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since, ...at }, signal),
     arrivals: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
       read('/arrivals', asOf(z.array(venueArrivalSchema)), { owner, ...at }, signal),
     positions: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>

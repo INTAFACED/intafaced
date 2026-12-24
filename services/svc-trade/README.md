@@ -21,6 +21,8 @@ Amounts are decimal strings.
 
 Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values, never defaulted, blank refuses: `TRADE_USER_VENUE_BUILDER_ADDRESS`/`_FEE_BPS`, `TRADE_MARKET_SLIPPAGE_CAP_BPS`, `TRADE_MARKET_SPREAD_LIMIT_BPS`, `TRADE_CLOSE_SLIPPAGE_BPS`, `TRADE_USER_VENUE_ELIGIBILITY_LEVEL`, `TRADE_CONVERT_ACCEPT_WINDOW_MS`, `TRADE_QUANT_LIVE_HEARTBEAT_MS`. Cancel and withdrawal stay open below level `basic`. `algo:`/`convert:` client-id prefixes are reserved. An agent account's limit is lowered at once; raising one needs a step-up bound to the value that stands and the new one, and a limit not set yet counts as the loosest. Self-freeze (J-wallet-13): a new permission is signed after the lift. Venue markets (J-cex-spot-16) need two operators' approvals.
 
+A call that names a wallet (`owner`) is answered only to the person whose wallet it is, unless the venue says `publicAccounts`. One check in front of every route and tRPC call decides it (`src/venue/own-wallets.ts`), so a new one needs nothing of its own.
+
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
 Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice. Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide; unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).

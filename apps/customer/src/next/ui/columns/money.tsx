@@ -9,6 +9,7 @@ import { Between, Moves } from './below.tsx';
 import { PASTE, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
+import { sentTo } from './called.tsx';
 import { Dollars } from './sure.tsx';
 import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
@@ -307,7 +308,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
                       to={coinOf(plug, t.market)}
                       face={<Face of={b} share={t.market.includes(':')} />}
                       name={b}
-                      more={`${t.side}${t.ended === 'by hand' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
                       b={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
                       c={when(t.closedAt)}
                     />
@@ -405,7 +406,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
     <>
       <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To somebody you know, or to an address" />
       <div className="body">
-        {people.length ? <Part name="You sent to them before" c="last" /> : null}
+        {people.length ? <Part name="People" c="last" /> : null}
         {people.map((p) => (
           <Row
             key={p.id}
@@ -413,7 +414,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
             to={{ k: 'send', to: p.address, name: p.name, ...what }}
             face={<Sign of="person" />}
             name={p.name ?? p.address}
-            more={p.times === 1 ? 'once' : `${p.times} times`}
+            more={sentTo(p)}
             c={p.lastSent ? when(p.lastSent) : ''}
           />
         ))}

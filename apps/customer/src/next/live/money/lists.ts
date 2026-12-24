@@ -8,8 +8,10 @@ import type { ApiResult } from '../../../shared/api';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
-import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
-import { movedOf, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { movedOf, namedIn, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { names } from './named';
+import type { Names } from './names';
 import { intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
@@ -29,7 +31,7 @@ const orNone = async <T>(
 /** From the first day on. */
 const allFills = account.own<VenueFill[]>(
   (one) => `next-fills-all:${one}`,
-  (from, one, signal) => orNone(from.fills(one, BEGINNING, signal)),
+  (from, one, signal) => orNone(from.fills(one, BEGINNING, signal, { origins: 'true' })),
   LONG_MS,
   AGAIN_MS,
 );
@@ -201,20 +203,24 @@ const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MO
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const own = spending(get) === null ? { value: [], at: Date.now() } : ownMoves(get);
+  const called = names(get);
   return all([arrived(get), landings(get), left(get), departed(get), own], (came, coming, went, sent, bank) =>
-    movedOf({
-      address: low(address),
-      fills: [],
-      funding: [],
-      arrivals: came,
-      landings: coming,
-      left: went,
-      departed: sent,
-      apart: [],
-      passed: [],
-      own: bank,
-      door: null,
-    }),
+    namedIn(
+      movedOf({
+        address: low(address),
+        fills: [],
+        funding: [],
+        arrivals: came,
+        landings: coming,
+        left: went,
+        departed: sent,
+        apart: [],
+        passed: [],
+        own: bank,
+        door: null,
+      }),
+      called,
+    ),
   );
 });
 
@@ -234,11 +240,17 @@ export interface Listed {
     readonly chainId?: number;
   }[];
 }
-const newest = <T>(all: readonly T[], fresh: Answer<readonly T[]>, id: (one: T) => string): T[] => {
-  const by = new Map(all.map((one) => [id(one), one]));
-  if (has(fresh)) for (const one of fresh.value) by.set(id(one), one);
-  return [...by.values()];
-};
+const NONE: readonly never[] = [];
+/** The whole list, with what the read of its last week says of the same rows. */
+const newest = <T>(id: (one: T) => string) =>
+  kept(({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [
+    ...new Map([...all, ...fresh].map((one) => [id(one), one])).values(),
+  ]);
+const newestFills = newest<VenueFill>((one) => one.fillId);
+const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
+const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat());
+const everyMove = kept(movedOf);
+const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called));
 
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => {
@@ -271,24 +283,25 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
-  const traded = newest(fills ?? [], account.readFills(get), (one) => one.fillId);
-  const funding = newest(paid ?? [], account.funding(get), (one) => one.paymentId);
-  const moved = movedOf({
+  const [week, weekPaid] = [account.readFills(get), account.funding(get)];
+  const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
+  const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
+  const moved = everyMove({
     address: address.toLowerCase(),
     fills: traded,
     funding,
-    arrivals: came ?? [],
-    landings: coming ?? [],
-    left: went ?? [],
-    departed: sent ?? [],
-    apart: beside ?? [],
-    passed: passed.flatMap((one) => one.rows),
-    own: own ?? [],
+    arrivals: came ?? NONE,
+    landings: coming ?? NONE,
+    left: went ?? NONE,
+    departed: sent ?? NONE,
+    apart: beside ?? NONE,
+    passed: inWallet(passed.map((one) => one.rows)),
+    own: own ?? NONE,
     door: get(venueStatus).up?.deposit?.address ?? null,
     till: into?.address ?? null,
   });
   return {
-    value: { moved, fills: traded, funding, passages: passed, gaps },
+    value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

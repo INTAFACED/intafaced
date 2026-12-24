@@ -234,6 +234,24 @@ describe('one confirmation takes money out once', () => {
     expect(w.state.submits).toBe(1);
   });
 
+  // Catches: "You do not have access to this" said to somebody who only has to add a passkey, and a move called back that lists still call moving.
+  it('says what is missing where no passkey and no code app is, and names a move by how it ended', async () => {
+    const w = world();
+    w.state.proof = 'none';
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    await tab.send(made);
+    expect(w.row().move).toMatchObject({
+      state: 'needs you',
+      words: 'Not moved yet: 100 USDC to your wallet · 1 USDC fee',
+      now: { where: 'trading' },
+    });
+    expect(w.row().move.needs!.words).toContain('after a passkey or an authenticator app');
+    expect(await tab.reply(made.id, 'stop')).toEqual({ ok: true });
+    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 100 USDC to your wallet' });
+    expect([w.paid.length, w.state.prompts]).toEqual([0, 0]);
+  });
+
   it('stops when it costs more, or less may leave, at the moment it would go, also after a code typed later', async () => {
     const w = world();
     const tab = w.tab();
@@ -390,6 +408,7 @@ describe('one confirmation puts money in once', () => {
     w.credit();
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'trading' }, amount: '50', fee: '0', arrives: '50' });
+    expect(w.row().move.words).toBe('Moved 50 USDC to trading');
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
   });
 

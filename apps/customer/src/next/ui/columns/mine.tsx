@@ -5,6 +5,7 @@ import type { Dec } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
 import { Moves, Stops } from './below.tsx';
+import { sentTo } from './called.tsx';
 import {
   Away,
   Face,
@@ -14,6 +15,7 @@ import {
   Row,
   Sign,
   cash,
+  everyTrade,
   many,
   marketsBy,
   pct,
@@ -124,7 +126,7 @@ export function Month(): JSX.Element {
     r = useKnown(plug.money?.results('1M')),
     by = marketsBy(plug),
     since = useMemo(() => Date.now() - 30 * 86_400_000, []),
-    done = (useKnown(plug.trades) ?? []).filter((t) => t.closedAt >= since);
+    done = (useKnown(everyTrade(plug)) ?? []).filter((t) => t.closedAt >= since);
   const line = (name: string, v: Dec, strong = false): JSX.Element => (
     <Fact name={name} b={strong ? <b className={tone(v)}>{cash(v, true)}</b> : <span className={tone(v)}>{cash(v, true)}</span>} />
   );
@@ -240,7 +242,7 @@ export function Money(): JSX.Element {
   );
   const them = people.length ? (
     <>
-      <Part name="You sent to them before" c="last" />
+      <Part name="People" c="last" />
       {people.map((p) => (
         <Row
           key={p.id}
@@ -248,7 +250,7 @@ export function Money(): JSX.Element {
           to={{ k: 'send', to: p.address, name: p.name }}
           face={<Sign of="person" />}
           name={p.name ?? p.address}
-          more={p.times === 1 ? 'once' : `${p.times} times`}
+          more={sentTo(p)}
           c={p.lastSent ? when(p.lastSent) : ''}
         />
       ))}

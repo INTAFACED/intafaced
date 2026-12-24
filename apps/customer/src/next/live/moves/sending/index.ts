@@ -22,6 +22,7 @@ import type { Live } from '../../../plug';
 import * as account from '../../account';
 import { places } from '../../money';
 import { listed } from '../../money/lists';
+import { names } from '../../money/named';
 import { peopleOf } from '../../money/moves';
 import { depositRoute, wallet } from '../../money/reads';
 import type { Refusal } from '../../orders/words';
@@ -238,6 +239,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   if (now === null) return { missing: 'unread', why: UNKEPT.why };
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
+  const called = names(get);
   const value = now.map((one) =>
     rowOf(
       one,
@@ -246,6 +248,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
         in: has(into) && one.tx !== null ? into.value.find((each) => each.txHash.toLowerCase() === one.tx) : undefined,
       },
       Date.now(),
+      one.to === null ? null : called.get(one.to.toLowerCase()),
     ),
   );
   value.sort(

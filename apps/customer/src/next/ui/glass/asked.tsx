@@ -9,6 +9,7 @@ import type { MarketId, Plug } from '../../plug.ts';
 import type { Told } from '../../plug/rest.ts';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
+import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
 import { notKnown, toldOf } from './stage-told.ts';
@@ -339,7 +340,7 @@ export function ToldSum({ x }: { x: Asked }): JSX.Element {
           ) : (
             <i />
           )}
-          <strong className={inkOf(l)}>{l.amount ? cash(l.amount) : (l.text ?? '')}</strong>
+          <strong className={inkOf(l)}>{l.amount ? gets(l.amount) : (l.text ?? '')}</strong>
         </p>
       ))}
     </div>

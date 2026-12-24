@@ -4,7 +4,23 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { Did, summed } from '../columns/state.tsx';
-import { Face, cash, day, hour, long, many, plain, priced, tone, useKnown, useMarket, useOpen, usePlug, useSize } from '../columns/kit.tsx';
+import {
+  Face,
+  cash,
+  day,
+  everyTrade,
+  hour,
+  long,
+  many,
+  plain,
+  priced,
+  tone,
+  useKnown,
+  useMarket,
+  useOpen,
+  usePlug,
+  useSize,
+} from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
 
@@ -259,7 +275,7 @@ function OfTrade({ t }: { t: Trade }): JSX.Element {
       ) : null}
       <Foot
         market={t.market}
-        more={`Open for ${long(t.closedAt - t.openedAt)}, ended ${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
+        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
   );
@@ -296,7 +312,7 @@ function Foot({ market, more }: { market: MarketId; more: string }): JSX.Element
 export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undefined }): JSX.Element {
   const plug = usePlug(),
     l = of[0]!,
-    trades = useKnown(plug.trades) ?? [],
+    trades = useKnown(everyTrade(plug)) ?? [],
     positions = useKnown(plug.positions) ?? [],
     moves = useKnown(plug.money?.moves) ?? [];
   const inside = (): JSX.Element => {

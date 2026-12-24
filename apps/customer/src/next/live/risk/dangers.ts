@@ -169,6 +169,7 @@ function ranked(around: Around): Ranked[] {
           market,
           words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its stop that is ${loss(toEnd)}`}.`,
           cost: toEnd === null ? null : str(toEnd),
+          far: str(far > ZERO ? far : ZERO),
           fix: half(market),
         });
       const own = around.atStop(market);
@@ -217,6 +218,7 @@ function ranked(around: Around): Ranked[] {
         market,
         words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a stop`}.`,
         cost: cost === null ? null : str(cost),
+        ...(pause.reopensAt === null ? {} : { until: Date.parse(pause.reopensAt) }),
         fix: half(market),
       });
     }

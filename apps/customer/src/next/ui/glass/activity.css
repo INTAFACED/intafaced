@@ -279,7 +279,9 @@
   }
   & i {
     position: relative;
-    flex: none;
+    /* a day of twenty trades still fits: they all get a little thinner */
+    flex: 0 1 auto;
+    min-width: 1px;
     height: 100%;
     transition: opacity 0.2s;
   }

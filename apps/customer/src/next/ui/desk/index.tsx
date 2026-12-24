@@ -2,6 +2,7 @@ import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
 import { recordOf, Share, SharedTrade, sharedAtStart, useCame } from './parts/Shared';
+import { useMeant } from './asked';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
@@ -25,6 +26,7 @@ import type { Draft, Known, Live, Looking } from '../../plug';
 import {
   mostTraded,
   Buffered,
+  called,
   cash,
   Engine,
   Icon,
@@ -413,9 +415,12 @@ function WorkspaceApp({
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
+  // Its words, until the list of markets has said which one they mean.
+  const [unread, setUnread] = useState(at?.market ?? null);
   const arrive = useEffectEvent(() => {
     if (at?.market && at.market !== asked.current) {
       asked.current = at.market;
+      setUnread(at.market);
       setPlace((prev) => (prev.market === at.market ? prev : { page: 'desk', market: at.market! }));
       limitTo(null);
       instruct(null);
@@ -436,6 +441,13 @@ function WorkspaceApp({
   useEffect(() => follow(), [place.market]);
   const [notice, say] = useState({ words: '', good: false }),
     tell = useCallback((words: string, good = false) => say({ words, good }), []);
+  // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
+  const meant = useMeant(unread === place.market ? unread : null);
+  if (meant) {
+    setUnread(null);
+    if (meant.market !== unread) setPlace({ page: 'desk', market: meant.market });
+    if (!meant.known) say({ words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
+  }
   // Good news has been read after a moment; what went wrong stays until somebody has seen it.
   useEffect(() => {
     if (!notice.good) return;

@@ -6,6 +6,7 @@ import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
 import { Face, Sign, cash, hour, many, plain, tone, useKnown, usePlug, useRest, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
+import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -39,21 +40,6 @@ function rowsOf(lines: readonly Line[], alone: boolean): Row[] {
   put();
   return out;
 }
-/** The exchange tells every part of an order by itself. All but the last of a trade: that one stands for the whole. */
-const partOf = (l: Line, trade: Trade | undefined, last: ReadonlySet<string>): boolean =>
-  !!trade && / (bought|sold)$/.test(l.words) && !last.has(l.id);
-const lastOf = (rows: readonly Row[], byId: ReadonlyMap<string, Trade>): ReadonlySet<string> => {
-  const seen = new Set<string>(),
-    out = new Set<string>();
-  for (const { line: l } of rows) {
-    const t = l?.trade ? byId.get(l.trade) : undefined;
-    if (l && t && !seen.has(t.id) && l.at >= t.closedAt - 1000) {
-      seen.add(t.id);
-      out.add(l.id);
-    }
-  }
-  return out;
-};
 const wordsOf = (l: Line): ReactNode => {
   const c = coinIn(l);
   if (c)
@@ -114,14 +100,11 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     }
     return out;
   }, [rows]);
-  const last = useMemo(() => lastOf(rows, byId), [rows, byId]);
+  const last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
   const open =
     look.open === null
       ? null
-      : ((
-          rows.find((r) => r.key === look.open) ??
-          rows.find((r) => r.line && r.line.trade === look.open && !/ opened| increased/.test(r.line.words))
-        )?.key ?? null);
+      : ((rows.find((r) => r.key === look.open) ?? rows.find((r) => r.line && r.line.trade === look.open && !starts(r.line)))?.key ?? null);
   // What stands open is brought into sight, and a new question begins at its first line.
   useEffect(() => {
     if (open)
@@ -264,7 +247,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
                   loose={loose}
                   on={open === r.key}
                   trade={r.line?.trade ? byId.get(r.line.trade) : undefined}
-                  part={!!r.line?.trade && partOf(r.line, byId.get(r.line.trade), last)}
+                  part={!!r.line?.trade && partOf(r.line, byId.get(r.line.trade), last.has(r.line.id))}
                 />
               ))}
             </section>
@@ -284,7 +267,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !/ opened| increased/.test(r.line.words)) ? (
+            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
             <Save ask={ask} n={rows.length} />
@@ -311,18 +294,18 @@ function OneRow({
     { put, light } = useRoom(),
     l = r.line,
     b = l?.market ? baseOf(plug, l.market) : null,
-    ends = trade && l && !part && !/ opened| increased/.test(l.words) ? trade : undefined,
+    ends = trade && l && !part && !starts(l) ? trade : undefined,
     c = l ? coinIn(l) : null,
-    starts = !!l && / opened| increased/.test(l.words);
+    paid = !!l && !c && onlyFee(l, trade, part);
   const lit = (): void => {
       if (ends) light({ key: ends.id, ids: new Set([ends.id]) });
     },
     dim = (): void => {
       if (ends) light(null);
     },
-    sum: Dec | null = l ? (ends ? ends.result : part ? l.effect : l.amount) : summed(r.all!);
-  const figure = !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
-    colour = l && (l.what === 'transfer' || l.what === 'withdrawal') ? '' : tone(sum);
+    sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
+  const figure = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
+    colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(sum);
   return (
     <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-open={on || undefined}>
       <button
@@ -344,7 +327,7 @@ function OneRow({
           <Sign of={l ? (KIND[l.what] ?? 'line') : 'clock'} />
         )}
         <span className="name">{l ? wordsOf(l) : <>Funding of {r.all!.length} trades</>}</span>
-        {starts ? (
+        {paid ? (
           <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${cash(l!.fee)} fee` : ''}</span>
         ) : (
           <span className={`n ${colour}`}>{l?.state === 'on its way' ? 'on its way' : figure}</span>

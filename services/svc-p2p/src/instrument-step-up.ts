@@ -35,7 +35,12 @@ const refuseFailed = (why: string): never => {
 
 type UseRow = { user_id: string; session_id: string; instrument_id: string; change: string; payload_hash: string; live: boolean };
 
-export function createInstrumentStepUp(deps: { readonly sql: Sql; readonly approvals: ActionApprovalConsumer }): InstrumentStepUp {
+export function createInstrumentStepUp(deps: {
+  readonly sql: Sql;
+  readonly approvals: ActionApprovalConsumer;
+  /** The beta with TEST money (`betaShortcuts().skipConfirm`): no confirmation is asked. One that was sent is checked as anywhere. */
+  readonly skip?: boolean;
+}): InstrumentStepUp {
   const { sql, approvals } = deps;
 
   function sessionOf(caller: TakeStepUpCaller): string {
@@ -110,6 +115,7 @@ export function createInstrumentStepUp(deps: { readonly sql: Sql; readonly appro
     async assertConfirmed(caller, request) {
       const sessionId = sessionOf(caller);
       const id = request.approvalId?.trim() ?? '';
+      if (!id && deps.skip === true) return;
       if (!id) return refuseRequired('confirm this change with your authenticator code or passkey');
       return consume(caller, sessionId, request, id);
     },

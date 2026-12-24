@@ -201,7 +201,7 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
 };
 
 const FILL_SWEEP_MS = 15_000;
-const FILL_SWEEP_MAX_IDLE_MS = 60_000;
+const FILL_SWEEP_MAX_IDLE_MS = 90_000;
 let fillSweepStopped = false;
 let fillSweepTimer: NodeJS.Timeout | null = null;
 let fillSweepCurrentMs = FILL_SWEEP_MS;
