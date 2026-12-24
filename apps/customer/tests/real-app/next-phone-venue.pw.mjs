@@ -49,9 +49,11 @@ async function allow(sheet, until, asked, browserWallet) {
     const grant = button(sheet, choice);
     // A late reply may replace the prompt as it scrolls into view. Only count a tap that was delivered.
     const before = browserWallet?.requests.length;
+    let sent = false;
     try {
       // The action bar changes in place as the sheet scrolls. Check actionability without sending a touch.
       await grant.tap({ trial: true, timeout: 5000 });
+      sent = true;
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
@@ -65,7 +67,7 @@ async function allow(sheet, until, asked, browserWallet) {
           throw e;
         });
       // Only a tap that was performed counts: then a second prompt for the same permission fails.
-      if (!/performing tap action/.test(e.message)) continue;
+      if (!sent || !/performing tap action/.test(e.message)) continue;
       asked.add(choice);
     }
     if (choice === CHOOSE) await chooseWallet(until.page(), 'tap');
@@ -159,10 +161,11 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   const { listed } = run.read();
   restartWithSetting('identity', FRONT, 'everyone');
-  // First visit records the new front. Keep that preference and expire just the session.
-  await signIn(page, listed, '/verification');
-  await page.goto('/home');
+  // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
+  await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');
+  await signInThere(page, listed);
+  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
   await signOutBrowser(page.context());
   await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');

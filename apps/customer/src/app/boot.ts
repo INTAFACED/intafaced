@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
-import { ASKING, FRONT_MEMORY } from './front';
+import { ASKING, COULD_NOT_OPEN, FOR_EVERYBODY, FRONT_MEMORY, LET_IT_REST_MS } from './front';
 import { NEXT_COIN, NEXT_DEAL, NEXT_PATHS } from './next-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
@@ -85,13 +85,16 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go);
     else go();
   };
-  // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
+  // the server gave this browser's account the new front last time, or gives it to everybody: the page asks before it draws (front.ts)
   var asking = false;
   try {
     // only where the new front has a page: everything else is today's app (next-paths.ts)
     var path = location.pathname.replace(/(.)\\/+$/, '$1');
     var coin = path.indexOf('${NEXT_COIN}') === 0 && path.indexOf('/', ${NEXT_COIN.length}) < 0;
-    asking = (coin || ${NEXT_DEAL}.test(path) || ${JSON.stringify(NEXT_PATHS)}.indexOf(path) >= 0) && localStorage.getItem('${FRONT_MEMORY}') === 'next';
+    if (coin || ${NEXT_DEAL}.test(path) || ${JSON.stringify(NEXT_PATHS)}.indexOf(path) >= 0)
+      asking =
+        localStorage.getItem('${FRONT_MEMORY}') === 'next' ||
+        (html.hasAttribute('${FOR_EVERYBODY}') && Date.now() - Number(sessionStorage.getItem('${COULD_NOT_OPEN}') || 0) >= ${LET_IT_REST_MS});
   } catch (e) {}
   if (asking) {
     // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree

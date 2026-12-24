@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FRONT_MEMORY } from './front';
+import { FOR_EVERYBODY, FRONT_MEMORY, remembersNext } from './front';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const opened = vi.fn();
@@ -37,7 +37,11 @@ beforeEach(() => {
   localStorage.setItem(FRONT_MEMORY, 'next');
   at('/trade/futures');
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute(FOR_EVERYBODY);
+  sessionStorage.clear();
+});
 
 const refused = () => json({ error: { message: 'no', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }, 401);
 
@@ -51,6 +55,17 @@ it.each([
   expect(opened).not.toHaveBeenCalled();
   expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
   expect(reload).toHaveBeenCalledOnce();
+});
+
+// Catches: a page that says the new front is for everybody and a server that says no, loading each other for ever.
+it('does not ask again by itself right after a no', async () => {
+  document.documentElement.setAttribute(FOR_EVERYBODY, '');
+  localStorage.clear();
+  expect(remembersNext()).toBe(true);
+  server(refused);
+  await (await import('./next-door')).askForNext();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(remembersNext()).toBe(false);
 });
 
 // Catches: a sign-out that the page's own reload cuts off, so that the person is still signed in afterwards.
