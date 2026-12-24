@@ -298,7 +298,7 @@ fn a_frozen_book_refuses_a_new_post_and_writes_nothing_but_answers_a_booked_one(
 }
 
 #[test]
-fn with_custody_off_a_customer_post_is_refused_before_any_write_and_our_own_books() {
+fn a_customer_post_is_refused_before_any_write_and_our_own_books() {
     let Some(db) = TestDb::new() else { return };
     let store = db.store();
     let bus = Arc::new(MemoryBus::default());

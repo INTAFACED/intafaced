@@ -7,7 +7,6 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ADMIN } from './admin.mjs';
 import { deskPeople, leadAnswers } from './help-centre.mjs';
-import { awayBid } from './desk.mjs';
 import { api, ORIGIN, ROOT, STACK_PORTS, stackFile } from './stack.mjs';
 
 /** A fresh signed-out page on the customer app, at the desktop size the desk's pictures use. */
@@ -122,25 +121,4 @@ export async function guestRequest(browser, label, handle) {
   } finally {
     await context.close();
   }
-}
-
-/**
- * One TEST limit buy at 90% of the best bid on our own BTC/USDT book, so it rests: an order of `who`'s own, under a
- * client order id that starts with `prefix`. 0.0002 BTC there is above the 5 USDT minimum order value and within the 20
- * USDT a custodial customer is funded with. Its id.
- */
-export async function restingOrder(who, prefix) {
-  const res = await (
-    await api(who)
-  ).post('/api/v1/orders', {
-    symbol: 'BTC/USDT',
-    type: 'limit',
-    side: 'buy',
-    price: await awayBid(90),
-    amount: '0.0002',
-    clientOrderId: `${prefix}-${Math.random().toString(36).slice(2, 8)}`,
-  });
-  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBeLessThan(300);
-  expect(res.body.id).toMatch(/^[0-9a-f-]{36}$/);
-  return res.body.id;
 }

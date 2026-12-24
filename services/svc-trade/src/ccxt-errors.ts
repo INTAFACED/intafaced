@@ -96,7 +96,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.convert_limit_conflict': { ccxt: 'InvalidOrder', status: 409 },
   'trade.convert_limit_not_found': { ccxt: 'OrderNotFound', status: 404 },
   'trade.convert_limit_not_waiting': { ccxt: 'InvalidOrder', status: 409 },
-  'trade.standing_instruction_disabled': { ccxt: 'OnMaintenance', status: 503 },
   'trade.convert_quote_missing': { ccxt: 'OrderNotFound', status: 404 },
   'trade.convert_quote_expired': { ccxt: 'InvalidOrder', status: 409 },
   'trade.convert_expiry_missing': { ccxt: 'InvalidOrder', status: 400 },
