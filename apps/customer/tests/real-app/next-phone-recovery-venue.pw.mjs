@@ -72,7 +72,8 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       ['Stop', stop],
       ['Target', target],
     ]) {
-      if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
+      if (price)
+        await expect(button(panel, new RegExp('^' + kind + ', from now ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
       else await expect(button(panel, 'No ' + kind.toLowerCase() + ' Set one')).toBeVisible(wait);
     }
   };

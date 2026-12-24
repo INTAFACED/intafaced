@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { stillGoes } from '../../base/fired.ts';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { percent, stopAway, stopsAway } from '../../base/offer.ts';
+import { atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead } from '../../base/held.ts';
 import { NOT_YET } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -271,7 +272,8 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
     up = side === 'long';
   const at = (share: number): Dec =>
       mark && m ? toStep(mul(mark, String(1 + (up ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
-    offer = useKept([text, up, m?.id, !!mark], () => (mark && m ? at(0.03) : null)),
+    weighs = { value: good(text), equity: account?.equity },
+    offer = useKept([text, up, m?.id, !!mark, !!account], () => (mark && m ? at(Number(stopAway('0.03', weighs))) : null)),
     typedStop = typedNumber(stop),
     typedTarget = typedNumber(target),
     unread = stop !== 'none' && typedStop === null ? 'stop' : typedTarget === null ? 'target' : null,
@@ -336,13 +338,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
         >{`You can use ${cash(account?.free)}`}</Tabs>
         <Field label="Stop" value={stop === 'none' ? 'none' : stop || (stopAt ?? '')} set={put} unit="$" go={go} />
         <Chips
-          of={[
-            ['2%', at(0.02)],
-            ['3%', at(0.03)],
-            ['5%', at(0.05)],
-            ['8%', at(0.08)],
-            ['No stop', 'none'],
-          ]}
+          of={[...stopsAway(weighs, 4).map((x) => [percent(x), at(Number(x))] as const), ['No stop', 'none']]}
           near
           on={stopAt ?? ''}
           set={put}
@@ -360,7 +356,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
             )}
           </Fact>
         ) : (
-          <Words>Type the size of the trade in dollars. A stop 3% away is set already; change it as you like.</Words>
+          <Words>Type the size of the trade in dollars. A stop is set already; change it as you like.</Words>
         )}
         <ToReview
           go={go}
@@ -383,6 +379,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
     open = useOpen(),
     col = useCol(),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a),
     [span, setSpan] = useSpan('1W');
@@ -392,9 +389,9 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
     down = stops === up;
   const by = (share: number): Dec =>
       mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
-    offer = useRef('');
-  if (!offer.current && mark && m) offer.current = by(stops ? 0.05 : 0.1);
-  const first = at ?? now ?? offer.current,
+    weighs = { value: p?.value, equity: account?.equity, room: p?.room },
+    offer = useKept([stops, m?.id, !!mark, !!p, !!account], () => (mark && m ? by(stops ? Number(stopAway('0.05', weighs)) : 0.1) : ''));
+  const first = at ?? now ?? offer,
     [text, set] = useState<string | null>(null),
     value = text ?? first,
     price = good(value);
@@ -425,6 +422,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
     far = share ? String(Number(share) - 1) : null,
     brings = stops ? atStop(v) : atTarget(v),
     ahead = endAhead({ coin: false }, what, v),
+    since = sinceAt(v, what),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     dangers = useKnown(plug.dangers);
   const tall = tallOf(col.rows, col.span);
@@ -457,15 +455,20 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
       <Chips
         near
         on={value}
-        of={(stops ? [0.02, 0.03, 0.05, 0.08, 0.12] : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [`${Math.round(x * 100)}%`, by(x)] as const)}
+        of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)}
         set={set}
       />
       {trouble ? <Trouble of={trouble} /> : null}
       {col.next?.k === 'sure' ? null : (
         <Fact name={ahead ? AHEAD_SAYS[what] : stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
-          {(brings ?? ahead) ? <b className={tone(brings ?? ahead)}>{cash(brings ?? ahead, true)}</b> : '–'}
+          {brings ? <b className={tone(brings)}>{cash(brings, true)}</b> : '–'}
         </Fact>
       )}
+      {since && col.next?.k !== 'sure' ? (
+        <Fact name={STOP_SAYS.since}>
+          <b className={tone(since)}>{cash(since, true)}</b>
+        </Fact>
+      ) : null}
       <Fact name="From the price of now">{far ? pct(far, 1) : '–'}</Fact>
       {usual ? <Fact name="It moves in a usual day">±{pct(usual, 1, false)}</Fact> : null}
       {now && changed ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}

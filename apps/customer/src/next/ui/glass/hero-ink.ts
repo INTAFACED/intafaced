@@ -150,7 +150,8 @@ const gridOf = (lo: number, hi: number, h: number): { grid: number[]; fine: bool
 /** The room the figures of the scale take at the left. A small sum is stepped in cents, and those are wider. */
 export const gutOf = (most: number, total: number, h: number): number =>
   Math.ceil(dollars(most, gridOf(total, total + least(total), h).fine ? 2 : 0).length * 6.3) + 12;
-export function scaleOf(pts: readonly Point[], total: number, bends: readonly Bend[], h: number): Scale {
+/** `down`: how much lower the left begins, because a sentence stands over it. */
+export function scaleOf(pts: readonly Point[], total: number, bends: readonly Bend[], h: number, down = 0): Scale {
   const bottom = h - FOOT;
   let lo = total,
     hi = total;
@@ -164,7 +165,7 @@ export function scaleOf(pts: readonly Point[], total: number, bends: readonly Be
     lo = mid - covers / 2;
     hi = mid + covers / 2;
   }
-  const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (bottom - TOP - 20),
+  const y = (v: number): number => TOP + down + (1 - (v - lo) / (hi - lo)) * (bottom - TOP - down - 20),
     far = Math.max(1, ...bends.map((x) => Math.abs(x.change))),
     mid = (TOP + bottom) / 2,
     room = (bottom - TOP) / 2 - 4;
@@ -368,13 +369,15 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   g.font = '500 11px Glass, sans-serif';
   g.textBaseline = 'alphabetic';
   g.fillStyle = tint('t3', 0.46);
-  for (const [m, word, al] of [
-    [-0.2, '−20%', 'left'],
-    [-0.1, '−10%', 'center'],
-    [0, 'as now', 'center'],
-    [0.1, '+10%', 'center'],
-    [0.2, '+20%', 'center'],
+  // The last figure is the width from which a word has room between the others.
+  for (const [m, word, al, from] of [
+    [-0.2, '−20%', 'left', 0],
+    [-0.1, '−10%', 'center', 212],
+    [0, 'as now', 'center', 116],
+    [0.1, '+10%', 'center', 212],
+    [0.2, '+20%', 'center', 0],
   ] as const) {
+    if (x1 - x0 < from) continue;
     g.textAlign = al;
     g.fillText(word, X(m), h - 8);
   }

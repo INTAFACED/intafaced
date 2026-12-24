@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cmp, toStep } from '../../../base/dec';
-import { atExit, atStop } from '../../../base/exits';
+import { aheadAt, atExit, atStop } from '../../../base/exits';
 import type { Draft, Market, Position } from '../../../plug';
 import { base, cash, price, tone, usePlug, useShell, useStored } from '../core';
 import { nudge } from '../look/number';
@@ -124,7 +124,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
     return (
       <div className="stopResult" aria-live="polite">
         <b className="warn">Stop {price(move.price, m)}</b>
-        <small>If hit</small>
+        <small>If hit{aheadAt(check, 'stop') === null ? '' : ', from now'}</small>
         <small>{r.stop ? (atExit(r.stop) == null ? coverage(r).status : cash(atExit(r.stop), true)) : 'No stop'}</small> →
         <b className={tone(after)}>{cash(after, true)}</b>
       </div>

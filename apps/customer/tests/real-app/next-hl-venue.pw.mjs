@@ -134,6 +134,13 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   await openToTrade(page, run.read().person, privateKey);
   await honestAccount(page, owner);
 
+  // The exchange takes three permissions from one account. Every walk here is another browser and takes one, so the stops ask for theirs first:
+  // behind three browsers it is refused, and the ticket says so. Nothing is ordered by it.
+  await quiet();
+  await fillTicket(page, { market: SYMBOL, side: 'long', size, price: under(80), stop: under(60) });
+  await allowStops(theTrade(page));
+  await exchange.holds(owner, {}, 'the permission alone, and no order');
+
   await quiet();
   await fillTicket(page, { market: SYMBOL, side: 'long', size, stop, target });
   await expect.poll(() => feeShown(page), { timeout: 60_000, message: 'the ticket says what the trade costs' }).not.toBeNull();
@@ -264,8 +271,10 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
   await quiet();
-  if (shares) await chooseMargin(page, 'ETH', 'isolated');
-  await expect.poll(() => exchange.mode(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' }).toBe('isolated');
+  await chooseMargin(page, 'ETH', shares ? 'isolated' : '2x isolated');
+  await expect
+    .poll(() => exchange.setting(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' })
+    .toBe(shares ? '1x isolated' : '2x isolated');
   await quiet();
   await page.goto('/trade/futures');
   await readyToTrade(page);

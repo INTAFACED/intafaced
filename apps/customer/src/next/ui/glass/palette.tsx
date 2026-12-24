@@ -54,7 +54,7 @@ import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner.tsx';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
@@ -186,7 +186,7 @@ interface Entry {
   look: ReactNode;
   /** A sentence that was understood: its few figures, side by side. */ sum?: ReactNode;
   /** What the bright press says. Null: there is nothing to press. */ verb?: string | null;
-  foot?: string;
+  foot?: ReactNode;
   more: readonly (readonly [string, Page])[];
 }
 
@@ -558,13 +558,7 @@ function found(
         ...(draft
           ? {
               sum: <DraftSum draft={draft} />,
-              ...(draft.do === 'protect'
-                ? {
-                    foot: ['stop', 'target'].some((end) => aheadAt(plug.preview(draft), end as 'stop' | 'target'))
-                      ? 'What the trade still brings there is counted from the price of now. Nothing is sent yet.'
-                      : 'What the trade makes there is counted from where you got in. Nothing is sent yet.',
-                  }
-                : {}),
+              ...(draft.do === 'protect' ? { foot: <EndsFoot draft={draft} /> } : {}),
             }
           : page?.k === 'suremoney' || page?.k === 'suresell'
             ? { sum: <MoneySum page={page} /> }
@@ -1117,9 +1111,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {stop.at ? (
           <Pair
             name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
-            t={tone(stop.makes ?? far ?? v.bare?.stop)}
+            t={tone(stop.makes ?? v.bare?.stop)}
           >
-            <Makes of={stop.makes ?? far} bare={v.bare?.stop} />
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
@@ -1140,9 +1134,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {target.at ? (
           <Pair
             name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}
-            t={tone(target.makes ?? near ?? v.bare?.target)}
+            t={tone(target.makes ?? v.bare?.target)}
           >
-            <Makes of={target.makes ?? near} bare={v.bare?.target} />
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

@@ -51,6 +51,22 @@ const toldSchema = z.object({
   reached: z.boolean(),
   /** An order itself arrived, and nothing that was asked for with it is left unsent or left over. Absent: that isn't known. */
   whole: z.boolean().optional(),
+  /**
+   * The order itself, where it was still open when the answer came: `words` are of that moment, and whoever tells of it later looks up how it stands.
+   * `unsent`: what was to follow it and never went out.
+   */
+  order: z
+    .object({
+      id: z.string(),
+      side: z.enum(['buy', 'sell']),
+      amount: z.string(),
+      price: z.string(),
+      trigger: z.object({ role: z.string(), price: z.string() }).optional(),
+      unsent: z.string(),
+    })
+    .optional(),
+  /** The old stop or target that still rested beside it then, and the end of `words` that says so. */
+  beside: z.object({ id: z.string(), words: z.string() }).optional(),
   said: z.array(z.string()),
   account: z.string().optional(),
 });
@@ -140,11 +156,28 @@ export function holdBook(owner: string, box: Box = localStorage) {
      * What became of it is kept before the hold goes, so that a reload in between can't lose the answer. `by`: the front that
      * says it at this moment; null when nobody asked, and then every front still says it once.
      */
-    settle: (held: Held, by: Front | null, { reached, words, whole }: Pick<Told, 'reached' | 'words' | 'whole'>) => {
+    settle: (
+      held: Held,
+      by: Front | null,
+      { reached, words, whole, order, beside }: Pick<Told, 'reached' | 'words' | 'whole' | 'order' | 'beside'>,
+    ) => {
       const { review, market, does, since } = held;
       const said = by ? [by] : [];
       tell([
-        { review, market, does, since, at: Date.now(), words, reached, ...(whole ? { whole } : {}), said, account: accountOf(held) },
+        {
+          review,
+          market,
+          does,
+          since,
+          at: Date.now(),
+          words,
+          reached,
+          ...(whole ? { whole } : {}),
+          ...(order ? { order } : {}),
+          ...(beside ? { beside } : {}),
+          said,
+          account: accountOf(held),
+        },
         ...ended(),
       ]);
       drop(review);

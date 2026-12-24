@@ -126,3 +126,22 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     ]);
   }
 });
+
+// Catches: "ETH isolated", the very words our refusal tells people to type, read as a search, so that Enter puts "eth leverage" there instead (daily run 51675835453).
+it('takes a coin with isolated or cross for the change that it is, and either word alone for a search', () => {
+  for (const owns of [true, false])
+    for (const [line, marginMode] of [
+      ['BTC isolated', 'isolated'],
+      ['isolated btc', 'isolated'],
+      ['bitcoin cross margin', 'cross'],
+    ] as const)
+      expect([line, typed(line, owns)]).toMatchObject([
+        line,
+        { draft: { do: 'leverage', market: 'BTC-PERP', leverage: '5', marginMode }, off: null },
+      ]);
+  for (const line of ['isolated', 'cross']) expect([line, typed(line, true).title]).toEqual([line, undefined]);
+  const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type('btc isolated');
+  expect(box.read().rows[0]).toMatchObject({ id: 'line' });
+});

@@ -1,19 +1,31 @@
 /**
- * What a stop or a target still makes, in one answer for every screen. Once a part was closed a person asks about what is left:
- * what was taken and what was already paid is theirs or gone, whatever the stop does. Until then it is the whole trade.
+ * What a stop or a target makes, in one answer for every screen, from the form to the receipt. Of an open trade it is what still comes from the price of
+ * now to there: that is what somebody can still lose or win, and it stays the same figure when a part closes. What the trade made before is another
+ * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Exit, Preview } from '../plug.ts';
-import { round } from './dec.ts';
+import { round, sub } from './dec.ts';
 
-export const atExit = (e: Exit | null | undefined): Dec | null => e?.rest ?? e?.result ?? null;
-export const atStop = (v: Preview | null | undefined): Dec | null => v?.restIfStop ?? v?.ifStop ?? null;
-export const atTarget = (v: Preview | null | undefined): Dec | null => v?.restIfTarget ?? v?.ifTarget ?? null;
-/**
- * Where nobody can read how the trade began, such as one that was copied: what it still gains or loses from the price of now to there. Null where
- * `atStop` or `atTarget` says it, or nobody knows. A screen always says "from now" beside it.
- */
+export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
+export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
+export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? v?.restIfTarget ?? v?.ifTarget ?? null;
+/** The same where it counts from the price of now. Null: the trade isn't open yet, or nobody knows. A screen always says "from now" beside it. */
 export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
-  (what === 'stop' ? atStop(v) : atTarget(v)) !== null ? null : ((what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null);
+  (what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null;
+/** The same trade there, counted from where it began, for the line under `aheadAt`: once a part was closed, what is left of it. Null: there is nothing new to say, or nobody can read how it began. */
+export const sinceAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
+  aheadAt(v, what) === null ? null : ((what === 'stop' ? (v?.restIfStop ?? v?.ifStop) : (v?.restIfTarget ?? v?.ifTarget)) ?? null);
+
+/**
+ * What the whole position makes at its stop from the price of now, once this is through: for the lists that say "from now" over every trade. An order that
+ * adds knows only what the trade makes from its entry; what `held` made until now goes off that. Null: nobody can say.
+ */
+export function wholeAhead(v: Preview | null | undefined, held: Exit | null | undefined): Dec | null {
+  const ahead = aheadAt(v, 'stop');
+  if (ahead !== null || v?.effect !== 'adds') return ahead ?? atStop(v);
+  const [then, was] = v.restIfStop != null && held?.rest !== undefined ? [v.restIfStop, held.rest] : [v.ifStop, held?.result];
+  return then != null && was != null && held?.ahead !== undefined ? sub(then, sub(was, held.ahead)) : null;
+}
 
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
@@ -56,6 +68,7 @@ export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes
 export const STOP_SAYS = {
   at: (stop: string): string => `Stop at ${stop}, about`,
   ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
+  since: 'The same, counted from where you got in',
   opened: (price: string): string => `The same, opened at ${price}`,
   reach: (price: string): string => `If the stop only fills at ${price}`,
 } as const;

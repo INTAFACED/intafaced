@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, stopOf, targetOf } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -140,16 +140,18 @@ export function Ends({
     s = stop.at,
     t = target.at,
     far = s ? aheadAt(v, 'stop') : null,
-    near = t ? aheadAt(v, 'target') : null;
+    near = t ? aheadAt(v, 'target') : null,
+    past = { stop: s ? sinceAt(v, 'stop') : null, target: t ? sinceAt(v, 'target') : null };
   return (
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
-        <strong className={s ? tone(stop.makes ?? far) : 'warn'}>{s ? makes(stop.makes ?? far) : 'None'}</strong>
+        <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
         <small>
           {s
             ? [
-                `about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
+                `${far ? 'from now, ' : ''}about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
+                ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
                 ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
                 ...(stop.reach ? [`${STOP_SAYS.reach(priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
                 ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
@@ -160,8 +162,15 @@ export function Ends({
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
           <span>Target</span>
-          <strong className={t ? tone(target.makes ?? near) : ''}>{t ? makes(target.makes ?? near) : 'None'}</strong>
-          <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
+          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <small>
+            {t
+              ? [
+                  `${near ? 'from now, ' : ''}at ${priced(m, t)}`,
+                  ...(past.target ? [`${STOP_SAYS.since}: ${makes(past.target)}`] : []),
+                ].join('. ')
+              : 'you close it yourself'}
+          </small>
         </div>
       )}
       {old && (s || t) ? (
@@ -200,7 +209,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:stop',
               price: stop,
-              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}`.trim(),
+              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}${aheadAt(v, 'stop') ? ' from now' : ''}`.trim(),
               kind: 'stop' as const,
               bright: true,
             },
@@ -211,7 +220,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:target',
               price: target,
-              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}`.trim(),
+              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}${aheadAt(v, 'target') ? ' from now' : ''}`.trim(),
               kind: 'target' as const,
               bright: true,
             },

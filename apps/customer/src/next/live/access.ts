@@ -27,6 +27,7 @@ import type { Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
 import type { ApiClient } from '../../shared/api';
+import { inCompany, untilBeat } from '../../shared/together';
 import type { SignRequest, SignResult } from '../../features/protocol/plain';
 
 export interface Person {
@@ -154,7 +155,14 @@ export function createAccess(person: Person, wallet: Wallet) {
   const settled: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
 
   /** Null when it isn't answered, or answered `late`: that takes nothing back. */
-  async function allowed(what: Allow, on: VenueUp, userId: string, mine: string, late: () => boolean): Promise<boolean | null> {
+  async function allowed(
+    what: Allow,
+    on: VenueUp,
+    userId: string,
+    mine: string,
+    late: () => boolean,
+    signal?: AbortSignal,
+  ): Promise<boolean | null> {
     const venue = venueApi(person.api());
     if (what === 'trading') {
       if (!byKey()) {
@@ -162,7 +170,7 @@ export function createAccess(person: Person, wallet: Wallet) {
         others(userId, mine, []);
         return true;
       }
-      const answer = await createTradingSessionApi(person.api()).session(mine);
+      const answer = await createTradingSessionApi(person.api()).session(mine, signal);
       if (late()) return null;
       if (!answer.ok) return current ? session().live !== null : null;
       current = answer.data.current;
@@ -180,10 +188,10 @@ export function createAccess(person: Person, wallet: Wallet) {
     }
     if (what === 'fee') {
       if (!on.builder) return true;
-      const answer = await venue.builderFeeApproval(mine);
+      const answer = await venue.builderFeeApproval(mine, signal);
       return answer.ok ? compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0 : null;
     }
-    const answer = await venue.protectionAgent(mine);
+    const answer = await venue.protectionAgent(mine, signal);
     if (!answer.ok) return null;
     const { approved, validUntil } = answer.data;
     if (!late()) gave(userId, mine, 'stops', approved ? { what, until: endOf(validUntil), here: true, uses: usesOf(answer.data) } : null);
@@ -197,10 +205,17 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (of?.who === whose(userId, mine)) of.elsewhere = all;
   }
   /** `given`: the wallet just gave this permission, so a yes also counts over every question that is still open. */
-  async function learn(what: Allow, on: VenueUp, userId: string, mine: string, given = false): Promise<boolean | null> {
+  async function learn(
+    what: Allow,
+    on: VenueUp,
+    userId: string,
+    mine: string,
+    given = false,
+    signal?: AbortSignal,
+  ): Promise<boolean | null> {
     const turn = (asks[what] += 1);
     const late = () => turn <= settled[what];
-    const yes = await allowed(what, on, userId, mine, late);
+    const yes = await allowed(what, on, userId, mine, late, signal);
     if (!late() && of?.who === whose(userId, mine) && yes !== null) {
       settled[what] = given && yes ? asks[what] : turn;
       of.has[what] = yes;
@@ -227,12 +242,12 @@ export function createAccess(person: Person, wallet: Wallet) {
     });
   }
 
-  /** One look at a time; whoever asks meanwhile waits for that one. */
-  function look(): Promise<void> {
-    return (running ??= read().finally(() => (running = null)));
+  /** One look at a time; whoever asks meanwhile waits for that one. `signal`: its time came by itself (`inCompany`). */
+  function look(signal?: AbortSignal): Promise<void> {
+    return (running ??= read(signal).finally(() => (running = null)));
   }
-  async function read(): Promise<void> {
-    const answer = await venueApi(person.api()).status();
+  async function read(signal?: AbortSignal): Promise<void> {
+    const answer = await venueApi(person.api()).status(signal);
     if (answer.ok && answer.data.enabled && answer.data.available) up.set({ is: 'known', value: answer.data, at: Date.now() });
     else if (!answer.ok && status()) {
       // one unanswered question takes nothing back: what was allowed stays allowed until the exchange says otherwise
@@ -265,7 +280,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     // What the exchange keeps itself is asked again once a minute; the key of this tab every time, because it runs out.
     const { has, at } = of;
     const due = ALL.filter((what) => what === 'trading' || !has[what] || Date.now() - at[what] > ALLOWED_MS);
-    await Promise.all(due.map((what) => learn(what, on, userId, mine)));
+    await Promise.all(due.map((what) => learn(what, on, userId, mine, false, signal)));
     if (owner() === mine) tell(userId, mine);
   }
 
@@ -418,11 +433,16 @@ export function createAccess(person: Person, wallet: Wallet) {
     look,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
-      const every = setInterval(() => void look(), LOOK_MS);
+      let next: ReturnType<typeof setTimeout>;
+      const again = () => {
+        next = setTimeout(again, untilBeat(LOOK_MS));
+        void look(inCompany());
+      };
+      next = setTimeout(again, untilBeat(LOOK_MS));
       const stops = [person.watch(() => void look()), wallet.watch(() => void look())];
       void look();
       return () => {
-        clearInterval(every);
+        clearTimeout(next);
         stopAnswering();
         for (const stop of stops) stop();
       };

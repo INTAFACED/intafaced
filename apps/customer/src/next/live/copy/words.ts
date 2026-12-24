@@ -30,6 +30,10 @@ export const failed = ({ failure, others }: Reading): { readonly why: CopyFailed
   return { ...said, words: `${said.words} It has ${counted(others.length, 'other account')}: choose one.` };
 };
 export const NOT_SENT = 'We couldn’t ask our own server. Nothing has changed here. Try again.';
+/** While a press goes on by itself. */
+export const TRYING = 'Our own server doesn’t answer right now. We keep trying by ourselves.';
+/** It never answered in all that time, so nobody can say that nothing has changed. */
+export const NO_ANSWER = 'Our own server didn’t answer, so we don’t know whether that worked. Try again in a moment.';
 export const NO_WALLET = 'Your account here isn’t ready yet. Try again in a moment.';
 
 export const ASKS = 'You have already traded here. This puts that account aside and opens the copy in its place. “Clear” brings it back.';

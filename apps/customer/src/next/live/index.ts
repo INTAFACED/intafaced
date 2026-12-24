@@ -90,6 +90,7 @@ const orders = createOrders({
   tradingFirst: () => lacks('trading'),
   feeFirst: () => lacks('fee'),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
+  lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
