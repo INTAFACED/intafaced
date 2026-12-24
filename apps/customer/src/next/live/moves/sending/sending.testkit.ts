@@ -7,10 +7,13 @@ import { vi, type Mock } from 'vitest';
 import { add, dec, str, sub, type Scaled } from '../../../../data/decimal';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { bookOf, type Box } from './book';
+import type { Purse } from './person';
 import { rowOf } from './rows';
-import { createSending, gone, outFacts, type Paid, type SendingDeps } from './send';
+import { createSending, gone, outFacts, type Call, type Paid, type SendingDeps } from './send';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
+export const FRIEND = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
+export const DOLLAR = `0x${'11'.repeat(20)}`;
 export const T0 = Date.parse('2026-12-23T02:00:00.000Z');
 const ok = <T>(data: T) => ({ ok: true as const, data });
 const lost = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
@@ -93,12 +96,22 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     reverts: false,
     /** The exchange shows a payment at once. */
     shows: true,
+    known: { to: [] as string[], whole: true },
+    contract: false as boolean | null,
+    verified: true as boolean | null,
+    /** Somebody lists what leaves the wallet. */
+    lists: true,
+    terms: 'agreed' as 'agreed' | 'needed' | 'unset' | 'unread',
+    version: 'v1',
   };
   const prepared = new Map<string, Row>();
   const paid: Payout[] = [];
   /** What another device sent, that this browser never wrote down. */
   const elsewhere: { nonce: string; amount: string; unanswered: boolean; askedAt: string }[] = [];
-  const chain = { count: 4, sent: [] as { hash: string; units: bigint; count: number; to: string; failed: boolean }[] };
+  const chain = {
+    count: 4,
+    sent: [] as { hash: string; units: bigint; count: number; to: string; token: string | null; at: number; failed: boolean }[],
+  };
   const seen: VenueDeposit[] = [];
   const text = new Map<string, string>();
   const stamp = () => new Date().toISOString();
@@ -203,14 +216,27 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
   const route = () => ({
     chainId: 84_532,
     asset: 'USDC-PERP',
-    token: `0x${'11'.repeat(20)}`,
+    token: DOLLAR,
     tokenDecimals: 6,
     address: state.door,
     minimum: '5',
     arrivalSeconds: 60,
   });
   const api = {
-    call: vi.fn(async (record: { name: string }, { actionKey }: { actionKey: string }) => {
+    call: vi.fn(async (record: { name: string }, input: { actionKey: string; version?: string }) => {
+      const { actionKey } = input;
+      if (record.name === 'protocol.representation.status') {
+        if (state.terms === 'unread') return lost;
+        if (state.terms === 'unset') return says('compliance.representation_unset', 'not published');
+        const { version } = state;
+        const accepted = state.terms === 'agreed';
+        return ok({ version, text: 'It is my own money.', message: `I agree to ${version}`, accepted, acceptedAt: null });
+      }
+      if (record.name === 'protocol.representation.accept') {
+        if (input.version !== state.version) return says('compliance.representation_version_stale', 'it changed');
+        state.terms = 'agreed';
+        return ok({ address: OWNER, version: state.version, acceptedAt: stamp() });
+      }
       if (record.name !== 'trade.venueAction.settle') throw new Error(record.name);
       if (!state.settle) return lost;
       const row = prepared.get(actionKey);
@@ -222,11 +248,11 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       return ok({ state: 'waiting', detail: null });
     }),
   };
-  const node = async (method: string): Promise<unknown> => {
+  const node = async (method: string, params: unknown[]): Promise<unknown> => {
     if (method === 'eth_getBalance') return word(state.gas);
     if (method === 'eth_getTransactionCount') return word(BigInt(chain.count));
     if (method === 'eth_getTransactionReceipt') {
-      const last = chain.sent.at(-1);
+      const last = chain.sent.find((one) => one.hash === params[0]);
       return last ? { status: last.failed ? '0x0' : '0x1', blockNumber: '0x1', logs: [] } : null;
     }
     if (method === 'eth_call') return word(state.wallet / UNIT);
@@ -235,7 +261,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     if (method === 'eth_getBlockByNumber') return { number: '0x1', timestamp: '0x1' };
     throw new Error(method);
   };
-  const pay = vi.fn(async (to: { address: string }, _owner: string, units: bigint, count: number): Promise<Paid> => {
+  const pay = vi.fn(async (call: Call, _owner: string, count: number): Promise<Paid> => {
     state.prompts += 1;
     state.onWallet?.();
     if (state.wallet_ === 'turns down')
@@ -246,8 +272,12 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       return { is: 'no', refused: 'wallet.chain', words: 'The network turned it down before it was sent. Nothing left.' };
     chain.count += 1;
     const hash = word(BigInt(0xabc000 + count));
-    chain.sent.push({ hash, units, count, to: to.address, failed: state.reverts });
-    if (!state.reverts) state.wallet -= units * UNIT;
+    const token = call.data === '0x' ? null : call.to;
+    const [to, units] =
+      token === null ? [call.to, BigInt(call.value)] : [`0x${call.data.slice(34, 74)}`, BigInt(`0x${call.data.slice(74)}`)];
+    chain.sent.push({ hash, units, count, to, token, at: Date.now(), failed: state.reverts });
+    if (!state.reverts && token === null) state.gas -= units;
+    if (!state.reverts && token !== null) state.wallet -= units * UNIT;
     return state.wallet_ === 'lost after' ? { is: 'lost' } : { is: 'sent', hash };
   });
   /** The exchange has seen the payment and counts it. */
@@ -334,6 +364,15 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     read: 'known',
     at: Date.now(),
   });
+  const texts: string[] = [];
+  const purses = (): Purse[] => {
+    const base = { chainId: 84_532, network: 'Base Sepolia' };
+    const has = (one: Scaled) => (state.node ? one : null);
+    return [
+      { ...base, coin: 'ETH', token: null, decimals: 18, has: has(state.gas) },
+      { ...base, coin: 'USDC', token: DOLLAR, decimals: 6, has: has(state.wallet) },
+    ];
+  };
   let pages = 0;
   const deps = (): SendingDeps => {
     const kept = bookOf(OWNER, box);
@@ -343,7 +382,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       acting: () => ({
         owner: OWNER,
         venue,
-        sign: async () => {
+        sign: async (request: { kind: string; message?: string }) => {
+          if (request.kind === 'message') texts.push(request.message!);
           state.prompts += 1;
           state.onWallet?.();
           return state.wallet_ === 'turns down' ? { status: 'rejected' } : { status: 'signed', signature: '0x1' };
@@ -372,9 +412,16 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       node: () => (state.node ? node : null),
       pay,
       hides,
+      purses: async () => purses(),
+      known: async () => state.known,
+      contract: async () => state.contract,
+      verified: async () => state.verified,
+      passed: async () => (state.lists ? chain.sent.filter((one) => !one.failed) : null),
       glance: {
+        purses,
+        verified: () => state.verified,
         out: () => {
-          const waits = gone('withdraw', kept.list(), listNow() as never, Date.now());
+          const waits = gone('trading', kept.list(), listNow() as never, Date.now());
           return outFacts(summaryNow() as never, termsNow() as never, { waits, exchange: 'The Exchange', hides }) ?? { why: 'unread' };
         },
         in: () => ({
@@ -382,7 +429,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
           exchange: 'The Exchange',
           route: route(),
           network: 'Main Net',
-          may: sub(state.wallet, gone('deposit', kept.list(), [], Date.now())),
+          may: sub(state.wallet, gone(route(), kept.list(), [], Date.now())),
           gas: { coin: 'ETH', has: state.gas },
         }),
         places: () => [place('trading'), place('wallet')],
@@ -403,6 +450,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     elsewhere,
     confirm,
     proofs,
+    texts,
     text,
     credit,
     kept,
@@ -425,6 +473,14 @@ export type Tab = ReturnType<World['tab']>;
 
 export const out = (amount: string | 'all' = '100'): MoneyDraft => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: 'wallet' });
 export const into = (amount: string | 'all' = '50'): MoneyDraft => ({ do: 'move', asset: 'USDC', amount, from: 'wallet', to: 'trading' });
+export const toFriend = (from: 'wallet' | 'trading', amount: string | 'all' = '20', asset = 'USDC', to = FRIEND): MoneyDraft => ({
+  do: 'send',
+  asset,
+  amount,
+  from,
+  to,
+});
+export const KNOWS = { lastFour: 'BeAed'.slice(1), accept: ['first', 'contract', 'terms', 'again'] };
 export async function reviewed(tab: Tab, draft: MoneyDraft = out()): Promise<MoneyReviewed> {
   const made = await tab.review(draft);
   if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);

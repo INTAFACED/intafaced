@@ -3,16 +3,17 @@
  * only that one knows what it still needs from the person. It is found under both names, because lines and events carry the listed one.
  */
 import type { Live } from '../../plug';
-import type { Money, Move } from '../../plug/money';
+import type { Money, Move, Way } from '../../plug/money';
 import * as account from '../account';
 import { answer } from '../money/then';
-import { has, live, map, perKey, type Answer } from '../store';
-import type { Row } from './sending/rows';
+import { has, live, map, perKey, type Answer, type Store } from '../store';
+import { isSame, type Row } from './sending/rows';
+import { UNVERIFIED } from './sending/send';
+import { dangersThere, wayId, wayToSomebody } from './sending/ways';
 
 /** Open ones first, then the newest. */
 export function together(listed: readonly Move[], own: readonly Row[]): Move[] {
-  const names = new Set(own.map((one) => one.listed));
-  return [...own.map((one) => one.move), ...listed.filter((one) => !names.has(one.id))].sort(
+  return [...own.map((one) => one.move), ...listed.filter(({ id }) => !own.some((one) => isSame(one, id)))].sort(
     (a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt,
   );
 }
@@ -24,15 +25,29 @@ export function movesOf(listed: Answer<readonly Move[]>, own: Answer<readonly Ro
   return own.value.some((one) => one.move.endedAt === null) ? map(own, (rows) => together([], rows)) : listed;
 }
 
-export function withMoves(money: Money, rows: Live<readonly Row[]>): Money {
+/** Whatever leaves trading for the person's own wallet can go straight to somebody too, once this person is verified. */
+export function alsoToSomebody(ways: readonly Way[], verified: boolean | null): Way[] {
+  return ways.flatMap((one) => {
+    if (one.from !== 'trading' || one.to !== 'wallet') return [one];
+    const off = one.off ?? (verified === false ? { words: UNVERIFIED.words, until: null } : null);
+    const dangers = dangersThere(one.asset, one.network ?? null);
+    return [one, { ...one, id: one.id.replace(wayId('trading', one.asset), wayToSomebody(one.asset)), to: 'somebody', off, dangers }];
+  });
+}
+
+export function withMoves(money: Money, { rows, verified }: { rows: Live<readonly Row[]>; verified: Store<Answer<boolean>> }): Money {
+  const ways = live(account.whose, (get) => {
+    const level = get(verified);
+    return map(answer(get(money.ways)), (all) => alsoToSomebody(all, has(level) ? level.value : null));
+  });
   const moves = live(account.whose, (get) => movesOf(answer(get(money.moves)), answer(get(rows))));
   const one = perKey((id) =>
     live<Move | null>(account.whose, (get) => {
       const own = answer(get(rows));
-      const mine = has(own) ? own.value.find((row) => row.move.id === id || row.listed === id) : undefined;
+      const mine = has(own) ? own.value.find((row) => isSame(row, id)) : undefined;
       if (mine) return map(own, () => mine.move);
       return has(own) ? answer(get(money.move(id))) : own;
     }),
   );
-  return { ...money, moves, move: one };
+  return { ...money, ways, moves, move: one };
 }
