@@ -148,7 +148,7 @@ export class JetStreamEventBus implements EventBus {
     );
 
     const consumer = await retryTransientJetStream(() => this.js.consumers.get(stream, opts.durable), this.setupRetry);
-    const messages = await consumer.consume();
+    const messages = await consumer.consume({ expires: 120_000, idle_heartbeat: 60_000 });
 
     let stopped = false;
     const pump = (async () => {

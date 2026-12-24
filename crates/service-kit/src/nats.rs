@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::json::{self, Json};
 
@@ -120,11 +120,73 @@ impl Conn {
         Ok(line.trim_end_matches(['\r', '\n']).to_owned())
     }
 
+    fn line_until(
+        &mut self,
+        stop: &AtomicBool,
+        deadline: Instant,
+    ) -> Result<Option<String>, NatsError> {
+        let mut buf = Vec::new();
+        loop {
+            match self.reader.read_until(b'\n', &mut buf) {
+                Ok(0) => return Err(err("nats: the server closed the connection")),
+                Ok(_) if buf.ends_with(b"\n") => {
+                    let line =
+                        String::from_utf8(buf).map_err(|e| err(format!("nats: read: {e}")))?;
+                    return Ok(Some(line.trim_end_matches(['\r', '\n']).to_owned()));
+                }
+                Ok(_) => return Err(err("nats: the server closed the connection")),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if stop.load(Ordering::Relaxed) {
+                        return Ok(None);
+                    }
+                    if Instant::now() >= deadline {
+                        return Err(err(format!("nats: read: {e}")));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(err(format!("nats: read: {e}"))),
+            }
+        }
+    }
+
     fn bytes(&mut self, n: usize) -> Result<Vec<u8>, NatsError> {
         let mut buf = vec![0u8; n + 2];
         self.reader
             .read_exact(&mut buf)
             .map_err(|e| err(format!("nats: read: {e}")))?;
+        buf.truncate(n);
+        Ok(buf)
+    }
+
+    fn bytes_until(&mut self, n: usize, deadline: Instant) -> Result<Vec<u8>, NatsError> {
+        let mut buf = vec![0u8; n + 2];
+        let mut got = 0;
+        while got < buf.len() {
+            let Some(slice) = buf.get_mut(got..) else {
+                break;
+            };
+            match self.reader.read(slice) {
+                Ok(0) => return Err(err("nats: the server closed the connection")),
+                Ok(k) => got += k,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if Instant::now() >= deadline {
+                        return Err(err(format!("nats: read: {e}")));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(err(format!("nats: read: {e}"))),
+            }
+        }
         buf.truncate(n);
         Ok(buf)
     }
@@ -197,6 +259,65 @@ impl Conn {
                         reply_to,
                         payload,
                     });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn next_message_until(
+        &mut self,
+        stop: &AtomicBool,
+        deadline: Instant,
+    ) -> Result<Option<Delivered>, NatsError> {
+        loop {
+            let Some(line) = self.line_until(stop, deadline)? else {
+                return Ok(None);
+            };
+            let parts: Vec<&str> = line.split(' ').filter(|p| !p.is_empty()).collect();
+            let number = |s: Option<&&str>| -> Result<usize, NatsError> {
+                s.and_then(|v| v.parse().ok())
+                    .ok_or_else(|| err(format!("nats: bad line {line:?}")))
+            };
+            match parts.first().copied() {
+                Some("PING") => self.send(b"PONG\r\n")?,
+                Some("-ERR") => {
+                    return Err(err(format!("nats: {}", line.trim_start_matches("-ERR "))));
+                }
+                Some("MSG") => {
+                    let size = number(parts.last())?;
+                    let subject = parts.get(1).copied().unwrap_or("").to_owned();
+                    let reply_to =
+                        (parts.len() == 5).then(|| parts.get(3).copied().unwrap_or("").to_owned());
+                    let payload = self.bytes_until(size, deadline)?;
+                    return Ok(Some(Delivered {
+                        subject,
+                        status: None,
+                        reply_to,
+                        payload,
+                    }));
+                }
+                Some("HMSG") => {
+                    let total = number(parts.last())?;
+                    let header_len = number(parts.len().checked_sub(2).and_then(|i| parts.get(i)))?;
+                    let subject = parts.get(1).copied().unwrap_or("").to_owned();
+                    let reply_to =
+                        (parts.len() == 6).then(|| parts.get(3).copied().unwrap_or("").to_owned());
+                    let mut all = self.bytes_until(total, deadline)?;
+                    let payload = all.split_off(header_len.min(all.len()));
+                    let head = String::from_utf8_lossy(&all);
+                    let status = head
+                        .lines()
+                        .next()
+                        .and_then(|first| first.strip_prefix("NATS/1.0"))
+                        .and_then(|rest| rest.split_whitespace().next())
+                        .and_then(|code| code.parse().ok());
+                    return Ok(Some(Delivered {
+                        subject,
+                        status,
+                        reply_to,
+                        payload,
+                    }));
                 }
                 _ => {}
             }
@@ -619,7 +740,19 @@ impl JetStream {
     }
 
     pub fn next(&self, spec: &ConsumerSpec, wait: Duration) -> Result<Option<Delivery>, NatsError> {
-        let wait = wait.min(self.timeout / 2).max(Duration::from_millis(10));
+        let never = AtomicBool::new(false);
+        self.next_until(spec, wait, self.timeout, &never)
+    }
+
+    fn next_until(
+        &self,
+        spec: &ConsumerSpec,
+        wait: Duration,
+        poll: Duration,
+        stop: &AtomicBool,
+    ) -> Result<Option<Delivery>, NatsError> {
+        let wait = wait.max(Duration::from_millis(10));
+        let poll = poll.min(self.timeout).max(Duration::from_millis(10));
         let mut conn = self.live_conn()?;
         let conn = &mut *conn;
         conn.next += 1;
@@ -638,9 +771,18 @@ impl JetStream {
             spec.durable,
             body.len()
         );
+        let deadline = Instant::now() + wait + self.timeout;
+        conn.reader
+            .get_ref()
+            .set_read_timeout(Some(poll))
+            .map_err(|e| err(e.to_string()))?;
+        let mut stopped = false;
         let out = conn.send(frame.as_bytes()).and_then(|()| {
             loop {
-                let m = conn.next_message()?;
+                let Some(m) = conn.next_message_until(stop, deadline)? else {
+                    stopped = true;
+                    break Ok(None);
+                };
                 if let Some(ack) = m.reply_to.as_deref().filter(|r| r.starts_with("$JS.ACK.")) {
                     break Ok(Some(Delivery {
                         delivered: delivered_of(ack),
@@ -653,6 +795,7 @@ impl JetStream {
                     continue;
                 }
                 match m.status {
+                    Some(100) => continue,
                     Some(404 | 408) => break Ok(None),
                     Some(status) => {
                         break Err(err(format!(
@@ -664,7 +807,11 @@ impl JetStream {
                 }
             }
         });
-        if let Err(e) = &out {
+        let _ = conn.reader.get_ref().set_read_timeout(Some(self.timeout));
+        if stopped {
+            conn.broken = Some("stopped".to_owned());
+            let _ = conn.writer.shutdown(std::net::Shutdown::Both);
+        } else if let Err(e) = &out {
             conn.broken = Some(e.0.clone());
         }
         out
@@ -709,6 +856,9 @@ impl JetStream {
     }
 }
 
+const IDLE_PULL_WAIT: Duration = Duration::from_secs(20);
+const STOP_POLL_MAX: Duration = Duration::from_millis(500);
+
 pub fn consume(
     js: &JetStream,
     spec: &ConsumerSpec,
@@ -717,16 +867,18 @@ pub fn consume(
     work: &dyn Fn(&Envelope) -> Result<(), String>,
     report: &dyn Fn(Consumed<'_>),
 ) {
+    let pull_wait = wait.max(IDLE_PULL_WAIT);
+    let poll = wait.min(STOP_POLL_MAX).max(Duration::from_millis(10));
     let pause = || {
-        for _ in 0..10 {
+        for _ in 0..4 {
             if stop.load(Ordering::Relaxed) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(250));
         }
     };
     while !stop.load(Ordering::Relaxed) {
-        let d = match js.next(spec, wait) {
+        let d = match js.next_until(spec, pull_wait, poll, stop) {
             Ok(Some(d)) => d,
             Ok(None) => continue,
             Err(e) => {
@@ -833,5 +985,97 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((ack.stream.as_str(), ack.seq), ("T_ACADEMY", 7));
         assert_eq!(server.join().unwrap_or_else(|_| panic!("server")), 2);
+    }
+
+    #[test]
+    fn consume_uses_long_idle_pulls_and_stops_within_a_second_without_bus_errors() {
+        let seen_expires = std::sync::Arc::new(Mutex::new(None::<i64>));
+        let seen_for_server = std::sync::Arc::clone(&seen_expires);
+        let (port, server) = fake_server(vec![Box::new(move |input, _out| {
+            let mut line = String::new();
+            input.read_line(&mut line).unwrap_or_else(|e| panic!("{e}"));
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            assert_eq!(parts.first().copied(), Some("PUB"), "{line:?}");
+            let total: usize = parts.last().and_then(|n| n.parse().ok()).unwrap_or(0);
+            let mut body = vec![0u8; total + 2];
+            input
+                .read_exact(&mut body)
+                .unwrap_or_else(|e| panic!("{e}"));
+            body.truncate(total);
+            let parsed =
+                json::parse(&String::from_utf8_lossy(&body)).unwrap_or_else(|e| panic!("{e:?}"));
+            let expires = match parsed.get("expires") {
+                Some(Json::Number(n)) => format!("{n}").parse::<i64>().ok(),
+                _ => None,
+            };
+            *seen_for_server
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = expires;
+            // Hold the socket open without answering until the client disconnects on stop.
+            let mut sink = [0u8; 16];
+            let _ = input.read(&mut sink);
+        })]);
+        let js = JetStream::connect(
+            &format!("nats://127.0.0.1:{port}"),
+            "kit-test",
+            Duration::from_secs(5),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let spec = ConsumerSpec::new("identity", "INTAFACED", "intafaced.identity.x", 1, "d");
+        let stop = AtomicBool::new(false);
+        let errors = Mutex::new(Vec::<String>::new());
+
+        let elapsed = std::thread::scope(|s| {
+            let handle = s.spawn(|| {
+                consume(
+                    &js,
+                    &spec,
+                    Duration::from_secs(2),
+                    &stop,
+                    &|_| Ok(()),
+                    &|c| {
+                        if let Consumed::Bus(msg) = c {
+                            errors
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .push(msg.to_owned());
+                        }
+                    },
+                );
+            });
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while seen_expires
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+            {
+                assert!(Instant::now() < deadline, "pull request never arrived");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let stopping = Instant::now();
+            stop.store(true, Ordering::Relaxed);
+            handle.join().unwrap_or_else(|_| panic!("consume panicked"));
+            stopping.elapsed()
+        });
+
+        assert_eq!(
+            *seen_expires
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Some(20_000_000_000),
+            "idle pull expires should be 20s"
+        );
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "consume took {elapsed:?} to stop"
+        );
+        let errors = errors
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(
+            errors.is_empty(),
+            "unexpected bus errors on clean stop: {errors:?}"
+        );
+        assert_eq!(server.join().unwrap_or_else(|_| panic!("server")), 1);
     }
 }
