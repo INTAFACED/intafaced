@@ -21,7 +21,7 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, madeOf, pastOf, within } from './past';
+import { changeOf, driftOf, feesBefore, madeOf, pastOf, within } from './past';
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -43,6 +43,31 @@ describe('what changed everything a person has', () => {
       funding: '-0.37',
       fees: '-2.04',
     });
+  });
+
+  // Catches: a second count of the fees that says another figure than the change of the same time, or that guesses where the time begins.
+  it('knows the fees of a time before any price, as the very sum the change has', () => {
+    const before = { ...input, paid: () => null };
+    const { moments } = past();
+    const says = (range: '1D' | '1W' | '1M' | 'ALL') => {
+      const fees = feesBefore(before, range);
+      const rows = within({ moments, note: null, stopped: null }, range);
+      return [fees === null ? null : str(fees), changeOf(rows[0]!, rows.at(-1)!).fees];
+    };
+    expect([says('1D'), says('1M'), says('ALL')]).toEqual([
+      ['0', '0'],
+      ['-2.04', '-2.04'],
+      ['-2.04', '-2.04'],
+    ]);
+    // the ETH was bought between the exchange's last record before the week and the week itself: whether its fee counts, only the whole past can tell
+    expect(says('1W')[0]).toBeNull();
+    const [late] = moved.filter((one) => one.fee);
+    // one paid in a coin whose price nobody knows yet, a move that is missing from the lists, and a part that isn't known so far back
+    const inCoin = { ...late!, at: NOW - 60_000, each: undefined, fee: { where: 'trading' as const, asset: 'ETH', amount: d('0.01') } };
+    expect(feesBefore({ ...before, moved: [inCoin] }, '1D')).toBeNull();
+    expect(str(feesBefore({ ...before, moved: [inCoin], paid: () => d('3000') }, '1D')!)).toBe('-30');
+    expect(feesBefore({ ...before, drift: null }, '1M')).toBeNull();
+    expect(feesBefore({ ...before, known: [{ from: NOW, words: 'TEST' }] }, '1M')).toBeNull();
   });
 
   // Catches: parts that add up over the whole range and not up to a moment in the middle of it, where a finger stands on the line.

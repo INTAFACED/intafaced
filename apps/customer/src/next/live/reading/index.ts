@@ -215,6 +215,7 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
 /** An account that was only read, as it stood then: a public one, before it is copied. */
 export interface ReadAccount {
   readonly at: Time;
+  readonly borrowed?: boolean;
   readonly trades: readonly Position[];
   readonly coins: readonly Holding[];
   /** The same positions with their orders, which `whatIf` is made from as well. */
@@ -222,7 +223,7 @@ export interface ReadAccount {
   readonly whatIf: Plug['whatIf'];
 }
 /** The same sentences about it, from the same sums: `first` is the one to open with. Its past isn't known until the copy brings it. */
-export const readingOf = ({ at, trades, coins, account: read, whatIf: would }: ReadAccount): Live<Reading> =>
+export const readingOf = ({ at, borrowed = false, trades, coins, account: read, whatIf: would }: ReadAccount): Live<Reading> =>
   live(
     () => '',
     (get) => {
@@ -233,6 +234,7 @@ export const readingOf = ({ at, trades, coins, account: read, whatIf: would }: R
       // an order that would open a trade where no price is known leaves out what becomes of everything
       const whole = adding.every((one) => opening.some(({ market }) => market === one.symbol));
       const all = foundOpen({
+        borrowed,
         trades,
         coins,
         opening,

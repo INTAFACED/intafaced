@@ -376,8 +376,8 @@ test('a question about a time nobody shows is read, and then answered', () => {
   let tell = (): void => undefined,
     now: Known<Change> = { is: 'loading' };
   const month: Live<Change> = { read: () => now, watch: (on) => ((tell = on), () => undefined) },
-    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined },
-    plug = partial<Plug>({ change: () => month, account, positions: cell([]), holdings: cell([]) });
+    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  let plug = partial<Plug>({ change: () => month, account, positions: cell([]), holdings: cell([]) });
   function Ask(): JSX.Element {
     const text = 'what did I pay in fees this month?';
     useAskedTime(plug, text);
@@ -388,6 +388,11 @@ test('a question about a time nobody shows is read, and then answered', () => {
   now = { is: 'known', value: partial<Change>({ fees: '-12.5' }), at: 0 };
   act(() => tell());
   expect(box.textContent).toBe('You paid $12.50 in fees in 30 days');
+  // The fees alone are known long before what the coins did.
+  now = { is: 'loading' };
+  plug = { ...plug, fees: () => cell('-7.25') };
+  draw(<Ask />);
+  expect(box.textContent).toBe('You paid $7.25 in fees in 30 days');
 });
 
 // Catches: the same amounts in two different trades that opened or closed in the same millisecond.

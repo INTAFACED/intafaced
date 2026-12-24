@@ -472,6 +472,9 @@ describe('whose money it is', () => {
     const then = await import('./then');
     expect(then.worth('1D', 'everything').read().is).toBe('loading');
     expect(then.began.read()).toMatchObject({ is: 'known', value: Date.parse(came.arrivedAt) });
+    // Catches: "what did I pay in fees this month?" waiting a minute for prices that no fee needs.
+    expect(then.change('1M', 'everything').read().is).toBe('loading');
+    for (const range of ['1D', '1W', '1M']) expect(then.fees(range).read()).toMatchObject({ is: 'known', value: '-1.7073' });
     expect(then.change('1D', 'everything').read()).toMatchObject({
       is: 'known',
       value: {
