@@ -13,7 +13,9 @@ const time = (one: string | null | undefined): Time | null => (one ? Date.parse(
 function ends(one: Moved): { from: End; to: End } {
   if (one.kind === 'own' && one.to !== null) {
     const out = one.legs.find((leg) => leg.amount < ZERO && leg.where !== one.to);
-    return { from: { where: out?.where ?? (one.row && 'left' in one.row ? 'trading' : 'wallet') }, to: { where: one.to } };
+    // nothing has left yet: it still lies in the place that the row names
+    const still = one.where !== one.to ? one.where : null;
+    return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
   if (one.kind === 'in') return { from: { where: 'outside', address: one.other }, to: { where: one.where ?? 'wallet' } };
   const lost = one.row && 'landing' in one.row;
@@ -41,8 +43,11 @@ export function moveOf(one: Moved, now: Time): Move {
   const taken = left?.networkFee.known
     ? add(dec(left.networkFee.value) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO)
     : ZERO;
-  const inside = left ? taken : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
-  const unsaid = one.unsaid !== undefined || (left !== null && !left.networkFee.known);
+  // what hasn't left Spending yet has cost nothing so far, but will
+  const waits = spending !== null && one.legs.length === 0;
+  const kept = waits ? dec(spending.partnerFee) : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
+  const inside = left ? taken : (kept ?? ZERO);
+  const unsaid = one.unsaid !== undefined || kept === null || (left !== null && !left.networkFee.known);
   // what a list tells of a move between two places is what arrived, and of one to somebody else what left
   const told = size(dec(one.amount) ?? ZERO);
   const gross = left ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO) : add(told, inside);

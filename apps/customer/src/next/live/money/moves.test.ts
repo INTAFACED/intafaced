@@ -146,6 +146,23 @@ describe('money that goes to Spending', () => {
       createdAt: iso(ago(1)),
       sentAt: iso(ago(1)),
     };
+    // Catches: money that still lies in Spending told as lying in the wallet.
+    for (const [direction, from, to] of [
+      ['out', 'spending', 'wallet'],
+      ['in', 'wallet', 'spending'],
+    ] as const)
+      for (const [partnerFee, arrives] of [
+        [null, null],
+        ['0.5', '49.5'],
+      ] as const)
+        expect(first({ own: [{ ...own, direction, partnerFee, status: 'opening', sentAt: null, deliveryTx: null }] })).toMatchObject({
+          from: { where: from },
+          to: { where: to },
+          now: { where: from },
+          amount: '50',
+          fee: partnerFee,
+          arrives,
+        });
     expect(first({ own: [own] })).toMatchObject({ amount: '50', fee: null, arrives: null, state: 'moving' });
     const passage = [passed('in', 'USDC', '49.5', 1, hash('f'))];
     expect(first({ own: [own], passed: passage })).toMatchObject({ amount: '50', fee: '0.5', arrives: '49.5', state: 'arrived' });
