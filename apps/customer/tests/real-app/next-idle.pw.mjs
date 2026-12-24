@@ -11,7 +11,11 @@ async function out(page) {
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   await expect(button(page, /^Sign in/).first()).toBeVisible(wait);
-  await expect(button(page, 'Trading account')).toHaveCount(0);
+  await expect(page.getByText('Sign in to see it.', { exact: true }).first()).toBeVisible(wait);
+  await page.goto('/uc/account');
+  await expectFront(page, 'next');
+  await expect(page.getByRole('heading', { name: 'Nobody is signed in here' })).toBeVisible(wait);
+  await expect(button(page, /^Signed out by itself/)).toHaveCount(0);
 }
 // Catches an idle value that is saved but ignored, or removing the newest browser when four sign in.
 test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused and only the oldest device loses access', async ({
