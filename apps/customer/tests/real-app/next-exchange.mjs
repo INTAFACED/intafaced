@@ -32,6 +32,11 @@ const hyperliquid = {
         marginMode: leverage.type,
       }));
   },
+  /** What stands behind a trade that has its own margin, less or more what it cost: it moves with that money and never with the price. */
+  async behind(user, symbol) {
+    const { assetPositions } = await info({ type: 'clearinghouseState', user });
+    return assetPositions.find(({ position }) => symbolOf(position.coin) === symbol)?.position.leverage.rawUsd ?? '0';
+  },
   /** The stop and the target behind an entry that waits stand inside it, as its `children`. */
   async orders(user) {
     const one = (o, waits) => ({
@@ -101,6 +106,7 @@ const simulator = {
       marginMode: p.marginMode,
     }));
   },
+  behind: async (owner, symbol) => (await venueRecord(owner, '/isolated-margin', { symbol })).value.margin,
   async orders(owner) {
     return (await venueRecord(owner, '/open-orders')).value.map((o) => ({
       cloid: o.venueClientOrderId,

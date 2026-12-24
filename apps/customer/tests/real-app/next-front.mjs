@@ -382,3 +382,20 @@ export async function answer({ page }) {
   await expect.poll(look, { timeout: 45_000, message: 'the page says what became of it' }).not.toBeNull();
   return got;
 }
+
+/** In a coin's own room: opens the margin of the trade that is open in it, and reads the review. `hold` sends it. */
+export async function marginOf(page, { coin, way, amount }) {
+  await windowsAway(page);
+  await page.goto('/trade');
+  await expectFront(page, 'next');
+  await page
+    .getByRole('listbox', { name: 'Markets' })
+    .getByRole('option', { name: new RegExp(`\\b${coin}\\b`) })
+    .click({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Its own margin/ }).click({ timeout: 60_000 });
+  if (way === 'take') await page.getByRole('tab', { name: 'Take out', exact: true }).click();
+  await page.getByRole('textbox', { name: way === 'add' ? 'Put into this trade' : 'Take out of this trade' }).fill(amount);
+  await page.getByRole('button', { name: /^Review\b/, disabled: false }).click({ timeout: 60_000 });
+  const does = way === 'add' ? `add margin to ${coin}` : `take margin out of ${coin}`;
+  return { hold: page.getByRole('button', { name: `Hold to ${does}`, exact: true }) };
+}
