@@ -253,7 +253,7 @@ export const received = (plug: Plug): Need[] =>
   });
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
-export const needs = (plug: Plug): Need[] => [...sent(plug), ...repairs(plug)];
+export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
 /** What can be done about the trades and the money themselves. */
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];

@@ -126,6 +126,10 @@ function useAccount(first: First, source: Plug) {
   const state = first.now;
   const made = state?.at === 'copied' ? state.made : null;
   const info = state?.at === 'read' ? state.found : made;
+  const says = about ? (about.stands ?? about.words) : null;
+  // Only the warning that is actually on screen. Another risk or an order on the same trade still needs its own row.
+  const warning = says ? about?.id : focus && focus === near ? 'near liquidation' : focus && bare.includes(focus) ? 'no stop' : null;
+  const spokenNeed = ready && !empty && focus && warning ? `need:${warning}:${focus.market}` : null;
   return {
     first,
     original,
@@ -150,7 +154,8 @@ function useAccount(first: First, source: Plug) {
     account,
     near,
     bare,
-    says: about ? (about.stands ?? about.words) : null,
+    says,
+    spokenNeed,
     held,
     symbol,
     state,
@@ -170,30 +175,39 @@ function Reading({ first, source, children }: { first: First; source: Plug; chil
     if (trade) r.choose(trade.market);
   };
   // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
-  const content = r.snapshot ? (
-    <HouseIs.Provider
-      value={{
-        plug: source,
-        finds: house.finds,
-        open: (_lane, _at, _id, page) => {
-          if (page?.k === 'coin') select(page.id);
-          else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
-        },
-        desk: () => {},
-      }}
-    >
-      <Opens.Provider
-        value={(page) => {
-          if (page?.k === 'coin') select(page.id);
-        }}
+  // Keep the chart and its selected date mounted as the confirmed account takes over.
+  const opens = useContext(Opens);
+  return (
+    <ReadingIs.Provider value={r}>
+      <HouseIs.Provider
+        value={
+          r.snapshot
+            ? {
+                plug: source,
+                finds: house.finds,
+                open: (_lane, _at, _id, page) => {
+                  if (page?.k === 'coin') select(page.id);
+                  else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
+                },
+                desk: () => {},
+              }
+            : house
+        }
       >
-        {children}
-      </Opens.Provider>
-    </HouseIs.Provider>
-  ) : (
-    children
+        <Opens.Provider
+          value={
+            r.snapshot
+              ? (page) => {
+                  if (page?.k === 'coin') select(page.id);
+                }
+              : opens
+          }
+        >
+          {children}
+        </Opens.Provider>
+      </HouseIs.Provider>
+    </ReadingIs.Provider>
   );
-  return <ReadingIs.Provider value={r}>{content}</ReadingIs.Provider>;
 }
 
 export function Source({ phone = false }: { phone?: boolean }) {
@@ -379,10 +393,34 @@ function Keep() {
 
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 export function ReadLine({ phone = false }: { phone?: boolean }) {
-  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made } = useReading()!;
+  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made, original, snapshot } =
+    useReading()!;
   const borrowed = !info?.address && !made?.past;
-  const history = state?.at === 'read' || state?.at === 'copied' ? state.found?.history : null;
-  const record = history && history.points.length >= 2 ? history : null;
+  // Signing in starts a separate read. The visitor may already have a line while that read has only positions.
+  const found = state?.at === 'read' || state?.at === 'copied' ? state.found : null;
+  const [previous, keep] = useState(found);
+  useEffect(() => {
+    if (found?.history || !info?.address || info.address !== previous?.address) keep(found);
+  }, [found, info?.address, previous?.address]);
+  const history = found?.history ?? (info?.address && info.address === previous?.address ? previous.history : null);
+  const read = history && history.points.length >= 2 ? history : null;
+  // A new practice account can initially have just one point. Never replace the read with a shorter line
+  // or with the previous practice account's values while the copy is being confirmed.
+  const live = !snapshot && made?.address ? original.worth('ALL', 'everything') : undefined;
+  const own = useKnown(live);
+  const current = live?.read();
+  const record =
+    made &&
+    current?.is === 'known' &&
+    current.at >= made.copied &&
+    own &&
+    own.length >= 2 &&
+    (!read ||
+      (own.length >= read.points.length &&
+        own[0]!.t <= read.points[0]!.t &&
+        own[own.length - 1]!.t >= read.points[read.points.length - 1]!.t))
+      ? { points: own, words: 'Practice account value. Deposits and withdrawals affect this line.' }
+      : read;
   const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
   const knownLine = points.length && points.every((p) => p !== null);
   const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
@@ -508,6 +546,10 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                   <span key={n}>{n ? mark(n) : 'Now'}</span>
                 ))}
               </div>
+            </div>
+          ) : record && !empty ? (
+            <div className="ft-forecast">
+              <p role="status">Waiting for prices…</p>
             </div>
           ) : null}
         </div>

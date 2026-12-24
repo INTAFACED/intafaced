@@ -36,7 +36,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { Brings, sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Brings, moveLines, sharesOf, soon, swapped } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -257,9 +257,7 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
-  usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
-    m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
-  );
+  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
   usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
     a.list.map((x) => x.id + x.state).join(),
@@ -310,7 +308,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 
   useLines(plug);
   useLeft();
-  const need = reading?.snapshot ? [] : needs(plug),
+  const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
     holdings = known(plug.holdings.read()),
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
@@ -458,7 +456,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                 </>
               }
               mid={<Brings x={x} className="lm" />}
-              b={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+              b={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             />
           ))}
         </Pane>
