@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, MoneyReviewed, Where } from '../../plug/money.ts';
 import {
   Face,
@@ -37,6 +37,7 @@ import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
+import { useHeard } from './left.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -120,12 +121,17 @@ const TITLE = (d: Draft, b: string): string => {
   }
 };
 
+/** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
+export type Going = 'read' | 'checking' | 'sending' | 'sent';
+export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Sent' } as const;
+/** Nobody stops it from here, and `left` says when it goes. */
+export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     step = useStep(),
     open = useOpen(),
     { from } = useCol(),
-    [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
+    [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
@@ -140,28 +146,33 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
-    turn('sending');
+    turn('checking');
     const since = Date.now();
-    plug.send(r).then(
-      (out) => {
-        turn('sent');
-        open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
-      },
-      () => {
-        turn('sent');
-        open(
-          'done',
-          {
-            k: 'done',
-            draft: r.draft,
-            out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-            words: r.words,
-            since,
-          },
-          true,
-        );
-      },
-    );
+    plug
+      .send(
+        r,
+        leaving(() => turn('sending')),
+      )
+      .then(
+        (out) => {
+          turn('sent');
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
+        },
+        () => {
+          turn('sent');
+          open(
+            'done',
+            {
+              k: 'done',
+              draft: r.draft,
+              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
+              words: r.words,
+              since,
+            },
+            true,
+          );
+        },
+      );
   };
   const v = r?.preview,
     title = TITLE(draft, b),
@@ -187,7 +198,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
           </Words>
         ))}
         <Go press={go} off={!r || !awake || state !== 'read'} step={no ? step : undefined} kind={red ? 'red' : ''}>
-          {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : title}
+          {state === 'read' ? title : GOING[state]}
         </Go>
         {v ? (
           <>
@@ -306,6 +317,7 @@ export function useLost(market: MarketId | null, since: number): { all: boolean;
     told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
     waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.some((x) => !market || x.market === market);
+  useHeard(told);
   return {
     all,
     told,
@@ -328,6 +340,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
     every = clear && draft.do === 'close all' && open?.length === 0,
     several = !('market' in draft && draft.market);
+  useHeard(told);
   return {
     told,
     clear,

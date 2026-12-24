@@ -57,6 +57,7 @@ import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
+import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
@@ -270,9 +271,11 @@ export function createOrders(deps: OrdersDeps) {
     const mine = book();
     const at = Date.now();
     try {
-      holds.set({ is: 'known', value: (mine?.list() ?? []).map(asHold), at });
+      const open = (mine?.list() ?? []).map(asHold);
       for (const one of mine?.told() ?? []) if (one.at >= watchedFrom && !globalThis.document?.hidden) onScreen.add(one.review);
+      // First what became of it: whoever sees that a market is no longer held finds the answer there already.
       told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one) })), at });
+      holds.set({ is: 'known', value: open, at });
     } catch {
       holds.set({ is: 'unknown', why: UNREADABLE.words });
     }
@@ -802,12 +805,15 @@ export function createOrders(deps: OrdersDeps) {
     return inMarket({ locks, owner: mine.owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free && !closesAll(mine.draft))
         return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
+      // Only whoever has the turn writes down what it checks: when the turn is free again, its page is gone.
+      const checks = free ? pressBook(mine.owner, box) : null;
+      checks?.put({ review: mine.id, market, does: doesOf(mine.draft), since: Date.now() });
       // One that is over lets go of both turns at once, also while it waits for the second or for an answer.
       return unlessOver(way.over, () =>
         accountTurn(mine, () =>
           unlessOver(way.over, () => sendInTurn(reviewed, mine, way, reads, first, leaves)).finally(() => plans.delete(mine.id)),
         ),
-      );
+      ).finally(() => checks?.drop(mine.id));
     });
   }
 
@@ -869,6 +875,7 @@ export function createOrders(deps: OrdersDeps) {
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
+      pressBook(mine.owner, box).drop(mine.id);
       if (!beside && next.sent.length === 1) leaves?.(proof);
       lastReviews.sent(mine.owner, market);
       mine.left = words;
@@ -927,7 +934,10 @@ export function createOrders(deps: OrdersDeps) {
         }
       }
       // Our service may keep a stop itself, and then nothing is signed here.
-      if (step.do === 'exit') way.leaves();
+      if (step.do === 'exit') {
+        way.leaves();
+        pressBook(mine.owner, box).drop(mine.id);
+      }
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
       const sent = await sendStep(step, facts, note, judgedAt).catch((): Sent =>
@@ -1452,6 +1462,27 @@ export function createOrders(deps: OrdersDeps) {
     void read(held.market);
   }
 
+  /** A press whose page went away while it was still being checked. Whoever gets the market's turn knows that nobody sends it any more. */
+  async function tellUnsent(): Promise<void> {
+    const { owner } = acting();
+    if (!owner) return;
+    const checks = pressBook(owner, box);
+    await Promise.all(
+      checks.list().map(({ review, market }) =>
+        inMarket({ locks, owner, market, alone: true }, async (free) => {
+          const one = free ? checks.at(review) : null;
+          if (!one) return;
+          const mine = holdBook(owner, box);
+          // One that did leave is on the other list, and is asked about there.
+          if (!mine.list().some((held) => held.review === review))
+            mine.settle({ ...one, words: '', sent: [], asked: [], lost: false }, null, { reached: false, words: unsentWords(one) });
+          checks.drop(review);
+          tellHolds();
+        }),
+      ),
+    );
+  }
+
   /** Every market with something unanswered, each asked about once at a time in all tabs. */
   async function askAll(): Promise<void> {
     const { owner } = acting();
@@ -1484,13 +1515,12 @@ export function createOrders(deps: OrdersDeps) {
 
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
   function start(): () => void {
-    tellHolds();
     let asking = false;
     const again = setInterval(() => {
       if (asking) return;
       asking = true;
       // What can't be read is shown as that, and asked again.
-      void askAll()
+      void Promise.all([tellUnsent(), askAll()])
         .catch(tellHolds)
         .finally(() => (asking = false));
     }, ASK_AGAIN_MS);
@@ -1503,7 +1533,13 @@ export function createOrders(deps: OrdersDeps) {
     }, LOOK_MS);
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
-    const stop = watchActing?.(tellHolds);
+    // What can't be read now is looked at again in a moment.
+    const tellAll = () => {
+      tellHolds();
+      void tellUnsent().catch(() => {});
+    };
+    tellAll();
+    const stop = watchActing?.(tellAll);
     return () => {
       stop?.();
       clearInterval(again);

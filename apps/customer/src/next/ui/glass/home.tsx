@@ -32,7 +32,7 @@ import {
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, sent, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -55,6 +55,11 @@ export function useLines(plug: Plug): void {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
+  usePart(plug.holds, () =>
+    sent(plug)
+      .map((x) => x.id)
+      .join(),
+  );
   usePart(seenOf(plug).holdings, lines);
   usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
     m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
@@ -278,7 +283,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
                     {n.when ? ` ${n.when}` : ''}
                   </small>
                 ) : (
-                  <small>It stays where it is until then</small>
+                  <small>{n.says ?? 'It stays where it is until then'}</small>
                 )}
               </span>
               <em>{n.act}</em>

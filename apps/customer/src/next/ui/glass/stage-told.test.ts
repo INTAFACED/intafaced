@@ -228,7 +228,7 @@ it('says whether the account can be left alone, and what needs the person', () =
     fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
     walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
     bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
-    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), holds: live([]), ...one });
   const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
     const x = asked(plug(one), text, false);
     return [x?.title, x?.topic?.text, x?.page?.[0]];

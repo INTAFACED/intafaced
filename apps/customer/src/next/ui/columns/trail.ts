@@ -3,7 +3,7 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { plain as bare, toPixel } from '../../base/dec.ts';
-import { isLeft } from './left.ts';
+import { isHeard, isLeft } from './left.ts';
 import { dateWords, numberWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
@@ -40,7 +40,8 @@ export type Page =
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
-  | { k: 'told'; words: string; good: boolean }
+  /** `of`: what became of an order that gave no answer. Who reads it here has heard it. */
+  | { k: 'told'; words: string; good: boolean; of?: { market: MarketId; at: number } }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
@@ -159,9 +160,47 @@ export interface Need {
   cost: Dec | null;
   /** What has to fail before it costs that, after "up to $552.39". */
   when?: string;
+  /** What stands under it where it costs nothing. */
+  says?: string;
   /** What pressing it leads to, in words. */
   act: string;
   page: Page;
+}
+/** For this long Home says what became of an order, unless somebody read it before. */
+const TOLD_FOR = 86_400_000;
+/**
+ * An order without an answer, and what became of one, also after a reload and when it never left. Home only looks at that list: watching it would
+ * count as having read it, and then the engine wouldn't hold back the same order once more.
+ */
+export function sent(plug: Plug): Need[] {
+  const one = (
+    x: { market: MarketId; words: string },
+    id: string,
+    words: string,
+    says: string,
+    page: Omit<Page & { k: 'told' }, 'k' | 'words'>,
+  ): Need => ({
+    id: `need:${id}`,
+    market: x.market,
+    words: `${baseOf(plug, x.market)}: ${words}`,
+    cost: null,
+    says,
+    act: 'Look at it',
+    page: { k: 'told', words: x.words, ...page },
+  });
+  return [
+    ...(known(plug.holds.read()) ?? []).map((x) =>
+      one(x, `held:${x.market}:${x.since}`, 'no answer yet', 'We are asking the exchange', { good: false }),
+    ),
+    ...(plug.told ? (known(plug.told.read()) ?? []) : [])
+      .filter((x) => x.at > Date.now() - TOLD_FOR && !isHeard(x))
+      .map((x) =>
+        one(x, `told:${x.market}:${x.at}`, x.reached ? 'your order did arrive' : 'it didn’t go through', 'See what became of it', {
+          good: x.reached,
+          of: { market: x.market, at: x.at },
+        }),
+      ),
+  ];
 }
 export function needs(plug: Plug): Need[] {
   const out: Need[] = [];
@@ -211,8 +250,8 @@ export function needs(plug: Plug): Need[] {
               `$${bare(m.amount)} waits for you`,
       act: waitsFor(plug, m.id),
     }));
-  // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
-  return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
+  // First what became of an order: until somebody knows it, they may send it again. A trade without a stop can cost the most. Then comes money that stands still, then the rest.
+  return [...sent(plug), ...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
 export function largest(plug: Plug): string {
