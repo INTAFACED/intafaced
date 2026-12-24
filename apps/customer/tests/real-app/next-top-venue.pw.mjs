@@ -56,6 +56,11 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
   await box(/^Add each time/).fill('5');
   await box(/^At most in all/).fill('10');
   const signatures = () => connected.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
+  const beforePermission = signatures();
+  const allow = button(/^Allow stops(?: ↵)?$/);
+  await allow.click(wait);
+  await expect(allow).toBeHidden(wait);
+  await expect.poll(signatures, wait).toBe(beforePermission + 1);
   const recorded = signatures();
   const saved = [];
   page.on('request', (r) => {
