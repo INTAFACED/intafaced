@@ -359,7 +359,7 @@ function CoinIs({
       </div>
       <dl className="c-facts">
         {cells.map(([w, v, t]) => (
-          <div key={w}>
+          <div key={w} data-open={w === 'Traded in 24h' || undefined}>
             <dt>{w}</dt>
             <dd className={t}>{v}</dd>
           </div>

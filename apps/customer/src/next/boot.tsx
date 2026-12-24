@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { Waiting } from './enter/waiting';
+import { openVeil } from './base/veil';
 import { begin, Front, takeDown } from './front';
 import { openPlug } from './live';
 
@@ -34,6 +35,14 @@ export function open(): () => void {
   const root = emptyPage();
   begin();
   const { plug, door, stop } = openPlug();
+  const wants = plug.person?.settings;
+  const unveil = openVeil({
+    read: () => {
+      const now = wants?.read();
+      return !!now && 'value' in now && now.value.hideAmounts === true;
+    },
+    watch: (tell) => wants?.watch(tell) ?? (() => undefined),
+  });
   root.render(
     plain() ? (
       <Suspense>
@@ -45,6 +54,7 @@ export function open(): () => void {
   );
   return () => {
     root.unmount();
+    unveil();
     takeDown();
     stop();
   };

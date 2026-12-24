@@ -9,6 +9,7 @@ import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
 import { turn } from '../glass/tuner.tsx';
 import { Mark, Press, type MarkOf } from './bits.tsx';
+import { useHidden } from './eye.tsx';
 import { nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
 export type Go = (act: Act) => void;
@@ -507,11 +508,21 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
 export function You({ go }: { go: Go }): JSX.Element {
-  const look = useLook();
+  const look = useLook(),
+    hidden = useHidden();
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {hidden ? (
+        <Row
+          face={hidden.on ? 'closed' : 'eye'}
+          name="Hide my amounts"
+          more="in every room, on this device"
+          end={<Switch on={hidden.on} />}
+          press={hidden.turn}
+        />
+      ) : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />

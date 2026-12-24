@@ -911,7 +911,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             }
           : a;
       });
-    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void =>
+    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void => {
+      if (now[k] === undefined) return;
       one(
         `set:${k}`,
         title,
@@ -919,12 +920,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         set({ [k]: !now[k] }, `${title}: ${now[k] ? 'off' : 'on'}.`, { [k]: now[k] }),
         now[k] ? 'on' : 'off',
       );
+    };
     // A product that covers amounts itself has a place for it.
     if (!s.places().some((x) => x.id === 'hide')) flip('hideAmounts', 'Hide amounts', 'cover privacy private balances show');
     flip('clearColours', 'Colours everyone can tell apart', 'colour blind red green');
     flip('sounds', 'Sounds', 'sound mute quiet');
     flip('keys', 'Trading keys', 'keyboard shortcuts hotkeys');
-    for (const l of now.languages)
+    for (const l of now.languages ?? [])
       if (l.code !== now.language)
         one(
           `language:${l.code}`,
@@ -932,7 +934,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `language ${l.code} setting`,
           set({ language: l.code }, `Language: ${l.name}.`, { language: now.language }),
         );
-    for (const c of now.currencies)
+    for (const c of now.currencies ?? [])
       if (c !== now.currency)
         one(
           `currency:${c}`,

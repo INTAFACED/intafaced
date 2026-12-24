@@ -312,7 +312,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
           <>
             <i ref={rule} className="fg-rule" />
             <i ref={dot} className="fg-dot" />
-            <em ref={tag} className="fg-tag">
+            <em ref={tag} className="fg-tag" data-open>
               <small />
               <b />
               <span />
@@ -324,7 +324,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
         ? createPortal(
             <div className="loupe" ref={loupe} aria-hidden>
               <canvas ref={glass} />
-              <b>
+              <b data-open>
                 {m.quote === 'USDC' ? '$' : ''}
                 {priced(m, price)}
               </b>

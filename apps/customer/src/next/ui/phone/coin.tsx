@@ -167,7 +167,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
-            <div key={w}>
+            <div key={w} data-open={w === 'Traded' || w.startsWith('Long ') || undefined}>
               <dt>{w}</dt>
               <dd className={t}>{v}</dd>
             </div>
@@ -300,7 +300,7 @@ export function CoinSlim({ id }: { id: string }): JSX.Element | null {
     <>
       <Face of={a.symbol} share={a.group === 'stock'} />
       <b>{a.name ?? a.symbol}</b>
-      <span>
+      <span data-open>
         {m?.quote === 'USDC' ? '$' : ''}
         <Price live id={a.main} />
       </span>
