@@ -30,7 +30,7 @@ export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'
 
 const MINUTE = 60_000;
 const MOST = 8;
-const NOT_LISTED = { missing: 'unread', why: 'Not listed.' } as const;
+const NOT_LISTED = { missing: 'unread', why: 'This market isn’t traded here. Type its name in the search line to see what is.' } as const;
 const everywhere = () => '';
 
 /** Worked out again when what it is about changes, and otherwise at most once in `everyMs`: rows must not jump under a finger. */
