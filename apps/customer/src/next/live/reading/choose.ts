@@ -54,10 +54,14 @@ export interface Parts {
   /** How they trade, `ordered`. */
   readonly habits: readonly Found[];
 }
-/** "Read my trading": a warning, then how they trade. What stands open and the last weeks fill what is left of the five. */
-export function bestOf({ open, lately, habits }: Parts): Finding[] {
-  const urgent = open.filter((one) => one.urgent).slice(0, 1);
-  const own = [...urgent, ...each(habits, BEST - urgent.length).map(plain)];
+/**
+ * "Read my trading": what stands open says the first sentence, or their last trade where nothing does, and how they trade comes under it. While
+ * the past is still being read the first one stands alone, so that no line moves when the others come.
+ */
+export function bestOf({ open, lately, habits }: Parts, reading: boolean): Finding[] {
+  const first = [...open, ...lately.filter((one) => one.id === 'last trade')].slice(0, 1);
+  if (reading && first.length > 0) return first;
+  const own = [...first, ...each(habits, BEST - first.length).map(plain)];
   return [...own, ...[...open, ...lately].filter((one) => !own.includes(one))].slice(0, BEST);
 }
 export const plain = ({ stake: _stake, theme: _theme, good: _good, ...one }: Found): Finding => one;

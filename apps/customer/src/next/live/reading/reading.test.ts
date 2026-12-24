@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
+import type { Finding } from '../../plug/reading';
 import type { Row } from '../money/activity';
 import type { Answer } from '../store';
 import type { Ended } from '../trades-of';
+import { bestOf } from './choose';
 import { factsOf } from './facts';
+import type { Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { inPieces } from './index';
@@ -174,4 +177,14 @@ it('never shows one person what another one’s trades say', async () => {
   await vi.waitFor(() => expect(seen).toContain('two sees two'));
   stop();
   expect([...new Set(seen)]).toEqual(['one sees one', 'two sees two']);
+});
+
+// Catches: the sentence somebody is reading, or is about to press, sliding away when their past has been read.
+it('leaves the first sentence where it is when the past comes in', () => {
+  const [stop, even, last] = (['no stop', 'break even', 'last trade'] as const).map((id) => partial<Finding>({ id }));
+  const habits = (['costs', 'held'] as const).map((id) => partial<Found>({ id, theme: id as Found['theme'], good: false }));
+  const ids = (...of: Parameters<typeof bestOf>) => bestOf(...of).map((one) => one.id);
+  expect(ids({ open: [stop!, even!], lately: [], habits: [] }, true)).toEqual(['no stop']);
+  expect(ids({ open: [stop!, even!], lately: [], habits }, false)).toEqual(['no stop', 'costs', 'held', 'break even']);
+  expect(ids({ open: [], lately: [last!], habits }, false)).toEqual(['last trade', 'costs', 'held']);
 });
