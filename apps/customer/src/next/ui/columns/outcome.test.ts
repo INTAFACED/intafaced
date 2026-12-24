@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { carried } from '../../base/carried.ts';
 import type { Move } from '../../plug/money.ts';
 import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
 
@@ -46,10 +47,32 @@ const HOME = { where: 'trading', words: '$25 is in your trading account.' } as c
 
 test('before it is there, it only should arrive', () => {
   expect(outcomeOf(move(FLIES)).lead).toBe('Mara should receive');
-  const waits = outcomeOf(move({ state: 'needs you' }));
-  expect(waits.figure).toBe('$25.00');
-  expect(waits.under).toBe('Mara should receive $24.00, after the $1.00 fee');
+  expect(outcomeOf(move({ state: 'needs you', now: HOME }))).toEqual({
+    lead: 'Waits for you',
+    figure: '$24.00',
+    under: 'You pay $25.00, including the $1.00 fee',
+    line: '$24.00 to Mara',
+  });
   expect(outcomeOf(move({ state: 'asking' })).under).toBe('If it went through: Mara should receive $24.00, after the $1.00 fee');
+});
+
+// Catches: "$25.00 to your wallet" for the seconds in which the exchange is asked, of which $24.00 arrives (seen on the phone, 25 Dec 2026).
+test('the amount is the one that arrives from the press to the receipt, and never changes on the way', () => {
+  const way = [
+    { state: 'needs you', now: HOME },
+    { state: 'moving', now: HOME },
+    { state: 'asking', now: { where: 'not known', words: '' } },
+    FLIES,
+    { state: 'arrived' },
+  ] as const;
+  for (const to of [{ where: 'wallet' }, { where: 'spending' }, MARA] as const)
+    for (const at of way) {
+      const { figure, line } = outcomeOf(move({ ...at, to }));
+      expect([figure, line.match(/\$[\d.]+/g)]).toEqual(['$24.00', ['$24.00']]);
+      expect(carried(move({ ...at, to }))).toBe('24');
+    }
+  for (const state of ['came back', 'stopped'] as const)
+    expect(outcomeOf(move({ state, now: HOME })).line).toBe('Not sent: $24.00 to Mara');
 });
 
 test('an amount nobody told is never what left', () => {
@@ -85,9 +108,9 @@ test('nothing is told as paid before it has left', () => {
   expect(hasLeft(asked)).toBe(false);
   expect(hasLeft(move(FLIES))).toBe(true);
   expect(outcomeOf(asked)).toMatchObject({
-    lead: 'Leaving trading',
-    figure: '$25.00',
-    under: 'Mara should receive $24.00, after the $1.00 fee',
+    lead: 'Mara should receive',
+    figure: '$24.00',
+    under: 'You pay $25.00, including the $1.00 fee',
   });
   expect(dueWords(asked)).toBe('Your wallet is asked to sign it.');
 });

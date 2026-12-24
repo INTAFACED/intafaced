@@ -1,6 +1,7 @@
 /** What this browser wrote down of a move, as the screens tell it: how far it is, where the money is this moment, and what it needs. */
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { dec, str, sub, ZERO } from '../../../../data/decimal';
+import { carried } from '../../../base/carried';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep, Where } from '../../../plug/money';
 import { isLate, lands, LATE } from '../../money/moves';
@@ -202,7 +203,9 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               ? 'Moving'
               : 'Sending';
   const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
-  const words = `${verb} ${what} to ${to === null ? name[there] : them}${costs}`;
+  // called by what arrives, as on every screen
+  const arrives = state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO));
+  const words = `${verb} ${many(carried({ amount: one.amount, arrives, state }), one.coin)} to ${to === null ? name[there] : them}${costs}`;
   return {
     listed: listedAs(one),
     tx: one.tx,
@@ -214,7 +217,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       asset: one.coin,
       amount: one.amount,
       fee: one.fee,
-      arrives: state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO)),
+      arrives,
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,
