@@ -311,8 +311,12 @@ async function main() {
 
       const setup0 = path.join(OUT_DIR, 'setup-old.json');
       const setup1 = path.join(OUT_DIR, 'setup-new.json');
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', state0, '--repo-dir', wtOld, '--setup-json', setup0]);
-      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '1', '--state-dir', state1, '--repo-dir', wtNew, '--setup-json', setup1]);
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '0', '--state-dir', state0, '--repo-dir', wtOld, '--setup-json', setup0], {
+        env: { ...process.env, LOCAL_STACK_SLOT: '0', LOCAL_STACK_STATE: state0 },
+      });
+      run('node', [MEASURE_SCRIPT, '--setup-only', '--slot', '1', '--state-dir', state1, '--repo-dir', wtNew, '--setup-json', setup1], {
+        env: { ...process.env, LOCAL_STACK_SLOT: '1', LOCAL_STACK_STATE: state1 },
+      });
 
       for (let t = 1; t <= turns; t += 1) {
         for (const [tag, slot, stateDir, otherState, setupJson, bag] of [
@@ -321,25 +325,29 @@ async function main() {
         ]) {
           const inactiveBefore = cpuTicksOfPids(stackPids(otherState));
           const out = path.join(turnsDir, `${tag}-${String(t).padStart(2, '0')}.json`);
-          run('node', [
-            MEASURE_SCRIPT,
-            '--slot',
-            slot,
-            '--state-dir',
-            stateDir,
-            '--setup-json',
-            setupJson,
-            '--out',
-            out,
-            '--label',
-            `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
-            '--turn',
-            String(t),
-            '--rest-seconds',
-            String(restSeconds),
-            '--tick-hz',
-            String(tickHz),
-          ]);
+          run(
+            'node',
+            [
+              MEASURE_SCRIPT,
+              '--slot',
+              slot,
+              '--state-dir',
+              stateDir,
+              '--setup-json',
+              setupJson,
+              '--out',
+              out,
+              '--label',
+              `${tag}-${(tag === 'old' ? oldSha : newSha).slice(0, 8)}`,
+              '--turn',
+              String(t),
+              '--rest-seconds',
+              String(restSeconds),
+              '--tick-hz',
+              String(tickHz),
+            ],
+            { env: { ...process.env, LOCAL_STACK_SLOT: slot, LOCAL_STACK_STATE: stateDir } },
+          );
           const inactiveAfter = cpuTicksOfPids(stackPids(otherState));
           const rec = JSON.parse(fs.readFileSync(out, 'utf8'));
           rec.inactiveSlotCpuTicks = inactiveAfter - inactiveBefore;

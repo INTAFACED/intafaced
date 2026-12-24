@@ -1,8 +1,8 @@
 {
   "oldRef": "0013bb24af1b8ee9b2e0f3f77d1c0b3f413be9cd",
-  "newRef": "5867cad4753f3f99768177526acd579e9f479575",
+  "newRef": "2519c56b3837aa45ade8c2b89937f236d7e5278f",
   "turns": 15,
   "restSeconds": 12,
   "tickHz": 6,
-  "label": "wave1-servers-rest-redraws-boot"
+  "label": "wave1-servers-rest-redraws-boot-cmdk"
 }
