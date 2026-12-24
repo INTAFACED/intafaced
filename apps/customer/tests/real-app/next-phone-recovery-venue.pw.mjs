@@ -68,7 +68,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       ['Target', target],
     ]) {
       if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
-      else await expect(panel.getByText('No ' + kind.toLowerCase(), { exact: true })).toBeVisible(wait);
+      else await expect(button(panel, 'No ' + kind.toLowerCase() + ' Set one')).toBeVisible(wait);
     }
   };
   const review = async (scope, asked) => {
@@ -129,24 +129,37 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
     await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
   };
-  // The address remembers the open Bitcoin sheet on reload.
-  // Synthetic display mismatch only. The TEST venue record stays exactly as it was.
-  await button(bitcoin(page), /^Target 63,000 /).evaluate((one) => {
-    one.textContent = 'Target 63,001';
+  // Reload opens the trade that was on its way. Check the current coverage, separately from the history.
+  const restored = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'BTC long', exact: true }) });
+  // A synthetic wrong target on the restored sheet only. Leave the order on TEST alone.
+  await restored.getByText('all of it, at 63,000', { exact: true }).evaluate((node) => {
+    node.textContent = 'all of it, at 63,001';
   });
+  for (const [label, value] of [
+    ['Now', '0.01 BTC'],
+    ['Protected now', 'all of it, at 57,000'],
+    ['Target', 'all of it, at 63,000'],
+  ]) {
+    await expect(restored.getByText(label, { exact: true }).locator('..')).toContainText(value, wait);
+  }
+  await button(restored, 'Look at Bitcoin').tap(wait);
   await show(page, '57000', '63000');
   const second = await context.newPage();
   try {
     await installTestWallet(second, { privateKey, chainId });
-    await second.goto(page.url());
+    await second.goto('/home');
     await expectFront(second, 'next');
     await expect(second.locator('html')).toHaveAttribute('data-phone', '');
+    await market(second);
     const details = bitcoin(second);
     const giveAccess = button(details, 'Long');
     await expect(button(details, 'Move stop').or(giveAccess)).toBeVisible(wait);
     if (await giveAccess.isVisible()) {
       await giveAccess.tap(wait);
       const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+      const worth = form.getByRole('textbox', { name: /^Worth/ });
+      await worth.fill('607');
+      await worth.blur();
       await openWallet(second, 'tap');
       await expect(button(details, 'Move stop')).toBeVisible(wait);
       await button(form, 'Close this page').tap(wait);
@@ -238,4 +251,24 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await state(0n, null, null);
   await afterClosing(page, owner, START, true);
   expect(await entries()).toBe(1);
+});
+
+test('reach the wallet from a first buy directly from Markets', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  const testWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
+  await signIn(page, run.read().listed, '/verification');
+  await coin(page);
+  await button(page, 'Buy').tap({ timeout: 30000 });
+  const form = page.getByRole('dialog', { name: 'Buy Bitcoin', exact: true });
+  const field = form.getByRole('textbox', { name: /^You pay/ });
+  await field.fill('200');
+  await field.blur();
+  try {
+    await expect(form.getByRole('button', { name: /^(Open|Choose) your wallet/ })).toBeVisible({ timeout: 30000 });
+  } finally {
+    expect(testWallet.requests).toHaveLength(0);
+    const { value } = await venueRecord(owner, '/order-history');
+    expect(value).toHaveLength(0);
+  }
 });
