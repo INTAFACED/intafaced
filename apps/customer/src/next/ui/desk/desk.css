@@ -61,7 +61,7 @@
   & .segment .active{background:var(--hover)}
   /* the search keeps the middle; what stands beside it gives way before they touch, names of desks first */
   & .topbar{flex:none;height:round(39px,var(--px,1px));display:grid;position:relative;grid-template-columns:minmax(0,1fr) clamp(240px,calc(24*var(--vw,1vw)),390px) minmax(0,1fr);gap:14px;padding:0 13px;white-space:nowrap}
-  & .brand{position:absolute;left:13px}
+  & .brand,& .brand.tip{position:absolute;left:13px}
   & .brand img{display:block;width:24px;height:24px}
   & nav{gap:4px;min-width:0}
   & .topbar>nav{margin-left:38px}
@@ -89,6 +89,7 @@
   &:has(.asOf) .sayShort{display:inline}
   & .tape.past{opacity:.46;&:hover{opacity:1}}
   & .tape.past :is(.pos,.neg){color:var(--soft)}
+  & .avatar.tip [role=tooltip]{left:auto;right:0;font-weight:400}
   & .avatar{border-radius:var(--round);padding:0;background:var(--hover);height:22px;width:22px;font-size:var(--sm);color:var(--text);font-weight:600}
   & .foot{height:round(23px,var(--px,1px));flex:none;font-size:var(--sm);color:var(--dim);gap:17px;padding:0 12px}
   & .panel{background:var(--wash);box-shadow:var(--rim);border-radius:var(--corner);position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:0}

@@ -64,7 +64,15 @@ const names: Record<Draft['do'], string> = {
   leverage: 'Change leverage',
   withdraw: 'Withdraw',
 };
+/** What it does to the stop, the target or both, with the price that was typed: "Set BTC stop to 45,200". */
+function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
+  const one = stop === 'keep' ? target : target === 'keep' ? stop : null,
+    name = `${base(market)} ${stop === 'keep' ? 'target' : target === 'keep' ? 'stop' : 'stop and target'}`;
+  if (one === null) return (stop === 'none' && target === 'none' ? 'Remove ' : 'Set ') + name;
+  return one === 'none' ? 'Remove ' + name : `Set ${name} to ${one === 'entry' ? 'entry' : price(one)}`;
+}
 function headline(d: Draft) {
+  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -548,7 +556,7 @@ function Confirm({
               'Sending…'
             ) : (
               <>
-                {'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
               </>
             )}
           </button>
