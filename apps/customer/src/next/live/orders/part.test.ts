@@ -7,8 +7,8 @@ import { exchange } from './exchange.testkit';
 
 const TICK = '0.1';
 const tiers = [
-  { maintenanceRate: '0.0125', maintenanceDeduction: '0' },
-  { maintenanceRate: '0.02', maintenanceDeduction: '750' },
+  { fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' },
+  { fromNotional: '100000', maxLeverageBps: 250_000, maintenanceRate: '0.02', maintenanceDeduction: '750' },
 ];
 const market = { tickSize: TICK, marginTiers: { known: true as const, value: tiers } };
 const n = (s: string): Scaled => dec(s)!;
