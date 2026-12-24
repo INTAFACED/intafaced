@@ -445,6 +445,7 @@
     max-height: none;
   }
   & .way {
+    flex-grow: 2.6;
     height: min(62%, 72px);
   }
 }
