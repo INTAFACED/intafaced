@@ -113,9 +113,9 @@ export const GATES = [
       'ledger-client and svc-ledger, a balance-like column (also via ADD COLUMN or a drizzle schema), and a randomUUID, ' +
       'Date.now or Math.random idempotency key (also through a variable or on the next line), and a Vue-family dependency ' +
       '(vue, vuex, nuxt, @vue/*, @nuxt/*, vue-*) in any package.json, since the front end is React (AGENTS.md). Only ' +
-      'the doors of packages/market-reader and packages/account-reader may name the real exchange, whole or in pieces, and those packages ' +
-      'may load, name or reach nothing that signs or orders (project-state#5356, #5318). Only the page without an account may load the ' +
-      'second. Its old duplicate ratchet ' +
+      'the doors of packages/market-reader, packages/account-reader and packages/address-reader may name the real exchange, whole or in ' +
+      'pieces, and those packages may load, name or reach nothing that signs or orders (project-state#5356, #5318, decision PR #5606). ' +
+      'Only the page without an account may load the second, and only the play-money exchange the third. Its old duplicate ratchet ' +
       '(local scales, result?.data unwraps, padEnd parsers, timeout-less fetch) is held by lint-ratchet below. Exceptions ' +
       'are named with a reason in tooling/ci/boundary-allow.json.',
   },

@@ -1,0 +1,407 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AddressReaderError, type RealAccount, type RealCoins, type RealOrder, type RealPosition } from '@intafaced/address-reader';
+import { ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { UserVenueAccountCopy } from '@intafaced/venue-contracts';
+import type { AddressReads } from './copies.js';
+import {
+  a,
+  BTC,
+  f,
+  fillsOf,
+  market,
+  openOf,
+  person,
+  positionOf,
+  send,
+  signed,
+  world,
+  type Person,
+  type World,
+} from './practice.testkit.js';
+
+/** Made up, like every account in this file. */
+const PUBLIC = `0x${'c0'.repeat(20)}`;
+const OTHER = `0x${'d1'.repeat(20)}`;
+const KEY = `0x${'e2'.repeat(20)}`;
+const [DOLLAR, HYPE, USDH, UNKNOWN] = [0, 150, 360, 999] as const;
+
+const COINS: RealCoins = {
+  prices: new Map([
+    [DOLLAR, a('1')],
+    [HYPE, a('60')],
+    [USDH, a('0.9987')],
+    [UNKNOWN, a('3.21')],
+  ]),
+  pairs: new Map([
+    ['@107', { token: HYPE, paidIn: DOLLAR }],
+    ['@999', { token: UNKNOWN, paidIn: DOLLAR }],
+  ]),
+};
+const long = (coin: string, size: string, { from, now, ...more }: { from: string; now: string } & Partial<RealPosition>): RealPosition => {
+  const value = (a(size) * a(now)) / a('1');
+  return { coin, size: a(size), value, profit: value - (a(size) * a(from)) / a('1'), margin: ZERO, isolated: false, leverage: 10, ...more };
+};
+let ids = 0;
+const waits = (more: Partial<RealOrder> = {}): RealOrder => ({
+  id: String(++ids),
+  coin: 'BTC',
+  side: 'buy',
+  kind: 'limit',
+  limit: true,
+  price: a('90000'),
+  trigger: null,
+  size: a('0.01'),
+  wholePosition: false,
+  closesOnly: false,
+  placedAtMs: Date.parse('2026-12-01T00:00:00Z'),
+  behind: null,
+  ...more,
+});
+const stop = (more: Partial<RealOrder> = {}): RealOrder =>
+  waits({ side: 'sell', kind: 'stop', limit: false, price: a('85500'), trigger: a('95000'), closesOnly: true, ...more });
+
+interface There extends Partial<Omit<RealAccount, 'coins' | 'lists'>> {
+  readonly dollars?: string;
+  readonly coins?: RealAccount['coins'];
+  readonly open?: readonly RealPosition[];
+  readonly elsewhere?: RealAccount['lists'];
+}
+/** An account that keeps all its money together: its dollars hold the open results, as the exchange tells them. */
+function there({ dollars = '0', coins = [], open = [], elsewhere = [], ...more }: There = {}): RealAccount {
+  const results = open.reduce((sum, p) => sum + p.profit, ZERO);
+  const total = a(dollars) + results;
+  return {
+    money: 'together',
+    lists: [{ list: '', token: DOLLAR, worth: ZERO, positions: open }, ...elsewhere],
+    coins: [...(total === ZERO ? [] : [{ token: DOLLAR, name: 'USDC', total }]), ...coins],
+    orders: [],
+    sliced: [],
+    leverage: new Map(),
+    atMs: Date.parse('2026-12-22T10:10:00Z'),
+    steady: true,
+    ...more,
+  };
+}
+
+/** What the exchange says to the next readings. `hold` keeps an answer back until the test lets it go. */
+function reads(answer: RealAccount | Error, total: Amount = ZERO) {
+  const held = { until: Promise.resolve(), go: () => {} };
+  const account = vi.fn(async (address: string) => {
+    await held.until;
+    if (address === KEY) return there();
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  return {
+    account,
+    coins: async () => COINS,
+    volume: async () => new Map([['2026-12-20', a('6000000')]]),
+    total: async () => total,
+    role: async (address: string) => (address === KEY ? { is: 'trading key' as const, of: PUBLIC } : { is: 'never used' as const }),
+    others: async () => [{ name: 'second', address: OTHER }],
+    hold: () => void (held.until = new Promise((go) => (held.go = go))),
+    letGo: () => held.go(),
+  } satisfies AddressReads & Record<string, unknown>;
+}
+
+const open: World[] = [];
+const start = (addresses: AddressReads): World => {
+  const w = world({ addresses });
+  open.push(w);
+  w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+  w.live('HYPE', { bid: '59.9', ask: '60.1', mark: '60' });
+  w.live('xyz:TSLA', { bid: '399.9', ask: '400.1', mark: '400' });
+  return w;
+};
+afterEach(() => open.splice(0).forEach((w) => w.close()));
+
+const view = async (w: World, who: Person): Promise<UserVenueAccountCopy> => (await w.venue.accountCopy(who.account)).value;
+/** Pastes an address and waits until nothing more happens by itself. */
+async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
+  await w.venue.readForCopy(who.account, address);
+  await vi.waitFor(async () => {
+    const { reading, copy, refused } = await view(w, who);
+    expect(reading?.state === 'failed' || refused !== null || copy?.reading === reading?.id).toBe(true);
+  });
+  return view(w, who);
+}
+const allowed = async (w: World, who: Person, { reading, stands }: UserVenueAccountCopy, over = stands) =>
+  (await w.venue.copyAccount(who.account, { reading: reading!.id, over })).value;
+const cleared = async (w: World, who: Person, { stands }: UserVenueAccountCopy, evenTraded = false) =>
+  (await w.venue.undoCopy(who.account, { stands, evenTraded })).value;
+const equity = async (w: World, who: Person): Promise<Amount> => (await w.venue.accountSummary(who.account)).value.equity;
+const coinsOf = async (w: World, who: Person) =>
+  Object.fromEntries((await w.venue.balances(who.account)).value.map(({ asset, total }) => [asset, f(total)]));
+
+describe('a copied account is worth here what it is worth there', () => {
+  /** The same run for the same seed. */
+  const dice = (seed: number) => {
+    let s = seed;
+    return (most: number) => (s = (s * 48_271) % 2_147_483_647) % most;
+  };
+  const amount = (n: number, decimals: number) => (n / 10 ** decimals).toFixed(decimals);
+
+  it.each(Array.from({ length: 25 }, (_, seed) => seed + 1))('account %i', async (seed) => {
+    const roll = dice(seed * 7_919);
+    const sign = () => (roll(2) ? '' : '-');
+    const position = (coin: string, now: number, decimals: number, isolated: boolean): RealPosition => {
+      const size = `${sign()}${amount(1 + roll(5_000), decimals)}`;
+      const p = long(coin, size, { from: (now * (0.9 + roll(200) / 1_000)).toFixed(2), now: String(now), leverage: 2 + roll(8) });
+      return isolated
+        ? { ...p, isolated, margin: (p.value < 0n ? -p.value : p.value) / BigInt(p.leverage) + (p.profit > 0n ? p.profit : 0n) }
+        : p;
+    };
+    const mine = [position('BTC', 100_000, 5, false), position('HYPE', 60, 2, roll(2) === 0), position('xyz:TSLA', 400, 3, true)].filter(
+      () => roll(4) > 0,
+    );
+    const strange = roll(2) ? [position('km:US500', 700, 3, false)] : [];
+    const money = (['together', 'by list', 'with loans'] as const)[roll(3)]!;
+    const owes = money === 'with loans';
+    const token = (n: number, name: string, total: string) => ({ token: n, name, total: a(total) });
+    const strangeResult = strange.reduce((sum, p) => sum + p.profit, ZERO);
+    const account = there({
+      dollars: owes ? `-${amount(roll(2_000_000_000), 8)}` : amount(9_000_000 * 10 ** 6 + roll(2_000_000_000), 6),
+      open: mine,
+      money,
+      elsewhere: [{ list: 'km', token: USDH, worth: ZERO, positions: strange }],
+      coins: [
+        token(HYPE, 'HYPE', amount((owes ? 100_000 : 0) * 10 ** 6 + roll(2_000_000_000), 6)),
+        { token: USDH, name: 'USDH', total: a(amount(roll(900_000), 3)) + strangeResult },
+        token(UNKNOWN, 'WHAT', amount(roll(90_000), 4)),
+      ],
+      orders: [waits(), stop({ coin: 'HYPE', trigger: a('1'), price: a('0.9') }), waits({ coin: '@999' })],
+    });
+    // With a dollar list of its own, that list holds the dollars and the results, and nothing of it stands beside the coins.
+    const [usdc] = account.coins;
+    const real: RealAccount =
+      money === 'by list' && usdc?.token === DOLLAR
+        ? { ...account, coins: account.coins.slice(1), lists: account.lists.map((l, i) => (i === 0 ? { ...l, worth: usdc.total } : l)) }
+        : account;
+
+    const worth = account.coins.reduce((sum, c) => sum + (c.total * COINS.prices.get(c.token)!) / a('1'), ZERO);
+    const w = start(reads(real));
+    const who = person(`copy${seed}`);
+    const { copy, reading } = await pasted(w, who);
+    if (!copy || !reading?.found) throw new Error('nothing was copied');
+    const coin = (await w.venue.balances(who.account)).value.find(({ asset }) => asset === 'HYPE')?.total ?? ZERO;
+    const here = (await equity(w, who)) + (coin * a('60')) / a('1');
+    const leftCoins = copy.left.reduce((sum, l) => sum + (l.what === 'coin' ? (l.worth ?? ZERO) : ZERO), ZERO);
+    // Every coin that becomes dollars is cut below a millionth, and never rounded up.
+    const lost = worth - leftCoins - here;
+    expect(lost).toBeGreaterThanOrEqual(-3n);
+    expect(lost).toBeLessThan(a('0.000004'));
+    expect(copy.here - here).toBeLessThan(3n);
+    expect(copy.there - worth).toBeLessThan(3n);
+    // What was shown before anything was saved is what stands here now, to the last digit.
+    const shown = reading.found;
+    expect(shown.dollars + shown.positions.reduce((sum, p) => sum + p.result, ZERO)).toBe(await equity(w, who));
+    for (const p of mine) {
+      const mineHere = await positionOf(w, who, `${p.coin}-PERP`);
+      const liquidation = mineHere?.liquidationPrice.known ? mineHere.liquidationPrice.value : null;
+      expect(shown.positions.find(({ symbol }) => symbol === mineHere?.symbol)).toMatchObject({ entry: mineHere?.entryPrice, liquidation });
+      expect(mineHere).toMatchObject({
+        marginMode: p.isolated ? 'isolated' : 'cross',
+        leverageBps: p.leverage * 10_000,
+        unrealisedPnl: p.profit,
+      });
+    }
+    expect(copy.left.map(({ name }) => name)).toEqual(expect.arrayContaining(['@999', ...strange.map((p) => p.coin)]));
+    // Nobody who lives there is closed by force here the next second.
+    if (owes) expect((await w.venue.accountSummary(who.account)).value.crossAvailable).toMatchObject({ known: true });
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+    expect(await w.venue.liquidations(who.account, new Date(0))).toMatchObject({ value: [] });
+    // The store adds every entry up again when it opens, and what it reads is the same account.
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+    w.live('HYPE', { bid: '59.9', ask: '60.1', mark: '60' });
+    w.live('xyz:TSLA', { bid: '399.9', ask: '400.1', mark: '400' });
+    expect((await equity(w, who)) + (coin * a('60')) / a('1')).toBe(here);
+  });
+});
+
+it('is a person’s own from then on: a trade is closed and a stop moved, and its orders do what they did there', async () => {
+  const entry = waits({ price: a('98000'), size: a('0.02') });
+  const w = start(
+    reads(
+      there({
+        dollars: '5000',
+        open: [long('BTC', '0.1', { from: '96000', now: '100000' })],
+        orders: [
+          stop({ size: ZERO, wholePosition: true }),
+          waits({ kind: 'target', side: 'sell', limit: true, trigger: a('110000'), price: a('110000'), size: a('0.05'), closesOnly: true }),
+          entry,
+          stop({ behind: entry.id, trigger: a('97000'), price: a('90000'), size: a('0.02') }),
+          waits({ coin: '@107', side: 'sell', price: a('70'), size: a('2') }),
+          waits({ kind: 'unknown' }),
+          stop({ coin: 'HYPE' }),
+        ],
+        sliced: [{ coin: 'BTC', side: 'buy', left: a('3') }],
+        coins: [{ token: HYPE, name: 'HYPE', total: a('3.5') }],
+      }),
+    ),
+  );
+  const who = person('own');
+  const { copy } = await pasted(w, who);
+  expect(copy).toMatchObject({ address: PUBLIC, positions: 1, orders: 5, coins: 1, at: new Date('2026-12-22T10:10:00Z') });
+  expect(copy?.left.map(({ what, name, why }) => [what, name, why])).toEqual([
+    ['order', 'BTC', 'unknown_kind'],
+    ['order', 'HYPE', 'closes_nothing'],
+    ['order', 'BTC', 'in_slices'],
+  ]);
+  expect(await coinsOf(w, who)).toEqual({ USDC: '5000', HYPE: '3.5' });
+  expect(await positionOf(w, who)).toMatchObject({ side: 'long', size: a('0.1'), entryPrice: a('96000'), unrealisedPnl: a('400') });
+  const orders = await openOf(w, who);
+  expect(
+    orders.map((o) => [o.symbol, o.side, f(o.amount), o.trigger ? f(o.trigger.price) : null, o.reduceOnly, o.waitsForEntry === true]),
+  ).toEqual([
+    [BTC, 'sell', '0.1', '95000', true, false],
+    [BTC, 'sell', '0.05', '110000', true, false],
+    [BTC, 'buy', '0.02', null, false, false],
+    ['HYPE-USDC', 'sell', '2', null, false, false],
+    [BTC, 'sell', '0.02', '97000', true, true],
+  ]);
+  // The fee is the one the account pays there: it traded six million in the last two weeks.
+  expect((await w.venue.feeStatus(who.account)).value.account?.tierName).toBe('Tier 1');
+
+  const [first] = orders;
+  const venueClientOrderId = String(first?.venueClientOrderId);
+  const moved = await send(w, who, { kind: 'move_trigger', symbol: BTC, venueClientOrderId, triggerPrice: a('96500'), price: a('86850') });
+  expect(moved).toMatchObject({ accepted: true });
+  expect((await view(w, who)).traded).toBe(true);
+  w.live('BTC', { bid: '96400', ask: '96410', mark: '96400' });
+  // The moved stop has closed the trade, and what was paid and made is in the dollars, exactly.
+  expect(await positionOf(w, who)).toBeNull();
+  const fills = await fillsOf(w, who);
+  const made = fills.reduce((sum, x) => sum + (x.realisedPnl ?? ZERO) - x.venueFee - x.builderFee, ZERO);
+  expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + made));
+});
+
+describe('nothing is lost and nothing happens twice', () => {
+  const rich = () => reads(there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] }));
+  const buys = (amount: string) => market('buy', { amount, price: '101000' });
+
+  it('who has never traded here has it by itself, and no call makes a second copy', async () => {
+    const from = rich();
+    const w = start(from);
+    const who = person('twice');
+    from.hold();
+    await w.venue.readForCopy(who.account, PUBLIC);
+    expect((await w.venue.readForCopy(who.account, PUBLIC)).value.reading?.state).toBe('reading');
+    from.letGo();
+    const first = await pasted(w, who);
+    expect(first).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
+    await send(w, who, buys('0.01'));
+    // The same yes once more, now that they have traded on it, and after a restart that forgot what was read.
+    expect(await allowed(w, who, first)).toMatchObject({ stands: first.stands, refused: null, traded: true });
+    w.restart();
+    expect(await allowed(w, who, first)).toMatchObject({ stands: first.stands, refused: null });
+    expect(await fillsOf(w, who)).toHaveLength(1);
+  });
+
+  it('who has traded is asked first, their account is set aside whole, and it comes back as it was', async () => {
+    const from = rich();
+    const w = start(from);
+    const [who, neighbour] = [person('traded'), person('neighbour')];
+    const { prepared, signature } = await signed(w, who, buys('0.02'));
+    await w.venue.submit(prepared, signature);
+    await send(w, neighbour, buys('0.03'));
+    const theirs = await coinsOf(w, neighbour);
+    const mine = { coins: await coinsOf(w, who), position: await positionOf(w, who), fills: await fillsOf(w, who) };
+
+    const asked = await pasted(w, who);
+    expect(asked).toMatchObject({
+      refused: 'has_traded',
+      traded: true,
+      copy: null,
+      reading: { state: 'done', found: { address: PUBLIC } },
+    });
+    expect(await allowed(w, who, asked, 'another account')).toMatchObject({ refused: 'has_traded', stands: asked.stands });
+    expect(await coinsOf(w, who)).toEqual(mine.coins);
+
+    const copy = await allowed(w, who, asked);
+    expect(copy).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
+    // The order they had already sent is answered as before and fills nothing on the new account.
+    await w.venue.submit(prepared, signature);
+    expect(await fillsOf(w, who)).toEqual([]);
+
+    // What they do on the copy goes with it only when they say so.
+    await send(w, who, buys('0.01'));
+    expect(await cleared(w, who, copy)).toMatchObject({ refused: 'has_traded', stands: copy.stands });
+    expect(await cleared(w, who, copy, true)).toMatchObject({
+      refused: null,
+      stands: asked.stands,
+      traded: true,
+      copy: null,
+      reading: null,
+    });
+    expect({ coins: await coinsOf(w, who), position: await positionOf(w, who), fills: await fillsOf(w, who) }).toEqual(mine);
+    // Late calls of before: the copy doesn't come again, and what stands here isn't cleared.
+    expect(await allowed(w, who, asked)).toMatchObject({ refused: 'read_again', stands: asked.stands });
+    expect(await cleared(w, who, copy, true)).toMatchObject({ stands: asked.stands });
+    await w.venue.submit(prepared, signature);
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+    expect(await fillsOf(w, who)).toEqual(mine.fills);
+    expect((await positionOf(w, who))?.size).toBe(a('0.02'));
+    expect([await coinsOf(w, neighbour), (await positionOf(w, neighbour))?.size]).toEqual([theirs, a('0.03')]);
+  });
+
+  it('a second address over a copy nobody touched goes back to the account from before both', async () => {
+    const w = start(rich());
+    const who = person('second');
+    const { stands } = await view(w, who);
+    await pasted(w, who);
+    const second = await pasted(w, who, OTHER);
+    expect(second).toMatchObject({ refused: null, copy: { address: OTHER } });
+    expect(await cleared(w, who, second)).toMatchObject({ stands, copy: null, traded: false });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '10000' });
+  });
+
+  it('a key that only trades leads to the account it trades for, and the other accounts are named', async () => {
+    const w = start(rich());
+    const who = person('key');
+    const others = [{ name: 'second', address: OTHER }];
+    expect(await pasted(w, who, KEY)).toMatchObject({ reading: { byKey: true, others }, copy: { address: PUBLIC } });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
+  });
+
+  it('a trade made while the account was being read wins over the copy', async () => {
+    const from = rich();
+    const w = start(from);
+    const who = person('meanwhile');
+    from.hold();
+    await w.venue.readForCopy(who.account, PUBLIC);
+    await send(w, who, buys('0.01'));
+    from.letGo();
+    expect(await pasted(w, who)).toMatchObject({ refused: 'has_traded', copy: null });
+    expect((await positionOf(w, who))?.size).toBe(a('0.01'));
+  });
+
+  it('a stop in the middle leaves the account as it was', async () => {
+    const from = rich();
+    const w = start(from);
+    const who = person('stopped');
+    from.hold();
+    await w.venue.readForCopy(who.account, PUBLIC);
+    w.restart();
+    expect(await view(w, who)).toMatchObject({ reading: null, copy: null });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '10000' });
+  });
+
+  it.each([
+    ['0x12', rich(), 'not_an_address'],
+    [PUBLIC, reads(there()), 'nothing_there'],
+    [PUBLIC, reads(there(), a('5000')), 'nothing_to_copy'],
+    [PUBLIC, reads(there({ coins: [{ token: UNKNOWN, name: 'WHAT', total: a('9') }] })), 'nothing_to_copy'],
+    [KEY, reads(there()), 'nothing_there'],
+    [PUBLIC, reads(new AddressReaderError('down', 'no answer')), 'no_answer'],
+    [PUBLIC, reads(new AddressReaderError('unreadable', 'strange')), 'unreadable'],
+  ] as const)('%s ends honestly, and the account stays (%#)', async (address, from, failure) => {
+    const w = start(from);
+    const who = person('fails');
+    expect(await pasted(w, who, address)).toMatchObject({ reading: { state: 'failed', failure, found: null }, copy: null });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '10000' });
+    expect(w.warnings.join()).not.toContain(PUBLIC);
+  });
+});

@@ -206,6 +206,7 @@ import * as m_support_views_list_procedures from './support-views-list-procedure
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
+import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
@@ -1838,6 +1839,13 @@ const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_CHANGE,
 ];
 
+const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
+  m_trade_account_copy_procedures.ACCOUNT_COPY_GET,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_READ,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_TAKE,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_CLEAR,
+];
+
 const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_AGENT_DESK_CONNECTIONS,
   m_trade_admin_procedures.TRADE_ADMIN_AGENT_DESK_AUDIT,
@@ -2190,6 +2198,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
+  ...part_trade_account_copy_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,
   ...part_trade_builder_mode_procedures,
