@@ -786,8 +786,20 @@ export function swapped(
   return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
-export function Made({ what, words, amount }: { what: string; words: string; amount: Dec | null }): JSX.Element {
-  return amount ? (
+export function Made({
+  what,
+  words,
+  amount,
+  coin,
+}: {
+  what: string;
+  words: string;
+  amount: Dec | null;
+  /** `inCoin`: what moved, where it was no dollars. */ coin?: string | null;
+}): JSX.Element {
+  return coin ? (
+    <span className="old">{coin}</span>
+  ) : amount ? (
     <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
       {cash(amount, what !== 'transfer')}
     </span>
