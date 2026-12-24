@@ -1,7 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { privateKeyToAccount } from 'viem/accounts';
-import { signedOnVenue, venueNow, doorCalls } from './venue-door.mjs';
+import { doorCalls } from './venue-door.mjs';
 import { api, toUnits } from './stack.mjs';
 import { MINUTE, clearOfDayTurn, dayTurnWait } from './clock.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
@@ -141,27 +140,20 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   await clearOfDayTurn(page, sameDay);
   const { owner, privateKey } = await wallet(market);
   const who = run.read().listed;
-  await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), {
-    kind: 'update_leverage',
-    symbol: 'BTC-PERP',
-    leverageBps: 50000,
-    marginMode: 'isolated',
-  });
+
   await mark('3000');
   await openToTrade(page, who, privateKey);
   const positions = () => record(owner, '/positions');
   const orders = () => record(owner, '/open-orders');
   const trades = async () => (await record(owner, '/order-history')).map((h) => h.order).filter((o) => !o.trigger);
   await limit(page, '50', 'When today’s loss reaches 50 USDC, new trades wait until tomorrow 00:00.');
-  await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550' });
+  await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550', target: '3600' });
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
-  await trade(theTrade(page), ['0.4', '2550']);
-  await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.002', price: '58500', stop: '57000' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
-  await trade(theTrade(page), ['0.002', '58500']);
-  const bid = (await orders()).find((o) => !o.trigger);
-  expect(bid.symbol).toBe('BTC-PERP');
-  expect(toUnits(bid.remaining)).toBe(toUnits('0.002'));
+  await trade(theTrade(page), ['0.4', '2550', '3600']);
+  // The venue watcher cancels opening bids on its own once the limit is reached.
+  // A resting reduce-only target stays until the trader cancels it.
+  const target = async () => (await orders()).find((o) => o.trigger?.role === 'take_profit');
+  await expect.poll(async () => toUnits((await target())?.remaining ?? '0'), wait).toBe(toUnits('0.4'));
   const stopped = page.getByRole('button', { name: 'Day limit reached · opens tomorrow 00:00' });
   try {
     await mark('2700');
@@ -176,7 +168,9 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(open[0].side).toBe('long');
     };
     await remaining();
-    expect((await orders()).some((o) => o.venueOrderId === bid.venueOrderId)).toBe(true);
+    const sale = await target();
+    expect(sale).toMatchObject({ symbol: market, side: 'sell', reduceOnly: true });
+    expect(toUnits(sale.trigger.price)).toBe(toUnits('3600'));
     const changes = doorCalls(page);
     const action = async (a, amount) => {
       if (!a.inWindow) await expect(stopped).toBeVisible(wait);
@@ -197,9 +191,9 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(sent.length).toBeGreaterThan(0);
       expect(new Set(sent).size).toBe(sent.length);
     };
-    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel BTC limit', exact: true }) }, '58500');
+    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH target', exact: true }) }, '3600');
     await expect.poll(orders, wait).toHaveLength(1);
-    const removed = (await trades()).find((o) => o.venueOrderId === bid.venueOrderId);
+    const removed = (await record(owner, '/order-history')).map((h) => h.order).find((o) => o.venueOrderId === sale.venueOrderId);
     expect(removed.status).toBe('canceled');
     expect(toUnits(removed.filled)).toBe(0n);
     await remaining();
