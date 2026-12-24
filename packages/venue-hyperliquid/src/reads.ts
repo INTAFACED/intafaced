@@ -101,6 +101,7 @@ import {
   type HyperliquidTestnetOptions,
   type OpenMarketStream,
   type Json,
+  type Traded,
 } from './core.js';
 import {
   fastWithdrawalChain,
@@ -1120,6 +1121,44 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
+  protected noteTraded(venueOrderId: string, traded: Traded, left: Amount = ZERO): void {
+    if (this.closedSizes.size >= CLOSED_SIZES_KEPT) this.closedSizes.clear();
+    this.closedSizes.set(`${venueOrderId}:${left}`, traded);
+  }
+
+  /**
+   * External: Hyperliquid makes an order that only closes smaller when the position is smaller than it, and goes on listing it with the size
+   * it was sent with. A stop for 0.02 that closed the last 0.01 says 0.02, and a resting one that was cut without a trade looks partly filled
+   * (its test network, 25 Dec 2026). What such an order traded is in its fills. They are read after the order, once for each new size, so
+   * they hold every trade the order counts. Where that can't be known the order stays as the venue lists it.
+   */
+  private async sized(account: UserVenueAccount, read: readonly SizedAsSent[]): Promise<UserVenueOrder[]> {
+    const keyOf = (order: UserVenueOrder) => `${order.venueOrderId}:${sub(order.amount, order.filled)}`;
+    const since = this.clock().getTime() - CLOSED_SIZES_SINCE_MS;
+    const unsure = read.filter(
+      ({ order, placedAtMs }) =>
+        order.reduceOnly && order.filled !== ZERO && placedAtMs !== null && placedAtMs >= since && !this.closedSizes.has(keyOf(order)),
+    );
+    if (unsure.length > 0) {
+      try {
+        const first = Math.min(...unsure.flatMap(({ placedAtMs }) => placedAtMs ?? []));
+        const traded = tradedByOrder(await this.fillsSince(account, new Date(first), { fresh: true }));
+        for (const { order, endedAtMs } of unsure) {
+          const found = traded.get(String(order.venueOrderId));
+          // A filled order ended with its last trade. Without that one the list of fills is behind.
+          if (order.status === 'filled' && !(found && endedAtMs !== undefined && found.lastMs >= endedAtMs)) continue;
+          this.noteTraded(String(order.venueOrderId), found ?? { size: ZERO, price: null }, sub(order.amount, order.filled));
+        }
+      } catch (error) {
+        this.warn(`venue orders that only close: what they traded left as listed: ${messageOf(error)}`);
+      }
+    }
+    return read.map(({ order }) => {
+      const traded = order.reduceOnly && order.filled !== ZERO ? this.closedSizes.get(keyOf(order)) : undefined;
+      return traded ? withTraded(order, traded) : order;
+    });
+  }
+
   private leverageLookup(account: UserVenueAccount): (coin: string) => Promise<number | null> {
     const seen = new Map<string, Promise<number | null>>();
     return (coin) => {
@@ -1147,14 +1186,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     ).flat();
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
-    const list: UserVenueOrder[] = [];
+    const list: SizedAsSent[] = [];
     for (const r of raw) {
       const open = obj(r, 'open order');
       const order = await this.toOrder(account, open, null, lev);
       const entry = entryOf.get(String(open.oid));
-      list.push(entry ? { ...order, waitsForEntry: true, parentClientOrderId: entry.cloid } : order);
+      list.push({
+        order: entry ? { ...order, waitsForEntry: true, parentClientOrderId: entry.cloid } : order,
+        placedAtMs: typeof open.timestamp === 'number' ? open.timestamp : null,
+      });
     }
-    return this.asOf(list);
+    return this.asOf(await this.sized(account, list));
   }
 
   /**
@@ -1170,18 +1212,21 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfSignedExits(raw);
-    const list: UserVenueOrderRecord[] = [];
+    const read: (SizedAsSent & { readonly placedAtMs: number })[] = [];
     for (const wrapped of latestEntryPerOrder(raw)) {
       const order = obj(wrapped.order, 'historical order.order');
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
-      const read = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
+      const one = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
       const entry = entryOf.get(String(order.oid));
-      list.push({
-        order: entry === undefined ? read : { ...read, parentClientOrderId: entry },
-        placedAt: new Date(int(order.timestamp, 'order timestamp')),
+      read.push({
+        order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
+        placedAtMs: int(order.timestamp, 'order timestamp'),
+        ...endedAt(wrapped),
       });
     }
+    const orders = await this.sized(account, read);
+    const list = orders.map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }));
     list.sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime());
     return this.asOf(list);
   }
@@ -1257,10 +1302,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const lostTrigger = said.isTrigger !== true && said.triggerCondition === FIRED;
     const raw = withTrigger(wrapped, lostTrigger ? await this.placedTrigger(account, String(int(said.oid, 'oid'))) : undefined);
     const status = mapOrderStatus(venueStatus);
-    const order = withCancelReason(
+    const asSent = withCancelReason(
       await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
+    const placedAtMs = typeof said.timestamp === 'number' ? said.timestamp : null;
+    const [order = asSent] = await this.sized(account, [{ order: asSent, placedAtMs, ...endedAt(wrapped) }]);
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
   }
 
@@ -1310,13 +1357,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
   }
 
-  private async fillsSince(account: UserVenueAccount, since: Date): Promise<Map<string, { [key: string]: Json }>> {
+  private async fillsSince(
+    account: UserVenueAccount,
+    since: Date,
+    how: { readonly fresh?: boolean } = {},
+  ): Promise<Map<string, { [key: string]: Json }>> {
     const seen = new Map<string, { [key: string]: Json }>();
     const paged = new Set<string>();
     const sinceMs = since.getTime();
     let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
     for (;;) {
-      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
+      const page = arr(
+        await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }, how),
+        'fills',
+      );
       let added = 0;
       let lastTime = startTime;
       for (const entry of page) {
@@ -2218,6 +2272,47 @@ function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]):
  * the builder-fee ledger key, so it must never collapse two fills into one (owner decision D6, 10 Nov 2026). Time and
  * `tid` are whole numbers, so the coin is everything between the first and the last colon, even a coin with a colon.
  */
+/** Older orders that only closed keep the size they were sent with: reading every trade of a busy account back would spend the venue's limit of requests. */
+const CLOSED_SIZES_SINCE_MS = 30 * 24 * HOUR_MS;
+const CLOSED_SIZES_KEPT = 20_000;
+
+/** An order as the venue lists it, with when it was placed and, once it has ended, when that was. */
+interface SizedAsSent {
+  readonly order: UserVenueOrder;
+  readonly placedAtMs: number | null;
+  readonly endedAtMs?: number;
+}
+
+const endedAt = ({ statusTimestamp }: { readonly [key: string]: Json }): { readonly endedAtMs?: number } =>
+  typeof statusTimestamp === 'number' ? { endedAtMs: statusTimestamp } : {};
+
+function tradedByOrder(fills: ReadonlyMap<string, { readonly [key: string]: Json }>): Map<string, Traded & { readonly lastMs: number }> {
+  const sums = new Map<string, { size: Amount; worth: Amount; lastMs: number }>();
+  for (const f of fills.values()) {
+    const id = String(int(f.oid, 'fill oid'));
+    const sum = sums.get(id) ?? { size: ZERO, worth: ZERO, lastMs: 0 };
+    const size = amt(f.sz, 'fill sz');
+    sums.set(id, {
+      size: add(sum.size, size),
+      worth: add(sum.worth, mul(size, amt(f.px, 'fill px'))),
+      lastMs: Math.max(sum.lastMs, int(f.time, 'fill time')),
+    });
+  }
+  return new Map([...sums].map(([id, { size, worth, lastMs }]) => [id, { size, price: div(worth, size), lastMs }]));
+}
+
+/** What is left of it stays, so what it was for is what it traded and what is left. */
+function withTraded(order: UserVenueOrder, { size, price }: Traded): UserVenueOrder {
+  const live = order.status === 'open' || order.status === 'partially_filled';
+  return {
+    ...order,
+    amount: add(size, sub(order.amount, order.filled)),
+    filled: size,
+    averagePrice: price,
+    ...(live ? { status: size === ZERO ? 'open' : 'partially_filled' } : {}),
+  };
+}
+
 function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
 }
@@ -2280,6 +2375,8 @@ const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
   ['perpMarginRejected', 'the account did not have enough free margin when the trigger was reached'],
   ['marketOrderNoLiquidityRejected', 'the book held no order within the worst price when the trigger was reached'],
   ['iocCancelRejected', 'the book held no order within the worst price when the trigger was reached'],
+  ['minTradeNtlRejected', 'it was for less than the smallest order the venue takes, so nothing was traded'],
+  ['reduceOnlyRejected', 'there was no position for it to close when its trigger was reached'],
 ]);
 
 function triggerOf(
