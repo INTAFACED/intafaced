@@ -587,7 +587,6 @@ const platformPauses = new PlatformPauseDesk({
   marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
 });
 const readPlatformPauses = () => platformPauses.snapshot();
-trade.bindPlatformPauses(readPlatformPauses);
 const venueCopy =
   userVenue && agentOrders
     ? new VenueCopy({

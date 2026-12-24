@@ -50,19 +50,10 @@ import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
 import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
-import {
-  JurisdictionError,
-  mergeRouters,
-  router,
-  publicProcedure,
-  scopedProcedure,
-  serviceProcedure,
-  TRPCError,
-} from '@intafaced/contracts/trpc';
+import { JurisdictionError, mergeRouters, router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { formatAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
-import { orderSideSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type Market } from './spot/types.js';
 import { assertProductionUnsettledAssetClassListing, forexSettlementStatus } from './spot/forex-settlement.js';
 import { fxNamedDegrade } from './spot/fx-product.js';
@@ -96,7 +87,7 @@ import { TradingControlError, type TradingControls } from './controls/trading-co
 import { tradeOpsAdminRouter } from './admin/router.js';
 import { ownVenueActivityRouter, type OwnVenueActivityDeps } from './venue/own-activity-router.js';
 import type { TradeOpsAdmin } from './admin/service.js';
-import { decimal, convertQuoteOutput, convertAcceptInput, convertTradeOutput } from '@intafaced/contracts/trade-call-schemas';
+import { decimal } from '@intafaced/contracts/trade-call-schemas';
 import {
   TRADE_COPY_MY_LEAD_APPLICATION,
   TRADE_COPY_LEAD_ELIGIBILITY,
@@ -192,19 +183,6 @@ const copyTrailOutput = z
     nextCursor: z.string().nullable(),
   })
   .strict();
-
-const standingCaller = z.object({ userId: z.string().guid(), instructionId: z.string().guid() });
-
-function requireBankCaller(service: string | null): void {
-  if (service !== 'svc-bank') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'standing-instruction convert is callable only by svc-bank' });
-  }
-}
-
-// svc-bank's auto-invest still asks. Our own book is gone, so nothing converts and nothing is held.
-function refuseStandingConvert(instructionId: string): never {
-  throw new TradeError(`standing instruction ${instructionId} cannot convert: we run no order book`, 'trade.standing_instruction_disabled');
-}
 
 const marketOutput = z.object({
   id: z.string().guid(),
@@ -608,31 +586,6 @@ export function createTradeRouter(
         .input(inlineSchema3)
         .output(inlineSchema4)
         .query(async ({ input }) => (await trade.markets(input.limit)).map(presentMarket)),
-    }),
-
-    standing: router({
-      quote: serviceProcedure
-        .input(
-          standingCaller.extend({
-            symbol: z.string().min(3),
-            side: orderSideSchema,
-            qty: decimal.optional(),
-            quoteQty: decimal.optional(),
-          }),
-        )
-        .output(convertQuoteOutput)
-        .mutation(({ ctx, input }) => {
-          requireBankCaller(ctx.service);
-          return guard(async () => refuseStandingConvert(input.instructionId));
-        }),
-
-      execute: serviceProcedure
-        .input(standingCaller.extend(convertAcceptInput.shape))
-        .output(convertTradeOutput)
-        .mutation(({ ctx, input }) => {
-          requireBankCaller(ctx.service);
-          return guard(async () => refuseStandingConvert(input.instructionId));
-        }),
     }),
 
     forex: router({

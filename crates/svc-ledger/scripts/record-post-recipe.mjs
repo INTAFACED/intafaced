@@ -312,6 +312,8 @@ for (const [recipe, base] of [
 ]) {
   fuzz(CAMPAIGNS_BODIES, recipe, base);
 }
+// A recipe that left (project-state decision PR #5488) is as unknown as one that never was.
+CAMPAIGNS_BODIES.push({ recipe: 'campaignRewardUnlock', input: LOCK });
 
 const TRADE_CALLERS = [
   { kind: 'bound', service: 'svc-trade' },
