@@ -511,6 +511,22 @@ describe('an order', () => {
     expect(said.venueFee).toEqual({ known: true, value: { asset: 'USDC', amount: fill!.venueFee } });
     expect(said.perpetual!.liquidationPrice).toEqual(position.liquidationPrice);
   });
+
+  // Catches: a buy at 90,000 while the market stands at 100,000, said to be liquidated at 77,000 where it is 68,000, and its good stop refused.
+  it.each([
+    ['buy', '90000', { bid: '89999', ask: '90000', mark: '90000' }],
+    ['sell', '110000', { bid: '110000', ask: '110001', mark: '110000' }],
+  ] as const)('that waits is liquidated where its review said: a %s at %s', async (side, price, there) => {
+    const w = btc();
+    await leverage(w, ann, 4, 'isolated');
+    const intent = order(side, { amount: '0.1', price });
+    const said = (await w.venue.preview(ann.account, intent)).value.perpetual!.liquidationPrice;
+    await send(w, ann, intent);
+    // The market walks there: its mark price is at the order's price by the time that somebody trades with it.
+    w.prices('BTC', there.mark);
+    w.live('BTC', there);
+    expect(said).toEqual((await positionOf(w, ann))!.liquidationPrice);
+  });
 });
 
 describe('an order that opens once its price is reached', () => {
