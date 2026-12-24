@@ -65,14 +65,16 @@ export function createRemembered(whose: Whose) {
     });
     return derive<Known<T>>((get) => {
       const one = get(now);
-      if (one.is === 'old' || (one.is === 'known' && !fill) || (one.is === 'unknown' && !stays)) return one;
+      const there = one.is === 'known' || one.is === 'old';
+      if (there ? !fill : one.is === 'unknown' && !stays) return one;
       const user = get(whose.userId);
       const kept = user === null ? null : keptOf(user);
       const last = kept?.all[name] as { value: T; at: Time } | undefined;
       if (!kept || !last || Date.now() - last.at > TOO_OLD_MS) return one;
       const [wallet, venue] = [whose.wallet(get), whose.venue(get)];
       if ((wallet !== null && wallet !== kept.wallet) || (venue !== null && venue !== kept.venue)) return one;
-      if (one.is === 'known') {
+      // an answer that comes late can lack a part just as well
+      if (there) {
         const filled = fill!(get, one.value, last.value);
         return filled === null ? one : { is: 'old', value: filled, at: last.at };
       }

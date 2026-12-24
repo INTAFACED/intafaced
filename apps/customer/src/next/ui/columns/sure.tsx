@@ -369,6 +369,7 @@ function Lost({ market, b, words, since }: { market: MarketId | null; b: string;
 export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
+    /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
@@ -431,7 +432,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       <Head
         face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
         name={title}
-        sub={timeWords(Date.now(), { hour: '2-digit', minute: '2-digit' })}
+        sub={timeWords(at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
         <p className="lead">

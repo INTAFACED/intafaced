@@ -54,7 +54,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     k = usePart(seen.account, all),
     whole_ = known(usePart(seen.account, (a) => a.everything !== undefined)),
     /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
-    part = usePart(seen.holdings, () => true).is === 'loading' && whole_ === false,
+    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
     has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
@@ -70,10 +70,10 @@ function Total({ span }: { span: Span }): JSX.Element {
           ? 'You would have'
           : at
             ? at.word
-            : (had ?? out)
-              ? (had ?? SOME)
-              : whole_ === false && !part
-                ? 'In your trading account'
+            : whole_ === false && !part
+              ? 'In your trading account'
+              : (had ?? out)
+                ? (had ?? SOME)
                 : 'Everything you have'}
       </h2>
       <strong>
