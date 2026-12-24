@@ -2,7 +2,8 @@
  * A trade that somebody shared, and a link to one of your own. What a link means, what the exchange's record says and how far the price
  * may have run is today's desk's own code (`features/trade/take`). Nothing is ordered here: what comes out is a draft for the one review.
  */
-import { foundOf as onRecord, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
+import { foundOf, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
+import { isIdea, packIdea, readIdea } from '../../features/trade/take/idea';
 import { codeOf } from '../../features/trade/take/own';
 import { samePlace, termsOf, type BestRead } from '../../features/trade/take/plan';
 import type { SharedTrade as Theirs } from '../../features/trade/take/record';
@@ -12,7 +13,6 @@ import { dropSharedTrade, sharedTradeCode, sharedTradePath, subscribeSharedTrade
 import { dec, ZERO } from '../../data/decimal';
 import type { Draft, Known, Refused } from '../plug';
 import type { OwnTrade, Shared, SharedTrade, TakeHow, Taking } from '../plug/shared';
-import { isIdea, packIdea, readIdea, tradeOf } from './idea';
 import { coinOf, shown } from './orders/words';
 import type { read as readOnce, Reading } from './services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -58,14 +58,6 @@ const CHANGED = no('next.shared_changed', 'Their trade or your account just chan
 const holds = (rows: readonly VenuePosition[], market: string) => rows.some((one) => one.symbol === market && dec(one.size) !== ZERO);
 
 type FoundTrade = Extract<Behind, { is: 'trade' }>;
-
-/** What stands behind a link. One that names nobody says all of it itself, so nobody's record is asked for. */
-const foundOf: typeof onRecord = async (venue, code, how) => {
-  const idea = readIdea(code);
-  return idea
-    ? { ok: true, data: { is: 'trade', trade: tradeOf(idea), own: false, owner: null, gotOut: false } }
-    : onRecord(venue, code, how);
-};
 
 interface Seen {
   readonly found: FoundTrade;
@@ -179,7 +171,7 @@ export function createShared(deps: SharedDeps): Shared {
   const seen = perKey((code): Store<Answer<Seen>> =>
     derive((get): Answer<Seen> => {
       const plain = readIdea(code) !== null;
-      if (!plain && !isLink(code)) return unread(isIdea(code) ? CUT_SHORT : NOT_ON_RECORD);
+      if (!isLink(code)) return unread(isIdea(code) ? CUT_SHORT : NOT_ON_RECORD);
       // Somebody's record is for who signed in. A link that names nobody has nothing to hide, so a visitor sees the trade and is told what to do.
       const first = get(step);
       if (first && !plain) return unread(STEP[first]);
