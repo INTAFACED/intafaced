@@ -1053,10 +1053,15 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
           {fired && (
             <p className={fired === 'target' ? 'pos' : 'warn'}>
               {fired === 'liquidation'
-                ? 'Liquidated on the way, at ' + price(mine!.liquidation, m) + '. This is the least it costs.'
+                ? 'Liquidated on the way, at ' +
+                  price(here!.price ?? mine!.liquidation, m) +
+                  '. This is the least it costs' +
+                  (r.worst ? ', at worst ' + dollars(r.worst) : '') +
+                  '.'
                 : 'Your ' + fired + ' closes it on the way, at ' + price(fired === 'stop' ? mine!.stop?.trigger : mine!.target?.trigger, m)}
             </p>
           )}
+          {r.unsure && <p className="warn">A liquidation on the way can’t be ruled out.</p>}
           {fills.length > 0 && (
             <p>
               {fills.length === 1

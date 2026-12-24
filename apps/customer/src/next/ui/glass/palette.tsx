@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -38,7 +38,7 @@ import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { DraftSum, Makes, MoneySum, Pair, WhatSum, atMost, whatIf } from './sums.tsx';
 import { WouldIs, wouldOf } from './would.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import './palette.css';
@@ -1027,13 +1027,18 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
-            {cash(atStop(v), true)}
+          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(atStop(v) ?? v.bare?.stop)}>
+            <Makes of={atStop(v)} bare={v.bare?.stop} />
+          </Pair>
+        ) : null}
+        {atStopNear(v) ? (
+          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
+            {cash(atStopNear(v), true)}
           </Pair>
         ) : null}
         {v.exits?.target ? (
-          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
-            {cash(atTarget(v), true)}
+          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
+            <Makes of={atTarget(v)} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

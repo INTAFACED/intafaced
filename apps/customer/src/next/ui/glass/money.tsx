@@ -304,7 +304,8 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {pct(String(toPixel(x.amount) / sum), 1, false)}, {SAYS[x.is]}
+                  {pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
+                  <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
                 </small>
               </button>
             ))}

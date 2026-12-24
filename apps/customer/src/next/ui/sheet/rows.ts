@@ -251,9 +251,22 @@ export interface If {
   change: number;
   /** Of that, in the open trades. */ trades: number;
   ends: WhatIf['positions'];
+  /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
+  /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
 }
 export function ifAll(plug: Plug, n: Now, move: number): If {
-  const x = ifMoved(plug.whatIf, [...n.positions.values()], [...n.holdings.values()], move.toFixed(12));
+  const opening = n.orders.flatMap(({ market }) => {
+    const mark = n.positions.has(market) ? null : n.quotes[market]?.mark;
+    return mark ? [{ market, mark }] : [];
+  });
+  const x = ifMoved(plug.whatIf, [...n.positions.values()], [...n.holdings.values()], move.toFixed(12), opening);
   const trades = toPixel(x.trades ?? '0');
-  return { move, change: trades + toPixel(x.coins), trades, ends: x.ends };
+  return {
+    move,
+    change: trades + toPixel(x.coins),
+    trades,
+    ends: x.ends,
+    unsure: x.unsure,
+    ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
+  };
 }

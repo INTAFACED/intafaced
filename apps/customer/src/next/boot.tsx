@@ -33,14 +33,14 @@ export function standBy(askNow: () => void): () => void {
 export function open(): () => void {
   const root = emptyPage();
   begin();
-  const { plug, stop } = openPlug();
+  const { plug, door, stop } = openPlug();
   root.render(
     plain() ? (
       <Suspense>
         <Plain plug={plug} />
       </Suspense>
     ) : (
-      <Front plug={plug} />
+      <Front plug={plug} door={door} />
     ),
   );
   return () => {

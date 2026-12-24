@@ -256,22 +256,30 @@ export interface Fill {
   at: Time;
 }
 /**
- * One order, told from the exchange's own list and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
- * another device all say the same. Those that filled something; one without an answer is in `holds`, and what became of it in `told`.
+ * One order, told from the exchange's own lists and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
+ * another device all say the same. One without an answer is in `holds`, and what became of it in `told`.
  */
 export interface OrderRecord {
   /** Its own id at the exchange: one of `Outcome.orders`. */
   id: string;
   market: MarketId;
   side: 'buy' | 'sell';
-  /** What it did to the trade. `bought` and `sold`: a coin, which opens and closes nothing. */
-  did: 'opened' | 'added' | 'made smaller' | 'closed' | 'turned' | 'bought' | 'sold';
+  /** What was asked for, and when. Absent, like `state`: the exchange doesn't list it any more, or not yet, so only what filled is known. */
+  asked?: Pick<Order, 'kind' | 'size' | 'price' | 'trigger' | 'closesOnly' | 'at'>;
+  /** `waits`: it still rests there, also with a part of it filled. The others are over, and `size` says how much of it went through. */
+  state?: 'waits' | Past['ended'];
+  /** Why the exchange ended it before all of it filled, in a few plain words. Absent: it doesn't say. */
+  why?: string;
+  /** What it did to the trade. `bought` and `sold`: a coin, which opens and closes nothing. Null: nothing of it filled. */
+  did: 'opened' | 'added' | 'made smaller' | 'closed' | 'turned' | 'bought' | 'sold' | null;
   /** What filled of it, and at what price on average. */
   size: Dec;
-  price: Dec;
-  /** When the first part of it filled, and the last. */
+  price: Dec | null;
+  /** When the first part of it filled, and the last. Of one that filled nothing: when it was asked for. */
   from: Time;
   at: Time;
+  /** Its parts, as `Fill.id` and `Line.id` name them. */
+  fills: readonly string[];
   fee: { amount: Dec; asset: string };
   /** A coin: what arrived for it, a fee in the same asset paid. */
   arrives?: { amount: Dec; asset: string };
@@ -627,6 +635,12 @@ export interface Preview {
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
+  /**
+   * Only for a market order that opens or adds: what this order alone makes at its stop and its target if all of it fills at `price`, both of its
+   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay: say both, because a stop close
+   * by loses far less than that when the price holds.
+   */
+  filled?: { ifStop: Dec | null; ifTarget: Dec | null };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
@@ -771,6 +785,13 @@ export interface WhatIf {
   equity: Dec | null;
   /** `equity` there, less what it is now. */
   change?: Dec;
+  /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
+  unsure?: boolean;
+  /**
+   * Only where some of it is closed by force: `change` when the exchange also keeps what was left behind those trades. It may. Null: how much
+   * that is isn't known.
+   */
+  worst?: Dec | null;
   openProfit: Dec;
   free: Dec | null;
   positions: readonly {
@@ -780,6 +801,8 @@ export interface WhatIf {
     whole?: Dec;
     /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
     fills?: number;
+    /** Only with `fills`: everything of its own that fills on the way there, the nearest first. The stop and the target are among them. */
+    met?: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
     ends: 'stop' | 'target' | 'liquidation' | null;
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;
@@ -851,7 +874,7 @@ export interface Plug {
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;
   trades?: Live<readonly Trade[]>; // newest first
-  /** The last seven days, the newest first. */
+  /** Every order of the last seven days that filled something, and every other one that the exchange still lists. The newest first. */
   records?: Live<readonly OrderRecord[]>;
   past?: Live<readonly Past[]>; // orders that are over, newest first
   /** The latest opening first. */

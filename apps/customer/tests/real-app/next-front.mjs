@@ -42,6 +42,14 @@ export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
   await page.locator('.me').getByRole('button', { name: 'Sign out', exact: true }).click();
 }
+/** Signs in with the password at the new front's own door, where the page stands now. */
+export async function signInThere(page, { email, password }) {
+  await page.getByRole('button', { name: 'Password', exact: true }).click({ timeout: 30_000 });
+  await page.getByLabel('Email, phone or handle').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
+}
 /** Presses what the new front offers a visitor for signing in. */
 export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 

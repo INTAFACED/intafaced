@@ -346,7 +346,14 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         {held.length ? (
           <div className="v-held list">
             {held.map((s) => (
-              <Held key={s.why + s.words} name={HELD[s.why] ?? s.words} words={s.words} amount={s.amount} parts={s.parts} wide={w > 1500} />
+              <Held
+                key={s.why + s.words}
+                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                words={s.words}
+                amount={s.amount}
+                parts={s.parts}
+                wide={w > 1500}
+              />
             ))}
           </div>
         ) : null}
@@ -463,7 +470,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here yet</span>}
+      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here</span>}
       aside={
         moves && p && p.stuck.length ? (
           <span className="v-may">

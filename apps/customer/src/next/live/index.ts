@@ -5,6 +5,7 @@
 import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
+import { arrive, pageSession } from '../../features/session/page-session';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
@@ -24,6 +25,8 @@ import * as money from './money';
 import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createDoor, type AtDoor } from './door';
+import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -387,13 +390,23 @@ const plug: Plug = {
   },
 };
 
-/** Opens the contract for whoever is signed in. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; stop(): void } {
+const door = createDoor({
+  api: () => api.read(),
+  signedIn: () => userId.read() !== null,
+  watch: userId.watch,
+  arrive,
+  look: () => pageSession.retryRestore(),
+  wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+});
+
+/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
+export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
+    door,
     stop() {
       for (const stop of stops) stop();
     },

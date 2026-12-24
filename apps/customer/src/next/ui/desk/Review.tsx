@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -369,7 +369,13 @@ function Confirm({
             )}
             {at !== 'keep' && !stays && (
               <Pair
-                name={at === 'none' ? 'Stop' : at === 'entry' ? 'Break-even' : 'Stop ' + price(at) + (adds ? ' · this order' : ' · est.')}
+                name={
+                  at === 'none'
+                    ? 'Stop'
+                    : at === 'entry'
+                      ? 'Break-even'
+                      : 'Stop ' + price(at) + (adds ? ' · this order' : atStopNear(v) ? ' · at most' : ' · est.')
+                }
               >
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
@@ -382,6 +388,11 @@ function Confirm({
                 ) : (
                   'Unknown'
                 )}
+              </Pair>
+            )}
+            {atStopNear(v) && (
+              <Pair name={'Filled at ' + price(v.price) + ' · est.'}>
+                <span className={tone(atStopNear(v))}>{cash(atStopNear(v), true)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
@@ -920,7 +931,8 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;
   const far = pos.mark && mul(pos.mark, pos.side === 'long' ? '0.' + (100 - by) : '1.' + by, 'half-up'),
     there = p.preview(again).ifStop;
-  const without = far ? p.whatIf({ [pos.market]: far }).positions.find((x) => x.market === pos.market) : null;
+  const then = far ? p.whatIf({ [pos.market]: far }) : null,
+    without = then?.positions.find((x) => x.market === pos.market);
   return (
     <div className="receipt" role="alert">
       <h2 className="warn">Your {base(pos.market)} has no stop</h2>
@@ -937,7 +949,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
         {without && (
           <Pair name={'Without · ' + base(pos.market) + (pos.side === 'long' ? ' −' : ' +') + by + '%'}>
             <span className={tone(without.whole ?? without.profit)}>
-              {without.ends === 'liquidation' ? 'Liquidated · ' : ''}
+              {without.ends === 'liquidation' ? 'Liquidated · ' : then?.unsure ? 'Liquidation can’t be ruled out · ' : ''}
               {cash(without.whole ?? without.profit, true)}
             </span>
           </Pair>

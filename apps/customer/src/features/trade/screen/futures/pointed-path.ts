@@ -21,7 +21,7 @@ export interface PathResult {
 
 /** A stop or a target of the position, and no order of its own. */
 export const isOwnExit = (order: VenueOrder): boolean => order.reduceOnly && Boolean(order.trigger);
-interface Fill {
+export interface Fill {
   readonly order: VenueOrder;
   readonly at: Scaled;
   /** Null for the whole position, whatever its size is by then: the exchange writes such a stop with size 0. */
@@ -39,7 +39,7 @@ const down = (value: bigint, by: bigint) => (value % by < 0n ? value / by - 1n :
 const up = (value: bigint, by: bigint) => -down(-value, by);
 
 /** Where an order fills if the market goes that way, or null when it doesn't. A limit that waits for its trigger can rest further on. */
-function fillOf(order: VenueOrder, rises: boolean): Omit<Fill, 'order'> | null {
+export function fillOf(order: VenueOrder, rises: boolean): Omit<Fill, 'order'> | null {
   const remaining = dec(order.remaining);
   const limit = dec(order.price);
   if (remaining === null || (order.status !== 'open' && order.status !== 'partially_filled')) return null;

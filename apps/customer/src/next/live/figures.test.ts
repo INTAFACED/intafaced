@@ -112,7 +112,16 @@ describe('a position with orders that fill on the way', () => {
   it('counts them, each at its own price, and says how many', () => {
     // the stop closes 2 at 90 for −20, and before it 1 was bought at 95, which stands at 85 for −10
     expect(at('85', [stop, rests('a', 'buy', '95')])).toEqual([
-      expect.objectContaining({ price: '85', profit: '-30', ends: null, fills: 1 }),
+      expect.objectContaining({
+        price: '85',
+        profit: '-30',
+        ends: null,
+        fills: 1,
+        met: [
+          { what: 'buy', price: '95' },
+          { what: 'stop', price: '90' },
+        ],
+      }),
       '970',
     ]);
     // one that closes 1 at 110 for 10; the other 1 stands at 120 for 20

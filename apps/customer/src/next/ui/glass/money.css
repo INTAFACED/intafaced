@@ -547,7 +547,7 @@
   font-size: 11.5px;
   color: var(--w3);
 }
-@container (max-width: 210px) {
+@container (max-width: 232px) {
   .money .v-row .name small {
     display: none;
   }
@@ -1983,6 +1983,15 @@
   .money .v-head {
     gap: 10px;
   }
+  .money .v-two:not(.one) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .money .outside .o-in {
+    padding-right: 7px;
+    & em {
+      --bp: 8px;
+    }
+  }
   .money .trading .v-head strong {
     font-size: 20px;
   }
@@ -2018,6 +2027,15 @@
 @media (max-height: 900px) {
   .money {
     grid-template-rows: minmax(0, 1fr) 212px;
+  }
+  .money .v-in .list :is(.v-coin, .v-row) {
+    min-height: 21px;
+  }
+  .money .v-held .v-group {
+    height: 23px;
+  }
+  .money .v-held .v-row ~ .v-group {
+    margin-top: 3px;
   }
   .money .m-keys {
     margin-top: 7px;
