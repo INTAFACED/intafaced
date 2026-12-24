@@ -18,6 +18,7 @@ import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import { ActivityRoom, MarketsRoom, MoneyRoom } from './rooms.tsx';
 import { SheetIs, type Sheet } from './sheet.tsx';
+import { depthOf, rest } from './slide.ts';
 import { light, pressed } from './touch.ts';
 import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
@@ -145,8 +146,15 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
         keep = Math.max(0, s.length - (h.want - at));
       h.want = at;
       if (s.length) {
-        if ((e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition) setStack(s.slice(0, keep));
-        else shut(keep);
+        if ((e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition) {
+          setStack(s.slice(0, keep));
+          // No sheet flies away then, so nothing else brings what had stepped back behind it to its place.
+          const front = keep ? box.current?.querySelector<HTMLElement>(`.sh[data-id="${s[keep - 1]!.id}"]`) : scene.current;
+          if (front) {
+            depthOf(front).set(1000);
+            rest(front);
+          }
+        } else shut(keep);
       }
       if (h.have === 0 || !s.length) walk(to.room);
     };

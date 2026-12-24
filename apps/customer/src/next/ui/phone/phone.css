@@ -349,8 +349,14 @@ body {
     font-weight: 540;
     color: var(--w2);
   }
-  & button {
+  & > button,
+  & > .me {
     margin-left: auto;
+  }
+  & > .me + button {
+    margin-left: 0;
+  }
+  & button {
     --bh: 32px;
     --bf: 12px;
   }

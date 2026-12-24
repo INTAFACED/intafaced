@@ -33,6 +33,7 @@ import {
 
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
+import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 export { Field };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
@@ -180,6 +181,33 @@ function OrderTicket({ m }: { m: Market }) {
   }, [link, v, draft, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo]);
   useEffect(() => () => link.update(null), [link]);
   const byRisk = !selected && t.unit === 'risk';
+  // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
+  const { accepted } = useShell(),
+    waiting = useFeed(t.p.orders);
+  const none =
+      !selected &&
+      !t.protect &&
+      m.kind === 'perp' &&
+      t.p.mode !== 'watching' &&
+      !(pos?.side === side && (pos.stop || onItsWay(val(waiting), m.id))),
+    habit = useUsual(none),
+    [tabbed, tab] = useState<{ market: string; after: unknown } | null>(null);
+  const d = t.draft?.do === 'open' ? t.draft : null,
+    usual =
+      none && d && !t.issue
+        ? usualFor(t.p, m, habit, side, t.when ?? v?.price ?? t.ref, (stop) => {
+            const { cover: _c, ...o } = d;
+            return { ...o, stop };
+          })
+        : null;
+  const fresh = tabbed?.market !== m.id || tabbed.after !== accepted;
+  function takeUsual() {
+    if (!usual) return;
+    tab({ market: m.id, after: accepted });
+    t.protectTo(true);
+    t.stopTo(usual.price);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.ticket [data-label="Stop price"] input')?.focus());
+  }
   const [picking, pick] = useState(false),
     { stopTo } = t;
   useEffect(() => {
@@ -262,6 +290,12 @@ function OrderTicket({ m }: { m: Market }) {
         onSubmit={(e) => {
           e.preventDefault();
           t.submit();
+        }}
+        onKeyDown={(e) => {
+          if (usual && fresh && !e.defaultPrevented && takes(e)) {
+            e.preventDefault();
+            takeUsual();
+          }
         }}
       >
         {urgent && pos && (
@@ -454,6 +488,7 @@ function OrderTicket({ m }: { m: Market }) {
             </button>
           )}
         </div>
+        {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         {!selected && t.protect && (
           <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} unit={m.quote} />
         )}

@@ -5,13 +5,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
 import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
 import { Days, type Shown } from './activity-days.tsx';
 import { List } from './activity-list.tsx';
 import { NOTHING, RoomIs, keyDay, monday, plusDays, type Lit, type Look, type Room } from './activity-look.ts';
-import { Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useKept } from '../columns/kept.ts';
 import './activity.css';
@@ -97,6 +98,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
           <Lead sums={sums} days={shown} trades={s.trades} name={name} />
           <Days
             s={s}
+            why={days ? null : <Why what="Your days" of={[plug.money?.days?.('ALL')]} />}
             turn={
               s.more || page ? (
                 <span className="a-turn">
@@ -155,7 +157,7 @@ function Begin(): JSX.Element {
             <small>
               <Moved id={a.own!} /> in a day
             </small>
-            <Way path={paths?.[a.id]} w={360} h={110} fill />
+            <SmallOf id={a.main} path={paths?.[a.id]} kind="tile" />
           </button>
         ))}
       </div>

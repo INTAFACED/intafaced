@@ -131,7 +131,7 @@ const daysFor = perKey((key) => {
   });
 });
 
-const statements = part((get) => map(answer(get(everything('ALL'))), statementsOf));
+const statements = part((get) => map(answer(get(pastFor('ALL recorded'))), statementsOf));
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
 const years = part((get): Answer<readonly Year[]> => {

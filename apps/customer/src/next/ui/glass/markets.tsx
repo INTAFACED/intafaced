@@ -3,7 +3,7 @@ import { toPixel } from '../../base/dec.ts';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { Market } from '../../plug.ts';
-import type { Asset, Figures } from '../../plug/markets.ts';
+import type { Asset, Figures, PathPoint, Paths } from '../../plug/markets.ts';
 import { Guard } from '../columns/guard.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import {
@@ -23,8 +23,9 @@ import {
 } from '../columns/kit.tsx';
 import { known, largest, type Page } from '../columns/trail.ts';
 import { Field, type Dot } from './markets-field.tsx';
-import { Lens, Way } from './parts.tsx';
+import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { Small } from './small.tsx';
 import { Dock, coinIn, brief, type RoomProps } from './stage.tsx';
 import { useKept } from '../columns/kept.ts';
 import './markets.css';
@@ -362,7 +363,7 @@ function List({
   sort: { k: Key; up: boolean };
   by(s: { k: Key; up: boolean }): void;
   board: Readonly<Record<string, Figures>> | null;
-  paths: Readonly<Record<string, readonly { t: number; v: number }[]>> | null;
+  paths: Paths | null;
   on: string | null;
   over: string | null;
   hover(id: string | null): void;
@@ -447,7 +448,7 @@ function List({
 interface RowProps {
   a: Asset;
   f: Figures | undefined;
-  path: readonly { t: number; v: number }[] | undefined;
+  path: readonly PathPoint[] | undefined;
   mark: string | null;
   cols: readonly Column[];
   on: boolean;
@@ -463,7 +464,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
-        return <Way path={path} w={60} h={18} tone={tone(f?.day, 4) as 'up'} />;
+        return <Small path={path} m={m} tone={tone(f?.day, 4) as 'up'} />;
       case 'price':
         return <Price id={a.main} />;
       case 'day':

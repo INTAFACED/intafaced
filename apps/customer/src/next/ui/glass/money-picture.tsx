@@ -28,8 +28,8 @@ import { Basin, rgb, spread, type Body, type Layer } from './money-basin.ts';
 import { Copy, Dot, NAME, SIGN, short, type Plan } from './money-form.tsx';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
-import { Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
 
 const BasinIs = createContext<Basin | null>(null);
@@ -423,7 +423,7 @@ function Coin({
       {wide ? (
         <>
           {vast && !usd ? <span className="n each">{market ? <Price id={market} /> : ''}</span> : null}
-          {usd ? null : <Way path={paths?.[idOf(plug, asset)] ?? paths?.[asset]} w={vast ? 900 : 120} h={22} />}
+          {usd ? null : <SmallOf id={market ?? ''} path={paths?.[idOf(plug, asset)] ?? paths?.[asset]} />}
           <span className={`n made ${tone(sum((x) => x.day ?? null))}`}>
             {usd
               ? ''
@@ -468,7 +468,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             more={
               <>
                 {p ? `Kept by ${p.keptBy}` : null}
-                {account?.today && Number(account.today.change) ? (
+                {p && account?.today && Number(account.today.change) ? (
                   <>
                     , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
                   </>

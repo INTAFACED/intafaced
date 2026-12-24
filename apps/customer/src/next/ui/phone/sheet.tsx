@@ -3,7 +3,7 @@
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
@@ -13,11 +13,11 @@ import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { AlertForm, CloseForm, ExitForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
-import { useKeyboard, useTyping, type Any } from './opens.ts';
+import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
-import { meant, type From } from './touch.ts';
+import { EDGE, SWIPES, meant, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
@@ -33,7 +33,6 @@ const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', '
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 /** How far below its place a sheet is out of sight, how near the left edge a push aside begins, and how far ahead a throw is thought through, in ms. */
 const GONE = 30,
-  EDGE = 24,
   AHEAD = 420;
 interface SheetProps {
   sheet: Sheet;
@@ -50,8 +49,8 @@ interface SheetProps {
 export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
-    kb = useKeyboard(),
-    types = useTyping(),
+    keys = useKeyboard(),
+    types = keys.types,
     move_ = useRef<{ fly(out: boolean, v?: number): void } | null>(null),
     speed = useRef(0);
   const col = useMemo<Col>(() => ({ lane: 'sheet', at, pick: null, span: 1, rows: 34, next, from }), [at, next, from]);
@@ -76,7 +75,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       };
     box.addEventListener('focusin', on);
     return () => box.removeEventListener('focusin', on);
-  }, [types, kb, top]);
+  }, [types, keys, top]);
   // The page is drawn again with every price; the finger's hold on the sheet outlives that.
   const latest = useRef({ close, stay, gone, under, out: sheet.out });
   latest.current = { close, stay, gone, under, out: sheet.out };
@@ -258,7 +257,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       t0 = e.timeStamp;
       taken = caught = late = false;
       trace = [];
-      side = x0 < EDGE && !target.closest('.hold-box');
+      side = !SWIPES && x0 < EDGE && !target.closest('.hold-box');
       may =
         !target.closest('.hold-box,.found') &&
         !(field && field === document.activeElement) &&
@@ -370,7 +369,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       },
       cancel = (): void => let_(true);
     const edge = (e: TouchEvent): void => {
-      if ((e.touches[0]?.clientX ?? 99) < EDGE) start(e);
+      if (!SWIPES && (e.touches[0]?.clientX ?? 99) < EDGE) start(e);
     };
     for (const [x, f] of [
       [box, start],
@@ -427,7 +426,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       <div
         ref={el}
         className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${TALL.has(p.k) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
-        style={{ zIndex: 21 + z * 2, ...(kb && top ? { bottom: kb + 6, maxHeight: `calc(100% - ${kb + 6}px - var(--top) - 8px)` } : {}) }}
+        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, TALL.has(p.k)) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}
@@ -453,6 +452,14 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     </>
   );
 }
+
+/** While somebody types, the sheet stands in the part of the page that can be seen: over the keyboard, and under where an iPhone moved the page up. */
+const between = ({ lift, pan }: Keyboard, tall: boolean): CSSProperties =>
+  !lift && !pan
+    ? {}
+    : tall
+      ? { top: `calc(var(--top) + ${pan + 8}px)`, bottom: lift }
+      : { bottom: lift + 6, maxHeight: `calc(100% - ${lift + pan + 14}px - var(--top))` };
 
 /** Whether what the finger is on can still be pushed up. If not, a sheet that is pulled up gives a little instead. */
 function canScroll(x: HTMLElement | null, box: HTMLElement): boolean {

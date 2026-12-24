@@ -29,6 +29,7 @@ const plug = partial<Plug>({
   mode: 'test',
   account: live({}) as never,
   orders: live([]),
+  markets: live([]),
   holds: live([]),
   who: live({ as: 'person', name: null, blocked: null }) as never,
   quote: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {} }),

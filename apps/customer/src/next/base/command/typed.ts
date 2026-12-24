@@ -8,6 +8,7 @@ import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { sendMoney } from './deeds.ts';
+import { doneLine, limitLine, moveLine } from './limits.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
@@ -927,6 +928,9 @@ export function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 }
 /** The one row that belongs to exactly this text, when it isn't an order for the market. */
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
+  doneLine(s, names, text) ??
+  limitLine(s, text) ??
+  moveLine(s, names, text) ??
   waitLine(s, names, text) ??
   alertLine(s, names, text) ??
   saleLine(s, names, text) ??

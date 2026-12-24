@@ -310,6 +310,36 @@ describe('whose money it is', () => {
     for (const one of rooms) expect(one.read().is).toBe('loading');
     expect(await money.file({ activity: {} })).toMatchObject({ refused: 'money.unread' });
   });
+  // Catches: the whole line of what everything was worth gone because one place keeps no past, and that place's money of now printed as
+  // the money of then on a statement.
+  it('counts Spending as it is now and says so, and leaves it out of a statement', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const heldAt = { label: 'Partner', asOf: new Date().toISOString() };
+    w.answers.set('next-money-spaces:ann', ok([{ assetId: 'USDC', balance: '300', heldAt }]));
+    w.answers.set('next-money-partner-holds:ann', ok({ held: false }));
+    w.answers.set('next-money-own-moves:ann', ok([]));
+    w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null }));
+    const [then, { moneyWith }] = [await import('./then'), await import('./rooms')];
+    const [change, worth] = [then.change('1W', 'everything').read(), then.worth('1W', 'everything').read()];
+    expect(change).toMatchObject({
+      is: 'known',
+      value: {
+        from: '300',
+        to: '1320.5',
+        deposits: '1000',
+        trading: '20.5',
+        note: expect.stringContaining('Spending counts here as it is now'),
+      },
+    });
+    expect('value' in worth && worth.value.map((one) => one.v)).toEqual([300, 1300, 1320.5]);
+    expect(then.change('1W', 'trading').read()).toMatchObject({ value: { to: '1020.5' } });
+    const { statements } = moneyWith();
+    const now = statements.read();
+    if (!('value' in now)) throw new Error(now.is);
+    expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
+    expect(now.value.at(-1)!.start).toBe('0');
+  });
   it('shows the lines it has and names what is missing, but books no day from half a list', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');

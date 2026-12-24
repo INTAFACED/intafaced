@@ -673,7 +673,8 @@ export class Command {
   submit(): void {
     const a = this.s.ask;
     if (!a || this.s.working) return;
-    if (a.ask.grave && this.now() - this.asked < ASLEEP) return this.no('Read it first.');
+    // A sheet without a field is there to be read: a doubled press of the Enter that opened it says nothing.
+    if ((a.ask.grave || !a.ask.fields.length) && this.now() - this.asked < ASLEEP) return this.no('Read it first.');
     if (a.ask.until && this.now() >= a.ask.until) return this.no('This is too old to confirm. Go back and do it again.');
     const d = a.ask.done(a.values);
     if (!('to' in d))

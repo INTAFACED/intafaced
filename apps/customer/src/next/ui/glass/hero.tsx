@@ -3,20 +3,21 @@
  * follow it: they say what was then, or what would be.
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { add, toPixel } from '../../base/dec.ts';
+import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Account, Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, tone, usePlug, useSize } from '../columns/kit.tsx';
+import type { Account, Dec, Plug, Point } from '../../plug.ts';
+import { HouseIs, cash, marketsBy, pct, priced, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Why, useGap, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
-import { REACH, dayWord, rangeOf, spanOf, timeWord, type Moment, type Span } from '../sheet/moment.ts';
-import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
+import { ifAll, readNow } from '../sheet/rows.ts';
+import { FOOT, GAP, TOP, drawLeft, drawRight, even, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
-import { fits, useGain, useSpans } from './reach.ts';
-import { DOWN, UP, tint, useLook } from './tone.ts';
+import { fits, notYet, useGain, useSpans } from './reach.ts';
+import { useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 
@@ -27,10 +28,8 @@ export const SPANS: readonly (readonly [Span, string])[] = [
   ['quarter', '3 months'],
   ['year', 'Year'],
 ];
-const GAP = 46,
-  END = 22,
-  TOP = 26,
-  FOOT = 30;
+/** Beside the right half stand the dollars it goes by. */
+const END = 60;
 
 const all = (a: Account): Dec => a.everything ?? a.equity;
 export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
@@ -52,17 +51,29 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
 function Total({ span }: { span: Span }): JSX.Element {
   const plug = usePlug(),
     k = usePart(plug.account, all),
-    has = 'value' in k ? k.value : null,
+    whole_ = known(usePart(plug.account, (a) => a.everything !== undefined)),
+    /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
+    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
+    has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
-    why = useWhy('Your account', plug.account),
+    why = useWhy('Your account', plug.account, plug.holdings),
     out = useLeftOut(),
     gap = useGap(plug.account),
-    whole_ = known(usePart(plug.account, (a) => a.everything !== undefined)),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
-      <h2>{then ? 'You would have' : at ? at.word : out ? SOME : whole_ === false ? 'In your trading account' : 'Everything you have'}</h2>
+      <h2>
+        {then
+          ? 'You would have'
+          : at
+            ? at.word
+            : out
+              ? SOME
+              : whole_ === false && !part
+                ? 'In your trading account'
+                : 'Everything you have'}
+      </h2>
       <strong>
         {at && !then ? (
           at.figure
@@ -94,52 +105,31 @@ function Total({ span }: { span: Span }): JSX.Element {
     </div>
   );
 }
-/** Today always stands beside the sum. What the line shows comes after it. */
+/** Today always stands beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
-  const { did, share, word } = useGain(span);
+  const { did, share, word, why } = useGain(span);
   return did ? (
     <>
       <span className={tone(did)}>{cash(did, true)}</span>
       {share ? <span className={tone(did)}>{pct(share)}</span> : null}
       <span>{word}</span>
     </>
+  ) : why ? (
+    <span>{notYet(why, word === 'since you began' ? 'What it made' : `${word[0]!.toUpperCase()}${word.slice(1)}`)}</span>
   ) : (
     <> </>
   );
 }
-/** Where a day begins, or an hour, or a month, as close together as their words have room. */
-function marks(ms: number, px: number): { t: number; word: string }[] {
-  const now = Date.now(),
-    from = now - ms,
-    out: { t: number; word: string }[] = [],
-    d = new Date(now),
-    room = 64,
-    at = (x: number): number => ((x - from) / ms) * px;
-  if (ms < 129_600_000) {
-    const every = [1, 2, 3, 4, 6, 12].find((h) => (h * 3_600_000 * px) / ms >= room) ?? 12;
-    d.setMinutes(0, 0, 0);
-    while (d.getHours() % every) d.setHours(d.getHours() - 1);
-    for (; d.getTime() > from; d.setHours(d.getHours() - every)) out.push({ t: d.getTime(), word: timeWord(d.getTime()) });
-  } else {
-    const days = Math.ceil((room * ms) / (px * 86_400_000));
-    d.setHours(0, 0, 0, 0);
-    if (days > 20) {
-      const months = Math.ceil(days / 30);
-      d.setDate(1);
-      for (; d.getTime() > from; d.setMonth(d.getMonth() - months)) out.push({ t: d.getTime(), word: dayWord(d.getTime()) });
-    } else for (; d.getTime() > from; d.setDate(d.getDate() - days)) out.push({ t: d.getTime(), word: dayWord(d.getTime()) });
-  }
-  return out.filter((x) => at(x.t) >= 0);
-}
+const words = (all: readonly string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : (all[0] ?? ''));
 
 function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const plug = usePlug(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
+    note = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     news = usePart(worth, (p) => `${p.length}|${p[0]?.t}|${p.at(-2)?.t}|${p.at(-2)?.v}`),
     points = useKept([worth, 'value' in news && news.value], () => known(worth.read())),
-    curve = useRef<If[]>([]),
     [hot, setHot] = useState(false);
   // The picture is drawn again when its last point would stand half a px higher or lower. A smaller change nobody sees, and prices bring four of them a second.
   const step = useRef(4),
@@ -157,42 +147,85 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     base = useRef(0);
   if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0005) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
-  const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]);
-  const m = useSyncExternalStore(times.line.watch, () => times.line.moment),
+  const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
+    m = useSyncExternalStore(times.line.watch, () => times.line.moment),
     then = Math.round(w * (w > 1500 ? 0.68 : 0.64)),
     bottom = h - FOOT,
-    y = useRef<(v: number) => number>(() => 0);
-  // The last of them is now, and that one comes from the total.
+    scale = useRef<Scale | null>(null),
+    shape = useRef(0);
+  // The last of them is now, and that one comes from the total. The rest stand in one step through the whole picture.
   const past = useMemo<readonly Point[]>(() => {
-    const from = Date.now() - ms;
-    return (points ?? []).slice(0, -1).filter((p) => p.t >= from && p.v > 0);
-  }, [points, ms]);
-  const xOf = (x: Moment): number =>
-    x.is === 'now'
-      ? then + GAP / 2
-      : x.is === 'then'
-        ? Math.max(0, then - ((Date.now() - x.t) / ms) * then)
-        : then + GAP + ((x.move + REACH) / (2 * REACH)) * (w - then - GAP - END);
-  const momentAt = (x: number): Moment =>
-    x < then - 3
-      ? { is: 'then', t: Date.now() - ms * (1 - Math.max(0, x) / then) }
-      : x < then + GAP
-        ? { is: 'now' }
-        : {
-            is: 'if',
-            move: Math.max(
-              -REACH,
-              Math.min(REACH, Math.round((((x - then - GAP) / (w - then - GAP - END)) * 2 * REACH - REACH) * 200) / 200),
-            ),
-          };
+      const from = Date.now() - ms,
+        all = points ?? [];
+      return even(
+        all.slice(0, -1).filter((p) => p.t >= from && p.v > 0),
+        ms / 400,
+      );
+    }, [points, ms]),
+    most = past.reduce((x, p) => Math.max(x, p.v), total ?? 0),
+    gut = w > 420 ? Math.ceil(dollars(most, 0).length * 6.3) + 12 : 0;
+  // Money that came in or went out, and the trades that ended.
+  const events = usePart(plug.events, (l) =>
+      l.reduce((n, e) => n + (e.what === 'deposit' || e.what === 'withdrawal' ? e.id + e.state : ''), ''),
+    ),
+    over = usePart(plug.trades ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
+    marks = useKept(['value' in events && events.value, 'value' in over && over.value, plug], () => marksOf(plug));
+  const x0 = then + GAP,
+    x1 = w - END,
+    xOf = (x: Moment): number =>
+      x.is === 'now'
+        ? then
+        : x.is === 'then'
+          ? gut + Math.max(0, 1 - (Date.now() - x.t) / ms) * (then - gut)
+          : x0 + ((x.move + REACH) / (2 * REACH)) * (x1 - x0);
+  // On the left the hand stands on a moment that is known, on the right on a tenth of a percent.
+  const momentAt = (x: number): Moment => {
+    if (x >= x0)
+      return { is: 'if', move: Math.max(-REACH, Math.min(REACH, Math.round((((x - x0) / (x1 - x0)) * 2 * REACH - REACH) * 1000) / 1000)) };
+    if (x >= then - 3 || !past.length) return { is: 'now' };
+    const t = Date.now() - ms * (1 - Math.max(0, x - gut) / (then - gut));
+    let i = 0,
+      j = past.length - 1;
+    while (i < j) {
+      const c = (i + j) >> 1;
+      if (past[c]!.t < t) i = c + 1;
+      else j = c;
+    }
+    const a = past[i - 1],
+      b = past[i]!;
+    return { is: 'then', t: a && t - a.t < b.t - t ? a.t : b.t };
+  };
   // What is typed at the top bends the right side. It flows there and back, and the line of now stays behind it as a thread.
-  const { lean, turn } = useLean(useWould((t) => t.bend));
-  const flat = useKept(
+  const { lean, turn } = useLean(useWould((t) => t.bend)),
+    leans = (move: number): number => {
+      const i = ((move + REACH) / (2 * REACH)) * 40,
+        a = Math.floor(i);
+      return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
+    };
+  // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
+  const right = useKept(
     [w > 0, plug, total === null, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
     () => {
-      if (!w || total === null) return [];
-      const n = readNow(plug);
-      return Array.from({ length: 41 }, (_, i) => ifAll(plug, n, -REACH + (i / 40) * 2 * REACH));
+      if (!w || total === null) return null;
+      const n = readNow(plug),
+        stops = [...n.positions.values()].flatMap((p) =>
+          (
+            [
+              [p.stop, false],
+              [p.target, true],
+            ] as const
+          ).flatMap(([e, good]) => {
+            const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
+            return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+          }),
+        ),
+        at = [
+          ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
+          ...stops.flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
+        ]
+          .filter((v) => Math.abs(v) <= REACH + 1e-9)
+          .sort((a, b) => a - b);
+      return { stops, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
     },
   );
   const l = useLook(),
@@ -208,9 +241,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, flat, turn, l], () => {
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, turn, l, marks, gut], () => {
     const cv = ink.current;
-    if (!cv || !w || h < 60 || total === null) return;
+    if (!cv || !w || h < 60 || total === null || !right) return;
     const k = devicePixelRatio || 1,
       W = Math.round(w * k),
       H = Math.round(h * k);
@@ -219,189 +252,30 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     const g = cv.getContext('2d')!;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, w, h);
-    const n = readNow(plug),
-      moves: If[] = flat.map((x, i) => ({ ...x, change: x.change + lean(i) })),
-      leans = moves.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5);
-    if (moves.length < 41) return;
-    curve.current = moves;
-    const pts = [...past, { t: Date.now(), v: total }],
-      heights = pts.map((p) => p.v);
-    let lo = Math.min(...heights),
-      hi = Math.max(...heights);
-    const least = Math.max(total * 0.012, 1);
-    if (hi - lo < least) {
-      const mid = (hi + lo) / 2;
-      lo = mid - least / 2;
-      hi = mid + least / 2;
-    }
-    const Y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (bottom - TOP - 8);
-    y.current = Y;
-    step.current = Math.max(0.01, ((hi - lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
-    // Now stands at one height on both sides. The right side has a scale of its own, from the largest loss to the largest win.
-    const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map((x) => Math.abs(x.change)), 1),
-      base = Y(total),
-      room = Math.max(24, Math.min(base - TOP, bottom - base)),
-      mid = (TOP + bottom) / 2,
-      YR = (v: number): number => mid - (v / far) * Math.min(room > 60 ? room : 999, (bottom - TOP) / 2 - 4);
-    const path = (list: readonly (readonly [number, number])[]): void => {
-      list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
-    };
-    g.font = '500 11px Glass, sans-serif';
-    g.textBaseline = 'alphabetic';
-    // the days
-    g.fillStyle = tint('t3', 0.42);
-    for (const { t, word } of marks(ms, then)) {
-      const X = Math.round(((t - Date.now() + ms) / ms) * then);
-      g.textAlign = 'left';
-      g.fillText(word, Math.min(X + 8, then + GAP - 12 - g.measureText(word).width), h - 8);
-      g.save();
-      g.globalAlpha = 0.16;
-      g.fillRect(X, TOP - 10, 1 / k, bottom - TOP + 14);
-      g.restore();
-    }
-    // what it was
-    const L = pts.map((p) => [Math.max(0, then - ((Date.now() - p.t) / ms) * then), Y(p.v)] as const).concat([[then + GAP / 2, base]]);
-    if (L.length > 2) {
-      const fill = g.createLinearGradient(0, TOP, 0, bottom);
-      fill.addColorStop(0, tint('t3', 0.2));
-      fill.addColorStop(1, tint('t3', 0));
-      g.beginPath();
-      path(L);
-      g.lineTo(then + GAP / 2, bottom);
-      g.lineTo(L[0]![0], bottom);
-      g.closePath();
-      g.fillStyle = fill;
-      g.fill();
-      const ink_ = g.createLinearGradient(0, 0, then, 0);
-      ink_.addColorStop(0, tint('t3', 0.55));
-      ink_.addColorStop(1, '#fff');
-      g.beginPath();
-      path(L);
-      g.strokeStyle = ink_;
-      g.lineWidth = 1.6;
-      g.lineJoin = 'round';
-      g.lineCap = 'round';
-      g.stroke();
-      const top = pts.reduce((x, p) => (p.v > x.v ? p : x)),
-        low = pts.reduce((x, p) => (p.v < x.v ? p : x));
-      g.fillStyle = tint('t2', 0.62);
-      if (top.v - low.v > 0.5)
-        for (const [p, up] of [
-          [top, true],
-          [low, false],
-        ] as const) {
-          const X = Math.max(0, then - ((Date.now() - p.t) / ms) * then);
-          g.textAlign = X < 40 ? 'left' : X > then - 60 ? 'right' : 'center';
-          g.fillText(dollars(p.v, 0), X, Y(p.v) + (up ? -8 : 17));
-        }
-      // money that came or went is not a win: it is written where it happened
-      for (const e of times.engine.added) {
-        if (e.t < Date.now() - ms) continue;
-        const X = then - ((Date.now() - e.t) / ms) * then;
-        g.save();
-        g.setLineDash([2, 3]);
-        g.strokeStyle = tint('t3', 0.3);
-        g.lineWidth = 1;
-        g.beginPath();
-        g.moveTo(X, TOP + 4);
-        g.lineTo(X, bottom);
-        g.stroke();
-        g.restore();
-        const word = `${dollars(e.v, 0, true)} added`,
-          fit = X + 12 + g.measureText(word).width < then;
-        g.textAlign = fit ? 'left' : 'right';
-        g.fillStyle = tint('t3', 0.55);
-        g.fillText(word, X + (fit ? 6 : -6), bottom - 4);
-      }
-    }
-    // what it would be
-    const X = (i: number): number => then + GAP + (i / 40) * (w - then - GAP - END),
-      x0 = X(20);
-    g.fillStyle = tint('t3', 0.42);
-    for (const [i, s, al] of [
-      [0, '−20%', 'left'],
-      [10, '−10%', 'center'],
-      [20, 'as now', 'center'],
-      [30, '+10%', 'center'],
-      [40, '+20%', 'right'],
-    ] as const) {
-      g.textAlign = al;
-      g.fillText(s, X(i), h - 8);
-    }
-    g.fillRect(X(0), mid, X(40) - X(0), 1 / k);
-    if (far < 1.5) {
-      g.textAlign = 'left';
-      g.fillStyle = tint('t3', 0.58);
-      g.fillText('Dollars stand still, whatever prices do.', X(0), mid - 12);
-      g.fillText('Buy a coin, and you see here what a move would make.', X(0), mid + 22);
-      return;
-    }
-    if (leans) {
-      g.save();
-      g.setLineDash([1.5, 4]);
-      g.lineCap = 'round';
-      g.strokeStyle = tint('t2', 0.55);
-      g.lineWidth = 1.2;
-      g.beginPath();
-      path(flat.map((v, i) => [X(i), YR(v.change)] as const));
-      g.stroke();
-      g.restore();
-    }
-    for (const side of [0, 1] as const) {
-      const part = moves.map((v, i) => [X(i), YR(v.change)] as const).filter((_, i) => (side ? i >= 20 : i <= 20)),
-        col = side ? UP : DOWN;
-      const f = g.createLinearGradient(0, side ? TOP : bottom, 0, mid);
-      f.addColorStop(0, `${col}${side ? '3a' : '1a'}`);
-      f.addColorStop(1, `${col}00`);
-      g.beginPath();
-      path(part);
-      g.lineTo(part.at(-1)![0], mid);
-      g.lineTo(part[0]![0], mid);
-      g.closePath();
-      g.fillStyle = f;
-      g.fill();
-      g.beginPath();
-      path(part);
-      g.strokeStyle = col;
-      g.lineWidth = 1.6;
-      g.stroke();
-    }
-    g.fillStyle = DOWN;
-    g.textAlign = 'left';
-    g.fillText(dollars(moves[0]!.change, 0, true), X(0) + 50, Math.min(bottom - 2, YR(moves[0]!.change) + 4));
-    g.fillStyle = UP;
-    g.textAlign = 'right';
-    g.fillText(dollars(moves[40]!.change, 0, true), X(40), YR(moves[40]!.change) - 8);
-    // where something happens by itself
-    for (const p of n.positions.values())
-      for (const [e, col] of [
-        [p.stop, DOWN],
-        [p.target, UP],
-      ] as const)
-        if (e) {
-          const v = Number(e.trigger) / toPixel(p.mark) - 1;
-          if (Math.abs(v) <= REACH) {
-            g.beginPath();
-            g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2.6, 0, 7);
-            g.fillStyle = col;
-            g.fill();
-          }
-        }
-    void x0;
+    (g as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
+    const bent = right.flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
+      leaning = bent.some((x, i) => Math.abs(x.change - right.flat[i]!.change) > 0.5),
+      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...right.flat] : right.flat, h)),
+      p = pen(g, k, h),
+      now = Date.now();
+    step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
+    drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
+    drawRight(p, { flat: right.flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    shape.current++;
   });
   const x = xOf(m),
-    whole = useAt((t) => String(Math.round(t.whole() ?? 0))),
-    i = m.is === 'if' ? curve.current[Math.round(((m.move + REACH) / (2 * REACH)) * 40)] : null;
-  const mid = (TOP + bottom) / 2,
-    dotY =
-      m.is === 'then' && whole
-        ? y.current(Number(whole))
-        : m.is === 'if' && i
-          ? mid - (i.change / Math.max(...curve.current.map((q) => Math.abs(q.change)), 1)) * ((bottom - TOP) / 2 - 4)
+    stand = useAt((t) => String(t.whole() ?? '')),
+    s = scale.current,
+    dotY = !s
+      ? 0
+      : m.is === 'then' && stand
+        ? s.y(Number(stand))
+        : m.is === 'if'
+          ? s.yr((times.ahead?.change ?? 0) + leans(m.move))
           : total === null
             ? 0
-            : y.current(total);
-  const say = m.is === 'if' && i ? ends(plug, i, m.move) : '';
+            : s.y(total),
+    side = m.is === 'if' ? (m.move > 0 ? 'left' : 'right') : x > then - 250 ? 'left' : 'right';
   const put = (e: React.PointerEvent, held?: boolean): void => {
       const r = box.current!.getBoundingClientRect(),
         z = r.width / (w || 1);
@@ -449,45 +323,135 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     >
       <canvas ref={ink} />
       {w && total !== null && past.length < 2 ? (
-        <div className="line-why" style={{ width: then - 20 }}>
+        <div className="line-why" style={{ left: gut, width: then - gut - 20 }}>
           <Why what="What it was worth" of={[worth]} none="Your line begins today." />
         </div>
       ) : null}
       {w && total !== null ? (
         <>
-          <span className="line-word" style={{ left: then + GAP }}>
+          {note && past.length > 1 ? (
+            <span className="line-word" style={{ left: gut, maxWidth: then - gut - 20 }}>
+              {note}
+            </span>
+          ) : null}
+          <span className="line-word" style={{ left: x0 }}>
             If every price moves
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
           <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
-          {say ? (
-            <em className="line-say" style={m.is === 'if' && m.move > 0.06 ? { right: Math.max(8, w - x + 12) } : { left: x + 12 }}>
-              {say}
-            </em>
-          ) : null}
+          {m.is === 'now' ? null : (
+            <Told
+              span={span}
+              since={past[0]?.t ?? 0}
+              near={(12 / Math.max(1, then - gut)) * ms}
+              style={{
+                ...(side === 'left' ? { right: w - x + 14 } : { left: x + 14 }),
+                ...(dotY < (TOP + bottom) / 2 ? { bottom: FOOT + 6 } : { top: TOP - 8 }),
+              }}
+            />
+          )}
         </>
       ) : null}
     </div>
   );
 }
-function ends(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
-  const n = readNow(plug),
-    base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e).map((q) => base(q.market)),
-    list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
-  const stops = of('stop'),
-    targets = of('target'),
-    gone = of('liquidation'),
-    bare = [...n.positions.values()]
-      .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
-      .map((q) => base(q.market));
-  if (Math.abs(move) < 0.0005) return '';
-  return [
-    gone.length ? `${list(gone)} closed by force` : '',
-    stops.length ? `Stops: ${list(stops)}` : '',
-    targets.length ? `Targets: ${list(targets)}` : '',
-    bare.length ? `${list(bare)} has no stop` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} };
+/** Money that came in or went out, and what each trade that ended had made. */
+function marksOf(plug: Plug): readonly Mark[] {
+  const out: Mark[] = [];
+  for (const e of known(plug.events.read()) ?? [])
+    if ((e.what === 'deposit' || e.what === 'withdrawal') && e.amount && e.state === 'done' && !/ in transit /.test(e.words))
+      out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount)) : toPixel(e.amount), is: 'money' });
+  for (const t of known(plug.trades?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
+  return out;
+}
+/** What the hand stands on, exactly: when, how much, how far that was from the start of the picture, and what made it. On the right: what the move would make, and which stops and targets it reaches at which price. */
+function Told({
+  span,
+  since,
+  near,
+  style,
+}: {
+  span: Span;
+  /** Where the picture begins. */ since: number;
+  /** So close to a trade that ended, its name belongs here too. */ near: number;
+  style: React.CSSProperties;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    s = useAt((t) => {
+      const at = t.at,
+        line = (name: string, v: Dec | null, what = '', c = v ? tone(v) : ''): string =>
+          [name, what, v === null ? '' : cash(v, true), c].join('~');
+      if (at.is === 'then') {
+        const u = t.until(),
+          whole = t.whole(),
+          made = u ? [u.trading, u.coins, u.funding, u.fees].reduce((a, b) => add(a, b), '0') : null,
+          had = u ? add(u.from, sign(u.deposits) > 0 ? u.deposits : '0') : '0';
+        if (!u || made === null)
+          return [
+            [stamp(at.t, span), whole === null ? 'Not known' : dollars(whole, 0), '', ''].join('~'),
+            ['Some prices before it are missing', '', '', 'dim'].join('~'),
+          ].join('|');
+        const ended = (known(plug.trades?.read()) ?? [])
+          .filter((x) => Math.abs(x.closedAt - at.t) < near)
+          .sort((a, b) => Math.abs(a.closedAt - at.t) - Math.abs(b.closedAt - at.t))
+          .slice(0, 3);
+        return [
+          [stamp(at.t, span), cash(u.to), '', ''].join('~'),
+          line(`Since ${span === 'day' ? timeWord(since) : dayWord(since)}`, made, sign(had) > 0 ? pct(div(made, had, 'half-up')) : ''),
+          ...(
+            [
+              ['Coins', u.coins],
+              ['Trades', u.trading],
+              ['Funding', u.funding],
+              ['Fees', u.fees],
+            ] as const
+          ).flatMap(([n, v]) => (sign(v) ? [line(n, v)] : [])),
+          ...(sign(u.deposits) ? [line('Added', u.deposits, '', '')] : []),
+          ...(sign(u.withdrawals) ? [line('Taken out', u.withdrawals, '', '')] : []),
+          ...ended.map((x) => line(`${marketsBy(plug).get(x.market)?.base ?? x.market} ended`, x.result)),
+        ].join('|');
+      }
+      const i = t.ahead;
+      if (!i || at.is !== 'if') return null;
+      const n = readNow(plug),
+        name = (id: string): string => n.markets.get(id)?.base ?? id;
+      const far = (id: string, e: string | null): number => {
+          const p = n.positions.get(id),
+            v = e === 'stop' ? p?.stop?.trigger : e === 'target' ? p?.target?.trigger : p?.liquidation;
+          return p && v ? Math.abs(toPixel(v) / toPixel(p.mark) - 1 - at.move) : 9;
+        },
+        hit = i.ends.filter((e) => e.ends).sort((a, b) => far(a.market, a.ends) - far(b.market, b.ends)),
+        bare = [...n.positions.values()]
+          .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005)
+          .map((q) => name(q.market));
+      return [
+        [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
+        ...hit.slice(0, 5).map((e) => {
+          const p = n.positions.get(e.market),
+            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : p?.liquidation;
+          return line(
+            `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
+            e.whole ?? e.profit,
+          );
+        }),
+        ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
+        ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no stop`, '', '', 'dim'].join('~')] : []),
+      ].join('|');
+    });
+  if (!s) return null;
+  return (
+    <div className="line-told" style={style}>
+      {s.split('|').map((row, i) => {
+        const [name = '', what = '', v = '', c = ''] = row.split('~');
+        return (
+          <p key={i} className={c === 'dim' ? 'dim' : ''}>
+            <span>{name}</span>
+            {what ? <b className={c}>{what}</b> : null}
+            {v ? <b className={c}>{v}</b> : null}
+          </p>
+        );
+      })}
+    </div>
+  );
 }

@@ -25,11 +25,14 @@ function may(): boolean {
 }
 
 /**
- * Asks the server whether this account, or somebody without one, gets the new front, and fetches the new front only after
- * a yes. After a no, at an address only the old front has a page for, or when the server takes the account off its list,
+ * Asks the server whether this account, or somebody without one, gets the new front, and opens it only after a yes. This runs
+ * only in a browser that had that yes before, so the files are fetched while the server is asked. After a no, at an address only the old front has a page for, or when the server takes the account off its list,
  * the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
+  const files = import('../next/boot');
+  // a failed fetch is told below, where it is waited for
+  files.catch(() => undefined);
   await pageSession.start();
   const asked = askForVisitors();
   if (pageSession.getState().session === null) await asked;
@@ -42,7 +45,7 @@ export async function askForNext(): Promise<void> {
     void toTheOldFront();
   });
   try {
-    const next = await import('../next/boot');
+    const next = await files;
     if (may()) close = next.open();
   } catch (error) {
     stop();

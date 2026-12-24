@@ -391,6 +391,8 @@ export interface Statement {
   funding: Dec;
   fees: Dec;
   end: Dec;
+  /** What a reader has to know about these sums, such as a place they leave out. */
+  note?: string;
 }
 
 /** What a tax form asks for. `booked` = `closed` + `funding` + `fees`; coins that were not sold and open trades are not in it. */
