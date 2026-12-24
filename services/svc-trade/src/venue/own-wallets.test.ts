@@ -211,6 +211,18 @@ describe('when nobody can say whose wallet it is', () => {
   });
 });
 
+// Catches: an opening page asking twenty times over whose wallet it is, and an answer for one person or wallet serving another.
+it('what is read at the same moment asks once whose wallet it is, each person and each wallet for itself', async () => {
+  const ask = vi.spyOn(connections, 'assertLive');
+  const all = ['balances', 'positions', 'orders/open', 'account-summary'];
+  const read = (person: string, owner: string) => Promise.all(all.map((what) => get(person, `/api/v1/venue/${what}?owner=${owner}`)));
+  const [own, other, others] = await Promise.all([read('A', kit.owner), read('B', B_WALLET), read('B', kit.owner)]);
+  expect([...own, ...other].map(({ status }) => status)).toEqual(Array(8).fill(200));
+  expect(others.map(({ status, code }) => [status, code])).toEqual(Array(4).fill([412, NONE]));
+  const [a, b] = [people.A!.userId, people.B!.userId];
+  expect(ask.mock.calls.map((call) => call.join()).sort()).toEqual([`${a},${kit.owner}`, `${b},${B_WALLET}`, `${b},${kit.owner}`].sort());
+});
+
 it('a disconnected wallet is asked about again within a minute', async () => {
   expect((await get('A', balances(kit.owner))).status).toBe(200);
   connections.disconnect(people.A!.userId, kit.owner);

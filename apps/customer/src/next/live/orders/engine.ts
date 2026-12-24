@@ -56,7 +56,7 @@ import {
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { isCoin, judgeCoin, ofCoin } from './coin';
+import { isCoin, judgeCoin, ofCoin, sameCoinTerms } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
@@ -1102,6 +1102,22 @@ export function createOrders(deps: OrdersDeps) {
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const why = (now.from === null ? mine.plan.again(seen) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
+    if (mine.plan.priced) {
+      // Ask about the same order. Keep the original review time for the duplicate check.
+      const step = mine.plan.steps.find((s) => s.do === 'order');
+      if (!step) return refused(CHANGED);
+      const quote = await venue().preview(mine.owner, step.intent);
+      if (!quote.ok) return refused(notSent({ kind: 'refused', code: quote.code, message: quote.message, beforeWallet: true })!);
+      const next = mine.plan.priced(quote.data.value, seen);
+      if ('refused' in next) return refused(next);
+      if (!sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
+        return refused({
+          refused: 'next.coin_terms_changed',
+          words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
+        });
+      const expired = old(reviewed);
+      if (expired) return refused(expired);
+    }
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
     try {
