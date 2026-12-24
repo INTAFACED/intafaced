@@ -244,12 +244,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row
-        face="what"
-        name="What is still to come"
-        more="signing in with a wallet, fresh recovery codes, closing the account"
-        end="not here yet"
-      />
+      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes, closing the account" end="not here yet" />
     </div>
   );
 }
@@ -305,14 +300,22 @@ const useKeys = (): { list: readonly Key[] | null } => {
   const k = useKnown(usePlug().person?.keys);
   return { list: k ? k.list.filter((x) => !x.over) : null };
 };
-/** Its name and what it does. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
-function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string] {
-  if (t.id === 'stops') return ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'];
-  if (t.id === 'app') return ['This device', t.here ? 'sends the orders you confirm' : 'still allowed, though this browser lost its key'];
+/** Its name, what it does, and the same in few words. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
+function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string, short: string] {
+  if (t.id === 'stops')
+    return ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
+  if (t.id === 'app')
+    return t.here
+      ? ['This device', 'sends the orders you confirm', 'sends your orders']
+      : ['This device', 'still allowed, though this browser lost its key', 'lost its key'];
   const name = devices?.list.find((d) => d.id === t.device)?.name;
   return t.signedIn === false
-    ? [name ?? 'A device you signed out', 'signed out, so we take no order from it. Its permission still stands at the exchange']
-    : [name ?? 'Another device', 'another device, sends the orders you confirm there'];
+    ? [
+        name ?? 'A device you signed out',
+        'signed out, so we take no order from it. Its permission still stands at the exchange',
+        'we take no order from it',
+      ]
+    : [name ?? 'Another device', 'another device, sends the orders you confirm there', 'the other one'];
 }
 /** How many there are, for the line that leads here. Null: something isn't read yet, and then no number is said. */
 const useActing = (): number | null => {
@@ -320,6 +323,36 @@ const useActing = (): number | null => {
     { list } = useKeys();
   return traders && list ? traders.length + list.length : null;
 };
+/** The same as `Keys` with a line for each, for its card on the Mac. */
+export function Acting({ go }: { go: Go }): JSX.Element {
+  const p = usePlug().person,
+    traders = useKnown(p?.traders),
+    devices = useKnown(p?.devices) ?? null,
+    { list } = useKeys();
+  if (!traders || !list) return <Why what="Who may act for you" of={[p?.traders, p?.keys]} />;
+  if (!traders.length && !list.length)
+    return <p className="y-say">Nobody. Each device asks your wallet before its first order, and no program has a key.</p>;
+  return (
+    <div className="y-rows">
+      {traders.map((t) => {
+        const [name, , short] = traderOf(t, devices);
+        return (
+          <Row
+            key={t.id}
+            face={t.id === 'stops' ? 'lock' : 'laptop'}
+            name={name}
+            more={`${short}${t.ends ? `, until ${day(t.ends)}` : ''}`}
+            end="End it"
+            press={() => go({ do: 'stop trading for me', id: t.id })}
+          />
+        );
+      })}
+      {list.map((k) => (
+        <Row key={k.id} face="key" name={k.name} more={k.allows.join(', ')} end="End it" press={() => go({ do: 'end key', id: k.id })} />
+      ))}
+    </div>
+  );
+}
 /** Whatever acts without asking them each time: what their wallet allowed, and every program with a key that works. And the end of each. */
 export function Keys({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
@@ -554,7 +587,8 @@ const toldOf = ({ ways, about }: Told): string => {
     off = about.filter((a) => !a.on.length).length;
   return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
 };
-export function You({ go }: { go: Go }): JSX.Element {
+/** `apart`: who may act for them stands in a card of its own beside this one. */
+export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Element {
   const look = useLook(),
     hidden = useHidden(),
     acting = useActing(),
@@ -564,7 +598,7 @@ export function You({ go }: { go: Go }): JSX.Element {
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
-      {p?.keys ? (
+      {p?.keys && !apart ? (
         <Row
           face="key"
           name="Who may act for you"

@@ -35,15 +35,11 @@
   scrollbar-width: none;
 }
 .you.room {
-  /* what can be done is always there in full; the ways in and what changed take what is left, each in its own column */
-  & .y-ways {
-    flex: 1 1 0;
-    /* half of a fifth line, so that they see there is more */
-    min-height: 206px;
-    animation-delay: 0.08s;
-  }
+  /* what can be done is always there in full; what changed and who may act take what is left, each in its own column */
+  & .y-ways,
   & .y-you {
     flex: 0 1 auto;
+    /* half of a fifth line, so that they see there is more */
     min-height: 206px;
     animation-delay: 0.08s;
   }
@@ -52,12 +48,13 @@
     animation-delay: 0.16s;
   }
   & .y-in {
-    /* as many devices as there are; from the fourth on it scrolls, and the list of changes keeps its place */
+    /* as many devices as there are; from the fourth on it scrolls, and who may act keeps its place */
     flex: 0 0 auto;
     max-height: 172px;
     animation-delay: 0.12s;
   }
-  & .y-log {
+  & .y-log,
+  & .y-acting {
     flex: 1 1 0;
     min-height: 104px;
     animation-delay: 0.2s;
@@ -1085,8 +1082,8 @@
 /* The wide screen: the picture stands tall at the left with the way out of trouble under it, and every list keeps a width that can be read. */
 @media (min-width: 2500px) and (min-height: 900px) {
   .you.room {
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
-    grid-template-areas: 'hero ways in hand' 'hero you log hand' 'wrong you log hand';
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
+    grid-template-areas: 'hero ways in hand' 'hero ways acting hand' 'hero you log hand' 'wrong you log hand';
     & > .y-side {
       display: contents;
     }
@@ -1105,6 +1102,9 @@
     }
     & .y-log {
       grid-area: log;
+    }
+    & .y-acting {
+      grid-area: acting;
     }
     & .y-hero {
       flex-direction: column;

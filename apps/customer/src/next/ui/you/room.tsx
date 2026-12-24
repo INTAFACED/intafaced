@@ -12,7 +12,7 @@ import { Stage, type RoomProps } from '../glass/stage.tsx';
 import { Mark } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
-import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { Acting, In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
 import './you.css';
@@ -39,6 +39,12 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <Ways go={go} />
             </div>
           </Pane>
+          <Pane className="y-log" label="Sign-ins and changes">
+            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
+            <div className="list">
+              <Log />
+            </div>
+          </Pane>
           <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
             <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
             <Trouble go={go} />
@@ -51,16 +57,18 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <In go={go} />
             </div>
           </Pane>
-          <Pane className="y-log" label="Sign-ins and changes">
-            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
-            <div className="list">
-              <Log />
-            </div>
-          </Pane>
+          {person?.keys ? (
+            <Pane className="y-acting" label="Who may act for you">
+              <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
+              <div className="list">
+                <Acting go={go} />
+              </div>
+            </Pane>
+          ) : null}
           <Pane className="y-you" label="You">
             <Title>You</Title>
             <div className="list">
-              <You go={go} />
+              <You go={go} apart />
             </div>
           </Pane>
         </div>
