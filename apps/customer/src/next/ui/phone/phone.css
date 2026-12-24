@@ -1884,8 +1884,10 @@ body {
   & > div > button::before {
     inset: 0;
   }
-  & > div > button:hover {
-    background: rgba(var(--t3), 0.06);
+  @media (hover: hover) {
+    & > div > button:hover {
+      background: rgba(var(--t3), 0.06);
+    }
   }
   & .r-rests {
     padding: 0 10px 11px;

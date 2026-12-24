@@ -203,7 +203,11 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       if (!on) return;
       // Sideways, or after a moment of rest, the finger reads prices; quickly up or down it scrolls the page or throws the sheet.
       if (!mine_) {
-        if (dx + dy < 3) return;
+        if (dx + dy < 3) {
+          // An iPhone begins to scroll when the first move is let through, and a finger that rested here isn't going to.
+          if (e.timeStamp - t0 > 220 && x < (seen()?.plot ?? 0) && e.cancelable) e.preventDefault();
+          return;
+        }
         if (dx > dy || (e.timeStamp - t0 > 220 && !latest.current.point)) mine_ = true;
         else if (e.timeStamp - t0 > 220 && x < (seen()?.plot ?? 0)) {
           if (e.cancelable) e.preventDefault();
