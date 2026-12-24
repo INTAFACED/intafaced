@@ -29,6 +29,8 @@ import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
 
+export { startAhead } from './liquid.ts';
+
 const FORMS = new Set([
   'swap',
   'trade',

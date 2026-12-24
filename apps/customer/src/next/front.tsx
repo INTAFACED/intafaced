@@ -33,8 +33,13 @@ const bring = async <K extends NextPage>(is: K): Promise<void> => {
   const { default: page } = await LOADS[is]();
   here[is] = page as Pages[K];
 };
+/** The page that this address opens. Its glass starts now, while the server is still asked who this is. */
+const bringFirst = async (is: Product): Promise<void> => {
+  await bring(is);
+  if (is === 'home') (await LOADS.home()).startAhead();
+};
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
-const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
+const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bringFirst(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
@@ -50,7 +55,7 @@ const productOf = (at: Visit): Product => (small() ? 'phone' : at.room === 'desk
 export function comeAlong(): void {
   const at = visitAt(location),
     is = productOf(at);
-  void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
+  void (at.room === 'door' ? behindDoor(is) : bringFirst(is)).catch(() => undefined);
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. */

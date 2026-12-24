@@ -48,7 +48,7 @@ export const useStanding = (): Pool | null => useSyncExternalStore(watchStanding
 const RISES = 1000;
 /** `long`: the canvas is as tall as what scrolls in it, so glass and letters move as one. */
 export function Pool({ calm = 0, long, children }: { calm?: number; long?: boolean; children: ReactNode }): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null),
+  const lies = useRef<HTMLDivElement>(null),
     made = useRef<Liquid | null>(null),
     sizes = useRef<ResizeObserver | null>(null),
     until = useRef(0),
@@ -80,7 +80,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   useLayoutEffect(() => {
     let l: Liquid;
     try {
-      l = new Liquid(ink.current!);
+      l = new Liquid(lies.current!);
     } catch {
       setBare(true);
       return;
@@ -91,8 +91,8 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
     const read = (): void => {
-      const at = ink.current!.getBoundingClientRect(),
-        z = at.width ? ink.current!.clientWidth / at.width : 1,
+      const at = l.canvas.getBoundingClientRect(),
+        z = at.width ? l.canvas.clientWidth / at.width : 1,
         now = performance.now();
       // How far a pane has come up is asked only while it comes up: that question costs more than where it stands.
       for (const [el, { since, ...k }] of looks.current) {
@@ -157,7 +157,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     document.addEventListener('pointermove', drag, quiet);
     const o = new ResizeObserver(() => pool.stir(500));
     o.observe(document.documentElement);
-    if (ink.current!.parentElement) o.observe(ink.current!.parentElement);
+    if (l.place.parentElement) o.observe(l.place.parentElement);
     // One card that grows moves the ones below it, so the glass follows in the same moment.
     const each = (sizes.current = new ResizeObserver(() => pool.stir(120)));
     for (const el of looks.current.keys()) each.observe(el);
@@ -190,7 +190,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   }, [calm]);
   return (
     <PoolIs.Provider value={pool}>
-      <canvas ref={ink} className={`pool${long ? ' long' : ''}${bare ? ' bare' : ''}`} aria-hidden />
+      <div ref={lies} className={`pool${long ? ' long' : ''}${bare ? ' bare' : ''}`} aria-hidden />
       {children}
     </PoolIs.Provider>
   );
@@ -259,7 +259,7 @@ function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: n
     const l = pool.liquid,
       sheet = ink.current!.parentElement!;
     if (!l) return;
-    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.canvas.nextElementSibling : null),
+    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.place.nextElementSibling : null),
       paint = (): void => g.paint(),
       free = l.cover();
     g.place();

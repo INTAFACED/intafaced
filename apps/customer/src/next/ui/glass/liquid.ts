@@ -149,15 +149,159 @@ const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
   WET = [4, 5] as const;
 
+/** The canvas and everything the graphics chip keeps for it that is the same on every page. */
+class Chip {
+  readonly gl: WebGL2RenderingContext;
+  readonly prog: Record<Name, WebGLProgram>;
+  at!: Record<Name, Record<string, WebGLUniformLocation | null>>;
+  quad!: WebGLVertexArrayObject;
+  paneVao!: WebGLVertexArrayObject;
+  buf!: WebGLBuffer;
+  private done = false;
+  /** Hands the chip its programs and asks nothing: whoever asks waits until all of them are compiled. */
+  constructor(readonly canvas = document.createElement('canvas')) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('no webgl2');
+    this.gl = gl;
+    const make = (v: string, f: string): WebGLProgram => {
+      const p = gl.createProgram();
+      for (const [k, src] of [
+        [gl.VERTEX_SHADER, v],
+        [gl.FRAGMENT_SHADER, f],
+      ] as const) {
+        const s = gl.createShader(k)!;
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+      }
+      gl.bindAttribLocation(p, 0, 'a');
+      gl.linkProgram(p);
+      return p;
+    };
+    this.prog = { flow: make(QUAD, FLOW), soft: make(QUAD, SOFT), ground: make(QUAD, GROUND), pane: make(PANE_V, PANE_F) };
+  }
+  finish(): this {
+    if (this.done) return this;
+    this.done = true;
+    const { gl, prog } = this;
+    for (const p of Object.values(prog))
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        const said = gl.getAttachedShaders(p)?.map((one) => gl.getShaderInfoLog(one)) ?? [];
+        throw new Error([gl.getProgramInfoLog(p), ...said].filter(Boolean).join('\n') || 'link');
+      }
+    const of = (p: WebGLProgram, ...n: string[]): Record<string, WebGLUniformLocation | null> =>
+      Object.fromEntries(n.map((x) => [x, gl.getUniformLocation(p, x)]));
+    this.at = {
+      flow: of(prog.flow, 'size', 't', 'calm', 'hue', 'upto', 'ink', 'base'),
+      soft: of(prog.soft, 's', 'step'),
+      ground: of(prog.ground, 's', 's2', 'grain', 'far'),
+      pane: of(prog.pane, 'clear', 'clear2', 'frost', 'frost2', 'screen', 'lamp', 'k', 'far', 'fill', 'rimc'),
+    };
+    gl.useProgram(prog.soft);
+    gl.uniform1i(this.at.soft['s']!, 0);
+    gl.useProgram(prog.ground);
+    gl.uniform1i(this.at.ground['s']!, 0);
+    gl.uniform1i(this.at.ground['s2']!, 1);
+    gl.uniform1f(this.at.ground['grain']!, 0.012);
+    gl.useProgram(prog.pane);
+    ['clear', 'clear2', 'frost', 'frost2'].forEach((n, i) => gl.uniform1i(this.at.pane[n]!, i));
+    const corners = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const base = (): WebGLVertexArrayObject => {
+      const v = gl.createVertexArray();
+      gl.bindVertexArray(v);
+      gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      return v;
+    };
+    this.quad = base();
+    this.paneVao = base();
+    this.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    for (const [name, n, at] of [
+      ['box', 4, 0],
+      ['tint', 4, 4],
+      ['how', 4, 8],
+      ['on', 1, 12],
+    ] as const) {
+      const i = gl.getAttribLocation(prog.pane, name);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, gl.FLOAT, false, 52, at * 4);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    return this;
+  }
+  /** One picture of four points with every program. The chip makes the last part of a program only when something is drawn with it. */
+  try(): void {
+    const { gl, prog } = this,
+      t = gl.createTexture(),
+      f = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2, 2);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.quad);
+    gl.useProgram(prog.soft);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.viewport(0, 0, 2, 2);
+    gl.useProgram(prog.flow);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(prog.ground);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.useProgram(prog.pane);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.paneVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(13), gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+    gl.deleteFramebuffer(f);
+    gl.deleteTexture(t);
+    gl.flush();
+  }
+}
+/** The next page's canvas: started before that page is drawn, or left by the page before it. */
+let ahead: Chip | null = null;
+/** The page isn't there yet, and the chip has nothing to do: it can compile meanwhile, and the first picture doesn't hold up the page for it. */
+export function startAhead(): void {
+  if (ahead) return;
+  let chip: Chip;
+  try {
+    chip = ahead = new Chip();
+  } catch {
+    // no graphics here: the page finds that out by itself, and says it with a plain ground
+    return;
+  }
+  const compiled = chip.gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
+  if (!compiled) return;
+  const look = (): void => {
+    if (ahead !== chip) return;
+    if (Object.values(chip.prog).some((p) => !chip.gl.getProgramParameter(p, compiled.COMPLETION_STATUS_KHR))) {
+      setTimeout(look, 8);
+      return;
+    }
+    try {
+      chip.finish().try();
+    } catch {
+      ahead = null;
+    }
+  };
+  setTimeout(look, 8);
+}
+
 export class Liquid {
   readonly panes = new Map<unknown, Pane>();
+  readonly canvas: HTMLCanvasElement;
+  private readonly chip: Chip;
   private readonly gl: WebGL2RenderingContext;
-  private readonly prog: Record<Name, WebGLProgram>;
-  private readonly at: Record<Name, Record<string, WebGLUniformLocation | null>>;
+  private readonly prog: Chip['prog'];
+  private readonly at: Chip['at'];
   private readonly tex: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number }[] = [];
-  private readonly quad: WebGLVertexArrayObject;
-  private readonly paneVao: WebGLVertexArrayObject;
-  private readonly buf: WebGLBuffer;
   private data = new Float32Array(0);
   private many = 0;
   private packed = 0;
@@ -198,70 +342,17 @@ export class Liquid {
   calm = 0;
   still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   seed: number | null = null;
-  constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('no webgl2');
+  /** `place`: where its canvas lies as long as it lives. */
+  constructor(readonly place: HTMLElement) {
+    const kept = ahead?.gl.isContextLost() ? null : ahead;
+    ahead = null;
+    this.chip = (kept ?? new Chip()).finish();
+    const { gl } = this.chip;
     this.gl = gl;
-    const make = (v: string, f: string): WebGLProgram => {
-      const p = gl.createProgram();
-      for (const [k, src] of [
-        [gl.VERTEX_SHADER, v],
-        [gl.FRAGMENT_SHADER, f],
-      ] as const) {
-        const s = gl.createShader(k)!;
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-        gl.attachShader(p, s);
-      }
-      gl.bindAttribLocation(p, 0, 'a');
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
-      return p;
-    };
-    this.prog = { flow: make(QUAD, FLOW), soft: make(QUAD, SOFT), ground: make(QUAD, GROUND), pane: make(PANE_V, PANE_F) };
-    const of = (p: WebGLProgram, ...n: string[]): Record<string, WebGLUniformLocation | null> =>
-      Object.fromEntries(n.map((x) => [x, gl.getUniformLocation(p, x)]));
-    this.at = {
-      flow: of(this.prog.flow, 'size', 't', 'calm', 'hue', 'upto', 'ink', 'base'),
-      soft: of(this.prog.soft, 's', 'step'),
-      ground: of(this.prog.ground, 's', 's2', 'grain', 'far'),
-      pane: of(this.prog.pane, 'clear', 'clear2', 'frost', 'frost2', 'screen', 'lamp', 'k', 'far', 'fill', 'rimc'),
-    };
-    gl.useProgram(this.prog.soft);
-    gl.uniform1i(this.at.soft['s']!, 0);
-    gl.useProgram(this.prog.ground);
-    gl.uniform1i(this.at.ground['s']!, 0);
-    gl.uniform1i(this.at.ground['s2']!, 1);
-    gl.uniform1f(this.at.ground['grain']!, 0.012);
-    gl.useProgram(this.prog.pane);
-    ['clear', 'clear2', 'frost', 'frost2'].forEach((n, i) => gl.uniform1i(this.at.pane[n]!, i));
-    const corners = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const base = (): WebGLVertexArrayObject => {
-      const v = gl.createVertexArray();
-      gl.bindVertexArray(v);
-      gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      return v;
-    };
-    this.quad = base();
-    this.paneVao = base();
-    this.buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
-    for (const [name, n, at] of [
-      ['box', 4, 0],
-      ['tint', 4, 4],
-      ['how', 4, 8],
-      ['on', 1, 12],
-    ] as const) {
-      const i = gl.getAttribLocation(this.prog.pane, name);
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, n, gl.FLOAT, false, 52, at * 4);
-      gl.vertexAttribDivisor(i, 1);
-    }
+    this.prog = this.chip.prog;
+    this.at = this.chip.at;
+    this.canvas = this.chip.canvas;
+    place.append(this.canvas);
     for (let i = 0; i < 6; i++) {
       const t = gl.createTexture(),
         f = gl.createFramebuffer();
@@ -273,7 +364,7 @@ export class Liquid {
       this.size();
       if (this.stale) this.draw(false);
     });
-    this.sizes.observe(canvas);
+    this.sizes.observe(this.canvas);
     addEventListener('pointermove', this.point, { passive: true });
     for (const k of HANDS) addEventListener(k, this.here, { capture: true, passive: true });
     this.offAway = onAway(() => {
@@ -290,7 +381,16 @@ export class Liquid {
     removeEventListener('pointermove', this.point);
     for (const k of HANDS) removeEventListener(k, this.here, { capture: true });
     this.offAway();
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.canvas.remove();
+    // The next page with glass takes the programs over. The pictures go: they are as large as the page.
+    const { gl } = this;
+    for (const { t, f } of this.tex) {
+      gl.deleteTexture(t);
+      gl.deleteFramebuffer(f);
+    }
+    this.canvas.width = this.canvas.height = 1;
+    if (ahead) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    else ahead = this.chip;
   }
   private point = (e: PointerEvent): void => {
     this.aim = [e.clientX / innerWidth, e.clientY / innerHeight];
@@ -428,7 +528,7 @@ export class Liquid {
         gl.viewport(0, 0, x.w, x.h);
       };
     gl.disable(gl.BLEND);
-    gl.bindVertexArray(this.quad);
+    gl.bindVertexArray(this.chip.quad);
     gl.activeTexture(gl.TEXTURE0);
     gl.useProgram(this.prog.flow);
     into(NEAR[i]!);
@@ -476,7 +576,7 @@ export class Liquid {
     }
     this.many = n;
     this.packed = k;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.chip.buf);
     if (n) gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, n * 13), gl.DYNAMIC_DRAW);
   }
   private draw(turns: boolean): void {
@@ -533,7 +633,7 @@ export class Liquid {
     gl.useProgram(this.prog.ground);
     see(NEAR[this.back]!, NEAR[1 - this.back]!, FROST[this.back]!, FROST[1 - this.back]!);
     gl.uniform1f(at.ground['far']!, far);
-    gl.bindVertexArray(this.quad);
+    gl.bindVertexArray(this.chip.quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (this.many) this.glass(W, H, k, far);
     this.watch.end();
@@ -550,7 +650,7 @@ export class Liquid {
     gl.uniform3fv(at.pane['rimc']!, is.subarray(33, 36));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.paneVao);
+    gl.bindVertexArray(this.chip.paneVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.many);
   }
 }
