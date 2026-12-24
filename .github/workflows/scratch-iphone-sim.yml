@@ -20,6 +20,7 @@ jobs:
           - { name: big-send, type: iPhone 16, flow: 3-send }
           - { name: small-door, type: iPhone SE (3rd generation), flow: 4-door }
           - { name: big-away, type: iPhone 16, flow: 5-link-and-away }
+          - { name: small-close, type: iPhone SE (3rd generation), flow: 6-close }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

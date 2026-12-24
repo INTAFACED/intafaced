@@ -1,0 +1,24 @@
+appId: com.apple.mobilesafari
+---
+- openLink: 'http://127.0.0.1:3210/home'
+- runScript: { file: wait.js, env: { MS: '9000' } }
+- runScript: { file: at.js, env: { WHAT: 'Markets' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2000' } }
+- runScript: { file: at.js, env: { WHAT: 'Bitcoin' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '3500' } }
+- takeScreenshot: 6a-coin
+- runScript: { file: at.js, env: { WHAT: 'Futures' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '1500' } }
+- takeScreenshot: 6b-futures
+- runScript: { file: at.js, env: { WHAT: 'Close$' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '3000' } }
+- takeScreenshot: 6c-review
+- runScript: { file: at.js, env: { WHAT: '.hold' } }
+- longPressOn: { point: '${output.at}' }
+- takeScreenshot: 6d-held
+- runScript: { file: wait.js, env: { MS: '3000' } }
+- takeScreenshot: 6e-after
