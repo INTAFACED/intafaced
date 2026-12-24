@@ -62,7 +62,7 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
       ['New device sign-in', 'A new device was approved and signed in to your account. If that wasn’t you, press “Somebody got in”.'],
       ['Password changed', 'The password of your account was changed. If that wasn’t you, press “Somebody got in”.'],
     ]) {
-      const title = page.getByText(what, { exact: true });
+      const title = page.getByRole('region', { name: 'What happened', exact: true }).getByText(what, { exact: true });
       await expect(title).toHaveCount(1, { timeout: 2500 });
       await expect(title).toBeVisible();
       await expect(title.locator('..')).toContainText(words);
@@ -81,7 +81,7 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   await account();
   await once();
   for (const what of ['Password changed', 'New device sign-in']) {
-    const row = page.getByText(what, { exact: true }).locator('../..');
+    const row = page.getByRole('region', { name: 'What happened', exact: true }).getByText(what, { exact: true }).locator('../..');
     await row.scrollIntoViewIfNeeded();
     await expect(row.getByRole('img', { name: 'New', exact: true })).toHaveCount(0, wait);
   }
