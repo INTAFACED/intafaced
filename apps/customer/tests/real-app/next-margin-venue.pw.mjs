@@ -81,7 +81,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     await reviewBox.getByText('Order details', { exact: true }).click();
     const delta = toUnits(amount) * (adding ? 1n : -1n);
     const used = toUnits(summary.usedMargin);
-    await expect(label('Margin used')).toHaveText(cash(used) + ' → ' + cash(used + delta), wait);
+    await expect(label('Set aside')).toHaveText(cash(used) + ' → ' + cash(used + delta), wait);
     await expect(label('Liquidation')).toContainText('→');
     expect(await own()).toEqual(before);
     expect(sent()).toHaveLength(n);

@@ -35,7 +35,7 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, freed, kept, once, opposes, setAside } from './aside';
+import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
@@ -897,7 +897,7 @@ function afterOpen(
   const [alone, equity] = [marginMode === 'isolated', less(now.equity, lost === null ? null : str(lost))];
   // Orders on the other side would now close a part of this trade and need less for themselves: only the exchange knows how much.
   const shifts = f.orders.some(
-    (o) => o.symbol === f.market.symbol && opposes(o, side === 'buy' ? 'long' : 'short') && dec(o.locked) !== ZERO,
+    (o) => o.symbol === f.market.symbol && opposes(o, side === 'buy' ? 'long' : 'short') && keptBy(o, f) !== ZERO,
   );
   if (shifts || behind === null || above === null || paid === null || lost === null) return { equity, free: null, marginUsed: null };
   return {

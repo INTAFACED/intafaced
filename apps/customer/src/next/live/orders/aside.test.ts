@@ -182,6 +182,28 @@ describe('what the exchange doesn’t say is never said as a sum', () => {
     expect([preview.before.marginUsed, preview.after.marginUsed]).toEqual([null, null]);
   });
 
+  // An exchange may be read order by order, as if none of them closed anything.
+  it('when orders go against a trade and each says a margin as if it opened one', async () => {
+    const { x, tab } = counting();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    const sells = (amount: string) => x.place({ symbol: BTC, side: 'sell', type: 'limit', price: '55000', amount, reduceOnly: false });
+    const says = (locked: (amount: string) => string) => {
+      for (const o of x.resting(BTC).filter((one) => !one.trigger)) x.orders.set(o.venueClientOrderId!, { ...o, locked: locked(o.amount) });
+    };
+    const full = (amount: string) => `${Number(amount) * 11000}`;
+    const stop = { do: 'protect', market: BTC, stop: '49000', target: 'keep' } as const;
+    sells('0.3');
+    says(full);
+    // It only closes a part of the 0.4, so it keeps nothing, whatever is said of it.
+    expect((await reviewed(tab, stop)).preview.before.marginUsed).toBe('4000');
+    sells('0.2');
+    says(full);
+    expect((await reviewed(tab, stop)).preview.before.marginUsed).toBeNull();
+    // The other kind of exchange: the first closes 0.3, the second 0.1, and 0.1 of it needs its 1,100.
+    says((amount) => (amount === '0.3' ? '0' : '1100'));
+    expect((await reviewed(tab, stop)).preview.before.marginUsed).toBe('5100');
+  });
+
   // The part of an order that closes a trade keeps nothing. Once that trade is gone the same order opens one, and needs its margin.
   it('when an order that stays would no longer close the trade', async () => {
     const { x, tab } = counting();

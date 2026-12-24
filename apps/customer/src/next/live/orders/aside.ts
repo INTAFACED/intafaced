@@ -3,7 +3,7 @@
  * margin in one figure and says the rest order by order, so every review adds them up here and nowhere else. What it doesn't say is null.
  */
 import type { VenueAccountSummary, VenueOrder, VenuePosition } from '../../../features/trade/plain';
-import { add, dec, str, ZERO, type Scaled } from './amounts';
+import { add, dec, str, times, ZERO, type Scaled } from './amounts';
 import { tradesCoins } from './words';
 
 /** The account's own figures, with what is open and what waits in it. */
@@ -18,16 +18,28 @@ const opens = (o: VenueOrder): boolean => !o.reduceOnly && !o.trigger;
 /** It goes against what is open in its market, so what it closes of that needs no margin. */
 export const opposes = (o: VenueOrder, side: 'long' | 'short'): boolean => opens(o) && (o.side === 'buy') === (side === 'short');
 
+/** With all its size, as if it closed nothing. */
+const inFull = (o: VenueOrder, leverageBps: number): Scaled => (times(dec(o.remaining)!, dec(o.price)!) * 10_000n) / BigInt(leverageBps);
+/**
+ * What an order against an open trade keeps. It closes that trade first, and only what goes beyond it needs margin. One exchange says exactly
+ * that. Another is read order by order as if none of them closed anything: then the sum is known only where all of them together just close.
+ */
+function against(o: VenueOrder, trade: VenuePosition, orders: readonly VenueOrder[]): Scaled | null {
+  const all = orders.filter((one) => one.symbol === o.symbol && opposes(one, trade.side));
+  if (all.reduce((sum, one) => add(sum, dec(one.remaining)!), ZERO) <= dec(trade.size)!) return ZERO;
+  return all.some((one) => (dec(one.locked) ?? ZERO) < inFull(one, trade.leverageBps)) ? dec(o.locked) : null;
+}
 /** The dollars one order keeps. Null: it has to keep some, and the exchange doesn't say how many. */
-function keptBy(o: VenueOrder, { summary, positions }: Held): Scaled | null {
+export function keptBy(o: VenueOrder, { summary, positions, orders }: Held): Scaled | null {
   if (!opens(o)) return dec(o.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   if (tradesCoins(o.symbol) && o.side === 'sell') return ZERO;
   if (summary && moneyOf(o.lockedAsset) !== moneyOf(summary.asset)) return ZERO;
+  if (dec(o.remaining) === ZERO) return ZERO;
+  const trade = positions.find((one) => one.symbol === o.symbol);
+  if (trade && opposes(o, trade.side)) return against(o, trade, orders);
   const locked = dec(o.locked);
-  if (locked === null || locked !== ZERO) return locked;
-  const held = positions.find((one) => one.symbol === o.symbol);
-  return dec(o.remaining) === ZERO || (held !== undefined && opposes(o, held.side)) ? ZERO : null;
+  return locked === ZERO ? null : locked;
 }
 /** What all of these keep. */
 export const kept = (orders: readonly VenueOrder[], held: Held): Scaled | null =>
@@ -84,7 +96,7 @@ export function freed(gone: readonly VenueOrder[], held: Held): Scaled | null {
   const shifts = held.positions.some(
     ({ symbol, side }) =>
       gone.some((o) => o.symbol === symbol && opposes(o, side)) &&
-      held.orders.some((o) => !gone.includes(o) && o.symbol === symbol && opposes(o, side) && dec(o.locked) !== ZERO),
+      held.orders.some((o) => !gone.includes(o) && o.symbol === symbol && opposes(o, side) && keptBy(o, held) !== ZERO),
   );
   return shifts ? null : kept(gone, held);
 }
