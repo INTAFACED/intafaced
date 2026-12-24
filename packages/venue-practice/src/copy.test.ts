@@ -324,6 +324,26 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await fillsOf(w, who)).toHaveLength(1);
   });
 
+  // Catches: a crowd that isn't told to wait, or somebody in it who gets no copy, two, or one of an account that nobody read for them.
+  it('of twelve at once five are read, the others hear how many are before them, and each has one copy in the end', async () => {
+    const from = rich();
+    const w = start(from);
+    from.hold();
+    const crowd = Array.from({ length: 12 }, (_, i) => ({ who: person(`crowd-${i}`), address: `0x${(i + 16).toString(16).repeat(20)}` }));
+    const all = () => Promise.all(crowd.map(({ who }) => view(w, who)));
+    for (const { who, address } of crowd) await w.venue.readForCopy(who.account, { address });
+    // They press again while they wait: it stays the same wish, and the same place.
+    for (const { who, address } of crowd) await w.venue.readForCopy(who.account, { address });
+    const waits = (await all()).filter(({ reading }) => reading?.state === 'waiting');
+    expect(waits.map(({ reading }) => reading?.ahead)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    from.letGo();
+    await vi.waitFor(async () =>
+      expect((await all()).every(({ reading, copy }) => copy !== null && copy.reading === reading?.id)).toBe(true),
+    );
+    expect((await all()).map(({ copy }) => copy?.address)).toEqual(crowd.map(({ address }) => address));
+    expect(from.account.mock.calls.map(([address]) => address).sort()).toEqual(crowd.map(({ address }) => address).sort());
+  });
+
   it('who has traded is asked first, their account is set aside whole, and it comes back as it was', async () => {
     const from = rich();
     const w = start(from);
