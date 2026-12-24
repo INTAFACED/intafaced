@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { sameReduction } from './protection';
+import { aged, asRead, coverage, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
@@ -22,6 +22,14 @@ const review = (share: '1' | '0.5', draft: Partial<Close> = {}, preview: Partial
     ...more,
   }) as Reviewed;
 const problem = { field: 'market', words: 'TEST', weight: 'warns' } as const;
+
+// Catches: "No stop" said of a position whose stop stands at the exchange, because the orders were never read and the position is old.
+it('an exit nobody has read is unknown, also once the position itself is old', () => {
+  const never = aged(was({ guards: [], guardsRead: 'unknown' }));
+  expect([asRead(never).status, asRead(never, 'target').status, coverage(never).status]).toEqual(['Unknown', 'Unknown', 'Unknown']);
+  const read = aged(was({ guards: [], guardsRead: 'known' }));
+  expect([asRead(read).status, coverage(read).status]).toEqual(['No stop', 'Check exits']);
+});
 
 describe('holding Close or Half', () => {
   it('sends the close that the row said', () => {
