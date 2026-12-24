@@ -5,8 +5,9 @@ import * as account from '../account';
 import { markets, quote } from '../market';
 import { mayLeave, ownAccount, places } from '../money';
 import { derive } from '../store';
+import { untold } from '../trades';
 import { find } from './help';
-import { isAbove, told, valueOf, type ToldReads } from './told';
+import { isAbove, isBare, isWeak, told, valueOf, type ToldReads } from './told';
 
 const MOST = 6;
 const ALWAYS = ['How do stops work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
@@ -22,6 +23,7 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
     orders,
     past,
     trades,
+    untold,
     fills,
     events,
     places,
@@ -43,10 +45,9 @@ export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'ask
       const now = <T>(one: Live<T>): T | null => valueOf({ read: () => get(one) });
       const [who, open, account] = [now(reads.who), now(reads.positions) ?? [], now(reads.account)];
       if (who?.as !== 'person') return { is: 'known', value: ALWAYS, at: 0 };
-      const bare = open.some((one) => !one.stop && one.guardsRead !== 'unknown' && one.guardsRead !== 'old');
       const theirs = [
         who.blocked !== null && 'Why can’t I trade?',
-        bare && 'Which have no stop?',
+        open.some(isBare) ? 'Which have no stop?' : open.some(isWeak) && 'Are my positions protected?',
         now(reads.events)?.some((one) => one.what === 'deposit' && one.state === 'on its way') && 'Where is my deposit?',
         isAbove(account?.marginUsed) && 'Why can’t I withdraw?',
         now(reads.past)?.some((one) => one.ended === 'refused' || one.ended === 'failed') && 'Why was my order refused?',

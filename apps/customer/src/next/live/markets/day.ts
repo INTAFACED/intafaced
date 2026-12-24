@@ -7,7 +7,7 @@ import * as market from '../market';
 import { holdings } from '../money';
 import { owner, userId } from '../services';
 import { derive, type Store } from '../store';
-import { trades } from '../trades';
+import { trades, untold } from '../trades';
 import { createAway } from './away';
 import { createMarkets, type MarketPart } from './index';
 import { everyDay, everyHour } from './pasts';
@@ -37,7 +37,8 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
   const { positions, fills, past } = account;
   const { markets, quotes, prices } = market;
   const candles = (id: string) => market.candles(id, '1d');
-  const part = createMarkets({ markets, quotes, prices, days: everyDay, hours: everyHour, candles, positions, trades, now: Date.now });
+  const pasts = { days: everyDay, hours: everyHour, candles };
+  const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, now: Date.now });
   const { away, start } = createAway({
     userId,
     assets: part.assets,

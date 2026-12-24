@@ -28,6 +28,7 @@ import type {
 import type { Place } from '../../plug/money';
 import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
+import type { Untold } from '../trades-of';
 import { find } from './help';
 import { spanOf, type Span } from './when';
 
@@ -38,6 +39,8 @@ export interface ToldReads {
   orders: Live<readonly Order[]>;
   past: Live<readonly Past[]>;
   trades: Live<readonly Trade[]>;
+  /** Those that ended in the same time and aren't in `trades`, because they began before it. */
+  untold: Live<readonly Untold[]>;
   fills: Live<readonly Fill[]>;
   events: Live<readonly Event[]>;
   places: Live<readonly Place[]>;
@@ -180,16 +183,34 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
   return { title, lines: near.map(line), go: DESK, topic, about: NOTHING };
 }
 
+/** It has no stop, and that was read. */
+export const isBare = (one: Position): boolean => !one.stop && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
+/** Its stop closes only a part of it, or nothing because the liquidation comes first. */
+export const isWeak = (one: Position): boolean => one.stop?.covers !== undefined;
+
 function stops(open: readonly Position[], topic: Topic | null): Told {
-  const bare = open.filter((one) => !one.stop && one.guardsRead !== 'unknown' && one.guardsRead !== 'old');
+  const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
+  // rounded down: never said to cover more than it does
+  const covered = (covers: Dec) => `${toFixedString(roundScaled(times(scaled(covers), 100n * SCALE), 1, 'down'), 1)}%`;
   const unsure = open.some((one) => !one.stop && !bare.includes(one));
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
     if (!one.stop) return { words, text: bare.includes(one) ? 'No stop' : 'Not known', bad: true };
-    return { words: `${words}, stop at $${shown(one.stop.trigger)}`, ...(one.stop.result ? { amount: one.stop.result } : { text: 'set' }) };
+    const { covers, result, trigger } = one.stop;
+    const at = `${words}, stop at $${shown(trigger)}`;
+    if (covers !== undefined)
+      return { words: at, text: isAbove(covers) ? `Covers ${covered(covers)}` : 'Liquidation comes first', bad: true };
+    return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
-  const names = bare.map((one) => coinOf(one.market)).join(', ');
-  const title = names ? `No stop on ${names}` : unsure ? 'Not every stop could be read' : 'Every position has a stop';
+  const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');
+  const title =
+    bare.length > 0
+      ? `No stop on ${names(bare)}`
+      : weak.length > 0
+        ? `Not fully protected: ${names(weak)}`
+        : unsure
+          ? 'Not every stop could be read'
+          : 'Every position has a stop';
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
@@ -232,10 +253,19 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
 
 /** What their closed trades did in the time they named: each of its days, and the three that say most. */
 function closed(reads: ToldReads, span: Span, asked: string): Told | null {
-  const all = valueOf(reads.trades);
-  if (!all) return null;
+  const [all, untold] = [valueOf(reads.trades), valueOf(reads.untold)];
+  if (!all || !untold) return null;
   const inside = (from: Time, to: Time) => all.filter((one) => one.closedAt >= from && one.closedAt < to);
+  const older = (from: Time, to: Time) => untold.filter((one) => one.at >= from && one.at < to);
   const mine = inside(span.from, span.to);
+  const missing = older(span.from, span.to);
+  const notKnown = missing
+    .slice(0, 3)
+    .map((one): Line => ({ words: `${coinOf(one.market)}, ${day(one.at, true)}, opened over a week ago`, text: 'Not known', bad: true }));
+  if (mine.length === 0 && missing.length > 0) {
+    const what = missing.length === 1 ? 'An older trade' : `${missing.length} older trades`;
+    return { title: `${what} closed ${span.words}, result not known`, lines: notKnown, go: DESK, topic: null, about: NOTHING };
+  }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
     const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: one.profit }));
@@ -248,7 +278,8 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
     const those = inside(from, next.getTime());
     // its noon is that same day in every time zone a person can choose here
     const words = weekdayShort(from + 12 * HOUR);
-    days.push({ words, amount: those.length > 0 ? total(those.map((one) => one.result)) : null });
+    const whole = those.length > 0 && older(from, next.getTime()).length === 0;
+    days.push({ words, amount: whole ? total(those.map((one) => one.result)) : null });
     from = next.getTime();
   }
   const sum = total(mine.map((one) => one.result));
@@ -256,10 +287,14 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   const best = lost.length === 0 || /\b(best|good|well|won|winning)\b/i.test(asked);
   const says = [...(best ? mine : lost)].sort((a, b) => compare(scaled(a.result), scaled(b.result)) * (best ? -1 : 1)).slice(0, 3);
   const made = scaled(sum) < ZERO ? `lost ${usd(sum).slice(1)}` : `made ${usd(sum)}`;
+  const without = missing.length > 0 ? `, without ${missing.length} older` : '';
   return {
-    title: `Your ${mine.length === 1 ? 'trade' : `${mine.length} trades`} ${made} ${span.words}`,
+    title: `Your ${mine.length === 1 ? 'trade' : `${mine.length} trades`} ${made} ${span.words}${without}`,
     ...(days.length > 1 ? { days } : {}),
-    lines: says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: one.result })),
+    lines: [
+      ...notKnown,
+      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: one.result })),
+    ],
     go: DESK,
     topic: null,
     about: NOTHING,

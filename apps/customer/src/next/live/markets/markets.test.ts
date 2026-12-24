@@ -3,6 +3,7 @@ import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedur
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
 import type { Answer } from '../store';
+import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
 import { DAY, HOUR, type Pasts } from './pasts';
 
@@ -62,6 +63,7 @@ function shelf(markets: readonly Market[], quotes: Readonly<Record<MarketId, Quo
     candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
+    untold: cell<readonly Untold[]>(known([])),
     now: () => NOW,
   };
   return { reads, part: () => createMarkets(reads) };
@@ -171,6 +173,8 @@ describe('what one asset did for a person', () => {
     });
     reads.positions.set(known([open('1', null)]));
     expect(valueOf(did.read())?.unread).toEqual(['funding']);
+    reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
+    expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
   });

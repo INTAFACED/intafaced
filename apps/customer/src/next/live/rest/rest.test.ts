@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Account, Event, Fill, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Place } from '../../plug/money';
 import { cell, type Cell } from '../cell';
+import { untoldOf, type Untold } from '../trades-of';
 import { answersFrom } from './index';
 import { spanOf } from './when';
 
@@ -23,6 +24,7 @@ function world() {
     orders: cell<readonly Order[]>(known([])),
     past: cell<readonly Past[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
+    untold: cell<readonly Untold[]>(known([])),
     fills: cell<readonly Fill[]>(known([])),
     events: cell<readonly Event[]>(known([])),
     places: cell<readonly Place[]>(NOT_READ),
@@ -89,6 +91,56 @@ describe('questions about the own account', () => {
     });
     reads.positions.set(known([long('ETH-PERP', { guardsRead: 'unknown' })]));
     expect(told('which have no stop?')?.title).toBe('Not every stop could be read');
+  });
+
+  // Catches: "Every position has a stop" told to somebody whose stop closes a tenth of it, or nothing because the liquidation comes first.
+  it('never calls a position protected when its stop closes only a part of it', () => {
+    const { reads, told, asks } = world();
+    const stop = (covers?: string) => ({ orderId: '1', trigger: '90', result: '-5', open: '-5', ...(covers ? { covers } : {}) });
+    reads.positions.set(
+      known([long('BTC-PERP', { stop: stop('0.10999') }), long('ETH-PERP', { stop: stop('0') }), long('SOL-PERP', { stop: stop() })]),
+    );
+    expect(told('are my positions protected?')).toMatchObject({
+      title: 'Not fully protected: BTC, ETH',
+      lines: [
+        { words: 'BTC long, stop at $90', text: 'Covers 10.9%', bad: true },
+        { text: 'Liquidation comes first', bad: true },
+        { amount: '-5' },
+      ],
+    });
+    expect(asks.read()).toMatchObject({ value: expect.arrayContaining(['Are my positions protected?']) });
+    reads.positions.set(known([long('SOL-PERP', { stop: stop() })]));
+    expect(told('are my positions protected?')?.title).toBe('Every position has a stop');
+  });
+
+  // Catches: a loss that closed yesterday left out of "your trades made $X", because its position was opened before the fills we read.
+  it('says when a trade closed whose beginning it has not read', () => {
+    const { reads, told } = world();
+    const at = NOW - DAY;
+    const fill = (symbol: string, side: 'buy' | 'sell', positionBefore: string, amount = '2') =>
+      ({ symbol, side, positionBefore, amount, price: '10', filledAt: new Date(at).toISOString() }) as Parameters<
+        typeof untoldOf
+      >[0][number];
+    const seen = [fill('ETH-PERP', 'buy', '0'), fill('ETH-PERP', 'sell', '2'), fill('SOL-PERP', 'sell', '5')];
+    expect(untoldOf(seen)).toEqual([]);
+    const older = untoldOf([...seen, fill('BTC-PERP', 'sell', '2')]);
+    expect(older).toEqual([{ market: 'BTC-PERP', at }]);
+    // what a fill that turned opened isn't told either, so its end is missing as well
+    expect(untoldOf([fill('BTC-PERP', 'buy', '0'), fill('BTC-PERP', 'sell', '2', '3'), fill('BTC-PERP', 'buy', '-1', '1')])).toHaveLength(
+      1,
+    );
+
+    reads.untold.set(known(older));
+    expect(told('how did I do yesterday')).toMatchObject({
+      title: 'An older trade closed yesterday, result not known',
+      lines: [{ text: 'Not known' }],
+    });
+    reads.trades.set(known([partial<Trade>({ market: 'ETH-PERP', side: 'long', closedAt: at, result: '7' })]));
+    expect(told('how did I do yesterday')).toMatchObject({
+      title: 'Your trade made $7.00 yesterday, without 1 older',
+      lines: [{ text: 'Not known' }, { amount: '7' }],
+    });
+    expect(told('how am I doing')?.days?.filter((one) => one.amount !== null)).toEqual([]);
   });
 
   // Catches: float sums of money, a fee told as income, and a time that wasn't read answered with the days that were.
