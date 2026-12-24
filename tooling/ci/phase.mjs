@@ -15,6 +15,8 @@ export const KEPT_ROOMS = [2, 3];
 /** The jobs of a CI run on main that only came after the merge: red, each gets its repair, and holds up nothing behind it. */
 const LATE = /^(?:Money rooms \(|Perp desk frame \(|Money browser checks$)/;
 const RED = new Set(['failure', 'timed_out', 'cancelled']);
+/** Whether the beta takes a version without this job: a late one, unless it is a room that also ran before the merge. */
+export const betaMayPass = (name) => LATE.test(name) && !KEPT_ROOMS.some((part) => name.startsWith(`Money rooms (${part}/`));
 export const onlyLateRed = (jobs, early = building) => {
   const red = jobs.filter((j) => RED.has(j.conclusion));
   return early && red.length > 0 && red.every((j) => LATE.test(j.name));

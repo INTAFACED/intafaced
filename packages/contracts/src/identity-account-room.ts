@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import { unsignedAmountSchema } from './wire-amount.js';
 
-const guid = z.string().guid();
 const isoDate = z.string().datetime({ offset: true });
 
 export const totpStatusSchema = z.object({
@@ -142,62 +140,3 @@ export const membershipOfferSchema = z.union([
   z.object({ offered: z.literal(false), code: z.literal('identity.membership_not_offered') }).strict(),
   z.object({ offered: z.literal(true), tiers: z.array(membershipTierSchema), current: z.null() }).strict(),
 ]);
-
-export const partnerEligibilitySchema = z.object({
-  requiredCount: z.number().int().positive(),
-  qualifiedCount: z.number().int().nonnegative(),
-  eligible: z.boolean(),
-});
-export const PARTNER_REJECT_CATEGORIES = ['not_enough_activity', 'incomplete_application', 'compliance', 'other'] as const;
-export const partnerApplicationSchema = z.object({
-  applicationId: z.string().uuid(),
-  state: z.enum(['submitted', 'approved', 'rejected']),
-  qualifiedCount: z.number().int().nonnegative(),
-  requiredCount: z.number().int().positive(),
-  approvalReason: z.string().nullable(),
-  rejectCategory: z.enum(PARTNER_REJECT_CATEGORIES).nullable(),
-  reapplyAt: z.string().nullable(),
-  createdAt: z.string(),
-  decidedAt: z.string().nullable(),
-});
-export const partnerSubTreeSchema = z.object({
-  depth: z.number().int().positive(),
-  members: z.array(z.object({ handle: z.string(), level: z.number().int().positive(), joinedAt: z.string() })),
-  beyondDepth: z.number().int().nonnegative(),
-});
-
-const nonblank = z
-  .string()
-  .min(1)
-  .refine((value) => value.trim().length > 0, 'Expected a published identifier');
-export const referralAmountSchema = unsignedAmountSchema.and(z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/));
-export const referralAccrualSchema = z.object({
-  feeEventId: nonblank,
-  beneficiaryId: guid,
-  payerId: guid,
-  hop: z.number().int().nonnegative(),
-  rate: referralAmountSchema.refine((value) => /^(0(\.\d+)?|1(\.0+)?)$/.test(value), 'Rate exceeds one'),
-  feeAmount: referralAmountSchema,
-  commissionAmount: referralAmountSchema,
-  asset: nonblank,
-  accruedAt: isoDate,
-  sourceModule: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
-});
-export const referralLapseSchema = z.object({
-  state: z.enum(['unset', 'none', 'active']),
-  periodSeconds: z.number().int().positive().nullable(),
-  lastActivityAt: isoDate.nullable(),
-  endsAt: isoDate.nullable(),
-  ended: z
-    .object({
-      userId: z.string().uuid(),
-      referrerId: z.string().uuid(),
-      attributedAt: isoDate,
-      lastActivityAt: isoDate,
-      periodSeconds: z.number().int().positive(),
-      lapsedAt: isoDate,
-    })
-    .nullable(),
-});
-export const referralEdgeSchema = z.object({ userId: guid, referrerId: guid, attributedAt: isoDate }).nullable();
-export const referralAccrualsSchema = (limit: number) => z.object({ rows: z.array(referralAccrualSchema).max(limit) });

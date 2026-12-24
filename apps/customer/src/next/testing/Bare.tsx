@@ -854,6 +854,11 @@ function What({ plug, of, name }: { plug: Plug; of: 'trading' | 'everything'; na
                 {part} <b data-bare={`${of}-${part}`}>{one[part]}</b>{' '}
               </span>
             ))}
+            {one.apart !== undefined && (
+              <span>
+                sub-accounts and vaults <b data-bare={`${of}-apart`}>{one.apart}</b>{' '}
+              </span>
+            )}
           </p>
         )}
       </Shown>

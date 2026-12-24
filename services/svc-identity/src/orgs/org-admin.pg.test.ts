@@ -11,8 +11,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
-import { acceptOrgInvite, addOrgMember, createOrg } from './org-service.js';
-import { getOrg, removeOrgMember, renameOrg } from './org-admin.js';
+import { removeOrgMember } from './org-admin.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -68,30 +67,22 @@ if (!available) {
     await db.drop();
   });
 
+  const seat = (orgId: string, userId: string, role: string) =>
+    db.sql`INSERT INTO organization_members (org_id, user_id, role) VALUES (${orgId}, ${userId}, ${role})`;
+
   async function orgWithTrader() {
     const admin = await register();
     const trader = await register();
-    const org = await createOrg(db.sql, admin.userId, 'TEST Desk');
-    await addOrgMember(db.sql, admin.userId, org.id, trader.userId, 'trader');
-    await acceptOrgInvite(db.sql, trader.userId, org.id);
+    const org = { id: randomUUID() };
+    await db.sql`INSERT INTO organizations (id, name, created_by) VALUES (${org.id}, 'TEST Desk', ${admin.userId})`;
+    await seat(org.id, admin.userId, 'admin');
+    await seat(org.id, trader.userId, 'trader');
     return { admin, trader, org };
   }
+  const membersOf = async (orgId: string) =>
+    (await db.sql<Array<{ user_id: string }>>`SELECT user_id FROM organization_members WHERE org_id = ${orgId}`).map((m) => m.user_id);
 
   describe('organisation reads and upkeep (I-account-lifecycle-05)', () => {
-    it('shows members to a member; a non-member and a missing org get the same not found', async () => {
-      const { admin, trader, org } = await orgWithTrader();
-      const outsider = await register();
-      const seen = await getOrg(db.sql, trader.userId, org.id);
-      expect(seen).toMatchObject({ id: org.id, name: 'TEST Desk', createdBy: admin.userId });
-      expect(seen.members.map((m) => [m.userId, m.role])).toEqual([
-        [admin.userId, 'admin'],
-        [trader.userId, 'trader'],
-      ]);
-      await expect(getOrg(db.sql, outsider.userId, org.id)).rejects.toMatchObject({ code: 'org.not_found' });
-      await expect(getOrg(db.sql, admin.userId, randomUUID())).rejects.toMatchObject({ code: 'org.not_found' });
-      await expect(getOrg(db.sql, admin.userId, '')).rejects.toMatchObject({ code: 'org.id_required' });
-    });
-
     it('an admin removes a member in one step with a history row', async () => {
       const { admin, trader, org } = await orgWithTrader();
       await db.sql`INSERT INTO org_developer_roles (org_id, user_id, role, updated_by) VALUES (${org.id}, ${trader.userId}, 'keys_admin', ${admin.userId})`;
@@ -100,7 +91,7 @@ if (!available) {
         userId: trader.userId,
         removed: true,
       });
-      expect((await getOrg(db.sql, admin.userId, org.id)).members.map((m) => m.userId)).toEqual([admin.userId]);
+      expect(await membersOf(org.id)).toEqual([admin.userId]);
       expect(await history(org.id)).toEqual([
         { kind: 'member_removed', actor_id: admin.userId, subject_id: trader.userId, before: 'trader', after: null },
       ]);
@@ -111,8 +102,7 @@ if (!available) {
     it('a member may leave; a non-admin cannot remove someone else; a non-member is refused', async () => {
       const { admin, trader, org } = await orgWithTrader();
       const other = await register();
-      await addOrgMember(db.sql, admin.userId, org.id, other.userId, 'auditor');
-      await acceptOrgInvite(db.sql, other.userId, org.id);
+      await seat(org.id, other.userId, 'auditor');
       await expect(removeOrgMember(db.sql, trader.userId, org.id, other.userId)).rejects.toMatchObject({ code: 'org.not_admin' });
       const outsider = await register();
       await expect(removeOrgMember(db.sql, outsider.userId, org.id, trader.userId)).rejects.toMatchObject({
@@ -123,10 +113,18 @@ if (!available) {
       expect((await history(org.id)).map((h) => h.kind)).toEqual(['member_removed']);
     });
 
+    it('refuses removing the only admin, in any letter case of the id', async () => {
+      const { admin, org } = await orgWithTrader();
+      await expect(removeOrgMember(db.sql, admin.userId, org.id, admin.userId.toUpperCase())).rejects.toMatchObject({
+        code: 'org.last_admin',
+      });
+      expect(await membersOf(org.id)).toContain(admin.userId);
+    });
+
     it('two admins removing each other at once leave one admin', async () => {
       const { admin, org } = await orgWithTrader();
       const second = await register();
-      await db.sql`INSERT INTO organization_members (org_id, user_id, role) VALUES (${org.id}, ${second.userId}, 'admin')`;
+      await seat(org.id, second.userId, 'admin');
       const results = await Promise.allSettled([
         removeOrgMember(db.sql, admin.userId, org.id, second.userId),
         removeOrgMember(db.sql, second.userId, org.id, admin.userId),
@@ -136,25 +134,6 @@ if (!available) {
         Array<{ n: string }>
       >`SELECT count(*)::text AS n FROM organization_members WHERE org_id = ${org.id} AND role = 'admin'`;
       expect(admins!.n).toBe('1');
-    });
-
-    it('renames by an admin with history; a repeat is a no-op; blank and non-admin are refused', async () => {
-      const { admin, trader, org } = await orgWithTrader();
-      expect(await renameOrg(db.sql, admin.userId, org.id, '  TEST Desk Two ')).toEqual({
-        id: org.id,
-        name: 'TEST Desk Two',
-        changed: true,
-      });
-      expect(await renameOrg(db.sql, admin.userId, org.id, 'TEST Desk Two')).toEqual({ id: org.id, name: 'TEST Desk Two', changed: false });
-      expect(await history(org.id)).toEqual([
-        { kind: 'renamed', actor_id: admin.userId, subject_id: null, before: 'TEST Desk', after: 'TEST Desk Two' },
-      ]);
-      await expect(renameOrg(db.sql, admin.userId, org.id, '   ')).rejects.toMatchObject({ code: 'org.invalid' });
-      await expect(renameOrg(db.sql, admin.userId, org.id, 'x'.repeat(129))).rejects.toMatchObject({ code: 'org.invalid' });
-      await expect(renameOrg(db.sql, trader.userId, org.id, 'Mine')).rejects.toMatchObject({ code: 'org.not_admin' });
-      const outsider = await register();
-      await expect(renameOrg(db.sql, outsider.userId, org.id, 'Mine')).rejects.toMatchObject({ code: 'org.membership_denied' });
-      expect((await getOrg(db.sql, admin.userId, org.id)).name).toBe('TEST Desk Two');
     });
 
     it('maps refusals to tRPC codes through the router', async () => {
@@ -175,17 +154,16 @@ if (!available) {
       };
       const asAdmin = await caller(admin.userId, admin.sessionId);
       expect((await asAdmin.listOrgs()).orgs).toHaveLength(1);
-      expect((await asAdmin.getOrg({ orgId: org.id })).members).toHaveLength(2);
       await expect(asAdmin.removeOrgMember({ orgId: org.id, memberId: admin.userId })).rejects.toMatchObject({
         code: 'CONFLICT',
         message: expect.stringContaining('org.last_admin'),
       });
       const asOutsider = await caller(outsider.userId, outsider.sessionId);
-      await expect(asOutsider.getOrg({ orgId: org.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect((await asOutsider.listOrgs()).orgs).toEqual([]);
+      await expect(asOutsider.removeOrgMember({ orgId: org.id, memberId: trader.userId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       const asTrader = await caller(trader.userId, trader.sessionId);
-      await expect(asTrader.renameOrg({ orgId: org.id, name: 'Mine' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      await expect(asAdmin.renameOrg({ orgId: org.id, name: ' ' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-      expect(await asAdmin.renameOrg({ orgId: org.id, name: 'TEST Renamed' })).toMatchObject({ changed: true });
+      await expect(asTrader.removeOrgMember({ orgId: org.id, memberId: admin.userId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(asAdmin.removeOrgMember({ orgId: randomUUID(), memberId: trader.userId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
   });
 }

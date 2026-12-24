@@ -1,4 +1,4 @@
-import { useState, type FocusEvent, type PointerEvent } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TriangleAlert } from 'lucide-react';
 import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
@@ -14,7 +14,7 @@ import { useLateStopWords } from './late-stop';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
 import { signedMoney } from './signed-money';
-import { inHeldOrder, liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
+import { liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
 import { moneyUnit } from './venue-history-logic';
 
 const NONE: ReadonlySet<string> = new Set();
@@ -24,32 +24,6 @@ export function useNearLiquidation(rows: readonly VenuePosition[]): ReadonlySet<
   const now = rows.filter((row) => nearLiquidation(row, near.has(row.symbol))).map((row) => row.symbol);
   if (now.length !== near.size || now.some((symbol) => !near.has(symbol))) setNear(new Set(now));
   return near;
-}
-
-const inRows = (at: EventTarget | null) => at instanceof Element && at.closest('tbody') !== null;
-
-export function useHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => string, sorts: readonly unknown[], pinned = false) {
-  const now = JSON.stringify(sorts);
-  const [held, setHeld] = useState<{ sort: string; keys: readonly string[] } | null>(null);
-  if (pinned && held === null) setHeld({ sort: now, keys: rows.map(keyOf) });
-  const sort = pinned && held ? held.sort : now;
-  const hold = (on: boolean) => {
-    if (pinned) return;
-    if (!on) setHeld(null);
-    else if (held?.sort !== sort) setHeld({ sort, keys: rows.map(keyOf) });
-  };
-  return {
-    rows: held?.sort === sort ? inHeldOrder(rows, keyOf, held.keys) : rows,
-    holds: {
-      onPointerOver: (e: PointerEvent) => hold(inRows(e.target)),
-      onPointerLeave: (e: PointerEvent<HTMLElement>) =>
-        hold(inRows(document.activeElement) && e.currentTarget.contains(document.activeElement)),
-      onFocus: (e: FocusEvent) => hold(inRows(e.target)),
-      onBlur: (e: FocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) hold(false);
-      },
-    },
-  };
 }
 
 export function StopCell({ stop, side, tick }: { stop: StopState; side: VenuePosition['side']; tick: string | null }) {

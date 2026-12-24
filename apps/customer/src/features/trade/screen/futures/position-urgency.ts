@@ -89,12 +89,6 @@ export function urgencyOf(stop: StopState, near: boolean): string {
   return stop.kind === 'set' && stop.part !== null ? '3' : '4';
 }
 
-export function inHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => string, keys: readonly string[]): readonly Row[] {
-  const place = new Map(keys.map((key, i) => [key, i]));
-  const at = (row: Row) => place.get(keyOf(row)) ?? keys.length;
-  return [...rows].sort((a, b) => at(a) - at(b));
-}
-
 const LIVE_RANK: Partial<Record<string, number>> = { partially_filled: 0, open: 1, pending: 1 };
 const liveRank = (status: string): number => LIVE_RANK[status] ?? 2;
 

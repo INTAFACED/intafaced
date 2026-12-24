@@ -133,6 +133,7 @@ import dex from './local-stack-services/dex.mjs';
 import ws from './local-stack-services/ws.mjs';
 import token from './local-stack-services/token.mjs';
 import trade from './local-stack-services/trade.mjs';
+import { testMoneyLimits } from './test-money-limits.mjs';
 import {
   FOUNDER_VAULT_NAME,
   enrolledFounderPair,
@@ -1424,7 +1425,10 @@ function serviceDefs(secrets) {
     EDGE_UPSTREAMS,
     testChain,
   };
-  return SERVICES.map((service) => service(ctx));
+  return SERVICES.map((service) => {
+    const def = service(ctx);
+    return { ...def, env: () => ({ ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) }) };
+  });
 }
 
 const SCREENING_FILE = path.join(STATE, 'screening.local.json');

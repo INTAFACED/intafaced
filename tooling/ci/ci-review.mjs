@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The CI review: main's copy of this file gives a pull request's diff and the brief (ci-review/REVIEW.md) to an independent
+// The CI review: main's copy of this file gives a pull request's diff and the brief (`briefFor`, in ci-review/) to an independent
 // reviewer, and prints its verdict. The job reads the diff with git and never runs anything from the pull request.
 //   ci-review.mjs review <dir>    asks the reviewer and writes <dir>/verdict.json
 //   ci-review.mjs verdict <dir>   prints it; a FAIL fails the step
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { JOURNEY_TEST } from './journey-pick.mjs';
 import { reachesLook } from './look-paths.mjs';
+import { building } from './phase.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
@@ -377,6 +378,9 @@ export async function ask({ prompt, tier, keys, env = process.env, exec = run, l
 
 // The commands
 
+/** What the review stops: until the launch only what a person would notice and the five that stay (project-state decision PR #5549). */
+export const briefFor = (early = building) => (early ? 'REVIEW.md' : 'REVIEW.launch.md');
+
 // A PASS stands for the very same diff, to the byte, under the same brief, whatever main it sits on. The artifact that
 // says so counts only from a run of this workflow on main's copy, which a pull request can't write.
 export const passName = (number, brief, diff) =>
@@ -413,7 +417,7 @@ async function review(dir) {
 
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
   const decisions = JSON.parse(read('owner-decisions.json')).entries;
-  const brief = read('REVIEW.md').replace('<!-- RELEVANT_OWNER_DECISIONS -->', relevantDecisions(diff, decisions).join('\n'));
+  const brief = read(briefFor()).replace('<!-- RELEVANT_OWNER_DECISIONS -->', relevantDecisions(diff, decisions).join('\n'));
   const name = passName(pull.number, brief, diff);
   const before = await passedBefore(repo, name).catch((e) => void console.log(`no earlier PASS is known: ${e.message}`));
   if (before) return decide({ verdict: 'PASS', findings: [`note: this same diff already passed (${before})`], cleared: [] }, 'carried');

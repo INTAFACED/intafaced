@@ -64,12 +64,13 @@ export function createLasts({ venue, account, preview, setting }: LastsDeps) {
   function askedBy(draft: Draft, now: Counted): OrderAsked | null {
     if (!opens(draft)) return null;
     const terms = setting(draft.market);
-    const { problems, size, exits } = preview(draft);
+    const { problems, size, exits, cover } = preview(draft);
     if (!terms || size === null || problems.some((one) => one.weight === 'stops')) return null;
     const flips = draft.do === 'flip';
     const side = flips ? now.positions.find((one) => one.symbol === draft.market)?.side : draft.side;
     if (!side) return null;
-    const stop = flips ? exits?.stop : draft.stop === 'none' ? null : draft.stop;
+    const along = cover?.taken ? cover.stop : null;
+    const stop = flips ? exits?.stop : draft.stop === 'none' ? along : draft.stop;
     return {
       intent: {
         symbol: draft.market,

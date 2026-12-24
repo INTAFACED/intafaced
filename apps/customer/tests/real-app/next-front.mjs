@@ -73,15 +73,18 @@ const numberIn = (text) => numbersIn(text)[0] ?? null;
  * An amount the desk rounds for the eye and keeps whole in `<data value>`: the whole one. The words a person reads have to be that
  * amount, off by less than their last digit; null when there is no amount.
  */
-async function amountIn(place) {
-  if ((await place.count()) === 0) return null;
-  const { whole, words } = await place.first().evaluate((one) => ({ whole: one.value, words: one.innerText }));
+function wholeOf(one) {
+  if (!one) return null;
+  const { whole, words } = one;
   const said = numberIn(words.replace('$', ''));
   const lastDigit = said?.includes('.') ? `0.${'0'.repeat(said.split('.')[1].length - 1)}1` : '1';
   const off = said === null ? null : toUnits(said) - toUnits(whole);
   if (off === null || (off < 0n ? -off : off) >= toUnits(lastDigit)) throw new Error(`the page says "${words}" for ${whole}`);
   return whole;
 }
+/** Read in one look: what is counted first can be gone before it is read. */
+const amountIn = async (place) =>
+  wholeOf((await place.evaluateAll((all) => all.map((one) => ({ whole: one.value, words: one.innerText }))))[0]);
 
 const fact = (place, name) => place.locator('.pair').filter({ hasText: name });
 /** The trading account's figures as shown; null for one that isn't shown. */
@@ -121,29 +124,39 @@ async function atTheDesk(page) {
 /** One list of the desk. Where several share a place, its tab is pressed first, as a person does. */
 async function listOf(page, name) {
   const called = new RegExp(`^${name}`);
-  const alone = page.locator('section.ledger').filter({ has: page.locator('.head > b', { hasText: called }) });
+  // A list that isn't in front stays in the page, hidden, with a copy of the tabs: only what a person sees counts.
+  const alone = page.locator('section.ledger:visible').filter({ has: page.locator('.head > b', { hasText: called }) });
   // Read by the page's own marks: a receipt that lies over the desk hides what stands behind it from a search by role.
-  const tab = page.locator('[role="tab"]').filter({ hasText: called });
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: called });
   if ((await tab.count()) === 0) return alone;
   if ((await tab.getAttribute('aria-selected')) !== 'true') {
     await windowsAway(page);
     await tab.click();
   }
-  return page.locator('section.ledger').filter({ has: page.locator('[role="tab"][aria-selected="true"]', { hasText: called }) });
+  return page.locator('section.ledger:visible').filter({ has: page.locator('[role="tab"][aria-selected="true"]', { hasText: called }) });
 }
 /** A list as the page shows it: its rows, `none` when its head counts none, `unknown` when it can't say, null while it reads. */
 async function listShown(page, name, amounts = {}) {
   const list = await listOf(page, name);
   if ((await list.count()) === 0) return null;
-  const rows = await list.locator('tbody tr').all();
+  // Below or in place of its rows the desk shows other tables, such as what fits in the account.
+  // All of it in one look: a position that closes takes its row away while somebody reads.
+  const rows = await list.locator('table:is(.openPositions, .openOrders) > tbody > tr').evaluateAll(
+    (all, places) =>
+      all.map((row) => ({
+        cells: [...row.cells].map((cell) => cell.innerText),
+        amounts: places.map(([cell, place]) => {
+          const one = row.querySelector(place);
+          return [cell, one && { whole: one.value, words: one.innerText }];
+        }),
+      })),
+    Object.entries(amounts),
+  );
   if (rows.length > 0)
-    return Promise.all(
-      rows.map(async (row) => {
-        const cells = await row.locator('td').allInnerTexts();
-        for (const [cell, place] of Object.entries(amounts)) cells[cell] = await amountIn(row.locator(place));
-        return cells;
-      }),
-    );
+    return rows.map(({ cells, amounts: found }) => {
+      for (const [cell, one] of found) cells[cell] = wholeOf(one);
+      return cells;
+    });
   const count = list.locator('.tally').or(list.locator('[role="tab"][aria-selected="true"] small'));
   if ((await count.allInnerTexts()).join('').trim() === '0') return 'none';
   // In place of its rows it says why there are none: "Unknown", or what went wrong.

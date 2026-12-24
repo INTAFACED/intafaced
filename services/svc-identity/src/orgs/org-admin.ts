@@ -3,14 +3,6 @@ import { transaction, type Queryable } from '@intafaced/db';
 import { OrgError, requireActorId, requireMemberId, requireOrgId, requireOrgRole, type OrgRole } from './org-service.js';
 
 export type OrgSummary = { readonly id: string; readonly name: string; readonly role: OrgRole; readonly createdAt: string };
-export type OrgDetail = {
-  readonly id: string;
-  readonly name: string;
-  readonly createdBy: string;
-  readonly createdAt: string;
-  readonly members: Array<{ readonly userId: string; readonly handle: string; readonly role: OrgRole; readonly since: string }>;
-};
-
 export class OrgAdminError extends Error {
   constructor(
     message: string,
@@ -19,12 +11,6 @@ export class OrgAdminError extends Error {
     super(message);
     this.name = 'OrgAdminError';
   }
-}
-
-function requireName(value: string | null | undefined): string {
-  const name = typeof value === 'string' ? value.trim() : '';
-  if (name.length < 1 || name.length > 128) throw new OrgError('org name is required', 'org.invalid');
-  return name;
 }
 
 export async function listOrgs(sql: Sql, actorUserId: string | null | undefined): Promise<{ orgs: OrgSummary[] }> {
@@ -36,30 +22,6 @@ export async function listOrgs(sql: Sql, actorUserId: string | null | undefined)
     ORDER BY o.created_at, o.id
   `;
   return { orgs: rows.map((r) => ({ id: r.id, name: r.name, role: requireOrgRole(r.role), createdAt: r.created_at.toISOString() })) };
-}
-
-export async function getOrg(sql: Sql, actorUserId: string | null | undefined, orgId: string | null | undefined): Promise<OrgDetail> {
-  const actor = requireActorId(actorUserId);
-  const org = requireOrgId(orgId);
-  const [row] = await sql<Array<{ id: string; name: string; created_by: string; created_at: Date; is_member: boolean }>>`
-    SELECT o.id, o.name, o.created_by, o.created_at,
-      EXISTS (SELECT 1 FROM organization_members m WHERE m.org_id = o.id AND m.user_id = ${actor}) AS is_member
-    FROM organizations o WHERE o.id = ${org}
-  `;
-  if (!row || !row.is_member) throw new OrgError('Organization not found', 'org.not_found');
-  const members = await sql<Array<{ user_id: string; handle: string; role: string; created_at: Date }>>`
-    SELECT m.user_id, u.handle, m.role, m.created_at
-    FROM organization_members m JOIN users u ON u.id = m.user_id
-    WHERE m.org_id = ${org}
-    ORDER BY m.created_at, m.user_id
-  `;
-  return {
-    id: row.id,
-    name: row.name,
-    createdBy: row.created_by,
-    createdAt: row.created_at.toISOString(),
-    members: members.map((m) => ({ userId: m.user_id, handle: m.handle, role: requireOrgRole(m.role), since: m.created_at.toISOString() })),
-  };
 }
 
 async function lockedSeat(tx: Queryable, actor: string, org: string): Promise<{ name: string; role: OrgRole }> {
@@ -96,27 +58,5 @@ export async function removeOrgMember(
       VALUES (${org}, ${actor}, 'member_removed', ${member}, ${target.role})
     `;
     return { orgId: org, userId: member, removed: true as const };
-  });
-}
-
-export async function renameOrg(
-  sql: Sql,
-  actorUserId: string | null | undefined,
-  orgId: string | null | undefined,
-  name: string | null | undefined,
-): Promise<{ id: string; name: string; changed: boolean }> {
-  const actor = requireActorId(actorUserId);
-  const org = requireOrgId(orgId);
-  const next = requireName(name);
-  return transaction(sql, async (tx) => {
-    const seat = await lockedSeat(tx, actor, org);
-    if (seat.role !== 'admin') throw new OrgError('Only an admin can rename the organization', 'org.not_admin');
-    if (seat.name === next) return { id: org, name: next, changed: false };
-    await tx`UPDATE organizations SET name = ${next} WHERE id = ${org}`;
-    await tx`
-      INSERT INTO organization_history (org_id, actor_id, kind, before, after)
-      VALUES (${org}, ${actor}, 'renamed', ${seat.name}, ${next})
-    `;
-    return { id: org, name: next, changed: true };
   });
 }

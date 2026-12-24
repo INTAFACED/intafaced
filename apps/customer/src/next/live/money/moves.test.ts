@@ -58,6 +58,16 @@ describe('where money is that moves', () => {
     });
   });
 
+  // Catches: a deposit that arrived long ago told as still on its way beside its own arrival, and counted twice.
+  it.each([`421614:${hash('b')}`, `421614:${hash('b')}/1`, `84532:${hash('b')}:0`])(
+    'tells one deposit once, as the exchange names it: %s',
+    (arrivalId) => {
+      const arrivals = [{ ...month.arrivals[0]!, arrivalId }];
+      const deposits = movesOf(movedOf({ ...month, arrivals }), NOW).filter((one) => one.kind === 'deposit');
+      expect(deposits).toMatchObject([{ amount: '700', state: 'arrived' }]);
+    },
+  );
+
   // Catches: a withdrawal without an answer told as failed or as done, so that somebody sends it a second time.
   it('never calls a withdrawal without an answer finished', () => {
     expect(first({ left: [left({ unanswered: true })] })).toMatchObject({ state: 'asking', endedAt: null, now: { where: 'not known' } });
