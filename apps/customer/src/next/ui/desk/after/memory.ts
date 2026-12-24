@@ -25,7 +25,7 @@ export interface Memory {
   bare: Live<Bare | null> & { set(next: Bare | null): void };
   gap: Live<Gap | null>;
   /** What the account made in the gap that ended at `to`: it follows until the return has settled, and then it is the past. */
-  made(to: Time, now: Dec | null): Dec | null;
+  made(to: Time, since: Known<Dec | null>): Dec | null;
   /** The person has read it. */
   forget(): void;
   /** Listens to the page and the line. Returns how to stop. */
@@ -137,7 +137,10 @@ function remember(p: Plug): Memory {
   return {
     bare: p.kept?.<Bare | null>('desk:bare', null) ?? { ...nothing, set() {} },
     gap: gap.live,
-    made(to, now) {
+    made(to, since) {
+      // Being read from the beginning is another account in the place of the one before.
+      if (since.is === 'loading') last = null;
+      const now = 'value' in since ? since.value : null;
       if (now !== null && (last?.to !== to || Date.now() < to + SETTLED)) last = { to, made: now };
       return last?.to === to ? last.made : null;
     },

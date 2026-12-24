@@ -70,7 +70,8 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     live = useMemo(() => plug.money?.activity(ask), [plug, ask]);
   const now = useKnown(live),
     was = useRef<Activity | null>(null);
-  if (now) was.current = now;
+  // Being read from the beginning is another account in the place of the one before: its lines go at once.
+  if (now || live?.read().is === 'loading') was.current = now;
   const a = now ?? was.current,
     sums = a?.sums,
     narrowed = !!(look.span || look.market || text || look.kind !== 'all');
