@@ -29,6 +29,7 @@ import {
   many,
   marketsBy,
   pct,
+  plain,
   tone,
   useKnown,
   usePlug,
@@ -1088,7 +1089,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Trades and fees"
+              name="Your trades, fees inside"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />
@@ -1099,7 +1100,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'line', id: e.id }}
               face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-              name={swapped(plug, e) ?? e.words}
+              name={swapped(plug, e) ?? plain(e.words)}
               mid={<span className="lm" />}
               b={<span className="dim">{when(e.at)}</span>}
             />

@@ -101,4 +101,9 @@ it('says what was paid, so that the steps come to the fees and the lines to what
   expect(one('120.364', '114.94')).toEqual(['+$120.36', '−$5.42', '$0.00', '+$114.94']);
   expect(one('120.359', '114.935')).toEqual(['+$120.36', '−$5.42', '$0.00', '+$114.94']);
   expect(one('120.355', '114.931')).toEqual(['+$120.355', '−$5.424', '$0.00', '+$114.931']);
+  // While it is open too: seen on the beta as +$1.98, −$2.96 and −$11.19 over −$12.18.
+  const half = deal({ made: '1.9797', fees: '11.1932', funding: '0', net: '-9.2135' });
+  expect(sumOf(half, '-2.9634').map((x) => x.says)).toEqual(['+$1.98', '−$2.96', '−$11.19', '$0.00', '−$12.17']);
+  const small = deal({ made: '0', fees: '0.040124', funding: '0', net: '-0.040124' });
+  expect(sumOf(small, '0.1531').map((x) => x.says)).toEqual(['+$0.15', '−$0.0401', '$0.00', '+$0.1099']);
 });

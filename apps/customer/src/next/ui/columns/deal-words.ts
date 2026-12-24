@@ -2,7 +2,7 @@
 import { add, cmp, isZero, neg, sub } from '../../base/dec.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
-import { booked, digitsOf } from './cents.ts';
+import { booked, cut, digitsOf } from './cents.ts';
 import { cash, day, hour, long, many, priced } from './kit.tsx';
 
 export interface Said {
@@ -198,6 +198,9 @@ export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value
         d.net,
       ),
     );
-  // It moves with the price, so its digits stay where they are.
-  return written(open ? [...parts, { name: 'All of it now', value: add(d.net, open), whole: true }] : parts, 2);
+  if (!open) return written(parts, 2);
+  // It moves with the price, so its digits stay where they are: the lines are to the nearest cent, and their sum is the sum of these.
+  const cents = parts.map((x) => ({ ...x, value: cut(x.value, 2) })),
+    all = add('0', ...cents.map((x) => x.value));
+  return [...written(cents, 2), { name: 'All of it now', value: all, says: booked(all, true, 6), whole: true }];
 }
