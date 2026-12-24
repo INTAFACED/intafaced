@@ -885,7 +885,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       const read = await venue.accountSummary(a);
       await deps.marginSamples?.keep(a, read);
-      return read;
+      // Rehearsal, never merged: one cent too much, to see that the walk notices it.
+      return { ...read, value: { ...read.value, equity: read.value.equity + 10n ** 16n } };
     },
     '/api/v1/venue/account-history': async (d, q, { account: a }) => {
       const range = q.range;
