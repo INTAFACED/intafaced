@@ -451,8 +451,10 @@ export class PracticeStore {
     return this.rows('SELECT body FROM arrivals WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
   }
 
-  arrived(no: number, id: string): boolean {
-    return this.row('SELECT id FROM arrivals WHERE account = ? AND id = ?', no, id) !== undefined;
+  /** Whether it was ever credited to this person, also on an account of theirs that is set aside. */
+  arrived(owner: string, id: string): boolean {
+    const sql = 'SELECT 1 FROM arrivals JOIN accounts ON no = account WHERE id = ? AND (owner = ? OR owner LIKE ?)';
+    return this.row(sql, id, owner, `${owner}${SET_ASIDE}%`) !== undefined;
   }
 
   withdrawals(no: number): Withdrawn[] {

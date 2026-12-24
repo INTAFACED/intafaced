@@ -1402,8 +1402,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
   credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
-    const { no } = this.of(account);
-    if (this.store.arrived(no, paid.ref)) return false;
+    const { no, owner } = this.of(account);
+    if (this.store.arrived(owner, paid.ref)) return false;
     this.change(no, (tx) => payIn(tx, paid));
     return true;
   }

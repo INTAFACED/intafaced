@@ -305,6 +305,8 @@ describe('nothing is lost and nothing happens twice', () => {
     const { prepared, signature } = await signed(w, who, buys('0.02'));
     await w.venue.submit(prepared, signature);
     await send(w, neighbour, buys('0.03'));
+    const paid = { asset: 'USDC', amount: a('25'), ref: '0xpaid:1' };
+    expect(w.venue.credit(who.account, paid)).toBe(true);
     const theirs = await coinsOf(w, neighbour);
     const mine = { coins: await coinsOf(w, who), position: await positionOf(w, who), fills: await fillsOf(w, who) };
 
@@ -321,9 +323,13 @@ describe('nothing is lost and nothing happens twice', () => {
     const copy = await allowed(w, who, asked);
     expect(copy).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
     expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
-    // The order they had already sent is answered as before and fills nothing on the new account.
+    // The order they had already sent is answered as before and fills nothing on the new account, and what was paid in is not paid in twice.
     await w.venue.submit(prepared, signature);
+    expect(w.venue.credit(who.account, paid)).toBe(false);
+    const later = { ...paid, ref: '0xpaid:2' };
+    expect(w.venue.credit(who.account, later)).toBe(true);
     expect(await fillsOf(w, who)).toEqual([]);
+    expect(await coinsOf(w, who)).toEqual({ USDC: '7025' });
 
     // What they do on the copy goes with it only when they say so.
     await send(w, who, buys('0.01'));
@@ -340,6 +346,7 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await allowed(w, who, asked)).toMatchObject({ refused: 'read_again', stands: asked.stands });
     expect(await cleared(w, who, copy, true)).toMatchObject({ stands: asked.stands });
     await w.venue.submit(prepared, signature);
+    expect([w.venue.credit(who.account, paid), w.venue.credit(who.account, later)]).toEqual([false, false]);
     w.restart();
     w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
     expect(await fillsOf(w, who)).toEqual(mine.fills);
