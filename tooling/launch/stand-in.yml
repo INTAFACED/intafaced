@@ -22,7 +22,14 @@ services:
       retries: 60
   svc-trade:
     network_mode: service:outside
+    stop_grace_period: 60s
+    environment: { NODE_OPTIONS: '--cpu-prof --cpu-prof-dir=/prof --cpu-prof-interval=2000' }
+    volumes: ['./launch-pictures/trade:/prof']
     expose: !reset []
+  svc-edge:
+    stop_grace_period: 60s
+    environment: { NODE_OPTIONS: '--cpu-prof --cpu-prof-dir=/prof --cpu-prof-interval=2000' }
+    volumes: ['./launch-pictures/edge:/prof']
   svc-identity:
     volumes: ['./.env.d/ca.pem:/launch/ca.pem:ro']
   front:

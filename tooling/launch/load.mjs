@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { exchange, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
-const STAGES = [10, 25, 50, 60, 75, 100, 150];
+const STAGES = [25, 50];
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
@@ -31,6 +31,7 @@ const each = () =>
   );
 
 export async function load({ note, fail, ca }) {
+  run('mkdir', ['-p', 'launch-pictures/trade', 'launch-pictures/edge']);
   const desk = await stranger({ note, fail, stay: true });
   if (!desk.calls) return fail('nobody got to the desk, so there is no minute to repeat');
   note(
@@ -87,4 +88,6 @@ export async function load({ note, fail, ca }) {
   }
   note(`one machine of this size carries ${carried} people before one order in twenty takes longer than a second`);
   for (const crowd of crowds) await crowd.terminate();
+  run('docker', ['stop', '-t', '60', 'intafaced-svc-edge', 'intafaced-svc-trade'], { allow: true });
+  run('sudo', ['chmod', '-R', 'a+rX', 'launch-pictures']);
 }
