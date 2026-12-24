@@ -477,7 +477,11 @@ function readSignupCode(email) {
 }
 
 async function fetchJson(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const send = () => fetch(url, { ...opts, headers: { connection: 'close', ...opts.headers } });
+  const res = await send().catch((err) => {
+    if (err?.cause?.code === 'UND_ERR_SOCKET') return send();
+    throw err;
+  });
   const text = await res.text();
   let body = text;
   try {
@@ -554,7 +558,11 @@ async function signUpAndSignIn() {
 
 async function verifySignIn(who) {
   const t0 = performance.now();
-  const page = await fetch(`${CUSTOMER_ORIGIN}/`);
+  const getRoot = () => fetch(`${CUSTOMER_ORIGIN}/`, { headers: { connection: 'close' } });
+  const page = await getRoot().catch((err) => {
+    if (err?.cause?.code === 'UND_ERR_SOCKET') return getRoot();
+    throw err;
+  });
   if (page.status !== 200) throw new Error(`Customer / HTTP ${page.status}`);
   await page.text();
   const login = await fetchJson(`${CUSTOMER_ORIGIN}/api/identity/trpc/auth.login`, {
