@@ -1,0 +1,79 @@
+diff --git a/apps/customer/src/next/live/store.test.ts b/apps/customer/src/next/live/store.test.ts
+new file mode 100644
+index 0000000..3daca61
+--- /dev/null
++++ b/apps/customer/src/next/live/store.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it } from 'vitest';
++import { cell } from './cell';
++import { derive, live, type Answer } from './store';
++
++describe('a value worked out from others', () => {
++  // Catches: a closed position that stays on the page, because something else read the list before its own watchers were told (#17114);
++  // types and lint can't see who reads first, and the other tests read a value instead of watching it.
++  it('tells its watchers what changed, also when something else read it first', () => {
++    const from = cell<readonly string[]>({ is: 'known', value: ['ETH-PERP long 0.1'], at: 1 });
++    const list = live<readonly string[]>(
++      () => 'one wallet',
++      (get) => get(from) as Answer<readonly string[]>,
++    );
++    const count = derive((get) => (get(list) as { value: readonly string[] }).value.length);
++    // Told of each change before the list is, and looks at everything at once.
++    from.watch(() => void count.read());
++    const page: unknown[] = [];
++    list.watch(() => page.push((list.read() as { value: unknown }).value));
++    const counted: number[] = [];
++    count.watch(() => counted.push(count.read()));
++
++    from.set({ is: 'known', value: [], at: 2 });
++    expect({ page, counted }).toEqual({ page: [[]], counted: [0] });
++    // and nothing is told twice, or when nothing changed
++    from.set({ is: 'known', value: [], at: 2 });
++    expect({ page, counted }).toEqual({ page: [[]], counted: [0] });
++  });
++});
+diff --git a/apps/customer/src/next/live/store.ts b/apps/customer/src/next/live/store.ts
+index 5215081..484634e 100644
+--- a/apps/customer/src/next/live/store.ts
++++ b/apps/customer/src/next/live/store.ts
+@@ -15,6 +15,8 @@ export type Get = <U>(one: Store<U>) => U;
+  */
+ export function derive<T>(work: (get: Get) => T): Store<T> {
+   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
++  /** The value changed and the watchers don't know yet: whoever reads it first may not be one of them. */
++  let untold = false;
+   const watchers = new Set<() => void>();
+   const links = new Map<Store<unknown>, () => void>();
+ 
+@@ -25,7 +27,9 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       if (!from.has(one)) from.set(one, one.read());
+       return from.get(one) as ReturnType<typeof one.read>;
+     });
+-    made = { value: made ? (share(made.value, value) as T) : value, from };
++    const next = made ? (share(made.value, value) as T) : value;
++    if (watchers.size > 0 && next !== made?.value) untold = true;
++    made = { value: next, from };
+     if (watchers.size > 0) link(from);
+     return made.value;
+   };
+@@ -39,8 +43,10 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       }
+   };
+   const changed = () => {
+-    const before = made?.value;
+-    if (watchers.size === 0 || read() === before) return;
++    if (watchers.size === 0) return;
++    read();
++    if (!untold) return;
++    untold = false;
+     for (const watcher of watchers) watcher();
+   };
+ 
+@@ -51,6 +57,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       watchers.add(own);
+       if (watchers.size === 1) {
+         read();
++        untold = false;
+         if (made) link(made.from);
+       }
+       return () => {
