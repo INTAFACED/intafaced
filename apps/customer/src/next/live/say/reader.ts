@@ -55,7 +55,7 @@ const LONG = ['long', 'buy', 'bid', 'longing', 'buying'],
 const SMALLER = ['reduce', 'trim'];
 const CLOSE = ['close', 'exit', 'out', ...SMALLER],
   FLIP = ['flip', 'reverse'],
-  CANCEL = ['cancel'],
+  CANCEL = ['cancel', 'remove', 'delete'],
   ADD = ['add'];
 /** Beside the word "margin" they are about the money behind a trade, never about its size. */
 const MARGIN_IN = ['add', 'put', 'more', 'top', 'increase', 'raise'],
