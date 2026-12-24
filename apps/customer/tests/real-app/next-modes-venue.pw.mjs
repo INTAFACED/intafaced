@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { CHOOSE, chooseWallet, expectFront, openToTrade } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, openToTrade } from './next-front.mjs';
 import { toUnits } from './stack.mjs';
 import { venueRecord, testVenue } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
@@ -21,15 +21,14 @@ async function approvals(page) {
   const review = button(page, /^Review\b/);
   // One question: "is it enabled" waits for a button that is there, and Review can become "Allow trading" after "is it visible".
   const ready = page.getByRole('button', { name: /^Review\b/, disabled: false });
-  const steps = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const granted = new Set();
-  for (let i = 0; i <= steps.length; i++) {
+  for (let i = 0; i <= ASKS.length; i++) {
     let found;
     await expect
       .poll(async () => {
         if (await ready.isVisible()) return true;
-        for (const name of steps) {
-          const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+        for (const name of ASKS) {
+          const choice = page.getByRole('button', { name: asksFor(name), disabled: false });
           if (await choice.isVisible()) {
             found = { name, choice };
             return true;
@@ -40,14 +39,16 @@ async function approvals(page) {
       .toBe(true);
     if (!found) return review;
     expect(granted.has(found.name), 'permission asked once: ' + found.name).toBe(false);
+    const words = await found.choice.innerText();
     await found.choice.click();
     if (found.name === CHOOSE) await chooseWallet(page);
     // The original button stays on screen until the wallet answers. Wait for that answer before reading the next step.
-    await expect(page.getByRole('button', { name: new RegExp('^' + found.name + '(?: ↵)?$') })).toBeHidden(wait);
-    granted.add(found.name);
+    await expect(page.getByRole('button', { name: asksFor(found.name) })).toBeHidden(wait);
+    for (const one of givenBy(found.name, words)) granted.add(one);
   }
   throw new Error('Review never became available');
 }
+
 // Catches a market buy offered when only limits may trade, or a blocked market trapping money in an earlier bid.
 test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release the hold in cancel-only mode', async ({ page }) => {
   test.setTimeout(280_000);
@@ -110,7 +111,7 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
     expect(await orders()).toEqual([order]);
     await tab(page, 'Home').click();
     await markets(page);
-    await expect(button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy')).toHaveCount(0);
+    await expect(button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy')).toHaveCount(0, wait);
     await button(page, /^Buy 0\.\d+.*54,000/).click();
     await button(page, /^Cancel this order/).click();
     await button(page, /^Hold to cancel the order/i).click({ delay: 1200 });
