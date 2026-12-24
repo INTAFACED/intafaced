@@ -144,7 +144,13 @@ export async function badDay({ note, fail, ca }) {
     run('docker', ['tag', `intafaced/app:${version}`, 'intafaced/app:dev']);
     compose(['up', '-d', '--no-build', ...some], { quiet: true });
   };
-  await scene('a new version goes in, everything at once', () => put('next', ...ours));
+  await scene('a new version goes in, everything at once', () => {
+    put('next', ...ours);
+    // Docker may give a new container another address. Here it always does.
+    const onFront = (words) => run('docker', `network ${words} intafaced_front intafaced-svc-edge`.split(' '), { quiet: true });
+    onFront('disconnect');
+    onFront('connect --ip 172.30.0.99');
+  });
   await scene('the old version comes back, one service at a time', async () => {
     for (const name of ours.filter((one) => one.startsWith('svc-') && !/migrate/.test(one))) {
       put('before', '--no-deps', name);
