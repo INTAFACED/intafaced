@@ -126,10 +126,10 @@ export function Coin({ id }: { id: string }): JSX.Element {
         name={a.name ?? a.symbol}
         sub={`${a.symbol} · ${GROUP[a.group]}`}
         figure={
-          <>
+          <span data-open>
             {m?.quote === 'USDC' ? '$' : ''}
             <Price live id={a.main} />
-          </>
+          </span>
         }
         more={
           <>
@@ -206,7 +206,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`own:${h.where}`}
               to={{ k: 'place', where: h.where }}
               name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
-              a={many(h.amount)}
+              a={<span data-own>{many(h.amount)}</span>}
               b={cash(h.value)}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
@@ -510,9 +510,10 @@ export function Moves({
               c={<span className="down">{pct(r.top.below, 0)}</span>}
             />
           ) : null}
-          {r?.volume ? <Fact name="Traded in a day" b={`$${short(r.volume)}`} c="" /> : null}
+          {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact
+              open
               name="A long of $1,000 costs a day"
               b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
               c=""

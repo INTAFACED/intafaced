@@ -134,7 +134,7 @@ export function Lead({
         <h2>{name}</h2>
         <strong className={tone(sums?.earned)}>
           {whole}
-          {cents ? <i>.{cents}</i> : null}
+          {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
       </div>
       <Course days={days} trades={trades} />

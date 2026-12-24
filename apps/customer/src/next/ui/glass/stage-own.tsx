@@ -553,7 +553,7 @@ function More({ a }: { a: Asset }): JSX.Element | null {
         </Tell>
       ) : null}
       {f.carry ? (
-        <Tell name="A long of $1,000 pays" was="a day">
+        <Tell open name="A long of $1,000 pays" was="a day">
           <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span>
         </Tell>
       ) : null}

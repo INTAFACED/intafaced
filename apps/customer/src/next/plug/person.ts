@@ -528,4 +528,7 @@ export type PersonHere = Pick<
   Person,
   'me' | 'standing' | 'security' | 'devices' | 'reach' | 'happened' | 'before' | 'do' | 'prove' | 'again' | 'over'
 > &
-  Partial<Person> & { can(what: PersonOrder['do']): boolean };
+  Partial<Omit<Person, 'settings'>> & {
+    /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    can(what: PersonOrder['do']): boolean;
+  };

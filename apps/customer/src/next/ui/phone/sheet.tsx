@@ -29,6 +29,20 @@ export interface Sheet {
   /** The line it was opened from. */ line: From | null;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
+/** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
+const FORMS: ReadonlySet<string> = new Set([
+  'sure',
+  'suremoney',
+  'suresell',
+  'sell',
+  'trade',
+  'swap',
+  'exit',
+  'close',
+  'shift',
+  'send',
+  'add',
+]);
 const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
 const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
@@ -447,7 +461,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           </button>
         </div>
         <ColIs.Provider value={col}>
-          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`}>
+          <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
             <Guard close={close}>{body(p, at)}</Guard>
           </div>
         </ColIs.Provider>

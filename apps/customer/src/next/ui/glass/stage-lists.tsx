@@ -337,7 +337,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               {...(usd ? {} : { to: { k: 'coin' as const, id: h.asset } })}
               face={<Face of={h.asset} />}
               name={usd ? 'Dollars' : (h.name ?? h.asset)}
-              more={usd ? '' : many(h.amount)}
+              more={usd ? '' : <span data-own>{many(h.amount)}</span>}
               a={cash(h.value)}
               {...(coins ? { b: usd ? '' : <OwnDay h={h} /> } : {})}
             />

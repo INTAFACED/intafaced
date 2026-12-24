@@ -3,6 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
+import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
@@ -524,7 +525,7 @@ export const Candles = memo(function Candles({
     ] as const)
       both(short ? k : w, words(v, m), 12);
     say(`${move < 0 ? '−' : '+'}${Math.abs(move).toFixed(2)}%`, move < 0 ? DOWN : UP, true, 16);
-    if (b.v) both(short ? 'V' : 'Volume', big(b.v * c), 12);
+    if (b.v) both(short ? 'V' : 'Volume', uncovered(big(b.v * c)), 12);
     g.globalAlpha = 1;
   };
   useEffect(() => {

@@ -69,8 +69,12 @@ export function Snapshot({ m }: { m: Market }) {
           <Pair name={change.stock ? change.label + ' NY' : '24h change'}>
             <span className={tone(change.value, 'percent')}>{pct(change.value)}</span>
           </Pair>
-          <Pair name="24h volume">{compact(q.volume24h)}</Pair>
-          <Pair name="Open interest">{compact(q.openInterest)}</Pair>
+          <Pair name="24h volume">
+            <span data-open>{compact(q.volume24h)}</span>
+          </Pair>
+          <Pair name="Open interest">
+            <span data-open>{compact(q.openInterest)}</span>
+          </Pair>
         </>
       )}
       {!!bars?.length && (

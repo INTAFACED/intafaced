@@ -53,7 +53,7 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { signOut } from '../../../features/session/page-session';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
-import type { Answer, Ask, Before, Person, PersonOrder, Proof, Standing } from '../../plug/person';
+import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
@@ -122,6 +122,7 @@ export interface OrdersDeps {
   readonly standing: () => Standing | null;
   /** The name or the mail address is another now: what the rest of the page knows of this person is read again. */
   readonly changed: () => void;
+  readonly settings: (change: Partial<Settings>) => Answer;
 }
 
 export function createOrders({
@@ -130,6 +131,7 @@ export function createOrders({
   reads,
   standing,
   changed,
+  settings,
 }: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over'> & { can(what: PersonOrder['do']): boolean } {
   const now = <K extends keyof Reads>(what: K): Facts[K] | null => {
     const one = reads[what].now.read() as Reading<Facts[K]>;
@@ -671,6 +673,8 @@ export function createOrders({
   const noteId = (body: string): string => (note?.body === body ? note : (note = { body, id: id() })).id;
 
   const one = async (order: PersonOrder): Promise<Answer> => {
+    // On this device only, so it needs neither a sign-in nor an answer.
+    if (order.do === 'set') return settings(order.settings);
     const work = DO[order.do] as ((order: PersonOrder) => Answer | Promise<Answer>) | undefined;
     if (!userId()) return refused('visitor', 'Sign in first.');
     if (!work || !CAN.has(order.do)) return refused('not_here', 'This page can’t do that.');
@@ -682,7 +686,7 @@ export function createOrders({
   };
 
   return {
-    can: (what) => CAN.has(what) && userId() !== null,
+    can: (what) => what === 'set' || (CAN.has(what) && userId() !== null),
     before(order): Before {
       const takes: string[] = [];
       let no: string | null = null;
