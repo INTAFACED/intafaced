@@ -353,6 +353,25 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await placeWithSessionKey(w, fresh.p, fresh.key)).outcome).toMatchObject({ accepted: true });
   });
 
+  it('somebody whose wallet this is not, on play money, is told of none of its keys', async () => {
+    const w = world();
+    const p = person(SIGN_IN_A);
+    const named = await w.door.prepare(p, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: {
+        kind: 'approve_agent',
+        agentAddress: privateKeyToAccount(generatePrivateKey()).address.toLowerCase(),
+        agentName: 'assistant',
+        validUntil: null,
+      },
+      actionKey: `agent-approve:${USER}:assistant-not-told`,
+    });
+    await w.door.submit(p, named.actionKey, await signWith(ownerKey, named.prepared));
+    expect((await w.sessions.status(p, owner)).places.heldBy).toEqual(['assistant']);
+    expect((await w.sessions.status(p, owner, true)).places.heldBy).toEqual([]);
+  });
+
   // Catches: a failed or misdirected answer read as "nobody is signed in", which would end a live sign-in's key.
   it("#14048: while svc-identity cannot say who is signed in, a start ends no one else's session", async () => {
     const answering = (status: number, body: unknown) =>

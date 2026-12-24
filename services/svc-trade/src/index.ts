@@ -71,9 +71,11 @@ import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
+import { venueRefusalReply } from './venue/user-venue-rest.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
 import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
+import { installPracticeAccountGate } from './venue/practice-account-gate.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead, createQuantStrategySource } from './quant/live-run/ports.js';
@@ -256,6 +258,14 @@ const {
   coolDownStore,
   tradeLimitStore,
 } = userVenueWiring;
+installPracticeAccountGate(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  doors: userVenueDoors,
+  owns: userVenueWiring.ownsWallet,
+  refuse: venueRefusalReply,
+});
 registerSupportBalanceRead(app, {
   balances: async (userId) => {
     if (!userVenue) throw new Error('the user-venue door is off');

@@ -6,12 +6,14 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { router } from '@intafaced/contracts/trpc';
 import { dailyLossRouter } from './daily-loss-router.js';
-import { installPracticeAccountGate, ownWalletCheck } from './practice-account-gate.js';
+import { installPracticeAccountGate, isUnconnected, ownWalletCheck } from './practice-account-gate.js';
+import { venueRefusalReply } from './user-venue-rest.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 
 const SECRET = 'practice-account-gate-test-edge-secret-0123456789';
 const ME = '11111111-1111-4111-8111-1111111111e1';
 const MINE = '0x00000000000000000000000000000000000000a1';
+const BEFORE = ['session', 'builder-fee-approval', 'protection-agent'];
 const THEIRS = '0x00000000000000000000000000000000000000B2';
 
 const headers = () => {
@@ -54,8 +56,11 @@ async function mount(practice: boolean) {
     serviceName: 'svc-trade',
     doors: [door] as never,
     owns: ownWalletCheck({ connection: wallets, signed: { ownerSignedAccounts: async () => [] }, now: Date.now }),
+    refuse: venueRefusalReply,
   });
   app.get('/api/v1/venue/fills', async () => ({ reached: reached.push('fills') }));
+  for (const question of BEFORE)
+    app.get(`/api/v1/venue/${question}`, async (req) => ({ reached: reached.push(question), unconnected: isUnconnected(req) }));
   app.post('/api/v1/venue/preview', async () => ({ reached: reached.push('preview') }));
   const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
   const trpcRouter = router({
@@ -103,6 +108,19 @@ it('a play-money account is shown only to the person whose wallet it is, whichev
   wallets.expired.add(`${ME}:${MINE}`);
   for (const code of await ask(MINE)) expect(code).toBeUndefined();
   expect(reached).toEqual(['fills', 'preview', 'dailyLoss', 'dailyLoss', 'dailyLoss', 'dailyLoss']);
+});
+
+it('a wallet that is not connected yet still gets to the step that connects it, and is answered as one that allowed nothing', async () => {
+  const { app: server, wallets } = await mount(true);
+  const before = () =>
+    Promise.all(
+      BEFORE.map(async (question) =>
+        (await server.inject({ url: `/api/v1/venue/${question}?owner=${THEIRS}`, headers: headers() })).json<{ unconnected?: boolean }>(),
+      ),
+    );
+  for (const said of await before()) expect(said).toMatchObject({ unconnected: true });
+  wallets.connect(ME, THEIRS.toLowerCase());
+  for (const said of await before()) expect(said).toMatchObject({ unconnected: false });
 });
 
 it('an exchange that publishes its accounts is read as before', async () => {

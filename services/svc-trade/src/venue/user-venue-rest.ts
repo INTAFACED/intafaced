@@ -27,6 +27,7 @@ import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/pu
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
+import { isUnconnected } from './practice-account-gate.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
@@ -47,6 +48,7 @@ import type {
 } from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
+import { ZERO } from '@intafaced/ledger-client/money';
 
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
@@ -763,7 +765,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   });
 
   type Account = Awaited<ReturnType<UserVenueDoor['account']>>;
-  type AccountRead = { account: Account; principal: Principal };
+  /** `unconnected`: on a play-money exchange this wallet isn't the person's own; only the questions before connecting it get here. */
+  type AccountRead = { account: Account; principal: Principal; unconnected?: boolean };
   const accountReads: Record<string, (d: UserVenueDoor, q: Query, ctx: AccountRead) => Promise<unknown>> = {
     '/api/v1/venue/balances': async (d, _q, { account: a }) => {
       const venue = await d.venue();
@@ -1017,7 +1020,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.scheduledCancel(a, await d.signedScheduledCancels(p, a));
     },
     '/api/v1/venue/fee-tier': async (d, _q, { account: a }) => d.accountFees(a),
-    '/api/v1/venue/builder-fee-approval': async (d, _q, { account: a }) => {
+    '/api/v1/venue/builder-fee-approval': async (d, _q, { account: a, unconnected }) => {
       const builder = d.publishedBuilderAddress();
       if (!builder)
         throw new VenueRefusalError({
@@ -1025,6 +1028,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'builder_fee_not_published',
           detail: 'our builder is not published (owner value blank)',
         });
+      if (unconnected) return { venueId: a.venueId, value: ZERO, asOf: new Date() };
       return (await d.venue()).builderFeeApproval(a, builder);
     },
   };
@@ -1069,7 +1073,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return answer(
         reply,
         async (d) =>
-          read(d, req.query, { account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), principal }),
+          read(d, req.query, {
+            account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null),
+            principal,
+            unconnected: isUnconnected(req),
+          }),
         req.query.venueId,
       );
     });
@@ -1350,7 +1358,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     if (!principal) return;
     return answer(
       reply,
-      session((s) => s.status(principal, req.query.owner ?? '')),
+      session((s) => s.status(principal, req.query.owner ?? '', isUnconnected(req))),
     );
   });
 

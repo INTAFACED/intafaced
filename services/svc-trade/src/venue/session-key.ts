@@ -290,9 +290,11 @@ export class SessionKeys {
     return running.findLast((one) => one.state === 'live') ?? shown;
   }
 
-  async status(principal: Principal, owner: string): Promise<SessionStatus> {
+  /** `unconnected`: on a play-money exchange this wallet isn't the person's own, so the keys it allowed are not told. */
+  async status(principal: Principal, owner: string, unconnected = false): Promise<SessionStatus> {
     const sid = this.sid(principal);
-    const { venue, account, all, ends, agents, live } = await this.read(principal, owner);
+    const { venue, account, all, ends, live, ...read } = await this.read(principal, owner);
+    const agents = unconnected ? { ...read.agents, value: [] } : read.agents;
     const places = sessionPlaces(venue.venue, agents);
     return {
       venueId: venue.venue.id,

@@ -4,10 +4,22 @@ import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { EdgeTrust } from '../edge-trust.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
-import { venueRefusalReply } from './user-venue-rest.js';
 import type { VenueWalletConnectionGate } from './wallet-connection.js';
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
+/**
+ * What the app asks about a wallet before the step that connects it to the account. A wallet that isn't theirs is answered like one that
+ * allowed nothing yet (`isUnconnected`), so nobody is kept from that step and nothing is told about its account.
+ */
+const BEFORE_CONNECTING: ReadonlySet<string> = new Set([
+  'GET /api/v1/venue/session',
+  'GET /api/v1/venue/builder-fee-approval',
+  'GET /api/v1/venue/protection-agent',
+]);
+const unconnected = new WeakSet<object>();
+/** Whether this request names a wallet on a play-money exchange that isn't the person's own. */
+export const isUnconnected = (req: object): boolean => unconnected.has(req);
+
 const REMEMBERED_MS = 60_000;
 const MOST_REMEMBERED = 10_000;
 
@@ -89,6 +101,7 @@ export function ownWalletCheck(deps: OwnWalletDeps): (userId: string, owner: str
 }
 
 interface PracticeAccountGateDeps {
+  readonly refuse: (reply: FastifyReply, error: unknown) => unknown;
   readonly edgeSecret?: string | undefined;
   readonly edgeTrust?: EdgeTrust;
   readonly serviceName: string;
@@ -103,16 +116,21 @@ interface PracticeAccountGateDeps {
 export function installPracticeAccountGate(app: FastifyInstance, deps: PracticeAccountGateDeps): void {
   const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
-  async function refuseOthers(principal: Principal, named: readonly NamedAccount[]): Promise<void> {
+  async function refuseOthers(principal: Principal, named: readonly NamedAccount[], req: FastifyRequest): Promise<void> {
     for (const door of deps.doors) {
       const { venue } = await door.venue();
       if (venue.practice !== true) continue;
       for (const { owner, subAccount } of named) {
-        if (!(await deps.owns(principal.userId, owner, venue.id)))
+        const own = await deps.owns(principal.userId, owner, venue.id);
+        if (!own && subAccount === null && BEFORE_CONNECTING.has(`${req.method} ${req.routeOptions.url ?? ''}`)) {
+          unconnected.add(req);
+          continue;
+        }
+        if (!own)
           throw new UserVenueDoorError(
             `an account on ${venue.displayName} is shown only to the person whose wallet it is; connect this wallet to your account first`,
             'trade.wallet_connection_none',
-            403,
+            412,
           );
         if (subAccount !== null) await door.readableAccount(owner, subAccount);
       }
@@ -125,9 +143,9 @@ export function installPracticeAccountGate(app: FastifyInstance, deps: PracticeA
     const principal = edgeContext(req).principal;
     if (!principal) return;
     try {
-      await refuseOthers(principal, named);
+      await refuseOthers(principal, named, req);
     } catch (error) {
-      return venueRefusalReply(reply, error);
+      return deps.refuse(reply, error);
     }
   });
 }
