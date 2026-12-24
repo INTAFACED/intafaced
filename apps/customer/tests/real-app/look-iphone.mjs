@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
-import { test, devices } from './journey.mjs';
+import { test } from './journey.mjs';
 import { restartWithSetting } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { nextVenue, wallet, FRONT } from './next-venue.mjs';
@@ -167,15 +167,6 @@ const audit = () => {
 export function lookRound(size) {
   const [w, h, sw, sh] = size,
     run = nextVenue(`look-${w}`);
-  test.use({
-    ...devices['iPhone 15'],
-    viewport: { width: w, height: h },
-    screen: { width: sw, height: sh },
-    deviceScaleFactor: 2,
-    browserName: 'webkit',
-    channel: '',
-    launchOptions: {},
-  });
   test(`the phone at ${w} × ${h}, looked at all the way`, async ({ page }, info) => {
     test.setTimeout(900_000);
     page.setDefaultTimeout(12_000);
