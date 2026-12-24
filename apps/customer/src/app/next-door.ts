@@ -17,11 +17,19 @@ async function askForVisitors(): Promise<void> {
   const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
   visitorsMay = answer.ok && answer.data.front === 'next';
 }
-const may = () => (pageSession.getState().session === null ? visitorsMay : mayOpenNext());
+/** The new front has no page for these yet, so today's one opens: the ways into an account, for whoever isn't signed in, */
+const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
+/** and what a link in a mail or from Support leads to, for everybody. */
+const FROM_A_LINK = /^\/(confirm-email|completePasswordReset|recover-account|freeze\/confirm|support\/guest)(\/|$)/;
+function may(): boolean {
+  if (FROM_A_LINK.test(location.pathname)) return false;
+  return pageSession.getState().session === null ? visitorsMay && !WAY_IN.test(location.pathname) : mayOpenNext();
+}
 
 /**
  * Asks the server whether this account, or somebody without one, gets the new front, and fetches the new front only after
- * a yes. After a no, or when the server takes the account off its list, the page starts again with the old one.
+ * a yes. After a no, at an address only the old front has a page for, or when the server takes the account off its list,
+ * the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
   await pageSession.start();

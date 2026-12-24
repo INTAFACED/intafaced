@@ -13,6 +13,7 @@ const session = (more: object) =>
   json({ result: { data: { accessToken: 'a', expiresAt: new Date(Date.now() + 900_000).toISOString(), userId: USER, ...more } } });
 const reload = vi.fn();
 let calls: string[] = [];
+const at = (pathname: string) => vi.stubGlobal('location', { pathname, reload });
 
 function server(refresh: () => Response, visitors: 'next' | null = null) {
   calls = [];
@@ -31,7 +32,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   localStorage.setItem(FRONT_MEMORY, 'next');
-  vi.stubGlobal('location', { ...location, reload });
+  at('/trade/futures');
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -70,4 +71,22 @@ it('sends an account that is not on the list back, whatever visitors may see', a
   await (await import('./next-door')).askForNext();
   expect(opened).not.toHaveBeenCalled();
   expect(reload).toHaveBeenCalledOnce();
+});
+
+// Catches: a browser that used the new front and lost its sign-in getting the desk at the sign-in page too, with nothing there to
+// sign in with (#17252), and the same for a link in a mail that only today's front has a page for.
+it.each([
+  ['a visitor at the desk', '/trade/futures', refused, true],
+  ['a visitor at the sign-in page', '/login', refused, false],
+  ['a visitor who has lost the password', '/findPwd', refused, false],
+  ['a visitor with the link of a mail', '/completePasswordReset', refused, false],
+  ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' }), true],
+  ['a signed-in person with the link of a mail', '/confirm-email', () => session({ front: 'next' }), false],
+])('with the new front open to everybody, %s gets the page that works there', async (_who, path, answer, next) => {
+  at(path);
+  server(answer, 'next');
+  await (await import('./next-door')).askForNext();
+  expect(opened).toHaveBeenCalledTimes(next ? 1 : 0);
+  expect(reload).toHaveBeenCalledTimes(next ? 0 : 1);
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe(next ? 'next' : null);
 });
