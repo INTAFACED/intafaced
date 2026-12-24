@@ -32,6 +32,9 @@ export async function readFillPages(
       });
     from = new Date(last);
   }
-  const value = [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
+  // One page that is in order already stays the list it came as.
+  const alone = first.more !== true && seen.size === first.value.length;
+  const inOrder = alone && first.value.every((f, i, all) => i === 0 || all[i - 1]!.filledAt.getTime() <= f.filledAt.getTime());
+  const value = inOrder ? first.value : [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
   return { venueId: first.venueId, asOf: first.asOf, value, ...(first.reportedAt !== undefined ? { reportedAt: first.reportedAt } : {}) };
 }
