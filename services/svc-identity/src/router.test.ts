@@ -742,18 +742,6 @@ describe('kyc.status', () => {
   });
 });
 
-describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
-  const argsOf = (method: string) => stub.calls.filter((c) => c.method === method).map((c) => c.args[0] as Record<string, unknown>);
-
-  it('refuses pay:refund on a key unless the access token is a pay step-up', async () => {
-    const api = await caller(['identity:write', 'pay:refund']);
-    const err = await api.apiKeys.create({ name: 'bot', scopes: ['pay:refund'] }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as Error).message).toMatch(/auth\.step_up_required/);
-    expect(argsOf('createApiKey')).toHaveLength(0);
-  });
-});
-
 describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
   const signup = {
     handle: 'newbie',

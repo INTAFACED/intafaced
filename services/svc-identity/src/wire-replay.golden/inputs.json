@@ -424,10 +424,6 @@
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"userId\":null,\"keyId\":null,\"reason\":null,\"clientRequestId\":null}"
     },
-    "apiKeys.create": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"]}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null}"
-    },
     "apiKeys.exchange": {
       "sample": "{\"key\":\"placeholder\"}",
       "sample-nulls": "{\"key\":null}"
@@ -483,22 +479,6 @@
     "assertOrgRisk": {
       "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"orgId\":null}"
-    },
-    "attribution.assert": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "attribution.exchange": {
-      "sample": "{\"key\":\"placeholder\"}",
-      "sample-nulls": "{\"key\":null}"
-    },
-    "attribution.mint": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"]}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null}"
-    },
-    "attribution.stamp": {
-      "sample": "{}",
-      "sample-nulls": "{}"
     },
     "auth.challenge": {
       "sample": "null",
@@ -672,22 +652,6 @@
       "sample": "null",
       "sample-nulls": "null"
     },
-    "bindApiKeyAccount": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"keyId\":null,\"accountId\":null}"
-    },
-    "bindApiKeyIpAllowlist": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"ips\":[]}",
-      "sample-nulls": "{\"keyId\":null,\"ips\":null}"
-    },
-    "bindApiKeyOriginAllowlist": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"origins\":[]}",
-      "sample-nulls": "{\"keyId\":null,\"origins\":null}"
-    },
-    "bindApiKeyProductScope": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"products\":[]}",
-      "sample-nulls": "{\"keyId\":null,\"products\":null}"
-    },
     "changeFeeTier": {
       "sample": "{\"rank\":0,\"feeDiscountBps\":0}",
       "sample-nulls": "{\"rank\":null,\"feeDiscountBps\":null}"
@@ -827,10 +791,6 @@
     "exchangeApiKeyForProduct": {
       "sample": "{\"key\":\"placeholder\",\"product\":\"placeholder\"}",
       "sample-nulls": "{\"key\":null,\"product\":null}"
-    },
-    "expireApiKey": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"expiresAt\":\"placeholder\"}",
-      "sample-nulls": "{\"keyId\":null,\"expiresAt\":null}"
     },
     "factorStatus": {
       "sample": "null",
@@ -1075,22 +1035,6 @@
     "mfaReset.status": {
       "sample": "null",
       "sample-nulls": "null"
-    },
-    "mintApiKeyBoundToAccount": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"accountId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null,\"accountId\":null}"
-    },
-    "mintApiKeyWithIpAllowlist": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"ips\":[]}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null,\"ips\":null}"
-    },
-    "mintApiKeyWithOriginAllowlist": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"origins\":[]}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null,\"origins\":null}"
-    },
-    "mintApiKeyWithProductScope": {
-      "sample": "{\"name\":\"placeholder\",\"scopes\":[\"placeholder\"],\"products\":[]}",
-      "sample-nulls": "{\"name\":null,\"scopes\":null,\"products\":null}"
     },
     "oauth.apps.list": {
       "sample": "{\"limit\":1}",
@@ -1340,14 +1284,6 @@
       "sample": "{\"familyId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"familyId\":null}"
     },
-    "rotateApiKey": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"keyId\":null}"
-    },
-    "rotateSigningSecret": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"keyId\":null}"
-    },
     "securityLock.read": {
       "sample": "null",
       "sample-nulls": "null"
@@ -1391,10 +1327,6 @@
     "sessions.revokeForUser": {
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"approvalId\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"userId\":null,\"approvalId\":null,\"clientRequestId\":null}"
-    },
-    "setApiKeyRequestSigning": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"keyId\":null}"
     },
     "setIdleSignout": {
       "sample": "{\"seconds\":-9007199254740991}",
@@ -1547,18 +1479,6 @@
     "trustedDevices.remove": {
       "sample": "{\"deviceId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"deviceId\":null,\"clientRequestId\":null}"
-    },
-    "unbindApiKeyIpAllowlist": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"ip\":\"placeholder\"}",
-      "sample-nulls": "{\"keyId\":null,\"ip\":null}"
-    },
-    "unbindApiKeyOriginAllowlist": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"origin\":\"placeholder\"}",
-      "sample-nulls": "{\"keyId\":null,\"origin\":null}"
-    },
-    "unbindApiKeyProductScope": {
-      "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"product\":\"placeholder\"}",
-      "sample-nulls": "{\"keyId\":null,\"product\":null}"
     },
     "unenrollPasskey": {
       "sample": "{\"credentialId\":\"placeholder\"}",

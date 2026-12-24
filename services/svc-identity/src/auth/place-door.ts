@@ -15,16 +15,6 @@ export type ApiKeyOwnershipSnapshot = {
   expiresAt?: Date;
 };
 
-export class PlaceDoorError extends Error {
-  constructor(
-    message: string,
-    readonly code: 'auth.api_key_denied' | 'auth.api_key_revoked' | 'auth.session_denied' | 'auth.session_revoked',
-  ) {
-    super(message);
-    this.name = 'PlaceDoorError';
-  }
-}
-
 export class PlaceDoor {
   constructor(private readonly sql: Sql) {}
 
@@ -77,21 +67,6 @@ export class PlaceDoor {
     return snap;
   }
 
-  async assertApiKeyLive(keyId: string): Promise<{ id: string; userId: string }> {
-    const id = typeof keyId === 'string' ? keyId.trim() : '';
-    if (!id) {
-      throw new PlaceDoorError('API key not found', 'auth.api_key_denied');
-    }
-    const row = await this.getApiKeyOwnership(id);
-    if (!row) {
-      throw new PlaceDoorError('API key not found', 'auth.api_key_denied');
-    }
-    if (row.revoked) {
-      throw new PlaceDoorError('API key is revoked', 'auth.api_key_revoked');
-    }
-    return { id: row.id, userId: row.userId };
-  }
-
   async getSessionOwnership(sessionId: string): Promise<{ id: string; userId: string; revoked: boolean } | null> {
     const rows = await this.sql<Array<{ id: string; user_id: string; revoked: boolean; expires_at?: Date | null }>>`
       SELECT id, user_id, revoked, expires_at
@@ -103,26 +78,5 @@ export class PlaceDoor {
     if (!row) return null;
     const expired = row.expires_at != null && row.expires_at.getTime() <= Date.now();
     return { id: row.id, userId: row.user_id, revoked: row.revoked || expired };
-  }
-
-  async assertSessionLive(sessionId: string): Promise<{ id: string; userId: string }> {
-    const id = typeof sessionId === 'string' ? sessionId.trim() : '';
-    if (!id) {
-      throw new PlaceDoorError('Session not found', 'auth.session_denied');
-    }
-    const rows = await this.sql<Array<{ id: string; user_id: string; revoked: boolean; expires_at: Date }>>`
-      SELECT id, user_id, revoked, expires_at
-        FROM sessions
-       WHERE id = ${id}
-       LIMIT 1
-    `;
-    const row = rows[0];
-    if (!row) {
-      throw new PlaceDoorError('Session not found', 'auth.session_denied');
-    }
-    if (row.revoked || row.expires_at.getTime() <= Date.now()) {
-      throw new PlaceDoorError('Session is revoked', 'auth.session_revoked');
-    }
-    return { id: row.id, userId: row.user_id };
   }
 }

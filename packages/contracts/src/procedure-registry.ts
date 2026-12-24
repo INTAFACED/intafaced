@@ -86,7 +86,6 @@ import * as m_identity_api_version_procedures from './identity-api-version-proce
 import * as m_identity_approval_policy_procedures from './identity-approval-policy-procedures.js';
 import * as m_identity_auth_keys_procedures from './identity-auth-keys-procedures.js';
 import * as m_identity_auth_procedures from './identity-auth-procedures.js';
-import * as m_identity_bind_api_key_ip_allowlist_procedures from './identity-bind-api-key-ip-allowlist-procedures.js';
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
 import * as m_identity_developer_keys_procedures from './identity-developer-keys-procedures.js';
 import * as m_identity_developer_keys_records from './identity-developer-keys-records.js';
@@ -120,13 +119,11 @@ import * as m_identity_revoke_all_api_keys_procedures from './identity-revoke-al
 import * as m_identity_revoke_other_sessions_procedures from './identity-revoke-other-sessions-procedures.js';
 import * as m_identity_revoke_session_family_procedures from './identity-revoke-session-family-procedures.js';
 import * as m_identity_revoke_session_procedures from './identity-revoke-session-procedures.js';
-import * as m_identity_rotate_signing_secret_procedures from './identity-rotate-signing-secret-procedures.js';
 import * as m_identity_security_lock_procedures from './identity-security-lock-procedures.js';
 import * as m_identity_security_log_procedures from './identity-security-log-procedures.js';
 import * as m_identity_self_freeze_manage_procedures from './identity-self-freeze-manage-procedures.js';
 import * as m_identity_server_time_procedures from './identity-server-time-procedures.js';
 import * as m_identity_session_settings_procedures from './identity-session-settings-procedures.js';
-import * as m_identity_set_api_key_request_signing_procedures from './identity-set-api-key-request-signing-procedures.js';
 import * as m_identity_set_idle_signout_procedures from './identity-set-idle-signout-procedures.js';
 import * as m_identity_set_passkey_purposes_procedures from './identity-set-passkey-purposes-procedures.js';
 import * as m_identity_set_passkey_second_step_procedures from './identity-set-passkey-second-step-procedures.js';
@@ -141,7 +138,6 @@ import * as m_identity_totp_manage_procedures from './identity-totp-manage-proce
 import * as m_identity_totp_procedures from './identity-totp-procedures.js';
 import * as m_identity_trading_restriction_procedures from './identity-trading-restriction-procedures.js';
 import * as m_identity_trusted_devices_procedures from './identity-trusted-devices-procedures.js';
-import * as m_identity_unbind_api_key_ip_allowlist_procedures from './identity-unbind-api-key-ip-allowlist-procedures.js';
 import * as m_identity_unlink_signin_method_procedures from './identity-unlink-signin-method-procedures.js';
 import * as m_identity_waitlist_procedures from './identity-waitlist-procedures.js';
 import * as m_identity_wallet_link_challenge_procedures from './identity-wallet-link-challenge-procedures.js';
@@ -837,7 +833,6 @@ const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [m_iden
 
 const part_identity_api_keys_procedures: readonly ProcedureRecord[] = [
   m_identity_api_keys_procedures.IDENTITY_API_KEYS_REVOKE,
-  m_identity_api_keys_procedures.IDENTITY_API_KEYS_CREATE,
   m_identity_api_keys_procedures.IDENTITY_API_KEYS_LIST,
 ];
 
@@ -905,10 +900,6 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_STEP_UP,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   m_identity_auth_procedures.IDENTITY_AUTH_STEP_UP_PAY,
-];
-
-const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [
-  m_identity_bind_api_key_ip_allowlist_procedures.IDENTITY_BIND_API_KEY_IP_ALLOWLIST,
 ];
 
 const part_identity_compliance_procedures: readonly ProcedureRecord[] = [
@@ -1111,10 +1102,6 @@ const part_identity_revoke_session_family_procedures: readonly ProcedureRecord[]
 
 const part_identity_revoke_session_procedures: readonly ProcedureRecord[] = [m_identity_revoke_session_procedures.IDENTITY_REVOKE_SESSION];
 
-const part_identity_rotate_signing_secret_procedures: readonly ProcedureRecord[] = [
-  m_identity_rotate_signing_secret_procedures.IDENTITY_ROTATE_SIGNING_SECRET,
-];
-
 const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   m_identity_security_lock_procedures.IDENTITY_SECURITY_LOCK_READ,
   m_identity_security_lock_procedures.IDENTITY_SECURITY_LOCK_SET,
@@ -1133,10 +1120,6 @@ const part_identity_server_time_procedures: readonly ProcedureRecord[] = [m_iden
 
 const part_identity_session_settings_procedures: readonly ProcedureRecord[] = [
   m_identity_session_settings_procedures.IDENTITY_SESSION_SETTINGS,
-];
-
-const part_identity_set_api_key_request_signing_procedures: readonly ProcedureRecord[] = [
-  m_identity_set_api_key_request_signing_procedures.IDENTITY_SET_API_KEY_REQUEST_SIGNING,
 ];
 
 const part_identity_set_idle_signout_procedures: readonly ProcedureRecord[] = [
@@ -1210,10 +1193,6 @@ const part_identity_trusted_devices_procedures: readonly ProcedureRecord[] = [
   m_identity_trusted_devices_procedures.IDENTITY_TRUSTED_DEVICES_REMOVE,
   m_identity_trusted_devices_procedures.IDENTITY_TRUSTED_DEVICES_APPROVE,
   m_identity_trusted_devices_procedures.IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
-];
-
-const part_identity_unbind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [
-  m_identity_unbind_api_key_ip_allowlist_procedures.IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST,
 ];
 
 const part_identity_unlink_signin_method_procedures: readonly ProcedureRecord[] = [
@@ -2232,7 +2211,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_approval_policy_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
-  ...part_identity_bind_api_key_ip_allowlist_procedures,
   ...part_identity_compliance_procedures,
   ...part_identity_developer_keys_procedures,
   ...part_identity_developer_keys_records,
@@ -2266,13 +2244,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,
   ...part_identity_revoke_session_procedures,
-  ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
   ...part_identity_security_log_procedures,
   ...part_identity_self_freeze_manage_procedures,
   ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,
-  ...part_identity_set_api_key_request_signing_procedures,
   ...part_identity_set_idle_signout_procedures,
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
@@ -2287,7 +2263,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_totp_procedures,
   ...part_identity_trading_restriction_procedures,
   ...part_identity_trusted_devices_procedures,
-  ...part_identity_unbind_api_key_ip_allowlist_procedures,
   ...part_identity_unlink_signin_method_procedures,
   ...part_identity_waitlist_procedures,
   ...part_identity_wallet_link_challenge_procedures,

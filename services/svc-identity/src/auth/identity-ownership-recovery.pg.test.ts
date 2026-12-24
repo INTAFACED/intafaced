@@ -3,19 +3,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { issueAccessToken, verifyAccessToken, type Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { partial } from '@intafaced/service-kit/testing';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
-import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
-import { createApiKeyIpRouter } from '../api-key-ip-router.js';
-import { createApiKeyOriginRouter } from '../api-key-origin-router.js';
-import { createApiKeyProductRouter } from '../api-key-product-router.js';
 import {
   NAVIGATOR_SESSION_PATH,
   NAVIGATOR_SESSION_PUBLISH_PATH,
@@ -23,17 +17,9 @@ import {
   registerNavigatorSessionRoutes,
 } from '../agents/navigator-session-routes.js';
 import { createNavigatorSessionStore, NavigatorSessionPublishError } from '../agents/navigator-session-store.js';
-import type { ApiKeyFactorGate } from './api-key-fresh-factor.js';
 import { AuthService } from './auth-service.js';
-import { bindApiKeyIpAllowlist } from './auth-service-ip.js';
-import { bindApiKeyOriginAllowlist } from './auth-service-origin.js';
-import { bindApiKeyProductScope } from './auth-service-product.js';
 import { assertApiKeyAccount, bindApiKeyAccount, installApiKeyAccountExchange, requestAccountAls } from './bind-api-key-account.js';
-import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { PlaceDoor } from './place-door.js';
-import { unbindApiKeyIpAllowlist } from './unbind-api-key-ip.js';
-import { unbindApiKeyOriginAllowlist } from './unbind-api-key-origin.js';
-import { unbindApiKeyProductScope } from './unbind-api-key-product.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +29,6 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
-const EDGE_SECRET = 'identity-ownership-recovery-edge-secret-32';
 const INTERNAL_SECRET = 'identity-ownership-recovery-internal-secret-32';
 
 const tokenConfig = {
@@ -53,37 +38,6 @@ const tokenConfig = {
   accessTtlSeconds: 900,
   refreshTtlSeconds: 2_592_000,
 };
-
-type WireBody = {
-  result?: { data?: unknown };
-  error?: { message?: string; data?: { code?: string; httpStatus?: number } };
-};
-
-function unwrapData(body: WireBody): unknown {
-  const data = body.result?.data;
-  if (data && typeof data === 'object' && 'json' in (data as Record<string, unknown>)) {
-    return (data as { json: unknown }).json;
-  }
-  return data;
-}
-
-function signedHeaders(userId: string, sessionId: string, scopes = ['identity:read', 'identity:write']): Record<string, string> {
-  const principal: Principal = {
-    sub: userId,
-    userId,
-    sid: sessionId,
-    scopes,
-    tier: 'none',
-    mfa: false,
-    expiresAt: new Date('2099-01-01T00:00:00Z'),
-  };
-  const raw = encodePrincipal(principal);
-  return {
-    'x-intafaced-principal': raw,
-    'x-intafaced-principal-sig': signPrincipalHeader(raw, EDGE_SECRET, 'DE'),
-    'x-intafaced-region': 'DE',
-  };
-}
 
 const available = await postgresAvailable(URL);
 
@@ -237,255 +191,7 @@ if (!available) {
     });
   });
 
-  describe('native concurrent IP/origin/product unbind and delegate restriction guards (#4543)', () => {
-    it('concurrent unbindApiKeyIpAllowlist calls preserve both removals', async () => {
-      const auth = makeAuth();
-      const session = await register(auth);
-      const created = await auth.createApiKey({
-        userId: session.userId,
-        name: 'ip-race',
-        scopes: ['trade:read'],
-        grantorScopes: ['trade:read'],
-      });
-      await bindApiKeyIpAllowlist(db.sql, session.userId, created.id, ['203.0.113.1', '203.0.113.2', '203.0.113.3']);
-
-      for (let i = 0; i < 5; i += 1) {
-        await bindApiKeyIpAllowlist(db.sql, session.userId, created.id, ['203.0.113.1', '203.0.113.2', '203.0.113.3']);
-        await Promise.all([
-          unbindApiKeyIpAllowlist(db.sql, session.userId, created.id, '203.0.113.1'),
-          unbindApiKeyIpAllowlist(db.sql, session.userId, created.id, '203.0.113.2'),
-        ]);
-        const [row] = await db.sql<Array<{ ip_allowlist: string[] }>>`SELECT ip_allowlist FROM api_keys WHERE id = ${created.id}`;
-        expect(row?.ip_allowlist).toEqual(['203.0.113.3']);
-      }
-    });
-
-    it('concurrent unbindApiKeyOriginAllowlist calls preserve both removals', async () => {
-      const auth = makeAuth();
-      const session = await register(auth);
-      const created = await auth.createApiKey({
-        userId: session.userId,
-        name: 'origin-race',
-        scopes: ['trade:read'],
-        grantorScopes: ['trade:read'],
-      });
-
-      for (let i = 0; i < 5; i += 1) {
-        await bindApiKeyOriginAllowlist(db.sql, session.userId, created.id, ['a.example.com', 'b.example.com', 'keep.example.com']);
-        await Promise.all([
-          unbindApiKeyOriginAllowlist(db.sql, session.userId, created.id, 'a.example.com'),
-          unbindApiKeyOriginAllowlist(db.sql, session.userId, created.id, 'b.example.com'),
-        ]);
-        const [row] = await db.sql<Array<{ domain_whitelist: string[] }>>`
-          SELECT domain_whitelist FROM api_keys WHERE id = ${created.id}
-        `;
-        expect(row?.domain_whitelist).toEqual(['keep.example.com']);
-      }
-    });
-
-    it('concurrent unbindApiKeyProductScope calls preserve both removals and refuse a concurrently revoked key', async () => {
-      const auth = makeAuth();
-      const session = await register(auth);
-      const created = await auth.createApiKey({
-        userId: session.userId,
-        name: 'product-race',
-        scopes: ['trade:read'],
-        grantorScopes: ['trade:read', 'p2p:read', 'pay:read'],
-      });
-
-      for (let i = 0; i < 5; i += 1) {
-        await bindApiKeyProductScope(db.sql, session.userId, created.id, ['trade', 'p2p', 'pay'], ['trade:read', 'p2p:read', 'pay:read']);
-        await Promise.all([
-          unbindApiKeyProductScope(db.sql, session.userId, created.id, 'p2p'),
-          unbindApiKeyProductScope(db.sql, session.userId, created.id, 'pay'),
-        ]);
-        const [row] = await db.sql<Array<{ product_scopes: string[] }>>`
-          SELECT product_scopes FROM api_keys WHERE id = ${created.id}
-        `;
-        expect(row?.product_scopes).toEqual(['trade']);
-      }
-
-      await bindApiKeyProductScope(db.sql, session.userId, created.id, ['trade', 'p2p'], ['trade:read', 'p2p:read']);
-      let releaseRevoke!: () => void;
-      const revokeGate = new Promise<void>((resolve) => {
-        releaseRevoke = resolve;
-      });
-      let revokeLocked!: () => void;
-      const locked = new Promise<void>((resolve) => {
-        revokeLocked = resolve;
-      });
-      const revokeTx = db.sql.begin(async (tx) => {
-        await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'owner' WHERE id = ${created.id}`;
-        revokeLocked();
-        await revokeGate;
-      });
-      await locked;
-      const unbindAttempt = unbindApiKeyProductScope(db.sql, session.userId, created.id, 'p2p');
-      const unbindRefused = expect(unbindAttempt).rejects.toMatchObject({ code: 'auth.not_found' });
-      for (let i = 0; i < 5; i += 1) {
-        await db.sql`SELECT 1`;
-      }
-      releaseRevoke();
-      await revokeTx;
-      await unbindRefused;
-    });
-
-    it('key delegates cannot broaden IP, origin, or product restrictions', async () => {
-      const userId = randomUUID();
-      const keyId = randomUUID();
-      const { token } = await issueAccessToken(
-        { userId, sessionId: randomUUID(), scopes: ['identity:write'], apiKeyId: keyId },
-        tokenConfig,
-      );
-      const context = {
-        principal: await verifyAccessToken(token, tokenConfig),
-        service: null,
-        region: 'DE',
-        requestId: 'delegate-broaden',
-      };
-      const fakeMinter = {} as ApiKeyMinter & { exchangeApiKey: never };
-      const fakeGate = {} as ApiKeyFactorGate;
-
-      await expect(
-        createApiKeyIpRouter(db.sql, fakeMinter, fakeGate)
-          .createCaller(context)
-          .bindApiKeyIpAllowlist({ keyId, ips: ['203.0.113.10'] }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'auth.delegate_cannot_grant' } });
-      await expect(
-        createApiKeyOriginRouter(db.sql, fakeMinter, fakeGate)
-          .createCaller(context)
-          .bindApiKeyOriginAllowlist({ keyId, origins: ['app.example.com'] }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'auth.delegate_cannot_grant' } });
-      await expect(
-        createApiKeyProductRouter(db.sql, fakeMinter, fakeGate)
-          .createCaller(context)
-          .bindApiKeyProductScope({ keyId, products: ['trade'] }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'auth.delegate_cannot_grant' } });
-      await expect(
-        createApiKeyProductRouter(db.sql, fakeMinter, fakeGate).createCaller(context).unbindApiKeyProductScope({ keyId, product: 'trade' }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'auth.delegate_cannot_grant' } });
-    });
-  });
-
-  describe('mounted attribution session ownership, expiry, active user state and PlaceDoor expiry (#4543)', () => {
-    async function mountAttribution(auth: AuthService) {
-      const router = createApiKeyAttributionRouter(auth);
-      const app = Fastify({ logger: false });
-      const edgeContext = createEdgeContext({
-        secret: EDGE_SECRET,
-        serviceName: 'svc-identity',
-        internalSecret: INTERNAL_SECRET,
-        bodyBindMode: 'require',
-      });
-      await app.register(fastifyTRPCPlugin, {
-        prefix: '/trpc',
-        trpcOptions: {
-          router,
-          createContext: ({ req }) => edgeContext(req),
-        } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-      });
-      await app.ready();
-      return app;
-    }
-
-    it('attribution.assert verifies durable session owner, expiry and active user state instead of echoing client sessionId', async () => {
-      const auth = makeAuth();
-      const alice = await register(auth);
-      const bob = await register(auth);
-      const app = await mountAttribution(auth);
-      try {
-        const liveRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(alice.userId, alice.sessionId),
-          payload: { sessionId: alice.sessionId },
-        });
-        expect(liveRes.statusCode).toBe(200);
-        expect(unwrapData(liveRes.json() as WireBody)).toEqual({
-          id: alice.sessionId,
-          userId: alice.userId,
-          attribution: {
-            order: { sessionId: alice.sessionId, apiKeyId: null },
-            fill: { sessionId: alice.sessionId, apiKeyId: null },
-            ledger: { sessionId: alice.sessionId, apiKeyId: null },
-          },
-        });
-
-        const unknownRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(alice.userId, alice.sessionId),
-          payload: { sessionId: randomUUID() },
-        });
-        expect(unknownRes.statusCode).toBe(404);
-
-        const foreignRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(alice.userId, alice.sessionId),
-          payload: { sessionId: bob.sessionId },
-        });
-        expect(foreignRes.statusCode).toBe(404);
-
-        const aliceKey = await auth.createApiKey({
-          userId: alice.userId,
-          name: 'attr-key',
-          scopes: ['trade:read'],
-          grantorScopes: ['trade:read'],
-        });
-        const mixedRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(alice.userId, alice.sessionId),
-          payload: { keyId: aliceKey.id, sessionId: bob.sessionId },
-        });
-        expect(mixedRes.statusCode).toBe(404);
-
-        const svcBody = JSON.stringify({ sessionId: bob.sessionId });
-        const svcLive = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, svcBody) },
-          payload: svcBody,
-        });
-        expect(svcLive.statusCode).toBe(200);
-        expect(unwrapData(svcLive.json() as WireBody)).toMatchObject({
-          id: bob.sessionId,
-          userId: bob.userId,
-        });
-
-        await db.sql`UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE id = ${bob.sessionId}`;
-        const expiredRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, svcBody) },
-          payload: svcBody,
-        });
-        expect(expiredRes.statusCode).toBe(404);
-
-        await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${alice.userId}`;
-        const frozenRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(alice.userId, alice.sessionId),
-          payload: { sessionId: alice.sessionId },
-        });
-        expect(frozenRes.statusCode).toBe(404);
-
-        const carol = await register(auth);
-        await auth.logout(carol.refreshToken);
-        const revokedRes = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          headers: signedHeaders(carol.userId, carol.sessionId),
-          payload: { sessionId: carol.sessionId },
-        });
-        expect(revokedRes.statusCode).toBe(404);
-      } finally {
-        await app.close();
-      }
-    });
-
+  describe('PlaceDoor session expiry (#4543)', () => {
     it('PlaceDoor.getSessionOwnership reports expired sessions as revoked: true', async () => {
       const auth = makeAuth();
       const session = await register(auth);

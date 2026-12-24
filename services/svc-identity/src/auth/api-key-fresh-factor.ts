@@ -4,7 +4,6 @@ import { TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, type ApiKeyActionScope, type PayStepUpFactorProof } from './auth-service.js';
 import { userCopy } from '../user-copy.js';
 import { inTransaction } from './api-key-request-sign.js';
-import { optionalFactorProof } from '@intafaced/contracts/identity-call-schemas';
 
 export interface ApiKeyFactorGate {
   withApiKeyAction<T>(
@@ -79,13 +78,6 @@ export async function guardedApiKeyAction<T>(
   }
 }
 
-function narrowsAllowlist(current: readonly string[], next: readonly string[], norm: (v: string) => string = (v) => v): boolean {
-  if (next.length === 0) return false;
-  if (current.length === 0) return true;
-  const allowed = new Set(current.map(norm));
-  return next.every((entry) => allowed.has(norm(entry)));
-}
-
 export async function narrowOrGuardedChange<L, T>(args: {
   sql: Sql;
   gate: ApiKeyFactorGate;
@@ -109,19 +101,3 @@ export async function narrowOrGuardedChange<L, T>(args: {
     return args.write(scope.tx);
   });
 }
-
-export async function narrowOrGuardedAllowlistChange<T>(args: {
-  sql: Sql;
-  gate: ApiKeyFactorGate;
-  caller: Caller;
-  proof: PayStepUpFactorProof | undefined;
-  action: { action: string; keyId: string };
-  readLocked: (tx: Queryable) => Promise<string[]>;
-  nextFrom: (current: string[]) => string[];
-  norm?: (v: string) => string;
-  write: (tx: Queryable) => Promise<T>;
-}): Promise<T> {
-  const { nextFrom, norm, ...rest } = args;
-  return narrowOrGuardedChange({ ...rest, narrows: (current: string[]) => narrowsAllowlist(current, nextFrom(current), norm) });
-}
-export { optionalFactorProof };
