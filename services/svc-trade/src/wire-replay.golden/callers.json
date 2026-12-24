@@ -2,6 +2,7 @@
   { "path": "accountControls.change", "type": "mutation" },
   { "path": "accountControls.getState", "type": "query" },
   { "path": "accountControls.history", "type": "query" },
+  { "path": "accountCopy.books", "type": "query", "caller": "scope" },
   { "path": "accountCopy.clear", "type": "mutation", "caller": "scope" },
   { "path": "accountCopy.get", "type": "query", "caller": "scope" },
   { "path": "accountCopy.read", "type": "mutation", "caller": "scope" },

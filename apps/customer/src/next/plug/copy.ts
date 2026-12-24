@@ -144,7 +144,7 @@ export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
 /** A real, live book from the public chain, for whoever has no address at hand. */
 export interface Book {
   readonly id: string;
-  /** "5 open: BTC, HYPE, NVDA". Whether one has no stop stands in `noStop`. */
+  /** "5 open: BTC, HYPE, NVDA and 2 more". How many of them have no stop stands in `noStop`. */
   readonly words: string;
   readonly worth: Dec;
   readonly trades: number;
@@ -165,6 +165,6 @@ export interface CopyPart {
   copy(): Promise<CopyNow | null>;
   /** Takes back what was copied. Their account from before is there again, as it was. `yes`: they read `asks` just now, so what they did on it goes too. */
   clear(yes?: boolean): Promise<CopyNow | null>;
-  /** Two or three, picked among those that trade now. Absent until the server picks them. */
+  /** Two or three, picked among those that trade now. The first who looks sees an empty list for up to a minute, while they are picked. */
   readonly books?: Live<readonly Book[]>;
 }

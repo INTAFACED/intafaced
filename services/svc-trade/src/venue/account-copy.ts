@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
+  ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
@@ -111,18 +112,32 @@ function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCo
 export function accountCopyRouter(door: AccountCopyDoor | null | undefined) {
   const guards = { refusalOf, checks: venueChecks };
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
+  const unavailable = (venue: ConnectedUserVenue | null): never => {
+    const message = venue ? `${venue.venue.displayName} copies no account` : 'no exchange is connected';
+    throw new AccountCopyError(message, 'trade.account_copy_unavailable');
+  };
+  const connected = async (): Promise<ConnectedUserVenue> => (door ?? unavailable(null)).venue();
   const told = async (owner: string, ask: Ask) => {
-    if (!door) throw new AccountCopyError('no exchange is connected', 'trade.account_copy_unavailable');
-    const venue = await door.venue();
-    const answer = await ask(venue, await door.account(owner));
-    if (!answer) throw new AccountCopyError(`${venue.venue.displayName} copies no account`, 'trade.account_copy_unavailable');
-    return viewOf(answer);
+    const venue = await connected();
+    return viewOf((await ask(venue, await (door ?? unavailable(venue)).account(owner))) ?? unavailable(venue));
   };
   return router({
     get: mountRecord(ACCOUNT_COPY_GET, ({ input }) => told(input.owner, (venue, account) => venue.accountCopy?.(account)), guards),
+    books: mountRecord(
+      ACCOUNT_COPY_BOOKS,
+      async () => {
+        const venue = await connected();
+        const books = (await venue.borrowedBooks?.()) ?? unavailable(venue);
+        return { books: books.value.map((b) => ({ ...b, worth: formatAmount(b.worth), markets: [...b.markets] })) };
+      },
+      guards,
+    ),
     read: mountRecord(
       ACCOUNT_COPY_READ,
-      ({ input: { owner, address } }) => told(owner, (venue, account) => venue.readForCopy?.(account, address)),
+      ({ input }) =>
+        told(input.owner, (venue, account) =>
+          venue.readForCopy?.(account, 'book' in input ? { book: input.book } : { address: input.address }),
+        ),
       guards,
     ),
     take: mountRecord(

@@ -1,5 +1,6 @@
 /** A public account of the real exchange as this person's play money (`plug/copy.ts`). Our service does it. This follows it and says how far it is. */
 import {
+  ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
@@ -7,11 +8,12 @@ import {
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
-import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
+import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Store } from '../store';
 import {
   ASKS,
+  bookOf,
   BY_KEY,
   CLEAR_ASKS,
   failed,
@@ -34,6 +36,9 @@ export interface CopyDeps {
   changed(): void;
 }
 
+/** The first who asks waits while they are picked. After that they stay for half an hour. */
+const BOOKS_MS = 3_000;
+const BOOKS_LATER_MS = 60_000;
 /** While it is being read, and while the copy is made behind it. */
 const EVERY_MS = 300;
 /** One answer that got lost says nothing. So many in a row do. */
@@ -190,8 +195,35 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     if (address !== null) void follow(mine, address);
   }
 
+  const books = cell<readonly Book[]>();
+  let readers = 0;
+  let asking = false;
+  async function askBooks(): Promise<void> {
+    if (asking) return;
+    asking = true;
+    while (readers > 0) {
+      const answer = await api().call(ACCOUNT_COPY_BOOKS, {});
+      if (answer.ok) books.set({ is: 'known', value: answer.data.books.map(bookOf), at: Date.now() });
+      else if (books.read().is !== 'known') books.set({ is: 'unknown', why: NOT_SENT });
+      await new Promise((go) => setTimeout(go, answer.ok && answer.data.books.length === 0 ? BOOKS_MS : BOOKS_LATER_MS));
+    }
+    asking = false;
+  }
+
   let stop: () => void = () => undefined;
   return {
+    books: {
+      read: books.read,
+      watch(onChange) {
+        const own = books.watch(onChange);
+        readers += 1;
+        void askBooks();
+        return () => {
+          own();
+          readers -= 1;
+        };
+      },
+    },
     now: {
       read: now.read,
       watch(onChange) {
@@ -207,13 +239,13 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
       },
     },
     async read(from) {
-      if (!('address' in from)) return last;
       const before = view?.reading?.id;
+      const what = 'book' in from ? { book: from.book } : { address: from.address.slice(0, 200) };
       return press(
         'read',
         (to, of) => {
           say({ at: 'reading', ahead: 0, made: view && madeOf(view) });
-          return to.call(ACCOUNT_COPY_READ, { owner: of, address: from.address.slice(0, 200) });
+          return to.call(ACCOUNT_COPY_READ, { owner: of, ...what });
         },
         ({ reading }) => reading !== null && reading.id !== before,
       );

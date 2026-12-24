@@ -280,6 +280,12 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
+  /** Whether this address is one of ours: somebody trades here with it, or pasted it. */
+  knows(address: string): boolean {
+    const sql = `SELECT 1 FROM accounts WHERE owner = ?1 UNION ALL SELECT 1 FROM copies WHERE instr(body, ?1) > 0 LIMIT 1`;
+    return this.row(sql, address) !== undefined;
+  }
+
   /** Whether anything was traded on this account or came to it or left it. It answers for those that were used before `used` was kept. */
   hasPast(no: number): boolean {
     return (

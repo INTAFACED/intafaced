@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AddressReaderError, type RealAccount, type RealCoins, type RealOrder, type RealPosition } from '@intafaced/address-reader';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccountCopy } from '@intafaced/venue-contracts';
+import type { BookReads } from './books.js';
 import type { AddressReads } from './copies.js';
 import {
   a,
@@ -101,11 +102,12 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     others: async () => [{ name: 'second', address: OTHER }],
     hold: () => void (held.until = new Promise((go) => (held.go = go))),
     letGo: () => held.go(),
-  } satisfies AddressReads & Record<string, unknown>;
+    traders: async (): Promise<readonly string[]> => [],
+  } satisfies AddressReads & BookReads & Record<string, unknown>;
 }
 
 const open: World[] = [];
-const start = (addresses: AddressReads): World => {
+const start = (addresses: AddressReads & BookReads): World => {
   const w = world({ addresses });
   open.push(w);
   w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
@@ -118,7 +120,7 @@ afterEach(() => open.splice(0).forEach((w) => w.close()));
 const view = async (w: World, who: Person): Promise<UserVenueAccountCopy> => (await w.venue.accountCopy(who.account)).value;
 /** Pastes an address and waits until nothing more happens by itself. */
 async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
-  await w.venue.readForCopy(who.account, address);
+  await w.venue.readForCopy(who.account, { address });
   await vi.waitFor(async () => {
     const { reading, copy, refused } = await view(w, who);
     expect(reading?.state === 'failed' || refused !== null || copy?.reading === reading?.id).toBe(true);
@@ -285,8 +287,8 @@ describe('nothing is lost and nothing happens twice', () => {
     const w = start(from);
     const who = person('twice');
     from.hold();
-    await w.venue.readForCopy(who.account, PUBLIC);
-    expect((await w.venue.readForCopy(who.account, PUBLIC)).value.reading?.state).toBe('reading');
+    await w.venue.readForCopy(who.account, { address: PUBLIC });
+    expect((await w.venue.readForCopy(who.account, { address: PUBLIC })).value.reading?.state).toBe('reading');
     from.letGo();
     const first = await pasted(w, who);
     expect(first).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
@@ -378,7 +380,7 @@ describe('nothing is lost and nothing happens twice', () => {
     const w = start(from);
     const who = person('meanwhile');
     from.hold();
-    await w.venue.readForCopy(who.account, PUBLIC);
+    await w.venue.readForCopy(who.account, { address: PUBLIC });
     await send(w, who, buys('0.01'));
     from.letGo();
     expect(await pasted(w, who)).toMatchObject({ refused: 'has_traded', copy: null });
@@ -390,7 +392,7 @@ describe('nothing is lost and nothing happens twice', () => {
     const w = start(from);
     const who = person('stopped');
     from.hold();
-    await w.venue.readForCopy(who.account, PUBLIC);
+    await w.venue.readForCopy(who.account, { address: PUBLIC });
     w.restart();
     expect(await view(w, who)).toMatchObject({ reading: null, copy: null });
     expect(await coinsOf(w, who)).toEqual({ USDC: '10000' });
@@ -411,4 +413,40 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await coinsOf(w, who)).toEqual({ USDC: '10000' });
     expect(w.warnings.join()).not.toContain(PUBLIC);
   });
+});
+
+it('a borrowed book comes over whole, says whose it is to nobody, and is never one of our own people', async () => {
+  const [mine, hers, small, good] = ['a1', 'b2', 'c3', 'd4'].map((two) => `0x${two.repeat(20)}`) as [string, string, string, string];
+  const book = there({
+    dollars: '9000',
+    open: [
+      long('BTC', '0.1', { from: '96000', now: '100000' }),
+      long('HYPE', '-20', { from: '61', now: '60' }),
+      long('xyz:TSLA', '4', { from: '390', now: '400' }),
+    ],
+    orders: [stop({ size: ZERO, wholePosition: true })],
+  });
+  const from = { ...reads(book), traders: async () => [mine, hers, small, good] };
+  const reading = async (address: string) => (address === small ? there({ dollars: '40' }) : book);
+  const w = start({ ...from, account: reading });
+  // One of them has an account here, and one was pasted by somebody.
+  await w.venue.accountCopy({ venueId: 'practice', owner: mine, subAccount: null });
+  await pasted(w, person('hers'), hers);
+
+  const who = person('borrows');
+  await w.venue.borrowedBooks();
+  await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+  const [one] = (await w.venue.borrowedBooks()).value;
+  expect(one).toMatchObject({ trades: 3, markets: [BTC, 'xyz:TSLA-PERP', 'HYPE-PERP'], noStop: 2 });
+  await w.venue.readForCopy(who.account, { book: one!.id });
+  await vi.waitFor(async () => expect((await view(w, who)).copy).not.toBeNull());
+  const now = await view(w, who);
+  expect(now.copy).toMatchObject({ address: null, elsewhere: null, positions: 3, orders: 1 });
+  const told = JSON.stringify([one, now], (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value));
+  expect(told).not.toContain(good.slice(2));
+  expect((await positionOf(w, who))?.size).toBe(a('0.1'));
+
+  // The book of somebody who came to us since is gone.
+  await w.venue.accountCopy({ venueId: 'practice', owner: good, subAccount: null });
+  expect((await w.venue.readForCopy(person('late').account, { book: one!.id })).value.reading).toMatchObject({ failure: 'not_an_address' });
 });

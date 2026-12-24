@@ -153,6 +153,8 @@ export async function startPracticeServer(
     server.listen(options.port, host, () => resolve());
   });
   await listMarkets();
+  // The first who has no address of their own finds a few books there already.
+  if (addresses) void venue.borrowedBooks();
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : options.port;
   return { server, venue, url: `http://${host}:${port}`, close };

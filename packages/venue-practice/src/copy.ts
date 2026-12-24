@@ -31,6 +31,8 @@ const CENT = MONEY_UNIT * 10_000n;
 
 export interface CopySource {
   readonly address: string;
+  /** False: a borrowed book. Then neither its address nor what else that address holds is told or kept. */
+  readonly shown: boolean;
   readonly real: RealAccount;
   readonly coins: RealCoins;
   /** What it traded on each of the last days. Null: not known, and then its fees begin at the first tier. */
@@ -58,7 +60,11 @@ const downTo = (amount: Amount, unit: Amount): Amount => {
  * Writes a public account into a new one here, as it stood at that moment. What a position cost is its value less its result there, so
  * the copied dollars are all dollars without the open results, and the copy is worth the same to a millionth. Null: there is nothing.
  */
-export function writeCopy(tx: AccountChange, { address, real, coins, volume, total }: CopySource, into: CopyInto): AccountFound | null {
+export function writeCopy(
+  tx: AccountChange,
+  { address, shown, real, coins, volume, total }: CopySource,
+  into: CopyInto,
+): AccountFound | null {
   const s = tx.state;
   const left: AccountCopyLeft[] = [];
   const turned: AccountCopyTurned[] = [];
@@ -161,12 +167,12 @@ export function writeCopy(tx: AccountChange, { address, real, coins, volume, tot
   };
   const risk = riskOf(s, (symbol) => marks.get(symbol) ?? null, marketOf);
   return {
-    address,
+    address: shown ? address : null,
     at: new Date(real.atMs),
     steady: real.steady,
     there,
     here,
-    elsewhere: total === null ? null : besides(total, there),
+    elsewhere: total === null || !shown ? null : besides(total, there),
     dollars,
     positions: (risk?.positions ?? [])
       .map(({ symbol, position, mode, x, value, unrealised, initial, liquidation }) => ({

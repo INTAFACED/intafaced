@@ -1,6 +1,7 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, AddressReaderError, type RealAccount } from '@intafaced/address-reader';
 import type {
+  AccountCopyFrom,
   AccountCopyMade,
   AccountCopyRefusal,
   AccountCopyUndo,
@@ -34,6 +35,8 @@ export interface CopiesDeps {
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
+  /** The address behind a borrowed book, or null when it is gone. */
+  readonly bookOf: (id: string) => string | null;
   readonly warn: (message: string) => void;
 }
 
@@ -52,8 +55,10 @@ const DOLLAR_WORTH = parseAmount('1');
 interface Job {
   readonly id: string;
   readonly owner: string;
-  /** What they pasted. */
+  /** What they pasted, or whose book they borrow. */
   readonly address: string;
+  /** The borrowed book. Then nothing that is told may say whose it is. */
+  readonly book: string | null;
   readonly askedAt: number;
   state: AccountReading['state'];
   failure: AccountReadFailure | null;
@@ -93,6 +98,11 @@ export class AccountCopies {
     return this.jobs.get(owner) ?? null;
   }
 
+  /** Somebody of ours asked for this address a moment ago. */
+  pasted(address: string): boolean {
+    return [...this.jobs.values()].some((job) => job.address === address && job.book === null);
+  }
+
   private waiting(): Job[] {
     return [...this.jobs.values()].filter(({ state }) => state === 'waiting');
   }
@@ -101,20 +111,23 @@ export class AccountCopies {
     const { id, state, failure, byKey, others, found, source } = job;
     const elsewhere = found && source?.total != null ? besides(source.total, found.there) : null;
     const ahead = Math.max(0, this.waiting().indexOf(job));
-    return { id, state, ahead, failure, byKey, others, found: found && { ...found, elsewhere } };
+    if (job.book !== null) return { id, state, ahead, failure, byKey: false, others: [], found: state === 'done' && found ? found : null };
+    return { id, state, ahead, failure, byKey, others, found: state === 'done' && found ? { ...found, elsewhere } : null };
   }
 
   /** The same address again while it is being read is the same wish. Another one takes its place. */
-  read(owner: string, typed: string): UserVenueAccountCopy {
-    const address = AddressReader.address(typed);
+  read(owner: string, from: AccountCopyFrom): UserVenueAccountCopy {
+    const book = 'book' in from ? from.book : null;
+    const address = 'book' in from ? this.deps.bookOf(from.book) : AddressReader.address(from.address);
     const before = this.jobOf(owner);
-    if (before && runs(before) && before.address === address) return this.view(owner);
+    if (before && runs(before) && before.address === address && before.book === book) return this.view(owner);
     this.jobs.delete(owner);
     const failure = address === null ? 'not_an_address' : this.waiting().length >= LINE_MOST ? 'too_many_waiting' : null;
     this.jobs.set(owner, {
       id: `${this.since}-${++this.asked}`,
       owner,
       address: address ?? '',
+      book,
       askedAt: this.deps.now(),
       state: failure ? 'failed' : 'waiting',
       failure,
@@ -136,7 +149,7 @@ export class AccountCopies {
   copy(owner: string, { reading, over }: AccountCopyWanted): UserVenueAccountCopy {
     const job = this.jobOf(owner);
     if (this.deps.standing(owner).copy?.reading === reading) return this.view(owner);
-    if (job?.id !== reading || !job.source) return this.view(owner, 'read_again');
+    if (job?.id !== reading || job.state !== 'done') return this.view(owner, 'read_again');
     this.take(job, over);
     return this.view(owner);
   }
@@ -200,7 +213,7 @@ export class AccountCopies {
   private async lookAt(job: Job, address: string): Promise<AccountReadFailure | null> {
     const [real, coins] = await Promise.all([this.reads.account(address), this.reads.coins()]);
     if (isEmpty(real)) return 'nothing_there';
-    const source = { address, real, coins, volume: null, total: null };
+    const source = { address, shown: job.book === null, real, coins, volume: null, total: null };
     job.found = this.deps.look(this.deps.standing(job.owner).no, source);
     if (!job.found) return 'nothing_to_copy';
     job.source = source;
