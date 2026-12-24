@@ -1,0 +1,31 @@
+{"at":"2026-12-24T04:27:04.871Z","a":["api","repos/{owner}/{repo}/pulls?state=open&head={owner}:fix/16313","--jq",".[0].body // \"\""]}
+{"at":"2026-12-24T04:27:05.400Z","a":["pr","view","fix/16313","--json","number,state"]}
+{"at":"2026-12-24T04:27:05.697Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T04:27:08.634Z","a":["api","repos/intafaced/intafaced/issues/16313"]}
+{"at":"2026-12-24T04:27:08.660Z","a":["api","repos/intafaced/intafaced/issues/16313/comments"]}
+{"at":"2026-12-24T04:27:08.683Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:27:13.460Z","a":["api","repos/intafaced/intafaced/pulls/16317","--jq","{number,state,merged,merged_at,title,body,merge_commit_sha}"]}
+{"at":"2026-12-24T04:27:13.482Z","a":["api","repos/intafaced/intafaced/pulls/16310","--jq","{number,state,merged,merged_at,title,body,merge_commit_sha}"]}
+{"at":"2026-12-24T04:27:14.213Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:27:14.265Z","a":["api","repos/intafaced/intafaced/pulls?state=open&per_page=100","--jq",".[]|[.number,.head.ref,.title]|@tsv"]}
+{"at":"2026-12-24T04:27:14.292Z","a":["api","repos/intafaced/intafaced/git/ref/heads/fix/16313"]}
+{"at":"2026-12-24T04:27:14.316Z","a":["api","repos/intafaced/intafaced/git/ref/heads/main"]}
+{"at":"2026-12-24T04:27:14.344Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:27:18.121Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:27:24.541Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:28:51.729Z","a":["api","-X","GET","search/issues","-f","q=repo:intafaced/intafaced is-entry","--jq",".items[]|[.number,.state,.title]|@tsv"]}
+{"at":"2026-12-24T04:28:51.756Z","a":["api","repos/intafaced/intafaced/contents/tooling/scripts/is-entry.mjs","--jq",".sha"]}
+{"at":"2026-12-24T04:29:11.091Z","a":["api","repos/{owner}/{repo}/pulls?state=open&head={owner}:fix/16313","--jq",".[0].body // \"\""]}
+{"at":"2026-12-24T04:29:11.112Z","a":["api","repos/{owner}/{repo}/commits/8c504b059c2a28fd262c39cd226195b7a7922736/check-runs?per_page=100","--jq","[.check_runs[] | select(.status != \"completed\")] | length"]}
+{"at":"2026-12-24T04:29:15.604Z","a":["pr","view","fix/16313","--json","number,state"]}
+{"at":"2026-12-24T04:29:15.681Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T04:29:34.650Z","a":["api","-X","POST","repos/intafaced/intafaced/pulls","-f","title=fix(tooling): garden/no-source-text-test sees a read from the test's own folder","-f","head=fix/16313","-f","base=main","-F","body=@/tmp/claude-0/-home-user-intafaced/01e6da12-07cc-5de2-baf5-d5e1ad5e2972/scratchpad/pr.md","-F","draft=false","--jq",".number"]}
+{"at":"2026-12-24T04:29:34.682Z","a":["api","-X","PUT","repos/intafaced/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T04:29:34.703Z","a":["api","repos/intafaced/intafaced/pulls/99999","--jq","{number,state,draft,html_url,auto_merge,head:.head.sha}"]}
+{"at":"2026-12-24T04:29:34.731Z","a":["api","-X","GET","search/issues","-f","q=repo:intafaced/intafaced is:issue \"pnpm where\"","--jq",".items[]|[.number,.state,.title]|@tsv"]}
+{"at":"2026-12-24T04:29:34.762Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:29:41.774Z","a":["api","-X","POST","repos/intafaced/intafaced/issues","-f","title=pnpm where fails on main: tooling/scripts/is-entry.mjs is missing","-F","body=@/tmp/claude-0/-home-user-intafaced/01e6da12-07cc-5de2-baf5-d5e1ad5e2972/scratchpad/i.md","-f","labels[]=bug","--jq",".number,.html_url"]}
+{"at":"2026-12-24T04:29:44.123Z","a":["api","repos/intafaced/intafaced/issues?state=open&sort=created&direction=desc&per_page=8"]}
+{"at":"2026-12-24T04:29:44.146Z","a":["api","-X","GET","search/issues","-f","q=repo:intafaced/intafaced is-entry.mjs"]}
+{"at":"2026-12-24T04:29:50.685Z","a":["api","-i","-X","POST","repos/intafaced/intafaced/issues","--input","/tmp/claude-0/-home-user-intafaced/01e6da12-07cc-5de2-baf5-d5e1ad5e2972/scratchpad/i.json"]}
+{"at":"2026-12-24T04:29:50.708Z","a":["api","repos/intafaced/intafaced/issues?state=all&per_page=5&sort=created"]}
