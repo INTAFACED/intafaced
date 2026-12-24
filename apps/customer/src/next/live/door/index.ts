@@ -1,0 +1,468 @@
+/**
+ * The door: every way into an account, one step at a time, with the same calls and the same checks as the pages it follows. What was typed goes out
+ * with its order. Where a second step needs it once more, it waits in this closure for five minutes at most, and no screen can read it.
+ */
+import {
+  IDENTITY_AUTH_DEVICE_APPROVE,
+  IDENTITY_AUTH_DEVICE_COMPLETE,
+  IDENTITY_AUTH_LOGIN,
+  IDENTITY_AUTH_LOGIN_CODE_REQUEST,
+  IDENTITY_AUTH_LOGIN_CODE_RESEND,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_LOGIN_WITH_CODE,
+  IDENTITY_AUTH_OUTER_LOGIN,
+  IDENTITY_AUTH_SELF_FREEZE_STATUS,
+  IDENTITY_AUTH_WALLET_CHALLENGE,
+  IDENTITY_AUTH_WALLET_SIGN_IN,
+} from '@intafaced/contracts/identity-auth-procedures';
+import {
+  fetchSignInChallenge,
+  signInAnswerSchema,
+  solveSignInChallenge,
+  validAuthSession,
+  type SignInAnswer,
+} from '../../../features/public/plain';
+import {
+  sessionSchema,
+  signAssertion,
+  signInWithPasskey,
+  signWithBrowserWallet,
+  walletChallengeSchema,
+  type Session,
+} from '../../../features/session/plain';
+import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
+import type { Answer, Door, DoorOrder, Limit, Person, Proof } from '../../plug/person';
+import { cell } from '../cell';
+import { standing } from '../you/facts';
+import { done, failed, mayHaveHappened, refused } from '../you/parts';
+import { keep, keptCode, type Waiting } from './kept';
+import { CLOSED, FROZEN, no, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
+
+export interface DoorDeps {
+  api(): ApiClient;
+  signedIn(): boolean;
+  /** Tells when somebody signs in or out, wherever that was. */
+  watch(onChange: () => void): () => void;
+  /** Takes the sign-in that our service just gave. */
+  arrive(session: Session): void;
+  /** Asks once more who this is, for a sign-in whose answer was lost on the way. */
+  look(): Promise<void>;
+  /** The wallet of whoever came in with one click. `made`: the account is new, so it waits a little for its wallet. */
+  wallet(): Promise<void>;
+}
+export type AtDoor = Pick<Person, 'door' | 'enter'>;
+
+type Field = Extract<Answer, { result: 'refused' }>['field'];
+type In = ApiResult<SignInAnswer>;
+
+const PAUSE_MS = 3_000;
+const LISTEN_MS = 60_000;
+const LOOK_MS = 4_000;
+/** So long what was typed waits for the second step. */
+const HOLD_MS = 5 * 60_000;
+const FREEZE_MS = 4_000;
+const NEW_WALLET_MS = 8_000;
+/** After these the request is over, and only a new sign-in helps. */
+const OVER = new Set([
+  'auth.code_expired',
+  'auth.too_many_attempts',
+  'auth.device_authorisation_invalid',
+  'auth.device_authorisation_used',
+]);
+const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
+const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
+
+export function createDoor(deps: DoorDeps): AtDoor {
+  const now = cell<Door>({ is: 'known', value: { at: 'outside', invite: null }, at: 0 });
+  const stand = (at: Door): void => now.set({ is: 'known', value: at, at: Date.now() });
+  const here = (): Door => {
+    const one = now.read();
+    return 'value' in one ? one.value : { at: 'outside', invite: null };
+  };
+  let back: string | null = null;
+  /** Counts the steps: an answer to a step that somebody has left is none. */
+  let turn = 0;
+  let stop: AbortController | null = null;
+  let sent: Waiting | null = null;
+  let second: {
+    options: SecondStep | undefined;
+    again: ((code: string) => Promise<In>) | null;
+    from: 'code' | 'name';
+    ends: ReturnType<typeof setTimeout>;
+  } | null = null;
+  let device: { of: DeviceAuthorisation; asking: Promise<void> | null } | null = null;
+
+  /** Everything that was typed or handed over is gone. */
+  function forget(): void {
+    turn += 1;
+    stop?.abort();
+    stop = null;
+    if (second) clearTimeout(second.ends);
+    second = null;
+    device = null;
+  }
+  const toName = (said?: string): void => {
+    forget();
+    sent = null;
+    keep(null);
+    stand({ at: 'name', invite: null, back, ...(said ? { said } : {}) });
+  };
+  const toCode = (one: Waiting): void => {
+    sent = one;
+    keep(one);
+    stand({ at: 'code', sentTo: one.name, againAt: one.againAt, until: one.until });
+  };
+
+  // ---------------------------------------------------------------- they are in
+
+  async function frozenByThem(): Promise<readonly Limit[]> {
+    const limit = new AbortController(),
+      late = setTimeout(() => limit.abort(), FREEZE_MS);
+    const answer = await deps.api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal: limit.signal });
+    clearTimeout(late);
+    return answer.ok ? standing(answer.data, { case: null }, null).limits : [];
+  }
+  async function isIn(more: { new?: boolean; codesLeft?: number | undefined } = {}): Promise<Answer> {
+    forget();
+    sent = null;
+    keep(null);
+    const limits = await frozenByThem();
+    stand({
+      at: 'in',
+      new: more.new ?? false,
+      back,
+      ...(more.codesLeft === undefined ? {} : { codesLeft: more.codesLeft }),
+      ...(limits.length > 0 ? { limits } : {}),
+    });
+    return done('You are in.');
+  }
+  async function came(answer: SignInAnswer, more?: { new: boolean }): Promise<Answer> {
+    const { recoveryCodesLeft, ...session } = answer;
+    if (!validAuthSession(session)) return lost();
+    deps.arrive(session);
+    return isIn({ ...more, codesLeft: recoveryCodesLeft });
+  }
+  /** Nobody knows what became of it. If it went through, this browser is signed in, and our service says so. */
+  async function lost(): Promise<Answer> {
+    await deps.look();
+    return deps.signedIn() ? isIn() : refused('no_answer', 'No answer came, and nobody was signed in. Try again.');
+  }
+
+  // ---------------------------------------------------------------- what our service said
+
+  interface Way {
+    name: string;
+    field: Field;
+    from: 'code' | 'name';
+    /** The same way in once more, now with the code of the second step. */
+    again: ((code: string) => Promise<In>) | null;
+  }
+  async function take(answer: In, way: Way): Promise<Answer> {
+    if (answer.ok) return came(answer.data);
+    if (mayHaveHappened(answer)) return lost();
+    if (answer.code === 'auth.device_authorisation_required' && answer.deviceAuthorisation) {
+      waitFor(answer.deviceAuthorisation, way.name);
+      return done('This browser is new to your account.');
+    }
+    if (answer.code === 'auth.mfa_required') {
+      const { secondStep: options } = answer;
+      const good: Proof[] = [
+        ...(options?.passkey ? (['passkey'] as const) : []),
+        ...(options?.totp !== false && way.again ? (['authenticator', 'recovery code'] as const) : []),
+      ];
+      if (good.length === 0)
+        return refused('no_second_step', 'This account asks for a second step that this way in can’t take. Use a code by mail.');
+      if (second) clearTimeout(second.ends);
+      second = { options, again: way.again, from: way.from, ends: setTimeout(() => toName(TOOK_TOO_LONG), HOLD_MS) };
+      stand({ at: 'second step', good, until: Date.now() + HOLD_MS });
+      return done('One more step.');
+    }
+    if (answer.code === 'auth.second_step_expired') {
+      toName(TOOK_TOO_LONG);
+      return refused('second_step_expired', TOOK_TOO_LONG);
+    }
+    if (answer.code === 'auth.account_frozen') {
+      const words = answer.accountState === 'closed' ? CLOSED : FROZEN;
+      forget();
+      stand({ at: 'stopped', words, limits: [] });
+      return refused('account_stopped', words);
+    }
+    return no(answer, way.field);
+  }
+
+  // ---------------------------------------------------------------- the ways
+
+  const signal = (): AbortSignal => (stop ??= new AbortController()).signal;
+
+  async function sendCode(to: string): Promise<Answer> {
+    const name = to.trim();
+    if (!name) return refused('no_name', 'Type your e-mail address first.', { field: 'name' });
+    const mine = turn;
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
+    if (mine !== turn) return NONE_DUE;
+    if (!answer.ok) return no(answer, 'name');
+    toCode({
+      flowId: answer.data.flowId,
+      name,
+      againAt: Date.now() + answer.data.resendAfterSeconds * 1000,
+      until: Date.parse(answer.data.expiresAt),
+    });
+    return done('A code is on its way.');
+  }
+  async function sendAgain(): Promise<Answer> {
+    const was = sent,
+      mine = turn;
+    if (!was) return NONE_DUE;
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId }, { signal: signal() });
+    if (mine !== turn) return NONE_DUE;
+    if (!answer.ok) return no(answer, 'code');
+    toCode({ ...was, againAt: Date.now() + answer.data.resendAfterSeconds * 1000, until: Date.parse(answer.data.expiresAt) });
+    return done('A new code is on its way. Only the newest one works.');
+  }
+  async function withCode(typed: string): Promise<Answer> {
+    const was = sent,
+      code = typed.replace(/\s/g, '');
+    if (!was) return NONE_DUE;
+    if (!code) return refused('no_code', 'Type the 6 digits from the mail.', { field: 'code' });
+    const ask = (totpCode?: string) =>
+      deps.api().call(IDENTITY_AUTH_LOGIN_WITH_CODE, { flowId: was.flowId, code, ...(totpCode ? { totpCode } : {}) }, { signal: signal() });
+    const mine = turn,
+      answer = await ask();
+    if (mine !== turn) return NONE_DUE;
+    if (answer.ok && 'next' in answer.data) {
+      stand({ at: 'about you', email: was.name, countries: [], here: null, password: '', minAge: 0 });
+      return done('This address is new here.');
+    }
+    return take(answer as In, { name: was.name, field: 'code', from: 'code', again: (totp) => ask(totp) as Promise<In> });
+  }
+
+  async function withPassword(typed: string, password: string): Promise<Answer> {
+    const identifier = typed.trim();
+    if (!identifier) return refused('no_name', 'Type your e-mail address or handle first.', { field: 'name' });
+    if (!password) return refused('no_password', 'Type your password.', { field: 'password' });
+    const ask = async (totpCode?: string): Promise<In> => {
+      const input = { identifier, password, ...(totpCode ? { totpCode } : {}) },
+        to = { signal: signal() };
+      const first: In = await deps.api().call(IDENTITY_AUTH_LOGIN, input, to);
+      if (first.ok || first.code !== 'auth.challenge_required') return first;
+      // Too many tries from around here: this browser first does a little work, which costs a person seconds and a machine that guesses its night.
+      const challenge = await fetchSignInChallenge(deps.api(), to.signal);
+      if (!challenge.ok) return challenge;
+      const proof = await solveSignInChallenge(challenge.data, to.signal, () => undefined).catch(() => null);
+      return proof ? deps.api().call(IDENTITY_AUTH_LOGIN, { ...input, challenge: proof }, to) : first;
+    };
+    const mine = turn,
+      answer = await ask();
+    return mine === turn ? take(answer, { name: identifier, field: 'password', from: 'name', again: ask }) : NONE_DUE;
+  }
+
+  async function withPasskey(typed: string): Promise<Answer> {
+    const name = typed.trim();
+    if (!name) return refused('no_name', 'Type your e-mail address or handle first, then press Passkey.', { field: 'name' });
+    const mine = turn;
+    const answer = await signInWithPasskey(deps.api(), name, {
+      signal: signal(),
+      current: () => mine === turn,
+      beforeOptions: () => true,
+      optionsReceived: () => undefined,
+      beforeVerify: () => true,
+    });
+    return mine === turn ? take(answer, { name, field: 'name', from: 'name', again: null }) : NONE_DUE;
+  }
+
+  async function withWallet(): Promise<Answer> {
+    const mine = turn,
+      api = deps.api();
+    type Ended = { done: In } | { said: Answer };
+    const ask = async (totpCode?: string): Promise<Ended> => {
+      const signed = await signWithBrowserWallet((address, chainId) =>
+        callAs(api, IDENTITY_AUTH_WALLET_CHALLENGE, { address, chainId, origin: location.origin }, walletChallengeSchema, {
+          signal: signal(),
+        }),
+      );
+      if (signed.status === 'none') return { said: refused('no_wallet', 'No wallet answered in this browser.') };
+      if (signed.status === 'rejected')
+        return { said: refused('wallet_rejected', 'You turned it down in your wallet. Nobody was signed in.') };
+      if (signed.status === 'failed') return { said: refused('wallet_failed', 'Your wallet couldn’t sign. Nobody was signed in.') };
+      if (signed.status === 'refused') return { done: signed.result };
+      const { flowId, message, signature } = signed.answer;
+      const input = { flowId, message, signature, ...(totpCode ? { totpCode } : {}) };
+      return { done: await callAs(api, IDENTITY_AUTH_WALLET_SIGN_IN, input, signInAnswerSchema, { signal: signal() }) };
+    };
+    const answer = await ask();
+    if (mine !== turn) return NONE_DUE;
+    if ('said' in answer) return answer.said;
+    const { done: signedIn } = answer;
+    if (!signedIn.ok && signedIn.code === 'auth.invalid_credentials') return refused('wallet_not_linked', WALLET_NOT_LINKED);
+    return take(signedIn, {
+      name: '',
+      field: undefined,
+      from: 'name',
+      async again(code) {
+        const once = await ask(code);
+        if ('done' in once) return once.done;
+        const { said } = once;
+        return { ok: false, reason: 'error', message: said.result === 'refused' ? said.words : '', code: 'next.wallet_stopped' };
+      },
+    });
+  }
+
+  async function withSecond(proof: Proof, typed: string): Promise<Answer> {
+    const was = second,
+      mine = turn;
+    if (!was) return NONE_DUE;
+    if (proof === 'passkey') {
+      if (!was.options?.passkey) return NONE_DUE;
+      const assertion = await signAssertion(was.options.passkey, signal());
+      if (mine !== turn) return NONE_DUE;
+      if (!assertion.ok) return failed(assertion);
+      const answer = await callAs(deps.api(), IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY, { credential: assertion.data }, sessionSchema, {
+        signal: signal(),
+      });
+      return mine === turn ? take(answer, { name: sent?.name ?? '', field: undefined, from: was.from, again: was.again }) : NONE_DUE;
+    }
+    const code = proof === 'authenticator' ? typed.replace(/\s/g, '') : typed.trim();
+    if (!code || !was.again) return refused('no_code', 'Type the code first.', { field: 'code' });
+    const answer = await was.again(code);
+    return mine === turn ? take(answer, { name: sent?.name ?? '', field: 'code', from: was.from, again: was.again }) : NONE_DUE;
+  }
+
+  // ---------------------------------------------------------------- a browser that was never here
+
+  function waitFor(of: DeviceAuthorisation, name: string): void {
+    if (second) clearTimeout(second.ends);
+    second = null;
+    const mine = (device = { of, asking: null });
+    stand({
+      at: 'new device',
+      sentTo: of.mailed ? (name.includes('@') ? name : 'the address on your account') : null,
+      until: Date.parse(of.expiresAt),
+    });
+    void (async () => {
+      for (await pause(LOOK_MS); device === mine; await pause(LOOK_MS)) {
+        if (mine.asking) continue;
+        await letIn(mine, () => deps.api().call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: of.flowId, secret: of.secret }));
+      }
+    })();
+  }
+  /** One question at a time: two at once could spend the same request twice. */
+  async function letIn(mine: NonNullable<typeof device>, ask: () => Promise<ApiResult<Session>>): Promise<Answer> {
+    while (mine.asking) await mine.asking;
+    if (device !== mine) return done('');
+    let free = (): void => undefined;
+    mine.asking = new Promise((go) => (free = go));
+    try {
+      const answer = await ask();
+      if (device !== mine) return NONE_DUE;
+      if (answer.ok)
+        return await came({
+          ...answer.data,
+          ...(mine.of.recoveryCodesLeft === undefined ? {} : { recoveryCodesLeft: mine.of.recoveryCodesLeft }),
+        });
+      const said = no(answer, 'code');
+      if (OVER.has(answer.code ?? '')) toName(said.result === 'refused' ? said.words : undefined);
+      return said;
+    } finally {
+      mine.asking = null;
+      free();
+    }
+  }
+  async function approve(typed: string): Promise<Answer> {
+    const mine = device,
+      code = typed.replace(/\s/g, '');
+    if (!mine) return NONE_DUE;
+    if (!code) return refused('no_code', 'Type the 6 digits from the mail.', { field: 'code' });
+    return letIn(mine, () => deps.api().call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: mine.of.flowId, secret: mine.of.secret, code }));
+  }
+
+  // ---------------------------------------------------------------- one click
+
+  /** Whoever passed the login in front of the beta is in without another word. False: it knows nobody, so the person says who they are. */
+  async function byTheOuterLogin(): Promise<boolean> {
+    const mine = turn;
+    for (const until = Date.now() + LISTEN_MS; mine === turn; await pause(PAUSE_MS)) {
+      const answer = await deps.api().call(IDENTITY_AUTH_OUTER_LOGIN, {}, { signal: signal() });
+      if (mine !== turn) return true;
+      if (!answer.ok && mayHaveHappened(answer) && Date.now() < until) continue;
+      if (!answer.ok || 'next' in answer.data) return false;
+      const { opened, ...session } = answer.data;
+      if (!validAuthSession(session)) return false;
+      deps.arrive(session);
+      const wallet = deps.wallet();
+      if (opened) await Promise.race([wallet, pause(NEW_WALLET_MS)]);
+      await isIn({ new: opened });
+      return true;
+    }
+    return true;
+  }
+  async function open(to: string | null): Promise<Answer> {
+    back = to;
+    const { at } = here();
+    if (deps.signedIn()) return at === 'in' ? done('You are in.') : isIn();
+    if (at !== 'outside' && at !== 'in') return done('');
+    forget();
+    const kept = keptCode();
+    if (kept) toCode(kept);
+    else {
+      stand({ at: 'outside', invite: null });
+      if (!(await byTheOuterLogin())) toName();
+    }
+    return done('');
+  }
+
+  // ---------------------------------------------------------------- one order at a time
+
+  function give(order: DoorOrder): Promise<Answer> {
+    switch (order.do) {
+      case 'open':
+        return open(order.back ?? null);
+      case 'send a code':
+        return sendCode(order.to);
+      case 'send it again':
+        return sendAgain();
+      case 'enter the code':
+        return here().at === 'new device' ? approve(order.code) : withCode(order.code);
+      case 'use a password':
+        return withPassword(order.name, order.password);
+      case 'use a passkey':
+        return withPasskey(order.name);
+      case 'use a wallet':
+        return withWallet();
+      case 'second step':
+        return withSecond(order.with, order.code ?? '');
+      default:
+        return Promise.resolve(refused('not_here', 'That can’t be done here.'));
+    }
+  }
+  let running: Promise<Answer> | null = null;
+  // Who was let in and is out again finds the door as it was at first, never still "in".
+  deps.watch(() => {
+    if (here().at === 'in' && !deps.signedIn()) stand({ at: 'outside', invite: null });
+  });
+  return {
+    door: now,
+    enter(order) {
+      if (order.do === 'leave') {
+        forget();
+        running = null;
+        stand({ at: 'outside', invite: null });
+        return Promise.resolve(done(''));
+      }
+      if (order.do === 'step back') {
+        const again = second?.from === 'code' ? sent : null;
+        running = null;
+        if (again) {
+          forget();
+          toCode(again);
+        } else toName();
+        return Promise.resolve(done(''));
+      }
+      // A second press while the first is on its way sends nothing: it gets the same answer.
+      if (running) return running;
+      const mine: Promise<Answer> = give(order).finally(() => {
+        if (running === mine) running = null;
+      });
+      return (running = mine);
+    },
+  };
+}

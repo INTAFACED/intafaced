@@ -1,5 +1,5 @@
 /**
- * The page that holds the products: Home with its rooms, the desk, and on a phone the phone. One of them stands at a time, and each takes up
+ * The page that holds the products: Home with its rooms, the desk, on a phone the phone, and the door. One of them stands at a time, and each takes up
  * where its step of the browser's history left off, so Back, a reload and a link all open the same thing.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,18 +9,21 @@ import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openSize } from './base/size';
 import { openWay, type Way } from './desk-way';
-import { drawn, hrefOf, visitAt } from './places';
+import { backFrom, drawn, drawnAt, hrefOf, signInAt, visitAt } from './places';
 import type { Plug } from './plug';
+import type { AtDoor, In } from './ui/door';
 
-type Product = 'desk' | 'home' | 'phone';
+type Product = 'desk' | 'home' | 'phone' | 'door';
 const LOADS = {
   desk: () => import('./ui/desk'),
   home: () => import('./ui/glass'),
   phone: () => import('./ui/phone'),
+  door: () => import('./ui/door'),
 };
 const Desk = lazy(LOADS.desk),
   Home = lazy(LOADS.home),
-  Phone = lazy(LOADS.phone);
+  Phone = lazy(LOADS.phone),
+  AtTheDoor = lazy(LOADS.door);
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
@@ -30,7 +33,7 @@ const NEXT_MS = 4_000;
 const PHONE_PAGE = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
 const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
-const productOf = (at: Visit): Product => (small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
+const productOf = (at: Visit): Product => (at.room === 'door' ? 'door' : small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. */
 const typing = (): boolean => document.querySelector('.glass [data-main]') !== null;
@@ -39,11 +42,10 @@ let standing: { is: Product; end(): void } | null = null;
 function setUp(is: Product): void {
   if (standing?.is === is) return;
   standing?.end();
-  document.documentElement.toggleAttribute('data-phone', is === 'phone');
-  standing = {
-    is,
-    end: is === 'phone' ? holdViewport(PHONE_PAGE) : openSize(is, FIRST[is], is === 'home' ? typing : undefined),
-  };
+  const phone = is === 'phone' || (is === 'door' && small()),
+    size = is === 'desk' ? 'desk' : 'home';
+  document.documentElement.toggleAttribute('data-phone', phone);
+  standing = { is, end: phone ? holdViewport(PHONE_PAGE) : openSize(size, FIRST[size], is === 'home' ? typing : undefined) };
 }
 export function takeDown(): void {
   standing?.end();
@@ -55,13 +57,10 @@ export function takeDown(): void {
 
 /** The door hears it and takes this front away. */
 const leaveAccount = (): void => void signOut();
-/** Signing in is still a page of today's app: the door lets a visitor through to it, and it leads back to this address. */
-const toSignIn = (): void =>
-  location.assign(`/login?${new URLSearchParams({ redirect: location.pathname + location.search + location.hash })}`);
 /** Whether today's app has the place: nothing here draws it yet. */
 const elsewhere = (at: Visit): boolean => !drawn(at);
 
-export function Front({ plug }: { plug: Plug }) {
+export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => {
     const at = visitAt(location);
     return { at, is: productOf(at) };
@@ -97,9 +96,21 @@ export function Front({ plug }: { plug: Plug }) {
   }, []);
   const leave = useCallback(
     (to: Visit) => {
-      if (to.room === 'door') return toSignIn();
+      // It leads back to where they are now.
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location)));
       if (!drawn(to)) return location.assign(hrefOf(to));
       go(to, () => history.pushState(null, '', hrefOf(to)));
+    },
+    [go],
+  );
+  const lookAround = useCallback(() => leave({ room: small() ? 'home' : 'desk' }), [leave]);
+  /** Signed in: back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
+  const goOn = useCallback(
+    ({ back }: In) => {
+      const to = back ?? hrefOf({ room: 'home' }),
+        at = visitAt(new URL(to, location.origin));
+      if (!drawnAt(to)) return location.replace(to);
+      go(at, () => history.replaceState(null, '', to));
     },
     [go],
   );
@@ -135,7 +146,9 @@ export function Front({ plug }: { plug: Plug }) {
   const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
   return (
     <Suspense fallback={null}>
-      {now.is === 'desk' ? (
+      {now.is === 'door' ? (
+        <AtTheDoor plug={plug} door={door} back={backFrom(location)} goOn={goOn} leave={lookAround} />
+      ) : now.is === 'desk' ? (
         <Desk {...house} version={1} bolder at={now.at} here={here} />
       ) : now.is === 'phone' ? (
         <Phone {...house} at={now.at} href={hrefOf} elsewhere={elsewhere} />
