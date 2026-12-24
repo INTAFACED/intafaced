@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sleep } from '@intafaced/contracts/sleep';
+import { askEarly, takeEarlyAnswer } from '../../shared/early-question';
 import {
   REFRESH_RETRY_MS,
   REFRESH_TIMEOUT_MS,
@@ -173,6 +174,84 @@ describe('single flight', () => {
     const again = fakeFetch(() => ok(session('b')));
     expect((await createSessionRefresher({ fetch: again.fetcher, locks: late, retryDelayMs: 0 }).refresh()).kind).toBe('unavailable');
     expect(again.calls).toHaveLength(1);
+  });
+});
+
+// Catches: a page renewing its sign-in twice at one opening, which ends the first one and signs the person out; two tabs renewing at the same
+// moment; and a question from the page's head that isn't the one the app would have asked.
+describe('the question that leaves before the files run', () => {
+  const head = () => new Function(askEarly)();
+  function browser(answer: Parameters<typeof fakeFetch>[0]) {
+    const { calls, fetcher } = fakeFetch(answer);
+    const { manager } = fakeLocks();
+    const told: unknown[] = [];
+    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('navigator', { locks: manager });
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        postMessage = (message: unknown) => told.push(message);
+        close() {}
+      },
+    );
+    const app = () => createSessionRefresher({ locks: manager, retryDelayMs: 0, early: takeEarlyAnswer }).refresh();
+    return { calls, manager, told, app };
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('is the same question, asked once, and the app gets its answer', async () => {
+    const { calls, told, app, manager } = browser((_call, n) => ok(session(`a${n}`)));
+    head();
+    await sleep(5);
+    const outcome = await app();
+    expect(outcome).toMatchObject({ kind: 'session', session: { accessToken: 'a1' } });
+    expect(calls).toHaveLength(1);
+    await vi.waitFor(() => expect(told).toEqual([{ type: 'session', session: session('a1') }]));
+    await createSessionRefresher({ locks: manager }).refresh();
+    const said = ({ url, init: { signal: _signal, ...init } }: Call) => ({ url, ...init });
+    expect(said(calls[0]!)).toEqual(said(calls[1]!));
+  });
+
+  it('keeps the next tab waiting until the app has the answer', async () => {
+    const { calls, manager, app } = browser((_call, n) => ok(session(`a${n}`)));
+    head();
+    const other = createSessionRefresher({ locks: manager }).refresh();
+    await sleep(5);
+    expect(calls).toHaveLength(1);
+    expect(await app()).toMatchObject({ session: { accessToken: 'a1' } });
+    expect(await other).toMatchObject({ session: { accessToken: 'a2' } });
+  });
+
+  it('is left to the app while another tab has its turn, and still asked once', async () => {
+    const { calls, manager, app } = browser((_call, n) => ok(session(`a${n}`)));
+    let done: () => void = () => undefined;
+    const another = manager.request('ifc-session-refresh', () => new Promise<void>((go) => (done = go)));
+    head();
+    const mine = app();
+    await sleep(5);
+    expect(calls).toHaveLength(0);
+    done();
+    await another;
+    expect(await mine).toMatchObject({ session: { accessToken: 'a1' } });
+    await sleep(5);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('is asked again where nobody answered it, and by the app itself where the files took too long', async () => {
+    const { calls, app } = browser((_call, n) => (n === 1 ? new Response('', { status: 503 }) : ok(session(`a${n}`))));
+    head();
+    await sleep(5);
+    expect(await app()).toMatchObject({ session: { accessToken: 'a2' } });
+    expect(calls).toHaveLength(2);
+    vi.useFakeTimers();
+    head();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await app()).toMatchObject({ session: { accessToken: 'a4' } });
+    expect(calls).toHaveLength(4);
   });
 });
 
