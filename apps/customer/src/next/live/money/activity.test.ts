@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
 import type { Trade } from '../../plug';
 import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
-import { ago, fill, hash, moved, none, NOW, passed, past, price } from './month.testkit';
-import { movedOf } from './moved';
+import { ago, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
+import { movedOf, type Left } from './moved';
 import { changeOf } from './past';
 
 const trade = {
@@ -67,7 +67,7 @@ describe('the list of what happened', () => {
     const { lines, sums, gaps } = ask({}, all);
     expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ unread: true, amount: '3' });
     expect(sums.in).toBe('5');
-    expect(gaps).toEqual(['What one line was worth that day isn’t known, so the sums leave it out']);
+    expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
     expect(activityFile({ lines, sums, gaps, more: false })).toContain('not known');
   });
 
@@ -87,6 +87,21 @@ describe('what was earned', () => {
     expect(uncounted(bought('SOL-USDC'))).toBeNull();
     expect(yearsOf(bought('SOL-USDC'), [], NOW)).toMatchObject([{ fees: '-4', booked: '-4' }]);
     expect(uncounted(bought('SOL-ETH'))).toMatch(/^What SOL was worth on .+ isn’t known, so the fees can’t be added up\.$/);
+  });
+  // Catches: a withdrawal told as free, and a year added up, before the exchange says what it cost.
+  it('says that a withdrawal’s cost isn’t known until it is told', () => {
+    const sent = (more: Partial<Left>) => rowsOf(movedOf({ ...none, left: [{ ...month.left[0]!, ...more }] }), price);
+    const unknown = { networkFee: { known: false } } as const;
+    const flying = sent({ status: 'pending', ...unknown });
+    expect(flying).toMatchObject([{ unread: true }]);
+    expect(uncounted(flying)).toMatch(/^What the withdrawal on .+ costs isn’t known/);
+    expect(ask({}, flying).gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
+    // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
+    const lost = sent({ status: 'pending', unanswered: true, ...unknown });
+    expect([lost[0]!.unread, uncounted(lost)]).toEqual([true, null]);
+    expect(sent({ status: 'failed', ...unknown })).toMatchObject([{ fee: '0', effect: '0' }]);
+    expect(sent({ status: 'done' })).toMatchObject([{ fee: '1' }]);
+    expect(uncounted(sent({ status: 'done' }))).toBeNull();
   });
   // Catches: a year that is missing because its only cost was that of a withdrawal.
   it('begins with the first year that cost something, also without a trade', () => {
