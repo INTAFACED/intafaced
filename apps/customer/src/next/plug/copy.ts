@@ -112,7 +112,7 @@ export type CopyNow =
     }
   /**
    * Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. `asks`: they pressed
-   * "Clear" and have traded on the copy, so it is still here and a second press is their yes. `refused`: it can't be taken back just now.
+   * "Clear" and have traded on the copy, so it is still here until they say yes to this. `refused`: it can’t be taken back just now.
    */
   | {
       readonly at: 'copied';
@@ -163,8 +163,8 @@ export interface CopyPart {
   read(from: CopyFrom): Promise<CopyNow | null>;
   /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */
   copy(): Promise<CopyNow | null>;
-  /** Takes back what was copied. Their account from before is there again, as it was. Never what they did on it since without `asks`. */
-  clear(): Promise<CopyNow | null>;
+  /** Takes back what was copied. Their account from before is there again, as it was. `yes`: they read `asks` just now, so what they did on it goes too. */
+  clear(yes?: boolean): Promise<CopyNow | null>;
   /** Two or three, picked among those that trade now. Absent until the server picks them. */
   readonly books?: Live<readonly Book[]>;
 }

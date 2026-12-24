@@ -227,12 +227,12 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
         ({ copy }) => copy?.reading === reading,
       );
     },
-    async clear() {
+    async clear(yes = false) {
       if (!view?.copy) return last;
-      const [stands, evenTraded] = [view.stands, last.at === 'copied' && last.asks !== null];
+      const { stands } = view;
       return press(
         'clear',
-        (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded }),
+        (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded: yes }),
         (then) => then.stands !== stands,
       );
     },
