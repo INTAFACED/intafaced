@@ -10,7 +10,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
-import { useCuts, useLost, useParts, useReview } from '../columns/sure.tsx';
+import { guarded, useCuts, useLost, useParts, useReview } from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
@@ -30,7 +30,7 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
             ? `Close half of ${b}`
             : `Close part of ${b}`;
     case 'protect':
-      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+      return guarded(d).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
@@ -527,11 +527,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
   const title =
       ofAll ??
       (draft.do === 'protect'
-        ? draft.stop === 'none'
-          ? 'The stop is gone'
-          : draft.stop !== 'keep'
-            ? 'Your stop stands'
-            : 'Your target stands'
+        ? guarded(draft).done
         : draft.do === 'cancel'
           ? 'Cancelled'
           : draft.do === 'change order'
@@ -557,7 +553,16 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
               : buys || (draft.do === 'close' && draft.kind === 'limit')
                 ? 'It waits for your price'
                 : 'Done'),
-    set = draft.do === 'protect' ? (draft.stop !== 'keep' ? p?.stop : p?.target) : null;
+    /** The price that stands now. What was taken away may still be there for a moment, until the exchange is read again. */ set =
+      draft.do !== 'protect'
+        ? null
+        : draft.stop !== 'keep'
+          ? draft.stop === 'none'
+            ? null
+            : p?.stop
+          : draft.target === 'none'
+            ? null
+            : p?.target;
   return (
     <div className="form receipt">
       {coin?.k === 'coin' ? <Beside id={coin.id} market={market!} /> : null}

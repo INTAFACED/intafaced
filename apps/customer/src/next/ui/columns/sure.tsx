@@ -88,6 +88,15 @@ export function useReview<D, R extends { until: number; id: string }>(
   }, [r]);
   return { r, no, awake, again: () => next((n) => n + 1) };
 }
+/** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
+export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
+  const both = stop !== 'keep' && target !== 'keep',
+    what = both ? 'stop and the target' : stop !== 'keep' ? 'stop' : 'target';
+  if (both && (stop === 'none') !== (target === 'none')) return { does: `Change the ${what}`, done: `Your ${what} are changed` };
+  return (stop !== 'keep' ? stop : target) === 'none'
+    ? { does: `Take the ${what} away`, done: `The ${what} ${both ? 'are' : 'is'} gone` }
+    : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
+}
 const TITLE = (d: Draft, b: string): string => {
   switch (d.do) {
     case 'open':
@@ -95,7 +104,7 @@ const TITLE = (d: Draft, b: string): string => {
     case 'close':
       return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
     case 'protect':
-      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+      return guarded(d).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
@@ -388,11 +397,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   const title =
     ofAll ??
     (draft.do === 'protect'
-      ? draft.stop === 'none'
-        ? 'The stop is gone'
-        : draft.stop !== 'keep'
-          ? 'Your stop stands'
-          : 'Your target stands'
+      ? guarded(draft).done
       : draft.do === 'cancel'
         ? 'Cancelled'
         : draft.do === 'change order'
