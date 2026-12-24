@@ -238,15 +238,18 @@ export function search({ terms, paths, folders = [] }, { at, root = ROOT, maxPie
               .filter((x) => x !== p && x.from <= p.from && x.to >= p.to && x.to - x.from >= 5)
               .reduce((m, x) => (m && m.to - m.from <= x.to - x.from ? m : x), null)
           : null;
+      const loose = outer && outer.to - outer.from >= 40; // a line in a long function: the lines around it
       const whole = outer ?? p;
+      const above = loose ? 4 : 9;
+      const below = loose ? 7 : 12;
       if (screenTexts) cands.push({ name: whole.name, from: l, to: l, part: true });
-      else if (whole.to - whole.from < maxPiece) cands.push(whole);
+      else if (!loose && whole.to - whole.from < maxPiece) cands.push(whole);
       else {
         const last = cands.at(-1);
-        if (last?.part && last.of === whole && l - 9 <= last.to + 6 && l + 12 - last.from < maxPiece)
-          last.to = Math.max(last.to, Math.min(whole.to, l + 12));
+        if (last?.part && last.of === whole && l - above <= last.to + 6 && l + below - last.from < maxPiece)
+          last.to = Math.max(last.to, Math.min(whole.to, l + below));
         else if (!(last?.of === whole && last.to >= l))
-          cands.push({ name: whole.name, of: whole, from: Math.max(whole.from, l - 9), to: Math.min(whole.to, l + 12), part: true });
+          cands.push({ name: whole.name, of: whole, from: Math.max(whole.from, l - above), to: Math.min(whole.to, l + below), part: true });
       }
     }
     for (const p of new Set(cands)) {
@@ -279,7 +282,7 @@ export function search({ terms, paths, folders = [] }, { at, root = ROOT, maxPie
   const chosen = [];
   for (const h of hits)
     if (chosen.length < 60 && !chosen.some((c) => c.path === h.path && c.from <= h.to && h.from <= c.to)) chosen.push(h);
-  const enough = 0.3 * (chosen.find((h) => h.score < 1e6)?.score ?? 0); // far below the best it is only a word in common
+  const enough = 0.15 * (chosen.find((h) => h.score < 1e6)?.score ?? 0); // far below the best it is only a word in common
   for (const h of chosen) h.strong = h.score >= enough;
   return { hits: chosen, tests: ranked.filter((f) => TEST.test(f.path)).slice(0, 6), files: code.slice(0, 25).map((f) => f.path) };
 }
@@ -314,7 +317,7 @@ function print(query, issue) {
     console.log(
       [`#${query} (${issue.state}) ${issue.title}`, issue.body, ...issue.comments.map((c) => `--- comment\n${c}`)].join('\n\n') + '\n',
     );
-  let left = 12_000;
+  let left = 13_000;
   const shown = [];
   const rest = [];
   for (const h of hits) {

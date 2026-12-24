@@ -203,7 +203,29 @@ async function onOldCode(dir, tests, isVitest) {
   }
 }
 
-await Promise.all([
+/** What the issue of this branch asks, in its own words: by now they are far behind whoever wrote the change. */
+async function asked() {
+  const number =
+    /(?:^|[/-])(\d{3,6})(?=$|[-/])/.exec(git(['branch', '--show-current']).trim())?.[1] ??
+    /#(\d{3,6})\b/.exec(git(['log', '--format=%B', `${base}..HEAD`]))?.[1];
+  if (!number) return '';
+  const { code, out } = await run('gh', ['api', `repos/INTAFACED/intafaced/issues/${number}`, '--jq', '.title, .body']).catch(() => ({
+    code: 1,
+  }));
+  if (code) return '';
+  const [title, ...body] = out.replace(/^>.*$/gm, '').trim().split('\n');
+  const heading = /^(?:#+ |\*\*)/;
+  const parts = body.join('\n').split(/\n\s*\n/);
+  let inside = false;
+  const wanted = parts.filter((part) => {
+    if (heading.test(part.trim())) inside = /should|expected|done when|fix(?:ed)? when/i.test(part.trim().split('\n')[0].slice(0, 60));
+    return inside || /^done when/i.test(part.trim());
+  });
+  return `#${number} ${title}\n${(wanted.length ? wanted : parts).join('\n').trim().slice(0, 1800)}`;
+}
+
+const [issue] = await Promise.all([
+  asked(),
   step('lint', async () => {
     const { code, out } = await run('node', ['tooling/ci/lint-ratchet.mjs', '--rules-ref', 'origin/main', '--head', snapshot()]);
     return (
@@ -274,4 +296,6 @@ if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this mach
 console.log(
   `${failures.length ? '✖' : late.length ? '…' : '✔'} ${files.length} file(s) · passed: ${passed.join(' · ') || 'nothing'} · ${((Date.now() - started) / 1000).toFixed(0)} s`,
 );
+if (issue && !failures.length)
+  console.log(`\nWhat was asked, once more. Which case named here, or next to it, does the change still miss?\n${issue}`);
 process.exitCode = failures.length ? 1 : 0;
