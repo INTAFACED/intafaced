@@ -202,7 +202,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       if (e.cancelable) e.preventDefault();
       look(x, y);
     };
-    const stop = (t: { clientX: number; clientY: number } | null, e: Event): void => {
+    const stop = (t: { clientX: number; clientY: number } | null): void => {
       // How long it rested says nothing: a busy page is told late that the finger has left.
       const tapped = !!t && !moved && !grabbed && !flows && !!(latest.current.drag ?? latest.current.point);
       rest();
@@ -221,7 +221,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       tm = (e: TouchEvent): void => {
         if (e.touches[0]) go(e.touches[0], e);
       },
-      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null, e),
+      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null),
       tc = (): void => rest();
     let mouse = false;
     const md = (e: PointerEvent): void => {
@@ -236,7 +236,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       mu = (e: PointerEvent): void => {
         if (mouse) {
           mouse = false;
-          stop(e, e);
+          stop(e);
         }
       };
     const page = el.closest('.sh-body'),
