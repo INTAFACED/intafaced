@@ -1,7 +1,7 @@
 // World: book, gates, restart, stack
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signUp } from './desk.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
 import { exchangeOf } from './next-exchange.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
@@ -17,6 +17,7 @@ import {
   cancel,
   closeAll,
   closeHalf,
+  expectFront,
   feeShown,
   fillTicket,
   numbersIn,
@@ -47,7 +48,11 @@ test.describe.configure({ mode: 'default' });
 /** Before the exchange's own switch, so it runs while that is still on: the funded wallet holds nothing into the next file. */
 test.afterAll(async () => {
   test.setTimeout(180_000);
-  if (venue.key) await clear(privateKeyToAccount(venue.key));
+  if (venue.key) {
+    const key = privateKeyToAccount(venue.key);
+    await clear(key);
+    await endPermissions(key);
+  }
   await restartService('identity', { ...venue.settings, [FRONT]: undefined });
 });
 const venue = hyperliquidForThisFile(test, 'next-hl-venue');
@@ -56,7 +61,7 @@ const pace = venuePace(test, venue);
 
 /** TEST setup: one person, whose account is on the server's list for the new front. */
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   if (!(process.env.JOURNEY_RUN_ID && run.read().person)) {
     const page = await browser.newPage();
     try {
@@ -77,6 +82,14 @@ test.beforeAll(async ({ browser }) => {
   // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
   await restartService('protocol', { ...venue.settings, LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
   await restartService('identity', { ...venue.settings, [FRONT]: run.read().person.userId });
+  if (!exchange.live) return;
+  await endPermissions(privateKeyToAccount(venue.key));
+  const page = await browser.newPage();
+  try {
+    await deskOnceRead(page);
+  } finally {
+    await page.close();
+  }
 });
 
 /** Nothing of an earlier run is left: a run that was cut off can leave an order or a position on the funded wallet. */
@@ -106,6 +119,44 @@ async function clear(key) {
     });
   }
   await exchange.holds(owner, {}, 'nothing of an earlier run is left on this wallet');
+}
+
+/**
+ * Every file of the daily run lets a new key act for this wallet, and the exchange takes three at a time: the stops would find no place.
+ * Before and after the whole file, never between two walks: the person of this file gives each permission once and keeps it.
+ */
+async function endPermissions(key) {
+  const at = await venueNow();
+  for (const agentAddress of await exchange.permissions(key.address.toLowerCase())) {
+    await signedOnVenue(at, key, { kind: 'revoke_agent', agentAddress });
+    // It takes some seconds to end one, and refuses every other until then. Nothing it answers says when that is over.
+    const ended = Date.now();
+    await expect
+      .poll(() => Date.now() - ended, { timeout: 20_000, message: 'the exchange has ended that permission' })
+      .toBeGreaterThan(9_000);
+  }
+}
+
+/**
+ * Live, the desk opened once and left until it asks nothing new, as `recordPerpDesk` does for today's desk: a server that just started
+ * reads the history of every market in the list, which is most of what one address may ask in a minute. People meet one that runs.
+ */
+async function deskOnceRead(page) {
+  let newest = Date.now();
+  const asked = new Set();
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url());
+    const read = `${pathname}${search.replace(/\d{10,}|\d{4}-\d\d-\d\dT[^&]*/g, '')}`;
+    if (!pathname.startsWith('/api/v1/venue/') || asked.has(read)) return;
+    asked.add(read);
+    newest = Date.now();
+  });
+  await signIn(page, run.read().person, '/verification');
+  await page.goto('/trade/futures');
+  await expectFront(page, 'next');
+  await expect
+    .poll(() => Date.now() - newest, { timeout: 120_000, message: 'the desk has asked the exchange all it asks' })
+    .toBeGreaterThan(12_000);
 }
 
 /** Who trades: live the funded TEST wallet, whose key is never written down, else a new one with TEST money. */

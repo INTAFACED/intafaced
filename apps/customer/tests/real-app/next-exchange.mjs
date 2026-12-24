@@ -60,6 +60,10 @@ const hyperliquid = {
       opens: f.dir.startsWith('Open'),
     }));
   },
+  /** The addresses of every key this account lets act for it by name. The exchange takes three. */
+  async permissions(user) {
+    return (await info({ type: 'extraAgents', user })).filter((one) => one.validUntil > Date.now()).map((one) => one.address);
+  },
   async funding(user, since) {
     return sum(await info({ type: 'userFunding', user, startTime: since }), ({ delta }) => delta.usdc);
   },
@@ -103,6 +107,8 @@ const simulator = {
       opens: f.realisedPnl === null || toUnits(f.realisedPnl) === 0n,
     }));
   },
+  /** Every walk here has a wallet of its own, which gave nothing yet. */
+  permissions: async () => [],
   funding: async () => 0n,
 };
 
