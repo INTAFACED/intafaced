@@ -3,6 +3,7 @@
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, sub, toStep, isZero } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -983,11 +984,11 @@ export function Waits({ m }: { m: Move }): JSX.Element {
     <div className="m-wait">
       <button type="button" className="m-wait-head" onClick={() => open('', { k: 'move', id: m.id })}>
         <b>
-          {sumOf(m.asset, m.amount)} waits for {need.what === 'code' ? 'your code' : need.what === 'signature' ? 'your signature' : 'you'}
+          {sumOf(m.asset, carried(m))} waits for {need.what === 'code' ? 'your code' : need.what === 'signature' ? 'your signature' : 'you'}
         </b>
         <small>
           From {endWords(m.from)} to {endWords(m.to)}
-          {m.arrives ? `, ${sumOf(m.asset, m.arrives)} should arrive` : ''}
+          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumOf(m.asset, m.fee)} fee` : ''}
         </small>
       </button>
       {need.what === 'code' ? (

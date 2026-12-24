@@ -4013,7 +4013,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private cancelOne(state: AccountState, target: { readonly symbol: string; readonly cloid: string }, lagCancel = false): VenueLegOutcome {
     const { symbol, cloid } = target;
     const now = this.clock();
-    const found = state.orders.get(cloid);
+    const found = state.orders.get(cloid) ?? [...state.orders.values()].find((o) => o.order.venueOrderId === cloid);
     if (!found || found.order.symbol !== symbol)
       return {
         definite: true,

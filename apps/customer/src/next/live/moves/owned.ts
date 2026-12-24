@@ -65,6 +65,7 @@ export interface Read {
   readonly stops: readonly StopRow[] | null;
   readonly orders: readonly VenueOrder[] | null;
   readonly allowed: boolean | null;
+  readonly agreed: boolean | null;
 }
 /** What was read about one coin, as the stop needs it. */
 export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow {
@@ -82,12 +83,13 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
     stops: read.stops?.filter((one) => one.symbol === row.symbol) ?? null,
     target: target ? canonical(target) : null,
     allowed: read.allowed,
+    agreed: read.agreed,
   };
 }
 
 /** What `glance` rests on for one market. */
 export const coinRead =
-  (holdings: Live<readonly Holding[]>, mayStop: (get: Get) => boolean | null) =>
+  (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null) =>
   (get: Get, symbol: string): { row: VenueMarket; up: VenueUp | null; read: Omit<Read, 'bid'> } | { why: string } => {
     const row = get(listing).data?.value.find((one) => one.symbol === symbol);
     if (!row) return { why: 'What can be traded here is still being read.' };
@@ -105,7 +107,8 @@ export const coinRead =
         cost: costOf(mine),
         stops: account.orNull(stopsOf(get)),
         orders: account.orNull(account.openOrders(get)),
-        allowed: mayStop(get),
+        allowed: may(get, 'stops'),
+        agreed: may(get, 'fee'),
         fee: coinFee(row, tier(get)),
       },
     };
@@ -139,6 +142,7 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
           stops: account.orNull(stops),
           orders: account.orNull(open),
           allowed: null,
+          agreed: null,
           fee: coinFee(row, level),
         });
         return [

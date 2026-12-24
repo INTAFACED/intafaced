@@ -34,12 +34,12 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
-import type { Allow, Offered } from '../access';
+import type { Offered } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, coinOf, passedWords, shown } from './words';
+import { cents, coinOf, feeFirst, feeWords, passedWords, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -478,24 +478,25 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
     );
-  const asks = (field: Problem['field'], allow: Allow, code: string, words: string) =>
+  const asks = (field: Problem['field'], allow: Offered, code: string, words: string) =>
     void problems.push({ field, code, words, weight: 'stops', allow });
+  const asksStops = exits.length > 0 && rests && f.stopsAllowed === false;
   if (exits.length > 0 && rests && f.stopsAllowed === null)
     stops(
       'stop',
       'next.stops_unread',
       "We can't see right now whether INTAFACED may set your stop on each part that fills. Try again in a moment.",
     );
-  else if (exits.length > 0 && rests && !f.stopsAllowed)
+  else if (asksStops)
     asks(
       'stop',
-      'stops',
+      f.feeAllowed === false ? 'stops and fee' : 'stops',
       'next.stops_not_allowed',
-      'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.',
+      `A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
   if (f.feeAllowed === null)
     stops('account', 'next.fee_unread', "We can't see right now whether you agreed to the INTAFACED fee. Try again in a moment.");
-  else if (!f.feeAllowed) asks('account', 'fee', 'next.fee_not_allowed', 'Agree to the INTAFACED fee first.');
+  else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
 
   if (draft.kind === 'limit' && price !== null && market.priceBand?.known) {
     const band = clampToBand(price, market.priceBand.value, market.tickSize);
@@ -1127,6 +1128,12 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   /** In the same terms as `atStop`: what is left of the trade by itself once a part of it was closed, else the whole trade. */
   const makesThere = sum?.parted ? decOrNull(atReach) : whole(atReach);
+  const here = dec(position.markPrice);
+  const entry = dec(position.entryPrice);
+  const made =
+    here === null || entry === null ? null : times(position.side === 'long' ? sub(here, entry) : sub(entry, here), dec(position.size)!);
+  /** From the price of now to there. It needs nothing of how the trade began, so a copied one has it too. */
+  const ahead = (makes: Scaled | null) => (makes === null || made === null ? null : str(sub(makes, made)));
   /** The one exit that is asked for, by itself. */
   const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
@@ -1143,6 +1150,8 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
+      aheadIfStop: ahead(stop.makes),
+      aheadIfTarget: ahead(target.makes),
       ...(reach && makesThere ? { stopReach: { price: reach, makes: makesThere } } : {}),
       ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),

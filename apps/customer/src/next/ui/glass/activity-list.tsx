@@ -70,7 +70,8 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     live = useMemo(() => plug.money?.activity(ask), [plug, ask]);
   const now = useKnown(live),
     was = useRef<Activity | null>(null);
-  if (now) was.current = now;
+  // Being read from the beginning is another account in the place of the one before: its lines go at once.
+  if (now || live?.read().is === 'loading') was.current = now;
   const a = now ?? was.current,
     sums = a?.sums,
     narrowed = !!(look.span || look.market || text || look.kind !== 'all');
@@ -108,12 +109,13 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     void live.older().finally(() => setFar(false));
   };
   // A list whose end is near reads on by itself, for as long as that brings more: a hundred payments of funding may be one line.
+  // Only what answers this question counts, and only when it really asks: the next lines are here before the last reading is over.
   const had = useRef(0);
   useOn([ask], () => void (had.current = 0));
   useOn([rows, far], () => {
     const el = box.current,
-      n = a?.lines.length ?? 0;
-    if (!el || n <= had.current || !nearEnd(el)) return;
+      n = now?.lines.length ?? 0;
+    if (!el || far || n <= had.current || !nearEnd(el)) return;
     had.current = n;
     older();
   });

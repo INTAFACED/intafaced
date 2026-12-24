@@ -81,10 +81,10 @@ function pruneCancels(ownerLower: string, now: number): Map<string, { expiresAt:
   return map;
 }
 
-function orderClientIdLower(row: unknown): string | null {
-  return plain(row) && typeof row.venueClientOrderId === 'string' && row.venueClientOrderId !== ''
-    ? row.venueClientOrderId.toLowerCase()
-    : null;
+/** An order placed on the exchange's own site often has no client id. Its cancel names it by the exchange's number. */
+function orderNamesLower(row: unknown): readonly string[] {
+  const names = plain(row) ? [row.venueClientOrderId, row.venueOrderId] : [];
+  return names.flatMap((name) => (typeof name === 'string' && name !== '' ? [name.toLowerCase()] : []));
 }
 
 function filterConfirmedCancels(
@@ -92,10 +92,7 @@ function filterConfirmedCancels(
   ids: Map<string, { expiresAt: number; fastRetries: number }>,
 ): { data: unknown; removed: boolean } {
   if (!plain(data) || !Array.isArray(data.value)) return { data, removed: false };
-  const kept = data.value.filter((row) => {
-    const id = orderClientIdLower(row);
-    return id === null || !ids.has(id);
-  });
+  const kept = data.value.filter((row) => !orderNamesLower(row).some((id) => ids.has(id)));
   if (kept.length === data.value.length) return { data, removed: false };
   return { data: { ...data, value: kept }, removed: true };
 }
@@ -105,11 +102,7 @@ function reconcileOpenOrdersFromRead(key: string, data: unknown): { data: unknow
   const ownerLower = key.slice(2).toLowerCase();
   const ids = pruneCancels(ownerLower, Date.now());
   if (!ids || !plain(data) || !Array.isArray(data.value)) return { data, retry: false };
-  const present = new Set<string>();
-  for (const row of data.value) {
-    const id = orderClientIdLower(row);
-    if (id !== null) present.add(id);
-  }
+  const present = new Set(data.value.flatMap(orderNamesLower));
   let retry = false;
   for (const [id, meta] of ids) {
     if (!present.has(id)) {

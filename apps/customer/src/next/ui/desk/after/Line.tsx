@@ -120,7 +120,7 @@ function WhileAway({ from, to, open, head }: { from: number; to: number; open: (
     positions = val(useFeed(p.positions));
   const away = val(useFeed<Away | null>(p.daily?.away ?? nothing));
   const paid = val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, to, what: 'funding' }) ?? nothing, [p, from, to])));
-  const made = m.made(to, val(useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from]))) ?? null);
+  const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
   const spoke = useRef<string | null>(null);
   const list = missed({
     from,

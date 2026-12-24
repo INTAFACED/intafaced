@@ -1,6 +1,6 @@
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
-import { add, mul, neg, toStep, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, neg, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { heldIn, type Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -481,10 +481,12 @@ export function Could({
   a,
   worth,
   short,
+  least,
 }: {
   a: Asset;
   worth: Dec;
   /** It earns when the price falls. */ short?: boolean;
+  /** A trade with borrowed money ends before it costs more than this. */ least?: Dec | null;
 }): JSX.Element | null {
   const plug = usePlug(),
     facts = useKnown(plug.daily?.facts?.(a.id));
@@ -493,7 +495,8 @@ export function Could({
     rows = facts.usual.map((u) => {
       const lo = mul(worth, u.low, 'half-up'),
         hi = mul(worth, u.high, 'half-up');
-      return { days: u.days, lo: short ? neg(hi) : lo, hi: short ? neg(lo) : hi };
+      const worst = short ? neg(hi) : lo;
+      return { days: u.days, lo: least && cmp(worst, least) < 0 ? least : worst, hi: short ? neg(lo) : hi };
     }),
     most = Math.max(1e-9, ...rows.flatMap((r) => [Math.abs(Number(r.lo)), Math.abs(Number(r.hi))]));
   return (

@@ -28,7 +28,7 @@ import { isDollar } from '../../money/past';
 import { askTill, depositRoute, spending, till, wallet } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
-import { bookOf, type Book, type Entry } from './book';
+import { bookOf, ofAccount, type Book, type Entry } from './book';
 import { soonOf, type Soon } from './pace';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
@@ -50,9 +50,16 @@ const written = perKey((address) => ({
   read: () => books(address).read(),
   watch: (onChange: () => void) => books(address).watch(onChange),
 }));
+/** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
 const mine = derive((get): readonly Entry[] | null => {
   const { address } = get(owner);
   return address === null ? [] : get(written(address));
+});
+/** The moves of the account that stands there now. */
+const its = derive((get): readonly Entry[] | null => {
+  const [{ address }, all] = [get(owner), get(mine)];
+  const stands = address === null ? null : get(account.standing(address));
+  return all?.every((one) => ofAccount(one, stands)) ? all : (all?.filter((one) => ofAccount(one, stands)) ?? null);
 });
 
 const READING: Why = { why: 'Still being read. One moment.' };
@@ -61,7 +68,7 @@ const hides = (chainId: number): boolean => walletHides(walletNow.read().connect
 const UNKEPT: Why = { why: 'This browser can’t show what it sent before, so nothing can leave from here.' };
 
 const outNow = derive((get): OutFacts | Why => {
-  const [now, rows, { up }] = [account.summary(get), get(mine), get(venueStatus)];
+  const [now, rows, { up }] = [account.summary(get), get(its), get(venueStatus)];
   if (!has(now)) return why(now);
   if (rows === null) return UNKEPT;
   const [cost, list] = [terms(now.value.asset)(get), account.withdrawals(get)];
@@ -288,7 +295,7 @@ const atWork = (() => {
 
 /** The moves this browser wrote down, the open ones first. Those the exchange lists too are told with what it says. */
 const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Row[]> => {
-  const now = get(mine);
+  const now = get(its);
   if (now === null) return { missing: 'unread', why: UNKEPT.why };
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];

@@ -12,6 +12,8 @@ interface Kept {
   /** The wallet and the exchange it was about. Of another one it says nothing. */
   readonly wallet: string;
   readonly venue: string;
+  /** Which account stood behind that wallet, where an exchange says it: a copy may have taken its place since. */
+  readonly account?: string | null;
   readonly all: Readonly<Record<string, { readonly value: unknown; readonly at: Time }>>;
 }
 export interface Whose {
@@ -19,6 +21,8 @@ export interface Whose {
   /** Null while it isn't known yet, and empty when there is none. */
   readonly wallet: (get: Get) => string | null;
   readonly venue: (get: Get) => string | null;
+  /** Null while no answer has said it, and where the exchange has no such thing. */
+  readonly account: (get: Get) => string | null;
 }
 
 interface How<T> {
@@ -71,7 +75,8 @@ export function createRemembered(whose: Whose) {
       const kept = user === null ? null : keptOf(user);
       const last = kept?.all[name] as { value: T; at: Time } | undefined;
       if (!kept || !last || Date.now() - last.at > TOO_OLD_MS) return one;
-      const [wallet, venue] = [whose.wallet(get), whose.venue(get)];
+      const [wallet, venue, account] = [whose.wallet(get), whose.venue(get), whose.account(get)];
+      if (account !== null && account !== kept.account) return one;
       if ((wallet !== null && wallet !== kept.wallet) || (venue !== null && venue !== kept.venue)) return one;
       // an answer that comes late can lack a part just as well
       if (there) {
@@ -91,16 +96,17 @@ export function createRemembered(whose: Whose) {
   const get: Get = (one) => one.read();
   function write(): void {
     const user = whose.userId.read();
-    const [wallet, venue] = [whose.wallet(get), whose.venue(get)];
+    const [wallet, venue, account] = [whose.wallet(get), whose.venue(get), whose.account(get)];
     if (user === null || !wallet || venue === null) return;
     const was = keptOf(user);
-    const all: Record<string, { value: unknown; at: Time }> = was?.wallet === wallet && was.venue === venue ? { ...was.all } : {};
+    const same = was?.wallet === wallet && was.venue === venue && (account === null || account === was.account);
+    const all: Record<string, { value: unknown; at: Time }> = same ? { ...was.all } : {};
     for (const [name, source] of sources) {
       const now = source();
       if (now) all[name] = now;
     }
     if (Object.keys(all).length === 0) return;
-    const kept: Kept = { wallet, venue, all };
+    const kept: Kept = { wallet, venue, account: account ?? (same ? (was.account ?? null) : null), all };
     read = { user, kept };
     keptHere.set(nameOf(user), JSON.stringify(kept));
   }

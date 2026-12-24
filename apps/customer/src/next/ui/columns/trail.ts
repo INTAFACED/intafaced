@@ -2,6 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { carried } from '../../base/carried.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
@@ -288,7 +289,7 @@ export function repairs(plug: Plug): Need[] {
   const money = (known(plug.money?.moves.read()) ?? [])
     .filter((m) => m.needs && !m.endedAt)
     .map((m): Need => {
-      const sum = m.asset === 'USDC' ? `$${bare(m.amount)}` : `${bare(m.amount)} ${m.asset}`;
+      const sum = m.asset === 'USDC' ? `$${bare(carried(m))}` : `${bare(carried(m))} ${m.asset}`;
       return {
         id: `need:${m.id}`,
         market: null,

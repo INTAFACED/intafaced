@@ -612,6 +612,26 @@ describe('whose money it is', () => {
       value: { note: expect.stringMatching(/^Your wallet on .+ couldn’t be read, so it isn’t counted here\.$/) },
     });
   });
+  // Catches: "It began with −$8.78" (Hyperliquid's test network, 24 Dec 2026): the wallet couldn't be read, so it was missing from the total, and
+  // what came into it still counted as money that came in.
+  it.each([
+    ['the whole wallet', no, '1000'],
+    ['one coin of it', ok({ rows: [{ symbol: 'ETH', token: null, amount: '0' }], unread: ['USDC'] }), '1000'],
+    ['nothing of it', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '500' }], unread: [] }), '1500'],
+  ])('counts no move of what it leaves out: %s', async (_what, coins, deposits) => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const at = Date.now() - 3 * 86_400_000;
+    const row = { id: 'x', hash: '0x2', at, network: 'Base Sepolia', asset: 'USDC', amount: '500', way: 'in', with: '0xben', sure: true };
+    const rows = [{ ...row, failed: false, link: null }];
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows }));
+    w.answers.set('wallet', coins);
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const { change } = await import('./then');
+    expect(change('1W', 'everything').read()).toMatchObject({ value: { from: '0', deposits, trading: '20.5' } });
+  });
   it('says that it doesn’t know what changed when a list is silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');

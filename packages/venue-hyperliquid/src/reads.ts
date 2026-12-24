@@ -102,6 +102,7 @@ import {
   type OpenMarketStream,
   type Json,
   type Traded,
+  numberOfOrder,
 } from './core.js';
 import {
   fastWithdrawalChain,
@@ -1291,7 +1292,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
     const answer = obj(
-      await this.info({ type: 'orderStatus', user: this.user(account), oid: cloid.toLowerCase() }, { fresh: opts.fresh === true }),
+      await this.info(
+        { type: 'orderStatus', user: this.user(account), oid: numberOfOrder(cloid) ?? cloid.toLowerCase() },
+        { fresh: opts.fresh === true },
+      ),
       'orderStatus',
     );
     if (answer.status === 'unknownOid') return this.asOf(null);
