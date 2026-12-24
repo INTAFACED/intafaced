@@ -559,7 +559,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           market={market}
         />
         <Amount
-          label={byRisk ? 'You can lose' : 'Worth'}
+          label={byRisk ? 'Loss at the stop' : 'Worth'}
           unit="$"
           text={text}
           set={set}
