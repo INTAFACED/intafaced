@@ -1,0 +1,94 @@
+// World: book, restart
+import { test, expect } from './journey.mjs';
+import { nextVenue, wallet } from './next-venue.mjs';
+import { venueRecord } from './venue.mjs';
+import { doorCalls } from './venue-door.mjs';
+import { toUnits, fromUnits } from './stack.mjs';
+import { answer, fillTicket, numbersIn, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+
+const run = nextVenue('chart-bid');
+const market = 'ETH-PERP';
+const wait = { timeout: 30_000 };
+// Catches a draft or a moved line that went live before confirmation, a ticket that copied the wrong price, or a second working bid.
+test('J-charts-desk-15 #1–4 choose a price on the chart and move one working order by one tick', async ({ page }) => {
+  test.setTimeout(260_000);
+  page.setDefaultTimeout(30_000);
+  const { owner, privateKey } = await wallet(market);
+  const read = async (path) => (await venueRecord(owner, path)).value;
+  const entries = async () => (await read('/open-orders')).filter((o) => !o.reduceOnly);
+  const listing = (await read('/markets')).find((m) => m.symbol === market);
+  await openToTrade(page, run.read().listed, privateKey);
+  const size = '0.1',
+    price = '2900',
+    stop = '2750';
+  const draft = { market, side: 'long', size, price, stop };
+  await fillTicket(page, draft);
+  const calls = doorCalls(page),
+    writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
+  const chart = page.getByRole('application', { name: /^ETH chart,/ }).first();
+  await expect(chart).toBeVisible(wait);
+  const box = await chart.boundingBox();
+  const ticket = page.getByRole('form', { name: 'Order for ' + market }).getByRole('textbox', { name: 'Limit price', exact: true });
+  await chart.click({ button: 'right', position: { x: Math.floor(box.width / 3), y: Math.floor(box.height * 0.7) } });
+  const menu = page.getByRole('menu', { name: /^At / });
+  const picked = numbersIn(await menu.getByRole('heading', { name: /^ETH at / }).innerText())[0];
+  expect(toUnits(picked)).toBeGreaterThan(0n);
+  await menu.getByRole('menuitem', { name: 'Buy limit here' }).click();
+  await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
+  await fillTicket(page, draft);
+  const line = (name) => page.getByRole('button', { name });
+  await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
+  expect(writes()).toHaveLength(0);
+  expect(await entries()).toEqual([]);
+  const act = theTrade(page);
+  const { sends, words } = await review(act);
+  expect(sends, words).toBe(true);
+  for (const n of [size, price, stop]) expect(numbersIn(words).map(toUnits)).toContain(toUnits(n));
+  expect(writes()).toHaveLength(0);
+  expect(await entries()).toEqual([]);
+  const confirm = async () => {
+    await send(act);
+    const done = await answer(act);
+    expect(done.result, done.words).toBe('accepted');
+    await windowsAway(page);
+  };
+  const posted = page.waitForResponse((r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST');
+  await confirm();
+  const old = line(/^Buy 2,900(?:\.0+)?\. Arrows/);
+  await expect(old).toHaveCount(1, wait);
+  const first = await entries();
+  expect(first).toMatchObject([{ symbol: market, side: 'buy', status: 'open' }]);
+  const [order] = first;
+  expect(toUnits(order.price)).toBe(toUnits(price));
+  expect(toUnits(order.remaining)).toBe(toUnits(size));
+  const placed = await posted;
+  expect(placed.ok()).toBe(true);
+  const reply = await page.request.fetch(placed.request());
+  expect(reply.ok()).toBe(true);
+  expect((await reply.json()).outcome.order.venueOrderId).toBe(order.venueOrderId);
+  expect(await entries()).toEqual(first);
+  const n = writes().length;
+  await old.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  expect(await entries()).toEqual(first);
+  await old.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /^Review/ });
+  await expect(dialog.getByRole('button', { name: /^Confirm / })).toBeEnabled(wait);
+  const moved = fromUnits(toUnits(price) - toUnits(listing.tickSize));
+  await expect.poll(async () => numbersIn(await dialog.innerText()).map(toUnits), wait).toContain(toUnits(moved));
+  expect(writes()).toHaveLength(n);
+  expect(await entries()).toEqual(first);
+  await confirm();
+  const after = await entries();
+  expect(after).toMatchObject([{ symbol: market, side: 'buy', status: 'open' }]);
+  expect(toUnits(after[0].price)).toBe(toUnits(moved));
+  expect(toUnits(after[0].remaining)).toBe(toUnits(size));
+  expect(await read('/positions')).toEqual([]);
+  await expect(old).toHaveCount(0, wait);
+  const live = line(/^Buy [\d,.]+\. Arrows/);
+  await expect(live).toHaveCount(1, wait);
+  await expect.poll(async () => toUnits(numbersIn(await live.getAttribute('aria-label'))[0]), wait).toBe(toUnits(moved));
+});
