@@ -696,6 +696,8 @@ export interface Plug {
   /** Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. */
   worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
   change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
+  /** The same from the start of the range until a moment in it, from the nearest moment that was recorded. Null: nothing was recorded yet. */
+  changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
