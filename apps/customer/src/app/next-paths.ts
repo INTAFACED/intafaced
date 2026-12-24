@@ -30,7 +30,7 @@ export const NEXT_PATHS: readonly string[] = [
  * What a link in a mail leads to and only today's app can carry out. It opens there for everybody, without asking, and the browser keeps what it
  * remembers: whoever goes on from there gets the front they had.
  */
-export const FROM_A_LINK = /^\/(confirm-email|freeze\/confirm|support\/guest|status\/(confirm|manage|unsubscribe))(\/|$)/;
+export const FROM_A_LINK = /^\/(support\/guest|status\/(confirm|manage|unsubscribe))(\/|$)/;
 /** A coin's page: `/coin/BTC`. */
 export const NEXT_COIN = '/coin/';
 /** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
