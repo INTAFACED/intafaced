@@ -32,7 +32,7 @@ import {
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { ApiClient } from '../../../shared/api';
-import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
+import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
