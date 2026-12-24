@@ -10,6 +10,7 @@ import {
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
   type AsOf,
@@ -99,6 +100,7 @@ import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
   crossesTrigger,
+  waitingName,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
   PracticeEngine,
@@ -196,6 +198,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       proofLevel: 'simulator',
       practice: true,
       exitsWithEntry: true,
+      entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
       signsExpiry: true,
@@ -465,7 +468,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const state = this.of(account);
     const m = this.market(intent.symbol);
     this.checkOrder(m, intent);
-    if (intent.trigger) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
+    const waits = isTriggerEntry(intent);
+    if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
     const { x, mode } = settingOf(state, m);
     const held = this.closable(state, intent);
@@ -473,7 +477,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const rests = intent.type !== 'market' && intent.timeInForce !== 'IOC';
     const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
     const posted = intent.timeInForce === 'ALO';
-    const now = posted ? [] : takes;
+    // One that waits for its price is worked out as if all of it filled at its own price then.
+    const now = waits ? [{ price, size: amount }] : posted ? [] : takes;
     const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
     const later = rests ? sub(amount, filled) : ZERO;
 
@@ -502,19 +507,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       venueFee: { known: true, value: { asset: ASSET, amount: venueFee } },
       builderFee: { known: true, value: { asset: ASSET, amount: builderFee } },
       rates: this.ratesOf(state),
-      fill: {
-        known: true,
-        value: {
-          amount: filled,
-          averagePrice:
-            filled === ZERO
-              ? null
-              : div(
-                  now.reduce((sum, t) => add(sum, mul(t.price, t.size)), ZERO),
-                  filled,
-                ),
-        },
-      },
+      ...(waits ? { atTrigger: { holds: { known: true, value: ZERO } } } : {}),
+      fill: waits
+        ? { known: false }
+        : {
+            known: true,
+            value: {
+              amount: filled,
+              averagePrice:
+                filled === ZERO
+                  ? null
+                  : div(
+                      now.reduce((sum, t) => add(sum, mul(t.price, t.size)), ZERO),
+                      filled,
+                    ),
+            },
+          },
       refusal,
       perpetual: {
         leverageBps: x * BPS_PER_X,
@@ -857,15 +865,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { mark } = this.openFor(this.market(intent.symbol));
     const o = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
     const { trigger } = o.order;
-    if (!trigger || trigger.state !== 'waiting') return this.refuse('order_final', 'this stop or target has already gone off');
+    if (!trigger || trigger.state !== 'waiting')
+      return this.refuse('order_final', `this ${waitingName(o.order, trigger ?? { role: 'stop_loss' })} has already gone off`);
     const moved = { ...trigger, price: intent.triggerPrice };
     const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
-      this.refuse(
-        'venue_rejected',
-        `this ${trigger.role === 'take_profit' ? 'target' : 'stop'} would go off at once: the price is ${formatAmount(now)}`,
-      );
+      this.refuse('venue_rejected', `this ${waitingName(o.order, trigger)} would go off at once: the price is ${formatAmount(now)}`);
     tx.update(o, { trigger: moved, price: intent.price });
     return o.order;
   }

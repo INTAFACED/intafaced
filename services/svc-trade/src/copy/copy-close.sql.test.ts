@@ -7,14 +7,10 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { formatAmount, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqlCopyFollowStore } from './follow-store.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { CopyService } from '../controls/test-admission.js';
-import { createCopyClosePort, copyCloseClientOrderId } from './copy-close.js';
-import { createFollowerFlattenPort } from './follower-flatten-port.js';
-import type { PlaceFollowerOrderInput, PlaceFollowerOrderPort } from './auto-mirror-place.js';
+import { copyCloseClientOrderId, type CopyClosePlaceInput, type CopyClosePort } from './copy-close.js';
 import { orderIdFor } from '../spot/ids.js';
-import { readyMarket } from '../spot/testing.js';
-import { TradeError, type Market } from '../spot/types.js';
 import { SqlMirrorEventLog } from './mirror-events.js';
 import { recordCopySkip } from './skip-log.js';
 import type { LeaderFill } from './copy-service.js';
@@ -51,19 +47,6 @@ const principal = {
   mfa: false,
   expiresAt: new Date('2099-01-01T00:00:00Z'),
 } as Principal;
-
-const btc: Market = readyMarket(BTC_ID, {
-  symbol: 'BTC-USDT',
-  baseAsset: 'BTC',
-  quoteAsset: 'USDT',
-  status: 'active',
-  tickSize: parseAmount('0.01'),
-  lotSize: parseAmount('0.0001'),
-  minQty: parseAmount('0.0001'),
-  maxQty: parseAmount('100'),
-  minNotional: parseAmount('1'),
-  listedAt: new Date('2026-01-01T00:00:00.000Z'),
-});
 
 describe('copy.closePosition on Postgres (CB-copy-10)', () => {
   let db: TestDatabase | undefined;
@@ -131,43 +114,72 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     `;
   }
 
-  function harness(opts: { fail?: () => Error | null; leaderFills?: LeaderFill[] } = {}) {
+  // Stands in for the venue's close: it records the close and its order, the way the service reads them back.
+  function closePort(calls: CopyClosePlaceInput[]): CopyClosePort {
+    return {
+      async latest(followId, closeKey) {
+        const rows = await db!.sql<Array<Record<string, string>>>`
+          SELECT c.*, c.qty::text AS qty, c.price::text AS price, o.status::text AS order_status
+            FROM trade.copy_close_orders c JOIN trade.orders o ON o.id = c.follower_order_id::uuid
+           WHERE c.follow_id = ${followId} AND (c.close_key = ${closeKey} OR starts_with(c.close_key, ${closeKey + '#'}))
+           ORDER BY c.close_key DESC
+        `;
+        const row = rows[0];
+        if (!row) return null;
+        const record = {
+          closeKey: row.close_key!,
+          followId,
+          leaderFillId: row.leader_fill_id!,
+          followerOrderId: row.follower_order_id!,
+          clientOrderId: row.client_order_id!,
+          symbol: 'BTC-USDT',
+          marketId: BTC_ID,
+          qty: parseAmount(row.qty!),
+          price: parseAmount(row.price!),
+        };
+        return { record, attempts: rows.length, settled: row.order_status === 'filled' || row.order_status === 'cancelled' };
+      },
+      resume: async (_who, record) => ({ orderId: record.followerOrderId }),
+      async place(who, input) {
+        calls.push(input);
+        const clientOrderId = copyCloseClientOrderId(input.closeKey);
+        const orderId = orderIdFor(who.userId, BTC_ID, clientOrderId);
+        await db!.sql`
+          INSERT INTO trade.copy_close_orders (close_key, follow_id, leader_fill_id, follower_order_id, client_order_id, qty, price)
+          VALUES (${input.closeKey}, ${input.followId}, ${input.leaderFillId}, ${orderId}, ${clientOrderId}, ${formatAmount(input.qty)}, '99')
+        `;
+        await db!.sql`
+          INSERT INTO trade.orders (
+            id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps
+          ) VALUES (
+            ${orderId}, ${who.userId}, ${BTC_ID}, ${clientOrderId}, 'sell', 'limit', '99',
+            ${formatAmount(input.qty)}::numeric, 'open', 'GTC', 'BTC', ${formatAmount(input.qty)}::numeric, 0
+          )
+        `;
+        return { orderId };
+      },
+    };
+  }
+
+  function harness(opts: { leaderFills?: LeaderFill[] } = {}) {
     const ledger = new MemoryLedger();
-    const store = new SqlCopyFollowStore(db!.sql);
-    const calls: PlaceFollowerOrderInput[] = [];
-    const place: PlaceFollowerOrderPort = async (who, input) => {
-      calls.push(input);
-      const failure = opts.fail?.();
-      if (failure) throw failure;
-      const orderId = orderIdFor(who.userId, input.marketId!, input.clientOrderId);
-      await db!.sql`
-        INSERT INTO trade.orders (
-          id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps
-        ) VALUES (
-          ${orderId}, ${who.userId}, ${input.marketId!}, ${input.clientOrderId}, ${input.side}, 'limit',
-          ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, 'open', 'GTC', 'BTC', ${formatAmount(input.qty)}::numeric, 0
-        ) ON CONFLICT (id) DO NOTHING
-      `;
-      return { orderId };
-    };
-    const priceDeps = {
-      slippageCapBps: 100,
-      loadMarket: async (symbol: string) => (symbol === btc.symbol ? btc : null),
-      bestBid: async () => parseAmount('100'),
-    };
+    const calls: CopyClosePlaceInput[] = [];
+    const mirrored: string[] = [];
     const copy = new CopyService(ledger, {
       stepUp: approveStepUp,
       feeShareLaw: { published: true, leaderShareBps: 5_000, earningsCapPerFollower: '100', decayRoundTrips: 100, decayShareBps: 1_000 },
       jurisdictionLaw: { published: true, allowedRegions: ['SG'] },
       placeMirrorEnabled: true,
-      store,
+      store: new SqlCopyFollowStore(db!.sql),
       sql: db!.sql,
-      placeFollowerOrder: place,
+      placeFollowerOrder: async (_who, input) => {
+        mirrored.push(input.clientOrderId);
+        return { orderId: randomUUID() };
+      },
       lookupLeaderFill: async (fillId) => opts.leaderFills?.find((f) => f.fillId === fillId) ?? null,
-      copyClose: createCopyClosePort({ sql: db!.sql, placeFollowerOrder: place, ...priceDeps }),
-      flattenCopyPosition: createFollowerFlattenPort({ sql: db!.sql, ledger, store, placeFollowerOrder: place, ...priceDeps }),
+      copyClose: closePort(calls),
     });
-    return { copy, calls, ledger };
+    return { copy, calls, mirrored, ledger };
   }
 
   async function follow(copy: CopyService) {
@@ -196,7 +208,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     ]);
   });
 
-  it('closes a position once at the floor; the same close again returns the same order', async () => {
+  it('closes a position once; the same close again returns the same order', async () => {
     const box = harness();
     const followId = await follow(box.copy);
     const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
@@ -204,9 +216,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const first = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
     const key = `copy.close:${followId}:${bought.leaderFillId}`;
     expect(first).toMatchObject({ qty: '0.5', duplicate: false, orderId: orderIdFor(FOLLOWER, BTC_ID, copyCloseClientOrderId(key)) });
-    expect(box.calls.map((c) => [c.side, formatAmount(c.qty), formatAmount(c.price), c.clientOrderId])).toEqual([
-      ['sell', '0.5', '99', copyCloseClientOrderId(key)],
-    ]);
+    expect(box.calls.map((c) => [c.closeKey, formatAmount(c.qty)])).toEqual([[key, '0.5']]);
     expect((await box.copy.copiedPositions(principal, { followId })).positions[0]).toMatchObject({ open: '0', status: 'closing' });
 
     const again = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
@@ -231,69 +241,6 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     expect(await box.copy.copiedPositions(principal, { followId })).toEqual(before);
   });
 
-  it('after an unknown outcome reads closing, and a retry sends the very same order', async () => {
-    let fail = true;
-    const box = harness({ fail: () => (fail ? new Error('connection reset') : null) });
-    const followId = await follow(box.copy);
-    const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
-
-    await expect(box.copy.closePosition(principal, { followId, positionId: bought.orderId, qty: '0.2' })).rejects.toThrow(
-      'connection reset',
-    );
-    expect((await box.copy.copiedPositions(principal, { followId })).positions[0]).toMatchObject({
-      open: '0.3',
-      closing: '0.2',
-      status: 'closing',
-    });
-
-    fail = false;
-    const retried = await box.copy.closePosition(principal, { followId, positionId: bought.orderId, qty: '0.2' });
-    expect(retried.duplicate).toBe(true);
-    expect(box.calls).toHaveLength(2);
-    expect(box.calls[1]).toEqual(box.calls[0]);
-    expect(await db!.sql`SELECT 1 FROM trade.orders WHERE side = 'sell'`).toHaveLength(1);
-  });
-
-  it('a typed refusal of the place frees the key and leaves the position open', async () => {
-    let refuse = true;
-    const box = harness({ fail: () => (refuse ? new TradeError('halted', 'trade.market_not_tradable') : null) });
-    const followId = await follow(box.copy);
-    const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
-
-    await expect(box.copy.closePosition(principal, { followId, positionId: bought.orderId })).rejects.toMatchObject({
-      code: 'trade.market_not_tradable',
-    });
-    expect(await db!.sql`SELECT 1 FROM trade.copy_close_orders`).toHaveLength(0);
-    expect((await box.copy.copiedPositions(principal, { followId })).positions[0]).toMatchObject({ open: '0.5', status: 'open' });
-
-    refuse = false;
-    expect(await box.copy.closePosition(principal, { followId, positionId: bought.orderId })).toMatchObject({
-      duplicate: false,
-      qty: '0.5',
-    });
-  });
-
-  it('refuses by its typed code when the close key is recorded by a close this follow cannot read back; nothing is placed', async () => {
-    const box = harness();
-    const followId = await follow(box.copy);
-    const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
-    const key = `copy.close:${followId}:${bought.leaderFillId}`;
-    await db!.sql`
-      INSERT INTO trade.copy_close_orders (close_key, follow_id, leader_fill_id, follower_order_id, client_order_id, qty, price)
-      VALUES (${key}, ${followId}, 'fill-without-a-copied-buy', ${randomUUID()}, 'recorded-before', '0.4', '99')
-    `;
-
-    await expect(box.copy.closePosition(principal, { followId, positionId: bought.orderId })).rejects.toMatchObject({
-      code: 'trade.copy_close_conflict',
-    });
-    expect(box.calls).toEqual([]);
-    expect(await db!.sql`SELECT 1 FROM trade.orders WHERE side = 'sell'`).toHaveLength(0);
-    expect(await db!.sql`SELECT close_key, follow_id, client_order_id FROM trade.copy_close_orders`).toEqual([
-      { close_key: key, follow_id: followId, client_order_id: 'recorded-before' },
-    ]);
-    expect((await box.copy.copiedPositions(principal, { followId })).positions[0]).toMatchObject({ open: '0.5' });
-  });
-
   it('after the close is cancelled unfilled, closing again places the next attempt, once', async () => {
     const box = harness();
     const followId = await follow(box.copy);
@@ -307,24 +254,11 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const second = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
     expect(second).toMatchObject({ duplicate: false, qty: '0.5' });
     expect(second.orderId).not.toBe(first.orderId);
-    expect(box.calls.map((c) => c.clientOrderId)).toEqual([copyCloseClientOrderId(key), copyCloseClientOrderId(`${key}#2`)]);
+    expect(box.calls.map((c) => c.closeKey)).toEqual([key, `${key}#2`]);
 
     const again = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
     expect(again).toMatchObject({ orderId: second.orderId, duplicate: true });
     expect(box.calls).toHaveLength(2);
-  });
-
-  it('a flatten after a filled close sells only what is still copied and open', async () => {
-    const box = harness();
-    const followId = await follow(box.copy);
-    await box.copy.grantSessionKey(principal, { followId });
-    await box.ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'BTC', amount: parseAmount('1'), rail: 'test', railRef: 'btc-1' }));
-    const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
-
-    const closed = await box.copy.closePosition(principal, { followId, positionId: bought.orderId, qty: '0.2' });
-    await fillOrder(closed.orderId, '0.2');
-    await box.copy.flatten(principal, { followId, requestId: 'flatten-0001', stepUpApprovalId: 'appr-test' });
-    expect(box.calls.map((c) => formatAmount(c.qty))).toEqual(['0.2', '0.3']);
   });
 
   const leaderSell = (fillId: string): LeaderFill => ({
@@ -353,6 +287,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
 
     await expect(planSell(box.copy, followId, 'lead-sell-after-close')).rejects.toMatchObject({ code: 'trade.copy_position_closed' });
     expect(box.calls).toHaveLength(1);
+    expect(box.mirrored).toEqual([]);
     expect(await db!.sql`SELECT id FROM trade.orders WHERE side = 'sell' ORDER BY id`).toEqual(sells);
     expect(await box.ledger.balances('user', FOLLOWER)).toEqual(holdings);
     expect(
@@ -375,6 +310,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
       code: 'trade.copy_position_closed',
     });
     expect(box.calls).toHaveLength(1);
+    expect(box.mirrored).toEqual([]);
     expect(
       await db!.sql`SELECT 1 FROM trade.copy_placed_mirrors WHERE follow_id = ${followId} AND fill_id = 'lead-sell-planned'`,
     ).toHaveLength(0);

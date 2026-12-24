@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { principalFor } from '../spot/testing.js';
-import { ALICE, openTradeDatabase } from '../spot/__tests__/saga-trade-fixture.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { ALICE, openTradeDatabase, truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { sqlLeaderDirectory } from './leader-directory.js';
 import { parseAmount } from '@intafaced/ledger-client/money';

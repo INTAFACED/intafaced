@@ -316,28 +316,10 @@ function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>,
   return row;
 }
 
-export function previewFeeBps(schedule: OwnerFeeSchedule, role: 'maker' | 'taker', discountBps = 0, selector?: FeeSelector): number | null {
-  if (schedule.published !== true) return null;
-  const row = selector ? resolveFeeRow(schedule, selector) : null;
-  const published = row ? (role === 'maker' ? row.makerBps : row.takerBps) : role === 'maker' ? schedule.makerBps : schedule.takerBps;
-  return discountedFeeBps(published, discountBps);
-}
-
 export type FeeProduct = 'spot' | 'perpetual';
-
-export function makerRebateBpsFor(schedule: OwnerFeeSchedule, selector: FeeSelector): number {
-  if (schedule.published !== true || !schedule.rows) return 0;
-  const row = resolveFeeRow(schedule, selector);
-  return row ? paidRebateBps(schedule.rows, row) : 0;
-}
 
 function paidRebateBps(rows: readonly FeeScheduleRow[], row: FeeScheduleRow): number {
   return unpayableRebate(rows, row) === null ? (row.makerRebateBps ?? 0) : 0;
-}
-
-export function fundedMakerRebateBps(makerRebateBps: number, makerFeeBps: number, takerFeeBps: number): number {
-  if (makerRebateBps <= 0 || makerFeeBps !== 0 || takerFeeBps <= 1) return 0;
-  return Math.min(makerRebateBps, takerFeeBps - 1);
 }
 
 export function publishedProductBps(
@@ -351,14 +333,6 @@ export function publishedProductBps(
     return row ? { makerBps: row.makerBps, takerBps: row.takerBps } : { makerBps: schedule.makerBps, takerBps: schedule.takerBps };
   }
   return schedule.perpetual;
-}
-
-export function requirePublishedFeeSchedule(schedule: OwnerFeeSchedule): Extract<OwnerFeeSchedule, { published: true }> {
-  if (schedule.published !== true) {
-    logRefusalSpec('trade.fee_schedule_blank');
-    throw new FeeScheduleError('Trading fees are not available yet: the maker and taker schedule is not set.', 'trade.fee_schedule_blank');
-  }
-  return schedule;
 }
 
 export interface PublicFeeRow {

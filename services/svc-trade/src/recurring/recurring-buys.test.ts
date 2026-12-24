@@ -8,6 +8,7 @@ import type { PlaceUserOrderIntent, UserVenueAccount } from '@intafaced/venue-co
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
+import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { UserVenueDoor } from '../venue/user-venue-door.js';
 import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
@@ -78,6 +79,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
   let notices: { ruleId: string; slot: number }[];
   let clock: Date;
   let freeze: MemoryFreezeRead;
+  let verification: BotVerificationPolicy;
   let wallet: PrivateKeyAccount;
   let owner: string;
   let connection: MemoryWalletConnectionGate;
@@ -175,10 +177,11 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     notices = [];
     clock = new Date(TEST_NOW_MS);
     freeze = new MemoryFreezeRead();
+    verification = { mode: 'required', level: 'full' };
     recurring = new RecurringBuys({
       door,
       store,
-      verification: () => ({ mode: 'required', level: 'full' }),
+      verification: () => verification,
       keySeed: SEED,
       liveTier: async () => 'full',
       freeze,
@@ -236,6 +239,25 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     await recurring.tickAll();
     return recurring.get(person, ruleId);
   }
+
+  // Catches: a rule that starts, takes more money or runs again for a person below the verification level the owner set.
+  it('starts, changes and resumes no rule below the verification level set for bots, nor while none is set', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    const basic = { ...person, tier: 'basic' } as Principal;
+    const input = { owner, funding: 'venue' as const, amount: '10', frequency: 'daily' as const, maxInvestment: null };
+    const basket = [{ symbol: SYMS[0]!, weightPct: '100' }];
+    const tooLow = { code: 'trade.bots_verification_insufficient', data: { required: 'full' } };
+    await expect(recurring.create(basic, { ...input, basket, clientRequestId: `recurring-${id('k')}` }, REGION)).rejects.toMatchObject(
+      tooLow,
+    );
+    await expect(recurring.update(basic, { ruleId: made.ruleId, amount: '20' })).rejects.toMatchObject(tooLow);
+    await expect(recurring.topUp(basic, { ruleId: made.ruleId, clientId: `topup-${id('k')}`, amount: '5' })).rejects.toMatchObject(tooLow);
+    await expect(recurring.resume(basic, made.ruleId)).rejects.toMatchObject(tooLow);
+    verification = { mode: 'required', level: null };
+    await expect(create()).rejects.toMatchObject({ code: 'trade.bots_verification_level_not_set' });
+    expect(await recurring.list(person)).toHaveLength(1);
+  });
 
   it('refuses an unapproved builder fee: ending the rule sells, and every sell carries it', async () => {
     expect((await refused(create())).code).toBe('trade.recurring_builder_fee_unapproved');

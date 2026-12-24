@@ -3,12 +3,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { TradeService } from '../controls/test-admission.js';
-import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
-import { tradeLedgerOver } from '../trade-ledger.js';
+import { insertMarket, MARKET_ID } from './__tests__/saga-trade-fixture.js';
+import { READY_MARKET_LIFECYCLE, principalFor, readyMarket } from './testing.js';
+import { TradeService } from './trade-service.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -48,30 +47,18 @@ describe('everyFillOfOrders (PG-hard)', () => {
 
   it('reads the caller’s fills of several orders in one read, grouped by order, oldest first', async () => {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
-    const ledger = new MemoryLedger();
-    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-    });
-    const market = await trade.listMarket({
-      symbol: 'BTC/USDT',
-      baseAsset: 'BTC',
-      quoteAsset: 'USDT',
-      tickSize: amt('0.01'),
-      lotSize: amt('0.0001'),
-      minQty: amt('0.0001'),
-      maxQty: amt('1000'),
-      minNotional: amt('1'),
-      makerBps: 10,
-      takerBps: 20,
-    });
-    await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'ofb:u' }));
-    const base = { marketId: market.id, side: 'buy' as const, type: 'limit' as const, qty: amt('1'), price: amt('50') };
-    const a = await trade.placeOrder(alice, { ...base, clientOrderId: 'ofb-a' });
-    const b = await trade.placeOrder(alice, { ...base, clientOrderId: 'ofb-b' });
-    const c = await trade.placeOrder(alice, { ...base, clientOrderId: 'ofb-c' });
+    const trade = new TradeService(db.sql, { marketLifecycle: READY_MARKET_LIFECYCLE });
+    const market = readyMarket(MARKET_ID);
+    await insertMarket(db.sql, market);
+    const placed = async (id: string, clientOrderId: string) => {
+      await db.sql`
+        INSERT INTO trade.orders (id, user_id, market_id, side, type, tif, qty, price, status, client_order_id, hold_asset, hold_amount, fee_discount_bps)
+        VALUES (${id}, ${ALICE}, ${market.id}, 'buy', 'limit', 'GTC', '1'::numeric, '50'::numeric, 'open', ${clientOrderId}, 'USDT', '50'::numeric, 0)`;
+      return { id };
+    };
+    const a = await placed('a0000000-0000-4000-8000-00000000000a', 'ofb-a');
+    const b = await placed('b0000000-0000-4000-8000-00000000000b', 'ofb-b');
+    const c = await placed('c0000000-0000-4000-8000-00000000000c', 'ofb-c');
 
     const insert = (id: string, orderId: string, userId: string, sequence: number, qty: string, quote: string, ts: string) => db.sql`
       INSERT INTO trade.fills (id, order_id, counter_order_id, market_id, user_id, side, liquidity,

@@ -6,7 +6,7 @@ import type { Context, IdentityOperationDecision, IdentityOperationIntent, Ident
 import { principalFor } from '../spot/testing.js';
 import { toCcxtError } from '../ccxt-errors.js';
 import { TradingControlError, TradingControls, type LiveTradingOperatorPort } from './trading-controls.js';
-import { riskPass } from '../futures/overload.js';
+import { riskPass } from './risk-pass.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {

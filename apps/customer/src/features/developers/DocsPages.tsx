@@ -97,10 +97,7 @@ export function ReferencePage({ title }: { title: string }) {
                           </Pick>
                         </th>
                         <td data-label={t('colName')}>
-                          <span>
-                            <code>{route.name}</code>
-                            {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
-                          </span>
+                          <code>{route.name}</code>
                         </td>
                         <td data-label={t('colPermission')}>
                           {route.access === 'public'

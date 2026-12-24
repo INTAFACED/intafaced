@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import { MemoryLedger } from '@intafaced/ledger-client';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
 import { ALICE, openTradeDatabase, resetAndListMarket } from '../spot/__tests__/saga-trade-fixture.js';
-import { StubMatching, principalFor } from '../spot/testing.js';
+import { principalFor } from '../spot/testing.js';
 import { LeadTrading, type LeadOrderAsk, type LeadTradingDeps } from './lead-trading.js';
 
 const NOW = new Date('2026-12-22T12:00:00.000Z');
@@ -30,8 +28,7 @@ afterAll(async () => {
   await stop();
 }, 30_000);
 beforeEach(async () => {
-  await truncateTradeExceptOrderEvents(sql());
-  marketId = (await resetAndListMarket(db!, new MemoryLedger(), new StubMatching())).id;
+  marketId = (await resetAndListMarket(db!)).id;
 });
 
 const desk = (over: Partial<LeadTradingDeps> = {}) =>
