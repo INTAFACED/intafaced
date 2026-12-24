@@ -168,6 +168,11 @@ const NONCE_AHEAD_MS = DAY_MS;
 const ACTIONS_FORGOTTEN_AFTER_MS = NONCE_WINDOW_MS + 2 * NONCE_AHEAD_MS;
 const FORGET_EVERY_MS = 3_600_000;
 const AGENT_VALIDITY_MAX_MS = 180 * DAY_MS;
+/**
+ * External: Hyperliquid removes a session some seconds after it was ended or replaced, and until then refuses every approval with these
+ * words. On its test network that took 5.5 to 7.1 seconds, seven times over (25 Dec 2026).
+ */
+const REMOVAL_MS = 6_000;
 const NAMED_AGENTS = 3;
 const AGENT_NAME_MAX = 16;
 const ORDERS_PER_ACTION = 10;
@@ -1040,21 +1045,33 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return this.accepted(null);
       case 'approve_agent': {
         const address = intent.agentAddress.toLowerCase();
-        for (const a of tx.state.agents.values())
+        this.checkRemoval(tx.state.no);
+        for (const a of tx.state.agents.values()) {
+          if (a.name === intent.agentName) this.removals.set(tx.state.no, tx.now.getTime() + REMOVAL_MS);
           if (a.name === intent.agentName || (a.validUntil !== null && a.validUntil <= tx.now)) this.retire(tx, a.address);
+        }
         tx.state.agents.set(address, { address, name: intent.agentName, validUntil: intent.validUntil });
         tx.dirty = true;
         return this.accepted(null);
       }
       case 'revoke_agent': {
         const address = intent.agentAddress.toLowerCase();
+        this.checkRemoval(tx.state.no);
         if (!tx.state.agents.has(address)) this.refuse('venue_rejected', 'this trading session is not open on your practice account');
         this.retire(tx, address);
+        this.removals.set(tx.state.no, tx.now.getTime() + REMOVAL_MS);
         return this.accepted(null);
       }
       default:
         return this.refuse('not_offered', `${intent.kind} is not offered in practice`);
     }
+  }
+
+  private readonly removals = new Map<number, number>();
+
+  private checkRemoval(no: number): void {
+    if (this.clock().getTime() < (this.removals.get(no) ?? 0)) this.refuse('agent_removal_pending', 'User has pending agent removal');
+    this.removals.delete(no);
   }
 
   private retire(tx: AccountChange, address: string): void {
