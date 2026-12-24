@@ -43,6 +43,9 @@ const order = (nonce: string): PreparedVenueAction => ({
   preparedAt: AT,
 });
 
+// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- something must not happen, and the clock and the locks are the database's own
+const meanwhile = (ms: number) => new Promise((go) => setTimeout(go, ms));
+
 /** Each session on the database stands for a svc-trade process of its own. */
 describe('one process prepares and signs orders at a time (trade.order_desk)', () => {
   let db: TestDatabase;
@@ -103,7 +106,7 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
     const onWaiting = vi.fn();
     let started = false;
     const taking = takeOrderDesk(second.sql, { ...NEVER, onLost: second.onLost, onWaiting }).then(() => (started = true));
-    await new Promise((go) => setTimeout(go, 400));
+    await meanwhile(400);
     expect(started).toBe(false);
     expect(onWaiting).toHaveBeenCalledTimes(1);
     await leave();
@@ -121,7 +124,7 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
         () => (taken += 1),
         () => undefined,
       );
-    await new Promise((go) => setTimeout(go, 500));
+    await meanwhile(500);
     expect(taken).toBe(1);
     for (const one of crowd) expect(one.onLost).not.toHaveBeenCalled();
     await Promise.all(crowd.map((one) => one.sql.end({ timeout: 0 })));
@@ -138,12 +141,12 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
       await tx`SELECT 1 FROM trade.user_venue_actions WHERE user_id = ${USER} AND business_key = 'order:desk:6' FOR UPDATE`;
       await held;
     });
-    await new Promise((r) => setTimeout(r, 100));
+    await meanwhile(100);
     const signing = old.store.signOnce(USER, 'order:desk:6', SIGNATURE, AT);
-    await new Promise((r) => setTimeout(r, 100));
+    await meanwhile(100);
     let taken = false;
     const taking = db.sql`UPDATE trade.order_desk SET turn = turn + 1, seen_at = clock_timestamp()`.then(() => (taken = true));
-    await new Promise((r) => setTimeout(r, 200));
+    await meanwhile(200);
     expect(taken).toBe(false);
     go();
     await blocker;

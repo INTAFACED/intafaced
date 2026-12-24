@@ -6,7 +6,7 @@ import { inCompany } from '../../../shared/together';
 import { readFacts } from './facts';
 
 const OWNER = '0x00000000000000000000000000000000000000f1';
-const status = { up: true, builder: { address: OWNER, feeBps: '1' } } as unknown as VenueUp;
+const status = { builder: { address: OWNER, feeBps: '1' } } as VenueUp;
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
