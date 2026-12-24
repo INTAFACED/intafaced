@@ -3,7 +3,7 @@ import { lazyRoom } from '../shared/lazy-room';
 import { withChartEngine } from './desk-loader';
 import type { ScreenId, ScreenProps } from './screen-types';
 
-type ScreenComponent = ComponentType<ScreenProps>;
+type ScreenComponent = ComponentType<ScreenProps> & { preload?: () => Promise<void> };
 
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
@@ -30,6 +30,5 @@ export const screens = Object.fromEntries(
 ) as Record<ScreenId, ScreenComponent>;
 
 export function preloadScreen(id: ScreenId): void {
-  const load = loaders[id];
-  void (OPENS_ON_A_CHART.has(id) ? withChartEngine(load) : load()).catch(() => undefined);
+  void screens[id].preload?.().catch(() => undefined);
 }

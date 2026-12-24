@@ -8,8 +8,8 @@ import { findRoom } from './navigation';
 const TradeRoutes = lazyRoom(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
 const PayRoutes = lazyRoom(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
 const MoneyRoutes = lazyRoom(() => import('../features/money/MoneyRoutes').then((module) => ({ default: module.MoneyRoutes })));
-export const preloadAccountRoutes = () => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes }));
-const AccountRoutes = lazyRoom(preloadAccountRoutes);
+const AccountRoutes = lazyRoom(() => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes })));
+export const preloadAccountRoutes = () => AccountRoutes.preload?.() ?? Promise.resolve();
 const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
