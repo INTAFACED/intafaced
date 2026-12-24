@@ -31,7 +31,10 @@ async function ready(page, done) {
         return false;
       }, wait)
       .toBe(true);
-    if (!found) return review.click();
+    if (!found) {
+      await review.focus();
+      return page.keyboard.press('Enter');
+    }
     expect(done.has(found.name), 'asked for the same permission twice').toBe(false);
     await found.choice.click();
     if (found.name === CHOOSE) await chooseWallet(page);
