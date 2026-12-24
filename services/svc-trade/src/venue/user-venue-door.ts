@@ -1049,11 +1049,24 @@ async function eachOrder(
   return { ...intent, orders };
 }
 
+async function eachOrderSequential(
+  intent: VenueIntent,
+  fn: (order: PlaceUserOrderIntent) => Promise<PlaceUserOrderIntent | void>,
+): Promise<VenueIntent> {
+  if (intent.kind === 'place_order') return (await fn(intent)) ?? intent;
+  if (intent.kind === 'replace_order') return { ...intent, order: (await fn(intent.order)) ?? intent.order };
+  if (intent.kind !== 'place_orders') return intent;
+  const orders: PlaceUserOrderIntent[] = [];
+  for (const order of intent.orders) orders.push((await fn(order)) ?? order);
+  return { ...intent, orders };
+}
+
 /** External: One signed action carries one builder fee (Hyperliquid's `builder` sits on the action), so an entry's exits and a reversal's open carry the first order's. */
-async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1]): Promise<VenueIntent> {
-  if (intent.kind !== 'place_orders') return eachOrder(intent, fn);
+async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1], sequential = false): Promise<VenueIntent> {
+  const walk = sequential ? eachOrderSequential : eachOrder;
+  if (intent.kind !== 'place_orders') return walk(intent, fn);
   const [first, ...rest] = intent.orders;
-  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return eachOrder(intent, fn);
+  if (!first || !(entryWithExitsOf(intent.orders) || isReversal(intent.orders))) return walk(intent, fn);
   const paid = (await fn(first)) ?? first;
   return { ...intent, orders: [paid, ...rest.map((order) => ({ ...order, builderFee: paid.builderFee }))] };
 }
@@ -2932,7 +2945,6 @@ export class UserVenueDoor {
     });
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     let admittedIntent: VenueIntent = finalIntent;
-    let riskWarnings: RiskAdmitted = new RiskAdmitted([]);
     await checkAll([
       eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
       this.assertIdentityAdmits(principal.userId, finalIntent).then((gates) => {
@@ -2941,12 +2953,9 @@ export class UserVenueDoor {
       eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)).then((admitted) => {
         admittedIntent = admitted;
       }),
-      this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts }).then((admitted) => {
-        riskWarnings = admitted;
-      }),
     ]);
     finalIntent = admittedIntent;
-    const { warnings } = riskWarnings;
+    const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
     await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
     let prepared: PreparedVenueAction;
@@ -2967,6 +2976,7 @@ export class UserVenueDoor {
         finalIntent,
         async (order) =>
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
+        true,
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
@@ -3299,26 +3309,9 @@ export class UserVenueDoor {
     const { principal, venue, account, intent, caller } = check;
     if (caller?.agentAccount) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
-    let daily: RiskAdmitted['warnings'] = [];
-    let cooling: RiskAdmitted['warnings'] = [];
-    let trades: RiskAdmitted['warnings'] = [];
-    await checkAll([
-      this.deps.dailyLoss
-        ? this.deps.dailyLoss.admit(ask).then((w) => {
-            daily = w;
-          })
-        : Promise.resolve(),
-      this.deps.coolDown
-        ? this.deps.coolDown.admit(ask).then((w) => {
-            cooling = w;
-          })
-        : Promise.resolve(),
-      this.deps.tradeLimit
-        ? this.deps.tradeLimit.admit(ask).then((w) => {
-            trades = w;
-          })
-        : Promise.resolve(),
-    ]);
+    const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
+    const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
+    const trades = this.deps.tradeLimit ? await this.deps.tradeLimit.admit(ask) : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
@@ -3663,7 +3656,6 @@ export class UserVenueDoor {
     if (!row.signature) {
       try {
         const venue = await this.venue();
-        let admitted: RiskAdmitted = new RiskAdmitted([]);
         await checkAll([
           this.assertWalletConnectionLive({
             userId: principal.userId,
@@ -3673,19 +3665,17 @@ export class UserVenueDoor {
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared.intent),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
-          this.dailyLossAdmits({
-            principal,
-            venue,
-            account: row.prepared.account,
-            intent: row.prepared.intent,
-            caller,
-          }).then((r) => {
-            admitted = r;
-          }),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
           this.assertWithdrawalRouteStands(venue, row.prepared.account, row.prepared.intent),
         ]);
+        const admitted = await this.dailyLossAdmits({
+          principal,
+          venue,
+          account: row.prepared.account,
+          intent: row.prepared.intent,
+          caller,
+        });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
         await caller?.beforeFirstSend?.(row.prepared);
         const claim = await this.marketClaim(venue, row, caller);
