@@ -51,6 +51,21 @@ it('asks for trading in the review, before anything can be sent, keeps the figur
   expect(await tab.review(open)).toMatchObject({ draft: open });
 });
 
+// Catches: a review, awake and ready to be held, that came before the page knew whether this browser may trade (#18051).
+it.each([
+  ['may not', true, { refused: 'trade.venue_session_needed', next: { words: 'trading' } }],
+  ['may', false, { draft: { do: 'leverage', leverage: '2' } }],
+])('waits with the review until it is known that this browser %s trade', async (_, first, is) => {
+  let answer = (_: boolean) => {};
+  const tab = exchange().tab({
+    offer: (what) => ({ words: what, start: async () => {} }),
+    tradingFirst: () => new Promise((go) => (answer = go)),
+  });
+  const review = tab.review({ do: 'leverage', market: 'BTC-PERP', leverage: '2', marginMode: 'cross' });
+  answer(first);
+  expect(await review).toMatchObject(is);
+});
+
 // Catches: a form that asks the wallet again for what it just gave, because its own last look at the account is older than that.
 it.each([
   ['fee', 'feeAgreed', '0', '1'],
