@@ -174,7 +174,9 @@ const afterReload = (x: ReturnType<typeof exchange>): Orders =>
 it('is told as not sent when its page goes away before it left, and only then', async () => {
   const { x, tab, quiet, speaks } = slow();
   await soon(tab.send(await reviewed(tab, buy)));
+  let news = 0;
   const starts = async (one: Orders) => {
+    one.became.watch(() => (news += 1));
     const stop = one.start();
     await vi.advanceTimersByTimeAsync(4_000);
     stop();
@@ -190,6 +192,7 @@ it('is told as not sent when its page goes away before it left, and only then', 
   expect(checked).toMatchObject({ answer: null, left: 0 });
   const said = { market: BTC, reached: false, words: expect.stringMatching(/^Your close of BTC at .+ was not sent.+Nothing went out\.$/) };
   expect(await starts(afterReload(x))).toMatchObject([{ value: [said] }, none]);
+  expect(news).toBe(1);
   // It says so once, and nothing goes out by it.
   expect(await starts(afterReload(x))).toMatchObject([{ value: [said] }, none]);
   expect(x.took).toHaveLength(1);

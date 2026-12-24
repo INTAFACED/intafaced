@@ -30,7 +30,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -101,7 +101,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       if (t.is === 'trade') return coinOf(plug, t.trade.market);
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
-        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+        return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
       if (t.is === 'place') {
         caught = null;
         looking = true;
@@ -418,7 +418,7 @@ function found(
         continue;
       }
       if (t.is === 'danger') {
-        const n = needs(plug).find((x) => x.market === t.danger.market);
+        const n = repairs(plug).find((x) => x.market === t.danger.market);
         if (!n || !m || !id) continue;
         out.push({
           ...base,

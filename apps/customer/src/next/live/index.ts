@@ -348,6 +348,7 @@ const plug: Plug = {
   shared,
   holds: orders.holds,
   told: orders.told,
+  became: orders.became,
   watchlist,
   kept,
   preview(draft) {

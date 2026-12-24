@@ -838,6 +838,8 @@ export interface Plug {
    * and says it, so that nobody sends an order again that did arrive.
    */
   told?: Live<readonly Told[]>;
+  /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
+  became?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;

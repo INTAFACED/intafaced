@@ -479,7 +479,7 @@ const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Elem
   </>
 );
 /** The answer was lost: this page stays until the engine knows, and then says it. It never says by itself that something went through. */
-function Lost({ market, words, since }: { market: string | null; words: string; since: number }): JSX.Element {
+export function Lost({ market, words, since }: { market: string | null; words: string; since: number }): JSX.Element {
   const { all, told, name, sub } = useLost(market, since);
   return (
     <div className={`slip${all ? '' : ' bad'}`} role="status">
@@ -489,8 +489,19 @@ function Lost({ market, words, since }: { market: string | null; words: string; 
       <h2>{name}</h2>
       <small>{sub}</small>
       <hr />
-      {all ? null : <Say warn>{plain(words)}</Say>}
+      {all || !words ? null : <Say warn>{plain(words)}</Say>}
       <Later told={told} />
+    </div>
+  );
+}
+/** The same page from Home, and after a reload. */
+export function LostIs(p: { market: string; words: string; since: number }): JSX.Element {
+  const plug = usePlug(),
+    b = baseOf(plug, p.market);
+  return (
+    <div className="form receipt">
+      <Lost {...p} />
+      <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Look at ${b}`} />
     </div>
   );
 }

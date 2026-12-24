@@ -35,7 +35,7 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, sent, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -246,11 +246,8 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
-  usePart(plug.holds, () =>
-    sent(plug)
-      .map((x) => x.id)
-      .join(),
-  );
+  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
   usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
     m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),

@@ -8,7 +8,7 @@ import { Activity, AwayIs, Find, LineIs, Markets, Next, OrderIs, Told } from './
 import { Add, Everything, MoveIs, NAME, People, PlaceIs, Send, Shift } from './money.tsx';
 import { Money, Month, Trades } from './mine.tsx';
 import { Sold, SureSell } from './sell.tsx';
-import { Done, Sure, SureMoney } from './sure.tsx';
+import { Done, Lost, Sure, SureMoney } from './sure.tsx';
 import { known, type Page } from './trail.ts';
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
@@ -53,6 +53,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <Alarm {...p} />;
     case 'told':
       return <Told {...p} />;
+    case 'lost':
+      return <Lost {...p} />;
     case 'add':
       return <Add />;
     case 'people':
@@ -116,6 +118,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Alert';
     case 'told':
       return 'Done';
+    case 'lost':
+      return 'Your order';
     case 'add':
       return 'Add money';
     case 'people':

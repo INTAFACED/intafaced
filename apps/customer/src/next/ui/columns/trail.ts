@@ -40,8 +40,9 @@ export type Page =
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
-  /** `of`: what became of an order that gave no answer. Who reads it here has heard it. */
-  | { k: 'told'; words: string; good: boolean; of?: { market: MarketId; at: number } }
+  | { k: 'told'; words: string; good: boolean }
+  /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
+  | { k: 'lost'; market: MarketId; since: number; words: string }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
@@ -168,41 +169,39 @@ export interface Need {
 }
 /** For this long Home says what became of an order, unless somebody read it before. */
 const TOLD_FOR = 86_400_000;
-/**
- * An order without an answer, and what became of one, also after a reload and when it never left. Home only looks at that list: watching it would
- * count as having read it, and then the engine wouldn't hold back the same order once more.
- */
+/** An order without an answer, and what became of one, also after a reload and when it never left. Home only says that there is an answer: its page tells it. */
 export function sent(plug: Plug): Need[] {
-  const one = (
-    x: { market: MarketId; words: string },
-    id: string,
-    words: string,
-    says: string,
-    page: Omit<Page & { k: 'told' }, 'k' | 'words'>,
-  ): Need => ({
+  const one = (id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
     id: `need:${id}`,
-    market: x.market,
-    words: `${baseOf(plug, x.market)}: ${words}`,
+    market,
+    words: `${baseOf(plug, market)}: ${words}`,
     cost: null,
     says,
     act: 'Look at it',
-    page: { k: 'told', words: x.words, ...page },
+    page: { k: 'lost', market, since, words: waits },
   });
   return [
     ...(known(plug.holds.read()) ?? []).map((x) =>
-      one(x, `held:${x.market}:${x.since}`, 'no answer yet', 'We are asking the exchange', { good: false }),
+      one(`held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
     ),
-    ...(plug.told ? (known(plug.told.read()) ?? []) : [])
+    ...(known(plug.became?.read() ?? NEVER) ?? [])
       .filter((x) => x.at > Date.now() - TOLD_FOR && !isHeard(x))
       .map((x) =>
-        one(x, `told:${x.market}:${x.at}`, x.reached ? 'your order did arrive' : 'it didn’t go through', 'See what became of it', {
-          good: x.reached,
-          of: { market: x.market, at: x.at },
-        }),
+        one(
+          `told:${x.market}:${x.at}`,
+          x.market,
+          x.reached ? 'your order did arrive' : 'it didn’t go through',
+          'See what became of it',
+          x.at,
+        ),
       ),
   ];
 }
-export function needs(plug: Plug): Need[] {
+const NEVER: Known<never> = { is: 'loading' };
+/** First what became of an order: until somebody knows it, they may send it again. */
+export const needs = (plug: Plug): Need[] => [...sent(plug), ...repairs(plug)];
+/** What can be done about the trades and the money themselves. */
+export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
   for (const d of known(plug.dangers.read()) ?? []) {
     if (!d.fix || !d.market || isLeft(d)) continue;
@@ -250,8 +249,8 @@ export function needs(plug: Plug): Need[] {
               `$${bare(m.amount)} waits for you`,
       act: waitsFor(plug, m.id),
     }));
-  // First what became of an order: until somebody knows it, they may send it again. A trade without a stop can cost the most. Then comes money that stands still, then the rest.
-  return [...sent(plug), ...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
+  // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
+  return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
 }
 /** The coin that holds most of the person's money. Without one: what trades most. */
 export function largest(plug: Plug): string {

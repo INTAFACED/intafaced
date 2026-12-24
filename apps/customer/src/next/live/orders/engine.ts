@@ -273,7 +273,6 @@ export function createOrders(deps: OrdersDeps) {
     try {
       const open = (mine?.list() ?? []).map(asHold);
       for (const one of mine?.told() ?? []) if (one.at >= watchedFrom && !globalThis.document?.hidden) onScreen.add(one.review);
-      // First what became of it: whoever sees that a market is no longer held finds the answer there already.
       told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one) })), at });
       holds.set({ is: 'known', value: open, at });
     } catch {
@@ -1561,6 +1560,8 @@ export function createOrders(deps: OrdersDeps) {
     send,
     holds: holds as Live<readonly Hold[]>,
     told: toldLive,
+    /** The same list for whoever only looks in passing: watching it is no sign that somebody read it. */
+    became: told as Live<readonly Told[]>,
     /** Somebody else in this page wrote into the memory of what was sent. */
     lookAgain: tellHolds,
     looks: looks as Live<number>,

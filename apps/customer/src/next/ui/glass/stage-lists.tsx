@@ -31,7 +31,6 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { useHeard } from '../columns/left.ts';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { Did, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
@@ -433,8 +432,7 @@ export function NextIs(): JSX.Element {
     </div>
   );
 }
-export function ToldIs({ words, good, of }: Omit<Page & { k: 'told' }, 'k'>): JSX.Element {
-  useHeard(of ? [of] : []);
+export function ToldIs({ words, good }: { words: string; good: boolean }): JSX.Element {
   const [at] = useState(() => Date.now()),
     all = useSoon().slice(0, 10);
   return (

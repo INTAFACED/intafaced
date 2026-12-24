@@ -26,14 +26,11 @@ it('says on Home what became of an order, until somebody read it', () => {
     dangers: is([]),
     positions: is([]),
     holds: is([{ market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }]),
-    told: is([one, { ...one, at: Date.now() - 2 * 86_400_000 }]),
+    became: is([one, { ...one, at: Date.now() - 2 * 86_400_000 }]),
   } as Partial<Plug> as Plug;
   const says = () => needs(plug).map((x) => [x.words, x.page]);
-  const waits = ['BTC: no answer yet', { k: 'told', words: 'It has no answer yet.', good: false }];
-  expect(says()).toEqual([
-    waits,
-    ['SOL: it didn’t go through', { k: 'told', words: one.words, good: false, of: { market: 'SOL-PERP', at: one.at } }],
-  ]);
+  const waits = ['BTC: no answer yet', { k: 'lost', market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }];
+  expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '' }]]);
   hear([one]);
   expect(says()).toEqual([waits]);
 });

@@ -314,9 +314,9 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
 export function useLost(market: MarketId | null, since: number): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
+    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since && (!market || x.market === market)),
     waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
-    all = !waits && told.some((x) => !market || x.market === market);
+    all = !waits && told.length > 0;
   useHeard(told);
   return {
     all,
@@ -359,15 +359,16 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
           : null,
   };
 }
-function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
+export function Lost({ market, words, since }: { market: MarketId | null; words: string; since: number }): JSX.Element {
   const plug = usePlug(),
+    b = market ? baseOf(plug, market) : '',
     { all, told, name, sub } = useLost(market, since);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
-          {all ? null : <Words warn>{plain(words)}</Words>}
+          {all || !words ? null : <Words warn>{plain(words)}</Words>}
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
               {plain(x.words)}
@@ -390,7 +391,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since);
-  if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
+  if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
       <>

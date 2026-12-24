@@ -46,8 +46,7 @@ import {
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
-import { useHeard } from './left.ts';
-import { baseOf, coinOf, known, type Page } from './trail.ts';
+import { baseOf, coinOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
 
 type Sort = 'busy' | 'up' | 'down' | 'yours';
@@ -562,8 +561,7 @@ const SAY = [
   ['withdraw 500', 'to your wallet'],
 ] as const;
 /** What became of something that needs no review. */
-export function Told({ words, good, of }: Omit<Page & { k: 'told' }, 'k'>): JSX.Element {
-  useHeard(of ? [of] : []);
+export function Told({ words, good }: { words: string; good: boolean }): JSX.Element {
   return (
     <>
       <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
