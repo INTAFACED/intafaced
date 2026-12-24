@@ -157,6 +157,15 @@ export async function accountShown(page) {
   };
 }
 
+/** Where an exchange keeps the money for futures apart, the two sides of the account as shown; null for one that isn't shown. */
+export async function sidesShown(page) {
+  const panel = page.locator('section.wallet');
+  return {
+    futures: await amountIn(fact(panel, /^For futures/).locator('data')),
+    dollars: await amountIn(fact(panel, /^Dollars for coins/).locator('data')),
+  };
+}
+
 const onPlain = (page) => new URL(page.url()).searchParams.has('plain');
 /**
  * The parts of what changed in the trading account and the sums of the activity, as shown; null for one that isn't shown. The desk
