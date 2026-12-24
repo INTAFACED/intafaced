@@ -7,36 +7,135 @@ const WARM_OPTIONS = `--import ${new URL('./warm-start.mjs', import.meta.url).hr
 
 const isCode = (name) => !/\.(map|d\.ts|tsbuildinfo)$/.test(name) && !/\.test\.m?js$/.test(name);
 
+const MARK_CACHE_VERSION = 1;
+const RACY_WINDOW_MS = 50;
+
+function loadMarkCache(file) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (parsed && parsed.version === MARK_CACHE_VERSION && parsed.entries && typeof parsed.entries === 'object') {
+      return parsed.entries;
+    }
+  } catch {}
+  return {};
+}
+
+function saveMarkCache(file, entries) {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify({ version: MARK_CACHE_VERSION, entries }));
+    fs.renameSync(tmp, file);
+  } catch {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {}
+  }
+}
+
+const byCodeUnit = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
 /**
  * What a part of the stack runs on, as one mark: a part restarts only when its own mark moves. A TypeScript service runs on its
  * built files, those of the workspace packages under it, the lockfile and its start settings; a Rust one on its own sources. The
  * names of its database steps count too: a step runs only when its service goes along, so a version may add one and nothing else.
  */
-export function buildMarks(repo) {
+export function buildMarks(repo, { now = Date.now } = {}) {
   const kept = new Map();
   const once = (key, make) => {
     if (!kept.has(key)) kept.set(key, make());
     return kept.get(key);
   };
-  const files = (at) => {
+  const cacheFile = path.join(repo, 'node_modules', '.cache', 'intafaced-build-marks.json');
+  const cacheEntries = loadMarkCache(cacheFile);
+  let dirty = false;
+  const flush = () => {
+    if (!dirty) return;
+    dirty = false;
+    saveMarkCache(cacheFile, cacheEntries);
+  };
+  const walkCodeFiles = (at, out) => {
     const full = path.join(repo, at);
-    if (!fs.existsSync(full)) return [];
-    if (!fs.statSync(full).isDirectory()) return [at];
-    return fs
-      .readdirSync(full)
-      .sort()
-      .flatMap((name) => files(path.join(at, name)));
+    let entries;
+    try {
+      entries = fs.readdirSync(full, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort(byCodeUnit);
+    for (const entry of entries) {
+      const rel = path.join(at, entry.name);
+      if (entry.isDirectory()) {
+        walkCodeFiles(rel, out);
+      } else if (entry.isSymbolicLink()) {
+        let st;
+        try {
+          st = fs.statSync(path.join(repo, rel), { bigint: true });
+        } catch {
+          continue;
+        }
+        if (st.isDirectory()) walkCodeFiles(rel, out);
+        else if (isCode(rel)) out.push({ rel, st });
+      } else if (isCode(rel)) {
+        let st;
+        try {
+          st = fs.statSync(path.join(repo, rel), { bigint: true });
+        } catch {
+          continue;
+        }
+        out.push({ rel, st });
+      }
+    }
+  };
+  const codeFiles = (at) => {
+    const full = path.join(repo, at);
+    let st;
+    try {
+      st = fs.statSync(full, { bigint: true });
+    } catch {
+      return [];
+    }
+    if (!st.isDirectory()) return isCode(at) ? [{ rel: at, st }] : [];
+    const out = [];
+    walkCodeFiles(at, out);
+    return out;
   };
   const hashOf = (at) =>
     once(at, () => {
+      const startedAtMs = now();
+      const list = codeFiles(at);
+      if (list.length === 0) return crypto.createHash('sha256').digest('hex');
+      const metaHash = crypto.createHash('sha256');
+      let maxTimeMs = 0;
+      for (const { rel, st } of list) {
+        metaHash.update(rel).update('\0').update(`${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`).update('\0');
+        const mMs = Math.ceil(Number(st.mtimeNs) / 1e6);
+        const cMs = Math.ceil(Number(st.ctimeNs) / 1e6);
+        if (mMs > maxTimeMs) maxTimeMs = mMs;
+        if (cMs > maxTimeMs) maxTimeMs = cMs;
+      }
+      const meta = metaHash.digest('hex');
+      const stable = maxTimeMs <= startedAtMs - RACY_WINDOW_MS;
+      const cached = cacheEntries[at];
+      if (stable && cached && cached.meta === meta && typeof cached.hash === 'string') {
+        return cached.hash;
+      }
       const hash = crypto.createHash('sha256');
-      for (const f of files(at).filter(isCode))
+      for (const { rel } of list)
         hash
-          .update(f)
+          .update(rel)
           .update('\0')
-          .update(fs.readFileSync(path.join(repo, f)))
+          .update(fs.readFileSync(path.join(repo, rel)))
           .update('\0');
-      return hash.digest('hex');
+      const digest = hash.digest('hex');
+      if (stable) {
+        cacheEntries[at] = { meta, hash: digest };
+        dirty = true;
+      } else if (Object.hasOwn(cacheEntries, at)) {
+        delete cacheEntries[at];
+        dirty = true;
+      }
+      return digest;
     });
   const packages = () =>
     once('names', () => {
@@ -56,26 +155,35 @@ export function buildMarks(repo) {
   const settings = (name) => hashOf(`tooling/scripts/local-stack-services/${name}.mjs`);
   const tables = (at) => sqlFiles(path.join(repo, at)).sort().join('\n');
   return {
-    service: (name) =>
-      once(`service ${name}`, () =>
+    service: (name) => {
+      const value = once(`service ${name}`, () =>
         mark(settings(name), tables(`services/svc-${name}/drizzle`), hashOf('pnpm-lock.yaml'), ...built(`services/svc-${name}`)),
-      ),
-    rust: (name) =>
-      once(`rust ${name}`, () =>
+      );
+      flush();
+      return value;
+    },
+    rust: (name) => {
+      const value = once(`rust ${name}`, () =>
         mark(settings(name), tables(`crates/svc-${name}/migrations`), hashOf(`crates/svc-${name}/dist/stack-bin-inputs.sha256`)),
-      ),
+      );
+      flush();
+      return value;
+    },
     /**
      * The stack's own servers: the Customer and invitation sites, the TEST venue and its neighbours. `runsOn`: the packages whose built
      * files one of them loads. The TEST venue answers from its adapter, and kept the old one after a version that changed it (#16826).
      */
-    script: (runsOn = []) =>
-      once(`script ${runsOn}`, () =>
+    script: (runsOn = []) => {
+      const value = once(`script ${runsOn}`, () =>
         mark(
           hashOf('tooling/scripts'),
           hashOf('apps/customer/deployment'),
           ...(runsOn.length ? [hashOf('pnpm-lock.yaml'), ...runsOn.flatMap(built)] : []),
         ),
-      ),
+      );
+      flush();
+      return value;
+    },
   };
 }
 
