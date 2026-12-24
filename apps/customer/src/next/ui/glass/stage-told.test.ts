@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Change, Danger, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Change, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -82,8 +82,14 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plug, 'win rate')).toBe('You won 0 of 1 trade');
   expect(title(plug, 'which coin lost me most')).toBe('BTC cost you most: −$20.75');
   expect(title(plug, 'what did i lose on btc today')).toBe('Nothing was booked on BTC today');
+  // an account that is only watched has no `money.trades`: one by one, a week of it is known
   expect(title(plug, 'worst trade in 60 days')).toBe('One by one, trades are known here for 7 days only');
   expect(title(plug, 'worst trade')).toBe('No trade from the last 7 days ended');
+  const trades = live([partial<Trade>({ market: 'BTC-PERP', side: 'long', closedAt: old, result: '-20.75' })]),
+    own: Plug = { ...plug, money: { ...plug.money!, trades } };
+  expect(title(own, 'worst trade in 60 days')).toBe('Your worst trade in 60 days: BTC long, −$20.75');
+  expect(title(own, 'worst trade')).toBe('Your worst trade: BTC long, −$20.75');
+  expect(title(own, 'worst trade today')).toBe('No trade of yours ended today');
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 

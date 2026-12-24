@@ -8,7 +8,7 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { cash, day, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
+import { cash, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -222,7 +222,7 @@ const mineOf = (plug: Plug, a: Asset) => {
   };
 };
 /** What was booked, day by day from the first. This is read whole. `plug.trades` isn't: it holds only what began in the last seven days, so no sum of a
- * longer time comes from it, and nobody is told from it that he never traded. */
+ * longer time comes from it, and nobody is told from it that he never traded. One by one, `everyTrade` has them all. */
 const pastOf = (plug: Plug) => plug.money?.days?.('ALL');
 type Booked = Extract<ReturnType<NonNullable<ReturnType<typeof pastOf>>['read']>, { value: unknown }>['value'];
 const noPast = (plug: Plug): Asked | null => notRead('past trades', pastOf(plug));
@@ -421,27 +421,30 @@ function lists(plug: Plug, t: string): Asked | null {
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
   if (top && s !== 'lost') {
-    const no = notRead('ended trades', plug.trades);
+    const no = notRead('ended trades', everyTrade(plug));
     if (no) return no;
-    /** One by one they are known for seven days only. A longer time that was named gets those, and is told so. */
-    const from = Date.now() - LISTED,
+    /** Of an account that is only watched, seven days are known. A longer time that was named gets those, and is told so. */
+    const whole = !!plug.money?.trades,
+      from = whole ? 0 : Date.now() - LISTED,
       short = s && s.from < from,
       bad = top[1] === 'worst' || /^(loss|loser|mistake)/.test(top[2]!),
-      all = (known(plug.trades?.read()) ?? [])
+      all = (known(everyTrade(plug)?.read()) ?? [])
         .filter((y) => y.closedAt >= Math.max(from, short || !s ? 0 : s.from) && (short || !s || y.closedAt < s.to))
         .sort((x, y) => cmp(x.result, y.result) * (bad ? 1 : -1))
         .slice(0, 5),
       f = all[0],
-      named = s && !short ? time : ' in 7 days';
+      named = whole || (s && !short) ? time : ' in 7 days';
     return say(
       short
         ? 'One by one, trades are known here for 7 days only'
         : f
           ? `Your ${bad ? 'worst' : 'best'} trade${named}: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`
-          : `No trade from the last 7 days ended${named === ' in 7 days' ? '' : named}`,
+          : whole
+            ? `No trade of yours ended${time}`
+            : `No trade from the last 7 days ended${named === ' in 7 days' ? '' : named}`,
       all.map((y) => gain(`${b(y.market)} ${sided(y)}, ${when(y.closedAt)}`, y.result)),
       ACTIVITY,
-      'Only trades that began in the last 7 days. Fees and funding inside.',
+      `${whole ? 'From every trade the exchange still lists.' : 'Only trades that began in the last 7 days.'} Fees and funding inside.`,
     );
   }
   if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'lost') {
