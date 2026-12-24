@@ -225,7 +225,7 @@ jobs:
         id: names
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | shasum -a 256 | cut -c1-24)
-          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; echo "market=ruler-market-Linux-1"; } >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -236,7 +236,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ruler-market
-          key: ruler-market-Linux-1
+          key: ${{ steps.names.outputs.market }}
           fail-on-cache-miss: true
       - name: The browser
         run: node_modules/.bin/playwright install chromium
