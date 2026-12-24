@@ -2,8 +2,9 @@
 import { add, compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
+import { dayDate } from '../../../shared/time';
 import type { Moved } from './moved';
-import { changeOf, partsOf, type Moment, type Past, type PastIn } from './past';
+import { changeOf, isDollar, partsOf, type Moment, type Past, type PastIn } from './past';
 
 const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
 const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
@@ -21,6 +22,8 @@ export interface Row extends Line {
   readonly closed: Scaled;
   readonly paid: Scaled;
   readonly cost: Scaled;
+  /** It cost something that nobody can put in dollars, because this coin had no price then. No day and no year may be added up over it. */
+  readonly unpriced: string | null;
 }
 
 /** Every move with what it did to the total, in dollars. */
@@ -54,8 +57,14 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       closed,
       paid,
       cost,
+      unpriced: parts || !one.fee ? null : ([one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset),
     };
   });
+}
+/** Why these lines can't be added up to what was booked, or null when every one of them can. */
+export function uncounted(rows: readonly Row[]): string | null {
+  const one = rows.find((row) => row.unpriced !== null);
+  return one ? `What ${one.unpriced} was worth on ${dayDate(one.at)} isn’t known, so the fees can’t be added up.` : null;
 }
 
 export function sumsOf(rows: readonly Row[]): Sums {
@@ -144,7 +153,7 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
   });
   const unread = hits.filter((one) => one.unread).length;
   return {
-    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, ...line }): Line => line),
+    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, unpriced: _u, ...line }): Line => line),
     sums: sumsOf(hits),
     gaps:
       unread > 0
@@ -257,9 +266,12 @@ export function resultsOf(
   };
 }
 
-export function yearsOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time): Year[] {
+/** From the first year in which anything was booked: a trade, a funding, or a withdrawal that cost something. */
+export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Time): Year[] {
+  const booked = rows.filter((one) => one.group !== 'money' || one.cost !== ZERO).map((one) => one.at);
+  if (booked.length === 0) return [];
   const out: Year[] = [];
-  for (let year = new Date(since).getFullYear(); year <= new Date(now).getFullYear(); year++) {
+  for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {
     const [from, to] = [new Date(year, 0).getTime(), new Date(year + 1, 0).getTime()];
     const { closed, funding, fees, earned } = sumsOf(rows.filter((one) => one.at >= from && one.at < to));
     const ended = trades.filter((one) => one.closedAt >= from && one.closedAt < to);

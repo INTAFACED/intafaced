@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
 import type { Trade } from '../../plug';
-import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, yearsOf, type Row } from './activity';
-import { ago, hash, moved, none, NOW, passed, past, price } from './month.testkit';
+import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
+import { ago, fill, hash, moved, none, NOW, passed, past, price } from './month.testkit';
 import { movedOf } from './moved';
 import { changeOf } from './past';
 
@@ -80,6 +80,25 @@ describe('the list of what happened', () => {
 });
 
 describe('what was earned', () => {
+  // Catches: a fee paid in the coin that was bought, counted as no fee in a day, in a year and on the paper for the tax.
+  it('counts a fee paid in a coin at the price of its own trade, and says so where that has none', () => {
+    const bought = (symbol: string) =>
+      rowsOf(movedOf({ ...none, fills: [{ ...fill(symbol, 'buy', '2', '200', 3, null, '0.01'), feeAsset: 'SOL' }] }), () => null);
+    expect(uncounted(bought('SOL-USDC'))).toBeNull();
+    expect(yearsOf(bought('SOL-USDC'), [], NOW)).toMatchObject([{ fees: '-4', booked: '-4' }]);
+    expect(uncounted(bought('SOL-ETH'))).toMatch(/^What SOL was worth on .+ isn’t known, so the fees can’t be added up\.$/);
+  });
+  // Catches: a year that is missing because its only cost was that of a withdrawal.
+  it('begins with the first year that cost something, also without a trade', () => {
+    const one = { ...rows.find((row) => row.group === 'money' && row.fee !== '0')!, at: Date.parse('2024-06-01T00:00:00Z') };
+    expect(yearsOf([...rows, one], [trade], NOW).map((year) => [year.id, year.fees])).toEqual([
+      ['2026', expect.any(String)],
+      ['2025', '0'],
+      ['2024', `-${one.fee}`],
+    ]);
+    expect(yearsOf([], [], NOW)).toEqual([]);
+  });
+
   // Catches: days that don't come to the figure above them, and a day without a trade that is missing from the row.
   it('is the same by day, by market and together', () => {
     const { moments } = past();
@@ -117,7 +136,7 @@ describe('what was earned', () => {
     ]);
     for (const one of papers) expect(one.end).toBe(sum([one.start, one.in, one.out, one.trading, one.coins, one.funding, one.fees]));
     for (let k = 1; k < papers.length; k++) expect(papers[k]!.end).toBe(papers[k - 1]!.start);
-    const [year] = yearsOf(rows, [trade], ago(20), NOW);
+    const [year] = yearsOf(rows, [trade], NOW);
     expect(year).toMatchObject({ id: '2026', closed: '20', funding: '-0.37', fees: '-2.04', booked: '17.59', won: 1, lost: 0 });
   });
 });

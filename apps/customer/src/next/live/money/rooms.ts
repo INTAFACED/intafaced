@@ -9,7 +9,19 @@ import * as account from '../account';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from '../store';
 import { tradesOf } from '../trades-of';
-import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementFile, statementsOf, yearFile, yearsOf, type Row } from './activity';
+import {
+  activityFile,
+  activityOf,
+  daysOf,
+  resultsOf,
+  rowsOf,
+  statementFile,
+  statementsOf,
+  uncounted,
+  yearFile,
+  yearsOf,
+  type Row,
+} from './activity';
 import { gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { movesOf, peopleOf } from './moves';
@@ -113,6 +125,8 @@ const daysFor = perKey((key) => {
     // what was booked stands in the lists also when nobody knows what everything was worth then
     const first = Math.min(time, ...now.value.rows.map((one) => one.at)) - 1;
     const since = has(past) ? within(past.value, range)[0]!.t : Math.max(first, time - LONG[range] * 86_400_000);
+    const why = uncounted(now.value.rows.filter((one) => one.at > since));
+    if (why !== null) return { missing: 'unread', why };
     return { ...now, value: daysOf(now.value.rows, now.value.trades, since, time, by) };
   });
 });
@@ -127,8 +141,9 @@ const years = part((get): Answer<readonly Year[]> => {
   if (silent !== null) return { missing: 'unread', why: `${silent}.` };
   if (fills >= MOST_FILLS)
     return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
-  const booked = rows.filter((one) => one.group !== 'money');
-  return { ...now, value: booked.length === 0 ? [] : yearsOf(rows, trades, booked.at(-1)!.at, Date.now()) };
+  const why = uncounted(rows);
+  if (why !== null) return { missing: 'unread', why };
+  return { ...now, value: yearsOf(rows, trades, Date.now()) };
 });
 
 // ---------------------------------------------------------------- moving
@@ -204,8 +219,12 @@ export function ratesOf(
 }
 const fees = part((get): Answer<Fees> => {
   const { up } = get(venueStatus);
-  return all([account.tier(get), get(account.ownListing), agreed(get)], (tier, markets, most) => {
-    const ours = share(up?.builder?.feeBps) ?? '0';
+  const costs = account.tier(get);
+  if (!up) return has(costs) ? LOADING : costs;
+  // no agreement at all means that we take nothing. One that can't be read is not that
+  const ours = up.builder ? share(up.builder.feeBps) : '0';
+  if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
+  return all([costs, get(account.ownListing), agreed(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
     const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];

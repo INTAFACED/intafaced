@@ -56,10 +56,13 @@ export function pricesAt(
   coins: Iterable<string>,
   [step, ms]: readonly [Step, number],
 ): ((asset: string, at: Time) => Scaled | null) | 'loading' {
+  const asks = [...coins];
   const priced = get(quotes);
+  // which coins have a market comes with the quotes: before them no price is known, and none is missing yet
+  if (asks.length > 0 && priced.is === 'loading') return 'loading';
   const known = 'value' in priced ? priced.value : {};
   const rows = new Map<string, readonly Candle[]>();
-  for (const asset of coins) {
+  for (const asset of asks) {
     const market: MarketId | undefined = [`${asset}-USDC`, `${asset}-PERP`].find((id) => known[id]);
     if (!market) continue;
     const now = get(candles(market, step));

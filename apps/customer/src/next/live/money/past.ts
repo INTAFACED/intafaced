@@ -77,14 +77,15 @@ export function madeOf(records: readonly (readonly { readonly at: string; readon
 
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: Leg['where']): Parts | null {
+  const worth = (leg: Leg) => worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
   const here = only ? one.legs.filter((leg) => leg.where === only) : one.legs;
-  const fee = one.fee && (!only || one.fee.where === only) ? worthAt(one.fee, one.at, price) : ZERO;
+  const fee = one.fee && (!only || one.fee.where === only) ? worth(one.fee) : ZERO;
   if (fee === null) return null;
   const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap') return parts;
   let put = fee;
   for (const leg of here) {
-    const value = worthAt(leg, one.at, price);
+    const value = worth(leg);
     if (value === null) return null;
     put = add(put, value);
   }

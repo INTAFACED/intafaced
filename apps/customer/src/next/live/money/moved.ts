@@ -7,6 +7,7 @@ import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/deci
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { isDollar } from './past';
 
 export interface Leg {
   readonly where: Where;
@@ -31,6 +32,8 @@ export interface Moved {
   readonly legs: readonly Leg[];
   /** What it cost, above zero, and where that was taken. Below zero was given back. */
   readonly fee: Leg | null;
+  /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
+  readonly each?: { readonly asset: string; readonly price: Scaled };
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
@@ -162,6 +165,7 @@ function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[
               ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
             ),
         fee,
+        ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
         // what a coin made by its price is told by the coins, not a second time by the trade
         closed: perp ? of(one.realisedPnl) : ZERO,
         funding: ZERO,
