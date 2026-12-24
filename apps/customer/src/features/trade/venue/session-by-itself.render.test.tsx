@@ -81,7 +81,14 @@ const comeBack = async () => {
   await settled();
 };
 
+/** The pause of 5 s before another try, as each test wants it: a slow machine must not end it halfway through a test. */
+let pause = 600_000;
+const setTimeoutFor = globalThis.setTimeout;
+
 beforeEach(() => {
+  pause = 600_000;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) =>
+    setTimeoutFor(run, ms === 5_000 ? pause : ms)) as typeof setTimeout);
   forgetDeviceSessionKeys();
   owner = `0x${String((nth += 1)).padStart(40, '1')}`;
   held = '10';
@@ -96,6 +103,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
 });
 
 describe('the trading key of a TEST wallet that asks no passkey', () => {
@@ -110,17 +118,13 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
 
   // Catches: one slow answer leaves the person with "Start trading session" to press, or a start that never works is asked for ever.
   it('tries three times in one visit while nothing was sent, then waits for the next visit', async () => {
-    const real = globalThis.setTimeout;
-    const pauses = vi
-      .spyOn(globalThis, 'setTimeout')
-      .mockImplementation(((run: () => void, ms?: number) => real(run, ms === 5_000 ? 0 : ms)) as typeof setTimeout);
+    pause = 0;
     await desk({ byItself: true });
     await started(3);
     for (let i = 0; i < 20; i += 1) await act(async () => new Promise<void>((next) => void setImmediate(next)));
     expect(starts).toHaveLength(3);
     await comeBack();
     await started(6);
-    pauses.mockRestore();
   });
 
   it('waits for the test money, which the exchange wants to see first', async () => {
