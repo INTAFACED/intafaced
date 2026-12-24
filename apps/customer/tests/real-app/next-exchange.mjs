@@ -6,6 +6,7 @@ import { venueRecord } from './venue.mjs';
 // What the exchange itself holds for one wallet, for the walk of the new front on Hyperliquid's own test network
 // (next-hl-venue.pw.mjs). Live it is asked of the exchange directly, past our services and our adapter, so an answer of ours can
 // never prove a step. In a pull request the same questions go to the TEST exchange's own record. Read only.
+const SCALE = toUnits('1');
 const plain = (amount) => fromUnits(toUnits(amount));
 const symbolOf = (coin) => `${coin}-PERP`;
 const sideOf = (s) => (s === 'B' ? 'buy' : 'sell');
@@ -54,7 +55,6 @@ const hyperliquid = {
       side: sideOf(f.side),
       size: f.sz,
       price: f.px,
-      made: f.closedPnl,
       fee: f.fee,
       opens: f.dir.startsWith('Open'),
     }));
@@ -98,7 +98,6 @@ const simulator = {
       side: f.side,
       size: f.amount,
       price: f.price,
-      made: f.realisedPnl ?? '0',
       fee: fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee)),
       opens: f.realisedPnl === null || toUnits(f.realisedPnl) === 0n,
     }));
@@ -134,10 +133,15 @@ export function exchangeOf(kind) {
       expect
         .poll(() => lies(owner), { message, timeout: 60_000, intervals: [1_000, 2_000, 4_000] })
         .toEqual({ positions: [], exits: [], orders: [], ...what }),
-    /** What trading made since then, by its own list: closed trades, less every fee, with funding. */
+    /**
+     * What trading made since then, for a wallet that is flat at both ends: what its sales brought less what its purchases cost, less
+     * every fee, with funding. Not the sum of `closedPnl`: Hyperliquid works that out from an entry price it rounds, so it differs
+     * from the money by some millionths.
+     */
     async made(owner, since) {
       const [fills, funding] = await Promise.all([read.fills(owner, since), read.funding(owner, since)]);
-      return sum(fills, (f) => f.made) - sum(fills, (f) => f.fee) + funding;
+      const cash = fills.reduce((n, one) => n + (toUnits(one.price) * toUnits(one.size) * (one.side === 'sell' ? 1n : -1n)) / SCALE, 0n);
+      return cash - sum(fills, (one) => one.fee) + funding;
     },
   };
 }

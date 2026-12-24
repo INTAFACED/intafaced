@@ -67,7 +67,9 @@ test.beforeAll(async ({ browser }) => {
   }
   if (!exchange.live) {
     expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
-    expect((await testVenue('/test/market-triggers', { symbol: SYMBOL, sources: ['mark'] })).status).toBe(200);
+    // The desk opens on BTC and asks for permission there, so that market looks at the mark price as well.
+    for (const symbol of ['BTC-PERP', SYMBOL])
+      expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
     await restartService('trade', venue.settings);
   }
   // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
