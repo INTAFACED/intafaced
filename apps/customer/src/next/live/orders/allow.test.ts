@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Draft } from '../../plug';
 import { exchange } from './exchange.testkit';
 
@@ -91,4 +91,122 @@ it.each([
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Catches: a stop, a target or a close of somebody who agreed to nothing yet that the exchange turns down after it was held to send, three
+// times in a row. Whatever comes first asks for the fee in its review, with its number, and goes on as it was typed.
+describe('an account that agreed to nothing yet', () => {
+  const FEE = '0.01%';
+  const stop: Draft = { do: 'protect', market: 'BTC-PERP', stop: '48000', target: 'keep' };
+  const FIRST: readonly (readonly [string, Draft])[] = [
+    ['a stop', stop],
+    ['a target', { do: 'protect', market: 'BTC-PERP', stop: 'keep', target: '56000' }],
+    ['a close', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' }],
+    ['half of it', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' }],
+    ['a close at a price', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'limit', price: '56000' }],
+    ['everything', { do: 'close all' }],
+    ['a turn around', { do: 'flip', market: 'BTC-PERP' }],
+    [
+      'a new trade',
+      { do: 'open', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.1' }, kind: 'market', stop: '48000', target: 'none' },
+    ],
+    ['a coin that is sold', { do: 'close', market: 'SOL-USDC', share: '0.5', kind: 'limit', price: '101' }],
+  ];
+  /** Trades that were there before the person came to us, and a wallet that allowed nothing here. */
+  async function newcomer(trading: boolean) {
+    const x = exchange();
+    const before = x.tab();
+    const old = await before.review({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.4' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    if ('refused' in old) throw new Error(old.words);
+    expect(await before.send(old)).toMatchObject({ result: 'accepted' });
+    x.state.feeAgreed = '0';
+    let allowed = trading;
+    const asked: string[] = [];
+    const tab = x.tab({
+      offer: (what) => ({
+        words: what,
+        start: async () => {
+          asked.push(what);
+          if (what !== 'fee') allowed = true;
+          if (what !== 'trading') x.state.feeAgreed = '1';
+        },
+      }),
+      tradingFirst: () => !allowed,
+      feeFirst: () => x.state.feeAgreed === '0',
+    });
+    return { x, tab, asked, sent: x.state.submits };
+  }
+
+  describe.each([
+    ['nothing at all', false, 'trading and fee'],
+    ['trading and not the fee', true, 'fee'],
+  ] as const)('%s', (_, trading, what) => {
+    it.each(FIRST)('%s: asked once, with the number, and then reviewed and sent as it was typed', async (_, draft) => {
+      const { x, tab, asked, sent } = await newcomer(trading);
+      const no = await tab.review(draft);
+      if (!('refused' in no)) throw new Error('it was reviewed although the exchange turns it down');
+      expect(no.next?.words).toBe(what);
+      expect(no.words).toContain(FEE);
+      expect(x.state.submits).toBe(sent);
+      await no.next!.start();
+      const review = await tab.review(draft);
+      if ('refused' in review) throw new Error(review.words);
+      expect(review.draft).toEqual(draft);
+      expect(asked).toEqual([what]);
+      expect(await tab.send(review)).toMatchObject({ result: 'accepted' });
+    });
+  });
+
+  it('asks for no fee where there is none: a coin that is bought, a stop that is taken away, another leverage', async () => {
+    const { x, tab } = await newcomer(false);
+    const none: Draft[] = [
+      {
+        do: 'open',
+        market: 'SOL-USDC',
+        side: 'long',
+        size: { in: 'base', amount: '1' },
+        kind: 'limit',
+        price: '95',
+        stop: 'none',
+        target: 'none',
+      },
+      { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' },
+      { do: 'leverage', market: 'BTC-PERP', leverage: '3', marginMode: 'cross' },
+    ];
+    for (const draft of none) expect(await tab.review(draft)).toMatchObject({ next: { words: 'trading' } });
+    expect(x.state.feeAgreed).toBe('0');
+  });
+
+  it('never holds up a close because nobody can say whether the fee was agreed to', async () => {
+    const { x, tab } = await newcomer(true);
+    x.state.feeAgreed = 'unread';
+    expect(await tab.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' })).toMatchObject({ draft: { do: 'close' } });
+  });
+
+  it('says why it didn’t come, and still what it is', async () => {
+    const x = exchange();
+    x.state.feeAgreed = '0';
+    const tab = x.tab({
+      offer: (what) => ({ words: what, start: async () => {} }),
+      turnedDown: () => 'You turned it down in your wallet.',
+    });
+    const no = await tab.review({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      stop: '48000',
+      target: 'none',
+    });
+    expect(no).toMatchObject({ words: expect.stringMatching(/^You turned it down in your wallet\. .*0\.01%/) });
+  });
 });

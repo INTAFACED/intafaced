@@ -1,4 +1,4 @@
-import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, ZERO } from '../../data/decimal';
+import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } from '../../data/decimal';
 import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
@@ -79,6 +79,14 @@ function groundAfter(after: After): Ground {
 }
 
 /**
+ * The exchange says to the last digit what a position makes now, and its entry only rounded: $30 on a large one. What it makes at another price
+ * is counted from that entry, so this comes on top, and what a move adds is the move alone.
+ */
+function roundedOff({ side, size, entry, mark, profit }: Row): bigint {
+  const all = dec(size) ?? ZERO;
+  return sub(dec(profit) ?? ZERO, times(sub(dec(mark) ?? ZERO, dec(entry) ?? ZERO), side === 'long' ? all : -all));
+}
+/**
  * The open positions at other prices, each up to where it ends, with the orders that fill on the way. Whether they are closed by force is
  * worked out for all that share a margin together: each one's own liquidation price only holds while nothing else moves.
  */
@@ -94,11 +102,12 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     // What all of them together say goes before the price at which this one alone would be closed.
     const judged = margin !== undefined && margin.is !== 'unknown';
     const position = held && judged ? { ...held, liquidationPrice: { known: false } as const } : held;
-    const met = asked === undefined || !position ? null : standsWith(position, own.orders ?? [], asked);
-    const stood =
-      asked === undefined
-        ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false }
-        : (met ?? standsAt(judged ? { ...one, liquidation: null } : one, asked));
+    const still = asked === undefined || compare(dec(asked) ?? ZERO, dec(one.mark) ?? ZERO) === 0;
+    const met = still || !position ? null : standsWith(position, own.orders ?? [], asked);
+    const counted = still ? null : (met ?? standsAt(judged ? { ...one, liquidation: null } : one, asked));
+    const stood = counted
+      ? { ...counted, profit: add(counted.profit, roundedOff(one)) }
+      : { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false };
     const there = gone && stood.ends === null ? { ...stood, ends: 'liquidation' as const } : stood;
     const sum = sums?.get(one.market);
     const bps = rates.get(one.market) ?? null;

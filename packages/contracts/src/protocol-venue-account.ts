@@ -3,6 +3,11 @@ import { z } from 'zod';
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const maybeKnown = z.union([z.object({ known: z.literal(true), value: decimal }), z.object({ known: z.literal(false) })]);
+/** Which account was read, where another one can come to stand behind the same address. Answers about two of them are never added up. */
+export const accountRead = z.string().min(1).optional();
+/** What any answer that names its account has in common, whatever it is about. */
+export const accountAnswerSchema = z.object({ venueId: z.string().optional(), account: accountRead.unwrap(), asOf: z.string() });
+export type AccountAnswer = Omit<z.infer<typeof accountAnswerSchema>, 'account'> & { account?: string | undefined };
 
 export const venueDepositRouteSchema = z.object({
   chainId: z.number().int().positive(),
@@ -41,6 +46,7 @@ export type VenueStatus = z.infer<typeof venueStatusSchema>;
 
 export const venueBalancesSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(z.object({ asset: z.string(), free: decimal, locked: decimal, total: decimal })),
 });
@@ -109,9 +115,15 @@ export const venueDepositRoutesSchema = z.object({
   value: z.array(z.object({ asset: z.string().min(1), network: z.string().min(1).nullable(), how: z.string().min(1).nullable() })),
 });
 export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
-export const venueWithdrawalReadSchema = z.object({ venueId: z.string(), asOf: z.string(), value: venueWithdrawalSchema.nullable() });
+export const venueWithdrawalReadSchema = z.object({
+  venueId: z.string(),
+  account: accountRead,
+  asOf: z.string(),
+  value: venueWithdrawalSchema.nullable(),
+});
 export const venueWithdrawalsSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(venueWithdrawalSchema.extend({ askedAt: z.string() })),
 });
@@ -135,7 +147,12 @@ export const venueDepositSchema = z.object({
     .nullable(),
 });
 export type VenueDeposit = z.infer<typeof venueDepositSchema>;
-export const venueDepositsSchema = z.object({ venueId: z.string(), asOf: z.string(), value: z.array(venueDepositSchema) });
+export const venueDepositsSchema = z.object({
+  venueId: z.string(),
+  account: accountRead,
+  asOf: z.string(),
+  value: z.array(venueDepositSchema),
+});
 
 const typedDataSchema = z.object({
   domain: z.record(z.string(), z.unknown()),
@@ -162,6 +179,7 @@ export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
 export const venueArrivalsSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(
     z.object({
@@ -178,6 +196,7 @@ export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
 
 export const venueDeparturesSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(
     z.object({
@@ -198,6 +217,7 @@ export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
 /** Between the account and the person's sub-accounts or a vault: neither an arrival nor a departure. */
 export const venueOwnMovesSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(
     z.object({
@@ -227,6 +247,7 @@ export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
 
 export const venueAgentsSchema = z.object({
   venueId: z.string(),
+  account: accountRead,
   asOf: z.string(),
   value: z.array(z.object({ address: z.string(), name: z.string(), validUntil: z.string().nullable() })),
 });

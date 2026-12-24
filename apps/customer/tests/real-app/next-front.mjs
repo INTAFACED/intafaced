@@ -37,6 +37,11 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
+/** Empties a field that holds a code, so that no picture of a failed step shows it. Its page may leave in between: then nothing is left to empty. */
+export const emptyIfThere = (field) =>
+  expect(async () => {
+    if (await field.isVisible()) await field.clear({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 /** Signs out in the account behind the name: its line, and then the press that does it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
@@ -61,6 +66,15 @@ export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', 
 /** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
 export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
 export const CHOOSE = 'Choose your wallet';
+/** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
+export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
+const OF = String.raw` of \d+(?:\.\d+)?%`;
+export const asksFor = (name) =>
+  new RegExp(
+    `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: ↵)?$`,
+  );
+/** What a press on it gives: "Allow trading, agree to the fee of 0.05%" is two of them, and none may be asked for again. */
+export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
   const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
@@ -298,7 +312,12 @@ const position = (page, market) =>
   row(page, 'openPositions', page.locator('.marketLink b', { hasText: new RegExp(`^${market.split('-')[0]}$`) }));
 const written = (price) => Number(price).toLocaleString('en-US', { maximumFractionDigits: 8 });
 const order = (page, price) => row(page, 'openOrders', page.getByRole('button', { name: written(price), exact: true }));
-export const theTrade = (page) => act(page, reviewButton(page), { refusal: ticket(page).locator('.orderAction [role="status"]') });
+export const theTrade = (page) =>
+  act(page, reviewButton(page), {
+    refusal: ticket(page).locator('.orderAction [role="status"]'),
+    // Only a waiting order with a stop needs it, so the ticket asks for it there, where Review will stand, and never before.
+    stops: ticket(page).getByRole('button', { name: asksFor('Allow stops') }),
+  });
 export const closeHalf = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: /^Close half of / }), { list: 'Positions' });
 export const closeAll = (page, market) =>
@@ -345,9 +364,21 @@ const yes = (page) =>
     .locator('.confirmFoot')
     .getByRole('button', { name: /^(Confirm|Set|Remove) / });
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
-export async function review({ page, button, list, refusal, inWindow }) {
+export async function review({ page, button, list, refusal, stops, inWindow }) {
   if (!inWindow) await windowsAway(page);
   if (list) await listOf(page, list);
+  if (stops) {
+    const asked = await expect(button.and(page.locator(':enabled')).or(stops))
+      .toBeVisible({ timeout: 15_000 })
+      .then(
+        () => stops.isVisible(),
+        () => false,
+      );
+    if (asked) {
+      await stops.click();
+      await expect(stops, 'the stops are allowed').toHaveCount(0, { timeout: 30_000 });
+    }
+  }
   // The ticket says why under a button that can't be pressed. The other buttons are pressed and answer in the window.
   if (
     refusal &&

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dec, ZERO } from '../../../data/decimal';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import { followedStop, hurtFixture, stopOrder, waitingOrder } from '../../../features/trade/risk/__fixtures__/hurt-fixture';
-import type { VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import type { Draft, Preview } from '../../plug';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { supposed } from './suppose';
@@ -131,6 +131,39 @@ describe('what can hurt', () => {
       '10',
       'there, without its stop',
     ]);
+  });
+
+  // Catches: "BTC has no stop" and "Set stop" while the exchange still sells the rest of the stop that fired (seen by a trader on 24 Dec 2026).
+  it('says of a stop that fired and only half filled what is sold and what is still being sold, until the exchange gives up on it', () => {
+    const half = position({ size: '0.0094' });
+    const fired = (more: Partial<VenueOrder> = {}): VenueOrder => ({
+      ...stop('98000', '0.0094'),
+      amount: '0.0188',
+      filled: '0.0094',
+      status: 'partially_filled',
+      trigger: { ...stop('98000').trigger!, state: 'triggered' },
+      ...more,
+    });
+    const first = (orders: VenueOrder[], one = half) => said(own([one], { orders }))[0];
+    expect(first([fired()])).toMatchObject({
+      kind: 'stop fired',
+      title: 'BTC stop fired, still selling 0.0094',
+      words: expect.stringMatching(
+        /^Your BTC stop at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
+      ),
+      fix: null,
+    });
+    // nothing of it filled yet; and a short buys back
+    expect(first([fired({ filled: '0', remaining: '0.0188' })])?.words).toMatch(/fired\. 0\.0094 is still being sold, at no/);
+    const back = { ...half, side: 'short', liquidationPrice: { known: true, value: '109' } } as const;
+    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC stop fired, still buying back 0.0094');
+    expect(leavingOf({ account: own([half], { orders: [fired()] }), fills: [], closed: () => null, silent: () => false })).toMatchObject({
+      words: 'Nothing of yours waits at the exchange. The stop on BTC fired, and 0.0094 is still being sold.',
+      fix: null,
+    });
+    // the rest expired or was cancelled: now it has none
+    for (const orders of [[], [fired({ status: 'cancelled' })], [fired({ status: 'expired' })]])
+      expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no stop' });
   });
 
   it('proposes nothing while the last order has no answer or the market takes none', () => {

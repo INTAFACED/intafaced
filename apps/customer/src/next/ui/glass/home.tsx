@@ -4,6 +4,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { whyFirst } from '../../base/who.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -135,7 +136,11 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   return (
     <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
-        <Pane className={first.copy ? 'hero ft-entry' : 'hero'} label="The market today" edge={20}>
+        <Pane
+          className={first.copy ? 'hero ft-entry' : 'hero'}
+          label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
+          edge={20}
+        >
           {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (
@@ -407,6 +412,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
             <Sign of="person" />
             <span className="name">
               <b>{who.next.words}</b>
+              {whyFirst(who) ? <small>{whyFirst(who)}</small> : null}
             </span>
           </Item>
         ) : null}

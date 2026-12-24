@@ -31,7 +31,7 @@ const stands: Store<Stands> = {
   },
 };
 function say(next: Pick<Stands, 'before' | 'coming'>): void {
-  last = { ...next, whose: account.whose(now), turn: last.turn + 1 };
+  last = { ...next, whose: account.holder(now), turn: last.turn + 1 };
   for (const tell of watchers) tell();
 }
 /** `coming`: the past of a copy is still being read. */
@@ -45,7 +45,7 @@ export const standsAnew = (): void => say({ before: reads(now).map((one) => (has
 export const whichOne = (get: Get): string => `${account.whose(get)}:${get(stands).turn}`;
 export const settled: Store<boolean> = derive((get) => {
   const { whose, before, coming } = get(stands);
-  if (whose !== account.whose(get)) return true;
+  if (whose !== account.holder(get)) return true;
   if (coming) return false;
   return before === null || reads(get).every((one, i) => (has(one) ? one.at !== before[i] : one.missing !== 'loading'));
 });

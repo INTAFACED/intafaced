@@ -109,6 +109,19 @@ describe('a position with orders that fill on the way', () => {
   };
   const NOW_SUMS = { equity: '1000', free: '500', marginUsed: '20' };
   const stop = stopOrder(MARKET, 'sell', '90', '2');
+  // Catches: the rounding of the exchange's entry taken for a gain. "If it falls 0% you gain $0.58" (a tester, 25 Dec 2026).
+  it('adds only what the move itself makes to what the exchange says it makes now', () => {
+    const now = { ...held, side: 'short', size: '13.7', entryPrice: '100.1', unrealisedPnl: '1.95' } as const;
+    const move = (price: string) => {
+      const own = { ...hurtFixture('isolated'), positions: [{ ...now, liquidationPrice: { known: false } } as VenuePosition], orders: [] };
+      const then = whatIf({ [MARKET]: price }, { account: own, sums: NOW_SUMS });
+      return [then.change, then.openProfit, then.positions[0]?.profit, then.equity];
+    };
+    // 13.7 × (100.1 − 100) is 1.37, and the exchange says 1.95 because it bought at 100.1423…
+    expect(move('100')).toEqual(['0', '1.95', '1.95', '1000']);
+    expect(move('105')).toEqual(['-68.5', '-66.55', '-66.55', '931.5']);
+    expect(move('95')).toEqual(['68.5', '70.45', '70.45', '1068.5']);
+  });
   it('counts them, each at its own price, and says how many', () => {
     // the stop closes 2 at 90 for −20, and before it 1 was bought at 95, which stands at 85 for −10
     expect(at('85', [stop, rests('a', 'buy', '95')])).toEqual([

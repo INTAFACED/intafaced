@@ -32,7 +32,8 @@ export async function withOrigins(
 ): Promise<AsOf<readonly FillOfOrder[]>> {
   if (fills.value.length === 0) return fills;
   const orders = await (venue.orderHistory?.(account) ?? Promise.resolve(null)).catch(() => null);
-  if (!orders) return fills;
+  // another account came to stand there in between: its orders say nothing about these fills
+  if (!orders || orders.account !== fills.account) return fills;
   const before = told.get(fills.value);
   if (before?.orders === orders.value) return { ...fills, value: before.fills };
   const origins = new Map(

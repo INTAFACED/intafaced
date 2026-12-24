@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { mailedLines, restartWithSetting, signOutBrowser, signUpInBrowser } from './stack.mjs';
-import { expectFront, expectSignedIn, goToSignIn } from './next-front.mjs';
+import { emptyIfThere, expectFront, expectSignedIn, goToSignIn } from './next-front.mjs';
 
 const front = 'LOCAL_STACK_NEXT_FRONT';
 const wait = { timeout: 30_000 };
@@ -91,7 +91,7 @@ test('J-identity-03 #4 a new password gets back in and every device with the old
       await save(fresh);
       await expectSignedIn(page, who);
     } finally {
-      if (await code.isVisible()) await code.clear();
+      await emptyIfThere(code);
     }
     await visit(other, '/uc/account');
     await expect(other).toHaveURL(/\/login\?redirect=/, wait);

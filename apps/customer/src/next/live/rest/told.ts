@@ -2,6 +2,8 @@
  * Questions answered from the person's own account: each figure comes from the field that answers it on every other screen. What
  * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands.
  */
+import { carried } from '../../base/carried';
+import { stillGoes } from '../../base/fired';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
@@ -191,7 +193,7 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
 }
 
 /** It has no stop, and that was read. */
-export const isBare = (one: Position): boolean => !one.stop && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
+export const isBare = (one: Position): boolean => !one.stop && !one.fired && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
 /** Its stop closes only a part of it, or nothing because the liquidation comes first. */
 export const isWeak = (one: Position): boolean => one.stop?.covers !== undefined;
 
@@ -199,9 +201,16 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
   const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
   // rounded down: never said to cover more than it does
   const covered = (covers: Dec) => `${toFixedString(roundScaled(times(scaled(covers), 100n * SCALE), 1, 'down'), 1)}%`;
-  const unsure = open.some((one) => !one.stop && !bare.includes(one));
+  const fired = open.filter((one) => !one.stop && one.fired);
+  const unsure = open.some((one) => !one.stop && !one.fired && !bare.includes(one));
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
+    if (!one.stop && one.fired)
+      return {
+        words: `${words}, its stop fired`,
+        text: stillGoes({ side: one.side, fired: one.fired }, coinOf(one.market), shown),
+        bad: true,
+      };
     if (!one.stop) return { words, text: bare.includes(one) ? 'No stop' : 'Not known', bad: true };
     const { covers, result, trigger } = one.stop;
     const at = `${words}, stop at $${shown(trigger)}`;
@@ -213,11 +222,13 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
   const title =
     bare.length > 0
       ? `No stop on ${names(bare)}`
-      : weak.length > 0
-        ? `Not fully protected: ${names(weak)}`
-        : unsure
-          ? 'Not every stop could be read'
-          : 'Every position has a stop';
+      : fired.length > 0
+        ? `The stop on ${names(fired)} fired and isn’t done`
+        : weak.length > 0
+          ? `Not fully protected: ${names(weak)}`
+          : unsure
+            ? 'Not every stop could be read'
+            : 'Every position has a stop';
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
@@ -232,7 +243,7 @@ function moves(reads: ToldReads, topic: Topic | null): Told | null {
   const lines = (coming.length > 0 ? coming : all).slice(0, 5).flatMap((one): Line[] => {
     const lost = one.state === 'not credited' || one.state === 'came back';
     return [
-      { words: `${one.words}, ${day(one.startedAt)}`, text: `${shown(one.amount)} ${one.asset}`, ...(lost ? { bad: true } : {}) },
+      { words: `${one.words}, ${day(one.startedAt)}`, text: `${shown(carried(one))} ${one.asset}`, ...(lost ? { bad: true } : {}) },
       ...(isUnderWay(one) || lost ? [{ words: 'Where it is', text: one.problem ?? one.now.words, ...(lost ? { bad: true } : {}) }] : []),
     ];
   });

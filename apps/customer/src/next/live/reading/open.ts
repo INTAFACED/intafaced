@@ -29,6 +29,12 @@ export interface Open {
 }
 type Now = Pick<Finding, 'id' | 'words' | 'how' | 'figures' | 'opens' | 'press'> & Partial<Finding>;
 
+/** What somebody read first: it stays the first one while it is still true, and still about that trade. */
+export type Said = Pick<Finding, 'id' | 'market'>;
+/** The same trade as before among those that a sentence could be about, or the one that comes first now. */
+const still = <T>(all: readonly T[], id: Finding['id'], said: Said | null, market: (one: T) => MarketId): T | undefined =>
+  (said?.id === id ? all.find((one) => market(one) === said.market) : undefined) ?? all[0];
+
 const bare = (value: Scaled) => (value < ZERO ? -value : value);
 const usd = (name: string, amount: Dec, market?: MarketId): Figure => ({ name, amount, in: 'USDC', ...(market ? { market } : {}) });
 const found = (one: Now, about?: Position): Finding => ({
@@ -47,24 +53,27 @@ const found = (one: Now, about?: Position): Finding => ({
 
 /** Further away than this it isn't what somebody has to know first. */
 const NEAR = SCALE / 10n;
+/** A price goes back and forth over any line. Who was told that it is near is still told so a little further away, and only what is clearly near interrupts. */
+const LEEWAY = SCALE / 40n;
 /** A stop that closes all of it comes first, so there is no liquidation to speak of. */
 const stopped = (one: Position) => one.stop !== null && one.stop.covers === undefined;
 /** Beside a trade twenty times its size, one with a margin of its own can cost hardly anything: that margin is all it takes. A shared one takes everything. */
 const small = (one: Position, trades: readonly Position[]) =>
   one.marginMode === 'isolated' && trades.some((x) => (dec(x.value) ?? ZERO) >= 20n * (dec(one.value) ?? ZERO) && x !== one);
-function nearLiquidation({ trades, moves, borrowed }: Open): Finding | null {
+function nearLiquidation({ trades, moves, borrowed }: Open, said: Said | null): { readonly told: Finding; readonly room: Scaled } | null {
   const near = trades
     .flatMap((one) => {
       const room = one.noLiquidation || one.liquidation === null || stopped(one) ? null : dec(one.room);
-      return room !== null && room > ZERO && room <= NEAR ? [{ one, room, urgent: !small(one, trades) }] : [];
+      const from = room !== null && said?.id === 'near liquidation' && said.market === one.market ? sub(room, LEEWAY) : room;
+      return room !== null && from !== null && room > ZERO && from <= NEAR ? [{ one, room, from, urgent: !small(one, trades) }] : [];
     })
-    .sort((a, b) => (a.urgent === b.urgent ? (a.room < b.room ? -1 : 1) : a.urgent ? -1 : 1))[0];
+    .sort((a, b) => (a.urgent === b.urgent ? (a.from < b.from ? -1 : 1) : a.urgent ? -1 : 1))[0];
   if (!near) return null;
   const { one, room, urgent } = near;
   const coin = coinOf(one.market);
   const days = (moves(one.market) ?? []).filter((x) => x !== null);
   const often = days.filter((x) => (one.side === 'long' ? -x : x) >= room).length;
-  return found(
+  const told = found(
     {
       id: 'near liquidation',
       words: say.nearWords({ coin, room }, borrowed),
@@ -81,9 +90,15 @@ function nearLiquidation({ trades, moves, borrowed }: Open): Finding | null {
     },
     one,
   );
+  return { told, room };
 }
-function weakStop({ trades, weak, borrowed }: Open, why: 'late' | 'limit'): Finding | null {
-  const one = trades.find((x) => weak(x.market)?.why === why);
+function weakStop({ trades, weak, borrowed }: Open, why: 'late' | 'limit', said: Said | null): Finding | null {
+  const one = still(
+    trades.filter((x) => weak(x.market)?.why === why),
+    `${why} stop`,
+    said,
+    (x) => x.market,
+  );
   const stop = one && weak(one.market);
   if (!one || !stop) return null;
   const about = { coin: coinOf(one.market), price: stop.price };
@@ -111,16 +126,17 @@ const heldOf = (coins: readonly Holding[] | null, asset: string) =>
   (coins ?? []).filter((one) => one.asset === asset && (dec(one.amount) ?? ZERO) > ZERO);
 /** From here on one sentence about one trade says too little about all of them. */
 const MANY = 10;
-function noStop({ trades, coins, whatIf, borrowed }: Open): Finding | null {
+function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): Finding | null {
   // while one can't be read, nobody can say how many have none
   if (trades.some((one) => one.stop === null && (one.guardsRead ?? 'unknown') === 'unknown')) return null;
-  const none = trades.filter((one) => one.stop === null);
+  // a stop that fired and still sells is another sentence than none
+  const none = trades.filter((one) => one.stop === null && !one.fired);
   // a short on a coin they own is there because of the coin: what a move does to both is another sentence
   const alone = none.filter((one) => one.side === 'long' || worth(heldOf(coins, coinOf(one.market))) * 2n < (dec(one.value) ?? ZERO));
   const largest = (of: readonly Position[]) =>
     of.reduce((most, one) => ((dec(one.value) ?? ZERO) > (dec(most.value) ?? ZERO) ? one : most));
   if (alone.length === 0) return null;
-  const one = largest(alone);
+  const one = still([largest(alone), ...alone], 'no stop', said, (x) => x.market)!;
   const move = against(one, FIVE);
   const x = ifMoved(whatIf, [one], [], move);
   const change = dec(x.change);
@@ -156,7 +172,7 @@ function noStop({ trades, coins, whatIf, borrowed }: Open): Finding | null {
 // ---------------------------------------------------------------- at another price
 
 /** One market they trade, with what they own of it: the move that hurts the two together. */
-function ifItMoves({ trades, coins, lying, whatIf }: Open, both: boolean): Finding | null {
+function ifItMoves({ trades, coins, lying, whatIf }: Open, both: boolean, said: Said | null): Finding | null {
   if (!coins) return null;
   const all = trades.flatMap((one) => {
     const [asset, of] = [coinOf(one.market), trades.filter((x) => coinOf(x.market) === coinOf(one.market))];
@@ -165,7 +181,12 @@ function ifItMoves({ trades, coins, lying, whatIf }: Open, both: boolean): Findi
     if (of.length > 1 || held.some((x) => x.value === null) || worth(held) >= SCALE !== both) return [];
     return [{ one, asset, held, size: worth([one, ...held]) }];
   });
-  const top = all.sort((a, b) => (a.size > b.size ? -1 : 1))[0];
+  const top = still(
+    all.sort((a, b) => (a.size > b.size ? -1 : 1)),
+    'if it moves',
+    said,
+    (x) => x.one.market,
+  );
   if (!top) return null;
   const { one, asset, held } = top;
   const tries = both ? [`-${TEN}`, TEN] : [against(one, FIVE)];
@@ -243,13 +264,18 @@ function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Fin
   });
 }
 /** Only where its costs are something to know: from 0.05 % of what it is worth. */
-function breakEven({ trades, atEntry }: Open): Finding | null {
+function breakEven({ trades, atEntry }: Open, said: Said | null): Finding | null {
   const all = trades.flatMap((one) => {
     const net = one.breakEven ? atEntry(one.market) : null;
     const worth = dec(one.value) ?? ZERO;
     return net !== null && net < -SCALE && -net * 2000n >= worth ? [{ one, net }] : [];
   });
-  const top = all.sort((a, b) => (a.net < b.net ? -1 : 1))[0];
+  const top = still(
+    all.sort((a, b) => (a.net < b.net ? -1 : 1)),
+    'break even',
+    said,
+    (x) => x.one.market,
+  );
   if (!top) return null;
   const { one, net } = top;
   const covers = one.breakEven!;
@@ -282,22 +308,27 @@ function breakEven({ trades, atEntry }: Open): Finding | null {
 
 /**
  * The first one is what somebody who just arrived reads. The order is what was found on sixty real accounts: most trades have
- * no stop, and hardly any stop has a limit.
+ * no stop, and hardly any stop has a limit. `said`: what stood first before, on the same trades. A price that moves a little doesn't change it,
+ * only a liquidation that came clearly near, a stop that now comes too late, or that it isn't true any more.
  */
-export function foundOpen(open: Open): Finding[] {
-  const stopless = noStop(open),
-    near = nearLiquidation(open);
+export function foundOpen(open: Open, said: Said | null = null): Finding[] {
+  const stopless = noStop(open, said),
+    near = nearLiquidation(open, said),
+    late = weakStop(open, 'late', said);
   // what the move against them costs is said with it already, in the sentence or right under it
-  const told = stopless?.figures.some((one) => one.in === 'USDC') === true;
-  return [
-    near?.urgent ? near : null,
-    weakStop(open, 'late'),
+  const cost = stopless?.figures.some((one) => one.in === 'USDC') === true;
+  const all = [
+    near?.told.urgent ? near.told : null,
+    late,
     stopless,
-    ifItMoves(open, true),
-    weakStop(open, 'limit'),
-    breakEven(open),
-    told ? null : ifItMoves(open, false),
-    near?.urgent ? null : near,
+    ifItMoves(open, true, said),
+    weakStop(open, 'limit', said),
+    breakEven(open, said),
+    cost ? null : ifItMoves(open, false, said),
+    near?.told.urgent ? null : near?.told,
     ifEverythingMoves(open),
   ].flatMap((one) => one ?? []);
+  const before = said && all.find((one) => one.id === said.id && one.market === said.market);
+  const interrupts = late !== null || (near?.told.urgent === true && near.room <= NEAR - LEEWAY);
+  return before && !interrupts ? [before, ...all.filter((one) => one !== before)] : all;
 }

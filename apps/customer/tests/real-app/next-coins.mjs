@@ -2,7 +2,7 @@ import { expect } from './journey.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { START } from './next-venue.mjs';
-import { CHOOSE, chooseWallet, expectFront } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy } from './next-front.mjs';
 
 export async function coinsOnRecord(page, owner, review, home, displayStep) {
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
@@ -60,12 +60,11 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
 
 /** Gives what the page still asks for, each once, until `goal` stands there. The key for trading lives in the page's memory, so `granted` lasts for one page load. */
 export async function allowUntil(page, goal, granted) {
-  const choices = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
-  for (let step = 0; step <= choices.length; step++) {
+  for (let step = 0; step <= ASKS.length; step++) {
     const next = async () => {
       if (await goal.isVisible()) return goal;
-      for (const name of choices) {
-        const grant = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+      for (const name of ASKS) {
+        const grant = page.getByRole('button', { name: asksFor(name), disabled: false });
         if (!granted.has(name) && (await grant.isVisible())) return { grant, name };
       }
       return null;
@@ -81,9 +80,10 @@ export async function allowUntil(page, goal, granted) {
       )
       .toBe(true);
     if (choice === goal) return;
+    const words = await choice.grant.innerText();
     await choice.grant.click();
     if (choice.name === CHOOSE) await chooseWallet(page);
-    granted.add(choice.name);
+    for (const one of givenBy(choice.name, words)) granted.add(one);
   }
 }
 

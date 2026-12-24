@@ -648,6 +648,28 @@ describe('an entry with its stop and target', () => {
     expect(await positionOf(w, ann)).toBeNull();
   });
 
+  // Catches: a stop that fired into a thin book and dropped its rest, or an answer that no longer says that the rest is still being sold.
+  it('goes on with a stop that only half filled, and lists it as fired with what is left', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
+    w.book('BTC', { bid: '98900', ask: '98910', size: '0.05' });
+    w.prices('BTC', '98900');
+    expect(await openOf(w, ann)).toMatchObject([
+      {
+        trigger: { role: 'stop_loss', state: 'triggered' },
+        status: 'partially_filled',
+        reduceOnly: true,
+        filled: a('0.05'),
+        remaining: a('0.05'),
+      },
+    ]);
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.05');
+    w.live('BTC', { bid: '98500', ask: '98510' });
+    expect(await openOf(w, ann)).toHaveLength(0);
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
   // Catches: a position turned round by the first half only, or by a pair a trading session may not sign.
   it('turns a position round in one signature of the trading session', async () => {
     const w = btc();
@@ -876,6 +898,33 @@ describe('as Hyperliquid answered the same', () => {
     expect(fills.value.at(-1)?.realisedPnl).toBe(a('-0.1'));
     const net = fills.value.reduce((sum, fill) => sum + (fill.realisedPnl ?? 0n) - fill.venueFee - fill.builderFee, 0n);
     expect(a('10000') + net).toBe(a(await money(w, ann)));
+  });
+
+  // Catches: a list whose first page is about one account and whose next one is about the account that took its place in between.
+  it('never joins pages of fills about two accounts', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.01', price: '101000' }));
+    const [real] = await fillsOf(w, ann);
+    const fill = (fillId: string, at: number) => ({ ...real!, fillId, filledAt: new Date(at) });
+    const page = (account: string, more: boolean, ...value: ReturnType<typeof fill>[]) => ({
+      venueId: 'v',
+      account,
+      asOf: new Date(9),
+      more,
+      value,
+    });
+    const pages = [
+      page('1', true, fill('a', 1)),
+      page('2', false, fill('c', 3)),
+      page('2', true, fill('b', 2)),
+      page('2', false, fill('c', 3)),
+    ];
+    const asked: number[] = [];
+    const read = await readFillPages('v', async (since) => (asked.push(since.getTime()), pages.shift()!), new Date(0));
+    expect([read.account, read.value.map((one) => one.fillId), asked]).toEqual(['2', ['b', 'c'], [0, 1, 0, 2]]);
+    let turn = 0;
+    const restless = readFillPages('v', async () => page(String(++turn), true, fill(String(turn), turn)), new Date(0));
+    await expect(restless).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
   });
 
   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.

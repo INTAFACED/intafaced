@@ -23,7 +23,7 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
     stay = all.length - whole.length;
   if (all.some((p) => p.guardsRead === 'unknown') || figures.some((x) => x === null))
     return { sum: null, words: `${what === 'stop' ? 'Stops' : 'Targets'} not known` };
-  if (!whole.length) return { sum: null, words: `No ${what}` };
+  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? 'No stop to count on' : `No ${what}` };
   return {
     sum: (figures as Dec[]).reduce((a, b) => add(a, b)),
     words: stay

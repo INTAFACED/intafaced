@@ -1,4 +1,5 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
+import { stillGoes } from '../../base/fired.ts';
 import { add, neg } from '../../base/dec.ts';
 import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -291,9 +292,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             id="do:stop"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
             warn={!p.stop}
-            name={p.stop ? 'Stop' : p.guardsRead === 'known' ? 'No stop' : 'Stop not read'}
-            a={p.stop ? priced(m, p.stop.trigger) : ''}
-            b={p.stop ? <span className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</span> : 'Set one'}
+            name={p.stop ? 'Stop' : p.fired ? 'Stop fired' : p.guardsRead === 'known' ? 'No stop' : 'Stop not read'}
+            a={p.stop ? priced(m, p.stop.trigger) : p.fired ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8)) : ''}
+            b={p.stop ? <span className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</span> : p.fired ? '' : 'Set one'}
             c={p.stop ? <Away id={p.market} to={p.stop.trigger} /> : ''}
           />
           <Row

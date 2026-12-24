@@ -32,6 +32,7 @@ import { movesOf, peopleOf } from './moves';
 import { call, names } from './named';
 import { within } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
+import { settled } from './settled';
 import { answer, holdsOn, paidAt, pastFor } from './then';
 import { waysOf } from './ways';
 
@@ -50,6 +51,8 @@ interface Told {
   readonly silent: string | null;
   /** The same without the lists of what was paid in, which no day's result needs. */
   readonly unbooked: string | null;
+  /** What the account did before it was copied is still on its way, or not in these lists yet: every sum would be one of the few lines since. */
+  readonly late: boolean;
   readonly fills: number;
 }
 /** What no list here tells, by name: a list that didn't answer, a network nobody reads, and what lies before the first line. */
@@ -80,6 +83,9 @@ const told = derive((get): Answer<Told> => {
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
   const { ended, trades, untold } = counted({ fills, funding });
+  const late = !get(settled);
+  // while nothing is there yet, "nothing has happened" would be wrong
+  if (late && moved.length === 0) return LOADING;
   return {
     ...lists,
     value: {
@@ -87,9 +93,10 @@ const told = derive((get): Answer<Told> => {
       trades,
       ended,
       untold,
-      gaps: missing(get, lists.value),
+      gaps: [...(late ? ['Older trades are still being read'] : []), ...missing(get, lists.value)],
       silent: lists.value.gaps.find((one) => one.of === 'trading')?.words ?? null,
       unbooked: lists.value.gaps.find((one) => one.of === 'trading' && !one.came)?.words ?? null,
+      late,
       fills: fills.length,
     },
   };
@@ -101,6 +108,7 @@ const MOST_FILLS = 10_000;
 const everyOne = <T>(of: (now: Told) => T) =>
   part((get): Answer<T> => {
     const now = get(told);
+    if (has(now) && now.value.late) return LOADING;
     if (has(now) && now.value.unbooked !== null) return { missing: 'unread', why: `${now.value.unbooked}.` };
     return map(now, of);
   });
@@ -165,7 +173,7 @@ const daysFor = perKey((key) => {
   return part((get) => {
     const [now, past] = [get(told), answer(get(everything(range)))];
     if (!has(now)) return now;
-    if (!has(past) && past.missing === 'loading') return LOADING;
+    if (now.value.late || (!has(past) && past.missing === 'loading')) return LOADING;
     if (now.value.unbooked !== null) return { missing: 'unread', why: `${now.value.unbooked}.` };
     const time = Date.now();
     // what was booked stands in the lists also when nobody knows what everything was worth then
@@ -183,7 +191,8 @@ const statements = part((get) => map(answer(get(pastFor('ALL recorded'))), state
 const years = part((get): Answer<readonly Year[]> => {
   const now = get(told);
   if (!has(now)) return now;
-  const { rows, trades, silent, fills } = now.value;
+  const { rows, trades, silent, late, fills } = now.value;
+  if (late) return LOADING;
   if (silent !== null) return { missing: 'unread', why: `${silent}.` };
   if (fills >= MOST_FILLS)
     return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
