@@ -829,10 +829,10 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
-        ? `From now, your ${theirs} can lose about ${usd(lost.replace('-', ''), false)} down to ${guarded.length === 1 ? 'its stop' : 'their stops'}`
+        ? `From now, your ${theirs} can lose about ${usd(lost.replace('-', ''), false)} at ${guarded.length === 1 ? 'its stop' : 'their stops'}`
         : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
       : held.length
-        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(Math.abs(v), false)} down to ${held.length === 1 ? 'the stop' : 'their stops'}`
+        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(Math.abs(v), false)} at ${held.length === 1 ? 'the stop' : 'their stops'}`
         : dark.length
           ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
           : all.length === 1 && firing[0]

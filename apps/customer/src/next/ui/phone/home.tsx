@@ -350,12 +350,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       <Top plug={reading?.original ?? plug} visitor={stranger} />
       {visits ? (
         <>
-          <Today />
           {first.copy ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone beside={null} />
             </Pane>
           ) : null}
+          <Today />
         </>
       ) : reading ? (
         <>
@@ -590,6 +590,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
+      {...(who.blocked ? { sub: who.blocked } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;

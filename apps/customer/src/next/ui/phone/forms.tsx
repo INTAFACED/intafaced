@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type Foc
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
-import { endAt, endMakes } from '../../base/held.ts';
+import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -52,6 +52,7 @@ import { tick } from './touch.ts';
 import { useOften } from './often.ts';
 import type { Page } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
+import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -301,7 +302,9 @@ export function GoBar({
   return (
     <div className="f-go">
       {says ? <div className="f-note">{says}</div> : null}
+      {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
       <button
+        key={step?.words ?? ''}
         type="button"
         className="go"
         {...go}
@@ -1064,6 +1067,7 @@ export function ExitForm({
     m = useMarket(market),
     open = useOpens(),
     p = useHeld(market),
+    dangers = useKnown(plug.dangers),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -1082,6 +1086,7 @@ export function ExitForm({
   const changed = !!price && (!now || cmp(price, now) !== 0),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
+    ahead = p ? endAhead(p, what, v) : null,
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1176,15 +1181,17 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          <Fact name={stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
-            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
+          <Fact name={ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
+            {(brings ?? ahead) ? <span className={tone(brings ?? ahead)}>{makes(brings ?? ahead)}</span> : '–'}
           </Fact>
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
           {stops && !p.stop ? (
             p.read === 'known' ? (
-              <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact>
+              <Fact name="Without one" warn>
+                {withoutOne(dangers, { market, value: p.value, coin: p.coin })}
+              </Fact>
             ) : (
               <Fact name="Its stop now">can’t be read, it may have one</Fact>
             )
@@ -1203,6 +1210,10 @@ export function ExitForm({
           ) : brings ? (
             <>
               {stops ? `If it fires, ${it} makes` : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
+            </>
+          ) : ahead ? (
+            <>
+              {AHEAD_SAYS[what]} <i className={tone(ahead)}>{makes(ahead)}</i>
             </>
           ) : null
         }

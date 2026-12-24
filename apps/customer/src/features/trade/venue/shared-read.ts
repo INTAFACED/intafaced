@@ -3,6 +3,7 @@ import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { useWhenSet } from '../../../shared/outside';
+import { clearsWithAccount } from '../../../shared/account-stands';
 import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
@@ -80,10 +81,10 @@ function pruneCancels(ownerLower: string, now: number): Map<string, { expiresAt:
   return map;
 }
 
-function orderClientIdLower(row: unknown): string | null {
-  return plain(row) && typeof row.venueClientOrderId === 'string' && row.venueClientOrderId !== ''
-    ? row.venueClientOrderId.toLowerCase()
-    : null;
+/** An order placed on the exchange's own site often has no client id. Its cancel names it by the exchange's number. */
+function orderNamesLower(row: unknown): readonly string[] {
+  const names = plain(row) ? [row.venueClientOrderId, row.venueOrderId] : [];
+  return names.flatMap((name) => (typeof name === 'string' && name !== '' ? [name.toLowerCase()] : []));
 }
 
 function filterConfirmedCancels(
@@ -91,10 +92,7 @@ function filterConfirmedCancels(
   ids: Map<string, { expiresAt: number; fastRetries: number }>,
 ): { data: unknown; removed: boolean } {
   if (!plain(data) || !Array.isArray(data.value)) return { data, removed: false };
-  const kept = data.value.filter((row) => {
-    const id = orderClientIdLower(row);
-    return id === null || !ids.has(id);
-  });
+  const kept = data.value.filter((row) => !orderNamesLower(row).some((id) => ids.has(id)));
   if (kept.length === data.value.length) return { data, removed: false };
   return { data: { ...data, value: kept }, removed: true };
 }
@@ -104,11 +102,7 @@ function reconcileOpenOrdersFromRead(key: string, data: unknown): { data: unknow
   const ownerLower = key.slice(2).toLowerCase();
   const ids = pruneCancels(ownerLower, Date.now());
   if (!ids || !plain(data) || !Array.isArray(data.value)) return { data, retry: false };
-  const present = new Set<string>();
-  for (const row of data.value) {
-    const id = orderClientIdLower(row);
-    if (id !== null) present.add(id);
-  }
+  const present = new Set(data.value.flatMap(orderNamesLower));
   let retry = false;
   for (const [id, meta] of ids) {
     if (!present.has(id)) {
@@ -495,6 +489,38 @@ function readMoved(owner: string, part: AccountPart) {
     if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${who}:`))) restart(entry);
   }
 }
+
+/**
+ * Another account came to stand behind this address. All that was read about the one before goes in the same moment, also what was kept for whoever comes
+ * back, and an answer about it that is still on its way finds nobody. Every read about an account names its address right after its own name.
+ */
+clearsWithAccount((owner) => {
+  const about = (key: string): boolean => key.split(':')[1]?.toLowerCase() === owner;
+  for (const key of Array.from(lastAnswers.keys())) if (about(key)) lastAnswers.delete(key);
+  for (const [key, { controller }] of Array.from(readingAhead)) {
+    if (!about(key)) continue;
+    readingAhead.delete(key);
+    controller.abort();
+  }
+  confirmedCancels.delete(owner);
+  const emptied = [...entries.values()].filter(({ key }) => about(key));
+  for (const entry of emptied) {
+    clearTimeout(entry.expiry);
+    entry.paint.drop();
+    if (entry.live) entry.live.sinceRead = null;
+    const { reload } = entry.snapshot;
+    Object.assign(entry, { expiry: undefined, unpainted: null, goodAt: null, asOf: null, startedFromKept: false, reconcileSoon: false });
+    entry.snapshot = { data: null, failure: null, reload, live: false };
+  }
+  for (const entry of emptied) restart(entry);
+  return () => {
+    for (const entry of emptied) {
+      for (const listener of Array.from(entry.listeners)) listener();
+      for (const clock of Array.from(entry.clocks)) clock();
+      notifyActivity(entry.key);
+    }
+  };
+});
 
 export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);

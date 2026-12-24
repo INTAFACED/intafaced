@@ -33,7 +33,7 @@ import type { PublicReads } from './venue.js';
 const PUBLIC = `0x${'c0'.repeat(20)}`;
 const OTHER = `0x${'d1'.repeat(20)}`;
 const KEY = `0x${'e2'.repeat(20)}`;
-const [DOLLAR, HYPE, USDH, UNKNOWN] = [0, 150, 360, 999] as const;
+const [DOLLAR, HYPE, USDH, UNKNOWN, PREDICTION] = [0, 150, 360, 999, 100_014_881] as const;
 
 const COINS: RealCoins = {
   prices: new Map([
@@ -41,10 +41,12 @@ const COINS: RealCoins = {
     [HYPE, a('60')],
     [USDH, a('0.9987')],
     [UNKNOWN, a('3.21')],
+    [PREDICTION, a('0.4')],
   ]),
   pairs: new Map([
     ['@107', { token: HYPE, paidIn: DOLLAR }],
     ['@999', { token: UNKNOWN, paidIn: DOLLAR }],
+    ['#14881', { token: PREDICTION, paidIn: DOLLAR }],
   ]),
   named: new Map([
     ['USDC', DOLLAR],
@@ -204,7 +206,7 @@ describe('a copied account is worth here what it is worth there', () => {
         ? { ...account, coins: account.coins.slice(1), lists: account.lists.map((l, i) => (i === 0 ? { ...l, worth: usdc.total } : l)) }
         : account;
 
-    const worth = account.coins.reduce((sum, c) => sum + (c.total * COINS.prices.get(c.token)!) / a('1'), ZERO);
+    const worth = account.coins.reduce((sum, c) => sum + (c.total * COINS.prices.get(c.token!)!) / a('1'), ZERO);
     const w = start(reads(real));
     const who = person(`copy${seed}`);
     const { copy, reading } = await pasted(w, who);
@@ -306,6 +308,31 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
 });
 
+// Catches: what nobody can own here going missing without a word, or counting as nothing where the exchange has a price for it.
+it('names what it leaves out, a side of a prediction market with its worth and what nobody knows without one', async () => {
+  const w = start(
+    reads(
+      there({
+        dollars: '9600',
+        open: [long('BTC', '0.1', { from: '96000', now: '100000' })],
+        coins: [
+          { token: PREDICTION, name: '+14881', total: a('250') },
+          { token: null, name: 'WHAT', total: a('5') },
+        ],
+        orders: [waits({ coin: '#14881', price: a('0.3'), size: a('10') })],
+      }),
+    ),
+  );
+  const { copy, reading } = await pasted(w, person('predicts'));
+  expect(reading?.found?.positions).toHaveLength(1);
+  expect([copy!.there, copy!.here].map(f)).toEqual(['10100', '10000']);
+  expect(copy!.left).toMatchObject([
+    { what: 'order', name: '#14881', side: 'buy', why: 'not_here' },
+    { what: 'coin', name: '+14881', size: a('250'), worth: a('100'), why: 'not_here' },
+    { what: 'coin', name: 'WHAT', size: a('5'), worth: null, why: 'not_here' },
+  ]);
+});
+
 describe('nothing is lost and nothing happens twice', () => {
   const rich = () => reads(there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] }));
   const buys = (amount: string) => market('buy', { amount, price: '101000' });
@@ -402,6 +429,54 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await fillsOf(w, who)).toEqual(mine.fills);
     expect((await positionOf(w, who))?.size).toBe(a('0.02'));
     expect([await coinsOf(w, neighbour), (await positionOf(w, neighbour))?.size]).toEqual([theirs, a('0.03')]);
+  });
+
+  // Catches: a page that adds the trades of the account before a copy to those of the copy, because both answer for the same address.
+  it('every answer about an account says which one was read, and a copy and its end change that everywhere at once', async () => {
+    const w = start(rich());
+    const who = person('says which');
+    await send(w, who, buys('0.02'));
+    const { account, owner = account.owner } = { account: who.account };
+    const said = async () => {
+      const { venue } = w;
+      const since = new Date(0);
+      const answers = await Promise.all([
+        venue.balances(account),
+        venue.accountSummary(account),
+        venue.accountMode(account),
+        venue.positionMode(account, BTC),
+        venue.accountHistory(account, 'day'),
+        venue.positions(account),
+        venue.openOrders(account),
+        venue.orderByClientId(account, `0x${'00'.repeat(16)}`),
+        venue.orderHistory(account),
+        venue.fills(account, since, true),
+        venue.fundingPayments(account, since, true),
+        venue.liquidations(account, since),
+        venue.liquidationStatus(account, BTC),
+        venue.leverage(account, BTC),
+        venue.leverageChange(account, BTC, 20_000, 'cross'),
+        venue.scheduledCancel(account),
+        venue.feeStatus(account),
+        venue.builderFeeApproval(account, owner),
+        venue.agents(account),
+        venue.withdrawal(account, '1'),
+        venue.deposits(account),
+        venue.arrivals(account, true),
+        venue.departures(account, true),
+        venue.ownMoves(account, true),
+        venue.marginChange(account, '1'),
+      ]);
+      expect(answers.every((one) => one.asOf instanceof Date)).toBe(true);
+      return [...new Set(answers.map((one) => one.account))];
+    };
+    const asked = await pasted(w, who);
+    expect(await said()).toEqual([asked.stands]);
+    const copy = await allowed(w, who, asked);
+    expect(copy.stands).not.toBe(asked.stands);
+    expect(await said()).toEqual([copy.stands]);
+    expect((await cleared(w, who, copy)).stands).toBe(asked.stands);
+    expect(await said()).toEqual([asked.stands]);
   });
 
   it('a second address over a copy nobody touched goes back to the account from before both', async () => {
@@ -641,6 +716,8 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   });
   const lines = [
     fill('1', { coin: '@999', price: a('3') }),
+    // Its market has ended, so the exchange prices it no more. It was never a future.
+    fill('0', { coin: '#199900', price: a('1'), side: 'sell', before: a('0.1'), made: a('38'), fee: a('1.7') }),
     fill('2', { coin: '@107', price: a('55'), size: a('10'), fee: a('0.007'), feeCoin: 'HYPE', atMs: at(5) }),
     fill('3', { liquidates: true }),
     // After the copy: it happened there, and never here.
@@ -692,7 +769,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   w.restart();
   w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
   w.venue.tick();
-  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 2, left: 1 }));
+  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 2, left: 2 }));
   expect([await equity(w, who), await coinsOf(w, who)]).toEqual(before);
   // Its funding goes back as far as its trades: without it an older trade would have come to more or less than it did.
   expect(await view(w, who)).toMatchObject({

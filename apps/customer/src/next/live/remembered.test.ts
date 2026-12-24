@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import type { Known, Live } from '../plug';
+import type { Copied, CopyNow, Found } from '../plug/copy';
 import { cell } from './cell';
+import { copyHistory } from './copy/line';
 import { createRemembered } from './remembered';
 import type { Store } from './store';
 
@@ -24,13 +26,18 @@ const here = <T>(first: T): Store<T> & { set(next: T): void } => {
 };
 const NOW = Date.now();
 const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: NOW });
-/** One visit: who is signed in, with which wallet, at which exchange, and what the services have said so far. */
-function visit(user: string | null, wallet: string | null = '0xann', venue: string | null = 'one') {
-  const [userId, walletNow, venueNow, sum] = [here(user), here(wallet), here(venue), cell<string>()];
-  const { remembered, start } = createRemembered({ userId, wallet: (get) => get(walletNow), venue: (get) => get(venueNow) });
+/** One visit: who is signed in, with which wallet, at which exchange, which account stands behind it, and what the services have said so far. */
+function visit(user: string | null, wallet: string | null = '0xann', venue: string | null = 'one', account: string | null = null) {
+  const [userId, walletNow, venueNow, accountNow, sum] = [here(user), here(wallet), here(venue), here(account), cell<string>()];
+  const { remembered, start } = createRemembered({
+    userId,
+    wallet: (get) => get(walletNow),
+    venue: (get) => get(venueNow),
+    account: (get) => get(accountNow),
+  });
   const shown: Live<string> = remembered('sum', sum, { stays: true });
   const plain: Live<string> = remembered('plain', sum);
-  return { userId, walletNow, venueNow, sum, shown, plain, leave: start() };
+  return { userId, walletNow, venueNow, accountNow, sum, shown, plain, leave: start() };
 }
 beforeEach(() => {
   const first = visit('ann');
@@ -75,13 +82,37 @@ it('leaves nothing behind for the next person who signs in here, nor after signi
   expect(Object.keys(localStorage).filter((name) => name.includes('last-seen'))).toEqual([]);
 });
 
+// Catches: the total of the account from before on the page of its copy, or the copy's after it was cleared, for as long as the newest is being read.
+it('shows nothing of another account behind the same wallet, and keeps no part of it beside the new one', () => {
+  const own = visit('ann', '0xann', 'one', '1');
+  own.sum.set(known('100'));
+  own.leave();
+  const back = visit('ann', null, null);
+  // nothing has said yet which one stands there, so the last figure stands as an old one
+  expect(back.shown.read()).toMatchObject({ is: 'old', value: '100' });
+  back.accountNow.set('2');
+  expect(back.shown.read()).toEqual({ is: 'loading' });
+  back.leave();
+
+  const copy = visit('ann', '0xann', 'one', '2');
+  copy.sum.set(known('460000'));
+  copy.leave();
+  expect(localStorage.getItem('intafaced.next.ann.last-seen')).not.toContain('"100"');
+  expect(visit('ann', '0xann', 'one', '1').shown.read()).toEqual({ is: 'loading' });
+  expect(visit('ann', '0xann', 'one', '2').shown.read()).toMatchObject({ is: 'old', value: '460000' });
+});
+
 // Catches: $11,000 falling to $17 and coming back while trading had answered and the wallet hadn't.
 it('keeps the last whole sum while the newest answer still lacks a part', () => {
   const now = cell<{ free: string; all?: string }>();
   const make = () =>
-    createRemembered({ userId: here<string | null>('ann'), wallet: () => '0xann', venue: () => 'one' }).remembered('whole', now, {
-      fill: (_get, one, last) => (one.all === undefined && last.all !== undefined ? { ...one, all: last.all } : null),
-    });
+    createRemembered({ userId: here<string | null>('ann'), wallet: () => '0xann', venue: () => 'one', account: () => null }).remembered(
+      'whole',
+      now,
+      {
+        fill: (_get, one, last) => (one.all === undefined && last.all !== undefined ? { ...one, all: last.all } : null),
+      },
+    );
   localStorage.setItem(
     'intafaced.next.ann.last-seen',
     JSON.stringify({ wallet: '0xann', venue: 'one', all: { whole: { value: { free: '5', all: '11000' }, at: NOW - 1 } } }),
@@ -94,4 +125,45 @@ it('keeps the last whole sum while the newest answer still lacks a part', () => 
   expect(shown.read()).toEqual({ is: 'old', value: { free: '17', all: '11000' }, at: NOW - 1 });
   now.set(known({ free: '17', all: '11017' }));
   expect(shown.read()).toMatchObject({ is: 'known', value: { all: '11017' } });
+});
+
+// Catches: after a reload the first day and peak vanish with the public read, or stand on the next copy.
+it('a signed-in return visit keeps only that copy’s chart, and only until it is cleared or forgotten', () => {
+  const history = {
+    words: 'Deposits affect the line.',
+    points: [
+      { t: 1, v: 100 },
+      { t: 2, v: 50 },
+    ],
+  };
+  const open = (stamp: number, source: Found | null = null, address: string | null = 'public address') => {
+    const made = { at: 2, copied: stamp, address } as Copied;
+    const state: CopyNow = { at: 'copied', found: source, made, asks: null, refused: null };
+    const now = cell(known<CopyNow>(state));
+    const { remembered, start } = createRemembered({
+      userId: here<string | null>('ann'),
+      wallet: () => '0xann',
+      venue: () => 'one',
+      account: () => null,
+    });
+    const view = copyHistory(now, remembered);
+    return { now, view, leave: start() };
+  };
+  const source: Partial<Found> = { history, address: 'public address' };
+  const first = open(10, source as Found);
+  first.leave();
+  const saved = localStorage.getItem('intafaced.next.ann.last-seen')!;
+  expect(saved).not.toContain('public address');
+  const back = open(10);
+  expect(back.view.read()).toMatchObject({ is: 'old', value: history });
+  back.now.set({ is: 'loading' });
+  expect(back.view.read()).toEqual({ is: 'loading' });
+  back.leave();
+  const other = open(20);
+  expect(other.view.read()).toMatchObject({ value: null });
+  other.leave();
+  const forgotten = open(10, null, null);
+  expect(forgotten.view.read()).toMatchObject({ value: null });
+  forgotten.leave();
+  expect(localStorage.getItem('intafaced.next.ann.last-seen')).not.toContain(history.words);
 });

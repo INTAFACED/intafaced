@@ -307,7 +307,8 @@ export function usePlan(m: Market) {
     quote,
     a,
     pos,
-    next: val(who)?.next,
+    /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
+    next: val(who)?.next ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next),
     side,
     sideChange,
     kind,

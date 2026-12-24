@@ -900,6 +900,33 @@ describe('as Hyperliquid answered the same', () => {
     expect(a('10000') + net).toBe(a(await money(w, ann)));
   });
 
+  // Catches: a list whose first page is about one account and whose next one is about the account that took its place in between.
+  it('never joins pages of fills about two accounts', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.01', price: '101000' }));
+    const [real] = await fillsOf(w, ann);
+    const fill = (fillId: string, at: number) => ({ ...real!, fillId, filledAt: new Date(at) });
+    const page = (account: string, more: boolean, ...value: ReturnType<typeof fill>[]) => ({
+      venueId: 'v',
+      account,
+      asOf: new Date(9),
+      more,
+      value,
+    });
+    const pages = [
+      page('1', true, fill('a', 1)),
+      page('2', false, fill('c', 3)),
+      page('2', true, fill('b', 2)),
+      page('2', false, fill('c', 3)),
+    ];
+    const asked: number[] = [];
+    const read = await readFillPages('v', async (since) => (asked.push(since.getTime()), pages.shift()!), new Date(0));
+    expect([read.account, read.value.map((one) => one.fillId), asked]).toEqual(['2', ['b', 'c'], [0, 1, 0, 2]]);
+    let turn = 0;
+    const restless = readFillPages('v', async () => page(String(++turn), true, fill(String(turn), turn)), new Date(0));
+    await expect(restless).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+  });
+
   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.
   it('cuts the entry price and the fee, counts a result from the entry it shows, and moves the money by neither', async () => {
     const w = world({ start: '120' });

@@ -21,7 +21,7 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, madeOf, pastOf, within } from './past';
+import { changeOf, driftOf, feesBefore, madeOf, pastOf, readable, within } from './past';
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -103,6 +103,23 @@ describe('what changed everything a person has', () => {
   });
 
   // Catches: a coin without a price for that day counted as nothing, which would read as a gain of its whole worth.
+  // Catches: 300 dollars that ETH "made" when they were exchanged for it, only because the dollars of that wallet can't be read just now.
+  it.each([
+    { dark: 'USDC', wallet: { asset: 'ETH', amount: d('0.1') }, worth: '978.69', coins: '60.1' },
+    { dark: 'ETH', wallet: { asset: 'USDC', amount: d('669') }, worth: '1317.64', coins: '30.05' },
+  ])('makes no gain of a swap whose $dark can’t be read', ({ dark, wallet, worth, coins }) => {
+    const legs = dark === 'USDC' ? { out: ['USDC', '300'], in: ['ETH', '0.1'] } : { out: ['ETH', '0.1'], in: ['USDC', '300'] };
+    const swap = [passed('out', legs.out[0]!, legs.out[1]!, 5, hash('e')), passed('in', legs.in[0]!, legs.in[1]!, 5, hash('e'))];
+    const all = movedOf({ ...month, passed: [...month.passed, ...swap] });
+    const has = [...input.has.filter((one) => one.where === 'trading'), { where: 'wallet' as const, ...wallet }];
+    const now = (moves: readonly Moved[]) => {
+      const { moments } = past({ moved: moves, has, worth: d(worth) });
+      return changeOf(moments[0]!, moments.at(-1)!);
+    };
+    expect(now(readable({ moved: all, dark: JSON.stringify([['Arbitrum', [dark]]]) }))).toMatchObject({ from: '0', to: worth, coins });
+    // another network that can't be read changes nothing here
+    expect(readable({ moved: all, dark: JSON.stringify([['Base', null]]) }).every((one, i) => one === all[i])).toBe(true);
+  });
   it('goes back only as far as every part is known', () => {
     const { moments } = past({ price: (asset, at) => (at >= ago(3.5) ? price(asset, at) : null) });
     expect(moments[0]!.t).toBe(ago(3));

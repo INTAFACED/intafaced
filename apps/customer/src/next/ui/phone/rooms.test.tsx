@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** The sum of a day in the phone's Activity while the month's own figures are still being read. TEST figures. */
+/** The sum of a day in the phone's Activity: the day's own figure, and none while that is still being read. TEST figures. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -28,13 +28,17 @@ const noon = (ago: number): number => new Date(2026, 11, 24 - ago, 12).getTime()
     partial<Line>({ id, at: noon(ago), what, words: `TEST ${id}`, more: null, asset: 'USDC', amount: effect, effect, fee, state: 'done' }),
   day = (ago: number, booked: Dec): Day =>
     partial<Day>({ at: new Date(noon(ago)).setHours(0, 0, 0, 0), booked, soFar: booked, won: 0, lost: 1 });
-/** Yesterday a trade lost and what was sent out cost a fee, which is no line of a trade. The older day lies before the month. */
+/** On both days what was sent out cost a fee, which is no line of a trade. The older one lies before the month. */
 const lines = [
   line('lost', 'trade', 1, '-535.66'),
   line('sent', 'withdrawal', 1, '-106', '6'),
   line('won', 'trade', 60, '12.345678901234567891'),
+  line('moved', 'transfer', 60, '-1', '1'),
+  line('paid', 'funding', 60, '-0.25'),
 ];
-let days: ReturnType<typeof cell<readonly Day[]>>, root: Root, box: HTMLElement;
+type Days = ReturnType<typeof cell<readonly Day[]>>;
+/** `asked`: how far back the days were asked for. */
+let days: Days, ever: Days, asked: Set<string>, root: Root, box: HTMLElement;
 /** What stands beside the name of each day, from the newest on. */
 const sums = (): (string | null)[] => [...box.querySelectorAll('.dayof .ttl')].map((t) => t.querySelector('span')?.textContent ?? null),
   pick = (name: string): void =>
@@ -42,14 +46,18 @@ const sums = (): (string | null)[] => [...box.querySelectorAll('.dayof .ttl')].m
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: noon(0) });
   days = cell<readonly Day[]>();
+  ever = cell<readonly Day[]>();
+  asked = new Set();
   const all = new Map<string, ReturnType<Money['activity']>>(),
     activity = ({ what = 'all' }: ActivityAsk = {}): ReturnType<Money['activity']> => {
-      const own = lines.filter((l) => what === 'all' || (what === 'money') === (l.what === 'withdrawal')),
+      const of = { trades: ['trade'], money: ['withdrawal', 'transfer'], funding: ['funding'], all: null }[what],
+        own = lines.filter((l) => !of || of.includes(l.what)),
         is = all.get(what) ?? { ...cell(partial<Activity>({ lines: own, gaps: [], more: false })), older: () => Promise.resolve(false) };
       all.set(what, is);
       return is;
     },
-    plug = partial<Plug>({ trades: cell([]), markets: cell([]), money: partial<Money>({ activity, days: () => days }) });
+    past: Money['days'] = (range) => (asked.add(range), range === 'ALL' ? ever : days),
+    plug = partial<Plug>({ trades: cell([]), markets: cell([]), money: partial<Money>({ activity, days: past }) });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
   act(() =>
@@ -71,7 +79,25 @@ test.each(['All', 'Trades'])('under %s a day has no sum until its own is read, a
   pick(name);
   expect(box.textContent).toContain('Yesterday');
   expect(sums()).toEqual([null, null]);
+  expect(asked).toEqual(new Set(['1M']));
+  // The month doesn't wait for the days before it.
   act(() => days.set([day(1, '-541.66'), day(0, '0')]));
-  // The day before the month is in no figure of it: it gets what its lines come to.
-  expect(sums()).toEqual(['−$541.66', '+$12.35']);
+  expect(sums()).toEqual(['−$541.66', null]);
+  // Catches: "+$12.35" or "+$12.10" on a day before the month that came to +$11.10, because its lines leave out what a transfer cost.
+  act(() => ever.set([day(60, '11.095678901234567891'), day(1, '-541.66'), day(0, '0')]));
+  expect(sums()).toEqual(['−$541.66', '+$11.10']);
+});
+
+test('money that only moved has no sum, and funding is the sum of its payments', () => {
+  act(() => days.set([day(1, '-541.66'), day(0, '0')]));
+  pick('Money');
+  expect(sums()).toEqual([null, null]);
+  pick('Funding');
+  expect(sums()).toEqual(['−$0.25']);
+});
+
+test('the whole past is read only when a day stands there that the month doesn’t reach', () => {
+  act(() => days.set([day(61, '0'), day(60, '11.095678901234567891'), day(1, '-541.66'), day(0, '0')]));
+  expect(sums()).toEqual(['−$541.66', '+$11.10']);
+  expect(asked).toEqual(new Set(['1M']));
 });
