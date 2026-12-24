@@ -148,23 +148,22 @@ export class OwnRuleWatch {
     );
     const mine = waiting.flatMap((o) => {
       const clientOrderKey = ours.get(o.venueClientOrderId?.toLowerCase() ?? '');
-      return clientOrderKey === undefined ? [] : [{ symbol: o.symbol, clientOrderKey }];
+      return clientOrderKey === undefined ? [] : [{ owner: key.owner, symbol: o.symbol, clientOrderKey }];
     });
     if (mine.length === 0) return CLEAR_EVERY_MS;
     const signing = await this.deps.keys.signingKeyFor({ ...key, kind: 'protections' }, { venue, allowStoppedForCancel: true });
     if (!signing) return UNALLOWED_EVERY_MS;
-    for (const one of mine) await this.cancel(actor, key.owner, one, signing);
+    for (const one of mine) await this.cancel(actor, one, signing);
     return AGAIN_MS;
   }
 
   private async cancel(
     actor: Principal,
-    owner: string,
-    order: { readonly symbol: string; readonly clientOrderKey: string },
+    { owner, symbol, clientOrderKey }: { readonly owner: string; readonly symbol: string; readonly clientOrderKey: string },
     { signer, key }: NonNullable<Awaited<ReturnType<ServerAgentKeys['signingKeyFor']>>>,
   ): Promise<void> {
     const { door } = this.deps;
-    const prefix = `own-rule-cancel:${order.clientOrderKey}:`;
+    const prefix = `own-rule-cancel:${clientOrderKey}:`;
     const tries = await door.storedByPrefix(actor, prefix);
     const lost = tries.find((one) => one.signature && !one.lastOutcome?.definite);
     // The same signed cancel goes out again: a second one could only say what the first already did.
@@ -176,7 +175,7 @@ export class OwnRuleWatch {
         owner,
         actionKey: `${prefix}${tries.length + 1}`,
         signer: { role: 'agent', address: key.agentAddress },
-        intent: { kind: 'cancel_order', ...order },
+        intent: { kind: 'cancel_order', symbol, clientOrderKey },
       },
       { protectionEngine: true },
     );
