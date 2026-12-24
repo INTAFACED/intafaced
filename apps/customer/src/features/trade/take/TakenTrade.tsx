@@ -148,7 +148,7 @@ function Shown({
   const plain = readIdea(code) !== null;
   return (
     <>
-      <Theirs found={found} market={market} best={best.data} plain={plain} />
+      <Theirs found={found} market={market} best={best.data} reading={best.data === null && best.failure === null} plain={plain} />
       {trade.closedAt !== null ? null : step === 'sign-in' ? (
         <SignIn why={t('Sign in to take')} />
       ) : step !== null ? (
@@ -176,7 +176,19 @@ function Shown({
 }
 
 /** `plain`: the link holds only prices, so nobody knows its size, when it was opened, or whether it still is. */
-function Theirs({ found, market, best, plain }: { found: FoundTrade; market: VenueMarket; best: BestRead | null; plain: boolean }) {
+function Theirs({
+  found,
+  market,
+  best,
+  reading,
+  plain,
+}: {
+  found: FoundTrade;
+  market: VenueMarket;
+  best: BestRead | null;
+  reading: boolean;
+  plain: boolean;
+}) {
   const { trade } = found;
   const { t } = takeCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -202,7 +214,7 @@ function Theirs({ found, market, best, plain }: { found: FoundTrade; market: Ven
     { label: t('Entry'), value: price(trade.entry) },
     ...(open
       ? [
-          { label: t('Price now'), value: now === null ? t('Price unread') : price(now) },
+          { label: t('Price now'), value: now !== null ? price(now) : reading ? '…' : t('Price unread') },
           ...(soFar === null ? [] : [{ label: t('Before fees'), value: fmtPct(str(soFar)) }]),
           {
             label: t('Stop'),
