@@ -15,12 +15,14 @@ export const Tell = ({
   name,
   children,
   was,
+  open,
 }: {
   name: ReactNode;
   children: ReactNode;
+  /** It is the market's and nobody's own, so it can be read while amounts are hidden. */ open?: boolean;
   /** How it stands now, before it. */ was?: ReactNode;
 }): JSX.Element => (
-  <div className={`tell${was !== undefined ? ' two' : ''}`}>
+  <div className={`tell${was !== undefined ? ' two' : ''}`} data-open={open || undefined}>
     <span>{name}</span>
     {was !== undefined ? <small>{was}</small> : null}
     <b>{children}</b>

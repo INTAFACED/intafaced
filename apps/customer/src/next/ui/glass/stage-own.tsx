@@ -548,10 +548,8 @@ function More({ a }: { a: Asset }): JSX.Element | null {
         </Tell>
       ) : null}
       {f.carry ? (
-        <Tell name={<span data-open>A long of $1,000 pays</span>} was="a day">
-          <span data-open className={tone(neg(f.carry))}>
-            {cash(neg(f.carry), true)}
-          </span>
+        <Tell open name="A long of $1,000 pays" was="a day">
+          <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span>
         </Tell>
       ) : null}
       {f.listed ? <Tell name="Trades here since">{on(f.listed)}</Tell> : null}

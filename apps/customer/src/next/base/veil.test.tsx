@@ -121,6 +121,18 @@ describe('hidden amounts', () => {
       await show(<div className={name}>Buy 0.5 BTC for $24,000</div>);
       expect(box.textContent).toBe('Buy 0.5 BTC for $24,000');
     }
+    // A form that stands there all the time opens with the first thing typed in it, and closes when it is empty again.
+    const Form = ({ typed }: { typed: string }) => (
+      <div data-open={typed !== '' || undefined}>
+        <p aria-label="All of $50">All of $50</p>
+      </div>
+    );
+    await show(<Form typed="" />);
+    expect(box.textContent).toBe('All of $••••');
+    await show(<Form typed="25" />);
+    expect(box.textContent).toBe('All of $50');
+    await show(<Form typed="" />);
+    expect(box.innerHTML).not.toContain('50');
     const ui = join(import.meta.dirname, '../ui');
     const code = (readdirSync(ui, { recursive: true }) as string[])
       .filter((one) => /(?<!\.test)\.tsx$/.test(one))

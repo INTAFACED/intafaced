@@ -2,9 +2,9 @@
  * Amounts under a veil: after one press nobody can read over a shoulder what somebody has. The veil lies over the page and not in its screens. Whatever
  * is written there goes through it before it is painted, so a screen that is built later is covered too, without knowing of it.
  *
- * It covers every figure in dollars and every amount of a coin. Percentages, times and prices without a dollar sign stay. So does everything inside a
- * form, a review or a receipt, because there somebody reads an amount to confirm it, and everything under `data-open`: a price or a sum of the whole
- * market that is written in dollars. A figure that is somebody's own and stands without its coin says so with `data-own`.
+ * It covers every figure in dollars and every amount of a coin. Percentages, times and prices without a dollar sign stay. So does everything in a part with
+ * one of the classes below, because there somebody reads an amount to confirm it, and everything under `data-open`: a part where something is typed, or a
+ * sum of the whole market that is written in dollars. A figure that is somebody's own and stands without its coin says so with `data-own`.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -143,7 +143,13 @@ function ink(on: boolean): void {
 let on = false;
 let looks: MutationObserver | null = null;
 const watchers = new Set<() => void>();
-const WHAT: MutationObserverInit = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...SAID] };
+const WHAT: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: [...SAID, 'data-open'],
+};
 
 function turn(next: boolean): void {
   if (on === next) return;
@@ -156,10 +162,10 @@ function turn(next: boolean): void {
     // It hears of a change before the page is painted, so no figure is seen for a moment.
     looks = new MutationObserver((changes) => {
       const parts = new Set<Element>();
-      for (const { target, type } of changes) {
+      for (const { target, type, attributeName } of changes) {
         const part = target instanceof Element ? target : target.parentElement;
         if (!part?.isConnected) continue;
-        if (type === 'attributes') overSaid(part, part.closest(OPEN) !== null);
+        if (type === 'attributes' && attributeName !== 'data-open') overSaid(part, part.closest(OPEN) !== null);
         else parts.add(part);
       }
       for (const part of parts) over(part, false);

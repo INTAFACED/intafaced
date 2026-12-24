@@ -43,10 +43,10 @@ import { isTrade, type Kept } from './after/receipt';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
   const { popup } = useShell();
   return (
-    <Drawer title={title} close={() => popup(null)}>
+    <Drawer title={title} close={() => popup(null)} typed={typed}>
       {children}
     </Drawer>
   );
@@ -1328,7 +1328,7 @@ function EditPosition({ r }: { r: Position }) {
       </Card>
     );
   return (
-    <Card title={base(r.market) + ' · ' + r.side}>
+    <Card typed title={base(r.market) + ' · ' + r.side}>
       <Pair name="Size">
         {units(r.size)} {base(r.market)}
       </Pair>
@@ -1427,7 +1427,7 @@ function EditOrder({ r }: { r: Order }) {
     else review({ do: 'change order', orderId: r.id, price: value, size });
   }
   return (
-    <Card title={'Change ' + base(r.market) + ' ' + r.kind}>
+    <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}

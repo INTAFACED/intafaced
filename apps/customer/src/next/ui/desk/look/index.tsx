@@ -132,11 +132,14 @@ export function Window({
   kind = '',
   busy = false,
   stop,
+  typed = false,
   close,
 }: {
   title: string;
   children: ReactNode;
   kind?: string;
+  /** Something is typed here, so its amounts can be read, also while amounts are hidden. A review always can. */
+  typed?: boolean | undefined;
   busy?: boolean;
   /** What Escape and the cross do while an answer is awaited. Never silence. */
   stop?: (() => void) | undefined;
@@ -185,6 +188,7 @@ export function Window({
       aria-label={title}
       ref={ref}
       className={'window ' + kind}
+      data-open={typed || undefined}
       onCancel={(e) => {
         e.preventDefault();
         if (performance.now() - escaped < 80) return;
@@ -254,9 +258,9 @@ export function Switch({ label, on, change }: { label: string; on: boolean; chan
     </label>
   );
 }
-export function Drawer({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Drawer({ title, close, typed, children }: { title: string; close: () => void; typed?: boolean; children: ReactNode }) {
   return (
-    <Window title={title} close={close} kind="drawer">
+    <Window title={title} close={close} kind="drawer" typed={typed}>
       {children}
     </Window>
   );

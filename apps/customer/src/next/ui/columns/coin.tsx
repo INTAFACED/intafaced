@@ -513,12 +513,9 @@ export function Moves({
           {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact
-              name={<span data-open>A long of $1,000 costs a day</span>}
-              b={
-                <span data-open className={tone(`${-Number(r.carry)}`)}>
-                  {cash(String(-Number(r.carry)), true)}
-                </span>
-              }
+              open
+              name="A long of $1,000 costs a day"
+              b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
               c=""
             />
           ) : null}
