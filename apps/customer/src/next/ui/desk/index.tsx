@@ -2,7 +2,7 @@ import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
 import { recordOf, Share, SharedTrade, sharedAtStart, useCame } from './parts/Shared';
-import { Asked } from './Asked';
+import { useMeant } from './asked';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
@@ -441,6 +441,13 @@ function WorkspaceApp({
   useEffect(() => follow(), [place.market]);
   const [notice, say] = useState({ words: '', good: false }),
     tell = useCallback((words: string, good = false) => say({ words, good }), []);
+  // Settled before anything below is drawn, so no box begins with a market that doesn't exist.
+  const meant = useMeant(unread === place.market ? unread : null);
+  if (meant) {
+    setUnread(null);
+    if (meant.market !== unread) setPlace({ page: 'desk', market: meant.market });
+    if (!meant.known) say({ words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
+  }
   // Good news has been read after a moment; what went wrong stays until somebody has seen it.
   useEffect(() => {
     if (!notice.good) return;
@@ -654,16 +661,6 @@ function WorkspaceApp({
         >
           <div className="workArea" inert={!!modal} aria-hidden={modal ? true : undefined}>
             <Pulse />
-            {unread === place.market && (
-              <Asked
-                name={unread}
-                found={(market, known) => {
-                  setUnread(null);
-                  if (market !== unread) setPlace({ page: 'desk', market });
-                  if (!known) tell(`No market has the name in this address. This is ${called(market)}.`);
-                }}
-              />
-            )}
             <ActivityNotice />
             <Top />
             <TicketLink>

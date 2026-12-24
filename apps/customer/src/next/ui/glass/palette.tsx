@@ -29,6 +29,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
+import { sentTo } from '../columns/called.tsx';
 import { baseOf, coinOf, idOf, known, marketOf, needs, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
@@ -321,13 +322,13 @@ function found(
         group: 'People',
         face: <Dot name={p.name!} />,
         title: p.name!,
-        note: p.times === 1 ? 'sent once' : `sent ${p.times} times`,
+        note: sentTo(p),
         page: { k: 'send', to: p.address, name: p.name },
         look: (
           <Plain
             sign="person"
             title={`Send to ${p.name}`}
-            words={`You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}. Say how much, or type “send 200 to ${p.name!.toLowerCase()}”.`}
+            words={`${p.times ? `You ${sentTo(p).replace('sent', `sent ${p.name} money`)}. ` : ''}Say how much, or type “send 200 to ${p.name!.toLowerCase()}”.`}
           />
         ),
         more: [],

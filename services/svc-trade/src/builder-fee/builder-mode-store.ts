@@ -31,8 +31,11 @@ const firstAlert = (rows: unknown): BuilderModeAlert | null => {
   return row ? alertOf(row) : null;
 };
 
+const KNOWN_OPEN_TTL_MS = 30_000;
+
 export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
   private readonly knownClear = new Set<string>();
+  private readonly knownOpenUntil = new Map<string, number>();
 
   constructor(private readonly sql: Sql) {}
 
@@ -41,17 +44,22 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
   }
 
   async open(a: Parameters<BuilderModeAlertStore['open']>[0]): Promise<BuilderModeAlert | null> {
-    this.knownClear.delete(this.key(a.venueId, a.builder));
+    const k = this.key(a.venueId, a.builder);
+    this.knownClear.delete(k);
+    const openUntil = this.knownOpenUntil.get(k);
+    if (openUntil !== undefined && Date.now() < openUntil) return null;
     const rows = await this.sql`
       INSERT INTO trade.builder_mode_alerts (venue_id, builder, mode_seen, required_mode, contact, opened_at)
       VALUES (${a.venueId}, ${a.builder}, ${a.modeSeen}, ${a.requiredMode}, ${a.contact}, ${a.at})
       ON CONFLICT (venue_id, builder) WHERE cleared_at IS NULL DO NOTHING
       RETURNING id::text, venue_id, builder, mode_seen, required_mode, contact, opened_at, cleared_at, cleared_mode`;
+    this.knownOpenUntil.set(k, Date.now() + KNOWN_OPEN_TTL_MS);
     return firstAlert(rows);
   }
 
   async clear(a: Parameters<BuilderModeAlertStore['clear']>[0]): Promise<BuilderModeAlert | null> {
     const k = this.key(a.venueId, a.builder);
+    this.knownOpenUntil.delete(k);
     if (this.knownClear.has(k)) return null;
     const rows = await this.sql`
       UPDATE trade.builder_mode_alerts

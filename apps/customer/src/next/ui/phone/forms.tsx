@@ -34,6 +34,7 @@ import {
   useStep,
   type Step,
 } from '../columns/kit.tsx';
+import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
@@ -1480,7 +1481,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
 /** To somebody. It can't be undone, so the review asks for the last four of the address when it is new. */
 export function SendForm({
   to,
-  name,
+  name: was,
   asset: first,
   amount,
   at,
@@ -1495,6 +1496,7 @@ export function SendForm({
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    name = nameAt(useKnown(money.people), to, was),
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
@@ -1528,6 +1530,7 @@ export function SendForm({
     <>
       <div className="sh-body">
         <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {coins.length > 1 ? (
           <Chips
             row={coins.length > 5}

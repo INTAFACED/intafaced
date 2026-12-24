@@ -61,7 +61,7 @@ import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, t
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import { EXCHANGE_AWAY, MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
+import { EXCHANGE_AWAY, MOVE_UNFINISHED, TRADING_FIRST, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
 const REVIEW_MS = 30_000;
@@ -95,6 +95,8 @@ export interface OrdersDeps {
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
   readonly offer?: (what: Allow) => NonNullable<Problem['next']>;
+  /** The exchange said that this browser may not trade yet. False while nobody knows: then sending finds out, before anything is signed. */
+  readonly tradingFirst?: () => boolean;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
 }
@@ -213,6 +215,7 @@ export function createOrders(deps: OrdersDeps) {
     standing,
     depth,
     offer,
+    tradingFirst,
     soFar,
     watchActing,
     whole,
@@ -623,6 +626,10 @@ export function createOrders(deps: OrdersDeps) {
   async function review(asked: Draft): Promise<Reviewed | Refused> {
     // Fixed here: what a screen does to its own draft afterwards changes nothing that was reviewed.
     const draft = frozen(structuredClone(asked));
+    // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
+    // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
+    if (tradingFirst?.())
+      return { refused: TRADING_FIRST.refused, words: TRADING_FIRST.words, ...(offer ? { next: offer('trading') } : {}) };
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {

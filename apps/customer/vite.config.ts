@@ -397,7 +397,6 @@ function buildOwnPage(dir: string | undefined, input: string, plugins: PluginOpt
     root: CUSTOMER_ROOT,
     publicDir: false,
     logLevel: 'error',
-    esbuild: { jsx: 'automatic' },
     plugins,
     build: {
       target: 'es2022',
@@ -720,7 +719,6 @@ export default defineConfig(({ mode }) => {
   const fastFront = env.LOCAL_STACK_FAST_FRONT === '1';
   const betaVoltOnly = env.INTAFACED_BETA_VOLT_ONLY === '1';
   return {
-    esbuild: { jsx: 'automatic' },
     plugins: [
       copyLanguages({ cache: copyCache }),
       copyCoins(),
@@ -750,15 +748,19 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       reportCompressedSize: false,
-      ...(fastFront ? { minify: false, cssMinify: false } : {}),
+      ...(fastFront ? { minify: false, cssMinify: false, modulePreload: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
         // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it
         // would come after rooms that load later and share some of its sheets, and the look would change.
         input: { index: 'index.html', 'old-front': 'src/app/old-front.tsx' },
         treeshake: {
-          moduleSideEffects: (id: string) =>
-            FEATURE_ENTRY.test(id) || DATA_INDEX.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined,
+          moduleSideEffects: [
+            { test: FEATURE_ENTRY, sideEffects: false },
+            { test: DATA_INDEX, sideEffects: false },
+            { test: UI_DIST, sideEffects: false },
+            { test: EXCHANGE_CONTRACT, sideEffects: false },
+          ],
         },
         output: {
           codeSplitting: {

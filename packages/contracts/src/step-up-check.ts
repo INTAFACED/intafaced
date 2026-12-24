@@ -48,6 +48,7 @@ export interface StepUpCheck {
 const IDENTITY_REFUSAL = /\[action_approval\.[a-z_]+\]/;
 const IDENTITY_STATUS = /identity refused consume \((\d{3})\)/;
 const ID_MAX = 128;
+export const STEP_UP_NOT_ASKED = 'beta:not-asked';
 
 const required = (why: string): never => {
   throw new StepUpCheckError(`Confirm this with your passkey or authenticator code first: ${why}`, 'identity.step_up_required');
@@ -59,7 +60,12 @@ const unavailable = (why: string): never => {
   );
 };
 
-export function createStepUpCheck(opts: { readonly service: string; readonly approvals: StepUpApprovalConsumer | null }): StepUpCheck {
+export function createStepUpCheck(opts: {
+  readonly service: string;
+  readonly approvals: StepUpApprovalConsumer | null;
+  /** The beta with TEST money (`betaShortcuts().skipConfirm`): a request without a confirmation passes. One that carries a confirmation is checked as anywhere. */
+  readonly skip?: boolean;
+}): StepUpCheck {
   return {
     async require(req) {
       const door = doorForScope(req.scope);
@@ -67,7 +73,10 @@ export function createStepUpCheck(opts: { readonly service: string; readonly app
       const targetService = samePersonTargetService(req.scope);
       if (targetService !== opts.service) return unavailable(`${req.scope} is spent by ${targetService}, not ${opts.service}`);
       const approvalId = req.approvalId?.trim() ?? '';
-      if (approvalId === '') return required('no confirmation was sent');
+      if (approvalId === '') {
+        if (opts.skip === true) return { stepUpEventId: STEP_UP_NOT_ASKED, consumedAt: null, replayed: false };
+        return required('no confirmation was sent');
+      }
       if (approvalId.length > ID_MAX) return required('that is not a confirmation identity issued');
       if (req.requestId.trim() === '' || req.requestId.length > ID_MAX) {
         throw new Error(`step-up check: the request id must be 1 to ${ID_MAX} characters`);

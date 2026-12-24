@@ -18,6 +18,8 @@ const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
   funding: 'funding',
 };
 export interface Row extends Line {
+  /** The whole address at the other end: a line says it short, or by its name, and is still found by it. */
+  readonly other: string | null;
   readonly group: NonNullable<ActivityAsk['what']>;
   readonly put: Scaled;
   readonly apart: Scaled;
@@ -67,6 +69,7 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' && one.kind !== 'apart' ? { move: one.id } : {}),
       ...(trade ? { trade } : {}),
       ...(one.proof ? { proof: one.proof } : {}),
+      other: one.other,
       group: GROUP[one.kind],
       put,
       apart,
@@ -163,14 +166,14 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
     if (ask.what && ask.what !== 'all' && one.group !== ask.what) return false;
     if (ask.market && one.market !== ask.market) return false;
     const says =
-      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.id}`.toLowerCase();
+      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
     return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
   });
   const unread = hits.filter((one) => one.effect === null).length;
   return {
     lines: hits
       .slice(0, many)
-      .map(({ group: _g, put: _p, apart: _a, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
+      .map(({ other: _o, group: _g, put: _p, apart: _a, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
     sums: sumsOf(hits),
     gaps:
       unread > 0

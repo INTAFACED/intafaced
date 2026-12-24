@@ -62,12 +62,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  apiSecurityHeaders,
-  lookSecurityHeaders,
-  securityHeaders,
-  signingSecurityHeaders,
-} from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT, runHostDispatch } from '../../apps/customer/deployment/host-dispatch.mjs';
 import { ensureLocalStreams } from '../infra/ensure-streams.mjs';
 import { fastEmitProjects, listWorkspacePackageDirs } from './fast-emit-ts.mjs';
@@ -125,9 +119,23 @@ import {
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { shortWayIn } from './short-way-in.mjs';
-import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
+import { serveTestWalletProvider, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
-import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
+import {
+  CUSTOMER_DIST_ENV,
+  activeCustomerDist,
+  apiCacheControl,
+  checkCustomerDist,
+  cspReportRows,
+  customerDistChoice,
+  customerSecurityHeaders,
+  describeCustomerDist,
+  forwardedFor,
+  proxyHeaders,
+  publicOrigin,
+  serveCustomer,
+  SITES,
+} from './local-test-site.mjs';
 import { encodeHostSpawnEnv, extractUrlValues, hostArgv, hostRequest, hostSocketPath, isHostArgv } from './local-test-host.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -182,10 +190,13 @@ import {
   pgTuningFlags,
   retireAccountFiles,
 } from './local-test-db-state.mjs';
-import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
+import { BANNER_HTML } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
+export { apiCacheControl, cspReportRows, customerSecurityHeaders, forwardedFor, proxyHeaders, publicOrigin, serveCustomer, SITES };
+
 const SCRIPT = fileURLToPath(import.meta.url);
+const SITE_SCRIPT = path.join(path.dirname(SCRIPT), 'local-test-site.mjs');
 const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 const STATE = localStackState();
 const SLOT = localStackSlot();
@@ -223,17 +234,6 @@ const PORTS = STACK_PORTS;
 const HOST = '127.0.0.1';
 const CUSTOMER_ORIGIN = `http://${HOST}:${PORTS.customer}`;
 const CUSTOMER_LOCALHOST_ORIGIN = `http://localhost:${PORTS.customer}`;
-export function publicOrigin(env = process.env) {
-  const raw = env.LOCAL_STACK_PUBLIC_ORIGIN?.trim();
-  if (!raw) return null;
-  let url = null;
-  try {
-    url = new URL(raw);
-  } catch {}
-  if (!url || url.protocol !== 'https:' || url.origin !== raw)
-    throw new Error(`LOCAL_STACK_PUBLIC_ORIGIN must be one https origin like https://beta.example.com, not "${raw}"`);
-  return url.origin;
-}
 const ADMIN_ORIGIN = `http://${HOST}:${PORTS.admin}`;
 const TEAM_TLS_ORIGIN = `https://${HOST}:${PORTS['team-tls']}`;
 const INVITATION_ORIGIN = `http://${HOST}:${PORTS.invitation}`;
@@ -298,6 +298,7 @@ function baseEnv() {
     LANG: 'en_US.UTF-8',
     TMPDIR: path.join(STATE, 'tmp'),
     LOCAL_STACK_STATE: STATE,
+    MALLOC_ARENA_MAX: process.env.MALLOC_ARENA_MAX || '2',
     ...slotEnv(),
   };
 }
@@ -719,7 +720,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
     const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
-    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const v8Flags = `--max-semi-space-size=2${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
     const hostBase = {
       ...baseEnv(),
       NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
@@ -1111,6 +1112,7 @@ async function inPool(items, limit, task) {
 const SOURCE_PATHS = ['services', 'packages', 'apps/customer', 'pnpm-lock.yaml'];
 const BACKEND_SOURCE_PATHS = ['services', 'packages', 'pnpm-lock.yaml'];
 const CUSTOMER_SOURCE_PATHS = ['apps/customer', 'packages', 'pnpm-lock.yaml'];
+const RUST_SOURCE_PATHS = ['crates', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
 
 function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) {
   if (!oldHead) return false;
@@ -1167,13 +1169,26 @@ function changedRepoFilesSince(oldHead, head, paths, repo = REPO) {
   return [...files];
 }
 
+const worktreeEditsCache = new Map();
+
 function worktreeEdits(paths, exclude = [], repo = REPO) {
   const dirty = cachedGitStatus(repo);
-  if (dirty !== null && !dirty.some((e) => pathMatchesAny(e.file, paths))) return '';
+  let cacheKey = null;
+  if (dirty !== null) {
+    const matched = dirty.filter((e) => pathMatchesAny(e.file, paths));
+    if (matched.length === 0) return '';
+    if (exclude.length === 0) {
+      cacheKey = `${repo}\0${matched.map((e) => `${e.xy}:${e.file}`).join('\0')}`;
+      if (worktreeEditsCache.has(cacheKey)) return worktreeEditsCache.get(cacheKey);
+    }
+  }
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
   const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...spec], { cwd: repo });
   if (status.status !== 0 || status.error) return `unreadable:${Date.now()}`;
-  if (status.stdout.length === 0) return '';
+  if (status.stdout.length === 0) {
+    if (cacheKey) worktreeEditsCache.set(cacheKey, '');
+    return '';
+  }
   const diff = spawnSync('git', ['diff', 'HEAD', '--binary', '--', ...spec], { cwd: repo, maxBuffer: 256 * 1024 * 1024 });
   if (diff.status !== 0 || diff.error) return `unreadable:${Date.now()}`;
   const hash = crypto
@@ -1189,7 +1204,9 @@ function worktreeEdits(paths, exclude = [], repo = REPO) {
       }
     }
   }
-  return hash.digest('hex');
+  const digest = hash.digest('hex');
+  if (cacheKey) worktreeEditsCache.set(cacheKey, digest);
+  return digest;
 }
 
 export function buildStillFresh({ stampRepo, stampHead, stampEdits }, { repo, head, edits }, unchanged = sourceUnchangedSince) {
@@ -1245,69 +1262,6 @@ async function stopForNewBuild(name, rec, build, port, settings) {
 }
 
 const distOf = (pkg) => path.join(REPO, 'services', pkg, 'dist', 'index.js');
-
-const CUSTOMER_DIST_ENV = 'LOCAL_STACK_CUSTOMER_DIST';
-
-const insideDir = (dir, file) => file === dir || file.startsWith(dir + path.sep);
-
-function checkCustomerDist(raw) {
-  if (typeof raw !== 'string' || raw.trim() === '') return { error: 'no folder given' };
-  if (!path.isAbsolute(raw)) return { error: `the folder must be an absolute path starting with "/" (got "${raw}")` };
-  const dir = path.resolve(raw);
-  let real;
-  try {
-    real = fs.realpathSync(dir);
-    if (!fs.statSync(real).isDirectory()) return { error: `${dir} is not a folder` };
-  } catch {
-    return { error: `${dir} does not exist` };
-  }
-  let home = os.homedir();
-  try {
-    home = fs.realpathSync(home);
-  } catch {}
-  if (!real.startsWith(home + path.sep))
-    return { error: `${dir} is not inside your home folder (${home}); only folders under it are allowed` };
-  const hidden = path
-    .relative(home, real)
-    .split(path.sep)
-    .find((seg) => seg.startsWith('.'));
-  if (hidden) return { error: `${dir} is inside a hidden folder (${hidden}); those are never served` };
-  try {
-    if (!fs.statSync(path.join(real, 'index.html')).isFile()) throw new Error('not a file');
-    if (!insideDir(real, fs.realpathSync(path.join(real, 'index.html')))) throw new Error('index.html points outside');
-  } catch {
-    return { error: `${dir} has no index.html, so it is not a built Customer app` };
-  }
-  if (fs.existsSync(path.join(real, 'package.json')))
-    return { error: `${dir} contains package.json, so it looks like a source folder, not a build output` };
-  return { dir: real };
-}
-
-function customerDistChoice() {
-  const env = process.env[CUSTOMER_DIST_ENV];
-  if (env !== undefined && env !== '') return { source: 'env', raw: env };
-  try {
-    return { source: 'saved', raw: readJson(P.customerDistFile).path };
-  } catch (e) {
-    if (e?.code === 'ENOENT') return { source: 'own' };
-    return { source: 'saved', raw: undefined };
-  }
-}
-
-function activeCustomerDist() {
-  const c = customerDistChoice();
-  if (c.source === 'own') return { source: 'own', dir: P.customerDist };
-  const v = checkCustomerDist(c.raw);
-  return v.error ? { source: c.source, error: v.error } : { source: c.source, dir: v.dir };
-}
-
-function describeCustomerDist() {
-  const a = activeCustomerDist();
-  if (a.source === 'own') return `customer app: this checkout's own build (${P.customerDist})`;
-  const from = a.source === 'env' ? `${CUSTOMER_DIST_ENV} in your shell` : 'saved by "customer-dist"';
-  if (a.error) return `customer app: OVERRIDE UNUSABLE (${from}): ${a.error}. Fix it or run: pnpm local:stack customer-dist --clear`;
-  return `customer app: ${a.dir}  (override, ${from}; never rebuilt or overwritten)`;
-}
 
 function adoptEnvCustomerDist() {
   const c = customerDistChoice();
@@ -1463,7 +1417,7 @@ async function buildBeside(app, dist, env = {}, { packagesReady = false } = {}) 
       process.execPath,
       [viteBin, 'build', `--outDir=${next}`, '--emptyOutDir'],
       `build-${app}`,
-      env,
+      { VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true', ...env },
       path.join(REPO, 'apps', app),
     );
   } else {
@@ -1546,15 +1500,30 @@ function cargoBin(names) {
 }
 
 function ensureRustBinaries(rebuild) {
-  const stale = rustServices()
-    .filter((name) => !profileOff(name))
+  const activeRust = rustServices().filter((name) => !profileOff(name));
+  const head = gitHead();
+  const stamp = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
+  const rustEdits = worktreeEdits(RUST_SOURCE_PATHS);
+  const stampedServices = Array.isArray(stamp.rustServices) ? new Set(stamp.rustServices) : null;
+  if (
+    !rebuild &&
+    stamp.repo === REPO &&
+    stamp.rustHead &&
+    stampedServices &&
+    activeRust.every((n) => stampedServices.has(n) && fs.existsSync(rustBin(n)) && fs.existsSync(rustBinInputsFile(n))) &&
+    stamp.rustEdits === rustEdits &&
+    sourceUnchangedSince(stamp.rustHead, head, RUST_SOURCE_PATHS)
+  ) {
+    return { rustHead: head, rustEdits, rustServices: activeRust, rustChanged: stamp.rustHead !== head };
+  }
+  const stale = activeRust
     .map((name) => ({ name, want: rustBinInputs(name) }))
     .filter(({ name, want }) => {
       const file = rustBinInputsFile(name);
       const have = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
       return rebuild || !fs.existsSync(rustBin(name)) || have !== want;
     });
-  if (stale.length === 0) return;
+  if (stale.length === 0) return { rustHead: head, rustEdits, rustServices: activeRust, rustChanged: true };
   const names = stale.map((s) => s.name);
   say(`  build: ${names.map((n) => `svc-${n}`).join(', ')} (Rust)…`);
   const cargo = cargoBin(names);
@@ -1580,12 +1549,13 @@ function ensureRustBinaries(rebuild) {
     fs.renameSync(next, rustBin(name));
     fs.writeFileSync(rustBinInputsFile(name), `${want}\n`);
   }
+  return { rustHead: head, rustEdits, rustServices: activeRust, rustChanged: true };
 }
 
 async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false } = {}) {
   const act = activeCustomerDist();
   if (act.error) fail(`customer folder override is unusable: ${act.error}\n  Fix it, or run: pnpm local:stack customer-dist --clear`);
-  ensureRustBinaries(rebuild);
+  const rustState = ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
   const customerOk = override
@@ -1614,9 +1584,18 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
 
   if (backendFresh && customerFresh && invState.fresh) {
     say('  build: up to date (use --rebuild to force)');
-    if (stamp.head !== head) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head }, null, 2));
+    if (stamp.head !== head || rustState.rustChanged) {
+      writePrivate(
+        P.buildStamp,
+        JSON.stringify(
+          { ...stamp, head, rustHead: rustState.rustHead, rustEdits: rustState.rustEdits, rustServices: rustState.rustServices },
+          null,
+          2,
+        ),
+      );
+    }
     if (admin) ensureAdminBuilt(rebuild);
-    return;
+    return { backendFresh: true, customerFresh: true, invitationFresh: true };
   }
 
   if (!backendFresh || !customerFresh) forgetBuild('head');
@@ -1704,6 +1683,9 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
         edits,
         backendHead: head,
         backendEdits,
+        rustHead: rustState.rustHead,
+        rustEdits: rustState.rustEdits,
+        rustServices: rustState.rustServices,
         customerHead: override ? after.customerHead : head,
         customerEdits: override ? after.customerEdits : customerEdits,
         builtAt: new Date().toISOString(),
@@ -1715,6 +1697,7 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
     ),
   );
   if (admin) ensureAdminBuilt(rebuild);
+  return { backendFresh, customerFresh, invitationFresh: invState.fresh };
 }
 
 let dbModulesCache = null;
@@ -1881,8 +1864,8 @@ function checkedS2sMode() {
 }
 const UNUSED = `http://${HOST}:1`;
 
-// Session-level advisory locks (`svc-bank` locks.rs, `svc-ledger` reconcile, `svc-quant` run holds) require >= 2 pool slots.
-const TWO_CONN_SERVICES = new Set(['svc-bank', 'svc-ledger', 'svc-quant']);
+// Session-level advisory locks (`svc-bank` locks.rs, `svc-ledger` reconcile) require >= 2 pool slots.
+const TWO_CONN_SERVICES = new Set(['svc-bank', 'svc-ledger']);
 
 function commonEnv(secrets, name, port) {
   return {
@@ -2072,7 +2055,13 @@ async function startNats() {
     P.natsConf,
     `host: ${HOST}\nport: ${PORTS.nats}\nhttp: ${HOST}:${PORTS.natsMonitor}\nserver_name: local-test-stack\njetstream {\n  store_dir: "${P.natsdata}"\n}\n`,
   );
-  const pid = startProc('nats', [P.nats, '-c', P.natsConf], baseEnv(), STATE);
+  const natsEnv = {
+    ...baseEnv(),
+    GOMAXPROCS: '2',
+    GOGC: '30',
+    GOMEMLIMIT: pgDurable() ? '32MiB' : '14MiB',
+  };
+  const pid = startProc('nats', [P.nats, '-c', P.natsConf], natsEnv, STATE);
   await waitHealthy('nats', `http://${HOST}:${PORTS.natsMonitor}/healthz`, pid, 30_000);
 }
 
@@ -2108,15 +2097,34 @@ END $$;`;
 
 export async function forgetOldChain(secrets, { procs = readProcs(), alive = ownedAlive, stop = stopProc, run = psql } = {}) {
   const stopped = [];
+  const dbMods = run === psql ? await loadDbModules() : null;
   for (const { service, schema } of CHAIN_DERIVED) {
     if (alive(procs[service])) {
       say(`  ${service}: ${await stop(service, procs[service])} (a new TEST chain)`);
       stopped.push(service);
     }
-    run(secrets, emptySchemaSql(schema), { db: DB_NAME });
+    if (dbMods) {
+      const sql = dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${DB_NAME}`, {
+        max: 1,
+        onnotice: () => undefined,
+      });
+      try {
+        await sql.unsafe(emptySchemaSql(schema));
+      } finally {
+        await sql.end({ timeout: 2 }).catch(() => {});
+      }
+    } else {
+      run(secrets, emptySchemaSql(schema), { db: DB_NAME });
+    }
     say(`  ${service}: rows from the earlier TEST chain emptied (schema ${schema}); it reads the new chain from block 0`);
   }
   return stopped;
+}
+
+const DEFAULT_CHAIN_BLOCK_SECONDS = 5;
+function chainBlockSeconds(env = process.env) {
+  const parsed = Number(env.LOCAL_STACK_CHAIN_BLOCK_SECONDS ?? DEFAULT_CHAIN_BLOCK_SECONDS);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_CHAIN_BLOCK_SECONDS;
 }
 
 const CHAIN_SEED_MAX_AGE_MS = 12 * 3600_000;
@@ -2168,7 +2176,7 @@ async function catchUpChainClock() {
     const latest = await rpcCall('eth_getBlockByNumber', ['latest', false]);
     const seconds = Math.floor(Date.now() / 1000);
     const behind = seconds - Number(latest.timestamp);
-    if (behind <= 5) return;
+    if (behind <= Math.max(5, chainBlockSeconds() + 2)) return;
     await rpcCall('evm_setTime', [seconds]);
     say(`  chain: its latest block was ${behind} s old; its clock is set to the current time`);
   } catch (err) {
@@ -2193,7 +2201,15 @@ function runSeedScriptAsync(args) {
   return new Promise((resolve) => {
     const child = spawn(tsx, [path.join(protocolDir, 'scripts', 'seed-test-chain.ts'), ...args], {
       cwd: protocolDir,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, PROTOCOL_RPC_URL: GATE_URL, PROTOCOL_CHAIN_ID: String(TEST_CHAIN_ID) },
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        PROTOCOL_RPC_URL: GATE_URL,
+        PROTOCOL_CHAIN_ID: String(TEST_CHAIN_ID),
+        ...(process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS
+          ? { LOCAL_STACK_CHAIN_BLOCK_SECONDS: process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS }
+          : {}),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -2268,7 +2284,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
         await rpcCall('evm_setAutomine', [false]);
         // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
         await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
-        await rpcCall('evm_setIntervalMining', [1]);
+        await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
         if (await chainHasCode(cache.record.factory)) {
           fs.writeFileSync(recordFile, `${JSON.stringify({ ...cache.record, rpcUrl: GATE_URL }, null, 2)}\n`);
           writePrivate(P.chainSeedHash, JSON.stringify({ hash, at: cache.savedAt }));
@@ -2412,7 +2428,7 @@ export function portDecision({ owned, healthy, portInUse }) {
   return portInUse ? 'refuse' : 'start';
 }
 
-async function startNodeService(def, { stop = stopForNewBuild } = {}) {
+async function startNodeService(def, { stop = stopForNewBuild, standalone = false } = {}) {
   const env = def.env();
   const port = Number(env.HTTP_PORT);
   const procs = readProcs();
@@ -2436,7 +2452,7 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const { argv, cwd, extra } = servicePart(def, env);
-  if (!def.rust && runsInHost(def.name)) {
+  if (!def.rust && !standalone && runsInHost(def.name)) {
     const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
     const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
     await waitHealthy(def.name, url, rec.pid);
@@ -2517,20 +2533,35 @@ async function cmdSecondWorker([name, action]) {
 
 async function restartIdentity() {
   say('  identity: restarting so the local test founder pair is the configured pair');
-  await stopProc('identity', readProcs().identity);
   const def = serviceDefs(readJson(P.secrets)).find((d) => d.name === 'identity');
+  const port = Number(def.env().HTTP_PORT);
+  await stopProc('identity', readProcs().identity);
+  for (let i = 0; i < 25 && (await portOpen(port)); i++) await sleep(50);
   await startNodeService(def);
 }
 
-function retireLostAccountFiles() {
+async function retireLostAccountFiles() {
   if (!hasNamedAccountFiles(STATE)) return;
-  const rows = psql(readJson(P.secrets), 'SELECT id FROM identity.users', { db: DB_NAME, tuples: true });
-  const present = new Set(
-    rows
+  const secrets = readJson(P.secrets);
+  let ids;
+  const dbMods = await loadDbModules();
+  if (dbMods) {
+    const sql = dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${DB_NAME}`, {
+      max: 1,
+      onnotice: () => undefined,
+    });
+    try {
+      ids = (await sql`SELECT id::text AS id FROM identity.users`).map((r) => String(r.id).trim().toLowerCase());
+    } finally {
+      await sql.end({ timeout: 2 }).catch(() => {});
+    }
+  } else {
+    ids = psql(secrets, 'SELECT id FROM identity.users', { db: DB_NAME, tuples: true })
       .split('\n')
       .map((l) => l.trim().toLowerCase())
-      .filter(Boolean),
-  );
+      .filter(Boolean);
+  }
+  const present = new Set(ids);
   const lost = lostAccountFiles(STATE, present);
   if (lost.length === 0) return;
   for (const moved of retireAccountFiles(STATE, lost))
@@ -2567,7 +2598,7 @@ async function ensureLocalTestFounders() {
     return;
   }
   retrustOldTestAccounts();
-  retireLostAccountFiles();
+  await retireLostAccountFiles();
   const marker = readJson(P.marker);
   const edgeUrl = urlOf('edge');
   const { vaultPath } = ensureFounderVaultDraft({ stateDir: STATE, marker, edgeUrl, log: say });
@@ -2628,7 +2659,10 @@ function customerSiteEnv(env = process.env) {
 }
 
 // These two read the built app on every request, so a new build of it needs no restart.
-const customerPart = () => scriptPart('customer', customerSiteEnv(), `${CUSTOMER_ORIGIN}/`);
+const customerPart = () => ({
+  ...scriptPart('customer', customerSiteEnv(), `${CUSTOMER_ORIGIN}/`),
+  argv: [process.execPath, SITE_SCRIPT, '__serve-customer'],
+});
 const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_ORIGIN}/`);
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
@@ -3696,9 +3730,14 @@ async function cmdStart(flags) {
   }
   adoptEnvCustomerDist();
   ensureNatsBinary();
+  try {
+    ensureFounderVaultDraft({ stateDir: STATE, marker: readJson(P.marker), edgeUrl: urlOf('edge'), log: say });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
-  await ensureBuilt(flags.includes('--rebuild'), {
+  const buildState = await ensureBuilt(flags.includes('--rebuild'), {
     admin,
     parallelInvitation: on('invitation') && (!only || only.includes('invitation')),
   });
@@ -3714,61 +3753,211 @@ async function cmdStart(flags) {
   const has = (name) => !only || only.includes(name) || again.includes(name);
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
+
+  const printFooter = () => {
+    say('');
+    if (!screeningSet()) {
+      say('  Edge will refuse money reads: edge.screening_unset, until the owner sets a list');
+      say('  (INTAFACED_SANCTIONS_REGIONS / INTAFACED_SANCTIONS_LIST_SOURCE are not set; this script will not invent them.)');
+    } else {
+      say(
+        `  Screening passed through to Edge from ${process.env.INTAFACED_SANCTIONS_REGIONS ? 'your shell' : SCREENING_FILE} (not set by this script).`,
+      );
+    }
+    say('');
+    say(`  ${describeCustomerDist()}`);
+    const pinned = identityFounderEnv();
+    say(
+      pinned.IDENTITY_FOUNDER_NITRO_USER_ID && pinned.IDENTITY_FOUNDER_PHANTOM_USER_ID
+        ? '  Founders: local_test_founder_a and local_test_founder_b are the identity pair on this stack'
+        : '  Founders: pair not pinned (identity and edge must both be up)',
+    );
+    say(`  Open: ${CUSTOMER_ORIGIN}   (register and sign in)`);
+    say(`  Invitation site: ${INVITATION_ORIGIN}   (the public join and partner enquiry forms)`);
+    say(`  Founder console: ${ADMIN_ORIGIN}   (local_test_founder_a / _b; credentials in ${FOUNDER_VAULT_NAME})`);
+    const consoleRec = readProcs().admin;
+    const treasuryUntil = ownedAlive(consoleRec) ? treasuryHeldUntil(consoleRec) : null;
+    say(
+      treasuryUntil !== null
+        ? `  Console treasury doors: LOCAL TEST token on local_test_founder_a's session until ${new Date(treasuryUntil).toISOString()}`
+        : '  Console treasury doors: parked (the console holds no LOCAL TEST treasury token)',
+    );
+    say(`  Stop: pnpm local:stack:stop`);
+  };
+
+  // Fast path: when only the Customer frontend rebuilt (or nothing changed) and the whole stack is already
+  // alive on current build & settings, verify live health in parallel instead of re-checking every part serially.
+  if (buildState.backendFresh && !flags.includes('--rebuild') && !only && !admin && again.length === 0 && staleWanted.length === 0) {
+    const procs = readProcs();
+    const chain = testChain();
+    const vaultPath = path.join(STATE, FOUNDER_VAULT_NAME);
+    let vault = null;
+    try {
+      if (fs.existsSync(vaultPath)) vault = readJson(vaultPath);
+    } catch {}
+    const foundersReady = Boolean(
+      vault &&
+      foundersEnrolled(vault) &&
+      (vault.founders ?? []).every((f) => f.emailConfirmed === true) &&
+      !planFounderIdentityRestart({ enrolled: true, stamp: readFounderPinStamp(STATE), vault }).restartToPin,
+    );
+    const opsPinned =
+      !on('ops') || !opsOutreachEnv().OPS_OUTREACH_CONFIG || procs.ops?.outreachConfig === opsOutreachEnv().OPS_OUTREACH_CONFIG;
+    const venuesWanted = userVenueOn() ? userVenueCount(process.env.LOCAL_STACK_USER_VENUE) : 0;
+    const retrustPending =
+      retrustDecision({
+        publicOrigin: publicOrigin(),
+        durable: process.env.LOCAL_STACK_PG_DURABLE === '1',
+        done: fs.existsSync(path.join(STATE, RETRUST_DONE_FILE)),
+      }) === 'run';
+    const venuePart = venuesWanted >= 1 ? testVenuePart('test-venue') : null;
+    const venueHealth = venuePart && ownedAlive(procs['test-venue']) ? await httpGet(`${urlOf('test-venue')}/health`, 2000) : null;
+    const liveParts =
+      pgRunning() &&
+      ownedAlive(procs.nats) &&
+      (!on('protocol') || !anvilBin(process.env) || ownedAlive(procs.chain)) &&
+      (!on('customer') || (ownedAlive(procs.customer) && onCurrentBuild(procs.customer, customerPart().extra.build))) &&
+      (!on('invitation') || (ownedAlive(procs.invitation) && onCurrentBuild(procs.invitation, invitationPart().extra.build))) &&
+      (!on('apex') || (ownedAlive(procs.apex) && onCurrentBuild(procs.apex, scriptMark()))) &&
+      (!on('rail-statements') ||
+        (ownedAlive(procs['rail-statements']) && onCurrentBuild(procs['rail-statements'], railStatementsPart().extra.build))) &&
+      (venuesWanted < 1 ||
+        (ownedAlive(procs['test-venue']) &&
+          onCurrentBuild(procs['test-venue'], venuePart.extra.build) &&
+          venueHealth?.status === 200 &&
+          venuePart.answers(venueHealth))) &&
+      (venuesWanted < 2 ||
+        (ownedAlive(procs['test-venue-b']) && onCurrentBuild(procs['test-venue-b'], testVenuePart('test-venue-b').extra.build))) &&
+      (!on('test-wallet-provider') ||
+        (ownedAlive(procs['test-wallet-provider']) && onCurrentBuild(procs['test-wallet-provider'], walletProviderPart().extra.build))) &&
+      wanted
+        .filter((d) => !absentWhy(d.name, chain))
+        .every(
+          (d) =>
+            ownedAlive(procs[d.name]) &&
+            onCurrentBuild(procs[d.name], markOf(d)) &&
+            (!restartsOnSettings() || onCurrentSettings(procs[d.name], settingsMark(d.env()))),
+        );
+    if (
+      liveParts &&
+      foundersReady &&
+      opsPinned &&
+      !retrustPending &&
+      fs.existsSync(P.hostReceipt) &&
+      Object.keys(localTestHosts()).length > 0
+    ) {
+      writePrivate(P.s2sMode, `${s2sMode}\n`);
+      say('');
+      const [allOk] = await Promise.all([
+        healthTable(),
+        on('protocol') && ownedAlive(procs.chain) ? catchUpChainClock() : Promise.resolve(),
+      ]);
+      if (allOk) {
+        printFooter();
+        return;
+      }
+      say('  start: fast health check found an unhealthy part; running full start');
+    }
+  }
+
+  const railStatementsPromise =
+    on('rail-statements') && (has('rail-statements') || has('ledger')) ? startRailStatements() : Promise.resolve();
+  railStatementsPromise.catch(() => {});
   const earlySitesPromise = Promise.all([
     on('customer') && has('customer') ? startCustomer() : Promise.resolve(false),
     on('invitation') && has('invitation') ? startInvitation() : Promise.resolve(false),
     on('apex') && has('apex') ? startApex() : Promise.resolve(false),
-    on('rail-statements') && (has('rail-statements') || has('ledger')) ? startRailStatements() : Promise.resolve(),
+    railStatementsPromise,
   ]);
   earlySitesPromise.catch(() => {});
   let resolvePgReady;
   const pgReady = new Promise((r) => {
     resolvePgReady = r;
   });
-  const [{ toStart, agentsEmpty }, , chainRenewed] = await Promise.all([
-    (async () => {
-      await ensurePostgres(secrets);
-      resolvePgReady();
-      const started = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
-      const agentsEmptyLocal = agentsCatalogueOff() && started.some((d) => d.name === 'agents');
-      if (agentsEmptyLocal) await resetAgentsEmptyCatalogue(secrets);
-      if (started.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
-      return { toStart: started, agentsEmpty: agentsEmptyLocal };
-    })(),
-    (async () => {
-      await startNats();
-      await ensureStreams();
-    })(),
-    (async () => {
-      const chainOut =
-        on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
-      const chainAdapters = [];
-      if (userVenueOn() && (has('trade') || has('test-venue'))) {
-        chainAdapters.push(startTestVenue());
-        if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
-      }
-      if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
-      if (chainAdapters.length) await Promise.all(chainAdapters);
-      return chainOut;
-    })(),
-  ]);
+  const pgMigratePromise = (async () => {
+    await ensurePostgres(secrets);
+    resolvePgReady();
+    const started = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
+    const agentsEmptyLocal = agentsCatalogueOff() && started.some((d) => d.name === 'agents');
+    if (agentsEmptyLocal) await resetAgentsEmptyCatalogue(secrets);
+    if (started.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
+    return { toStart: started, agentsEmpty: agentsEmptyLocal };
+  })();
+  const natsPromise = (async () => {
+    await startNats();
+    await ensureStreams();
+  })();
+  const chainAndAdaptersPromise = (async () => {
+    const chainOut =
+      on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
+    const chainAdapters = [];
+    if (userVenueOn() && (has('trade') || has('test-venue'))) {
+      chainAdapters.push(startTestVenue());
+      if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
+    }
+    if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
+    if (chainAdapters.length) await Promise.all(chainAdapters);
+    return chainOut;
+  })();
+  chainAndAdaptersPromise.catch(() => {});
+
+  // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
+  // overlapping completely with Anvil seeding/loading and venue adapter boot.
+  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'pay', 'notify', 'support', 'quant', 'tax', 'ops', 'ws']);
+  const bootstrapIdentity =
+    on('identity') &&
+    has('identity') &&
+    on('edge') &&
+    has('edge') &&
+    runsInHost('identity') &&
+    !ownedAlive(readProcs().identity) &&
+    !identityFounderEnv().IDENTITY_FOUNDER_NITRO_USER_ID;
+  const deferOps =
+    on('ops') &&
+    has('ops') &&
+    !ownedAlive(readProcs().ops) &&
+    !opsOutreachEnv().OPS_OUTREACH_CONFIG &&
+    on('identity') &&
+    on('edge') &&
+    has('identity') &&
+    has('edge');
+
+  const [{ toStart, agentsEmpty }] = await Promise.all([pgMigratePromise, natsPromise]);
+  writePrivate(P.s2sMode, `${s2sMode}\n`);
+  const earlyDefs = wanted.filter((d) => NON_CHAIN_SERVICES.has(d.name) && !(deferOps && d.name === 'ops'));
+  const earlyNames = new Set(earlyDefs.map((d) => d.name));
+  const earlyServicesPromise = Promise.all(
+    earlyDefs.map(async (d) => {
+      if (d.name === 'ledger') await railStatementsPromise;
+      await startNodeService(d, { standalone: bootstrapIdentity && d.name === 'identity' });
+    }),
+  );
+  earlyServicesPromise.catch(() => {});
+
+  const chainRenewed = await chainAndAdaptersPromise;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
   if (agentsEmptyExtra) await resetAgentsEmptyCatalogue(secrets);
   if (extra.includes('agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
-  try {
-    ensureFounderVaultDraft({ stateDir: STATE, marker: readJson(P.marker), edgeUrl: urlOf('edge'), log: say });
-  } catch (err) {
-    fail(err instanceof Error ? err.message : String(err));
-  }
+
+  const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
+  const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
+  const edgeDef = allWanted.find((d) => d.name === 'edge');
+  await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
-  writePrivate(P.s2sMode, `${s2sMode}\n`);
-  await startServices(withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name)));
+  if (edgeDef) await startServices([edgeDef]);
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
-    if (on('ops') && has('ops')) await pinOpsFounders();
+    if (bootstrapIdentity && !isHostedRec(readProcs().identity) && runsInHost('identity')) {
+      await restartIdentity();
+    }
+    if (deferOps) {
+      await startNodeService(serviceDefs(secrets).find((d) => d.name === 'ops'));
+    } else if (on('ops') && has('ops')) {
+      await pinOpsFounders();
+    }
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
@@ -3781,34 +3970,7 @@ async function cmdStart(flags) {
   if (admin && (!only || only.includes('admin') || only.includes('team-tls'))) await startTeamTls();
   say('');
   const allOk = await healthTable();
-  say('');
-  if (!screeningSet()) {
-    say('  Edge will refuse money reads: edge.screening_unset, until the owner sets a list');
-    say('  (INTAFACED_SANCTIONS_REGIONS / INTAFACED_SANCTIONS_LIST_SOURCE are not set; this script will not invent them.)');
-  } else {
-    say(
-      `  Screening passed through to Edge from ${process.env.INTAFACED_SANCTIONS_REGIONS ? 'your shell' : SCREENING_FILE} (not set by this script).`,
-    );
-  }
-  say('');
-  say(`  ${describeCustomerDist()}`);
-  const pinned = identityFounderEnv();
-  say(
-    pinned.IDENTITY_FOUNDER_NITRO_USER_ID && pinned.IDENTITY_FOUNDER_PHANTOM_USER_ID
-      ? '  Founders: local_test_founder_a and local_test_founder_b are the identity pair on this stack'
-      : '  Founders: pair not pinned (identity and edge must both be up)',
-  );
-  say(`  Open: ${CUSTOMER_ORIGIN}   (register and sign in)`);
-  say(`  Invitation site: ${INVITATION_ORIGIN}   (the public join and partner enquiry forms)`);
-  say(`  Founder console: ${ADMIN_ORIGIN}   (local_test_founder_a / _b; credentials in ${FOUNDER_VAULT_NAME})`);
-  const consoleRec = readProcs().admin;
-  const treasuryUntil = ownedAlive(consoleRec) ? treasuryHeldUntil(consoleRec) : null;
-  say(
-    treasuryUntil !== null
-      ? `  Console treasury doors: LOCAL TEST token on local_test_founder_a's session until ${new Date(treasuryUntil).toISOString()}`
-      : '  Console treasury doors: parked (the console holds no LOCAL TEST treasury token)',
-  );
-  say(`  Stop: pnpm local:stack:stop`);
+  printFooter();
   if (!allOk) process.exit(1);
 }
 
@@ -3923,16 +4085,9 @@ async function cmdRestart(
   await start(names.includes('admin') || names.includes('team-tls') || adminWanted() !== 'off' ? [] : ['--no-admin']);
 }
 
-const WS_UPSTREAM_REFUSAL = {
-  code: 'ws.upstream_unset',
-  key: 'CUSTOMER_WS_URL',
-  message: 'CUSTOMER_WS_URL is not wired. The Customer server has no WebSocket upstream.',
-};
 const customerWsUpstream = () => (process.env.LOCAL_STACK_WS_UPSTREAM === 'off' ? '' : urlOf('ws'));
 
 const HOST_SITES = ['customer', 'invitation', 'apex'];
-
-const HOST_RECEIPT_PATH = '/host-dispatch.json';
 
 export function localTestHosts(env = process.env) {
   if (env.LOCAL_STACK_HOSTS === 'off') return {};
@@ -3948,349 +4103,6 @@ async function checkLocalTestHosts() {
   }
   say(`  host dispatch (TEST): ${written ? `receipt ${P.hostReceipt}` : 'no receipt written'}`);
   if (!ok) say('  host dispatch (TEST): exited 1; the Help room shows no host as served');
-}
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.txt': 'text/plain; charset=utf-8',
-  '.map': 'application/json',
-  '.wasm': 'application/wasm',
-  '.webmanifest': 'application/manifest+json',
-};
-
-function indexWithBanner(dist, site) {
-  const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
-  return site === SITES.customer ? html : withTestBanner(html, {});
-}
-
-function serveSigningPage(site, req, res) {
-  const { pathname } = new URL(req.url, 'http://sign.localhost');
-  const name = pathname === '/' ? 'sign.html' : /^\/assets\/[\w.-]+$/.test(pathname) ? pathname.slice(1) : null;
-  const { dir, error } = site.dist();
-  const file = name && !error ? path.join(dir, name) : null;
-  if (!['GET', 'HEAD'].includes(req.method) || !file || !fs.existsSync(file)) {
-    res.writeHead(404, signingSecurityHeaders());
-    return void res.end();
-  }
-  res.writeHead(200, { ...signingSecurityHeaders(), 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-  res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
-}
-
-/** /walk-away as nginx.conf serves it: the page by its one name, a 404 for any other, and never the app. */
-function serveWalkAwayPage(dist, rel, req, res) {
-  const file = path.join(dist, 'walk-away.html');
-  if (rel !== 'walk-away' || !fs.existsSync(file)) {
-    res.writeHead(404, lookSecurityHeaders());
-    return void res.end();
-  }
-  const html = fs.readFileSync(file);
-  res.writeHead(200, { ...lookSecurityHeaders(), 'content-type': MIME['.html'], 'content-length': html.length });
-  res.end(req.method === 'HEAD' ? undefined : html);
-}
-
-const API_SECURITY = apiSecurityHeaders();
-const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
-const CSP_REPORT_PATH = '/__csp-report';
-
-export function customerSecurityHeaders(env = process.env) {
-  const readOrigins = [HL_TESTNET_READ_ORIGIN, HL_TESTNET_READ_ORIGIN.replace('https:', 'wss:')];
-  const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${readOrigins.join(' ')}` : '';
-  return securityHeaders({
-    mediaSrc: "'self' blob:",
-    connectSrc: `'self' http://localhost:${PORTS.edge}${walletReads}`,
-    reportUri: CSP_REPORT_PATH,
-  });
-}
-
-export const SITES = {
-  customer: { label: 'Customer', origin: CUSTOMER_ORIGIN, dist: () => activeCustomerDist(), headers: () => customerSecurityHeaders() },
-  invitation: { label: 'invitation', origin: INVITATION_ORIGIN, dist: () => ({ dir: P.invitationDist, error: null }), headers: () => ({}) },
-  apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: P.apexDist, error: null }), headers: () => ({}), noApi: true },
-};
-
-export function cspReportRows(body, at = new Date().toISOString()) {
-  let parsed;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return [];
-  }
-  const list = Array.isArray(parsed) ? parsed.map((r) => r?.body ?? r) : [parsed?.['csp-report'] ?? parsed];
-  return list
-    .filter((r) => r && typeof r === 'object')
-    .map((r) => ({
-      at,
-      directive: String(r['effective-directive'] ?? r.effectiveDirective ?? r['violated-directive'] ?? '').slice(0, 80),
-      blocked: String(r['blocked-uri'] ?? r.blockedURL ?? '').slice(0, 300),
-      page: String(r['document-uri'] ?? r.documentURL ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
-      source: String(r['source-file'] ?? r.sourceFile ?? '')
-        .replace(/[?#].*$/, '')
-        .slice(0, 300),
-      line: Number(r['line-number'] ?? r.lineNumber ?? 0) || 0,
-      sample: String(r['script-sample'] ?? r.sample ?? '').slice(0, 80),
-    }));
-}
-
-const STATUS_BADGE_PATH = '/api/notify/status/badge.svg';
-export function apiCacheControl(pathname, upstream) {
-  return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
-}
-
-const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
-
-export function proxyHeaders(req, { upgrade = false } = {}) {
-  const headers = {};
-  for (const [k, v] of Object.entries(req.headers)) {
-    const lk = k.toLowerCase();
-    if (['connection', 'keep-alive', 'transfer-encoding', 'upgrade'].includes(lk) && !upgrade) continue;
-    if ((lk.startsWith('x-intafaced-') && !CLIENT_SIGNING_HEADERS.has(lk)) || lk.startsWith('x-service-')) continue;
-    headers[k] = v;
-  }
-  headers['x-forwarded-for'] = forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? HOST, publicOrigin() !== null);
-  headers['x-forwarded-proto'] = 'http';
-  return headers;
-}
-
-export function forwardedFor(incoming, peer, behindFront) {
-  const prior = (Array.isArray(incoming) ? incoming.join(', ') : String(incoming ?? '')).trim();
-  return behindFront && prior ? `${prior}, ${peer}` : peer;
-}
-
-export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
-  const edge = { host: HOST, port: PORTS.edge };
-  const wsRaw = site === SITES.customer ? (process.env.CUSTOMER_WS_URL ?? '').trim() : '';
-  const wsUrl = wsRaw ? new URL(wsRaw) : null;
-  const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
-  const security = site.headers();
-  const encoded = encodedFiles();
-  const send = (res, status, type, body, extra = {}) => {
-    res.writeHead(status, {
-      ...security,
-      'content-type': type,
-      'content-length': Buffer.byteLength(body),
-      'cache-control': 'no-store',
-      ...extra,
-    });
-    res.end(body);
-  };
-  const server = http.createServer((req, res) => {
-    const host = req.headers.host ?? '';
-    if (site === SITES.customer && host === `sign.localhost:${port}`) return serveSigningPage(site, req, res);
-    if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) {
-      res.writeHead(403);
-      return void res.end();
-    }
-    const url = new URL(req.url, site.origin);
-    const p = url.pathname;
-
-    if (p === CSP_REPORT_PATH && site === SITES.customer) {
-      if (req.method !== 'POST') return send(res, 405, 'text/plain; charset=utf-8', 'method not allowed');
-      let body = '';
-      req.setEncoding('utf8');
-      req.on('data', (chunk) => {
-        body += chunk;
-        if (body.length > 64 * 1024) req.destroy();
-      });
-      req.on('end', () => {
-        const rows = cspReportRows(body);
-        try {
-          if (rows.length) {
-            fs.mkdirSync(path.dirname(P.cspViolations), { recursive: true });
-            fs.appendFileSync(P.cspViolations, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-          }
-        } catch (error) {
-          console.error(`CSP report not recorded (${error.message}); csp-report cannot see it`);
-        }
-        for (const r of rows) console.error(`CSP violation: ${r.directive} blocked ${r.blocked || '(inline)'} on ${r.page}`);
-        send(res, 204, 'text/plain; charset=utf-8', '');
-      });
-      return;
-    }
-    if (p === '/api' || p === '/ws' || (site.noApi && p.startsWith('/api/')))
-      return send(res, 404, 'text/plain; charset=utf-8', 'not found');
-    if (p.startsWith('/ws/')) {
-      if (!wsUpstream) return send(res, 503, 'application/json', JSON.stringify(WS_UPSTREAM_REFUSAL));
-      const up = http.request(
-        { ...wsUpstream, method: req.method, path: req.url.slice('/ws'.length), headers: proxyHeaders(req) },
-        (ur) => {
-          res.writeHead(ur.statusCode ?? 502, { ...ur.headers, ...API_SECURITY, 'cache-control': 'no-store' });
-          ur.pipe(res);
-        },
-      );
-      up.on('error', () =>
-        res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'ws_unreachable' })),
-      );
-      return void req.pipe(up);
-    }
-    if (site === SITES.customer && p.startsWith(`${TEST_WALLET_PROVIDER_CLIENT_PATH}/`)) {
-      const rest = req.url.slice(TEST_WALLET_PROVIDER_CLIENT_PATH.length);
-      if (!/^\/client\/[a-z]+$/.test(rest) || req.method !== 'POST')
-        return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found' }));
-      const up = http.request(
-        { host: HOST, port: PORTS['test-wallet-provider'], method: 'POST', path: rest, headers: { 'content-type': 'application/json' } },
-        (ur) => {
-          res.writeHead(ur.statusCode ?? 502, { ...API_SECURITY, 'content-type': 'application/json', 'cache-control': 'no-store' });
-          ur.pipe(res);
-        },
-      );
-      up.on('error', () =>
-        res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'provider_unreachable' })),
-      );
-      return void req.pipe(up);
-    }
-    if (p.startsWith('/api/')) {
-      const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
-        const status = ur.statusCode ?? 502;
-        const { encoding, vary } = apiEncoding(req.method, status, ur.headers, req.headers['accept-encoding']);
-        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
-        if (vary) headers.vary = ur.headers.vary ? `${ur.headers.vary}, Accept-Encoding` : 'Accept-Encoding';
-        if (encoding) {
-          delete headers['content-length'];
-          headers['content-encoding'] = encoding;
-        }
-        res.writeHead(status, headers);
-        if (encoding) sendEncoded(ur, encoding, res);
-        else ur.pipe(res);
-      });
-      up.on('error', () =>
-        res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'edge_unreachable' })),
-      );
-      return void req.pipe(up);
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain; charset=utf-8', 'method not allowed');
-
-    const active = site.dist();
-    if (active.error) {
-      return send(
-        res,
-        503,
-        'text/plain; charset=utf-8',
-        `The Customer folder override is unusable: ${active.error}\nFix it, or run: pnpm local:stack customer-dist --clear`,
-      );
-    }
-    const dist = active.dir;
-
-    if (site === SITES.customer && p === HOST_RECEIPT_PATH) {
-      if (!fs.existsSync(P.hostReceipt)) return send(res, 404, 'text/plain; charset=utf-8', 'no host dispatch receipt');
-      return send(res, 200, MIME['.json'], fs.readFileSync(P.hostReceipt, 'utf8'));
-    }
-
-    let decoded;
-    try {
-      decoded = decodeURIComponent(p);
-    } catch {
-      return send(res, 400, 'text/plain; charset=utf-8', 'bad request');
-    }
-    const rel = path.normalize(decoded).replace(/^([/\\])+/, '');
-    const file = path.join(dist, rel);
-    if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
-    if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
-    let target = null;
-    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html' && rel !== 'sign.html') {
-      try {
-        const real = fs.realpathSync(file);
-        if (!insideDir(dist, real)) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
-        if (fs.statSync(real).isFile()) target = real;
-      } catch {}
-    }
-    if (target) {
-      const immutable = p.startsWith('/assets/');
-      return void encoded.read(target, req.headers['accept-encoding']).then(
-        ({ body, encoding, vary }) => {
-          res.writeHead(200, {
-            ...security,
-            'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
-            'content-length': body.length,
-            'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-store',
-            ...(encoding ? { 'content-encoding': encoding } : {}),
-            ...(vary ? { vary: 'Accept-Encoding' } : {}),
-          });
-          res.end(req.method === 'HEAD' ? undefined : body);
-        },
-        () => send(res, 404, 'text/plain; charset=utf-8', 'not found'),
-      );
-    }
-    if (p.startsWith('/assets/')) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
-    let html;
-    try {
-      html = indexWithBanner(dist, site);
-    } catch {
-      return send(res, 503, 'text/plain; charset=utf-8', `No ${site.label} build found in ${dist}. Run: pnpm local:stack --rebuild`);
-    }
-    res.writeHead(200, {
-      ...security,
-      'content-type': MIME['.html'],
-      'content-length': Buffer.byteLength(html),
-      'cache-control': 'no-store',
-    });
-    res.end(req.method === 'HEAD' ? undefined : html);
-  });
-  server.on('upgrade', (req, socket, head) => {
-    const refuse = (status, reason, payload) => {
-      const body = JSON.stringify(payload);
-      socket.end(
-        `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
-      );
-    };
-    const host = req.headers.host ?? '';
-    if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) return refuse(403, 'Forbidden', { error: 'foreign_host' });
-    if (!wsUpstream) return refuse(503, 'Service Unavailable', WS_UPSTREAM_REFUSAL);
-    if (!req.url.startsWith('/ws/')) return refuse(404, 'Not Found', { error: 'not_found' });
-    const up = http.request({
-      ...wsUpstream,
-      method: req.method,
-      path: req.url.slice('/ws'.length),
-      headers: proxyHeaders(req, { upgrade: true }),
-    });
-    up.on('upgrade', (ur, upSocket, upHead) => {
-      const lines = [`HTTP/1.1 ${ur.statusCode} ${ur.statusMessage}`];
-      for (let i = 0; i < ur.rawHeaders.length; i += 2) lines.push(`${ur.rawHeaders[i]}: ${ur.rawHeaders[i + 1]}`);
-      socket.write(`${lines.join('\r\n')}\r\n\r\n`);
-      if (upHead.length) socket.write(upHead);
-      if (head.length) upSocket.write(head);
-      upSocket.pipe(socket).pipe(upSocket);
-      upSocket.on('error', () => socket.destroy());
-      socket.on('error', () => upSocket.destroy());
-    });
-    up.on('response', (ur) => {
-      const chunks = [];
-      ur.on('data', (chunk) => chunks.push(chunk));
-      ur.on('end', () => {
-        const body = Buffer.concat(chunks);
-        const lines = [`HTTP/1.1 ${ur.statusCode} ${ur.statusMessage}`];
-        for (let i = 0; i < ur.rawHeaders.length; i += 2) {
-          if (/^(transfer-encoding|content-length|connection)$/i.test(ur.rawHeaders[i])) continue;
-          lines.push(`${ur.rawHeaders[i]}: ${ur.rawHeaders[i + 1]}`);
-        }
-        lines.push(`Content-Length: ${body.length}`, 'Connection: close');
-        socket.end(Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\n\r\n`), body]));
-      });
-    });
-    up.on('error', () => refuse(502, 'Bad Gateway', { error: 'ws_unreachable' }));
-    up.end();
-  });
-  server.listen(port, HOST, () => {
-    const active = site.dist();
-    const builtAt = fs.statSync(path.join(active.dir ?? '', 'index.html'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
-    if (!active.error) void encoded.warm(path.join(active.dir, 'assets'), { since: builtAt - 10 * 60_000 });
-  });
-  return server;
 }
 
 function cmdCspReport(args) {

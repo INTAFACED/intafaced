@@ -661,6 +661,7 @@ fn own(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Own, String> {
                 fetch.clone(),
             )) as Arc<dyn svc_agents::navigator::onchain::ports::LinkedWallets>
         }),
+        skip_confirmation: env.str("INTAFACED_BETA_SHORTCUT_CONFIRM") == Some("skip"),
         confirmations: identity.map(|url| {
             IdentityClient::new("svc-agents", url, &secret, fetch.clone(), system_seconds)
                 .with_key(keyed.clone())

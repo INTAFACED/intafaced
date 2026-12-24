@@ -17,6 +17,7 @@ use service_kit::time::Instant;
 use service_kit::trpc::{self, TrpcError};
 
 use crate::db::Store;
+use crate::transfers::step_up::not_asked;
 
 pub use calls::Slice;
 
@@ -592,7 +593,11 @@ impl BankDoor {
                 if g.person && service.is_some() {
                     return Err(forbidden(SESSION_REQUIRED));
                 }
-                access::require_scope(p, g.scope).map_err(TrpcError::guard)?;
+                let scope = match g.scope {
+                    "trade:withdraw" if not_asked(&self.transfers.settings, p) => "bank:write",
+                    scope => scope,
+                };
+                access::require_scope(p, scope).map_err(TrpcError::guard)?;
                 if let Some(tier) = g.tier {
                     access::require_tier(p, tier).map_err(TrpcError::guard)?;
                 }

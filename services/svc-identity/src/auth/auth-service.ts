@@ -31,6 +31,7 @@ import {
 } from '../kyc/capabilities.js';
 import type { KycCapabilitiesOutput, KycCapability } from '@intafaced/contracts/identity-kyc-capabilities';
 import { assertAttemptsLeft, readKycAttempts, type KycAttemptLimit } from '../kyc/attempts.js';
+import { openedLevel } from '../kyc/open-level.js';
 import { TRADING_CAPABILITIES, TRADING_CHECKS_REVIEWER, tradingOnly } from '../kyc/trading-checks.js';
 import type { KycAttempts } from '@intafaced/contracts/identity-kyc-attempts';
 import type { KycCase, KycStaffCase } from '@intafaced/contracts/identity-kyc-cases';
@@ -2903,9 +2904,25 @@ export class AuthService {
     }
   }
 
+  private openLevel: 'full' | null = null;
+
+  /** The beta with TEST money (`betaShortcuts().openLevel`): every account is let in at this level, whatever is on record. */
+  useOpenLevel(level: 'full' | null): void {
+    this.openLevel = level;
+  }
+
+  /** What an account may do, as its sessions and the other services are told. `kycTier` says what is on record. */
   async sessionTier(
     userId: string,
     sql: Queryable = this.sql,
+  ): Promise<{ tier: 'none' | 'basic' | 'full' | 'institutional'; tradingCleared: boolean }> {
+    const recorded = await this.recordedTier(userId, sql);
+    return { ...recorded, tier: await openedLevel(sql, { userId, recorded: recorded.tier, openLevel: this.openLevel }) };
+  }
+
+  private async recordedTier(
+    userId: string,
+    sql: Queryable,
   ): Promise<{ tier: 'none' | 'basic' | 'full' | 'institutional'; tradingCleared: boolean }> {
     const rows = SessionTierRow.array().parse(
       await sql`
@@ -2923,7 +2940,7 @@ export class AuthService {
   }
 
   async kycTier(userId: string, sql: Queryable = this.sql): Promise<'none' | 'basic' | 'full' | 'institutional'> {
-    return (await this.sessionTier(userId, sql)).tier;
+    return (await this.recordedTier(userId, sql)).tier;
   }
 
   async accountState(userId: string): Promise<AccountState | null> {

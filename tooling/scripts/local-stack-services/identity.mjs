@@ -4,7 +4,7 @@ import path from 'node:path';
 import { confirmFounderEmails } from '../local-test-founders.mjs';
 import { founderSignIn, makeContext } from '../local-test-gates.mjs';
 import { publicWords } from '../public-words.mjs';
-import { outerLogin, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
+import { OPEN_LEVEL, outerLogin, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 export const TEST_MEMBERSHIP_TIERS = Object.freeze([
   Object.freeze({
@@ -132,7 +132,9 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_PASSWORD_RESET_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_REQUEST_MAX'),
     IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS: testValue('IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS'),
     IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX'),
-    ...(shortWayIn(PUBLIC_ORIGIN) ? { ...REMEMBERED, INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted', ...outerLogin(secrets) } : {}),
+    ...(shortWayIn(PUBLIC_ORIGIN)
+      ? { ...REMEMBERED, ...OPEN_LEVEL, INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted', ...outerLogin(secrets) }
+      : {}),
     IDENTITY_NEW_DEVICE_CHECK: testValue('IDENTITY_NEW_DEVICE_CHECK'),
     IDENTITY_NEW_DEVICE_TTL_SECONDS: testValue('IDENTITY_NEW_DEVICE_TTL_SECONDS'),
     IDENTITY_NEW_DEVICE_MAX_ATTEMPTS: testValue('IDENTITY_NEW_DEVICE_MAX_ATTEMPTS'),

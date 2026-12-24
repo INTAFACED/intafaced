@@ -9,6 +9,7 @@ import type { Dec, Draft, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
+import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useCuts } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -268,7 +269,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
   const v = r?.preview,
     must = useMust(draft, r),
     ready = awake && must.all;
-  const who = draft.do === 'send' ? known(money.people.read())?.find((x) => x.address === draft.to) : null,
+  const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
         ? `Send to ${who?.name ?? 'this address'}`
