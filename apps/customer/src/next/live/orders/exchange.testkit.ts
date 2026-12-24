@@ -196,6 +196,20 @@ export function exchange() {
       return accepted(o);
     }
     if (intent.reduceOnly && (held === ZERO || held > ZERO === (side === 'buy'))) return refusal('reduce_only', 'nothing to reduce');
+    // Our service: next to a stop and a target for all of it, no limit for all of it.
+    const forAll = (role: Trigger['role']) =>
+      [...orders.values()].some(
+        (one) =>
+          live(one) &&
+          one.symbol === symbol &&
+          one.side === side &&
+          one.reduceOnly &&
+          !one.waitsForEntry &&
+          one.trigger?.role === role &&
+          dec(one.remaining)! >= abs(held),
+      );
+    if (intent.reduceOnly && intent.timeInForce !== 'IOC' && amount >= abs(held) && forAll('stop_loss') && forAll('take_profit'))
+      return refusal('trade.venue_whole_close_taken', 'both already rest (0x1)');
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;

@@ -691,6 +691,14 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   if ('code' in judged) problems.push(judged);
   const price = 'code' in judged ? worst : judged.price;
   const rests = 'code' in judged ? false : judged.rests;
+  // Our service takes one stop, one target and nothing more for all of a position, on every exchange.
+  const forAll = (role: ExitLeg[0]) => exitsOn(position, f.orders, role).some((o) => (dec(o.remaining) ?? ZERO) >= dec(position.size)!);
+  if (limit && whole && !('code' in judged) && forAll('stop_loss') && forAll('take_profit'))
+    stops(
+      'size',
+      'next.whole_close_taken',
+      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move the target instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+    );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
     stops(
