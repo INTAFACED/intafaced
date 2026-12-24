@@ -322,7 +322,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    open = useKnown(plug.positions),
+    p = (open ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
   // One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
@@ -330,7 +331,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     lost = parts.filter((x) => x.state === 'unanswered'),
     told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
     waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
-    clear = parts.every((x) => x.state === 'done');
+    clear = parts.every((x) => x.state === 'done'),
+    // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
+    every = clear && draft.do === 'close all' && open?.length === 0;
   if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -356,7 +359,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         : lost.length
           ? 'Every answer is here now'
           : 'Not all of it is done'
-      : draft.do === 'close all' && !draft.only && !draft.except?.length
+      : every
         ? 'Every trade is closed'
         : draft.do === 'protect'
           ? draft.stop === 'none'
@@ -400,11 +403,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         sub={timeWords(Date.now(), { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
-        {b || !parts.length ? (
-          <p className="lead">
-            {filled && b ? `${many(out.filled, 8)} ${b}${out.price ? ` at ${priced(m, out.price)}` : ''}.` : plain(words)}
-          </p>
-        ) : null}
+        <p className="lead">
+          {filled && b ? `${many(out.filled, 8)} ${b}${out.price ? ` at ${priced(m, out.price)}` : ''}.` : plain(words)}
+        </p>
         {out.earned ? (
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
@@ -449,7 +450,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && clear ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
+        {!need && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
         <Soonest most={rows - 14} />
       </div>
     </>
