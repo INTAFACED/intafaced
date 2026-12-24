@@ -15,7 +15,7 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
-import { attachUserVenueRoutes } from './user-venue-rest.js';
+import { attachUserVenueRoutes, type UserVenueRestDeps } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 
@@ -42,7 +42,12 @@ beforeAll(async () => {
 afterAll(async () => new Promise<void>((r) => server.close(() => r())));
 afterEach(async () => app?.close());
 
-async function mount(door: UserVenueDoor | null, slippageCapBps: number | null = null, verified = true) {
+async function mount(
+  door: UserVenueDoor | null,
+  slippageCapBps: number | null = null,
+  verified = true,
+  marginSamples: UserVenueRestDeps['marginSamples'] = null,
+) {
   app = Fastify();
   const router = door
     ? new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) })
@@ -56,6 +61,7 @@ async function mount(door: UserVenueDoor | null, slippageCapBps: number | null =
     },
     slippageCapBps,
     spreadLimitBps: slippageCapBps === null ? null : 100,
+    marginSamples,
   });
   await app.ready();
   return app;
@@ -122,6 +128,17 @@ describe('/api/v1/venue/*', () => {
     }
     const allowed = await withdraw({ stepUpApprovalId: 'approval-1' });
     expect(allowed.statusCode, allowed.body).toBe(200);
+  });
+
+  // Catches: how near somebody is to liquidation held back until a slow disk has written the note of it for the support desk.
+  it('says the margin of an account while the note of it is still being written, and notes what it said', async () => {
+    const noted: unknown[] = [];
+    await mount(door(), null, true, {
+      keep: (account, read) => (noted.push([account.owner, read.value.equity]), new Promise(() => undefined)),
+    });
+    const answer = await app.inject({ url: `/api/v1/venue/account-summary?owner=${owner}` });
+    expect(answer.statusCode, answer.body).toBe(200);
+    expect(noted).toEqual([[owner, parseAmount(answer.json().value.equity)]]);
   });
 
   // Catches: the beta's skipped confirmation letting an API key withdraw, which the confirmation used to stop as well.

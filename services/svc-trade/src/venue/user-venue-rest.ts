@@ -103,7 +103,7 @@ export interface UserVenueRestDeps {
   converts?: VenueConverts | null;
   deskUsers?: { touch(userId: string): void } | null;
   venueStatements?: VenueStatements | null;
-  marginSamples?: VenueMarginSamples | null;
+  marginSamples?: Pick<VenueMarginSamples, 'keep'> | null;
   venueAdlAcks?: VenueAdlAcks | null;
   now?: () => Date;
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
@@ -885,7 +885,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           detail: `${venue.venue.displayName} reports no account margin summary`,
         });
       const read = await venue.accountSummary(a);
-      await deps.marginSamples?.keep(a, read);
+      // the figure is for somebody who may be near liquidation: it never waits for the disk to have the note of it
+      void deps.marginSamples?.keep(a, read);
       return read;
     },
     '/api/v1/venue/account-history': async (d, q, { account: a }) => {
