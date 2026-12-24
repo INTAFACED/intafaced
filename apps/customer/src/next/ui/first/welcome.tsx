@@ -120,7 +120,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
               </button>
             </form>
             <div className="ft-row">
-              <small>{'Address saved with your copy. No wallet connection.'}</small>
+              <small>Address saved with your copy. No wallet connection.</small>
               <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
                 Find my address
               </button>
@@ -142,7 +142,12 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
                     {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
                   </small>
                 </button>
-              ) : null}
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void sample()}>
+                  <b>Try a sample account</b>
+                  <small>BTC, ETH, SOL · 3 open · 1 without a stop</small>
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -174,6 +179,13 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
             <small>Preview only · Your own trades stay as they are.</small>
           </>
         )}
+        {copy && now?.at === 'failed'
+          ? now.others.map((one) => (
+              <button key={one.address} type="button" className="ft-query" onClick={() => copy.read({ address: one.address })}>
+                Read {one.name}
+              </button>
+            ))
+          : null}
         {why || now?.at === 'failed' || reading ? (
           <p role="status">
             {why ||

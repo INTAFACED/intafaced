@@ -1,22 +1,18 @@
 /** Only for the isolated branch preview. The result is held inside the comparison pane. It never replaces the session's Plug. */
 import { add, cmp, div, mul, sub, toStep } from '../base/dec.ts';
-import { whatIf, type After } from '../live/act.ts';
-import type { Account, Holding, Known, Live, Plug, Position } from '../plug.ts';
+import type { Plug } from '../plug.ts';
 import type { Look } from '../ui/first/entry.ts';
-
-function still<T>(value: T, at: number): Live<T> {
-  const k: Known<T> = { is: 'known', value, at };
-  return { read: () => k, watch: () => () => {} };
-}
+import type { FoundTrade, FoundOrder, FoundCoin } from '../plug/copy.ts';
+import { readBook } from '../ui/first/read.ts';
 export function snapshot(plug: Plug): Look | null {
   if (!document.getElementById('beta-try') || plug.mode !== 'practice') return null;
   const quotes = plug.quotes.read(),
     markets = plug.markets.read();
   if (quotes.is !== 'known' || markets.is !== 'known') return null;
   const time = quotes.at;
-  const rows: Position[] = [];
-  const holdings: Holding[] = [];
-  const orders: NonNullable<After['account']['orders']>[number][] = [];
+  const rows: FoundTrade[] = [];
+  const holdings: FoundCoin[] = [];
+  const orders: FoundOrder[] = [];
   const addTrade = (
     market: string,
     side: 'long' | 'short',
@@ -40,50 +36,31 @@ export function snapshot(plug: Plug): Look | null {
       const trigger = level(by),
         orderId = market + kind;
       orders.push({
-        venueOrderId: orderId,
-        venueClientOrderId: null,
-        symbol: market,
+        id: orderId,
+        market,
         side: side === 'long' ? 'sell' : 'buy',
-        type: 'market',
-        timeInForce: 'GTC',
-        price: trigger,
-        amount: coin,
-        filled: '0',
-        remaining: coin,
-        averagePrice: null,
-        status: 'open',
-        locked: '0',
-        lockedAsset: 'USDC',
-        reduceOnly: true,
-        trigger: {
-          price: trigger,
-          role: kind === 'stop' ? 'stop_loss' : 'take_profit',
-          state: 'waiting',
-          source: 'mark',
-          triggeredAt: null,
-          failure: null,
-        },
+        kind,
+        trigger,
+        price: null,
+        size: coin,
+        closesOnly: true,
+        placed: time,
+        behind: null,
       });
-      return { orderId, trigger, result: null, open: null };
     };
+    exit('stop', stopAt);
+    exit('target', targetAt);
     rows.push({
       market,
       side,
       size: coin,
       entry,
-      mark,
       value,
-      profit,
+      result: profit,
       margin: div(value, leverage, 'half-up'),
       leverage,
-      marginMode: 'cross',
+      isolated: false,
       liquidation: null,
-      share: null,
-      room: null,
-      stop: exit('stop', stopAt),
-      target: exit('target', targetAt),
-      paid: null,
-      openedAt: null,
     });
     return true;
   };
@@ -98,59 +75,27 @@ export function snapshot(plug: Plug): Look | null {
     ['ETH', '3.82'],
   ] as const) {
     const price = quotes.value[asset + '-PERP']!.mark;
-    holdings.push({ asset, amount, price, value: mul(price, amount, 'half-up'), name: asset, where: 'trading', change24h: null });
+    holdings.push({ coin: asset, size: amount, worth: mul(price, amount, 'half-up') });
   }
-  const openProfit = add(...rows.map((p) => p.profit)),
-    marginUsed = add(...rows.map((p) => p.margin));
-  const equity = add('10000', openProfit);
-  holdings.push({ asset: 'USDC', amount: equity, value: equity, name: 'Dollars', price: '1', where: 'trading', change24h: null });
-  const account: Account = {
-    equity,
-    marginUsed,
-    openProfit,
-    free: sub(equity, marginUsed),
-    withdrawable: '0',
-    today: null,
-    everything: add(...holdings.map((h) => h.value!)),
-  };
-  const after: After = {
-    sums: account,
-    account: {
-      positions: rows.map((p) => ({
-        symbol: p.market,
-        side: p.side,
-        size: p.size,
-        entryPrice: p.entry,
-        markPrice: p.mark,
-        unrealisedPnl: p.profit,
-        marginMode: 'cross',
-        margin: p.margin,
-        leverageBps: parseInt(p.leverage, 10) * 10000,
-        liquidationPrice: { known: false },
-      })),
-      orders,
-      protections: null,
-      markets: null,
-      mode: null,
-      crossAvailable: null,
-    },
-  };
-  const positions = still(rows, time),
-    held = still(holdings, time),
-    balance = still(account, time);
-  // Only the scenario reader sees this snapshot. It gets no order actions or access to private account details.
-  const readOnly: Plug = Object.create(null);
-  Object.assign(readOnly, {
-    mode: 'watching',
-    markets: plug.markets,
-    quotes: still(quotes.value, time),
-    quote: (id: string) => (quotes.value[id] ? still(quotes.value[id], time) : plug.quote(id)),
-    daily: plug.daily,
-    positions,
-    holdings: held,
-    account: balance,
-    orders: still([], time),
-    whatIf: (prices: Record<string, string>) => whatIf(prices, after),
+  const dollars = '10000';
+  const total = add(dollars, ...rows.map((p) => p.result), ...holdings.map((h) => h.worth));
+  const reader = readBook(plug, {
+    address: null,
+    at: time,
+    there: total,
+    here: total,
+    elsewhere: null,
+    byKey: null,
+    others: [],
+    restless: null,
+    dollars,
+    trades: rows,
+    orders,
+    coins: holdings,
+    left: [],
+    turned: [],
+    leftInAll: 0,
+    line: null,
   });
-  return { origin: 'sample', plug: readOnly, time };
+  return { origin: 'sample', plug: reader, time };
 }

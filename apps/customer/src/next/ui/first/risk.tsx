@@ -1,5 +1,5 @@
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
-import { useMemo, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { add, cmp, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
@@ -232,9 +232,9 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             'Reading past moves…'
           )}
         </p>
-        <small role="status">{!good ? 'Enter your risk in dollars.' : issue?.words}</small>
+        <small role="status">{!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : issue?.words}</small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
-          <span>{good ? query : 'Enter an amount'}</span>
+          <span>{good ? query : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
           <b>Preview ↗</b>
         </button>
       </div>
@@ -249,6 +249,11 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
     m = useMarket(trade.market);
   const candles = useKnown(useMemo(() => plug.candles(trade.market, '1h'), [plug, trade.market]));
   const [distance, move] = useState(2);
+  const chart = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = chart.current;
+    if (node?.closest('.ph')) node.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, []);
   const side = trade.side,
     mark = trade.mark,
     down = side === 'long';
@@ -256,13 +261,14 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
   const level = mul(mark, down ? sub('1', fraction) : add('1', fraction), 'half-up');
   const stop = m ? toStep(level, m.priceStep(level), 'half-up') : null;
   const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
-  const result = valid ? source.whatIf({ [trade.market]: stop }).positions.find((p) => p.market === trade.market) : null;
+  const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
+  const result = scenario?.positions.find((p) => p.market === trade.market);
   const before =
     result?.ends === 'liquidation' ||
     (stop && trade.liquidation && (down ? cmp(stop, trade.liquidation) <= 0 : cmp(stop, trade.liquidation) >= 0));
   const symbol = m?.base ?? trade.market;
   return (
-    <div className="ft-stop-edit">
+    <div ref={chart} className="ft-stop-edit">
       <div className="ft-row">
         <h2>
           {symbol} {side} · {many(trade.size, 10)} {symbol}
@@ -298,10 +304,18 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
         {before ? (
           <p>Liquidation could come before this stop.</p>
         ) : result ? (
-          <div className="ft-row">
-            <span>At this price · before fees</span>
-            <b className={tone(result.profit)}>{cash(result.profit, true)}</b>
-          </div>
+          <>
+            {scenario?.change !== undefined ? (
+              <div className="ft-row">
+                <span>From now · before fees</span>
+                <b className={tone(scenario.change)}>{cash(scenario.change, true)}</b>
+              </div>
+            ) : null}
+            <div className="ft-row">
+              <small>From entry · before fees</small>
+              <span>{cash(result.profit, true)}</span>
+            </div>
+          </>
         ) : (
           <small>Waiting for a valid stop price.</small>
         )}

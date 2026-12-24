@@ -4,7 +4,6 @@ import { usePart } from '../../base/use-live.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Known, Plug, Position } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
-import type { CopyPart } from './copy.ts';
 import { useWould } from '../glass/would.ts';
 
 export const example = (live: Known<readonly Position[]>): string => {
@@ -49,7 +48,7 @@ export function useFirst() {
   const gaps = useKnown(plug.money?.gaps);
   const saved = useMemo(() => plug.kept?.('first-look-dismissed', false), [plug]);
   const dismissed = useKnown(saved);
-  const copy = (plug as Plug & { copy?: CopyPart }).copy;
+  const copy = plug.copy;
   const now = useKnown(copy?.now);
   const [page, set] = useState<'begin' | 'show' | 'no'>('begin');
   const [book, read] = useState<Look | null>(null);
@@ -66,7 +65,8 @@ export function useFirst() {
     !orders.value &&
     fills.is === 'known' &&
     !fills.value &&
-    !gaps?.some((g) => g.id === 'trading') &&
+    (!plug.money || (plug.money.gaps.read().is === 'known' && gaps?.length === 0)) &&
+    plug.daily?.todo.read().is === 'known' &&
     todo?.some((t) => t.id === 'trade' && t.state === 'open');
   const ready =
     trades.is === 'known' &&
@@ -76,7 +76,18 @@ export function useFirst() {
     account.value &&
     !gaps?.some((g) => g.id === 'trading');
   const visible = available && (page === 'show' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
-  const copied = visible && now?.at === 'copied' && !!ready;
+  // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
+  const stamp = now?.at === 'copied' ? now.made.copied : 0;
+  const current = usePart(plug.positions, () => {
+    const state = plug.positions.read();
+    return !!stamp && state.is === 'known' && state.at >= stamp;
+  });
+  const refreshed = usePart(plug.account, () => {
+    const state = plug.account.read();
+    return !!stamp && state.is === 'known' && state.at >= stamp;
+  });
+  const copied =
+    visible && now?.at === 'copied' && !!ready && current.is === 'known' && current.value && refreshed.is === 'known' && refreshed.value;
   const active = visible && (now?.at === 'read' || now?.at === 'copied' || !!book);
   const leave = useCallback(() => {
     read(null);
