@@ -151,12 +151,19 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 /** A list of ledger updates with fewer entries than this was not cut short by the venue. */
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
+const LONG_LEDGERS_KEPT = 50;
 
 interface ListedWithdrawal {
   readonly type: 'send' | 'withdraw';
   readonly time: Json | undefined;
   readonly hash: Json | undefined;
   readonly delta: { readonly [key: string]: Json };
+}
+
+/** An account's ledger updates from before `startTime`, all of them. */
+interface LongLedger {
+  readonly before: readonly Json[];
+  readonly startTime: number;
 }
 
 /** The entry of the withdrawal signed with `nonce`: a fast one's `send`, or the bridge's `withdraw`. */
@@ -266,6 +273,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
+  private readonly longLedgers = new Map<string, LongLedger>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
@@ -1518,6 +1526,36 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * Everything the venue lists for the account besides fills and funding, oldest first. A page that may be cut is followed by one from its
+   * last millisecond on, which lists that millisecond again and whole: so its entries are taken from there, and two equal ones both stay.
+   * A list that can't be read to its end is refused, never handed on as if it were whole.
+   *
+   * What is listed never changes, so a long list is kept up to its last page, and the next look asks for that one only: the account of
+   * 24 Dec 2026 with 31,000 entries takes 25 reads, more than one account may spend in a minute, and goes on where it stopped.
+   */
+  private async ledgerUpdates(user: string): Promise<readonly Json[]> {
+    const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
+    let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
+    for (;;) {
+      const page = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
+      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return [...before, ...page];
+      const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
+      if (lastTime === startTime)
+        throw refusal(this.venue.id, 'venue_rejected', `${page.length} ledger updates at ${startTime}: cannot page past them`);
+      before = [...before, ...page.filter((entry) => timeOf(entry) < lastTime)];
+      startTime = lastTime;
+      if (startTime > (this.longLedgers.get(user)?.startTime ?? 0)) this.keepLongLedger(user, { before, startTime });
+    }
+  }
+
+  private keepLongLedger(user: string, read: LongLedger): void {
+    this.longLedgers.delete(user);
+    const [oldest] = this.longLedgers.keys();
+    if (oldest !== undefined && this.longLedgers.size >= LONG_LEDGERS_KEPT) this.longLedgers.delete(oldest);
+    this.longLedgers.set(user, read);
+  }
+
+  /**
    * The account's own entry for the withdrawal signed with `nonce`, or null while the venue lists none. The whole list is read first: the
    * account's deposits and departures read the same one, so any number of withdrawals costs one read.
    *
@@ -1583,14 +1621,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, updates, mids] = await Promise.all([
-        ways.open(),
-        this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }),
-        this.info({ type: 'allMids' }),
-      ]);
+      const [open, updates, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
-      const openingFee = owesOpeningFee(arr(updates, 'ledger updates'), user) ? OPENING_FEE : ZERO;
+      const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
         network: chain.network,
@@ -1669,7 +1703,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const user = this.user(account);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueDeparture[] = [];
     for (const entry of raw) {
@@ -1719,7 +1753,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const user = this.user(account);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueOwnMove[] = [];
     for (const entry of raw) {
@@ -1778,7 +1812,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
     const user = this.user(account);
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: AccountCredit[] = [];
     for (const entry of raw) {
@@ -1920,7 +1954,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
       );
     }
-    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: b, startTime: 0 }), 'ledger updates');
+    const raw = await this.ledgerUpdates(b);
     const seen = new Map<string, number>();
     const claims: UserVenueBuilderClaim[] = [];
     for (const entry of raw) {

@@ -276,4 +276,50 @@ describe('the withdrawals an account signed', () => {
     expect(await s.statuses([arrived])).toEqual([`done ${hash(arrived)}`]);
     expect(s.starts).toEqual([]);
   });
+
+  // Catches: the newest deposits, arrivals and moves out missing without a word once the venue cuts a long list (#17298), and an entry lost or told twice where two pages meet.
+  it('stand in a list read to its end, with the deposits, arrivals and other moves out, each entry once', async () => {
+    const day = START - 90 * 86_400_000;
+    // The cut falls between two equal entries of one millisecond: both are real, and each is told once.
+    const busy = Array.from({ length: 2 * VENUE_CUTS_AT }, (_, i) => deposit(day + Math.max(i, VENUE_CUTS_AT)));
+    busy.splice(0, VENUE_CUTS_AT - 1, ...Array.from({ length: VENUE_CUTS_AT - 1 }, (_, i) => deposit(day + i)));
+    const sent = (time: number, user: string, destination: string) => ({
+      time,
+      hash: hash(time),
+      delta: { type: 'internalTransfer', usdc: '5.0', fee: '0.0', user, destination },
+    });
+    const own = {
+      time: START - 1_000,
+      hash: hash(9),
+      delta: { type: 'subAccountTransfer', usdc: '7.0', user: OWNER, destination: STRANGER },
+    };
+    const newest = [deposit(START - 4_000), sent(START - 3_000, STRANGER, OWNER), sent(START - 2_000, OWNER, STRANGER), own];
+    const ledger = [...busy, ...newest];
+    const s = account({ [OWNER]: ledger });
+    const who = { venueId: s.venue.venue.id, owner: OWNER, subAccount: null };
+
+    const deposits = (await s.venue.deposits(who)).value;
+    expect(deposits[0]?.seenAt).toEqual(new Date(START - 4_000));
+    expect(deposits).toHaveLength(busy.length + 1);
+    expect(new Set(deposits.map((d) => d.depositRef)).size).toBe(busy.length + 1);
+    expect((await s.venue.arrivals(who)).value.at(-1)).toMatchObject({ kind: 'transfer_in', arrivedAt: new Date(START - 3_000) });
+    expect((await s.venue.departures(who)).value.map((d) => d.leftAt)).toEqual([new Date(START - 2_000)]);
+    expect((await s.venue.ownMoves(who)).value.map((m) => m.movedAt)).toEqual([new Date(START - 1_000)]);
+    expect(s.starts).toHaveLength(3);
+
+    // What was read stays, so a list longer than one account's share of the venue's room still gets to its end.
+    s.tick(READ_FRESH_MS.history);
+    ledger.push(deposit(START - 500));
+    const later = (await s.venue.deposits(who)).value;
+    expect(later[0]?.seenAt).toEqual(new Date(START - 500));
+    expect(new Set(later.map((d) => d.depositRef)).size).toBe(busy.length + 2);
+    expect(s.starts).toHaveLength(4);
+  });
+
+  // Catches: a list that can't be read to its end shown as if it were whole, or asked for again and again.
+  it('are refused, not shown short, where one millisecond holds more than the venue lists', async () => {
+    const s = account({ [OWNER]: Array.from({ length: VENUE_CUTS_AT + 1 }, () => deposit(START - 1_000)) });
+    await expect(s.venue.deposits({ venueId: s.venue.venue.id, owner: OWNER, subAccount: null })).rejects.toThrow('cannot page past them');
+    expect(s.starts).toEqual([0, START - 1_000]);
+  });
 });
