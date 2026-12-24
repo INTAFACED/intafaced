@@ -269,6 +269,18 @@ function At({ page, at }: { page: Page; at: number }): JSX.Element {
   );
 }
 
+/** Each range in its whole word and in two letters: beside a narrow chart the switch grows shorter before anything else goes. */
+const BRIEF: Partial<Record<Span, string>> = { '1D': '1D', '1W': '1W', '1M': '1M', '3M': '3M', '1Y': '1Y' };
+const BOTH = spans.map(
+  ([k, w]) =>
+    [
+      k,
+      <span key={k} className="both">
+        <span>{w}</span>
+        <abbr title={w}>{BRIEF[k] ?? w}</abbr>
+      </span>,
+    ] as const,
+);
 function CoinIs({
   id,
   shown,
@@ -361,7 +373,7 @@ function CoinIs({
         <div className="c-name">
           <h1>{a.name ?? a.symbol}</h1>
           <p>
-            {a.symbol}
+            <b>{a.symbol}</b>
             {where ? ` on ${where}` : ''}, {GROUP[a.group]}
           </p>
         </div>
@@ -377,7 +389,7 @@ function CoinIs({
           <small>One candle</small>
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
-        <Lens<Span> of={spans} on={span} set={set} label="How far back" />
+        <Lens<Span> of={BOTH} on={span} set={set} label="How far back" />
         <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
           <Sign of="go" />
           <span>Open on the desk</span>

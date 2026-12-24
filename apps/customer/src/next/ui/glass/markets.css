@@ -390,11 +390,21 @@
     opacity: 1;
   }
   & .m-name {
+    display: flex;
+    align-items: baseline;
     text-align: left;
     color: var(--w1);
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* A long name is cut, its symbol never. */
+    & > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & small,
+    & i {
+      flex: none;
+    }
     & small {
       color: var(--w3);
       font-size: 11px;
@@ -408,7 +418,7 @@
       border-radius: 50%;
       background: var(--w2);
       margin-left: 7px;
-      vertical-align: 2.5px;
+      align-self: center;
     }
   }
   & .m-line .way {

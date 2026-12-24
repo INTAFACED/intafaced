@@ -202,6 +202,14 @@
     }
   }
 }
+.glass .c-head .c-name p b {
+  font-weight: 600;
+  color: var(--w1);
+}
+.glass .c-head .both > abbr {
+  display: none;
+  text-decoration: none;
+}
 .glass .c-len {
   display: flex;
   align-items: center;
@@ -334,14 +342,49 @@
     gap: 9px;
     padding-inline: 16px 10px;
   }
-  .glass .c-head .c-price {
-    margin-left: 0;
+  /* What is traded stands over its price: the buttons beside it buy and sell that, so it never goes. */
+  .glass .coin-main > .c-head {
+    display: grid;
+    grid-template: 17px 22px / auto minmax(0, 1fr) auto auto;
+    align-content: center;
+    & > .face,
+    & > .lens,
+    & > .c-desk {
+      grid-row: 1/3;
+    }
+    & .c-name,
+    & .c-price {
+      grid-column: 2;
+      margin: 0;
+    }
+    & .c-name p {
+      display: block;
+      line-height: 17px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & .c-price strong {
+      font-size: 18px;
+    }
+    & .lens {
+      --bp: 6px;
+    }
+    & .c-desk {
+      grid-column: 4;
+    }
+    & h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
   }
-  .glass .c-head .lens {
-    --bp: 6px;
+  .glass .c-head .both > span {
+    display: none;
   }
-  .glass .c-desk,
-  .glass .c-name,
+  .glass .c-head .both > abbr {
+    display: inline;
+  }
   .glass .c-facts > :nth-child(n + 5) {
     display: none;
   }

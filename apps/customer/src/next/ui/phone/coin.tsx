@@ -347,6 +347,7 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
       ) : (
         `Set a ${what}`
       )}
+      <Sign of="go" />
     </button>
   );
   return (
