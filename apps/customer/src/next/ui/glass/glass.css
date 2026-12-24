@@ -1129,8 +1129,12 @@ body {
   }
 }
 @container own (max-width: 374px) {
-  .home .coins .have .made {
+  .home .coins .have .made,
+  .home .offer .have .far {
     display: none;
+  }
+  .home .offer .have .n {
+    width: 72px;
   }
 }
 @container mid (max-width: 386px) {
