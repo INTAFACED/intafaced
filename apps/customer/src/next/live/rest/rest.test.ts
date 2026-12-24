@@ -201,13 +201,13 @@ describe('questions about the own account', () => {
       lines: [{ amount: '1000' }, { amount: '399.5' }, { amount: '600.5' }],
     });
     // Catches: "Spending $0.00" for somebody whose money there only can't be moved, and a held line in the middle of what makes up the sum.
-    const at = (name: string, mayLeave: string, stuck: readonly (readonly [string, string])[]) =>
+    const lies = (name: string, mayLeave: string, stuck: readonly (readonly [string, string])[]) =>
       partial<Place>({ name, mayLeave, stuck: stuck.map(([words, amount]) => ({ why: 'other', words, amount, until: null })) });
     reads.places.set(
       known([
-        at('Trading', '11263.89', [['In coins', '59936.11']]),
-        at('Your wallet', '5678.18', []),
-        at('Spending', '0', [['In Spending', '1450']]),
+        lies('Trading', '11263.89', [['In coins', '59936.11']]),
+        lies('Your wallet', '5678.18', []),
+        lies('Spending', '0', [['In Spending', '1450']]),
       ]),
     );
     reads.mayLeave.set(known('16942.07'));
