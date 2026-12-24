@@ -16,6 +16,8 @@ export const ACCOUNT_READ_FAILURES = [
   'no_answer',
   'unreadable',
   'too_many_waiting',
+  /** Said to somebody without an account who asked again and again. */
+  'too_often',
 ] as const;
 export const ACCOUNT_COPY_REFUSALS = ['has_traded', 'money_on_its_way', 'read_again'] as const;
 
@@ -51,6 +53,8 @@ const source = {
 /** Everything the copy will hold, worked out by the play-money exchange's own rules before anything is saved. */
 export const accountFoundSchema = z.object({
   ...source,
+  /** What the exchange counted for it from its first day until it was read, with vaults, staking and what came in and went out. Null: not known, or not yet. */
+  history: z.array(z.object({ at: z.string(), worth: amount })).nullable(),
   /** Without the open results. */
   dollars: amount,
   positions: z.array(
@@ -89,22 +93,22 @@ export const accountFoundSchema = z.object({
   coins: z.array(z.object({ coin: z.string(), size: amount, worth: amount })),
 });
 
+const accountReadingSchema = z.object({
+  id: z.string(),
+  state: z.enum(['waiting', 'reading', 'failed', 'done']),
+  /** How many people are read first. */
+  ahead: z.number().int(),
+  failure: z.enum(ACCOUNT_READ_FAILURES).nullable(),
+  /** What was pasted is a key that only trades for an account. That account was read. */
+  byKey: z.boolean(),
+  /** Other accounts of the same person there, with money and trades of their own that are not in this one. */
+  others: z.array(z.object({ name: z.string(), address: z.string() })),
+  found: accountFoundSchema.nullable(),
+});
+
 export const accountCopyViewSchema = z.object({
   /** The last address the person asked for. It is remembered for a quarter of an hour. */
-  reading: z
-    .object({
-      id: z.string(),
-      state: z.enum(['waiting', 'reading', 'failed', 'done']),
-      /** How many people are read first. */
-      ahead: z.number().int(),
-      failure: z.enum(ACCOUNT_READ_FAILURES).nullable(),
-      /** What was pasted is a key that only trades for an account. That account was read. */
-      byKey: z.boolean(),
-      /** Other accounts of the same person there, with money and trades of their own that are not in this one. */
-      others: z.array(z.object({ name: z.string(), address: z.string() })),
-      found: accountFoundSchema.nullable(),
-    })
-    .nullable(),
+  reading: accountReadingSchema.nullable(),
   /** The play-money account that stands here now. */
   stands: z.string(),
   /** The person has traded on it or moved money, so nothing takes its place without their yes. */
@@ -145,6 +149,7 @@ const refusals: Refusals = Object.freeze({
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const PUBLIC = '0x2222222222222222222222222222222222222222';
+const VISITOR = '11111111-1111-4111-8111-111111111111';
 
 /** What was read, and what stands here now. */
 export const ACCOUNT_COPY_GET = defineProcedure({
@@ -162,6 +167,20 @@ export const ACCOUNT_COPY_GET = defineProcedure({
   ],
 });
 
+const borrowedBooksSchema = z.object({
+  books: z.array(
+    z.object({
+      id: z.string(),
+      worth: amount,
+      trades: z.number().int(),
+      /** The largest first. */
+      markets: z.array(z.string()),
+      /** How many of them have no stop. */
+      noStop: z.number().int(),
+    }),
+  ),
+});
+
 /** Real books from the public chain, for whoever has no address of their own at hand. Empty: they are being picked, or none was found. */
 export const ACCOUNT_COPY_BOOKS = defineProcedure({
   ...base,
@@ -171,19 +190,7 @@ export const ACCOUNT_COPY_BOOKS = defineProcedure({
   access: READ,
   refusals,
   input: z.object({}),
-  output: z.object({
-    books: z.array(
-      z.object({
-        id: z.string(),
-        worth: amount,
-        trades: z.number().int(),
-        /** The largest first. */
-        markets: z.array(z.string()),
-        /** How many of them have no stop. */
-        noStop: z.number().int(),
-      }),
-    ),
-  }),
+  output: borrowedBooksSchema,
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: null },
@@ -265,5 +272,48 @@ export const ACCOUNT_COPY_FORGET = defineProcedure({
   samples: [
     { verdict: 'accept', input: { owner: OWNER, stands: '7' } },
     { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});
+
+/**
+ * The same reading for somebody without an account here, who only looks: nothing is copied, and the address is written down nowhere. `visitor` is a
+ * name the browser makes up that nobody can guess: whoever has it sees this reading, for a quarter of an hour. With neither an address nor a book
+ * it says how far the last one is. All of it travels in the body, so neither stands in a log.
+ */
+export const ACCOUNT_LOOK_READ = defineProcedure({
+  ...base,
+  name: 'trade.accountLook.read',
+  kind: 'mutation',
+  path: 'accountLook.read',
+  access: { caller: 'public' },
+  refusals,
+  input: z.union([
+    z.strictObject({ visitor: z.string().guid(), address: z.string().max(200) }),
+    z.strictObject({ visitor: z.string().guid(), book: z.string().max(40) }),
+    z.strictObject({ visitor: z.string().guid() }),
+  ]),
+  output: z.object({ reading: accountReadingSchema.nullable() }),
+  samples: [
+    { verdict: 'accept', input: { visitor: VISITOR, address: PUBLIC } },
+    { verdict: 'accept', input: { visitor: VISITOR, book: '1766570000000-1' } },
+    { verdict: 'accept', input: { visitor: VISITOR } },
+    { verdict: 'refuse', input: { address: PUBLIC } },
+    { verdict: 'refuse', input: { visitor: 'me', address: PUBLIC } },
+  ],
+});
+
+/** The books of `accountCopy.books`, for somebody without an account here. */
+export const ACCOUNT_LOOK_BOOKS = defineProcedure({
+  ...base,
+  name: 'trade.accountLook.books',
+  kind: 'query',
+  path: 'accountLook.books',
+  access: { caller: 'public' },
+  refusals,
+  input: z.object({}),
+  output: borrowedBooksSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: null },
   ],
 });

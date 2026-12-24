@@ -9,6 +9,9 @@ import { inNext } from './next-paths';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
+/** The new front's files: what each of its pages starts with. */
+const both = (name: string) => [`/${name}.js`, `/${name}.woff2`];
+const FILES = { start: ['/boot.js', '/boot.css'], desk: both('desk'), home: both('home'), phone: both('phone'), door: both('door') };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -16,6 +19,7 @@ afterEach(() => {
   for (const name of ['data-boot', 'data-product', ASKING, FOR_EVERYBODY]) html.removeAttribute(name);
   localStorage.clear();
   sessionStorage.clear();
+  document.head.querySelectorAll('link').forEach((one) => one.remove());
 });
 
 describe('index.html and the frame', () => {
@@ -32,7 +36,11 @@ it.each([
   ['a new browser at Home', '/home', { everybody: true }, true],
   ['a new browser at the sign-in page', '/login', { everybody: true }, true],
   ['a new browser that makes an account', '/register', { everybody: true }, true],
-  ['a new browser at a page only today’s app has', '/verification', { everybody: true }, false],
+  ['a new browser at an address that only today’s app had', '/verification', { everybody: true }, true],
+  ['somebody who presses the link in a mail', '/confirm-email', { memory: true }, true],
+  ['somebody who presses a link from Support', '/support/guest/verify', { everybody: true, memory: true }, false],
+  ['a browser that had it before, at an address from a notice', '/trade/positions', { memory: true }, true],
+  ['a browser that never had it, there', '/trade/positions', {}, false],
   ['a browser that just heard a no', '/home', { everybody: true, no: true }, false],
   ['a new browser while the new front is for a few', '/home', {}, false],
   ['a browser that had it before', '/home', { memory: true }, true],
@@ -41,7 +49,29 @@ it.each([
   if (is.everybody) html.setAttribute(FOR_EVERYBODY, '');
   if (is.memory) localStorage.setItem(FRONT_MEMORY, 'next');
   if (is.no) couldNotOpen();
-  new Function(bootScript([]))();
+  new Function(bootScript([], FILES))();
   expect(html.hasAttribute(ASKING)).toBe(asks);
   expect(remembersNext() && inNext(pathname)).toBe(asks);
+});
+
+// Catches: a page of the new front whose own files come only after the server has said who this is, or the files of another one in their place.
+it.each([
+  ['/home', 1440, 'home'],
+  ['/coin/BTC', 1440, 'home'],
+  ['/trade/futures', 1440, 'desk'],
+  ['/login', 393, 'door'],
+  ['/trade/futures', 393, 'phone'],
+])('asks for everything at once that %s starts with in a window of %i', (pathname, width, own) => {
+  vi.stubGlobal('location', { pathname, search: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  localStorage.setItem(FRONT_MEMORY, 'next');
+  new Function(bootScript([], FILES))();
+  const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
+  expect(hints).toEqual([
+    ['modulepreload', '/boot.js', null],
+    ['preload', '/boot.css', 'style'],
+    ['modulepreload', `/${own}.js`, null],
+    ['preload', `/${own}.woff2`, 'font'],
+  ]);
 });

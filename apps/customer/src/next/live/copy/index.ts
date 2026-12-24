@@ -12,12 +12,14 @@ import type { Known } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Store } from '../store';
+import { readBook } from './read-book';
 import {
   ASKS,
   bookOf,
   BY_KEY,
   CLEAR_ASKS,
   failed,
+  historyOf,
   leftOf,
   lineOf,
   NO_WALLET,
@@ -34,8 +36,10 @@ export interface CopyDeps {
   api(): ApiClient;
   /** Whose play-money account it is. */
   readonly owner: Store<{ readonly address: string | null; readonly unknown: boolean }>;
-  /** Another account stands there now, so everything read of the one before is over. */
+  /** Another account stands there now, or its past has come, so everything that was read before is over. */
   changed(): void;
+  /** What was traded before the copy is still being read, or it isn't. */
+  coming(yes: boolean): void;
 }
 
 /** The first who asks waits while they are picked. After that they stay for half an hour. */
@@ -73,6 +77,7 @@ function foundOf(reading: Reading): Found | null {
   if (!found) return null;
   return {
     ...sourceOf(found, reading),
+    history: historyOf(reading),
     dollars: found.dollars,
     trades: found.positions.map(({ symbol, leverage, ...trade }) => ({ ...trade, market: symbol, leverage: String(leverage) })),
     orders: found.orders.map(({ symbol, price, limit, placedAt, ...order }) => ({
@@ -120,7 +125,7 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
   return { at: 'copied', made, found, asks: clearing && refused === 'has_traded' ? CLEAR_ASKS : null, refused: clearing ? no : null };
 }
 
-export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
+export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart {
   const now = cell<CopyNow>();
   let whose: string | null = null;
   let view: View | null = null;
@@ -134,12 +139,15 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
   const show = (next: View) => {
     const before = view;
+    const [came, waits] = [before, next].map((one) => one?.copy?.past?.state === 'coming') as [boolean, boolean];
     view = next;
+    coming(waits);
     say(nowOf(next, pressed));
-    if (before && before.stands !== next.stands) changed();
+    // once its past is there, everything that shows it is read again
+    if (before && (before.stands !== next.stands || (came && !waits))) changed();
   };
 
-  /** Once it is there, everything that shows the past is read again. */
+  /** Asks for the past of a copy until it is there. */
   async function awaitPast(mine: number, of: string): Promise<void> {
     for (let asked = 0; asked < PAST_ASKED_MOST && view?.copy?.past?.state === 'coming'; asked++) {
       await new Promise((go) => setTimeout(go, PAST_EVERY_MS));
@@ -148,7 +156,6 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
       if (mine !== turn) return;
       if (!answer.ok || answer.data.copy?.past?.state === 'coming') continue;
       show(answer.data);
-      changed();
     }
   }
 
@@ -212,6 +219,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     pressed = null;
     last = { at: 'none' };
     const mine = ++turn;
+    coming(false);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
     if (address !== null) void follow(mine, address).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
   }
@@ -233,6 +241,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
 
   let stop: () => void = () => undefined;
   return {
+    view: readBook,
     books: {
       read: books.read,
       watch(onChange) {

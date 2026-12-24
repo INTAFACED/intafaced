@@ -5,8 +5,10 @@
  * normal setting, and in every browser that has no such setting, nothing is touched.
  */
 const NORMAL = 17,
-  MOST = 1.2,
-  NARROWEST = 320;
+  // The largest of the iPhone's ordinary sizes is 23 pixels. On its smallest screen that leaves 276, and every page is drawn whole there (ui/phone/narrow.css).
+  // Whoever needs it larger still enlarges the page with two fingers.
+  MOST = 1.36,
+  NARROWEST = 276;
 
 /** How much larger: 1 at the normal setting and below it. */
 export function largerBy(): number {

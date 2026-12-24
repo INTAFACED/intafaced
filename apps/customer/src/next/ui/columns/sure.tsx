@@ -27,6 +27,7 @@ import {
   useOpen,
   usePlug,
   useStep,
+  type Step,
 } from './kit.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes } from './cents.ts';
@@ -64,9 +65,10 @@ export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
-): { r: R | null; no: string | null; awake: boolean; again(): void } {
+): { r: R | null; no: string | null; step: Step | undefined; awake: boolean; again(): void } {
   const [r, set] = useState<R | null>(null),
     [no, refuse] = useState<string | null>(null),
+    /** What has to be allowed first, when the refusal itself names it. */ [step, first] = useState<Step>(),
     [awake, wake] = useState(false),
     [turn, next] = useState(0),
     key = JSON.stringify(draft);
@@ -77,8 +79,9 @@ export function useReview<D, R extends { until: number; id: string }>(
         refuse(null);
         set(x);
       },
-      not(words) {
+      not(words, allow) {
         refuse(words);
+        first(allow);
         set(null);
       },
       again: () => next((n) => n + 1),
@@ -96,7 +99,7 @@ export function useReview<D, R extends { until: number; id: string }>(
       end();
     };
   }, [r]);
-  return { r, no, awake, again: () => next((n) => n + 1) };
+  return { r, no, step: no ? step : undefined, awake, again: () => next((n) => n + 1) };
 }
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
 export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
@@ -137,7 +140,7 @@ export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Se
 export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
-    step = useStep(),
+    first = useStep('wallet'),
     open = useOpen(),
     { from } = useCol(),
     [state, turn] = useState<Going>('read'),
@@ -145,7 +148,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, awake } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
     if (!market) return;
@@ -464,7 +467,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
               ? becameWords(became, b, buys ? draft.side : '')
               : buys
                 ? draft.side === 'long'
-                  ? `${b} is yours`
+                  ? `Bought ${many(got.size, 8)} ${b}`
                   : 'Sold'
                 : draft.do === 'close'
                   ? 'Sold'

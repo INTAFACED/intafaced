@@ -1,12 +1,14 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, isZero, round, toPixel } from '../../base/dec.ts';
+import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
+import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
   Face,
@@ -39,7 +41,7 @@ import { Line, Presses, Tile, Title, Tube, fit, isShare, still, useLines, whole 
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
 import { Pane } from './pool.tsx';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 
 const Lead = ({
   label,
@@ -145,9 +147,7 @@ export function MarketsRoom(): JSX.Element {
             ' '
           )
         ) : middle ? (
-          <span>
-            The middle one {cmp(middle, '0') < 0 ? 'lost' : 'gained'} {pct(middle, 1, false).replace('−', '')}
-          </span>
+          <span>Median move {pct(middle, 1)}</span>
         ) : (
           ' '
         )}
@@ -643,21 +643,37 @@ export function ActivityRoom(): JSX.Element {
   const plug = usePlug(),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
     [many, more] = useState(40),
-    a = useKnown(plug.money?.activity({ what })),
+    live = plug.money?.activity({ what }),
+    a = useKnown(live),
     days = useKnown(plug.money?.days?.('1M', 'day')),
     trades = useKnown(everyTrade(plug)),
     [on, pick] = useState<number | null>(null);
   const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
     last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
-  const lines = a?.lines ?? [],
-    shown = lines.slice(0, many),
-    cut = lines.length > shown.length || !!a?.more,
-    by: { name: string; lines: (typeof shown)[number][] }[] = [];
-  for (const l of shown) {
-    const n = dayName(l.at);
-    if (by.at(-1)?.name !== n) by.push({ name: n, lines: [] });
-    by.at(-1)!.lines.push(l);
+  /** What each day comes to by its lines, for a day that the month's own figures don't reach. */
+  const daily = useMemo(() => {
+    const m = new Map<string, Told[]>();
+    for (const l of a?.lines ?? []) {
+      if (MOVED.has(l.what)) continue;
+      const date = new Date(l.at).toDateString();
+      const of = m.get(date);
+      if (of) of.push(l);
+      else m.set(date, [l]);
+    }
+    return m;
+  }, [a]);
+  const rows = useMemo(() => rowsOf(a?.lines ?? [], what === 'funding' ? 'each' : 'day'), [a, what]),
+    cut = rows.length > many || !!a?.more,
+    by: { name: string; rows: (typeof rows)[number][] }[] = [];
+  for (const r of rows.slice(0, many)) {
+    const n = dayName(r.at);
+    if (by.at(-1)?.name !== n) by.push({ name: n, rows: [] });
+    by.at(-1)!.rows.push(r);
   }
+  // A hundred payments of funding may be one line: it reads on until there are as many lines as were asked for.
+  useOn([a, many], () => {
+    if (a?.more && rows.length < many) void live?.older();
+  });
   const all = days?.at(-1)?.soFar ?? null,
     one = on === null ? null : (days?.[on] ?? null),
     won = one ? one.won : (days?.reduce((n, d) => n + d.won, 0) ?? 0),
@@ -705,31 +721,31 @@ export function ActivityRoom(): JSX.Element {
         />
       </div>
       {by.map((d, i) => {
-        const date = new Date(d.lines[0]!.at).toDateString(),
+        const date = new Date(d.rows[0]!.at).toDateString(),
           booked = what === 'all' || what === 'trades' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
           whole = !!booked || !(cut && i === by.length - 1),
-          sum = booked ?? (what === 'money' ? '0' : summed(d.lines.filter((l) => !MOVED.has(l.what))));
+          sum = booked ?? (what === 'money' ? '0' : summed(daily.get(date) ?? []));
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
             <Title more={whole && sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
-            {rowsOf(d.lines, what === 'funding').map((r) =>
-              r.length > 1 ? (
+            {d.rows.map(({ key, of }) =>
+              of.length > 1 ? (
                 <Funding
-                  key={r[0]!.id}
-                  of={r}
+                  key={key}
+                  of={of}
                   press={() => {
                     set('funding');
                     more(40);
                   }}
                 />
               ) : (
-                <OneLine key={r[0]!.id} l={r[0]!} trade={r[0]!.trade ? byId.get(r[0]!.trade) : undefined} last={last.has(r[0]!.id)} />
+                <OneLine key={key} l={of[0]!} trade={of[0]!.trade ? byId.get(of[0]!.trade) : undefined} last={last.has(of[0]!.id)} />
               ),
             )}
           </Pane>
         );
       })}
-      {lines.length > shown.length ? (
+      {cut ? (
         <button type="button" className="further" onClick={() => more(many + 60)}>
           Show older
         </button>
@@ -754,17 +770,6 @@ export function ActivityRoom(): JSX.Element {
       <div className="home-end" />
     </div>
   );
-}
-/** One line for one thing that happened; the funding of one hour is one thing, however many trades it was paid on. Who asks for funding alone reads every payment. */
-function rowsOf(lines: readonly Told[], alone: boolean): (readonly Told[])[] {
-  const out: Told[][] = [],
-    hourOf = (l: Told): number => Math.floor(l.at / 3_600_000);
-  for (const l of lines) {
-    const last = out.at(-1)?.[0];
-    if (!alone && l.what === 'funding' && last?.what === 'funding' && hourOf(last) === hourOf(l)) out.at(-1)!.push(l);
-    else out.push([l]);
-  }
-  return out;
 }
 /** What happened, how large and at which price under it; at the right what it brought, and when. An order that only opened cost its fee and lost nothing, so it says that. */
 const OneLine = memo(function OneLine({
@@ -793,7 +798,7 @@ const OneLine = memo(function OneLine({
         x ? (
           ''
         ) : onlyFee(l, trade, part) ? (
-          <span className="dim">{l.fee && !isZero(l.fee) ? `${cash(l.fee)} fee` : ''}</span>
+          <span className="dim">{l.fee && !isZero(l.fee) ? `${booked(l.fee)} fee` : ''}</span>
         ) : l.what === 'trade' ? (
           <Did of={madeBy(l, trade, part)} />
         ) : (
@@ -808,17 +813,20 @@ const OneLine = memo(function OneLine({
 const plainPrice = (p: string): string => numberWords(Number(p.replace(/,/g, '')), { maximumSignificantDigits: 6 });
 function Funding({ of, press }: { of: readonly Told[]; press(): void }): JSX.Element {
   const plug = usePlug(),
-    sum = summed(of),
-    on = [...new Set(of.flatMap((l) => (l.market ? [baseOf(plug, l.market)] : [])))];
+    { markets, times } = paidOn(of),
+    on = markets.map((m) => baseOf(plug, m)),
+    all = fit(on, 36),
+    some = fit(on, 28),
+    left = on.length - some.split(', ').length;
   return (
     <Line
       className="told"
       press={press}
       face={<Sign of="clock" />}
-      name={`Funding of ${of.length} trades`}
-      sub={fit(on)}
-      b={<span className={tone(sum)}>{cash(sum, true)}</span>}
-      d={<span className="dim">{hour(of[0]!.at)}</span>}
+      name={on.length === 1 ? `${on[0]} funding` : `Funding of ${on.length} trades`}
+      sub={on.length === 1 ? '' : all === on.join(', ') ? all : `${some} and ${left} more`}
+      b={<Did of={summed(of)} />}
+      d={<span className="dim">{times > 1 ? `${times} times` : hour(of[0]!.at)}</span>}
     />
   );
 }
@@ -882,9 +890,9 @@ function Bars({
                 <small
                   key={c}
                   className={c as string}
-                  style={{ left: `clamp(24px,${((Number(i) + 0.5) / days.length) * 100}%,100% - 24px)` }}
+                  style={{ left: `clamp(30px,${((Number(i) + 0.5) / days.length) * 100}%,100% - 30px)` }}
                 >
-                  {cash(round(days[Number(i)]!.booked, 0, 'half-up'), true).split('.')[0]}
+                  {cash(days[Number(i)]!.booked, true)}
                 </small>
               ),
             )

@@ -10,7 +10,7 @@ import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
 import { Days, type Shown } from './activity-days.tsx';
 import { List } from './activity-list.tsx';
-import { NOTHING, RoomIs, keyDay, monday, openLamp, plusDays, type Look, type Room } from './activity-look.ts';
+import { NOTHING, RoomIs, keyDay, longDay, monday, openLamp, plusDays, type Look, type Room } from './activity-look.ts';
 import { Pane } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
@@ -40,7 +40,9 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     const mon = monday(Date.now()),
       began = days?.[0]?.at ?? Date.now(),
       weeks = Math.round((mon - monday(began)) / 604_800_000) + 1,
-      rows = fresh ? 3 : Math.max(1, Math.min(WEEKS, weeks)),
+      /** Never fewer than three weeks: one alone would be seven columns and no calendar. */ rows = fresh
+        ? 3
+        : Math.max(3, Math.min(WEEKS, weeks)),
       from = plusDays(mon, fresh ? 0 : -7 * (rows - 1 + page * WEEKS)),
       to = plusDays(from, rows * 7),
       seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
@@ -92,7 +94,13 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     return () => removeEventListener('keydown', f, true);
   }, [over, put]);
   const shown = useMemo(() => [...s.days.values()], [s.days]),
-    name = s.days.size ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}` : 'What trading made';
+    /** One day is no stretch of time: it goes by its own name. */
+    one = shown.length === 1 ? longDay(shown[0]!.at) : null,
+    name = one
+      ? `Trading ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}`
+      : shown.length
+        ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}`
+        : 'What trading made';
   return (
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>

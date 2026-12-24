@@ -135,3 +135,11 @@ it.each(['isolated', 'sharedStocks', 'ownBesideShared', 'mixed', 'twoAccounts'] 
       }
   },
 );
+
+// Catches: "what if it falls to 0" answered with nothing, or with a sum that breaks on a price of nought.
+it('a price of nothing closes a long by force and pays a short in full', () => {
+  expect(ends(account([held(BTC)]), { [BTC]: '0' })).toEqual(['liquidation']);
+  const short = at(account([held(BTC, { side: 'short' })]), { [BTC]: '0' });
+  expect(short.change).toBe('5000');
+  expect(short.positions[0]).toMatchObject({ ends: null, profit: '5000', price: '0' });
+});

@@ -81,11 +81,11 @@ const reviewButton = (page) => ticket(page).locator('button[type="submit"]');
  * Signs in on today's sign-in page, as everybody does, and opens the new front with a TEST wallet in the browser. Then gives
  * each permission the ticket asks for, one at a time, until its button offers the review of the order that stands in it.
  */
-export async function openToTrade(page, who, privateKey) {
+export async function openToTrade(page, who, privateKey, weight = STEP_WEIGHT) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who, '/verification');
-  await testVenueMinuteHasRoom(STEP_WEIGHT);
+  await testVenueMinuteHasRoom(weight);
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   await readyToTrade(page);
@@ -313,7 +313,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-const yes = (page) => reviewOf(page).getByRole('button', { name: /^Confirm / });
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+const yes = (page) =>
+  reviewOf(page)
+    .locator('.confirmFoot')
+    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
 export async function review({ page, button, list, refusal, inWindow }) {
   if (!inWindow) await windowsAway(page);

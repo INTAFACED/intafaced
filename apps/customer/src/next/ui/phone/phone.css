@@ -1740,11 +1740,12 @@ body {
     gap: 10px;
     min-height: 26px;
     font-size: 12.5px;
+    line-height: 16px;
     white-space: nowrap;
   }
   & p span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
     color: var(--w2);
   }
   & p strong {
@@ -2732,6 +2733,13 @@ body {
     color: var(--down);
   }
 }
+.ph .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .ph .own-trade {
   margin: 2px 12px 6px;
   padding: 11px 14px 9px;
@@ -2779,6 +2787,14 @@ body {
   }
   & p button:last-child {
     text-align: right;
+  }
+  & p button .face,
+  & p button svg {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    vertical-align: -1px;
+    color: var(--w4);
   }
   & p button:active {
     color: var(--w1);

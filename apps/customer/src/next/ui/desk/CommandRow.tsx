@@ -30,7 +30,7 @@ export const Sign = ({ of }: { of: Thing['is'] | 'search' }) => (
 
 /** "about −$27": two signs in a row before a figure can't be read. */
 const said = <T,>(words: T): T | string => (typeof words === 'string' ? words.replace(/≈ ?(?=[−$\d])/g, 'about ') : words);
-const KINDS = { room: 'Room', setting: 'Setting', help: 'Help' } as const;
+const KINDS = { room: 'Room', setting: 'Setting', help: 'Help', later: 'Not here yet' } as const;
 export function RowView({
   row,
   plug,

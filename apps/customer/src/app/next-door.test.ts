@@ -8,7 +8,7 @@ const closed = vi.fn();
 const waits = vi.fn();
 const waited = vi.fn();
 const standBy = (askNow: () => void) => (waits(askNow), waited);
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy }));
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -130,16 +130,18 @@ it('sends an account that is not on the list back, whatever visitors may see', a
 });
 
 // Catches: a browser that used the new front and lost its sign-in getting the desk where it asked for a page to sign in with
-// (#17252). The new front draws every way in itself; a link that proves an address or freezes an account still has only today's page.
+// (#17252). The new front draws every way in itself, and what a mail's link does; a link from Support still has only today's page.
 it.each([
   ['a visitor at the desk', '/trade/futures', refused, true],
   ['a visitor at the sign-in page', '/login', refused, true],
   ['a visitor who makes an account', '/register', refused, true],
   ['a visitor who has lost the password', '/findPwd', refused, true],
   ['a visitor with the link for a new password', '/completePasswordReset', refused, true],
-  ['a visitor with the link of another mail', '/confirm-email', refused, false],
+  ['a visitor with the link of another mail', '/confirm-email', refused, true],
+  ['a visitor with a link from Support', '/support/guest/verify', refused, false],
   ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' }), true],
-  ['a signed-in person with the link of a mail', '/confirm-email', () => session({ front: 'next' }), false],
+  ['a signed-in person with the link of a mail', '/freeze/confirm', () => session({ front: 'next' }), true],
+  ['a signed-in person with a link from Support', '/support/guest/verify', () => session({ front: 'next' }), false],
 ])('with the new front open to everybody, %s gets the page that works there', async (_who, path, answer, next) => {
   at(path);
   server(answer, 'next');
@@ -185,4 +187,19 @@ it('takes "too many requests" for no answer yet, not for a no', async () => {
   await done;
   expect(opened).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
+});
+
+// Catches: a file that doesn't come once, as while the beta takes a new version, putting today's app there for a minute.
+it('starts again with the new front when it could not open', async () => {
+  server(() => session({ front: 'next' }));
+  const refuse = vi.fn(() => {
+    throw new Error('TEST: its file is gone');
+  });
+  vi.stubGlobal('reportError', vi.fn());
+  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined }));
+  await (await import('./next-door')).askForNext();
+  expect(refuse).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
+  vi.doUnmock('../next/boot');
 });

@@ -1,3 +1,4 @@
+import { idea, useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The dock: one piece of glass under the thumb. The line that takes what you type or say, and the four rooms. When the page is pushed up it
  * draws together to one row and lets the page be seen; when the page comes down again it opens. While somebody types it grows upwards with
@@ -21,7 +22,8 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
+import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
@@ -34,6 +36,7 @@ import { useKeyboard, type Open } from './opens.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { NewDot } from '../you/news.tsx';
 
+const LIST = 'found-lines';
 export type Room = 'home' | 'markets' | 'money' | 'activity';
 export const ROOMS: readonly (readonly [Room, string, string])[] = [
   ['home', 'Home', 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4'],
@@ -84,9 +87,9 @@ export function Dock({
     };
     const places: Place[] = (
       [
-        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins', { k: 'markets' }],
         ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
         ['people', 'Send money', 'pay transfer', { k: 'people' }],
@@ -97,7 +100,7 @@ export function Dock({
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
+          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]
@@ -114,6 +117,7 @@ export function Dock({
         turn(true);
       },
     });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -132,14 +136,10 @@ export function Dock({
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
-        else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);
-        else
-          to({
-            k: 'told',
-            words:
-              v.room === 'desk' ? 'The desk needs a big screen. Here you trade from each coin’s own page.' : 'This has no page here yet.',
-            good: false,
-          });
+        else if (v.room === 'desk')
+          to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
+        else if (v.room === 'door') house.current.leave?.(v);
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {
@@ -191,6 +191,12 @@ export function Dock({
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!,
     would = useContext(WouldIs);
+  const suggestion = useExample(plug);
+  useFirstLine(plug, (text) => {
+    if (!cmd.c.read().open) cmd.c.open();
+    cmd.c.type(text);
+    delete box.current?.dataset['small'];
+  });
   // Words that are exactly the name of a page open that page, whatever else they could mean.
   const said = typed.text.trim().toLowerCase(),
     exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
@@ -264,6 +270,7 @@ export function Dock({
         : one
           ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
           : typed.rows.filter((r) => !endsHere(r)).slice(0, 8),
+    /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     up = focus || (typed.open && !!typed.text);
   useLayoutEffect(() => {
     const el = list.current;
@@ -304,7 +311,7 @@ export function Dock({
         <Lens />
         {up ? (
           <div className="found nodrag">
-            <div className="found-in" ref={list}>
+            <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
               {told ? (
                 <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
                   <GoIs.Provider value={goes}>
@@ -349,11 +356,11 @@ export function Dock({
                 </Answer>
               ) : null}
               {rows.length ? (
-                rows.map((r) => <FoundRow key={r.id} r={r} on={!one && r === on} press={() => take(r)} />)
+                rows.map((r, i) => (
+                  <FoundRow key={r.id} id={lists ? `${LIST}-${i}` : undefined} r={r} on={!one && r === on} press={() => take(r)} />
+                ))
               ) : one ? null : typed.text ? (
-                <p className="words">
-                  {typed.hint ?? (typed.loading ? 'Reading…' : 'I don’t understand that yet. Say it like “close half of btc”.')}
-                </p>
+                <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
               ) : (
                 <Ideas
                   plug={plug}
@@ -378,7 +385,7 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder="Search, or say it: “close half of btc”"
+              placeholder={`Search, or say it: “${suggestion}”`}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
@@ -393,10 +400,20 @@ export function Dock({
                 if (!cmd.c.read().open) cmd.c.open();
                 cmd.c.type(e.target.value);
               }}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={lists}
+              aria-controls={lists ? LIST : undefined}
+              aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   take(on);
+                } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
+                  e.preventDefault();
+                  // The list grows upwards from the field: the best line stands lowest, the next one above it.
+                  const next = rows[rows.indexOf(on) + (e.key === 'ArrowUp' ? 1 : -1)];
+                  if (next) cmd.c.choose(typed.rows.indexOf(next));
                 }
               }}
             />
@@ -406,9 +423,11 @@ export function Dock({
               type="button"
               className="clear"
               aria-label="Clear"
-              onPointerDown={(e) => {
-                e.preventDefault();
+              // The field keeps its keyboard, and a press without a finger clears as well.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
                 cmd.c.type('');
+                field.current?.focus();
               }}
             >
               <Sign of="shut" />
@@ -457,6 +476,8 @@ function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page
       who = known(plug.money?.people.read())?.find((x) => x.name)?.name,
       quote = known(plug.quotes.read())?.['BTC-PERP']?.mark,
       out: [string, string][] = [];
+    if (trade) out.push(['can I walk away?', 'check your exits'], ['what if everything falls 10%', 'see where each trade ends']);
+    else if (idea(plug)) out.push([idea(plug)!, 'size from what you could lose']);
     if (trade) out.push([`close half of ${baseOf(plug, trade.market).toLowerCase()}`, 'a part of your trade']);
     if (who) out.push([`send 20 to ${who.toLowerCase()}`, 'money to a person']);
     if (coin) out.push([`sell half of my ${(coin.name ?? coin.asset).toLowerCase()}`, 'a coin you own']);
@@ -551,11 +572,14 @@ function RowFace({ r }: { r: Found }): JSX.Element {
     />
   );
 }
-function FoundRow({ r, on, press }: { r: Found; on: boolean; press(): void }): JSX.Element {
+function FoundRow({ id, r, on, press }: { id: string | undefined; r: Found; on: boolean; press(): void }): JSX.Element {
   const t = r.thing;
   return (
     <button
       type="button"
+      // One of a list only where they are one: beside an answer each is a button.
+      {...(id ? { id, role: 'option', 'aria-selected': on } : {})}
+      aria-disabled={!!r.off || undefined}
       className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
       onClick={press}

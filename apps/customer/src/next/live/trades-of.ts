@@ -155,6 +155,7 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
       exit: str(whole.price),
       openedAt: first.at,
       closedAt,
+      closingFillId: last.fillId,
       result: str(add(sub(open.closed, open.fees), funding)),
       ended: last.origin ? ENDS[last.origin] : 'unknown',
     },

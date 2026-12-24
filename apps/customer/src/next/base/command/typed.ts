@@ -249,6 +249,7 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     held = val(s.plug.positions.read()) ?? [];
   let ms: Market[] = [],
     way = 1,
+    /** "Falls to 0": what follows is the price itself, however it got there. */ named = false,
     sum = 0;
   for (const raw of a[1]!
     .toLowerCase()
@@ -256,6 +257,7 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     .split(/[\s,]+/)) {
     if (/^(it|is|by|to|at|and|goes|the|percent|market|crash(es)?)$/.test(raw)) {
       if (raw.startsWith('crash')) way = -1;
+      if (raw === 'to' || raw === 'at') named = true;
       continue;
     }
     if (/^(falls?|drops?|down|loses|minus)$/.test(raw)) {
@@ -274,7 +276,7 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
         if (!here) return null;
         ms = [here];
       }
-      const rel = !!n[1] || !!n[3] || way < 0 || ms.length > 1,
+      const rel = !!n[1] || !!n[3] || (way < 0 && !named) || (ms.length > 1 && !(named && isZero(v))),
         step = n[1] === '-' || n[1] === '−' || (way < 0 && !n[1]) ? neg(v) : v;
       if (rel && cmp(step, '-100') < 0) return null;
       for (const m of ms) {
@@ -287,6 +289,7 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
       );
       ms = [];
       way = 1;
+      named = false;
       sum++;
       continue;
     }

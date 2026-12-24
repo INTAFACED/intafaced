@@ -374,6 +374,21 @@ export interface Keys {
   most: number | null;
   permissions: readonly Permission[];
 }
+/** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
+export interface Trader {
+  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs. */
+  id: string;
+  /** Of another device: the `id` it has among `devices`, also after it was signed out. */
+  device: string | null;
+  /** Of another device: false once it is signed out, and then no order of it is taken. Null: nobody could say. */
+  signedIn: boolean | null;
+  /** Null: it doesn't end by itself. */
+  ends: Time | null;
+  /** False: allowed, but the key it needs is not in this browser any more. */
+  here: boolean;
+  /** How many exits stand on it. Null: nobody could say. */
+  uses: number | null;
+}
 export interface KeyUse {
   at: Time;
   words: string; // "POST /orders"
@@ -476,6 +491,7 @@ export type PersonOrder =
   | { do: 'replace key'; id: string; overlap: number }
   | { do: 'end key'; id: string; why?: string }
   | { do: 'end all keys' }
+  | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
@@ -509,6 +525,7 @@ export interface Person {
   happened: Live<readonly Happened[]>;
   keys: Live<Keys>;
   keyUse(id: string): Live<readonly KeyUse[]>;
+  traders: Live<readonly Trader[]>;
   telling: Live<Telling>;
   /** A visitor has settings too, on this machine only. */
   settings: Live<Settings>;

@@ -1,3 +1,4 @@
+import { idea, useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -6,7 +7,7 @@ import { add } from '../../base/dec.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
-import type { Visit } from '../../base/house.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -31,7 +32,21 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, pageAt, type Page } from '../columns/trail.ts';
+import {
+  baseOf,
+  coinOf,
+  futureOf,
+  idOf,
+  known,
+  marketOf,
+  needs,
+  repairs,
+  waitsFor,
+  whereOf,
+  laterPage,
+  pageAt,
+  type Page,
+} from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from './asked.tsx';
 import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
@@ -49,14 +64,13 @@ export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk'): void;
+  room(r: Room | 'desk' | 'door'): void;
   here(): MarketId | null;
-  /** A room this product doesn't have. */ away?(to: Visit): void;
 }
 
-export function useCommand({ plug, go, room, here, away }: Props) {
-  const now = useRef({ go, room, here, away });
-  now.current = { go, room, here, away };
+export function useCommand({ plug, go, room, here }: Props) {
+  const now = useRef({ go, room, here });
+  now.current = { go, room, here };
   return useMemo(() => {
     let caught: Page | null = null,
       looking = false;
@@ -66,9 +80,9 @@ export function useCommand({ plug, go, room, here, away }: Props) {
     };
     const places: Place[] = (
       [
-        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins shares', { k: 'markets' }],
         ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
         ['people', 'Send money', 'pay transfer', { k: 'people' }],
@@ -79,7 +93,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
+          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]
@@ -94,6 +108,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         turn(true);
       },
     });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -112,7 +127,8 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
-        else now.current.away?.(v);
+        else if (v.room === 'door') now.current.room('door');
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {
@@ -154,6 +170,8 @@ export function useCommand({ plug, go, room, here, away }: Props) {
   }, [plug]);
 }
 
+/** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
+const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
 interface Entry {
   key: string;
@@ -287,9 +305,13 @@ function starts(plug: Plug): Entry[] {
   for (const [say, words] of [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
-      : [['buy btc 25', 'Buys Bitcoin for 25 dollars. You see the review first.']]),
-    ['tell me when eth hits 1600', 'It rings while this page is open.'],
-    ['what if everything falls 10%', 'What your trades would make or lose.'],
+      : idea(plug)
+        ? [[idea(plug)!, 'See the size and estimated cost at the stop.']]
+        : []),
+    ...(first
+      ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
+      : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
+    ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
   ] as [string, string][])
     out.push({
       key: `say:${say}`,
@@ -594,6 +616,12 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     blank = !s.text.trim(),
     would = useContext(WouldIs),
     times = useContext(HouseIs).times;
+  const suggestion = useExample(plug);
+  useFirstLine(plug, (text) => {
+    if (!cmd.c.read().open) cmd.c.open();
+    cmd.c.type(text);
+    field.current?.focus();
+  });
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
@@ -642,7 +670,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   const answer = s.open && !blank && !!on?.sum && !on.off,
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
-    page = answer ? JSON.stringify(on!.page ?? null) : '';
+    page = answer ? JSON.stringify(on!.page ?? null) : '',
+    lists = s.open && !answer && entries.length > 0;
   useOn([answer, move, page, plug, would], () => {
     would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
   });
@@ -698,7 +727,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   };
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
-      if (e.isComposing) return;
+      // The door lies over this page: what is typed there is no word for this line.
+      if (e.isComposing || field.current?.closest('[inert]')) return;
       const el = document.activeElement,
         mine = el === field.current,
         inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
@@ -739,6 +769,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
       } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
         // the sentences of an answer are pressed too, so Tab goes on to them
+        return;
+      } else if (e.key === 'Tab' && !entries.length) {
+        // Nothing to choose from: Tab goes on to what stands there, and out of the line.
         return;
       } else if (e.key === 'Tab' && st.open) {
         e.preventDefault();
@@ -781,8 +814,13 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <input
                 ref={field}
                 value={s.text}
-                placeholder="Search, or say it: “close half of btc”"
+                placeholder={`Search, or say it: “${suggestion}”`}
                 aria-label="Search or say what to do"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={lists}
+                aria-controls={lists ? LIST : undefined}
+                aria-activedescendant={lists && on ? `${LIST}-${at}` : undefined}
                 autoComplete="off"
                 spellCheck={false}
                 onFocus={() => {
@@ -818,7 +856,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <>
                 <div className="a-top">
                   {move === null ? on!.face : <Sign of="line" />}
-                  <h4>
+                  <h4 aria-live="polite">
                     {move === null
                       ? on!.title
                       : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
@@ -854,7 +892,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <div className="a-none">
                 <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
                 <div>
-                  {['close half of btc', 'send 200 to mara', 'tell me when eth hits 1600'].map((w) => (
+                  {[suggestion, 'ETH', 'Markets'].map((w) => (
                     <button
                       key={w}
                       type="button"
@@ -871,12 +909,16 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               </div>
             ) : (
               <>
-                <div className="found-list" ref={list}>
+                <div className="found-list" ref={list} id={LIST} role="listbox" aria-label="What this can mean">
                   {entries.map((e, i) => (
-                    <div key={e.key}>
-                      {entries[i - 1]?.group !== e.group ? <h3>{e.group}</h3> : null}
+                    <div key={e.key} role="presentation">
+                      {entries[i - 1]?.group !== e.group ? <h3 role="presentation">{e.group}</h3> : null}
                       <button
                         type="button"
+                        id={`${LIST}-${i}`}
+                        role="option"
+                        aria-selected={i === at}
+                        aria-disabled={!!e.off || undefined}
                         className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}

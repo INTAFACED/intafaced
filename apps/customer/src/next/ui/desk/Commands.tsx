@@ -3,7 +3,7 @@ import { STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
-import { PLACES } from '../../base/house';
+import { laterPlaces } from '../../base/later';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -318,6 +318,14 @@ export function useDeskReader() {
     return { reader, pasted };
   }, [p]);
 }
+/** The rooms beside the desk, with the words that lead to them. */
+const ROOMS = [
+  ['home', 'Home', 'everything total worth'],
+  ['markets', 'Markets', 'prices coins shares'],
+  ['money', 'Money', 'deposit withdraw send wallet tax statement'],
+  ['activity', 'Activity', 'history trades orders results journal pnl what happened'],
+  ['account', 'Account', 'security devices password notices notifications settings profile'],
+] as const;
 export function Commands({ initial, reader, pasted }: { initial: string } & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
     { market, popup, go, out, review } = shell,
@@ -421,11 +429,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     }
   if (now.undo) places.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
   if (now.redo) places.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
-  if (shell.connected)
-    for (const room of PLACES)
-      if (room !== 'desk' && room !== 'coin' && room !== 'door') {
-        places.push({ id: room, title: room[0]!.toUpperCase() + room.slice(1), kind: 'room', go: () => go(room) });
-      }
+  if (shell.connected) for (const [room, title, also] of ROOMS) places.push({ id: room, title, also, kind: 'room', go: () => go(room) });
+  places.push(...laterPlaces((it) => shell.tell(it.words)));
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),

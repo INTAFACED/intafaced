@@ -14,6 +14,7 @@ import { compare, dec, ZERO } from '../../data/decimal';
 import {
   createVenueActions,
   draftId,
+  preparedAnswerSchema,
   keys,
   noOrders,
   startSession,
@@ -41,18 +42,40 @@ export interface Wallet {
 
 /** What a person still has to allow before an order can go out, each asked for once. */
 export type Allow = 'trading' | 'fee' | 'stops';
+/** What was allowed and can place orders without asking the wallet each time, as the exchange says it. */
+export interface Given {
+  readonly what: Exclude<Allow, 'fee'>;
+  /** Null: it doesn't end by itself. */
+  readonly until: number | null;
+  /** False: given to this sign-in, but its key is not in this browser any more. */
+  readonly here: boolean;
+  /** How many exits stand on it right now. Null: nobody could say. */
+  readonly uses: number | null;
+}
+/** What another device of theirs was allowed. Every device has a permission of its own. */
+export interface Elsewhere {
+  /** The sign-in it belongs to, a dot, and which one of that sign-in's. */
+  readonly session: string;
+  readonly until: number | null;
+  /** False: signed out there, so we take no order from it any more. Null: nobody could say. */
+  readonly signedIn: boolean | null;
+}
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
   /** Something about this wallet was never answered yet, so nobody can say that it may trade. */
   readonly unsure: boolean;
+  /** Null: not answered yet, or no wallet is here to ask about, so nobody can say that there is none. */
+  readonly given: readonly Given[] | null;
+  /** Null: not answered yet, or our service hasn't seen this wallet's proof, so it didn't look. */
+  readonly elsewhere: readonly Elsewhere[] | null;
 }
 
-const WORDS: Readonly<Record<Allow, string>> = {
+export const ALLOW: Readonly<Record<Allow, string>> = {
   trading: 'Allow this tab to trade for you. Your wallet signs once; it can trade, and never withdraw.',
   fee: 'Agree to the INTAFACED fee. Your wallet signs once.',
   stops:
-    'Allow INTAFACED to set your stop on each part of an order that fills in parts. Your wallet signs once; it can trade, and never withdraw.',
+    'Allow INTAFACED to run your stops: on each part of an order that fills in parts, and on coins you own. Your wallet signs once; it can trade, and never withdraw.',
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',
@@ -62,6 +85,18 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Approve our fee': 'Agree to the INTAFACED fee',
   'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
 };
+/** What the page says before it is asked, and what it is told when it asks. */
+export const inUse = (uses: number): string =>
+  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or take its stop and target away first.`;
+const endOf = (iso: string | null): number | null => {
+  const at = iso === null ? NaN : Date.parse(iso);
+  return Number.isNaN(at) ? null : at;
+};
+/** Null as soon as one of the three wasn't counted: a missing number is no zero. */
+const usesOf = (one: { activeUses?: number; otherUses?: number; waitingExits?: number }): number | null =>
+  one.activeUses === undefined || one.otherUses === undefined || one.waitingExits === undefined
+    ? null
+    : one.activeUses + one.otherUses + one.waitingExits;
 const LOOK_MS = 4_000;
 const ALLOWED_MS = 60_000;
 const ALL = ['trading', 'fee', 'stops'] as const;
@@ -101,7 +136,14 @@ export function createAccess(person: Person, wallet: Wallet) {
   const actions = createVenueActions(acting, noOrders('Only the ticket sends orders. Nothing was sent.'));
 
   /** What this wallet has allowed, as it was answered last. Null: nobody could say yet. */
-  let of: { who: string; has: Record<Allow, boolean | null>; at: Record<Allow, number> } | null = null;
+  let of: {
+    who: string;
+    has: Record<Allow, boolean | null>;
+    at: Record<Allow, number>;
+    /** Absent: not answered yet. Null: nothing was allowed. */
+    given: { [K in Given['what']]?: Given | null };
+    elsewhere: readonly Elsewhere[] | null;
+  } | null = null;
   const asks: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
   /** The last question whose answer counts: whatever was asked up to it, and answers later, is out of date. */
   const settled: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
@@ -110,14 +152,26 @@ export function createAccess(person: Person, wallet: Wallet) {
   async function allowed(what: Allow, on: VenueUp, userId: string, mine: string, late: () => boolean): Promise<boolean | null> {
     const venue = venueApi(person.api());
     if (what === 'trading') {
-      if (!byKey()) return true;
+      if (!byKey()) {
+        gave(userId, mine, 'trading', null);
+        others(userId, mine, []);
+        return true;
+      }
       const answer = await createTradingSessionApi(person.api()).session(mine);
       if (late()) return null;
       if (!answer.ok) return current ? session().live !== null : null;
       current = answer.data.current;
       held ??= heldKey(userId);
       held = bindLiveKey(userId, current, held) ?? (await joinLiveSession(userId, current, held)) ?? held;
-      return session().live !== null;
+      const here = session().live !== null;
+      gave(userId, mine, 'trading', current?.state === 'live' ? { what, until: endOf(current.validUntil), here, uses: 0 } : null);
+      others(
+        userId,
+        mine,
+        answer.data.elsewhere?.map(({ sessionId, validUntil, signedIn }) => ({ session: sessionId, until: endOf(validUntil), signedIn })) ??
+          null,
+      );
+      return here;
     }
     if (what === 'fee') {
       if (!on.builder) return true;
@@ -125,9 +179,18 @@ export function createAccess(person: Person, wallet: Wallet) {
       return answer.ok ? compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0 : null;
     }
     const answer = await venue.protectionAgent(mine);
-    return answer.ok ? answer.data.approved : null;
+    if (!answer.ok) return null;
+    const { approved, validUntil } = answer.data;
+    if (!late()) gave(userId, mine, 'stops', approved ? { what, until: endOf(validUntil), here: true, uses: usesOf(answer.data) } : null);
+    return approved;
   }
   const whose = (userId: string, mine: string) => `${userId} ${mine}`;
+  function gave(userId: string, mine: string, what: Given['what'], one: Given | null): void {
+    if (of?.who === whose(userId, mine)) of.given[what] = one;
+  }
+  function others(userId: string, mine: string, all: readonly Elsewhere[] | null): void {
+    if (of?.who === whose(userId, mine)) of.elsewhere = all;
+  }
   /** `given`: the wallet just gave this permission, so a yes also counts over every question that is still open. */
   async function learn(what: Allow, on: VenueUp, userId: string, mine: string, given = false): Promise<boolean | null> {
     const turn = (asks[what] += 1);
@@ -142,9 +205,18 @@ export function createAccess(person: Person, wallet: Wallet) {
   }
   function tell(userId: string, mine: string) {
     if (of?.who !== whose(userId, mine)) return;
-    const { has } = of;
-    const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: WORDS[what] }));
-    now.set({ is: 'known', value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null) }, at: Date.now() });
+    const {
+      has,
+      given: { trading, stops },
+      elsewhere,
+    } = of;
+    const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: ALLOW[what] }));
+    const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
+    now.set({
+      is: 'known',
+      value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given, elsewhere },
+      at: Date.now(),
+    });
   }
 
   /** One look at a time; whoever asks meanwhile waits for that one. */
@@ -170,10 +242,15 @@ export function createAccess(person: Person, wallet: Wallet) {
     const mine = owner();
     const userId = person.userId();
     if (!on) return;
-    if (!mine || !userId) return now.set({ is: 'known', value: { wallet: wallet.address(), missing: [], unsure: true }, at: Date.now() });
+    if (!mine || !userId)
+      return now.set({
+        is: 'known',
+        value: { wallet: wallet.address(), missing: [], unsure: true, given: null, elsewhere: null },
+        at: Date.now(),
+      });
     const who = whose(userId, mine);
     if (of?.who !== who) {
-      of = { who, has: { trading: null, fee: null, stops: null }, at: { trading: 0, fee: 0, stops: 0 } };
+      of = { who, has: { trading: null, fee: null, stops: null }, at: { trading: 0, fee: 0, stops: 0 }, given: {}, elsewhere: null };
       current = null;
       held = null;
     }
@@ -242,12 +319,60 @@ export function createAccess(person: Person, wallet: Wallet) {
     }
   }
 
+  /**
+   * Takes back what the wallet allowed. The wallet signs that too. What stands on the exchange stays there, so the stops' own permission stays as
+   * long as an exit needs it: without it nobody would place that exit. `session`: the one of another device, by its name in `elsewhere`.
+   */
+  async function end(what: Given['what'], session?: string): Promise<Refused | null> {
+    const mine = owner();
+    const userId = person.userId();
+    const on = status();
+    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    const venue = venueApi(person.api());
+    const taken = async (): Promise<Refused | null> => {
+      if (what === 'trading') {
+        const asked = await createTradingSessionApi(person.api()).end(mine, session);
+        if (!asked.ok) return refusedAs(asked);
+        const step = preparedAnswerSchema.safeParse(asked.data);
+        if (!step.success)
+          return { refused: 'next.unread', words: 'Our service’s answer couldn’t be read, so nothing changed. Try again.' };
+        return notSent(await actions.sendPrepared(step.data, { intent: null }));
+      }
+      // Asked now, and not taken from what the page has: an exit may have been added since.
+      const is = await venue.protectionAgent(mine);
+      if (!is.ok) return refusedAs(is);
+      const uses = usesOf(is.data);
+      if (uses === null)
+        return {
+          refused: 'next.uses_unread',
+          words: 'Nobody could say whether a stop still needs it, so it stays. Try again in a minute.',
+        };
+      if (uses > 0) return { refused: 'next.in_use', words: inUse(uses) };
+      const asked = await venue.revokeProtectionAgent(mine);
+      if (!asked.ok) return refusedAs(asked);
+      return asked.data.revoke ? notSent(await actions.sendPrepared(asked.data.revoke, { intent: null })) : null;
+    };
+    const no = await taken();
+    if (no) return no;
+    const over = () => (session === undefined ? of?.given[what] === null : of?.elsewhere?.some((one) => one.session === session) === false);
+    for (let tries = 0; tries < 20; tries += 1) {
+      if (tries > 0) await new Promise((go) => setTimeout(go, 700));
+      await learn(what, on, userId, mine);
+      if (over()) break;
+    }
+    tell(userId, mine);
+    return over()
+      ? null
+      : { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it ended. Look again in a minute.' };
+  }
+
   return {
     now,
     up,
     status,
     acting,
     allow,
+    end,
     look,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
