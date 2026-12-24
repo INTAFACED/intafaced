@@ -87,6 +87,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
+      - name: The services to measure
+        if: startsWith(inputs.journeys, 'services:')
+        env:
+          REFS: ${{ inputs.journeys }}
+        run: bash tooling/ruler/services-of.sh "$REFS"
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Restore main's turbo cache
