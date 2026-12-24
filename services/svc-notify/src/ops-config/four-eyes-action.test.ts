@@ -3,7 +3,6 @@ import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/cont
 import { MemoryCommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
 import { ChannelSettings, MemoryChannelSettingsStore } from './channel-settings.js';
-import { ContactPolicy, MemoryContactPolicyStore, type ContactPolicyInput } from './contact-policy.js';
 
 const outcome = (p: Promise<unknown>): Promise<string> =>
   p.then(
@@ -49,14 +48,6 @@ const status = () =>
     socket: null,
   }));
 
-const POLICY: ContactPolicyInput = {
-  officialDomains: ['test.example'],
-  neverAskStatement: 'TEST never-ask statement',
-  contactChannels: ['email', 'in_app'],
-  smsCarriesLinks: false,
-  phishingReport: 'TEST phishing report address',
-};
-
 describe('ops-config four-eyes binds the approval to its action type', () => {
   it('refuses a channel change on an approval for another action and leaves the channel as it was', async () => {
     const store = new MemoryChannelSettingsStore();
@@ -66,8 +57,9 @@ describe('ops-config four-eyes binds the approval to its action type', () => {
   });
 
   it('applies a change on an approval for notify.config', async () => {
-    const policy = new ContactPolicy(new MemoryContactPolicyStore(), approvalsFor(CONFIG), new MemoryCommandLog());
-    await policy.publish(ACTOR, { ...POLICY, ...change });
-    expect(await policy.current()).toMatchObject({ version: 1 });
+    const store = new MemoryChannelSettingsStore();
+    const settings = new ChannelSettings(store, approvalsFor(CONFIG), new MemoryCommandLog(), status as never);
+    expect(await settings.set(ACTOR, { channel: 'email', enabled: false, ...change })).toMatchObject({ version: 1, effective: 'disabled' });
+    expect(await store.history('email')).toMatchObject([{ enabled: false, updatedBy: ACTOR, approvalId: 'approval-1' }]);
   });
 });

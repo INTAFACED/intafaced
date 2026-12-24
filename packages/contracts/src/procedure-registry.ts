@@ -153,7 +153,6 @@ import * as m_notify_nav_metrics_procedures from './notify-nav-metrics-procedure
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
-import * as m_notify_security_page_procedures from './notify-security-page-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
@@ -1276,7 +1275,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_NOTICES,
   m_notify_notify_procedures.NOTIFY_MUTE_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_MUTE,
-  m_notify_notify_procedures.NOTIFY_FUNDING_NOTICES,
   m_notify_notify_procedures.NOTIFY_NOTICE,
   m_notify_notify_procedures.NOTIFY_NOTICE_STATUS,
   m_notify_notify_procedures.NOTIFY_ALERTS,
@@ -1284,7 +1282,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_CREATE_WAIT,
   m_notify_notify_procedures.NOTIFY_ANSWER_WAIT,
   m_notify_notify_procedures.NOTIFY_CANCEL_ALERT,
-  m_notify_notify_procedures.NOTIFY_EVALUATE_ALERT,
   m_notify_notify_procedures.NOTIFY_CATEGORY_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_CATEGORY_PREF,
   m_notify_notify_procedures.NOTIFY_UPDATE_ALERT,
@@ -1318,11 +1315,6 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [
   m_notify_reconciliation_alert_feed_procedures.NOTIFY_RECONCILIATION_ALERT_FEED_LIST,
-];
-
-const part_notify_security_page_procedures: readonly ProcedureRecord[] = [
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_READ,
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_RECORD,
 ];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
@@ -2272,7 +2264,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
-  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
