@@ -12,19 +12,23 @@ type Candles = Awaited<ReturnType<Door['marketCandles']>>;
 type Asked = Parameters<Door['marketCandles']>[0];
 
 /**
- * One market that began `began`, whose price is the number of its half hour or day since 1970. `quiet`: days in which nobody traded. `filled`:
- * from when the exchange shows higher prices that nobody traded at there.
+ * Markets that began `began`, the first the most traded, whose price is the number of its half hour or day since 1970.
+ * `quiet`: days in which nobody traded. `filled`: from when the exchange shows higher prices that nobody traded at there.
  */
-function exchange(began: number, quiet: readonly number[] = [], filled = began) {
+function exchange(began: number, quiet: readonly number[] = [], filled = began, symbols = ['BTC-PERP']) {
   const asked: Asked[] = [];
   const it = { now: Date.parse('2026-12-24T10:20:00Z'), down: false, asked };
-  const listed = partial<Markets['value'][number]>({
-    symbol: 'BTC-PERP',
-    listing: partial<Markets['value'][number]['listing']>({ open: true, delisted: false }),
-    session: { known: false },
-  });
+  const listed = symbols.map((symbol) =>
+    partial<Markets['value'][number]>({
+      symbol,
+      listing: partial<Markets['value'][number]['listing']>({ open: true, delisted: false }),
+      session: { known: false },
+    }),
+  );
+  const lookedAt = new Map<string, number>();
   const door: Door = {
-    markets: async () => partial<Markets>({ venueId: 'v', value: [listed] }),
+    lookedAt,
+    markets: async () => partial<Markets>({ venueId: 'v', value: listed }),
     publicTickers: async () => partial<Awaited<ReturnType<Door['publicTickers']>>>({ value: {} }),
     marketCandles: async (read) => {
       asked.push(read);
@@ -47,7 +51,7 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began) 
       return partial<Candles>({ value });
     },
   };
-  return Object.assign(it, { door });
+  return Object.assign(it, { door, lookedAt });
 }
 function memory(): DayLineStore {
   const kept = new Map<string, Parameters<DayLineStore['save']>[2]>();
@@ -64,7 +68,7 @@ describe('the last three months of every market', () => {
   it('reads every day once, then only the day that ended, and leaves a day without a trade empty', async () => {
     const market = exchange(Date.parse('2023-03-01T00:00:00Z'), [Date.parse('2026-12-20T00:00:00Z')], Date.parse('2020-08-19T00:00:00Z'));
     const store = memory();
-    const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now) });
+    const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 12_000 });
     // One read each turn: the hours, then every day at once, and nothing after that.
     await ticks(lines, 1);
     expect(market.asked.map((one) => one.interval)).toEqual(['30m']);
@@ -81,7 +85,7 @@ describe('the last three months of every market', () => {
 
     market.now += DAY;
     market.asked.length = 0;
-    const later = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now) });
+    const later = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now), paceMs: 12_000 });
     await ticks(later, 3);
     expect(market.asked.filter((one) => one.interval === '1d')).toEqual([{ symbol: 'BTC-PERP', interval: '1d', limit: 2 }]);
     const next = (await daysOf(later))!;
@@ -94,7 +98,7 @@ describe('the last three months of every market', () => {
   // Catches: a day's high, low or volume counted over half a day by a screen that takes the last 24 candles, which types can't see.
   it('gives the last day by the half hour to who asks for it, and by whole hours to everybody else', async () => {
     const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
-    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now) });
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
     await ticks(lines, 1);
     const at = (iso: string) => Date.parse(iso) / HALF;
     const fine = (await lines.answer('30m')).lines['BTC-PERP']!;
@@ -119,7 +123,7 @@ describe('the last three months of every market', () => {
   // Catches: an exchange that doesn't answer turning a known past into an empty one, or an old price into the price of a week ago.
   it('keeps the days that are over when the exchange stops answering, and no longer says what it cost a week ago', async () => {
     const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
-    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now) });
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 12_000 });
     market.down = true;
     await expect(lines.tick()).rejects.toThrow('no answer');
     expect(await lines.days()).toEqual({ kept: true, markets: {} });
@@ -132,5 +136,28 @@ describe('the last three months of every market', () => {
     market.now += 30 * HOUR;
     await expect(lines.tick()).rejects.toThrow('no answer');
     expect(await daysOf(lines)).toEqual({ ...before, weekAgo: null });
+  });
+
+  // Catches: the markets everybody looks at waiting behind hundreds nobody opens, or those never coming round; every line would still be true.
+  it('comes back sooner to what is traded most and what somebody opened, and still to all the others', async () => {
+    const symbols = Array.from({ length: 200 }, (_, i) => `M${i}-PERP`);
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'), [], undefined, symbols);
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now), paceMs: 1_000 });
+    const read = async (many: number) => {
+      market.asked.length = 0;
+      await Promise.all(Array.from({ length: many }, () => lines.tick()));
+      return new Set(market.asked.filter((one) => one.interval === '30m').map((one) => one.symbol));
+    };
+    expect(await read(400)).toEqual(new Set(symbols));
+    market.lookedAt.set('M150-PERP', market.now);
+    market.now += 6 * 60_000;
+    const looked = [...symbols.slice(0, 40), 'M150-PERP'];
+    expect(await read(400)).toEqual(new Set(looked));
+    market.now += 3 * 60_000;
+    expect(await read(400)).toEqual(new Set());
+    // 10:31: a new half hour has begun, and what people look at is read first in it
+    market.now += 2 * 60_000;
+    expect(await read(41)).toEqual(new Set(looked));
+    expect(await read(400)).toEqual(new Set(symbols.filter((symbol) => !looked.includes(symbol))));
   });
 });

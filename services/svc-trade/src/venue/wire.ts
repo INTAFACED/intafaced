@@ -63,6 +63,7 @@ const SIGNER_RECOVERY_THREADS = 2;
  * Between the two, so the connector's own answer is heard.
  */
 const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
+const DAY_LINES_AT_ONCE = 6;
 export function wireUserVenue(deps: {
   app: FastifyInstance;
   sql: Sql;
@@ -243,22 +244,23 @@ export function wireUserVenue(deps: {
   const dayLinesPaceMs = parseDayLinesPace(env.TRADE_VENUE_DAY_LINES_PACE_MS);
   const keptDayLines =
     userVenue && dayLinesPaceMs !== null
-      ? new VenueDayLines({ door: userVenue, store: new SqlDayLineStore(sql), now: () => new Date() })
+      ? new VenueDayLines({ door: userVenue, store: new SqlDayLineStore(sql), now: () => new Date(), paceMs: dayLinesPaceMs })
       : null;
   const dayLines: DayLinesReader = keptDayLines ?? NO_DAY_LINES;
 
   function readDayLinesAhead(lines: VenueDayLines, paceMs: number): void {
-    let busy = false;
+    let open = 0;
     setInterval(() => {
-      if (busy) return;
-      busy = true;
+      // a market whose history isn't ready yet keeps its answer back for seconds, and the others don't wait for it
+      if (open >= DAY_LINES_AT_ONCE) return;
+      open += 1;
       lines
         .tick()
         .catch((err: unknown) =>
           process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_day_lines.read_failed', message: String(err) })}\n`),
         )
         .finally(() => {
-          busy = false;
+          open -= 1;
         });
     }, paceMs).unref();
   }
