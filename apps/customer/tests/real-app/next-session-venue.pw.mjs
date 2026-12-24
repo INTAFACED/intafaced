@@ -18,6 +18,8 @@ test('J-derivatives-27 #5 and #8 keep the exchange refusal for a stock outside h
     expect((await testVenue('/test/session', { symbol: 'XSTK-PERP', state, published: true })).status).toBe(200);
   const ceiling = async (capSize) =>
     expect((await testVenue('/test/open-interest-cap', { symbol: 'XSTD-PERP', capSize })).status).toBe(200);
+  for (const symbol of ['XSTK-PERP', 'XSTD-PERP'])
+    expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
   const browserWallet = await openToTrade(page, run.read().listed, privateKey);
   const amount = await read('/balances');
   const calls = doorCalls(page);
