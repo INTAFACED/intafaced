@@ -558,7 +558,7 @@ export class PracticeEngine {
   private deal(tx: AccountChange, o: PlacedOrder, deal: Level & { readonly role: 'maker' | 'taker' }): void {
     const coin = coinOf(o.order.symbol);
     if (coin === null) this.fill(tx, o, deal);
-    else this.fillCoin(tx, o, coin, deal);
+    else this.fillCoin(tx, o, { ...deal, coin });
   }
 
   /** Writes a fill on its order, and says how much of it is left. */
@@ -618,8 +618,7 @@ export class PracticeEngine {
   private fillCoin(
     tx: AccountChange,
     o: PlacedOrder,
-    coin: string,
-    { price, size, role }: Level & { readonly role: 'maker' | 'taker' },
+    { coin, price, size, role }: Level & { readonly coin: string; readonly role: 'maker' | 'taker' },
   ): void {
     const s = tx.state;
     const { side, symbol, venueClientOrderId: cloid } = o.order;

@@ -232,7 +232,7 @@ export function coinHoldsOf(s: AccountState): Map<string, Amount> {
 /** How much of a coin no resting sale stands on. */
 export function freeCoin(s: AccountState, coin: string): Amount {
   let free = heldOf(s.coins, coin);
-  for (const [cloid, amount] of coinHoldsOf(s)) if (coinOf(s.orders.get(cloid)!.order.symbol) === coin) free = sub(free, amount);
+  for (const { order } of s.orders.values()) if (order.side === 'sell' && coinOf(order.symbol) === coin) free = sub(free, order.remaining);
   return free;
 }
 
