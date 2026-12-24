@@ -14,7 +14,7 @@ import { signedOnVenue, venueNow } from './venue-door.mjs';
 /** TEST: what a trade is worth in USDC. Its half is still above the exchange's smallest order (10). */
 const HALF_WORTH = '13';
 const SCALE = toUnits('1');
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
+const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false };
 
 /** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. */
 export function nextOnHyperliquid(name, open) {

@@ -18,6 +18,7 @@ export interface ConformanceWallet {
 
 export interface ConformanceHarness {
   readonly canLoseAnswers: boolean;
+  readonly dedupesClientIds: boolean;
   readonly perp: {
     readonly symbol: string;
     readonly quote: string;
@@ -119,26 +120,18 @@ export function defineUserVenueConformance(harness: ConformanceHarness, t: { des
       expect(after.asOf instanceof Date).toBe(true);
     });
 
-    it('the same client id signed afresh is a second order, so only the same signed bytes may ever be sent again', async () => {
+    (harness.dedupesClientIds ? it : it.skip)('the same intent pressed twice places one order, even with a fresh signature', async () => {
       const h = await harness.setup();
       await h.fund(h.trader.account, h.spot.quote, parseAmount('100000'), 'deposit:test:2');
       const intent = limit(h.spot.symbol, 'buy', sub(h.spot.price, parseAmount('100')), h.spot.size, 'order:trader:conf:2');
       const first = await signAndSubmit(h.venue, h.trader.wallet, h.trader.account, intent);
       const second = await signAndSubmit(h.venue, h.trader.wallet, h.trader.account, intent);
       expect(second.prepared.venueClientOrderId).toBe(first.prepared.venueClientOrderId);
-      const id = first.prepared.venueClientOrderId as string;
       const open = await h.venue.openOrders(h.trader.account);
-      expect(open.value.map((o) => o.venueClientOrderId)).toEqual([id, id]);
-      expect(new Set(open.value.map((o) => o.venueOrderId)).size).toBe(2);
+      expect(open.value.length).toBe(1);
       const balances = await h.venue.balances(h.trader.account);
-      expect(freeOf(balances.value, h.spot.quote).locked).toBe(add(open.value[0]!.locked, open.value[1]!.locked));
+      expect(freeOf(balances.value, h.spot.quote).locked).toBe(open.value[0]!.locked);
       expect(add(freeOf(balances.value, h.spot.quote).free, freeOf(balances.value, h.spot.quote).locked)).toBe(parseAmount('100000'));
-      // The id finds only the newest, so both are taken off by the numbers the venue gave them.
-      await signAndSubmit(h.venue, h.trader.wallet, h.trader.account, {
-        kind: 'cancel_orders',
-        orders: open.value.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueOrderId as string })),
-      });
-      expect((await h.venue.openOrders(h.trader.account)).value).toEqual([]);
     });
 
     it('re-submitting the same signed bytes returns the same answer and does nothing twice', async () => {

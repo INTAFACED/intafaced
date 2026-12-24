@@ -217,6 +217,7 @@ async function main(): Promise<void> {
   defineUserVenueConformance(
     {
       canLoseAnswers: false,
+      dedupesClientIds: true,
       canSettleWithdrawals: false,
       perp: LIVE_PERP,
       async setup() {

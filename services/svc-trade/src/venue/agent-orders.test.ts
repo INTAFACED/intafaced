@@ -106,7 +106,13 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
   const main = (): UserVenueAccount => ({ venueId: sim.venue.id, owner, subAccount: null });
 
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     const { seedTestVenue } = await import('@intafaced/venue-sim');
     await seedTestVenue(sim);
   });

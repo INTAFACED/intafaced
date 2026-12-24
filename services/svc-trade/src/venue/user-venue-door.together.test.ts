@@ -80,8 +80,15 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
   let alone: { server: http.Server; sim: TestVenueSimulator; url: string };
 
   beforeAll(async () => {
-    together = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, ordersPerAction: 10 });
-    alone = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 });
+    together = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+      ordersPerAction: 10,
+    });
+    alone = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, mergesSameId: false });
     for (const { sim } of [together, alone]) {
       await seedTestVenue(sim);
       sim.deposit({ venueId: sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:dv03-reverse');
@@ -172,7 +179,14 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
       return { prepared, answer: await d.submit(principal, k, await sign(prepared, sessionKey)) };
     };
     beforeEach(async () => {
-      venue = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, ordersPerAction: 10 });
+      venue = await startTestVenueServer({
+        host: '127.0.0.1',
+        port: 0,
+        appEnv: 'test',
+        chainId: 84532,
+        mergesSameId: false,
+        ordersPerAction: 10,
+      });
       await seedTestVenue(venue.sim);
       venue.sim.deposit({ venueId: venue.sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:dv03-session');
       const approval = { kind: 'approve_agent' as const, agentAddress: sessionSigner.address, agentName: 'session', validUntil: null };
