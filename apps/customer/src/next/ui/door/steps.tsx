@@ -401,9 +401,7 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
         </Head>
       )}
       <Main>Go on</Main>
-      <footer>
-        <a href={SAFE.security}>{limit ? 'Your security' : 'Make new codes'}</a>
-      </footer>
+      <footer>{limit ? <a href={SAFE.security}>Your security</a> : <a href={SAFE.codes}>Make new codes</a>}</footer>
     </form>
   );
 }

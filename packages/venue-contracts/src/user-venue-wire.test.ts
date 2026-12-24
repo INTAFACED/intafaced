@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
+import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
 import { pastPricesOf } from './past-prices.js';
 import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
@@ -127,5 +127,26 @@ describe('user-venue wire', () => {
     expect(decodeVenueWire({ selfTrade: { known: true, value: 'cancel_new' } })).toEqual({
       selfTrade: { known: true, value: 'cancel_new' },
     });
+  });
+
+  // Catches: a trade passed on to its owner with another amount, time or word than the exchange said, or a value that changes after its text was kept.
+  it('passes on what an exchange said under a value in the very words it came in, and writes anything else itself', () => {
+    const answer = {
+      venueId: 'practice',
+      value: [{ fillId: 'f "1"', price: parseAmount('63521.5'), realisedPnl: null, filledAt: new Date(5), typedData: { price: '01.0' } }],
+      asOf: new Date(7),
+      reportedAt: null,
+    };
+    const text = JSON.stringify(encodeVenueWire(answer));
+    const read = readVenueAnswer<typeof answer>(text);
+    expect(read).toEqual(answer);
+    expect(isLastingWire(read.value)).toBe(true);
+    expect(() => read.value.pop()).toThrow(TypeError);
+    for (const said of [read, answer, { ...read, test: true, more: undefined, asOf: new Date(9) }, { ...read, value: null }, null, 'x'])
+      expect(venueWireText(said)).toBe(JSON.stringify(encodeVenueWire(said)));
+    // An answer laid out another way is read all the same, and nothing of its text is kept.
+    for (const other of [text.replace(',"asOf"', ',"more":true,"asOf"'), text.replace('"venueId"', '"figures":[],"venueId"')])
+      expect(isLastingWire(readVenueAnswer<typeof answer>(other).value)).toBe(false);
+    expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
   });
 });

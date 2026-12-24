@@ -470,6 +470,11 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   expect(shown.cancel).toBe(shown.status === 'Waiting');
   await expect(entry.locator('[data-pq-address-status]')).toHaveText('Ready', { timeout: 120_000 });
   await expect(entry.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  // The room goes by the clock, the account by the TEST chain's last block, which comes every five seconds: #6 withdraws once the
+  // chain too has passed that moment.
+  await expect
+    .poll(async () => BigInt((await chainRpc('eth_getBlockByNumber', ['latest', false])).timestamp) >= again, { timeout: 60_000 })
+    .toBe(true);
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);

@@ -5,9 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Change, Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
-import type { Activity, Line, Money } from '../../plug/money.ts';
+import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, type Soon } from '../columns/home.tsx';
+import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { asked, useAskedTime } from './asked.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
@@ -319,6 +319,35 @@ test('a refusal offers the order again, and a missing step only where nothing wo
   expect(buttons()).toContain('Open your wallet');
 });
 
+// Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.
+test('Home lists only known amounts coming to this account, in their own unit', () => {
+  const moving = partial<Move>({
+    id: 'incoming',
+    state: 'moving',
+    late: true,
+    asset: 'BTC',
+    arrives: '0.125',
+    to: partial<Move['to']>({ where: 'wallet' }),
+  });
+  const moves = cell<readonly Move[]>([
+    moving,
+    { ...moving, id: 'unknown', arrives: null },
+    { ...moving, id: 'sent', to: partial<Move['to']>({ where: 'somebody' }) },
+  ]);
+  const plug = partial<Plug>({
+    markets: cell([]),
+    positions: cell([]),
+    quotes: cell({}),
+    orders: cell([]),
+    money: partial<Money>({ moves }),
+  });
+  const items = soon(plug);
+  expect(items.map((x) => x.id)).toEqual(['move:incoming']);
+  expect(items[0]).toMatchObject({ late: true, brings: '0.125' });
+  draw(<Brings x={items[0]!} />, plug);
+  expect(box.textContent).toBe('0.125 BTC');
+});
+
 // Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".
 test('what comes next is counted again with every price', () => {
   const sol = (ahead: string): Position => partial<Position>({ market: 'SOL-PERP', stop: partial<Exit>({ trigger: '52', ahead }) as Exit });
@@ -376,8 +405,8 @@ test('a question about a time nobody shows is read, and then answered', () => {
   let tell = (): void => undefined,
     now: Known<Change> = { is: 'loading' };
   const month: Live<Change> = { read: () => now, watch: (on) => ((tell = on), () => undefined) },
-    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined },
-    plug = partial<Plug>({ change: () => month, account, positions: cell([]), holdings: cell([]) });
+    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  let plug = partial<Plug>({ change: () => month, account, positions: cell([]), holdings: cell([]) });
   function Ask(): JSX.Element {
     const text = 'what did I pay in fees this month?';
     useAskedTime(plug, text);
@@ -388,6 +417,11 @@ test('a question about a time nobody shows is read, and then answered', () => {
   now = { is: 'known', value: partial<Change>({ fees: '-12.5' }), at: 0 };
   act(() => tell());
   expect(box.textContent).toBe('You paid $12.50 in fees in 30 days');
+  // The fees alone are known long before what the coins did.
+  now = { is: 'loading' };
+  plug = { ...plug, fees: () => cell('-7.25') };
+  draw(<Ask />);
+  expect(box.textContent).toBe('You paid $7.25 in fees in 30 days');
 });
 
 // Catches: the same amounts in two different trades that opened or closed in the same millisecond.
@@ -479,4 +513,37 @@ test('Activity counts all 101 funding payments while the full trade is being rea
   expect(box.querySelector('.s-steps .s-fact')?.textContent).toContain('Funding101 times−$1.01');
   showPayments(true);
   expect(box.querySelector('.s-steps .s-fact')?.textContent).toBe('Fundingnot known');
+});
+
+// Catches: two market prices averaged, then rounded back to a market step that changes what the receipt adds up to.
+test('the filled size and average price explain the cents of the receipt', () => {
+  const market = 'BTC-PERP';
+  const markets = cell([partial<Market>({ id: market, base: 'BTC', kind: 'perp', priceStep: () => '1' })]);
+  const close = (size: string, price: string) => {
+    const record = partial<OrderRecord>({
+      id: 'turn',
+      market,
+      side: 'sell',
+      did: 'turned',
+      size,
+      price,
+      at: SENT,
+      fills: ['a', 'b'],
+      fee: { amount: '0.44995', asset: 'USDC' },
+      brings: '-0.284977',
+      whole: '-0.509981',
+    });
+    show(
+      { do: 'open', side: 'short', market, kind: 'market' } as Draft,
+      { result: 'accepted', filled: size, price, orders: ['turn'], protected: false } as Outcome,
+      { records: cell([record]), markets },
+    );
+  };
+  // 0.01 at 49,995 and 0.01 at 49,994.
+  close('0.02', '49994.5');
+  expect(box.textContent).toContain('Worth$999.89');
+  expect(box.textContent).toContain('Filled0.02 BTC at 49,994.5');
+  close('1234.00001', '50000');
+  expect(box.textContent).toContain('Worth$61,700,000.50');
+  expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
 });

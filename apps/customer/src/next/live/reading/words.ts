@@ -51,17 +51,20 @@ export const sinceWords = (at: number) => `since ${dayDate(at)}`;
 
 // ---------------------------------------------------------------- what stands open now
 
-export const lateWords = (one: { coin: string; price: Dec }) => `Your ${one.coin} stop at ${shown(one.price)} comes after its liquidation.`;
-export const limitWords = (one: { coin: string }) => `Your ${one.coin} stop could trigger without filling.`;
-export const nearWords = (one: { coin: string; room: Scaled }) => `${one.coin} is ${share(one.room)} from your liquidation.`;
+export const lateWords = (one: { coin: string; price: Dec }, borrowed = false) =>
+  `${borrowed ? 'The' : 'Your'} ${one.coin} stop at ${shown(one.price)} comes after its liquidation.`;
+export const limitWords = (one: { coin: string }, borrowed = false) =>
+  `${borrowed ? 'The' : 'Your'} ${one.coin} stop could trigger without filling.`;
+export const nearWords = (one: { coin: string; room: Scaled }, borrowed = false) =>
+  `${one.coin} is ${share(one.room)} from ${borrowed ? '' : 'your '}liquidation.`;
 export const oftenHow = (one: { coin: string; side: Side; times: number; days: number }) =>
   `${one.coin} ${one.side === 'long' ? 'fell' : 'rose'} that far in one day ${
     one.times === 0 ? 'never' : one.times === 1 ? 'once' : `${count(one.times)} times`
   } in the last ${one.days} days, from one day’s close to the next.`;
 type Against = { readonly coin: string; readonly side: Side; readonly way: 'falls' | 'rises'; readonly cost: Scaled | null };
 const MOVES = { falls: 'fall', rises: 'rise' } as const;
-export const noStopWords = (one: Against) =>
-  `Your ${one.coin} ${one.side} has no stop.${one.cost === null ? '' : ` A 5% ${MOVES[one.way]} costs ${about(one.cost)}.`}`;
+export const noStopWords = (one: Against, borrowed = false) =>
+  `${borrowed ? 'The' : 'Your'} ${one.coin} ${one.side} has no stop.${one.cost === null ? '' : ` A 5% ${MOVES[one.way]} costs ${about(one.cost)}.`}`;
 export const countHow = (one: { none: number; of: number }) =>
   one.none === one.of
     ? `None of your ${count(one.of)} open trades has a stop.`

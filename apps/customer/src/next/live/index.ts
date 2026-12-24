@@ -138,6 +138,7 @@ const offer = (what: Offered) => {
 const {
   coins,
   stops: coinStops,
+  topUps,
   owned,
   sending,
 } = createMoves({
@@ -441,6 +442,7 @@ const plug: Plug = {
   change: then.change,
   changeUntil: then.changeUntil,
   changeSince: then.changeSince,
+  fees: then.fees,
   began: then.began,
   holdings: then.holdings,
   owned,
@@ -468,12 +470,14 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
+    if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
     if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
     lasting.shown(draft);
     return opensFirst(orders.preview(draft));
   },
   marginFor: orders.marginFor,
+  topUp: topUps.of,
   lasts: lasting.lasts,
   usualStop,
   reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
@@ -495,10 +499,12 @@ const plug: Plug = {
   person,
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft) {
+    if (topUps.isMine(draft)) return topUps.review(draft);
     if (coinStops.isMine(draft)) return coinStops.review(draft);
     return coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft));
   },
   send(reviewed, underway) {
+    if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
     if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
     const coin = coins.made(reviewed);
     // A coin's own way out can't be stopped from here.

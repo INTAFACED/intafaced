@@ -52,8 +52,8 @@ export type Page =
   /** An open trade of their own, as a link for somebody else. */
   | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
-  /** The money behind a trade that has its own. */
-  | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
+  /** The money behind a trade that has its own. `self`: it goes in by itself. */
+  | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take' | 'self'; amount?: Dec; top?: { at?: Dec; each?: Dec; most?: Dec } }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   /** `title`: what it is about, where nothing was done. */
   | { k: 'told'; words: string; good: boolean; title?: string }
@@ -164,6 +164,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   support: { do: 'letters' },
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },
+  codes: { do: 'new recovery codes' },
 };
 /** The sentence for what isn't here yet. */
 export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
@@ -252,7 +253,7 @@ export const received = (plug: Plug): Need[] =>
   });
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
-export const needs = (plug: Plug): Need[] => [...sent(plug), ...repairs(plug)];
+export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
 /** What can be done about the trades and the money themselves. */
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
