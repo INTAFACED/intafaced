@@ -1,0 +1,213 @@
+// World: book, restart
+import { test, expect, devices } from './journey.mjs';
+import { signIn } from './desk.mjs';
+import { toUnits, fromUnits } from './stack.mjs';
+import { installTestWallet } from './test-wallet.mjs';
+import { venueInfo, venueRecord } from './venue.mjs';
+import { expectFront, openWallet } from './next-front.mjs';
+import { button, coin, allow } from './next-phone.mjs';
+import { nextVenue, wallet, START } from './next-venue.mjs';
+import { afterClosing } from './next-balances.mjs';
+
+test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
+const run = nextVenue('phone-recovery');
+const wait = { timeout: 30_000 };
+
+// Catches a second entry after the phone misses its answer, a lost exit when editing the other one,
+// and a half close leaving a full-size exit behind.
+test('one phone long survives a lost reply, a reconnect and a second tab, then both exits follow the remaining size', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(480_000);
+  page.setDefaultTimeout(30_000);
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  const { chainId } = await venueInfo();
+  const browserWallet = await installTestWallet(page, { privateKey, chainId });
+  const record = async (path) => (await venueRecord(owner, path)).value;
+  const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
+  const state = async (size, stop, target) => {
+    const exits = [];
+    for (const [role, price] of [
+      ['stop_loss', stop],
+      ['take_profit', target],
+    ]) {
+      if (price) exits.push(['BTC-PERP', 'sell', true, role, 'mark', 'waiting', toUnits(price), size]);
+    }
+    await expect
+      .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), wait)
+      .toEqual(size ? [['BTC-PERP', 'long', size]] : []);
+    await expect
+      .poll(
+        async () =>
+          (await record('/open-orders'))
+            .map((o) => [
+              o.symbol,
+              o.side,
+              o.reduceOnly,
+              o.trigger?.role,
+              o.trigger?.source,
+              o.trigger?.state,
+              toUnits(o.trigger.price),
+              toUnits(o.remaining),
+            ])
+            .sort(),
+        wait,
+      )
+      .toEqual(exits);
+    expect(await entries()).toBe(1);
+  };
+  const bitcoin = (tab) => tab.getByRole('dialog', { name: 'Bitcoin', exact: true });
+  const show = async (tab, stop, target) => {
+    const panel = bitcoin(tab);
+    await expect(button(panel, stop ? 'Move stop' : 'Set stop')).toBeVisible(wait);
+    await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
+    for (const [price, absent] of [
+      [stop, 'No stop'],
+      [target, 'No target'],
+    ]) {
+      await expect(panel.getByText(price ? BigInt(price).toLocaleString('en-US') : absent, { exact: true })).toBeVisible(wait);
+    }
+  };
+  const review = async (scope, asked) => {
+    const go = button(scope, 'Review');
+    await allow(scope, go, asked, browserWallet);
+    await go.tap();
+  };
+  const confirm = async (label, asked) => {
+    const hold = button(page, 'Hold to ' + label);
+    const dialog = page.getByRole('dialog', { name: label[0].toUpperCase() + label.slice(1), exact: true });
+    await allow(dialog, hold, asked, browserWallet);
+    await expect(hold).toBeEnabled();
+    return { hold, dialog };
+  };
+  const reviewedSize = (dialog) => dialog.getByText('Size', { exact: true }).locator('..').locator('b');
+  const fill = async (name, value) => {
+    const field = page.getByRole('textbox', { name });
+    await field.fill(value);
+    await field.blur();
+  };
+  await signIn(page, run.read().listed, '/verification');
+  await coin(page);
+  await button(bitcoin(page), 'Long').tap();
+  await fill(/^Worth/, '601');
+  await fill('Stop, a price', '57000');
+  await fill('Target, a price', '63000');
+  const asked = new Set();
+  await review(page.getByRole('dialog', { name: 'Long Bitcoin', exact: true }), asked);
+  const entry = await confirm('long BTC', asked);
+  await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
+  await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
+  await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
+  const size = toUnits('0.01');
+  const submitted = '**/api/v1/venue/submit';
+  let lost = 0;
+  await page.route(submitted, async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    if ((await entries()) === 0) return route.fulfill({ response });
+    lost++;
+    await route.abort('connectionreset');
+  });
+  await entry.hold.click({ delay: 1200 });
+  await expect.poll(() => lost, wait).toBe(1);
+  await state(size, '57000', '63000');
+  try {
+    await context.setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    expect(await entries()).toBe(1);
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+  await page.reload();
+  await expectFront(page, 'next');
+  const market = async (tab) => {
+    await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
+    await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
+  };
+  await market(page);
+  await show(page, '57000', '63000');
+  const second = await context.newPage();
+  try {
+    await installTestWallet(second, { privateKey, chainId });
+    await second.goto('/home');
+    await expectFront(second, 'next');
+    await openWallet(second, 'tap');
+    await market(second);
+    await show(second, '57000', '63000');
+    await state(size, '57000', '63000');
+    expect(lost).toBe(1);
+  } finally {
+    await second.close();
+    await page.unroute(submitted);
+  }
+  const closeSheets = async () => {
+    const close = button(page, 'Close this page');
+    for (let i = 0; i < 6 && (await close.count()); i++) {
+      const before = await close.count();
+      await close.last().tap();
+      await expect(close).toHaveCount(before - 1, wait);
+    }
+    await expect(close).toHaveCount(0);
+  };
+  const edited = new Set();
+  const move = async (what, price) => {
+    const panel = bitcoin(page);
+    if (what === 'target') await button(panel, 'More').tap();
+    await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
+    await fill(what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
+    await review(
+      page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if it falls to|when it reaches)/ }) }),
+      edited,
+    );
+    const { hold, dialog } = await confirm('set the ' + what, edited);
+    await expect(
+      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
+    ).toBeVisible();
+    await hold.click({ delay: 1200 });
+  };
+  await move('stop', '58000');
+  await state(size, '58000', '63000');
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', '63000');
+  await move('target', '64000');
+  await state(size, '58000', '64000');
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', '64000');
+  const close = async (part) => {
+    await button(bitcoin(page), part ? 'Close half' : 'Close').tap();
+    const { dialog, hold } = await confirm(part ? 'close half of BTC' : 'close BTC', edited);
+    await expect(reviewedSize(dialog)).toHaveText(fromUnits(size / 2n) + ' BTC');
+    await hold.click({ delay: 1200 });
+  };
+  await close(true);
+  await state(size / 2n, '58000', '64000');
+  await closeSheets();
+  const remove = async (what) => {
+    const search = page.getByRole('textbox', { name: 'Search or say what to do' });
+    await search.fill('remove BTC ' + what);
+    await expect(page.getByText('Take the ' + what + ' away', { exact: true })).toBeVisible(wait);
+    await search.press('Enter');
+    const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
+    await expect(dialog).toContainText('This takes your ' + what + ' away.');
+    await hold.click({ delay: 1200 });
+  };
+  await remove('target');
+  await state(size / 2n, '58000', null);
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', null);
+  await closeSheets();
+  await remove('stop');
+  await state(size / 2n, null, null);
+  await closeSheets();
+  await market(page);
+  await show(page, null, null);
+  await close(false);
+  await state(0n, null, null);
+  await afterClosing(page, owner, START, true);
+  expect(await entries()).toBe(1);
+});
