@@ -75,6 +75,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
   wallet: 'your wallet',
   authenticator: 'your authenticator',
   'new authenticator': 'the new authenticator',
+  'new password': 'another new password',
   'recovery code': 'your recovery codes',
   password: 'your password',
   'mailed code': 'the mail',
@@ -82,7 +83,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
 };
 /** Never a password: that is typed in its room. */
 function prove(s: Seen, a: Proving): Do {
-  const good = a.good.filter((g) => g !== 'password' && g !== 'new authenticator'),
+  const good = a.good.filter((g) => g !== 'password' && g !== 'new password' && g !== 'new authenticator'),
     how = good.find((g) => g !== 'passkey' && g !== 'wallet') ?? good[0],
     p = s.plug.person!;
   if (!how) return sure('This needs your password', a.words, room(s, 'account', 'security'), 'Go to security');
@@ -137,10 +138,17 @@ function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null
   const { person: open } = host;
   return open ? { to: 'go', run: () => open({ do: what, ...(id ? { id } : {}) }) } : null;
 }
+/** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
+export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
+  if (o.do === 'be findable') return null;
+  const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
+  return { do: o.do, ...(id ? { id } : {}) };
+}
 /** What it takes away is shown first. Without that it is done at once. */
 function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
   const p = s.plug.person!,
-    form = formOf(s, o.do, 'id' in o ? o.id : undefined);
+    to = formFor(o),
+    form = to && formOf(s, to.do, to.id);
   if (form) return form;
   return {
     to: 'late',
@@ -707,7 +715,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     by('change password', 'password', 'Change my password', 'sign in security', 'password');
     by('add passkey', 'passkey', 'Add a passkey', 'sign in fingerprint face security', 'passkey');
     by(
-      'add authenticator',
+      safe?.ways.some((w) => w.kind === 'authenticator') ? 'replace authenticator' : 'add authenticator',
       'authenticator',
       safe?.ways.some((w) => w.kind === 'authenticator') ? 'Replace my authenticator' : 'Add an authenticator',
       '2fa second step security app code',

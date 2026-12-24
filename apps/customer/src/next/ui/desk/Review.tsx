@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { atStop, atTarget, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -280,6 +280,7 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = d.do === 'open' && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
+  const { near } = stopOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -374,7 +375,7 @@ function Confirm({
                     ? 'Stop'
                     : at === 'entry'
                       ? 'Break-even'
-                      : 'Stop ' + price(at) + (adds ? ' · this order' : atStopNear(v) ? ' · at most' : ' · est.')
+                      : 'Stop ' + price(at) + (adds ? ' · this order' : near ? ' · at most' : ' · est.')
                 }
               >
                 {at === 'none' ? (
@@ -390,9 +391,9 @@ function Confirm({
                 )}
               </Pair>
             )}
-            {atStopNear(v) && (
+            {near && (
               <Pair name={'Filled at ' + price(v.price) + ' · est.'}>
-                <span className={tone(atStopNear(v))}>{cash(atStopNear(v), true)}</span>
+                <span className={tone(near)}>{cash(near, true)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (

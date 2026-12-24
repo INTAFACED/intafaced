@@ -86,7 +86,8 @@ it('who has traded is asked, and only their yes and their "Clear" name the accou
   const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
   const mine: View = { ...none, reading: done, stands: '2', copy };
   // They trade on the copy after the page last looked: only the service knows it when they press "Clear".
-  const { part, sent, seen, at } = page([none, asked, mine, { ...mine, traded: true, refused: 'has_traded' }, none]);
+  const traded: View = { ...mine, traded: true, refused: 'has_traded' };
+  const { part, sent, seen, at } = page([none, asked, mine, traded, traded, none]);
   await pass();
   void part.read({ address: THERE });
   await pass();
@@ -94,9 +95,12 @@ it('who has traded is asked, and only their yes and their "Clear" name the accou
   expect(seen.at(-1)).toMatchObject({ asks: expect.stringContaining('already traded here') });
   expect(await part.copy()).toMatchObject({ at: 'copied', asks: null });
   expect(await part.clear()).toMatchObject({ at: 'copied', asks: expect.stringContaining('takes that back too') });
-  expect(await part.clear()).toEqual({ at: 'none' });
-  expect(sent.slice(-3)).toEqual([
+  // They leave it at that. Later the same press asks again, and only the yes to that question takes their trades away.
+  expect(await part.clear()).toMatchObject({ at: 'copied', asks: expect.any(String) });
+  expect(await part.clear(true)).toEqual({ at: 'none' });
+  expect(sent.slice(-4)).toEqual([
     { path: 'accountCopy.take', input: { owner: ME, reading: '1-1', over: '1' } },
+    { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: false } },
     { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: false } },
     { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: true } },
   ]);

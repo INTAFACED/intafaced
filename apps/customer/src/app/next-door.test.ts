@@ -91,11 +91,11 @@ it('sends an account that is not on the list back, whatever visitors may see', a
 });
 
 // Catches: a browser that used the new front and lost its sign-in getting the desk where it asked for a page to sign in with
-// (#17252). The new front draws `/login` itself; making an account, a lost password and a link in a mail still have only today's page.
+// (#17252). The new front draws `/login` and `/register` itself; a lost password and a link in a mail still have only today's page.
 it.each([
   ['a visitor at the desk', '/trade/futures', refused, true],
   ['a visitor at the sign-in page', '/login', refused, true],
-  ['a visitor who makes an account', '/register', refused, false],
+  ['a visitor who makes an account', '/register', refused, true],
   ['a visitor who has lost the password', '/findPwd', refused, false],
   ['a visitor with the link of a mail', '/completePasswordReset', refused, false],
   ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' }), true],

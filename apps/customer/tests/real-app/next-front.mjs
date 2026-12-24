@@ -21,8 +21,8 @@ export const expectFront = (page, front) =>
     .toBe(front);
 
 const windowOf = (page) => page.getByRole('dialog');
-/** The person's own name at the top of Home: whose it is, and behind it the way out. */
-const nameAbove = (page) => page.locator('.me > button');
+/** The person's own name at the top of Home: whose it is, and behind it their account with the way out. A sign that something is new belongs to the same button. */
+const nameAbove = (page) => page.locator('.me > button', { has: page.locator('.me-name') });
 /** The desk says whose it is in the card of the trading account. */
 async function accountCard(page) {
   await page.getByRole('button', { name: 'Trading account', exact: true }).click({ timeout: 30_000 });
@@ -37,10 +37,12 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
-/** Signs out where Home offers it. */
+/** Signs out in the account behind the name: its line, and then the press that does it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
-  await page.locator('.me').getByRole('button', { name: 'Sign out', exact: true }).click();
+  const press = (within) => within.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 30_000 });
+  await press(page.getByRole('region', { name: 'You', exact: true }));
+  await press(page.getByRole('region', { name: 'Sign out here', exact: true }));
 }
 /** Signs in with the password at the new front's own door, where the page stands now. */
 export async function signInThere(page, { email, password }) {

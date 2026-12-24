@@ -13,7 +13,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
   const input = useRef<HTMLInputElement>(null);
   const { copy, now } = first;
   const books = useKnown(copy?.books),
-    book = books?.[0],
+    book = books?.find((b) => b.noStop > 0) ?? books?.[0],
     reading = now?.at === 'reading';
   const busy = working || reading;
   const sample = async () => {
@@ -145,7 +145,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
               ) : (
                 <button type="button" disabled={busy} onClick={() => void sample()}>
                   <b>Try a sample account</b>
-                  <small>BTC, ETH, SOL · 3 open · 1 without a stop</small>
+                  <small>Preview only · 3 open · 1 without a stop</small>
                 </button>
               )}
             </div>

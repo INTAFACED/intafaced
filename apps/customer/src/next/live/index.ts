@@ -48,7 +48,7 @@ import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
-import { createInbox } from './you';
+import { createInbox, createPerson } from './you';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -390,6 +390,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
+  person: createPerson({ api: () => api.read(), userId, own }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send(reviewed, underway) {

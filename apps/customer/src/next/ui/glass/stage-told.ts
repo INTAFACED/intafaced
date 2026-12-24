@@ -7,7 +7,7 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Live, Plug } from '../../plug.ts';
+import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
@@ -421,6 +421,19 @@ function lists(plug: Plug, t: string): Asked | null {
     return null;
   const s = spanIn(t),
     time = s && s !== 'lost' ? ` ${s.words}` : '';
+  if (/^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/.test(t)) {
+    const no = notRead('ended trades', everyTrade(plug));
+    if (no) return no;
+    const f = (known(everyTrade(plug)?.read()) ?? []).reduce<Trade | null>((x, y) => (x && x.closedAt >= y.closedAt ? x : y), null);
+    return f
+      ? say(
+          `Your last trade: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`,
+          [says('Closed', when(f.closedAt)), says('Held', long(f.closedAt - f.openedAt)), gain('It made', f.result)],
+          ACTIVITY,
+          'Fees and funding inside.',
+        )
+      : say('No trade of yours ended yet', [], ACTIVITY, '');
+  }
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
   if (top && s !== 'lost') {

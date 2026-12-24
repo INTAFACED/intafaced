@@ -1,5 +1,6 @@
 pub mod delivery;
 pub mod sanctions;
+pub mod standing;
 pub mod wallet;
 
 use service_kit::json::Json;

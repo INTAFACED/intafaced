@@ -73,6 +73,13 @@ describe('how safe an account is', () => {
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
     expect(security(facts(0, true)).asksForPasskey).toBe(false);
+    // A freeze ends every trade and keeps the unlocked device from changing a lock. A new password still goes over the mail: that is the owner's way back.
+    const frozen = reach(facts(), true);
+    expect(frozen.flatMap(({ gets }) => gets)).not.toContain('trade');
+    expect(frozen.find(({ of }) => of === 'device')).toMatchObject({ gets: ['see'], stops: 'The freeze' });
+    expect(frozen.find(({ of }) => of === 'mail')).toMatchObject({ gets: ['see', 'change sign-in'], stops: null });
+    // with a second step the mail opens nothing, frozen or not
+    expect(reach(facts(1, true), true).find(({ of }) => of === 'mail')).toMatchObject({ gets: [], stops: 'Your passkey' });
   });
 
   // Catches: the whole mail address on a screen that somebody shares or films.
@@ -129,6 +136,87 @@ describe('a change to the account', () => {
     expect(sent).toHaveLength(1);
   });
 
+  // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
+  it('asks for the proof again after a wrong code, and then for the same code', async () => {
+    const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
+    const guid = (n: number) => `018f3b7a-0000-7000-8000-00000000000${n}`;
+    let takes = 0;
+    const {
+      sent,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid(++takes), totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid(takes) } };
+      if (path === 'totpManage.disable')
+        return takes === 1
+          ? { ok: false, reason: 'refused', code: 'auth.mfa_invalid', message: 'no' }
+          : { ok: true, data: { disabled: true } };
+      return { ok: true, data: {} };
+    });
+    const first = asked(await run({ do: 'remove way in', id: 'authenticator' })),
+      code = asked(await prove(first, { with: 'authenticator', code: '111111' })),
+      again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
+    expect(again.because).toBeTruthy();
+    const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
+    expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });
+    const tries = sent.filter(({ path }) => path === 'totpManage.disable').map(({ input }) => input);
+    expect(tries.map(({ stepUpApprovalId }) => stepUpApprovalId)).toEqual([guid(1), guid(2)]);
+    expect(new Set(tries.map(({ clientRequestId }) => clientRequestId)).size).toBe(2);
+  });
+
+  // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.
+  it('renews the password over the mail, and sends a code only when it is asked for', async () => {
+    const { sent, do: run, prove, again, over } = orders(facts(0, false, true));
+    const ask = asked(await run({ do: 'renew password', next: 'a long new password' }));
+    expect(ask).toMatchObject({ good: ['mailed code'], sentTo: 'so•••@example.com' });
+    await again(ask);
+    const mails = () => sent.filter(({ path }) => path === 'auth.requestPasswordReset');
+    expect(mails()).toHaveLength(2);
+    expect(await prove(ask, { with: 'mailed code', code: '123456' })).toMatchObject({ result: 'done' });
+    expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'a long new password' });
+    over(asked(await run({ do: 'renew password', next: 'a long new password' })));
+    expect(mails()).toHaveLength(3);
+  });
+
+  // Catches: a password the service refuses, with no way left but to ask for another mail: the code still counts, so only the password is asked for.
+  it('asks for another password when the first one isn’t good enough, and keeps the code', async () => {
+    const answers: unknown[] = [
+      { ok: true, data: {} },
+      { ok: false, reason: 'error', code: 'auth.password_unchanged', message: 'auth.password_unchanged' },
+    ];
+    const { sent, do: run, prove } = orders(facts(0, false, true), () => answers.shift() ?? { ok: true, data: {} });
+    const first = asked(await run({ do: 'renew password', next: 'the one I have already' }));
+    const other = asked(await prove(first, { with: 'mailed code', code: '123456' }));
+    expect(other).toMatchObject({ good: ['new password'], because: 'That is the password you have already.' });
+    expect(await prove(other, { with: 'new password', code: 'short' })).toMatchObject({ result: 'refused', code: 'next.password' });
+    expect(await prove(other, { with: 'new password', code: 'another long password' })).toMatchObject({ result: 'done' });
+    expect(sent.map(({ path }) => path)).toEqual(['auth.requestPasswordReset', 'auth.completePasswordReset', 'auth.completePasswordReset']);
+    expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'another long password' });
+  });
+
+  // Catches: "No key works any more" told to somebody whose thief still holds one: nobody had read the list, one wasn't ended, or its answer got lost.
+  it('says that no key works only when the service says so', async () => {
+    const key = (id: string, revoked = false) => ({ id, name: id, prefix: 'ik', revoked, revokedAt: null, expiresAt: null });
+    const service = (stubborn: string[] = [], silent = false) => {
+      const keys = [key('one'), key('two'), key('old', true)];
+      return (path: string, input: unknown) => {
+        if (silent) return { ok: false, reason: 'unreachable', message: '' };
+        if (path === 'developerKeys.list')
+          return { ok: true, data: { keys: structuredClone(keys), cap: { limit: 5, live: keys.filter((one) => !one.revoked).length } } };
+        const mine = keys.find((one) => one.id === (input as { keyId: string }).keyId)!;
+        if (stubborn.includes(mine.id)) return { ok: false, reason: 'error', code: 'x', message: 'x' };
+        mine.revoked = true;
+        return { ok: true, data: {} };
+      };
+    };
+    const all = orders({}, service());
+    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'No key works any more.' });
+    expect(all.sent.filter(({ path }) => path === 'developerKeys.revoke').map(({ input }) => input['keyId'])).toEqual(['one', 'two']);
+    expect(await orders({}, service(['two'])).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.some_left' });
+    expect(await orders({}, service([], true)).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.unread' });
+  });
+
   // Catches: a proof that lies open on a screen for an hour and still freezes or opens something.
   it('takes no proof that came too late', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-24T10:00:00Z') });
@@ -170,12 +258,15 @@ describe('what happened while somebody was away', () => {
   // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
-      title: 'BTC: order filled',
-      words: 'Bought 0.00125 BTC at 96,250.5.',
+      title: 'Bought 0.00125 BTC',
+      words: 'Your order filled at 96,250.5.',
       about: 'order',
       market: 'BTC-PERP',
     });
-    expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' }).title).toBe('BTC: stop hit');
+    expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' })).toMatchObject({
+      title: 'BTC: stop hit',
+      words: 'Sold 1 BTC at 90,000.',
+    });
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
   });

@@ -1,5 +1,5 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
-import { add, compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
@@ -21,6 +21,8 @@ export interface Row extends Line {
   /** The whole address at the other end: a line says it short, or by its name, and is still found by it. */
   readonly other: string | null;
   readonly group: NonNullable<ActivityAsk['what']>;
+  /** The order it is a part of, where the exchange says it. */
+  readonly order?: string;
   readonly put: Scaled;
   readonly apart: Scaled;
   readonly closed: Scaled;
@@ -38,7 +40,12 @@ function uncountedOf(one: Moved, parts: unknown): string | null {
   return `What ${coin} was worth on ${dayDate(one.at)} ${CANT}`;
 }
 /** Every move with what it did to the total, in dollars. */
-export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: readonly Trade[] = []): Row[] {
+export function rowsOf(
+  moved: readonly Moved[],
+  price: PastIn['price'],
+  trades: readonly Trade[] = [],
+  orders?: ReadonlyMap<string, string>,
+): Row[] {
   const of = new Map<MarketId, Trade[]>();
   for (const trade of trades) {
     const known = of.get(trade.market);
@@ -54,6 +61,7 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
     const [closed, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
     const trade = isTrade(one) ? tradeAt(one) : undefined;
     const coin = GROUP[one.kind] === 'money' && !isDollar(one.asset) ? one.amount : null;
+    const order = isTrade(one) ? orders?.get(one.id) : undefined;
     return {
       id: one.id,
       at: one.at,
@@ -73,6 +81,7 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       ...(one.proof ? { proof: one.proof } : {}),
       other: one.other,
       group: GROUP[one.kind],
+      ...(order ? { order } : {}),
       put,
       apart,
       closed,
@@ -81,6 +90,48 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       uncounted: uncountedOf(one, parts),
     };
   });
+}
+const PART = /^([\d.]+) at ([\d.]+)$/;
+/** One order that the exchange filled in parts, as the one thing somebody did: the sums of its parts, at their average price, when the last of them came. */
+function whole(parts: readonly Row[]): Row {
+  const [first, last] = [parts[0]!, parts.at(-1)!];
+  if (parts.length === 1) return first;
+  const total = (of: (one: Row) => Dec | null) => {
+    const all = parts.map((one) => dec(of(one)));
+    return all.some((one) => one === null) ? null : str(sumOf(all as Scaled[]));
+  };
+  const sums = (of: 'put' | 'apart' | 'closed' | 'paid' | 'cost') => sumOf(parts.map((one) => one[of]));
+  const deals = parts.map((one) => PART.exec(one.more ?? '')).map((one) => ({ size: dec(one?.[1]) ?? ZERO, price: dec(one?.[2]) ?? ZERO }));
+  const size = sumOf(deals.map((one) => one.size));
+  const price = ratio(sumOf(deals.map((one) => times(one.size, one.price))), size);
+  return {
+    // the first part keeps its name, so that the line stays the same one while more of the order fills
+    ...first,
+    at: last.at,
+    parts: parts.map((one) => one.id),
+    amount: total((one) => one.amount),
+    more: price === null ? first.more : `${str(size)} at ${str(price)}`,
+    effect: total((one) => one.effect),
+    fee: total((one) => one.fee),
+    put: sums('put'),
+    apart: sums('apart'),
+    closed: sums('closed'),
+    paid: sums('paid'),
+    cost: sums('cost'),
+    uncounted: uncounted(parts),
+  };
+}
+/** One line for each order. Its parts stay apart where a day or a trade ends between them, because sums are made of both. */
+function byOrder(rows: readonly Row[]): readonly Row[] {
+  const by = new Map<string, Row[]>();
+  for (const one of rows) {
+    const key = one.order ? `${one.order} ${begins(one.at, 'day')} ${one.trade ?? ''}` : one.id;
+    const parts = by.get(key);
+    if (parts) parts.push(one);
+    else by.set(key, [one]);
+  }
+  if (by.size === rows.length) return rows;
+  return [...by.values()].map((parts) => whole([...parts].sort((a, b) => a.at - b.at))).sort((a, b) => b.at - a.at);
 }
 /** Why these lines can't be added up to what was booked, or null when every one of them can. */
 export const uncounted = (rows: readonly Row[]): string | null => rows.find((row) => row.uncounted !== null)?.uncounted ?? null;
@@ -163,10 +214,13 @@ function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean
 
 export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number, gaps: readonly string[], now: Time): Activity {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
-  const hits = rows.filter((one) => {
+  // The time is asked of each part: an order that began before it counts with what filled since, so the sums stay those of that time.
+  const inside = rows.filter((one) => {
     if (one.at < Math.max(from, ask.from ?? -Infinity) || one.at >= Math.min(to, ask.to ?? Infinity)) return false;
     if (ask.what && ask.what !== 'all' && one.group !== ask.what) return false;
-    if (ask.market && one.market !== ask.market) return false;
+    return !ask.market || one.market === ask.market;
+  });
+  const hits = byOrder(inside).filter((one) => {
     const says =
       `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
     return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
@@ -175,7 +229,7 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
   return {
     lines: hits
       .slice(0, many)
-      .map(({ other: _o, group: _g, put: _p, apart: _a, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
+      .map(({ other: _o, group: _g, order: _n, put: _p, apart: _a, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
     sums: sumsOf(hits),
     gaps:
       unread > 0

@@ -27,7 +27,8 @@ function after(copy: CopyPart, how: How, now: CopyNow | null | 'late'): Do {
   if (now.refused) return told(now.refused, false);
   if (now.at === 'read')
     return yes('Put this copy in place of your account?', now.asks ?? '', 'Copy it', () => press(copy, 'copy', () => copy.copy()));
-  if (now.asks) return yes('Clear the copy, and what you did on it?', now.asks, 'Clear it', () => takeBack(copy));
+  if (now.asks)
+    return yes('Clear the copy, and what you did on it?', now.asks, 'Clear it', () => press(copy, 'clear', () => copy.clear(true)));
   const { at, here, trades, orders, coins, line } = now.made;
   const what = [many(trades, 'trade'), many(orders, 'order'), many(coins, 'coin')].join(', ');
   const back = how === 'clear' ? 'Your account from before is back. ' : '';

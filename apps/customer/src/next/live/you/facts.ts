@@ -104,7 +104,8 @@ export const hiddenMail = (address: string): string => {
 
 const LOCK = { authenticator: 'Your authenticator', passkey: 'Your passkey' } as const;
 /** The worst first. A second step stops both the password and the mail. Without it whoever has either is in, and may add a way in of their own. */
-export function reach(f: InSecurity): readonly Reach[] {
+/** `frozen`: then whoever got in can look and do nothing else. */
+export function reach(f: InSecurity, frozen = false): readonly Reach[] {
   const second = secondStep(f),
     stops = second ? LOCK[second] : null,
     close: Reach['close'] = second
@@ -136,6 +137,9 @@ export function reach(f: InSecurity): readonly Reach[] {
     stops: factor,
     close: null,
   });
+  // A freeze stops every trade and every new lock. A new password still goes over the mail, or with the old one: that is how its owner gets back in.
+  if (frozen)
+    return all.map((one) => ({ ...one, close: null, ...(one.of === 'device' ? { gets: ['see'] as const, stops: 'The freeze' } : {}) }));
   return all;
 }
 
@@ -257,3 +261,20 @@ export const happened = ({ events }: Facts['log']): readonly Happened[] =>
     by: 'you',
     device: one.userAgent ? nameOf(one.userAgent) : null,
   }));
+
+// ---------------------------------------------------------------- keys for programs and agents
+
+type OneKey = Facts['keys']['keys'][number];
+/** When a key stopped working, and why. Null: it works. */
+export function endedAt(key: Pick<OneKey, 'revoked' | 'revokedAt' | 'expiresAt'>, now: number): { at: number; words: string } | null {
+  if (key.revoked) return { at: time(key.revokedAt) ?? 0, words: 'Ended' };
+  const ends = time(key.expiresAt);
+  return ends !== null && ends <= now ? { at: ends, words: 'Ran out' } : null;
+}
+/** What a key may do, in words, from the permissions the service wrote on it. */
+export function allowed(scopes: readonly string[]): readonly string[] {
+  const more = scopes.filter((one) => !one.endsWith(':read'));
+  if (!more.length) return ['only reads'];
+  const others = [...new Set(more.filter((one) => one !== 'trade:write').map((one) => one.split(':')[0]!))];
+  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `makes changes in ${area}`)];
+}

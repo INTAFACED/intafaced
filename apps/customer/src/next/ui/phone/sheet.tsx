@@ -17,6 +17,7 @@ import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, meant, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
@@ -28,6 +29,7 @@ export interface Sheet {
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -425,8 +427,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${TALL.has(p.k) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
-        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, TALL.has(p.k)) : {}) }}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
         data-page={p.k}
@@ -537,6 +539,8 @@ function body(p: Any, at: number): JSX.Element {
       );
     case 'worth':
       return <Worth />;
+    case 'account':
+      return <AccountSheet act={p.act} at={at} />;
     default:
       return (
         <div className="sh-body">

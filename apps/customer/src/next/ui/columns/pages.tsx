@@ -55,6 +55,9 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <Told {...p} />;
     case 'lost':
       return <Lost {...p} />;
+    // The Mac and the phone each draw the account themselves.
+    case 'account':
+      return <></>;
     case 'add':
       return <Add />;
     case 'people':
@@ -120,6 +123,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Done';
     case 'lost':
       return 'Your order';
+    case 'account':
+      return 'Your account';
     case 'add':
       return 'Add money';
     case 'people':

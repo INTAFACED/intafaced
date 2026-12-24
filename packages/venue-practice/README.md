@@ -27,6 +27,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     other, so none of them is filled twice.
   - The reading is the copy's key. One reading makes one copy, also when the call comes twice or the server stops in the middle.
   - The address lies only in this file, and no log line holds it.
+  - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
+    Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and

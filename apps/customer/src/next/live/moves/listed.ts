@@ -29,7 +29,7 @@ export function movesOf(listed: Answer<readonly Move[]>, own: Answer<readonly Ro
 export function alsoToSomebody(ways: readonly Way[], verified: boolean | null): Way[] {
   return ways.flatMap((one) => {
     if (one.from !== 'trading' || one.to !== 'wallet') return [one];
-    const off = one.off ?? (verified === false ? { words: UNVERIFIED.words, until: null } : null);
+    const off = one.off ?? (verified === false ? { words: UNVERIFIED.words, until: null, closed: true as const } : null);
     const dangers = dangersThere(one.asset, one.network ?? null);
     return [one, { ...one, id: one.id.replace(wayId('trading', one.asset), wayToSomebody(one.asset)), to: 'somebody', off, dangers }];
   });

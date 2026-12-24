@@ -152,7 +152,15 @@ test('an order that waited tells what filled of it since, and how much of the tr
     /** The stop that went out with it is an order of its own: it isn't what was asked for. */
     stop = order({ id: '0x2', side: 'sell', asked: { ...asked, kind: 'stop', size: '0', trigger: '55', closesOnly: true } }),
     records = cell<readonly OrderRecord[]>([stop, order({})]),
-    positions = cell<readonly Position[]>([]);
+    before = partial<Position>({
+      market: 'SOL-PERP',
+      side: 'long',
+      size: '0.3',
+      stop: { ...exit, trigger: '50' },
+      target: null,
+      guardsRead: 'known',
+    }),
+    positions = cell<readonly Position[]>([before]);
   show(
     { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit' } as Draft,
     {
@@ -168,7 +176,9 @@ test('an order that waited tells what filled of it since, and how much of the tr
     } as Outcome,
     { records, positions, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) },
   );
-  for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet'])
+  // What another trade has for a stop says nothing about an order that waits.
+  expect(box.textContent).not.toContain('Protected now');
+  for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet', 'The target at 70not done'])
     expect(box.textContent).toContain(says);
   act(() => {
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: exit, target: null, guardsRead: 'known' })]);
@@ -183,7 +193,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
     'The target at 70not done',
   ])
     expect(box.textContent).toContain(says);
-  // Said by the line above now, and not twice.
+  // Said by the order's own lines, and not twice.
   expect(box.textContent).not.toContain('The stop at 55 stands.');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),

@@ -9,7 +9,7 @@ import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openSize } from './base/size';
 import { openWay, type Way } from './desk-way';
-import { backFrom, drawn, drawnAt, hrefOf, signInAt, visitAt } from './places';
+import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
 import type { Plug } from './plug';
 import type { AtDoor, In } from './ui/door';
 
@@ -103,6 +103,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go],
   );
+  const swap = useCallback(() => {
+    history.pushState(null, '', otherDoor(location));
+    stand({ at: visitAt(location), is: 'door' });
+  }, []);
   const lookAround = useCallback(() => leave({ room: small() ? 'home' : 'desk' }), [leave]);
   /** Signed in: back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
   const goOn = useCallback(
@@ -124,11 +128,11 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     stand((was) => ({ ...was, at }));
   }, []);
   useEffect(() => {
-    // Home and the phone walk their own steps; this hears only a step from one product to another.
+    // Home and the phone walk their own steps; this hears a step from one product to another, and one between the two doors.
     const back = (): void => {
       const at = visitAt(location),
         is = productOf(at);
-      if (is !== standing?.is) go(at, () => undefined);
+      if (is !== standing?.is || is === 'door') go(at, () => undefined);
     };
     let wide = innerWidth;
     const resized = (): void => {
@@ -147,7 +151,16 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   return (
     <Suspense fallback={null}>
       {now.is === 'door' ? (
-        <AtTheDoor plug={plug} door={door} back={backFrom(location)} goOn={goOn} leave={lookAround} />
+        <AtTheDoor
+          plug={plug}
+          door={door}
+          making={now.at.part === 'new'}
+          swap={swap}
+          back={backFrom(location)}
+          invite={inviteIn(location)}
+          goOn={goOn}
+          leave={lookAround}
+        />
       ) : now.is === 'desk' ? (
         <Desk {...house} version={1} bolder at={now.at} here={here} />
       ) : now.is === 'phone' ? (

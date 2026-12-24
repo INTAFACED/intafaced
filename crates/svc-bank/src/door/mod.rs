@@ -525,6 +525,16 @@ impl BankDoor {
             req,
             peer,
             || self.service(req, BodyBind::Require),
+            |partner, owner, open| {
+                crate::automations::own_moves::standing::standing(
+                    partner,
+                    self.partner.pay_in.as_ref(),
+                    &self.store,
+                    owner,
+                    open,
+                    (self.now)(),
+                )
+            },
             (self.now)(),
         ) {
             return res;

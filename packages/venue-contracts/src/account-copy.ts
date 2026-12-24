@@ -6,7 +6,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * and nothing of it ever goes back. Only a practice exchange has this.
  */
 export type AccountReadFailure =
-  /** What was typed is not an address. */
+  /** What was typed is not an address, or that borrowed book is gone. */
   | 'not_an_address'
   /** The exchange says that nothing was ever there, or that nothing is left. A reading that failed never says this. */
   | 'nothing_there'
@@ -99,7 +99,8 @@ export interface AccountCopyCoin {
 }
 
 interface AccountCopySource {
-  readonly address: string;
+  /** Null: a borrowed book. Whose it is, nobody is told. */
+  readonly address: string | null;
   /** The moment it was read, by the exchange's own clock. */
   readonly at: Date;
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
@@ -161,6 +162,19 @@ export interface UserVenueAccountCopy {
   /** Why the reading isn't copied, or the copy that was asked for not made or not taken back. */
   readonly refused: AccountCopyRefusal | null;
 }
+
+/** A real book from the public chain, for whoever has no address of their own at hand. */
+export interface BorrowedBook {
+  readonly id: string;
+  readonly worth: Amount;
+  readonly trades: number;
+  /** The largest first. */
+  readonly markets: readonly string[];
+  /** How many of them have no stop. */
+  readonly noStop: number;
+}
+
+export type AccountCopyFrom = { readonly address: string } | { readonly book: string };
 
 export interface AccountCopyWanted {
   readonly reading: string;

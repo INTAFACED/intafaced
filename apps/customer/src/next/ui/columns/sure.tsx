@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { atStop, stopOf, targetOf } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -183,6 +183,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       );
   };
   const v = r?.preview,
+    stop = stopOf(v),
+    target = targetOf(v),
     title = TITLE(draft, b),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
@@ -228,14 +230,19 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             ) : null}
             {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
-            {v.exits?.stop ? (
+            {stop.at ? (
               <>
-                <Fact name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`}>
-                  <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
+                <Fact name={`Stop at ${priced(m, stop.at)}${stop.near ? ', at most' : ''}`}>
+                  <span className={tone(stop.most)}>{makes(stop.most)}</span>
                 </Fact>
-                {atStopNear(v) ? (
+                {stop.near ? (
                   <Fact name={`The same, filled at ${priced(m, v.price)}`}>
-                    <span className={tone(atStopNear(v))}>{makes(atStopNear(v))}</span>
+                    <span className={tone(stop.near)}>{makes(stop.near)}</span>
+                  </Fact>
+                ) : null}
+                {stop.whole ? (
+                  <Fact name="The whole trade at its stops">
+                    <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
@@ -244,9 +251,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className="warn">none</span>
               </Fact>
             ) : null}
-            {v.exits?.target ? (
-              <Fact name={`Target at ${priced(m, v.exits.target)}`}>
-                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+            {target.at && (target.makes !== null || !stop.whole) ? (
+              <Fact name={`Target at ${priced(m, target.at)}`}>
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
             {v.liquidation.after || v.noLiquidationAfter ? (
@@ -435,8 +442,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
     /** It closed something, so what that made is said. */ closes =
       trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
-  /** What went through stands in the lines of the order itself and in what is protected now. */
-  const parts = market && filled ? left.filter((x) => x.state !== 'done' || x.result) : left;
+  /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
+  const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -499,7 +506,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             )}
           </Fact>
         ))}
-        {p && trade ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}

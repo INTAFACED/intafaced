@@ -147,7 +147,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
     }
     wait(true);
     try {
-      const next = await first.copy.clear();
+      const next = await first.copy.clear(approved);
       if (next?.at === 'copied') confirm(!!next.asks);
     } finally {
       wait(false);

@@ -1,6 +1,6 @@
 /** What one line of a trade says at its right: the same figure on the Mac and on the phone, with every fee inside. */
 import { isZero } from '../../base/dec.ts';
-import type { Dec, Trade } from '../../plug.ts';
+import type { Dec, Event, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 
 /** The exchange tells every part of an order by itself. The last part of each trade that is over stands for the whole of it. Newest line first. */
@@ -23,6 +23,9 @@ const isPerp = (l: Line): boolean => l.what === 'trade' && /-PERP$/i.test(l.mark
 /** The exchange's own figure for a fill leaves its fee out: a trade that lost by its fees would read as won. So a trade says its result, and a part of one what it did, fee and all. */
 export const madeBy = (l: Line, trade: Trade | undefined, part: boolean): Dec | null =>
   trade && !part && !starts(l) ? trade.result : isPerp(l) || part ? l.effect : l.amount;
+/** The same where the trade it belongs to isn't at hand: a close counts after its fee, as its receipt does. */
+export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | null =>
+  l.what === 'trade' && l.effect && l.amount && !isZero(l.amount) ? l.effect : l.amount;
 /** It only made a trade larger, so it cost its fee and neither won nor lost. */
 export const onlyFee = (l: Line, trade: Trade | undefined, part: boolean): boolean =>
   starts(l) || (isPerp(l) && (part || !trade) && (l.amount === null || isZero(l.amount)));

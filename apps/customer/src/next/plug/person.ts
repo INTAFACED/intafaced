@@ -27,7 +27,8 @@ export interface Secret {
 }
 
 /** A way to prove that it's really you. One of those offered is enough. */
-export type Proof = 'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator';
+export type Proof =
+  'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator' | 'new password';
 
 /** "First show that it's you." It belongs to one order, and changes nothing until it is answered. */
 export interface Ask {
@@ -44,6 +45,8 @@ export interface Ask {
   readonly setup?: Secret;
   /** A second proof that belongs to the same press: the code of the authenticator that is being replaced. */
   readonly also?: 'authenticator' | 'recovery code';
+  /** Why it is asked once more: the code after it didn't fit, and that used the first proof up; or the new password wasn't good enough. Say it with the ask. */
+  readonly because?: string;
   /** Practice only: what to type here. The live engine never fills it. */
   readonly tip?: string;
 }
@@ -57,7 +60,25 @@ export type Answer =
   /** It may have happened. The lists read themselves again and show the truth; don't send it twice. */
   | { result: 'unanswered'; words: string };
 
-export type Field = 'name' | 'code' | 'password' | 'now' | 'legal name' | 'born' | 'country' | 'province' | 'nationality' | 'us person' | 'handle' | 'email' | 'phone' | 'label' | 'addresses' | 'ends' | 'allows' | 'reason';
+export type Field =
+  | 'name'
+  | 'code'
+  | 'password'
+  | 'now'
+  | 'legal name'
+  | 'born'
+  | 'country'
+  | 'province'
+  | 'nationality'
+  | 'us person'
+  | 'handle'
+  | 'email'
+  | 'phone'
+  | 'label'
+  | 'addresses'
+  | 'ends'
+  | 'allows'
+  | 'reason';
 
 /** What an order takes away, before it is given. Cheap: ask while drawing. */
 export interface Before {
@@ -88,8 +109,19 @@ export type Door =
   | { at: 'second step'; good: readonly Proof[]; until: Time; tip?: string }
   /** A device never used before. A code by mail or text, or a yes on a device that is already in. */
   | { at: 'new device'; sentTo: string | null; until: Time; tip?: string }
-  /** A new person. The rules come with the step, so that a screen makes up none of them. */
-  | { at: 'about you'; email: string; countries: readonly { code: string; name: string; provinces?: readonly { code: string; name: string }[] }[]; here: string | null; password: string; minAge: number }
+  /**
+   * A new person, whose address is proved. The rules come with the step, so that a screen makes up none of them: `password` says what one must
+   * have. `minAge` is null where our service says it only in its answer.
+   */
+  | {
+      at: 'about you';
+      email: string;
+      countries: readonly { code: string; name: string; provinces?: readonly { code: string; name: string }[] }[];
+      here: string | null;
+      password: string;
+      minAge: number | null;
+      invite: Invite | null;
+    }
   /** Too many tries. */
   | { at: 'locked'; words: string; until: Time }
   /** The right person, and the account isn't open. `limits` says why and what helps. */
@@ -107,7 +139,7 @@ export interface Invite {
 }
 
 export type DoorOrder =
-  | { do: 'open'; back?: string }
+  | { do: 'open'; back?: string; invite?: string }
   /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
   | { do: 'leave' }
   | { do: 'step back' }
@@ -119,7 +151,17 @@ export type DoorOrder =
   | { do: 'use a passkey'; name: string }
   | { do: 'use a wallet' }
   | { do: 'second step'; with: Proof; code?: string }
-  | { do: 'tell about you'; legalName: string; born: string; country: string; province?: string; nationality: string; usPerson: boolean; password: string }
+  /** `born` as somebody types it: "24 12 1990". `usPerson` null: they haven't said, and nobody takes that for a no. */
+  | {
+      do: 'tell about you';
+      legalName: string;
+      born: string;
+      country: string;
+      province?: string;
+      nationality: string;
+      usPerson: boolean | null;
+      password: string;
+    }
   /** Always the same answer, whether or not the account exists. */
   | { do: 'forgot password'; email: string }
   | { do: 'set a new password'; code: string; password: string }
@@ -354,6 +396,8 @@ export type PersonOrder =
   | { do: 'change phone'; to: string | null }
   // getting in, and proving it
   | { do: 'change password'; now: string; next: string }
+  /** After "somebody got in": only a password proved with a code by mail opens the account again, so that the old one is of no use to a thief. */
+  | { do: 'renew password'; next: string }
   | { do: 'add passkey'; label: string }
   | { do: 'rename passkey'; id: string; label: string }
   /** Every sign-in asks for the passkey too: the step that makes it a lock. */
@@ -399,7 +443,10 @@ export type PersonOrder =
   // being told, and settings
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
-  | { do: 'set'; settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys' | 'size' | 'calm'>> }
+  | {
+      do: 'set';
+      settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys' | 'size' | 'calm'>>;
+    }
   /** Everything we keep about this person, as one file on their machine. No password, key or code is in it. */
   | { do: 'take my data' };
 
@@ -433,8 +480,13 @@ export interface Person {
   prove(ask: Ask, proof: { with: Proof; code?: string; also?: string }): Promise<Answer>;
   /** "Send it again", for an ask that sent a code. */
   again(ask: Ask): Promise<Answer>;
+  /** The person gave up: nothing is sent, and what was prepared is thrown away. */
+  over(ask: Ask): void;
 }
 
 /** What an engine really has of it. What `can` refuses isn't offered anywhere: no room and no command shows a press that does nothing. */
-export type PersonHere = Pick<Person, 'me' | 'standing' | 'security' | 'devices' | 'reach' | 'happened' | 'before' | 'do' | 'prove' | 'again'> &
+export type PersonHere = Pick<
+  Person,
+  'me' | 'standing' | 'security' | 'devices' | 'reach' | 'happened' | 'before' | 'do' | 'prove' | 'again' | 'over'
+> &
   Partial<Person> & { can(what: PersonOrder['do']): boolean };
