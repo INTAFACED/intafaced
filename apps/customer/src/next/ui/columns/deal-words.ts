@@ -1,8 +1,8 @@
 /** One trade in words, said once for the Mac, the phone and the desk: what it is, what was asked for, what each step did and what it made. */
-import { add, cmp, isZero, neg, round, sub } from '../../base/dec.ts';
+import { add, cmp, isZero, neg, sub } from '../../base/dec.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
-import { costs } from './cents.ts';
+import { booked, digitsOf } from './cents.ts';
 import { cash, day, hour, long, many, priced } from './kit.tsx';
 
 export interface Said {
@@ -30,6 +30,12 @@ export const at = (m: Market | null, v: Dec | null): string => (m || v === null 
 export const askedOf = (a: DealAsk, b: string, m: Market | null): string =>
   `${a.size === null ? 'all of it' : big(b, a.size)} ${a.price ? `at ${at(m, a.price)} or better` : 'at market'}`;
 
+/** The steps' fees come to the trade's own, as both are written. */
+const feeDigits = (d: Deal): number =>
+  digitsOf(
+    d.steps.flatMap((x) => (x.what === 'order' ? [x.fee] : [])),
+    d.fees,
+  );
 function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
   const against = d.side !== null && (s.side === 'buy') !== (d.side === 'long'),
     first = d.steps.find((x) => x.what === 'order') === s,
@@ -86,7 +92,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
       s.parts > 1 && `${s.parts} parts`,
       left,
       slow,
-      `fee ${costs(s.fee)}`,
+      `fee ${booked(s.fee, false, feeDigits(d))}`,
       s.did === 'made smaller' && s.left !== null && `${big(b, s.left)} left`,
     ),
     figure: s.brings,
@@ -173,17 +179,25 @@ export function standsOf(d: Deal): string {
     }
   }
 }
-/** What was paid for it, to the nearest cent, as Activity and the search say the same fees. */
-export const feesOf = (d: Deal): Dec => neg(round(d.fees, 2, 'half-up'));
-/** What it made, line by line, so that the last is the sum of the others. `open`: what the exchange says is still open, at the price of now. */
-export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; whole?: true }[] {
+/** What it made, line by line, so that the last is the sum of the others, also as they are written. `open`: what the exchange says is still open, at the price of now. */
+export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; says: string; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];
   const parts = [
     ...(d.is === 'closed' || !isZero(d.made) ? [{ name: d.is === 'closed' ? 'By its price' : 'Closed so far', value: d.made }] : []),
     ...(d.is === 'open' && open ? [{ name: 'Still open, at the price of now', value: open }] : []),
-    { name: 'Fees', value: feesOf(d) },
+    { name: 'Fees', value: neg(d.fees) },
     { name: 'Funding', value: d.funding },
   ];
-  if (d.is === 'closed') return [...parts, { name: 'What came out', value: d.net, whole: true }];
-  return open ? [...parts, { name: 'All of it now', value: add(d.net, open), whole: true }] : parts;
+  const written = (all: readonly { name: string; value: Dec; whole?: true }[], least: number) =>
+    all.map((x) => ({ ...x, says: booked(x.value, true, least) }));
+  if (d.is === 'closed')
+    return written(
+      [...parts, { name: 'What came out', value: d.net, whole: true }],
+      digitsOf(
+        parts.map((x) => x.value),
+        d.net,
+      ),
+    );
+  // It moves with the price, so its digits stay where they are.
+  return written(open ? [...parts, { name: 'All of it now', value: add(d.net, open), whole: true }] : parts, 2);
 }

@@ -168,8 +168,18 @@ export interface RealPoint {
   readonly made: Amount;
 }
 
+/**
+ * What the exchange counts for the address right now. `worth`: all of it, with what stands in vaults and in staking. `futures`: what trading
+ * futures ever made, funding and fees in it, so two of them tell what was made in between.
+ */
+export interface RealTotal {
+  readonly worth: Amount;
+  readonly futures: Amount;
+}
+
 /** The exchange's record of an account over time, the oldest first. `futures`: what trading futures alone made, funding and fees in it. */
 export interface RealRecord {
+  readonly now: RealTotal;
   readonly points: readonly RealPoint[];
   readonly futures: readonly Omit<RealPoint, 'worth'>[];
 }

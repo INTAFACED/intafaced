@@ -6,7 +6,8 @@ import { BACK, LOADS, measure, waiting, type Place, type Stage, type Take } from
 
 /** How much of its time the way in takes when it isn't the first of the visit, and how long it may take on a machine that is busy, in ms. */
 const AGAIN = 0.62,
-  MOST = { first: 1100, again: 700, back: 300 };
+  MOST = { first: 1100, again: 700, back: 300 },
+  /** However long the desk took to stand, its boxes open in no less than this. */ LEAST = 480;
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 2500;
 
@@ -22,7 +23,7 @@ interface Run {
   change: (() => void) | null;
   at: number;
   pace: number;
-  may: number;
+  /** When all of it is over, counted from the press: a desk that takes a while to stand doesn't start the time again. */
   until: number;
   last: number;
   /** Since when it waits for the desk to stand. */
@@ -89,7 +90,7 @@ export function openWay(): Way {
         const { x, y, w, h } = one.stage.door,
           k = one.stage.k;
         const stage = measure(document, 1, k, canvas.width, canvas.height, { x: x / k, y: y / k, w: w / k, h: h / k });
-        if (stage) Object.assign(one, { stage, waits: 0, until: now + one.may });
+        if (stage) Object.assign(one, { stage, waits: 0, until: Math.max(one.until, now + LEAST) });
         else if (late) return end();
       }
     } else {
@@ -142,7 +143,6 @@ export function openWay(): Way {
         change,
         at: 8,
         pace: to === 'out' || first ? 1 : 1 / AGAIN,
-        may,
         until: now + may,
         last: now,
         waits: 0,

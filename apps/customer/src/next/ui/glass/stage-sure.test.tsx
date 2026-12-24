@@ -123,7 +123,7 @@ test('a close shows what the trade made after fees, and never its size in that p
     ]),
   );
   expect(figure()).toBe('−$0.15');
-  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.06', 'This close alone−$0.02'])
+  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.0598', 'This close alone−$0.02'])
     expect(box.textContent).toContain(says);
 });
 

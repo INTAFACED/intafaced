@@ -6,7 +6,7 @@ import type { ComponentType, JSX, ReactNode } from 'react';
 import { cmp, mul, round, sub } from '../../base/dec.ts';
 import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
 import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
-import { costs, gets } from './cents.ts';
+import { booked, gets } from './cents.ts';
 import { timeWords } from './locale.ts';
 import { closed, countsWords, worthOf, type Made } from './made.ts';
 import { baseOf } from './trail.ts';
@@ -84,7 +84,7 @@ export function OrderRows({
       {r?.why ? <One name="Why">{r.why}</One> : null}
       {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
       {r?.did ? (
-        <One name="Fee">{r.fee.asset === 'USDC' ? costs(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
+        <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
       ) : some && made.reads ? (
         <One name="Fee">{reading}</One>
       ) : null}

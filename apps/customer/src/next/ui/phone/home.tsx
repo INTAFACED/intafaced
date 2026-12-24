@@ -905,7 +905,15 @@ export const Tile = memo(function Tile({
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
       <span className="t-top">
         <Face of={a.symbol} share={a.group === 'stock'} />
-        <b>{a.name ?? a.symbol}</b>
+        {/* In a tile a long name would lose its end, and what is left names nothing. */}
+        {a.name && a.name.length > 10 ? (
+          <b>
+            <span aria-hidden>{a.symbol}</span>
+            <span className="unseen">{a.name}</span>
+          </b>
+        ) : (
+          <b>{a.name ?? a.symbol}</b>
+        )}
       </span>
       <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
       <span className="t-foot">

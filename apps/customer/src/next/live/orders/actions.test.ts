@@ -55,6 +55,11 @@ describe('close everything', () => {
     // Bought 0.4 at 50,001 and sold at 49,999: 0.80 lost. Sold 2 at 2,999.9 and bought at 3,000.1: 0.40 lost.
     // In: 20,000.4 and 5,999.8. Out: 19,999.6 and 6,000.2. At 5.5 in 10,000 that is 52,000 in all: 28.60. Together 29.80.
     expect(made.preview).toMatchObject({ effect: 'closes', removes: ['stop'], earns: { amount: '-29.8', whole: true }, problems: [] });
+    // What stood behind both of them comes free, 4,000 and 1,200, and not only what the first one had.
+    const { before, after, fee } = made.preview;
+    expect(Number(after.marginUsed)).toBe(Number(before.marginUsed) - 5_200);
+    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee), 6);
+    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee), 6);
     expect(made.words).toBe(
       'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Each stop stays until its position is closed.',
     );

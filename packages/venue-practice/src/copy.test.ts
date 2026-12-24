@@ -98,6 +98,7 @@ function there({ dollars = '0', coins = [], open = [], elsewhere = [], ...more }
   };
 }
 
+const NOTHING = { worth: ZERO, futures: ZERO };
 /** What the exchange says to the next readings. `hold` keeps an answer back until the test lets it go. */
 function reads(answer: RealAccount | Error, total: Amount = ZERO) {
   const held = { until: Promise.resolve(), go: () => {} };
@@ -111,7 +112,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     account,
     coins: async () => COINS,
     volume: async () => new Map([['2026-12-20', a('6000000')]]),
-    total: async () => total,
+    total: async () => ({ worth: total, futures: ZERO }),
     role: async (address: string) => (address === KEY ? { is: 'trading key' as const, of: PUBLIC } : { is: 'never used' as const }),
     others: async () => [{ name: 'second', address: OTHER }],
     hold: () => void (held.until = new Promise((go) => (held.go = go))),
@@ -119,7 +120,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     traders: async (): Promise<readonly string[]> => [],
     fills: async () => ({ fromMs: null, lines: [] }),
     funding: async () => ({ fromMs: null, lines: [] }),
-    record: async () => ({ points: [], futures: [] }),
+    record: async () => ({ now: NOTHING, points: [], futures: [] }),
     moves: async () => ({ fromMs: null, lines: [] }),
   } satisfies PublicReads & Record<string, unknown>;
 }
@@ -549,6 +550,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
     funding: vi.fn(async (_: string, sinceMs: number) => ({ fromMs: sinceMs, lines: [paid] })),
     // It holds 5,000 more in a vault. Long ago it got 10,000 that no list tells of.
     record: async () => ({
+      now: NOTHING,
       points: [
         { atMs: at(-900), worth: a('4000'), made: a('-900') },
         { atMs: at(3), worth: a('13800'), made: a('-1500') },
@@ -683,24 +685,58 @@ it('the past ends at the reading, also when the yes comes minutes later', async 
   });
 });
 
-// Catches: a past that is read an hour late beginning with what the account made in that hour as well.
-it('a past that is read late counts only what was made by the time of the copy', () => {
-  const [hour, at] = [3_600_000, new Date('2026-12-22T11:00:00Z')];
-  const lines = [-10, 0.5, 2].map((after, i) => ({ atMs: at.getTime() + after * hour, made: a(['-600', '-40', '0'][i]!) }));
-  const { points } = pastOf(
-    {
-      record: { points: lines.map((one) => ({ ...one, worth: a('5000') + one.made })), futures: lines },
-      fills: { fromMs: null, lines: [] },
-      funding: { fromMs: null, lines: [] },
-      moves: { fromMs: null, lines: [] },
-      coins: COINS,
+// Catches: a past that is read an hour late beginning with what the account made in that hour as well, or with a guess where nobody knows it.
+it.each([
+  ['1040', '9860'],
+  [null, '10000'],
+])('a past that is read late begins with what had been made by the time of the copy: %s', async (known, first) => {
+  const [hour, read] = [3_600_000, Date.parse('2026-12-22T10:10:00Z')];
+  const later = {
+    id: '1',
+    orderId: '91',
+    coin: 'BTC',
+    side: 'buy',
+    price: a('99000'),
+    size: a('0.1'),
+    before: a('0.1'),
+    made: null,
+  } as const;
+  const from = {
+    ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })] })),
+    total: async () => {
+      if (known === null) throw new Error('busy');
+      return { worth: a('10000'), futures: a(known) };
     },
-    { at, begins: { value: a('4950'), pnl: a('7') }, made: null, cloidOf: (id) => id },
-  );
-  // From ten hours before until half an hour after, 560 came in even steps: 533.33 of them before the copy.
-  expect(points.map((one) => [one.at, Number(f(one.value)).toFixed(2), Number(f(one.pnl)).toFixed(2)])).toEqual([
-    [lines[0]!.atMs, '4416.67', '-526.33'],
-  ]);
+    // They traded there since, so the copy made something else than they did.
+    fills: vi.fn(async () => ({
+      fromMs: null,
+      lines: [{ ...later, taker: true, fee: a('4.4'), feeCoin: 'USDC', liquidates: false, atMs: read + hour / 2 }],
+    })),
+    record: async () => ({
+      now: { worth: a('10000'), futures: a('2000') },
+      points: [
+        { atMs: read - 2 * hour, worth: a('8900'), made: a('-1100') },
+        { atMs: read + hour, worth: a('10000'), made: ZERO },
+      ],
+      futures: [
+        { atMs: read - 2 * hour, made: a('-1100') },
+        { atMs: read + hour, made: ZERO },
+      ],
+    }),
+  };
+  from.fills.mockRejectedValueOnce(new Error('no answer'));
+  const w = start(from);
+  const who = person('read late');
+  await pasted(w, who);
+  await vi.waitFor(() => expect(w.warnings.join()).toContain('the past of a copy was not read'));
+  w.now += hour;
+  w.live('BTC', { bid: '109990', ask: '110010', mark: '110000' });
+  w.venue.tick();
+  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here' }));
+  const { accountValue } = (await w.venue.accountHistory(who.account, 'all')).value;
+  if (!accountValue.known) throw new Error('the line is not known');
+  // 960 of the 1,100 came after the copy.
+  expect(f(accountValue.value[0]!.value)).toBe(first);
 });
 
 // Catches: a withdrawal the exchange lists minutes after its dollars left putting them back on the line, or ending it there.
@@ -711,13 +747,13 @@ it('a withdrawal that is listed late left when the record shows it', () => {
   const left = { id: 'w', what: 'withdrawal', coin: 'USDC', amount: a('-999'), fee: a('1'), feeCoin: 'USDC', worth: a('-1000') } as const;
   const past = pastOf(
     {
-      record: { points, futures: points },
+      record: { now: NOTHING, points, futures: points },
       fills: { fromMs: null, lines: [] },
       funding: { fromMs: null, lines: [] },
       moves: { fromMs: null, lines: [{ ...left, other: null, atMs: at.getTime() - 115 * minute }] },
       coins: COINS,
     },
-    { at, begins: { value: a('4000'), pnl: ZERO }, made: null, cloidOf: (id) => id },
+    { at, begins: { value: a('4000'), pnl: ZERO }, madeThen: ZERO, cloidOf: (id) => id },
   );
   expect(past.points.map((one) => f(one.value))).toEqual(['5000', '4000', '4000', '4000']);
   expect(past.moves).toMatchObject([{ is: 'departure', row: { amount: a('999'), leftAt: new Date(points[1]!.atMs) } }]);
@@ -740,7 +776,12 @@ it('a past from before the moves were told is read again, unless its address is 
     atMs: Date.parse('2026-12-20T00:00:00Z'),
     liquidates: false,
   };
-  const from = { ...reads(there({ dollars: '7000' })), fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })) };
+  const left = { what: 'withdrawal', coin: 'USDC', amount: a('-99'), fee: a('1'), feeCoin: 'USDC', worth: a('-100'), other: KEY } as const;
+  const from = {
+    ...reads(there({ dollars: '7000' })),
+    fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })),
+    moves: async () => ({ fromMs: null, lines: [{ ...left, id: '0xabc', atMs: fill.atMs }] }),
+  };
   const w = start(from);
   const [keeps, forgets] = [person('keeps'), person('forgets')];
   const here = (who: Person) => vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
@@ -748,12 +789,18 @@ it('a past from before the moves were told is read again, unless its address is 
   await here(keeps);
   const { stands } = await pasted(w, forgets, OTHER);
   await here(forgets);
+  const wentOut = async (who: Person) => (await w.venue.departures(who.account, true)).value;
+  const [moved] = await wentOut(forgets);
+  expect(moved).toMatchObject({ departureId: 'copied:0xabc', destination: KEY, amount: a('99') });
   await w.venue.forgetCopied(forgets.account, { stands });
+  // What it moved stays. The transaction and the other end would say whose account it was.
+  expect(await wentOut(forgets)).toEqual([{ ...moved, departureId: 'copied:0', destination: null }]);
+  expect(await wentOut(keeps)).toEqual([moved]);
   from.fills.mockClear();
 
   w.restart(() => {
     const file = new DatabaseSync(w.path);
-    file.exec("DELETE FROM venue WHERE k = 'pasts with moves'");
+    file.exec("DELETE FROM venue WHERE k = 'pasts to the second'");
     file.close();
   });
   expect((await view(w, forgets)).copy).toMatchObject({ address: null, past: { state: 'here', trades: 1 } });

@@ -7,6 +7,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
   Face,
@@ -145,9 +146,7 @@ export function MarketsRoom(): JSX.Element {
             ' '
           )
         ) : middle ? (
-          <span>
-            The middle one {cmp(middle, '0') < 0 ? 'lost' : 'gained'} {pct(middle, 1, false).replace('−', '')}
-          </span>
+          <span>Median move {pct(middle, 1)}</span>
         ) : (
           ' '
         )}
@@ -793,7 +792,7 @@ const OneLine = memo(function OneLine({
         x ? (
           ''
         ) : onlyFee(l, trade, part) ? (
-          <span className="dim">{l.fee && !isZero(l.fee) ? `${cash(l.fee)} fee` : ''}</span>
+          <span className="dim">{l.fee && !isZero(l.fee) ? `${booked(l.fee)} fee` : ''}</span>
         ) : l.what === 'trade' ? (
           <Did of={madeBy(l, trade, part)} />
         ) : (

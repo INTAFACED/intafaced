@@ -10,6 +10,7 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
+import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { isLeft } from '../columns/left.ts';
@@ -25,6 +26,8 @@ type Line = Asked['lines'][number] & { good?: boolean };
 const MINE = 'From your own account, as it is now.';
 const usd = (v: number | Dec, plus = true): string => cash(Number(v).toFixed(2), plus);
 const gain = (words: string, v: number | Dec): Line => ({ words, text: usd(v), good: Number(Number(v).toFixed(2)) >= 0 });
+/** The same of what was booked, in as many digits as let the lines come to their sum. */
+const made = (words: string, v: Dec, digits: number): Line => ({ ...gain(words, v), text: booked(v, true, digits) });
 const says = (words: string, text: string): Line => ({ words, text }),
   share = (words: string, v: Dec | null | undefined): Line =>
     v === null || v === undefined ? says(words, '–') : { words, text: pct(v), good: Number(v) >= 0 };
@@ -238,21 +241,25 @@ const BOOKED = 'What you closed and sold, with funding and fees. What you still 
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
-const endedOf = (n: number, won: number, closed: Dec): Line[] => [
+const endedOf = (n: number, won: number, closed: Dec, digits = 2): Line[] => [
   says('Trades that ended', n ? `${n}, ${won} won` : 'none'),
-  ...(n || Number(closed) ? [gain('Closed, whole or in part', closed)] : []),
+  ...(n || Number(closed) ? [made('Closed, whole or in part', closed, digits)] : []),
 ];
 const linesOf = (of: Booked): Line[] => {
   const won = sum(of.map((d) => d.won)),
     n = won + sum(of.map((d) => d.lost)),
     sold = tot(of.map((d) => d.sold ?? '0')),
+    closed = sub(tot(of.map((d) => d.closed)), sold),
+    [funding, fees] = [tot(of.map((d) => d.funding)), tot(of.map((d) => d.fees))],
+    parts = [closed, sold, funding, fees],
+    digits = sumDigits(parts, tot(parts)),
     blind = blindIn(of);
   return [
-    ...endedOf(n, won, sub(tot(of.map((d) => d.closed)), sold)),
-    ...(Number(sold) ? [gain('Coins you sold', sold)] : []),
+    ...endedOf(n, won, closed, digits),
+    ...(Number(sold) ? [made('Coins you sold', sold, digits)] : []),
     ...(blind.length ? [says(`What you made on the ${blind.join(', ')} you sold`, 'not known')] : []),
-    gain('Funding', tot(of.map((d) => d.funding))),
-    gain('Fees', tot(of.map((d) => d.fees))),
+    made('Funding', funding, digits),
+    made('Fees', fees, digits),
   ];
 };
 /** What has no price now is in no sum, so it is named beside it. */

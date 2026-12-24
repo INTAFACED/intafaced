@@ -125,6 +125,10 @@ void main(){
 const APART = 100;
 /** The liquid is slow, so 24 pictures a second are enough; the light that follows the hand takes 30. */
 const LIGHT = 31;
+/** In ms: when nobody has touched anything for that long the liquid slows to a stand, so softly that nobody sees it stop. The first movement lets it flow on. */
+const ALONE = 60_000,
+  LULL = 5000;
+const HANDS = ['pointerdown', 'wheel', 'keydown', 'focus'] as const;
 /** What it draws when one picture takes the graphics chip too long: fewer points first, then fewer pictures, then no light that follows the hand. */
 const STEPS = [
   { sharp: 1, every: 41, light: true },
@@ -169,6 +173,7 @@ export class Liquid {
   /** Its own time, in ms: it stands still while the hand is busy, and nothing jumps when it goes on. */
   private clock = Math.random() * 1_040_000;
   private speed = 1;
+  /** When somebody last moved, pressed, typed or came back to this page. */ private hand = performance.now();
   private told = 0;
   private busy = 0;
   private over = 0;
@@ -267,7 +272,11 @@ export class Liquid {
     });
     this.sizes.observe(canvas);
     addEventListener('pointermove', this.point, { passive: true });
-    this.offAway = onAway(this.wake);
+    for (const k of HANDS) addEventListener(k, this.here, { capture: true, passive: true });
+    this.offAway = onAway(() => {
+      this.hand = performance.now();
+      this.wake();
+    });
     this.wake();
   }
   close(): void {
@@ -276,12 +285,19 @@ export class Liquid {
     clearTimeout(this.sleep);
     this.sizes.disconnect();
     removeEventListener('pointermove', this.point);
+    for (const k of HANDS) removeEventListener(k, this.here, { capture: true });
     this.offAway();
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   private point = (e: PointerEvent): void => {
     this.aim = [e.clientX / innerWidth, e.clientY / innerHeight];
+    this.hand = performance.now();
     this.wake();
+  };
+  private here = (): void => {
+    const was = this.hand;
+    this.hand = performance.now();
+    if (this.hand - was > ALONE) this.wake();
   };
   /** Its size is read when it changes, never while it draws. */
   private size(): void {
@@ -364,7 +380,8 @@ export class Liquid {
       dt = Math.min(100, now - this.told),
       flows = !this.still && this.seed === null;
     this.told = now;
-    this.speed = now < this.busy ? 0 : Math.max(0, Math.min(1, this.speed + (this.over ? -dt : dt) / 700));
+    const by = this.over ? -dt / 700 : now - this.hand > ALONE ? -dt / LULL : dt / 700;
+    this.speed = now < this.busy ? 0 : Math.max(0, Math.min(1, this.speed + by));
     const rests = !this.speed;
     if (flows) this.clock += dt * this.speed;
     const dl = [this.aim[0]! - this.lamp[0]!, this.aim[1]! - this.lamp[1]!],
