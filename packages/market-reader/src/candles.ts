@@ -21,7 +21,10 @@ const HEARD_LATE_MS = 30_000;
 const REPAIR_REACH_MS = 3 * DAY_MS;
 const OWN_MINUTES = 5;
 const RECENT_MS = 30_000;
-/** The app reads at most 720 bars at once. A chart that nobody paged back in lately keeps its newest. */
+/**
+ * The app reads at most 720 bars at once. A chart keeps only its newest once nobody has read further back lately. Our own services count
+ * too: whoever asked for a long history and was told that it is on its way comes back for it minutes later.
+ */
 const MOST_BARS = 1_000;
 const KEPT_BARS = 500;
 const PAGED_BACK_MS = 600_000;
@@ -238,7 +241,7 @@ export class Candles {
       readAtMs: never,
       answeredMs: never,
       usedMs: this.clock(),
-      pagedMs: never,
+      pagedMs: this.clock(),
     };
     charts.set(interval, chart);
     return chart;
@@ -258,10 +261,8 @@ export class Candles {
       const endMs = Math.min(ask.endMs, now);
       if (endMs < startMs) return [];
       const chart = this.chart(market, ask.interval);
-      if (chart && ask.turn !== 'later') {
-        chart.usedMs = now;
-        if (startMs < chart.fromMs) chart.pagedMs = now;
-      }
+      if (chart && ask.turn !== 'later') chart.usedMs = now;
+      if (chart && startMs < chart.fromMs) chart.pagedMs = now;
       const job = this.missing(market, chart, { ...ask, endMs });
       if (job === null) return (chart?.rows ?? []).filter((row) => row.openMs >= startMs && row.openMs <= endMs);
       job.want(ask.turn);
