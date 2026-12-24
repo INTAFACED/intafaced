@@ -5,7 +5,7 @@ import { useTimeout } from '../../shared/outside';
 import { useSession } from '../session';
 import { accountFields, createViewSync, type ViewSync, type ViewSyncStatus } from '../../shared/view-sync';
 import { createLanguageSync, type LanguageSync } from '../../shared/language-sync';
-import { currentPreferences, savePreferences, usePreferences } from '../../shared/preferences';
+import { clearPreferenceEdit, currentPreferences, preferenceEditSeq, savePreferences, usePreferences } from '../../shared/preferences';
 
 let status: ViewSyncStatus = 'idle';
 const listeners = new Set<() => void>();
@@ -49,13 +49,17 @@ export function AccountViewSync() {
       api: () => apiRef.current,
       userId,
       local: currentPreferences,
-      applyRemote: (patch) => savePreferences(patch),
+      applyRemote: (patch) => savePreferences(patch, { remote: true }),
+      editedSeq: (field) => preferenceEditSeq(field),
+      clearEdited: (field, seq) => clearPreferenceEdit(field, seq),
     });
     const language = createLanguageSync({
       api: () => apiRef.current,
       userId,
       local: () => currentPreferences().language,
-      applyRemote: (value) => savePreferences({ language: value }),
+      applyRemote: (value) => savePreferences({ language: value }, { remote: true }),
+      editedSeq: () => preferenceEditSeq('language'),
+      clearEdited: (seq) => clearPreferenceEdit('language', seq),
     });
     const result = together(await Promise.all([view.pull(signal), language.pull(signal)]));
     if (!signal.aborted) setStatus(result);

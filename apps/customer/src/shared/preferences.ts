@@ -68,6 +68,14 @@ try {
 setDisplayLocale(snapshot.language);
 setShownZone(snapshot.timeZone);
 const listeners = new Set<() => void>();
+let editSeq = 0;
+const edited = new Map<keyof Preferences, number>();
+export function preferenceEditSeq(field: keyof Preferences): number {
+  return edited.get(field) ?? 0;
+}
+export function clearPreferenceEdit(field: keyof Preferences, seq: number): void {
+  if (edited.get(field) === seq) edited.delete(field);
+}
 let preferenceObservation = 0;
 export function currentPreferenceObservation() {
   return preferenceObservation;
@@ -107,9 +115,43 @@ if (typeof window !== 'undefined') {
     notifyChanges();
   });
 }
+const PREFERENCE_FIELDS: readonly (keyof Preferences)[] = [
+  'theme',
+  'language',
+  'hideBalances',
+  'accessibleColours',
+  'soundLoading',
+  'soundTrading',
+  'alertSound',
+  'deskKeys',
+  'displayCurrency',
+  'phoneChart',
+  'upColor',
+  'timeZone',
+  'timeZoneChosen',
+  'dailyStart',
+  'dailyZone',
+  'showOrders',
+  'showFills',
+  'confirmSend',
+  'confirmCancel',
+  'resetSizeOnSubmit',
+  'quickSizes',
+  'favoritesView',
+  'activeProfile',
+];
 export type PreferencePersistence = 'device' | 'visit';
-export function savePreferences(patch: Partial<Preferences>): PreferencePersistence {
+export function savePreferences(patch: Partial<Preferences>, options?: { remote?: boolean }): PreferencePersistence {
+  const before = snapshot;
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
+  if (!options?.remote) {
+    for (const field of PREFERENCE_FIELDS) {
+      if (patch[field] !== undefined && snapshot[field] !== before[field]) {
+        editSeq += 1;
+        edited.set(field, editSeq);
+      }
+    }
+  }
   setDisplayLocale(snapshot.language);
   setShownZone(snapshot.timeZone);
   let persistence: PreferencePersistence = 'visit';
