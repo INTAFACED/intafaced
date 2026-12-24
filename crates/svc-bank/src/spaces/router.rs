@@ -217,10 +217,10 @@ fn spaces_list(
                 sub_balances.insert(idx, res?);
             }
         }
-    } else if !matches!(primary_balances, Some(Err(_))) {
-        if let Some(&(idx, s)) = sub_spaces.first() {
-            sub_balances.insert(idx, money.balance_of(s)?);
-        }
+    } else if !matches!(primary_balances, Some(Err(_)))
+        && let Some(&(idx, s)) = sub_spaces.first()
+    {
+        sub_balances.insert(idx, money.balance_of(s)?);
     }
 
     let mut views = Vec::with_capacity(spaces.len());
