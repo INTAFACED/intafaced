@@ -1,0 +1,12 @@
+2026-12-24T05:58:08.246Z
+CREATE ROLE
+CREATE DATABASE
+intafaced-services: postgres up (intafaced_test schemas 14/14), redis PONG, nats up, chains 8545 up, 8546 up
+remote up after 2
+2026-12-24T05:58:12.662Z
+0941e01 main
+a6c1648 [neon-speed] reconcile venue-confirmed cancels immediately across lagging open-orders polls (#17109)
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+2026-12-24T05:58:13.587Z

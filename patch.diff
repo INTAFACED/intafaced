@@ -1,0 +1,82 @@
+diff --git a/apps/customer/src/next/live/store.test.ts b/apps/customer/src/next/live/store.test.ts
+new file mode 100644
+index 0000000..ab079da
+--- /dev/null
++++ b/apps/customer/src/next/live/store.test.ts
+@@ -0,0 +1,36 @@
++import { expect, it } from 'vitest';
++import { derive, type Store } from './store';
++
++function source<T>(first: T): Store<T> & { set(next: T): void } {
++  let now = first;
++  const watchers = new Set<() => void>();
++  return {
++    read: () => now,
++    watch: (tell) => (watchers.add(tell), () => void watchers.delete(tell)),
++    set(next) {
++      now = next;
++      for (const tell of watchers) tell();
++    },
++  };
++}
++
++// Catches: a closed position that stays on the page, because another figure heard of the change first and had already read
++// the list (#17114); only the order of two watchers shows it, so types and the tests of single figures miss it.
++it('tells whoever watches a figure that it changed, also when another figure read it first', () => {
++  const held = source(['long 0.1 ETH']);
++  const positions = derive((get) => ({ value: get(held) }));
++  const danger = derive((get) => ({ open: get(held).length, listed: get(positions).value.length }));
++  danger.watch(() => undefined);
++  const shown = [positions.read().value];
++  const leave = positions.watch(() => shown.push(positions.read().value));
++
++  held.set([]);
++  expect(shown).toEqual([['long 0.1 ETH'], []]);
++
++  // the page is left, the list changes meanwhile, and somebody comes back to it
++  leave();
++  held.set(['short 2 ETH']);
++  positions.watch(() => shown.push(positions.read().value));
++  held.set([]);
++  expect(shown).toEqual([['long 0.1 ETH'], [], []]);
++});
+diff --git a/apps/customer/src/next/live/store.ts b/apps/customer/src/next/live/store.ts
+index 5215081..78683e4 100644
+--- a/apps/customer/src/next/live/store.ts
++++ b/apps/customer/src/next/live/store.ts
+@@ -15,6 +15,8 @@ export type Get = <U>(one: Store<U>) => U;
+  */
+ export function derive<T>(work: (get: Get) => T): Store<T> {
+   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
++  /** What the watchers know. `made` can be newer: another store may hear of a change first and read this one. */
++  let told: T | undefined;
+   const watchers = new Set<() => void>();
+   const links = new Map<Store<unknown>, () => void>();
+ 
+@@ -39,8 +41,10 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       }
+   };
+   const changed = () => {
+-    const before = made?.value;
+-    if (watchers.size === 0 || read() === before) return;
++    if (watchers.size === 0) return;
++    const now = read();
++    if (now === told) return;
++    told = now;
+     for (const watcher of watchers) watcher();
+   };
+ 
+@@ -48,11 +52,9 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+     read,
+     watch(onChange) {
+       const own = () => onChange();
++      if (watchers.size === 0) told = read();
+       watchers.add(own);
+-      if (watchers.size === 1) {
+-        read();
+-        if (made) link(made.from);
+-      }
++      if (watchers.size === 1 && made) link(made.from);
+       return () => {
+         watchers.delete(own);
+         if (watchers.size > 0) return;

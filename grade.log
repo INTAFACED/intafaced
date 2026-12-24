@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/account-reader, @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/exchange-contract, @intafaced/i18n, @intafaced/ledger-client, @intafaced/money-math, @intafaced/safe-regex, @intafaced/ui, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 13 packages
+   • Remote caching disabled
+
+
+ Tasks:    13 successful, 13 total
+Cached:    13 cached, 13 total
+  Time:    64ms >>> FULL TURBO
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/app/boot" without a file extension (vite.config.ts:7:39). Add the file extension
+  - import "./desk-outline" without a file extension (src/app/boot.ts:3:34). Add the file extension
+  - import "./desk-paths" without a file extension (src/app/boot.ts:4:28). Add the file extension
+  - import "./front" without a file extension (src/app/boot.ts:5:38). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic' }`
+
+ RUN  v4.1.12 /home/user/intafaced/apps/customer
+
+ ❯ src/next/live/store.test.ts (3 tests | 1 failed) 11ms
+     × tells them too when the value is back where it was, and one of them saw it in between 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/next/live/store.test.ts > a figure that something else reads first > tells them too when the value is back where it was, and one of them saw it in between
+AssertionError: expected 110 to be 102 // Object.is equality
+
+- Expected
++ Received
+
+- 102
++ 110
+
+ ❯ src/next/live/store.test.ts:61:24
+     59|     size.set(5);
+     60|     expect(sum.read()).toBe(102);
+     61|     expect(page.shows).toBe(102);
+       |                        ^
+     62|   });
+     63|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  05:59:43
+   Duration  166ms (transform 17ms, setup 12ms, import 19ms, tests 11ms, environment 0ms)
+
+hidden tests exit 1

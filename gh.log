@@ -1,0 +1,11 @@
+{"at":"2026-12-24T05:58:18.167Z","a":["api","repos/INTAFACED/intafaced/issues/17114","--jq",".state,.title,.body,(.labels[].name)"]}
+{"at":"2026-12-24T05:58:21.677Z","a":["api","repos/INTAFACED/intafaced/issues/17114"]}
+{"at":"2026-12-24T05:58:22.339Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T05:58:43.213Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&per_page=100","--jq",".[]|select((.body//\"\")|test(\"17114\"))|{number,title,head:.head.ref}"]}
+{"at":"2026-12-24T05:58:43.241Z","a":["api","repos/INTAFACED/intafaced/issues/17114/comments","--jq",".[].body"]}
+{"at":"2026-12-24T05:58:43.269Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T05:59:20.788Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T05:59:36.201Z","a":["api","repos/INTAFACED/intafaced/pulls","-f","title=fix(customer): a closed position leaves the new front's list, whoever hears of it first","-f","head=fix/17114","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/a1e50005-30b0-5000-9062-4806079903ff/scratchpad/body.md","--jq",".number"]}
+{"at":"2026-12-24T05:59:36.238Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T05:59:36.263Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq","{draft,auto_merge:.auto_merge.merge_method,mergeable_state,html_url}"]}
+{"at":"2026-12-24T05:59:36.296Z","a":["pr","view","--json","url"]}
