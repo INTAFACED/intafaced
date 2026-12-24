@@ -24,6 +24,8 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
     lines('password-changed').length + lines('factor-changed').filter((s) => s.includes(' change=password_changed')).length;
   const account = async () => {
     await page.goto('/uc/account');
+    const inbox = page.getByRole('button', { name: 'What happened', exact: true });
+    if (await inbox.isVisible()) await inbox.click();
     await expectFront(page, 'next');
     await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible(wait);
   };
@@ -54,6 +56,7 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   await page.getByRole('button', { name: 'Change it', exact: true }).click();
   await expect.poll(() => lines('password-changed').length, wait).toBe(1);
   expect(lines('password-changed').some((s) => s.includes('anti_phishing='))).toBe(false);
+  await page.getByRole('button', { name: 'What happened', exact: true }).click(wait);
   const once = async () => {
     for (const [what, words] of [
       [
