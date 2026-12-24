@@ -237,6 +237,7 @@
     font-weight: 460;
     color: var(--w3);
     padding-inline-end: 10px;
+    white-space: normal;
   }
 }
 .you .y-way {

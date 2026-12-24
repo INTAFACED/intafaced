@@ -206,13 +206,15 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         lead: 'Only if you are holding it in your hand right now.',
         asks: true,
       });
-    case 'freeze':
-      return one('Freeze everything', 'Hold to freeze', () => ({ do: 'freeze', why: 'my own reasons' }), {
+    case 'freeze': {
+      const why = id === 'a break' || id === 'someone got in' ? id : 'my own reasons';
+      return one(why === 'a break' ? 'Take a break' : 'Freeze everything', 'Hold to freeze', () => ({ do: 'freeze', why }), {
         leaves: 'sign in',
         asks: true,
         grave: true,
         always: true,
       });
+    }
     case 'someone got in':
       return one('Somebody got into my account', 'Hold to throw them out', () => ({ do: 'someone got in' }), {
         lead: 'We freeze everything now. When you sign in again, we go through it with you, one thing at a time.',
