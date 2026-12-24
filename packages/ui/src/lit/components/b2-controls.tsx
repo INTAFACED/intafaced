@@ -65,12 +65,13 @@ export function TooltipContent({
   side = 'top',
   sideOffset = 6,
   align = 'center',
+  anchor,
   ...props
-}: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+}: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align' | 'anchor'>) {
   const container = usePortalContainer();
   return (
     <TooltipPrimitive.Portal container={container}>
-      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="lt-layer">
+      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} anchor={anchor} className="lt-layer">
         <TooltipPrimitive.Popup data-slot="tooltip-content" className={clsx('lt-tip', className)} {...props} />
       </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>

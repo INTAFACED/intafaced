@@ -282,6 +282,31 @@
       padding-block-start: calc((2.5rem - var(--lit-control-h)) / 2);
     }
   }
+  /* While somebody is on the list, what a close came to lies over its own row's keys, where the words of the hold were: a row that
+     grew would push the next Close from under a finger that already holds it. */
+  .pd-blotter [data-testid='venue-positions'][data-still] [data-testid='venue-close'] {
+    position: relative;
+  }
+  .pd-blotter [data-testid='venue-positions'][data-still] [data-testid='venue-close']:has(> .pd-close-notes:not(:empty)) {
+    padding-block-start: 0;
+  }
+  .pd-blotter [data-testid='venue-positions'][data-still] .lt-table-scroll .lt-table tbody tr:has(.pd-close-notes:not(:empty)) > td {
+    vertical-align: middle;
+  }
+  .pd-blotter [data-testid='venue-positions'][data-still] .pd-close-notes:not(:empty) {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: calc(100% + 0.375rem);
+    z-index: 1;
+    inline-size: max-content;
+    max-inline-size: 23rem;
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--if-r-sm);
+    background: linear-gradient(var(--lit-solid-bg-raised), var(--lit-solid-bg-raised)) var(--lit-page);
+    translate: 0 -50%;
+  }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
     inline-size: 2.625rem;
   }
