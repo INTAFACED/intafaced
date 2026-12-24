@@ -83,8 +83,18 @@ export function TopSearch({
     inputRef.current?.focus();
   });
   const path = useLocation();
-  const passingThrough = path.split('?')[0] === '/';
-  useWhenSet(path, () => setBuy(null));
+  const pathname = path.split('?')[0] ?? '/';
+  const passingThrough = pathname === '/';
+  const lastPathname = useRef(pathname);
+  useWhenSet(path, () => {
+    setBuy(null);
+    const prev = lastPathname.current;
+    lastPathname.current = pathname;
+    if (prev !== pathname && prev !== '/') {
+      setOpen(false);
+      setQuery('');
+    }
+  });
 
   function show(startText?: string) {
     if (buy) return backToWindow();
