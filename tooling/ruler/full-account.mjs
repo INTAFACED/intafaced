@@ -245,7 +245,14 @@ function wire(cdp) {
     now.requests += 1;
     const { pathname } = new URL(request.url);
     if (type === 'Document') [asked, began] = [new Map(), timestamp];
-    else if (began !== null && pathname.startsWith('/api')) {
+    else if (began !== null && !pathname.startsWith('/api') && /^http/.test(request.url)) {
+      asked.set(requestId, {
+        name: `FILE ${type} ${pathname.split('/').at(-1).slice(0, 60)}`,
+        from: Math.round((timestamp - began) * 1000),
+        to: null,
+        kb: 0,
+      });
+    } else if (began !== null && pathname.startsWith('/api')) {
       const name = pathname.replace(/^\/api\//, '').replace(/0x[0-9a-f]{8,}/gi, '0x…');
       const more = new URL(request.url).search.replace(/0x[0-9a-f]{8,}/gi, '0x…').slice(0, 70);
       asked.set(requestId, { name: `${name}${more}`, from: Math.round((timestamp - began) * 1000), to: null, kb: 0 });
@@ -292,8 +299,13 @@ function standsAt(frames, until) {
     if (!whole) at = null;
     else at ??= f.t;
   }
-  return { at, digits: end.digits, waits: end.waits.slice(0, 6), first: settled.find((f) => f.digits >= 5)?.t ?? null };
+  // a page that still says it reads something has not shown its last figure
+  const done = end.waits.length === 0 && end.busy === 0;
+  return { at, done, digits: end.digits, waits: end.waits.slice(0, 6), first: settled.find((f) => f.digits >= 5)?.t ?? null };
 }
+
+/** One question and its answer between somebody in Bali and the beta, as measured there: the first byte after 150 to 210 ms. */
+const FAR_MS = 150;
 
 async function measure() {
   const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));
@@ -325,6 +337,25 @@ async function measure() {
     await as(one, device);
     await withAccount(one);
     await wait(5_000);
+  }
+  // The price histories are in the exchange's memory from here on, as they are on the beta, which has run for hours: a fresh one may only read a few a minute.
+  if (!fs.existsSync(path.join(STATE, 'ruler-warm')) || given('warm', null)) {
+    const from = Date.now();
+    for (const what of only) {
+      const [screen, device] = what.split('/');
+      await as(one, device);
+      for (let i = 0; i < 6; i += 1) {
+        const late = [];
+        const hear = (res) => res.url().includes('/candles') && res.status() >= 400 && late.push(res.status());
+        page.on('response', hear);
+        await page.goto(SCREENS[screen], { waitUntil: 'commit' });
+        await wait(15_000);
+        page.off('response', hear);
+        if (late.length === 0) break;
+      }
+    }
+    fs.writeFileSync(path.join(STATE, 'ruler-warm'), '');
+    console.log('warm after', Math.round((Date.now() - from) / 1000), 's');
   }
   for (const what of only) {
     const [screen, device] = what.split('/');
@@ -368,20 +399,31 @@ async function measure() {
       ...wireLess(n3, n2),
     };
     // ---- when the last figure stands
-    const stands = [];
+    const stands = [],
+      far = [];
     await page.evaluate(() => sessionStorage.setItem('ruler-time', '1'));
-    for (let i = 0; i < times; i += 1) {
+    for (let i = 0; i < times * 2; i += 1) {
+      // every second opening is as far from the services as somebody who uses the beta
+      const away = i % 2 === 1;
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: away ? FAR_MS : 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      });
       await page.goto('about:blank');
       await wait(400);
       await page.goto(SCREENS[screen], { waitUntil: 'commit' });
       await wait(openS * 1000);
       const frames = await page.evaluate(() => (clearInterval(window.__ruler.timer), window.__ruler.frames));
-      stands.push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
+      (away ? far : stands).push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
     }
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await page.evaluate(() => sessionStorage.removeItem('ruler-time'));
-    all[what] = { opened, atRest, stands };
+    all[what] = { opened, atRest, stands, far };
     if (given('pictures', null)) await page.screenshot({ path: path.join(given('pictures'), `${screen}-${device}.png`) });
-    const s = stands.map((x) => `${x.first}→${x.at}`).join(' ');
+    const said = (all) => all.map((x) => `${x.first}→${x.at}${x.done ? '' : '+'}`).join(' ');
+    const s = `${said(stands)} far ${said(far)}`;
     console.log(`${what.padEnd(15)} opens ${opened.task.toFixed(2)} s cpu, ${opened.longTasks.n} long (${opened.longTasks.longest}), ${opened.api} calls, ${opened.kb} kB, ${opened.commits} commits | stands ms ${s} | rest ${atRest.core}% (js ${atRest.script} style ${atRest.style} layout ${atRest.layout}) renderer ${atRest.browser.renderer ?? 0}% gpu ${atRest.browser['gpu-process'] ?? 0}%, ${atRest.commits} commits/s, ${atRest.api} calls, ${atRest.frames} frames ${atRest.frameKb} kB`); // prettier-ignore
   }
   const out = {
