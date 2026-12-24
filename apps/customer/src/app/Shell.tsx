@@ -1,5 +1,5 @@
 import { CommandSource } from '../shared/command-values';
-import { Suspense, useState, type ComponentProps, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider, useToast } from '@intafaced/ui/lit';
 import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
@@ -21,6 +21,7 @@ import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
 import { ProductFrame } from './products/ProductFrame';
 import { useProduct } from '../shared/product';
+import { useRunning } from '../shared/running';
 import { openSearch } from '../shared/search-entry';
 import { deskFrame } from './products/desk/desk-frame';
 import { desktopFrame } from './products/desktop/desktop-frame';
@@ -66,6 +67,13 @@ function useSignOut() {
   };
 }
 
+/** A message that waits to be closed goes with the person it was for. The frame itself stays: a sign-in still has a page to go on to. */
+function MessagesOfOnePerson({ userId }: { userId: string | null }) {
+  const toast = useToast();
+  useRunning(useMemo(() => ({ start: () => undefined, stop: () => (userId ? toast.close() : undefined) }), [userId, toast]));
+  return null;
+}
+
 function ShellSearch(props: ComponentProps<typeof TopSearch>) {
   const { t } = shellCopy.useCopy();
   const toast = useToast();
@@ -106,7 +114,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const notice = desk ? 'ds' : 'tb';
   const body = (
     <>
-      {logoutNote === 'not-confirmed' && (
+      {logoutNote === 'not-confirmed' && !session && (
         <p className={`${notice}-note`} role="status">
           {t('Not signed out yet. Reloading would sign you back in.')}{' '}
           <Key variant="grey" onClick={retrySignOut}>
@@ -188,6 +196,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         <ToastProvider closeLabel={t('Dismiss')}>
+          <MessagesOfOnePerson userId={session?.userId ?? null} />
           {session ? (
             <Suspense fallback={null}>
               <AlertPopups />
