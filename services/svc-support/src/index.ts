@@ -60,7 +60,7 @@ registerProcessHooks(
 const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
-  idle_timeout: 60,
+  idle_timeout: 35,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'support,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,

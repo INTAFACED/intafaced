@@ -61,7 +61,7 @@ const poolMax = Number(process.env.OPS_DATABASE_POOL_MAX);
 if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
   const candidate = postgres(process.env.DATABASE_URL, {
     max: poolMax,
-    idle_timeout: 60,
+    idle_timeout: 35,
     onnotice: () => undefined,
     connection: { application_name: 'ops', statement_timeout: 15000 },
   });
