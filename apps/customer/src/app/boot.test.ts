@@ -60,8 +60,12 @@ it.each([
   if (is.everybody) html.setAttribute(FOR_EVERYBODY, '');
   if (is.memory) localStorage.setItem(FRONT_MEMORY, 'next');
   if (is.no) couldNotOpen();
+  const turns = vi.fn(() => Promise.resolve());
+  vi.stubGlobal('navigator', { locks: { request: turns } });
   new Function(bootScript(OLD, FILES))();
   expect(html.hasAttribute(ASKING)).toBe(asks);
+  // who this is, is asked at once by the new front alone: the old one asks by itself, and two answers end each other's sign-in
+  expect(turns).toHaveBeenCalledTimes(asks ? 1 : 0);
   expect(remembersNext() && inNext(pathname)).toBe(asks);
   const hints = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
   expect(hints.includes('/boot.js')).toBe(asks);

@@ -3,6 +3,7 @@ import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
 import { ASKING, COULD_NOT_OPEN, FOR_EVERYBODY, FRONT_MEMORY, LET_IT_REST_MS } from './front';
+import { askEarly } from '../shared/early-question';
 import { FROM_A_LINK, NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
@@ -108,6 +109,8 @@ export const bootScript = (
     html.setAttribute('${ASKING}', '');
     html.removeAttribute('data-look');
     html.removeAttribute('data-product');
+    try {${askEarly}
+    } catch (e) {}
     // Each file names the next one only once it runs, a step to the server every time. So all of them are asked for here, in one.
     var files = ${JSON.stringify(next)};
     var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
