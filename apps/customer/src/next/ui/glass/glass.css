@@ -464,6 +464,16 @@ body {
   text-wrap: pretty;
   user-select: text;
 }
+.glass .beside {
+  flex: none;
+  padding: 6px 10px 8px;
+  text-align: left;
+  white-space: normal;
+  color: var(--w3);
+}
+.glass button.beside:hover {
+  color: var(--w1);
+}
 .glass .way {
   display: block;
   overflow: visible;

@@ -64,6 +64,8 @@ export interface Place {
   /** `unknown`: it couldn't be read. Its figures are then the last ones known, or zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
+  /** Beside a copied account, and so not in `account.everything` (`Holding.aside`). */
+  aside?: true;
 }
 /** Something the total doesn't count, because it couldn't be read or has no price. One gap never hides the rest. */
 export interface Gap {
@@ -74,6 +76,8 @@ export interface Gap {
   asset: string | null;
   amount: Dec | null;
   since: Time;
+  /** It lies beside a copied account, so the total is whole without it. */
+  aside?: true;
 }
 
 /**

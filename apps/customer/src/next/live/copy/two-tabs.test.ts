@@ -12,6 +12,9 @@ const THERE = `0x${'c0'.repeat(20)}`;
 const NOW = Date.parse('2026-12-25T04:00:00Z');
 const iso = (ago = 0) => new Date(Date.now() - ago).toISOString();
 const HOUR = 3_600_000;
+/** What lies in their own wallet, whatever stands in trading: 7,760.34 dollars. */
+const DOLLAR = `0x${'d0'.repeat(20)}`;
+const IN_WALLET = 7_760_340_000n;
 
 const server = vi.hoisted(() => ({
   rest: (_path: string, _query: Record<string, string | undefined>): unknown => null,
@@ -42,6 +45,8 @@ vi.mock('../../../features/session/session-api', () => {
   };
   return { sessionApi: () => client };
 });
+// Their wallet is only read here, through our own service: as a browser's wallet it would ask a node on the network.
+vi.mock('../../../features/protocol/embedded-wallet/announced-wallet', () => ({ announcedWallet: () => null }));
 vi.mock('../../../features/session/page-session', () => {
   const state = { session: { userId: 'ann', accessToken: 'x' }, restoring: false, restoreFailed: false };
   return {
@@ -156,7 +161,7 @@ function exchange() {
         venue: { id: 'v', displayName: 'Hyperliquid', proofLevel: 'simulator', practice: true },
         test: false,
         chainId: 84532,
-        deposit: null,
+        deposit: { chainId: 84532, token: DOLLAR, tokenDecimals: 6, address: THERE, asset: 'USDC' },
         builder: null,
       };
     if (path === '/venue/fills') return as(btc && late ? [] : now.fills.filter((one) => one.filledAt >= query.since!));
@@ -204,12 +209,32 @@ function exchange() {
     const lists = ['orders/open', 'funding-payments', 'arrivals', 'departures', 'own-moves', 'deposits', 'withdrawals'];
     return lists.some((one) => path === `/venue/${one}`) ? as([]) : null;
   };
-  server.call = (path) => {
+  server.call = (path, input) => {
     if (path === 'accountCopy.clear') [stands, copied] = ['1', null];
     if (path === 'accountCopy.read') [stands, copied, late] = ['2', iso(), true];
     if (path.startsWith('accountCopy.')) return path === 'accountCopy.books' ? { books: [] } : view();
     if (path.includes('mbeddedWallet') && path.endsWith('status'))
-      return { wallet: { address: ME, provider: 'p', createdAt: iso(), backedUp: true }, provider: null };
+      return {
+        wallet: {
+          address: ME,
+          providerWalletId: 'w',
+          provider: 'turnkey',
+          idempotencyKey: 'k',
+          createdAt: iso(),
+          test: false,
+          holdsKey: false,
+        },
+        provider: { id: 'turnkey', displayName: 'P', test: false, capabilities: { export: true, recovery: true } },
+      };
+    if (path === 'embeddedWallet.read') {
+      const hex = (n: bigint | number) => `0x${n.toString(16)}`;
+      const says: Record<string, unknown> = {
+        eth_getBlockByNumber: { number: hex(7), timestamp: hex(Math.floor(Date.now() / 1000)) },
+        eth_getBalance: hex(0),
+        eth_call: hex(IN_WALLET),
+      };
+      return { chainId: 84532, result: says[String(input['method'])] ?? null, error: null };
+    }
     return null;
   };
   return {
@@ -259,7 +284,12 @@ function follow(plug: Plug) {
   const sums = new Set<string>();
   /** What the page says stands here, with the money beside it. */
   const beside = new Set<string>();
-  const all = [...lives(plug), ['activity', activity] as [string, Live<unknown>]];
+  /** Every total that ever stood, with the money in trading. */
+  const totals = new Set<string>();
+  /** Where the line of everything ended. */
+  const lineEnds = new Set<number>();
+  const line = plug.worth('1W', 'everything');
+  const all = [...lives(plug), ['activity', activity], ['line', line]] as [string, Live<unknown>][];
   const look = () => {
     for (const [name, live] of all) {
       const text = JSON.stringify(live.read()) ?? '';
@@ -267,6 +297,9 @@ function follow(plug: Plug) {
     }
     const [copy, money] = [plug.copy && said(plug.copy.now.read()), said(plug.account.read())];
     if (copy && money && copy.at !== 'reading') beside.add(`${copy.at} ${money.equity}`);
+    if (money?.everything) totals.add(`${money.everything} with ${money.equity}`);
+    const end = said(line.read())?.at(-1);
+    if (end) lineEnds.add(end.v);
     const now = said(activity.read());
     if (now && !now.gaps.includes(LATE)) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
   };
@@ -276,6 +309,8 @@ function follow(plug: Plug) {
     both,
     sums,
     beside,
+    totals,
+    lineEnds,
     look,
     /** What was summed up from its trades: nothing is, before all of them are there. */
     summed: () => [plug.money!.trades!, plug.money!.years!, plug.money!.days!('ALL')].map((live) => live.read().is),
@@ -331,9 +366,13 @@ it('shows only the account that stands there, in both tabs and in both direction
   await pass(10_000);
   stands('-5.4', '9953.90', 'none');
 
-  for (const { both, sums, beside } of [first, second]) {
+  for (const { both, sums, beside, totals, lineEnds } of [first, second]) {
     expect([...both]).toEqual([]);
     expect([...beside]).toEqual(['none 9953.90', 'copied 460000']);
     expect([...sums]).toEqual([own, copied, halved]);
+    // their own wallet is in their own total, and never for a moment in the total of a copy
+    expect([...totals]).toEqual(['17714.24 with 9953.90', '460000 with 460000']);
+    // and so does the line of the copy. Their own needs what the wallet did before, and nobody says that here.
+    expect([...lineEnds]).toEqual([460000]);
   }
 });

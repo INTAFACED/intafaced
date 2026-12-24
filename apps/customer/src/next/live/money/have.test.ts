@@ -90,6 +90,48 @@ describe('everything a person has', () => {
     expect(have.gaps).toEqual([]);
   });
 
+  // Catches: $852,155.20 over a copy of an account that has $844,395.20 at the exchange, because the person's own wallet was in the sum.
+  it('is a copied account alone, to the cent, with what they have themselves beside it', () => {
+    const all: Partial<Seen> = {
+      trading: read(trading({ coins: [coin('USDC', '844000.19'), coin('BTC', '0.0044')] })),
+      spending: read({ label: 'Partner', coins: [coin('USDC', '20')], leaves: [coin('USDC', '15')] }),
+      between: read([{ id: 'd1', to: 'trading', asset: 'USDC', amount: '9' }]),
+    };
+    const have = haveOf(seen({ ...all, copied: true }), NOW);
+    expect(have.everything).toBe('844396.19');
+    expect(have.everything).toBe(at(have, 'trading').value);
+    expect(have.holdings.filter((one) => !one.aside).map(({ asset, value }) => [asset, value])).toEqual([
+      ['USDC', '844000.19'],
+      ['BTC', '396'],
+    ]);
+    // it is all still there, with what it is worth
+    expect(have.holdings.filter((one) => one.aside).map(({ where, value }) => [where, value])).toEqual([
+      ['wallet', '50.5'],
+      ['wallet', '300.01'],
+      ['spending', '20'],
+      ['trading', '9'],
+    ]);
+    expect(at(have, 'wallet')).toMatchObject({ value: '350.51', aside: true });
+    // and once the copy is cleared it counts as before
+    const own = haveOf(seen(all), NOW);
+    addsUp(own);
+    expect(own.everything).toBe('844775.7');
+    expect([...own.holdings, ...own.places].some((one) => one.aside)).toBe(false);
+  });
+
+  // Catches: a copy without a total, or with "your wallet couldn't be read" under it, because a network beside it is silent.
+  it('is whole for a copy whatever is silent beside it, and unknown while its own account is', () => {
+    const silent = { wallet: [network('Base', failed)], between: failed, copied: true };
+    const have = haveOf(seen(silent), NOW);
+    expect(have.everything).toBe('1000.37');
+    expect(have.gaps.map((one) => [one.words, one.aside])).toEqual([
+      ['Your wallet on Base couldn’t be read', true],
+      ['What is on its way between your places couldn’t be read', true],
+    ]);
+    // never the person's own wallet under the name of the copy
+    expect(haveOf(seen({ trading: failed, copied: true }), NOW).everything).toBeNull();
+  });
+
   // Catches: "can leave now" that counts money of a place nothing leads out of, while the form beside it refuses to move it.
   it('counts nothing of Spending as able to leave while no way leads out of it', () => {
     for (const leaves of [[coin('USDC', '15')], null]) {
