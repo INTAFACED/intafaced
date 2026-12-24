@@ -210,6 +210,15 @@ function world() {
     feeTier: vi.fn(async () =>
       as({ account: { perpetual: { takerFeeBps: { known: true, value: '4.5' }, makerFeeBps: { known: true, value: '1.5' } } } }),
     ),
+    leverageChange: read(() => ({
+      symbol: 'ETH-PERP',
+      leverageBps: 100_000,
+      marginMode: 'cross',
+      positionSize: '1',
+      marginNow: '100',
+      marginAfter: '50',
+      difference: '-50',
+    })),
     leverage: read(() => ({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'cross' })),
     protectionAgent: vi.fn(async () => ok({ approved: true })),
     builderFeeApproval: vi.fn(async () => as('1')),
@@ -696,6 +705,20 @@ describe('what isn’t known', () => {
     w.state.reads = false;
     expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringMatching(/\. Nothing was sent\.$/) });
     expect(w.state.submits).toBe(0);
+  });
+
+  // A leverage change affects just one trade, and a venue may not publish the difference.
+  it('keeps the rest of the account in a leverage review and leaves an unpublished change unknown', async () => {
+    const w = world();
+    w.state.position = { side: 'long', size: '1' };
+    w.state.aside = '1000';
+    const tab = w.tab();
+    const draft = { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: 'cross' } as const;
+    const { preview } = await reviewed(tab, draft);
+    expect(preview.margin).toBe('-50');
+    expect(preview.after).toEqual({ equity: '10000', free: '9050', marginUsed: '950' });
+    w.venue.leverageChange.mockResolvedValueOnce({ ok: false, reason: 'error', message: 'No preview.' });
+    expect((await reviewed(tab, draft)).preview.after).toEqual({ equity: '10000', free: null, marginUsed: null });
   });
 
   // Catches: "Set aside $9.88" before and after a trade that closes whole: the review repeated the figures of now, so the person read that nothing comes free.

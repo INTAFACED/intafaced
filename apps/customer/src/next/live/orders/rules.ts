@@ -126,6 +126,19 @@ export function blank(f: Facts): Preview {
   };
 }
 
+// The exchange decides how much a change locks or releases. Some venues keep isolated margin in place.
+export function leveragePreview(f: Facts, difference: string | null = null): Preview {
+  const now = blank(f);
+  if (!positionIn(f)) return { ...now, margin: '0' };
+  // A separate margin account is outside the account summary.
+  const change = f.market.marginAccount?.known ? null : difference;
+  return {
+    ...now,
+    margin: difference,
+    after: { ...now.before, free: less(now.before.free, change), marginUsed: more(now.before.marginUsed, change) },
+  };
+}
+
 /** The stops and targets that guard a position now: what a person loses when it closes or when they take them off. */
 export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'target')[] {
   const armed = guardsOf(position, f.orders).filter((guard) => guard.state === 'armed');
