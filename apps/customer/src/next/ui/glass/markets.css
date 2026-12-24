@@ -262,6 +262,7 @@
     border-radius: calc(5px * var(--k));
     padding: 0 6px;
     height: 24px;
+    white-space: nowrap;
   }
   & span button:hover {
     color: var(--w1);

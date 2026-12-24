@@ -320,11 +320,11 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           <span>
             {far && sort.k !== 'times' ? (
               <button type="button" onClick={() => by({ k: 'times', up: false })}>
-                Sort by unusual moves
+                Sort by unusual
               </button>
             ) : sort.k !== 'volume' ? (
               <button type="button" onClick={() => by({ k: 'volume', up: false })}>
-                Sort by most traded
+                Sort by traded
               </button>
             ) : null}
           </span>
