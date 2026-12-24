@@ -378,6 +378,8 @@ export interface Owned {
   cost: Dec | null;
   /** `result` is what selling there makes or loses against what it cost. */
   stop: Exit | null;
+  /** Every stop that stands, each with what it sells: `stop` is the one the price meets first. */
+  guards?: readonly { price: Dec; size: Dec }[];
   target: Exit | null;
   /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
   stopsRead: 'known' | 'old' | 'unknown';
