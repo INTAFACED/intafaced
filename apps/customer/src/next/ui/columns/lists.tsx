@@ -27,6 +27,7 @@ import {
   biggest,
   cash,
   day,
+  everyTrade,
   good,
   hour,
   long,
@@ -292,7 +293,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(plug.trades) ?? []).find((y) => l?.trade === y.id),
+    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x)

@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
-import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { ColIs, Face, Moved, Price, Sign, day, everyTrade, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
@@ -30,7 +30,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     [page, turn] = useState(0);
   const days = useKnown(plug.money?.days?.('ALL')),
     byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
-    trades = useKnown(plug.trades),
+    trades = useKnown(everyTrade(plug)),
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);

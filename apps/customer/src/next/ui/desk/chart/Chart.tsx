@@ -1649,7 +1649,9 @@ function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: 
       ) : (
         <b className={tone(move)}>{move === null ? '' : pct(move)}</b>
       )}
-      {now >= t.closedAt && <span className="muted">{t.ended === 'by hand' ? 'closed by hand' : 'by ' + t.ended}</span>}
+      {now >= t.closedAt && (
+        <span className="muted">{t.ended === 'by hand' ? 'closed by hand' : t.ended === 'unknown' ? 'closed' : 'by ' + t.ended}</span>
+      )}
       <input
         type="range"
         aria-label="Moment"

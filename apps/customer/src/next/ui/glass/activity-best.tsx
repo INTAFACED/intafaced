@@ -2,7 +2,7 @@
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Day, Sums } from '../../plug/money.ts';
-import { Face, Sign, cash, day, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { ENDED, daySpan, keyDay, longDay, together, useRoom } from './activity-look.ts';
@@ -117,7 +117,7 @@ export function Lead({
   trades: ReadonlyMap<string, readonly Trade[]>;
   name: string;
 }): JSX.Element {
-  const gap = useGap(usePlug().trades),
+  const gap = useGap(everyTrade(usePlug())),
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
     [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.');
@@ -184,7 +184,9 @@ export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
           by === 'coin'
             ? baseOf(plug, key)
             : by === 'end'
-              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated' }[key]!
+              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
+                  key
+                ]!
               : key === 'long'
                 ? 'Long'
                 : 'Short',
@@ -195,7 +197,7 @@ export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
             <Sign
               of={
                 by === 'end'
-                  ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn' }[key]!
+                  ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
                   : key === 'long'
                     ? 'chart'
                     : 'out'
@@ -300,7 +302,7 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {won.length ? null : <Why what="Your trades" of={[plug.trades]} none="None yet." />}
+          {won.length ? null : <Why what="Your trades" of={[everyTrade(plug)]} none="None yet." />}
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
@@ -309,7 +311,7 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />
           ))}
-          {lost.length ? null : <Why what="Your trades" of={[plug.trades]} none="None yet." />}
+          {lost.length ? null : <Why what="Your trades" of={[everyTrade(plug)]} none="None yet." />}
         </div>
       </Pane>
     </>
