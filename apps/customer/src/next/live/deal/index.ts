@@ -58,6 +58,11 @@ export interface Lately {
 const same = (market: string) => (one: { market: string }) => one.market === market;
 const valueOf = <T>(one: KnownNow<readonly T[]>): readonly T[] => ('value' in one ? one.value : []);
 
+const opened = (get: Get, market: string): boolean => {
+  const held = get(account.positions);
+  return 'value' in held && held.value.some(same(market));
+};
+
 export function createDeal({ holds, became }: Lately): (market: string, id: string | null) => Live<Deal> {
   /** What was signed in the time this trade needs. The week's list is one read for every trade in it. */
   const signedFor = (get: Get, market: string, run: Run | null, rows: readonly Listed[]): Answer<VenueOwnActions> => {
@@ -121,7 +126,10 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
   const deals = perKey((key) => {
     const at = key.indexOf(' ');
     const [market, id] = [key.slice(0, at), key.slice(at + 1) || null];
-    return live<Deal>(account.whose, (get): Answer<Deal> => {
+    // An answer about this trade stays while the lists are read again. "The trade here now" may be another one by then, so none of that is kept.
+    let read = 0;
+    const whose = (get: Get): string => (id === null ? `${account.whose(get)} ${++read}` : account.whose(get));
+    return live<Deal>(whose, (get): Answer<Deal> => {
       const week = all([account.readFills(get), account.funding(get)], (fills, funding) => ({ fills, funding }));
       if (!has(week)) return week;
       const now = look(get, market, id, week.value.fills, week.value.funding);
@@ -133,7 +141,11 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
       if (silent) return { missing: 'unread', why: `${silent.words}.` };
       const long = look(get, market, id, every.value.fills, every.value.funding);
       if (long) return 'missing' in long ? long : { ...every, value: long };
-      return { missing: 'unread', why: id === null ? 'The exchange doesn’t list how this trade began.' : NOBODYS };
+      return {
+        missing: 'unread',
+        why:
+          id !== null ? NOBODYS : opened(get, market) ? 'The exchange doesn’t list how this trade began.' : 'You have no trade here yet.',
+      };
     });
   });
   return (market, id) => deals(`${market} ${id ?? ''}`);

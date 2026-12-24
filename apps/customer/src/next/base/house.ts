@@ -21,7 +21,8 @@ export const PLACES = [
   'help',
   'door',
 ] as const;
-export type Room = (typeof PLACES)[number];
+/** `deal` is one trade: an address, and no room somebody walks to. */
+export type Room = (typeof PLACES)[number] | 'deal';
 
 export interface Visit {
   room: Room;

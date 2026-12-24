@@ -124,3 +124,17 @@ describe('the addresses of the account', () => {
       expect(drawnAt(href)).toBe(false);
   });
 });
+
+describe('the address of one trade', () => {
+  it('comes back as it was written, also for a market with a colon, and without its order', () => {
+    for (const to of [
+      { room: 'deal', market: 'ETH-PERP', part: '0xab' },
+      { room: 'deal', market: 'xyz:GOLD-PERP' },
+    ] as const) {
+      const href = hrefOf(to);
+      expect(drawnAt(href)).toBe(true);
+      expect(visitAt({ pathname: href, search: '' })).toEqual(to);
+    }
+    expect(visitAt({ pathname: '/deal/%E0%A4%A/x', search: '' })).toEqual({ room: 'home' });
+  });
+});

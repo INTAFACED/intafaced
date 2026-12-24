@@ -109,7 +109,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
   useEffect(() => {
     if (open)
       box.current
-        ?.querySelector('[data-open]')
+        ?.querySelector('[data-unfolded]')
         ?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [open]);
   useOn([ask], () => {
@@ -311,7 +311,7 @@ function OneRow({
     figure = (l ? inCoin(l) : null) ?? dollars,
     colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
   return (
-    <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-open={on || undefined}>
+    <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-unfolded={on || undefined}>
       <button
         type="button"
         className="item"

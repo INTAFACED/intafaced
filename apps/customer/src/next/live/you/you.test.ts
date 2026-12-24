@@ -60,6 +60,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       userId: () => ME,
       reads,
       standing: () => null,
+      settings: () => ({ result: 'done', words: '' }),
       changed: () => void sent.push({ path: 'read again', input: {} }),
     }),
   };

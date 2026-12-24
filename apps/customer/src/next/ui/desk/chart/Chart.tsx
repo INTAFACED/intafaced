@@ -4,6 +4,7 @@ import { Shell } from '../core';
 import { atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, mul, sub, toPixel } from '../../../base/dec';
+import { veil } from '../../../base/veil';
 import type { Dec, Market, MarketId, Time, Trade } from '../../../plug';
 import {
   cash,
@@ -273,6 +274,7 @@ function View({
   useLayoutEffect(() => {
     stage?.repaint();
   }, [stage, look]);
+  useEffect(() => veil.watch(() => stage?.repaint()), [stage]);
   useLayoutEffect(() => {
     stage?.change(setup);
   }, [stage, setup]);
@@ -718,7 +720,7 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
             <span className={ink}>{(share >= 0 ? '+' : '−') + (Math.abs(share) * 100).toFixed(2)}%</span>
           )}
           {w >= 640 && !waits && (
-            <span>
+            <span data-open>
               <i>Vol</i> {volume(c.v)} {m.base}
             </span>
           )}

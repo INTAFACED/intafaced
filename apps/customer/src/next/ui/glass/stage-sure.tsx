@@ -11,6 +11,7 @@ import { closed, useMade, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, day, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
+import { dealAfter, tellPressed, trades } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, useLost, useParts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
@@ -183,12 +184,14 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
   }, [plug, market]);
   const over = (out: Outcome, words: string, d: Draft, since: number): void => {
     turn('sent');
+    tellPressed(null);
     after({ k: 'done', draft: d, out, words, since }, market ? coinOf(plug, market) : null);
   };
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
+    tellPressed(r.draft);
     const undo = undoOf(plug, r.draft),
       since = Date.now();
     plug
@@ -515,6 +518,9 @@ export function LostIs(p: { market: string; words: string; since: number }): JSX
   return (
     <div className="form receipt">
       <Lost {...p} />
+      {plug.deal && trades(p.market) ? (
+        <Line to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="chart" />} name="This trade, from its first order on" />
+      ) : null}
       <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Look at ${b}`} />
     </div>
   );
@@ -529,7 +535,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     coin = market ? coinOf(plug, market) : null,
     made = useMade(draft, out),
     r = made.record,
-    { told, left, clear, title: ofAll } = useParts(draft, out, since);
+    { told, left, clear, title: ofAll } = useParts(draft, out, since),
+    deal = dealAfter(draft, out);
   if (out.result !== 'accepted')
     return (
       <div className="form receipt">
@@ -546,6 +553,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             <Say warn>{plain(out.words)}</Say>
           </div>
         )}
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {out.result === 'refused' ? <AfterStep draft={draft} /> : null}
         {coin ? <Line to={coin} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} /> : null}
       </div>
@@ -634,6 +642,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         ))}
       </Slip>
       <div className="from-here">
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
         {coin && buys ? (
           <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Tell me at a price" />

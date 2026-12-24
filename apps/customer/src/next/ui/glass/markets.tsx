@@ -305,7 +305,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
             </p>
           </div>
           <div className="w-sum">
-            <strong>{whole ? `$${brief(traded)}` : ''}</strong>
+            <strong data-open>{whole ? `$${brief(traded)}` : ''}</strong>
             <p>{whole ? 'traded in 24 hours' : ''}</p>
           </div>
         </header>
@@ -499,9 +499,21 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, over, follows, mine,
       case 'carry':
         return f?.carry ? <span className={tone(String(-Number(f.carry)))}>{cash(String(-Number(f.carry)), true)}</span> : '–';
       case 'interest':
-        return f?.interest ? <span className="soft">${brief(f.interest)}</span> : '–';
+        return f?.interest ? (
+          <span className="soft" data-open>
+            ${brief(f.interest)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'volume':
-        return f?.volume ? <span className="soft">${brief(f.volume)}</span> : '–';
+        return f?.volume ? (
+          <span className="soft" data-open>
+            ${brief(f.volume)}
+          </span>
+        ) : (
+          '–'
+        );
       case 'listed':
         return f?.listed ? (
           <span className="soft">{Date.now() - f.listed > 300 * 86_400_000 ? new Date(f.listed).getFullYear() : date(f.listed)}</span>

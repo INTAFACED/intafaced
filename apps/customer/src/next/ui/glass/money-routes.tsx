@@ -418,6 +418,7 @@ function Words({
           className={`r-figs${t.upright ? ' upright' : ''}${m && t.upright ? ' two' : ''}${m && t.tight ? ' below' : ''}${runs ? ' soon' : ''}${cls}`}
           style={at(t.over)}
           data-route={t.id}
+          data-open
           aria-label={sentence(road).join(' ').trim()}
           aria-pressed={picked}
           onClick={press}

@@ -289,6 +289,7 @@ function OrderTicket({ m }: { m: Market }) {
         onFocus={() => edit(true)}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();

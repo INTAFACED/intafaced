@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom';
 import { pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
+import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
 import { useLive } from './base/use-live';
 import { openWay, type Way } from './desk-way';
@@ -68,8 +69,11 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away. */
-const leaveAccount = (): void => void signOut();
+/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not on the page of an account that nobody is in. */
+const leaveAccount = (): void =>
+  void signOut().then(() => {
+    if (standing && visitAt(location).room === 'account') openAgainAt(hrefOf({ room: 'home' }));
+  });
 /** Whether today's app has the place: nothing here draws it yet. */
 const elsewhere = (at: Visit): boolean => !drawn(at);
 

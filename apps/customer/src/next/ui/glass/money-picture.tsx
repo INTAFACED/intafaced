@@ -284,7 +284,9 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
     >
       <Face of={asset} />
       <span className="name">{usd ? 'Dollars' : name}</span>
-      <span className="n many">{usd ? '' : has}</span>
+      <span className="n many" data-own>
+        {usd ? '' : has}
+      </span>
       <span className="n each">{usd ? '' : price}</span>
       {usd ? <i className="way" /> : <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />}
       <span className={`n made ${madeIs ?? ''}`}>{usd ? '' : made}</span>
@@ -423,7 +425,11 @@ function Held({
             </span>
             {wide && t ? <Track id={t.market} /> : null}
             {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
-            {o ? <span className="n so dim">{many(o[2]!, 5)}</span> : null}
+            {o ? (
+              <span className="n so dim" data-own>
+                {many(o[2]!, 5)}
+              </span>
+            ) : null}
             <span className="n">{cash(x.amount)}</span>
           </button>
         );
