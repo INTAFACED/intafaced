@@ -57,7 +57,7 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await markets(page);
   await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
   await tab(page, 'At a price').click();
-  await page.getByRole('textbox', { name: /^Buy at or below/ }).fill('54000');
+  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
   const spend = page.getByRole('textbox', { name: /^You pay/ });
   await spend.fill('200');
   const review = await approvals(page);
@@ -82,7 +82,12 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   const size = (await named.innerText()).split(' ')[0];
   expect(toUnits(size)).toBeGreaterThan(0n);
   expect(toUnits(size) * 54000n).toBeLessThanOrEqual(toUnits('200'));
-  await expect(page.getByText(/^54,000(?:\.0+)?$/).first()).toBeVisible();
+  await expect(
+    page
+      .getByText(/^(At this price or better|Price you get)$/)
+      .locator('..')
+      .locator('b'),
+  ).toHaveText(/^54,000(?:\.0+)?$/);
   expect(calls.of('submit').length).toBe(0);
   expect(await orders()).toEqual([]);
   await hold.click({ delay: 1200 });
@@ -121,7 +126,7 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await expect(row).toContainText('Buy ' + size);
   await row.click();
   await expect(page.getByRole('textbox', { name: /^At\b/ })).toHaveValue(/^54000(?:\.0+)?$/);
-  await button(page, /^Cancel it/).click();
+  await button(page, /^Cancel this order/).click();
   await button(page, /^Hold to cancel the order/i).click({ delay: 1200 });
   await expect.poll(orders, wait).toEqual([]);
   await expect.poll(dollars, wait).toEqual(initial);
