@@ -305,7 +305,7 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-          NAMED: ${{ startsWith(inputs.journeys, 'trace:') || startsWith(inputs.journeys, 'press:') && 'named' || '' }}
+          NAMED: ${{ (startsWith(inputs.journeys, 'trace:') || startsWith(inputs.journeys, 'press:')) && 'named' || '' }}
         run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
