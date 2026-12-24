@@ -95,6 +95,25 @@ it('stays after a sign-out, and is there for whoever comes back to this browser'
   expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
 });
 
+// Catches: somebody who signs in at the new front's door, isn't on the list, and stands at the old sign-in page although they are in.
+it.each([
+  ['?redirect=/trade?tab=favorites', '/trade?tab=favorites'],
+  ['?redirect=https://elsewhere.invalid/', '/home'],
+  ['', '/home'],
+])('leads on whoever signs in at this door and gets the old front (%s)', async (search, to) => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { pathname: '/login', search, reload, replace });
+  server(refused);
+  const { askForNext } = await import('./next-door');
+  await askForNext();
+  expect(opened).toHaveBeenCalledOnce();
+  const { pageSession } = await import('../features/session/page-session');
+  pageSession.commit({ accessToken: 'a', expiresAt: new Date(Date.now() + 900_000).toISOString(), userId: USER } as never);
+  await vi.waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(to));
+  expect(reload).not.toHaveBeenCalled();
+  expect(remembersNext()).toBe(false);
+});
+
 // Catches: a sign-out that the page's own reload cuts off, so that the person is still signed in afterwards.
 it('leaves after a sign-out only when the server has heard of it, where this browser may not keep it', async () => {
   server(() => session({ front: 'next' }));
