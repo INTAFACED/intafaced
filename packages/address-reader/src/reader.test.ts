@@ -137,9 +137,9 @@ it('tells every fill from the moment on at which both lists are whole, and count
   expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
   // a question costs 20, and every twenty lines of its answer one more
   expect(allowance.room.mock.calls).toEqual([
-    [20, 'later'],
-    [100, 'later'],
-    [20, 'later'],
-    [1, 'later'],
+    [20, 'past'],
+    [100, 'past'],
+    [20, 'past'],
+    [1, 'past'],
   ]);
 });

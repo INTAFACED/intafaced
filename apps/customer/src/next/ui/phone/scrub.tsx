@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useHad, useLeftOut, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -77,7 +77,8 @@ export function Scrub(): JSX.Element {
     m = useSyncExternalStore(line.watch, () => line.moment);
   const points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
-    spans = useSpans(SPANS);
+    spans = useSpans(SPANS),
+    noLine = useNoLine('Your line begins here');
   // Who has only dollars has nothing that a price could move: the line takes the whole width, and less of the page.
   const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
@@ -153,7 +154,7 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l], () => {
+  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -253,7 +254,7 @@ export function Scrub(): JSX.Element {
     } else if (points) {
       g.fillStyle = tint('t3', 0.42);
       g.textAlign = 'left';
-      g.fillText('Your line begins here', 16, mid - 10);
+      g.fillText(noLine, 16, mid - 10);
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
