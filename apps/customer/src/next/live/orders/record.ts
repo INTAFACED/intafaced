@@ -6,8 +6,8 @@ import type { Dec, Order, OrderRecord, Past } from '../../plug';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
 import { endedBy } from './words';
 
-/** What the trade made that ended in this market at this moment. Null: nobody can say. Undefined: it is still being read. */
-export type WholeOf = (market: string, at: number) => Dec | null | undefined;
+/** What the trade ended by this fill made. Several trades can end in the same millisecond. Null: nobody can say. Undefined: it is still being read. */
+export type WholeOf = (market: string, at: number, fillId: string) => Dec | null | undefined;
 /** What the exchange lists of an order beside its fills. */
 export interface Listed {
   readonly order: Order;
@@ -71,13 +71,17 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
     return { ...same, did: side === 'buy' ? 'bought' : 'sold', arrives, brings: null, whole: null };
   }
   const does = parts.map(did);
-  const said = MOST.find((one) => does.includes(one));
+  // A single order can reach flat at one price and open the other side at the next price.
+  // The venue can return those fills in either order, including at one timestamp.
+  const lastClose = Math.max(...all.flatMap((one, i) => (does[i] === 'closed' ? [one.at] : [])));
+  const turns = lastClose !== -Infinity && all.some((one, i) => does[i] === 'opened' && one.at >= lastClose);
+  const said = turns ? 'turned' : MOST.find((one) => does.includes(one));
   if (!said || does.includes(null)) return null;
   const closing = parts.filter((_, i) => does[i] !== 'opened' && does[i] !== 'added');
   const made = closing.map((one) => dec(one.realisedPnl));
   const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), fee));
   const end = parts.find((_, i) => does[i] === 'closed' || does[i] === 'turned');
-  const whole = end ? wholeOf(market, Date.parse(end.filledAt)) : null;
+  const whole = end ? wholeOf(market, Date.parse(end.filledAt), end.fillId) : null;
   return { ...same, did: said, brings, ...(whole === undefined ? {} : { whole }) };
 }
 

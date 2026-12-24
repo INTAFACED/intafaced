@@ -1,5 +1,5 @@
 /** Every order of the last seven days that filled something, and every other one that the exchange still lists, each with what the trade made that it ended. */
-import type { Live, OrderRecord } from '../plug';
+import type { Live, OrderRecord, Trade } from '../plug';
 import { orders, past, readFills, whose } from './account';
 import { everyTrade } from './money/rooms';
 import { endOf, openOf, recordsOf, type WholeOf } from './orders/record';
@@ -8,9 +8,9 @@ import { trades } from './trades';
 
 const wholeIn =
   (get: Get): WholeOf =>
-  (market, at) => {
+  (market, at, fillId) => {
     const week = get(trades);
-    const ends = (one: { market: string; closedAt: number }) => one.market === market && one.closedAt === at;
+    const ends = (one: Trade) => one.market === market && one.closedAt === at && one.closingFillId === fillId;
     const found = 'value' in week ? week.value.find(ends) : undefined;
     if (found) return found.result;
     if (week.is === 'loading') return undefined;

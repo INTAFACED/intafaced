@@ -323,6 +323,8 @@ export interface Trade {
   exit: Dec;
   openedAt: Time;
   closedAt: Time;
+  /** Which fill ended it, where the exchange lists the fills. */
+  closingFillId?: string;
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
   /** `unknown`: the exchange no longer lists the order that ended it, so nobody can say whether that was a stop. */
