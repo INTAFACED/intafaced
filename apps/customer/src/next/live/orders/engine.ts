@@ -49,6 +49,7 @@ import {
   heldBack,
   nameOf,
   toldWords,
+  wholeOrder,
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
@@ -273,7 +274,7 @@ export function createOrders(deps: OrdersDeps) {
     try {
       const open = (mine?.list() ?? []).map(asHold);
       for (const one of mine?.told() ?? []) if (one.at >= watchedFrom && !globalThis.document?.hidden) onScreen.add(one.review);
-      told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one) })), at });
+      told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one), whole: wholeOrder(one) })), at });
       holds.set({ is: 'known', value: open, at });
     } catch {
       holds.set({ is: 'unknown', why: UNREADABLE.words });

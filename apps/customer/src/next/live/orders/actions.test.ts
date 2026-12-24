@@ -786,7 +786,10 @@ describe('an answer that is lost beside the order', () => {
     expect(x.took).toEqual([]);
     x.faults.clear();
     // On another page: what is known has to outlive this one.
-    expect(await later(x.tab())).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    const next = x.tab();
+    expect(await later(next)).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    // Only an order that is there itself is called a received one.
+    expect(next.told.read()).toMatchObject({ value: [{ reached: true, whole: false }] });
     expect(await press(tab, draft)).toMatchObject({ result: 'accepted', filled: '0.4' });
   });
 

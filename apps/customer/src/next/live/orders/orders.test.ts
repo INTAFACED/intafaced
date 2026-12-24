@@ -539,7 +539,7 @@ describe('an answer that is missing', () => {
     w.state.way = 'open';
     await vi.advanceTimersByTimeAsync(4_000);
     expect(reloaded.holds.read()).toMatchObject({ value: [] });
-    expect(reloaded.told.read()).toMatchObject({ value: [{ words: expect.stringContaining(words) }] });
+    expect(reloaded.told.read()).toMatchObject({ value: [{ words: expect.stringContaining(words), whole: orders === 1 }] });
     expect(w.held.size).toBe(orders);
     expect(w.state.submits).toBe(1);
     stop();

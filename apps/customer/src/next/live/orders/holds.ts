@@ -65,8 +65,13 @@ export function became(held: Held, found: Exclude<Found, { is: 'waiting' }>, sta
   const says = endOf(held, found);
   if (!stays?.trigger) return says;
   const role = /stop/.test(stays.trigger.role) ? 'stop' : 'target';
-  return `${says} The old ${role} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
+  return `${says} The old ${role} at ${shown(stays.trigger.price)} ${STILL_BESIDE}. Cancel that one if only the new one should stay.`;
 }
+const ARRIVED = 'Your order did reach the exchange',
+  STILL_BESIDE = 'still rests beside it';
+/** The order itself is there, with nothing left to send or to cancel. A reload keeps only the words, so they are asked. */
+export const wholeOrder = ({ reached, words }: Pick<Told, 'reached' | 'words'>): boolean =>
+  reached && words.startsWith(ARRIVED) && !words.includes(STILL_BESIDE) && !words.includes(UNSENT);
 
 function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
   const coin = coinOf(market);
@@ -84,10 +89,9 @@ function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
   if (order.trigger)
     return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
-  if ((dec(order.filled) ?? ZERO) === ZERO)
-    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.`;
+  if ((dec(order.filled) ?? ZERO) === ZERO) return `${ARRIVED} and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.`;
   const at = order.averagePrice ? ` at ${shown(order.averagePrice)}` : '';
-  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.`;
+  return `${ARRIVED}: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.`;
 }
 
 /** The same, also for what today's desk found out: it keeps no words. */

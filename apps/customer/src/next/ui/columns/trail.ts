@@ -195,8 +195,8 @@ export interface Need {
 }
 /** For this long Home says what became of an order, unless somebody read it before. */
 const TOLD_FOR = 86_400_000;
-const answered = (plug: Plug, reached: boolean): readonly Told[] =>
-  (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => x.reached === reached && x.at > Date.now() - TOLD_FOR && !isHeard(x));
+const answered = (plug: Plug, whole: boolean): readonly Told[] =>
+  (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
   id: `need:${id}`,
   market,
@@ -206,18 +206,25 @@ const about = (plug: Plug, id: string, market: MarketId, words: string, says: st
   act: 'Look at it',
   page: { k: 'lost', market, since, words: waits },
 });
-/** An order without an answer, and one that never went through, also after a reload: whoever sent it may have to do something. */
+/** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
 function sent(plug: Plug): Need[] {
   return [
     ...(known(plug.holds.read()) ?? []).map((x) =>
       about(plug, `held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
     ),
     ...answered(plug, false).map((x) =>
-      about(plug, `told:${x.market}:${x.at}`, x.market, 'it didn’t go through', 'See what became of it', x.at),
+      about(
+        plug,
+        `told:${x.market}:${x.at}`,
+        x.market,
+        x.reached ? 'its answer came late' : 'it didn’t go through',
+        'See what became of it',
+        x.at,
+      ),
     ),
   ];
 }
-/** Orders whose answer came late and that did arrive. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
+/** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
     const did = x.words.replace(/^Your order did reach the exchange(?: and|:)? ?/, '').replace(/\.$/, '');

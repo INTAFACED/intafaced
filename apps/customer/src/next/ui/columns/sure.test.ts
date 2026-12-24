@@ -45,6 +45,7 @@ it('tells orders that did arrive apart, and never counts them among what needs s
     market: 'SOL-PERP',
     at: at - n * 60_000,
     reached: true,
+    whole: true,
     words: `Your order did reach the exchange: bought ${size} of ${size} SOL at 60.468.`,
   });
   const plug = {
@@ -62,4 +63,18 @@ it('tells orders that did arrive apart, and never counts them among what needs s
     'at, bought 1.66 of 1.66 SOL at 60.468',
   ]);
   expect(new Set(all.map((x) => JSON.stringify(x.page))).size).toBe(2);
+});
+
+// Catches: "An order was received", said of an order that was never sent, because the stop before it did arrive.
+it('never calls an order received when only something beside it arrived', () => {
+  const is = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+  const one = {
+    market: 'BTC-PERP',
+    at: Date.now() - 1000,
+    reached: true,
+    words: 'The new stop in BTC at 49,000 did reach the exchange. Your order has not been sent.',
+  };
+  const plug = { markets: is([]), dangers: is([]), positions: is([]), holds: is([]), became: is([one]) } as Partial<Plug> as Plug;
+  expect(received(plug)).toEqual([]);
+  expect(needs(plug).map((x) => [x.words, x.says])).toEqual([['BTC: its answer came late', 'See what became of it']]);
 });
