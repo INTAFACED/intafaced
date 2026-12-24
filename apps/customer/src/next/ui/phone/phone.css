@@ -48,6 +48,10 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* What is only hidden can still be pushed: a field that was touched low on the screen left the whole page standing higher. */
+  overflow: clip;
+  /* An address is one long word. It goes on in the next line, and never over the edge. */
+  overflow-wrap: break-word;
   background: #000;
   color: var(--w2);
   font:
@@ -172,6 +176,7 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  overflow: clip;
   background: rgb(var(--g0));
   transform-origin: 50% 30%;
 }
@@ -1693,6 +1698,7 @@ body {
     display: grid;
     grid-template-columns: repeat(3, auto);
     justify-content: space-between;
+    align-items: end;
     gap: 7px 12px;
     margin-top: 5px;
     padding-top: 9px;
@@ -1702,7 +1708,7 @@ body {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    white-space: nowrap;
+    text-wrap: balance;
   }
   & .a-sum dd {
     font-size: 13px;
@@ -3425,6 +3431,11 @@ body {
   }
   & .lead {
     padding-bottom: 6px;
+  }
+  /* small enough to stand in one line on the smallest iPhone: its last four are compared */
+  & .lead .to {
+    font-size: 13px;
+    letter-spacing: 0;
   }
   & .note {
     padding: 4px var(--pad) 4px;
