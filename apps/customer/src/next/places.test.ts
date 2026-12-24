@@ -119,13 +119,13 @@ describe('the addresses of the account', () => {
   // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
   it('open the door first for somebody who isn’t signed in, and lead back there', () => {
     const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
-    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised']) {
+    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised', '/money', '/money/move?do=deposit', '/money/activity']) {
       const door = new URL(asks(href)!, origin);
       expect(visitAt(door)).toEqual({ room: 'door' });
       expect(backFrom(door)).toBe(href);
       expect(asks(href, true)).toBeNull();
     }
-    for (const href of ['/home', '/money', '/login', '/findPwd']) expect(asks(href)).toBeNull();
+    for (const href of ['/home', '/trade', '/trade/futures', '/coin/BTC', '/login', '/findPwd']) expect(asks(href)).toBeNull();
     const helped = new URL(
       otherDoor(undefined, { pathname: '/cannot-sign-in', search: '?redirect=%2Fmoney' }, '/uc/safe/compromised'),
       origin,
@@ -134,8 +134,7 @@ describe('the addresses of the account', () => {
   });
   // Catches: a link in a mail that opens a sentence instead of doing what it says.
   it('leave to today’s app only what a mail’s link does there', () => {
-    for (const href of ['/support/guest/verify', '/status/unsubscribe'])
-      expect(drawnAt(href)).toBe(false);
+    for (const href of ['/support/guest/verify', '/status/unsubscribe']) expect(drawnAt(href)).toBe(false);
     for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
       expect(drawnAt(href)).toBe(true);
   });
