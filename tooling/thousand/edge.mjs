@@ -146,7 +146,7 @@ async function late(w, who, lot, buy) {
 async function liquid(w, who) {
   w.live('BTC', { bid: '100000', ask: '100010' });
   await traded(w, who, { kind: 'update_leverage', symbol: marketId, leverageBps: 400000, marginMode: 'cross' });
-  const lot = 1200000000000000000n + (BigInt(seed % 170) * U) / 1000n;
+  const lot = 1200000000000000000n + (BigInt(seed % 90) * U) / 1000n;
   await traded(w, who, market('buy', { amount: fmt(lot), price: '101000' }));
   const p = await positionOf(w, who);
   const threshold = p.liquidationPrice.value / U;
@@ -158,10 +158,14 @@ async function liquid(w, who) {
   w.live('BTC', { bid: String(lower), ask: String(lower + 1n) });
   const events = (await w.venue.liquidations(who.account, new Date(0))).value;
   const { raw, v } = await reconcile('liquidation', w, who, lower);
+  // The first reduction puts the account back above maintenance. The second drop starts a new liquidation.
+  const parts = events.flatMap((e) => e.parts);
+  const ids = raw.fills.slice(1).map((f) => f.fillId);
+  const linked = parts.length === ids.length && parts.every((part) => ids.includes(part.partId));
   see(
     'liquidation',
-    [first, after, v.positions.length, events.length, events[0]?.state, raw.fills.slice(1).map((f) => f.origin)],
-    [lot, (lot * 4n) / 5n, 0, 1, 'done', ['liquidation', 'liquidation']],
+    [first, after, v.positions.length, events.map((e) => e.state), linked, parts.map((p) => fmt(p.size)).sort()],
+    [lot, (lot * 4n) / 5n, 0, ['done', 'done'], true, [fmt(lot / 5n), fmt((lot * 4n) / 5n)].sort()],
     (x) => (x[2] = 1),
   );
   see('large', [raw.fills[0].amount, raw.fills[0].price], [lot, 100010n * U], (x) => (x[0] /= 1000n));

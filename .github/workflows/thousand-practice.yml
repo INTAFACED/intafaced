@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: a91b27da3bcd53ce5ba6b602e0900b18308bf57b
+          ref: main
           path: source
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -31,7 +31,18 @@ jobs:
           path: source/.turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Build the merged implementation
+      - name: Check the proposed practice change
+        working-directory: source
+        run: |
+          git log -1 --format=%H
+          git config user.name "Practice checks"
+          git config user.email "test@example.invalid"
+          git apply ../tooling/thousand/tape.patch
+          git diff > "$RUNNER_TEMP/before"
+          pnpm check
+          git diff > "$RUNNER_TEMP/after"
+          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+      - name: Build the implementation
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
       - name: Practice and replay
