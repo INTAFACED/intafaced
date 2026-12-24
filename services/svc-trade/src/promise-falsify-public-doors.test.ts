@@ -1,18 +1,13 @@
-import { CopyService } from './controls/test-admission.js';
 import type { TradeService } from './spot/trade-service.js';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger } from '@intafaced/ledger-client';
 import { createTradeRouter } from './router.js';
 import { TradeError } from './spot/types.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
-
-import { MemoryCopyFollowStore } from './copy/follow-store.js';
-import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './copy/fee-share-law.js';
 import { partial } from '@intafaced/service-kit/testing';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -25,23 +20,9 @@ afterEach(() => {
 
 const EDGE_SECRET = 'trade-promise-falsify-public-doors-edge-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
-const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-trade' });
-
-const publishedFee: CopyFeeShareLaw = {
-  published: true,
-  leaderShareBps: 5_000,
-  earningsCapPerFollower: '100',
-  decayRoundTrips: 100,
-  decayShareBps: 1_000,
-};
-
-const publishedJur: CopyJurisdictionLaw = {
-  published: true,
-  allowedRegions: ['DE'],
-};
 
 function principal(overrides: Partial<Principal> = {}): Principal {
   return {
@@ -73,17 +54,8 @@ type WireBody = {
   };
 };
 
-async function mountTrpc(opts?: { copy?: CopyService | null }): Promise<{ app: ReturnType<typeof Fastify>; copy: CopyService | null }> {
-  const copy =
-    opts?.copy === null
-      ? null
-      : (opts?.copy ??
-        new CopyService(new MemoryLedger(), {
-          feeShareLaw: { published: false },
-          jurisdictionLaw: { published: false },
-        }));
-
-  const router = createTradeRouter({} as TradeService, copy ?? undefined);
+async function mountTrpc(): Promise<{ app: ReturnType<typeof Fastify> }> {
+  const router = createTradeRouter({} as TradeService);
   const app = Fastify({ logger: false });
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
@@ -93,22 +65,7 @@ async function mountTrpc(opts?: { copy?: CopyService | null }): Promise<{ app: R
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
   await app.ready();
-  return { app, copy };
-}
-
-async function postTrpc(
-  app: ReturnType<typeof Fastify>,
-  path: string,
-  input: Record<string, unknown>,
-  headers: Record<string, string> = signedHeaders(),
-): Promise<{ statusCode: number; body: WireBody }> {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/trpc/${path}`,
-    headers: { 'content-type': 'application/json', ...headers },
-    payload: input,
-  });
-  return { statusCode: res.statusCode, body: res.json() as WireBody };
+  return { app };
 }
 
 async function getTrpc(
@@ -146,148 +103,7 @@ describe('D26-P2-01a public doors — futures refuse invent rates / access', () 
   });
 });
 
-describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdiction', () => {
-  it('copy.deskStatus is refuse-closed when §8 laws are blank', async () => {
-    const { app } = await mountTrpc();
-
-    const { statusCode, body } = await getTrpc(app, 'copy.deskStatus');
-    expect(statusCode).toBe(200);
-    const payload = (body.result?.data ?? body.result) as {
-      feeSharePublished?: boolean;
-      jurisdictionPublished?: boolean;
-      residual?: string;
-    };
-    expect(payload.feeSharePublished).toBe(false);
-    expect(payload.jurisdictionPublished).toBe(false);
-    expect(payload).not.toHaveProperty('residual');
-    expect((payload as { blockers?: { code: string }[] }).blockers?.map((b) => b.code)).toEqual([
-      'trade.copy_fee_share_blank',
-      'trade.copy_jurisdiction_blank',
-      'trade.copy_place_disabled',
-    ]);
-    expect(JSON.stringify(payload)).not.toMatch(/DIRECTION|D26-|§|leader_share_bps/);
-    await app.close();
-  });
-
-  it('copy.follow refuses blank jurisdiction — never invents allowlist', async () => {
-    const copy = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: false },
-    });
-    const { app } = await mountTrpc({ copy });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.follow', {
-      leaderId: LEADER,
-      region: 'DE',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: '2099-12-01T00:00:00.000Z',
-      clientRequestId: 'test-request-blank-region',
-    });
-
-    expect(statusCode).toBe(412);
-    expect(body.error!.message).toMatch(/served regions/i);
-    expect(body.error!.message).not.toMatch(/DIRECTION|D26-|§|leader_share_bps/);
-    expect(body.error!.data?.cause?.code).toBe('trade.copy_jurisdiction_blank');
-    expect(body.error!.data?.blockers).toEqual([{ code: 'trade.copy_jurisdiction_blank' }, { code: 'trade.copy_place_disabled' }]);
-    await app.close();
-  });
-
-  it('copy.closeFollowsInClosedRegions detaches follows in every closed region over HTTP', async () => {
-    const store = new MemoryCopyFollowStore();
-    const open = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-    });
-    await open.follow(principal(), {
-      leaderId: LEADER,
-      region: 'DE',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: '2099-12-01T00:00:00.000Z',
-    });
-    const closed = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: true, allowedRegions: [] },
-      store,
-    });
-    const { app } = await mountTrpc({ copy: closed });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.closeFollowsInClosedRegions', {});
-    expect(statusCode).toBe(200);
-    const payload = (body.result?.data ?? body.result) as {
-      scanned?: number;
-      closed?: number;
-      stillOpen?: number;
-      flattenInvented?: boolean;
-    };
-    expect(payload).toMatchObject({ scanned: 1, closed: 1, stillOpen: 0, flattenInvented: false });
-    expect((await closed.listMyFollows(principal(), 50))[0]?.relationshipState).toBe('DETACHED');
-    await app.close();
-  });
-});
-
-describe('D30 public doors — copy.placeMirror refuse-closed on mounted tRPC', () => {
-  it('copy.placeMirror refuses trade.copy_place_disabled when copy service is unwired', async () => {
-    const { app } = await mountTrpc({ copy: null });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.placeMirror', {
-      followId: 'aaaa1111-1111-4111-8111-111111111111',
-      fillId: 'leader-fill-door-1',
-      leaderPaper: false,
-    });
-
-    expect(statusCode).toBe(412);
-    expect(body.error!.message).toMatch(/trade\.copy_place_disabled|TRADE_COPY_PLACE_MIRROR/i);
-    await app.close();
-  });
-
-  it('copy.placeMirror refuses when TRADE_COPY_PLACE_MIRROR is off even if the port is wired', async () => {
-    const copy = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      placeMirrorEnabled: false,
-      placeFollowerOrder: async () => ({ orderId: 'should-not-run' }),
-    });
-    const { app } = await mountTrpc({ copy });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.placeMirror', {
-      followId: 'bbbb2222-2222-4222-8222-222222222222',
-      fillId: 'leader-fill-door-2',
-      leaderPaper: false,
-    });
-
-    expect(statusCode).toBe(412);
-    expect(body.error!.message).toMatch(/trade\.copy_place_disabled|TRADE_COPY_PLACE_MIRROR/i);
-    await app.close();
-  });
-});
-
 describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', () => {
-  it('copy.follow rejects empty permittedMarkets over the wire — never invents a desk', async () => {
-    const copy = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-    });
-    const { app } = await mountTrpc({ copy });
-
-    const { statusCode, body } = await postTrpc(app, 'copy.follow', {
-      leaderId: LEADER,
-      region: 'DE',
-      permittedMarkets: [],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: '2099-12-01T00:00:00.000Z',
-    });
-
-    expect(statusCode).toBe(400);
-    expect(body.error!.message).toMatch(/permittedMarkets|at least one/i);
-    await app.close();
-  });
-
   it('POST /api/v1/orders without principal never reaches placeOrder', async () => {
     const placeOrder = vi.fn();
     const app = Fastify({ logger: false });

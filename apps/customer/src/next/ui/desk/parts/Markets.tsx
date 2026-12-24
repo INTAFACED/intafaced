@@ -2,7 +2,7 @@ import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Candle, Live, Market, MarketId } from '../../../plug';
+import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import {
   Tick,
@@ -38,7 +38,7 @@ import { useLook } from '../Commands';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
-import { Spark, useBox, trendInk } from '../chart';
+import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),
@@ -187,11 +187,6 @@ export function Wallet() {
     </section>
   );
 }
-const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
-const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = {
-  read: () => NONE_KEPT,
-  watch: () => () => {},
-};
 /** `day`: this market's last day from the one read for the whole list. The price of now is its last point. */
 function RowTrend({
   id,

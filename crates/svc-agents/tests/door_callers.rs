@@ -25,8 +25,7 @@ fn now() -> Instant {
     Instant(1_795_046_400_000)
 }
 
-const PUBLIC_CALLS: [&str; 7] = [
-    "copyIntel.policy",
+const PUBLIC_CALLS: [&str; 6] = [
     "health",
     "merchant.policy",
     "navigator.policy",
@@ -70,8 +69,7 @@ const ADMIN_WRITE_CALLS: [&str; 13] = [
     "routes.withdraw",
 ];
 
-const EXECUTE_CALLS: [&str; 28] = [
-    "copyIntel.runSession",
+const EXECUTE_CALLS: [&str; 27] = [
     "marketplace.install",
     "merchant.runSession",
     "navigator.ask",

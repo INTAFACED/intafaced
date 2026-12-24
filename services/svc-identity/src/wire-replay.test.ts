@@ -97,7 +97,6 @@ import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
-import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { parseRatePolicy } from './auth/api-rate-limits.js';
@@ -194,7 +193,6 @@ export function createReplayIdentityRouter() {
   const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
   const securityStepUp = stub('securityStepUp');
   const mail = stub('mail');
-  const closureSecret = env.INTERNAL_SERVICE_SECRET;
   const replayStaffSessionLive = (sessionId: string, userId: string) =>
     assertStaffSessionLive(
       partial<TradeIdentityStore>({
@@ -257,7 +255,6 @@ export function createReplayIdentityRouter() {
       mayMint: passkeyMintRule(sql),
       signingEncKey,
       signingWindowSeconds: requestSignWindowSeconds,
-      leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
     createGrantsRouter(sql),
@@ -1055,7 +1052,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'staff.invite': 'b0ce7f65bd60b60818cb040be7fea25f7f325d200bd731b1428084bc1c47a693',
   'staff.list': '712c85597e5b4e974734434af0ed93bb01a16751c3820a29eb56ec4588496dc0',
   staffTestStatus: 'ce82aa60be16054595cd5f0502c996b44ab92dc5ef909e811d67450e9264adbf',
-  'stepUp.begin': 'b58fb7be8dd864583f46d36d9bd5fb153cc7f37f135cff6d4c410d38ecf50cec',
+  'stepUp.begin': 'e2d3867b0aa05fc4a3b0beeda5a773a9e62b3d5b7782c2df5843a6e131301e4a',
   'stepUp.complete': 'fa75ec148c920315883c6e2ef039d8278a7a7d95f6d191318af60c042b134f23',
   'subAccountFrozen.set': '94f330ab74945f276b12ba8853bb8bf4adab4ddd9cb703ec486e8a9a79780370',
   'subAccounts.assets': '8dcb6b5af6ba291f2f43a6f05055d1fe0b7fd137b3fbc017ea19fc48f33ae37f',

@@ -4,7 +4,7 @@
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
 /// The 196 calls.
-pub const CALLS: [Call; 194] = [
+pub const CALLS: [Call; 190] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
@@ -71,70 +71,6 @@ pub const CALLS: [Call; 194] = [
             lacks_identity_write: false,
         },
         slice: Slice::Advisors,
-        has_input: true,
-    },
-    Call {
-        path: "copyIntel.buildStats",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: false,
-            module: true,
-        }),
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Factories,
-        has_input: true,
-    },
-    Call {
-        path: "copyIntel.policy",
-        kind: Kind::Query,
-        access: Access::Public,
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Factories,
-        has_input: false,
-    },
-    Call {
-        path: "copyIntel.presentDirectory",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: false,
-            module: true,
-        }),
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Factories,
-        has_input: true,
-    },
-    Call {
-        path: "copyIntel.runSession",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "agents:execute",
-            person: true,
-            module: true,
-        }),
-        pre: Pre::PersonOnly("agents.execute_person_only"),
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Factories,
         has_input: true,
     },
     Call {

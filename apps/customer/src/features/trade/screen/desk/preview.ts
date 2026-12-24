@@ -1,4 +1,3 @@
-import { LEAD_ORDER_REFUSALS } from '../../lead-mode';
 import type { ApiResult } from '../../../../shared/api';
 import type { Preview } from '../../trade-api';
 import { parseAmount } from '../../../../shared/money';
@@ -54,8 +53,6 @@ export const isLedgerFrozen = (result: { code?: string }): boolean =>
 export function failureOf(result: Extract<ApiResult<unknown>, { ok: false }>, context: RefusalContext): Failure {
   if (isLedgerFrozen(result)) return refusalFailure('trade.orders_paused', context);
   if (result.reason === 'unauthorized') return refusalFailure('auth.required', context);
-  const lead = result.code ? LEAD_ORDER_REFUSALS[result.code] : undefined;
-  if (lead) return { kind: 'refusal', copy: { title: lead.title, body: lead.body, reference: `Reference ${result.code}` } };
   if (result.code) return refusalFailure(result.code, context);
   if (result.reason === 'forbidden') return refusalFailure('scope.denied', context);
   return { kind: 'network' };

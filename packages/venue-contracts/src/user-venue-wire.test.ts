@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
-import type { UserVenueMarket } from './user-venue.js';
+import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
@@ -12,6 +12,17 @@ describe('user-venue wire', () => {
     const { positionBefore: _p, ...without } = fill;
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
     expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
+  });
+
+  // Catches: a glance whose settled figure stays text, so every look for a fill or a deposit throws (#17287). `decodeVenueWire<T>` is a cast.
+  it('carries the settled figure of a balance glance as an amount, and as null where the venue does not say', () => {
+    for (const settled of [parseAmount('-900.5'), null]) {
+      const glance: UserVenueBalanceGlance = {
+        spot: [{ asset: 'USDC', total: parseAmount('50') }],
+        perps: { asset: 'USDC-PERP', total: parseAmount('99.5'), settled },
+      };
+      expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(glance))))).toEqual(glance);
+    }
   });
 
   it('refuses a JSON number in a money field', () => {

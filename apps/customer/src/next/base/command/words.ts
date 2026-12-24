@@ -71,7 +71,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return {
         title: `Protect ${name}`,
         note: [
-          d.stop !== 'keep' && (d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`),
+          d.stop !== 'keep' && (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}`),
           d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
         ]
           .filter(Boolean)

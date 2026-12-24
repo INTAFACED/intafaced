@@ -1,6 +1,6 @@
 // The small lines of watchlist and account, and what measures a box.
 import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
-import type { Candle, MarketId, Point, Step } from '../../../plug';
+import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { State, useFeed, usePlug, val } from '../core';
 
 export function useBox<T extends Element>(ref: RefObject<T | null>) {
@@ -23,6 +23,20 @@ export function useBars(id: MarketId, step: Step) {
   const plug = usePlug();
   const source = useMemo(() => plug.candles(id, step), [plug, id, step]);
   return [useFeed(source), source] as const;
+}
+
+const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
+/** Where nobody keeps the last day of every market. */
+export const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = { read: () => NONE_KEPT, watch: () => () => {} };
+/** One market's last day for a small line in a list: from the one read for every market. Only one that is missing there asks for its own. */
+export function useLastDay(id: MarketId): readonly Candle[] | undefined {
+  const plug = usePlug(),
+    lately = useFeed(plug.lately ?? NO_DAYS),
+    kept = val(lately)?.[id];
+  const source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
+    quiet = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
+  const own = val(useFeed(kept || lately.is === 'loading' ? quiet : source));
+  return (kept ?? own)?.slice(-24);
 }
 
 /** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */

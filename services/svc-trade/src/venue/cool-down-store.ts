@@ -36,6 +36,8 @@ export interface CoolDownStore {
   update(key: CoolDownKey, fn: (current: CoolDownRecord | null) => CoolDownRecord): Promise<CoolDownRecord>;
   noteWarned(key: CoolDownKey, orders: readonly CoolDownWarnedOrder[]): Promise<void>;
   warned(key: CoolDownKey): Promise<readonly CoolDownWarnedOrder[]>;
+  /** Everybody who asked for no new trades, until when. */
+  holding(venueId: string, now: Date): Promise<readonly { readonly userId: string; readonly owner: string; readonly until: Date }[]>;
 }
 
 const Mode = z.enum(['advisory', 'blocking']);
@@ -78,8 +80,18 @@ const WarnedRow = z.object({
   warned_at: z.date(),
 });
 
+const HeldRow = z.object({ user_id: z.string(), owner: z.string(), held_until: z.date() });
+
 export class SqlCoolDownStore implements CoolDownStore {
   constructor(private readonly sql: Sql) {}
+
+  async holding(venueId: string, now: Date) {
+    const rows = HeldRow.array().parse(
+      await this.sql`
+      SELECT user_id, owner, held_until FROM trade.user_venue_cool_downs WHERE venue_id = ${venueId} AND held_until > ${now}`,
+    );
+    return rows.map((r) => ({ userId: r.user_id, owner: r.owner, until: r.held_until }));
+  }
 
   async get({ userId, venueId, owner }: CoolDownKey) {
     const rows = Row.array().parse(

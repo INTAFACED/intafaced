@@ -161,7 +161,6 @@ import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
-import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { installApiKeyRateExchange, parseRatePolicy } from './auth/api-rate-limits.js';
@@ -762,11 +761,6 @@ export const appRouter = mergeRouters(
     mayMint: passkeyMintRule(sql),
     signingEncKey,
     signingWindowSeconds: requestSignWindowSeconds,
-    leadCheck: httpLeadCheck({
-      url: env.IDENTITY_CLOSURE_TRADE_URL,
-      secret: closureSecret,
-      s2s: outS2s ? { signer: outS2s.signer, mode: outS2s.mode } : undefined,
-    }),
   }),
   createApiRateLimitsRouter(sql, ratePolicy),
   createGrantsRouter(sql),
