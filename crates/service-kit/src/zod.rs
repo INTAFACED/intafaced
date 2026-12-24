@@ -150,21 +150,6 @@ impl Ctx {
         }
     }
 
-    pub fn regex_message(&mut self, ok: bool, pattern: &str, message: &str, path: &[String]) {
-        if !ok {
-            self.issues.push(Issue::new(
-                vec![
-                    ("origin", Json::str("string")),
-                    ("code", Json::str("invalid_format")),
-                    ("format", Json::str("regex")),
-                    ("pattern", Json::str(pattern)),
-                ],
-                path,
-                message.to_owned(),
-            ));
-        }
-    }
-
     pub fn array<'a>(&mut self, v: Option<&'a Json>, path: &[String]) -> Option<&'a [Json]> {
         match v {
             Some(Json::Array(items)) => Some(items),
@@ -173,21 +158,6 @@ impl Ctx {
                 None
             }
         }
-    }
-
-    pub fn union_failed(&mut self, options: Vec<Vec<Issue>>, path: &[String]) {
-        let errors = options
-            .iter()
-            .map(|issues| Json::Array(issues.iter().map(Issue::json).collect()))
-            .collect();
-        self.issues.push(Issue::new(
-            vec![
-                ("code", Json::str("invalid_union")),
-                ("errors", Json::Array(errors)),
-            ],
-            path,
-            "Invalid input".to_owned(),
-        ));
     }
 
     pub fn custom(&mut self, ok: bool, path: &[String], message: String) {
@@ -370,30 +340,6 @@ impl Ctx {
         )]
         let out = n as i64;
         (n >= lo && n <= hi).then_some(out)
-    }
-
-    pub fn int_positive(&mut self, v: Option<&Json>, path: &[String]) -> Option<i64> {
-        let n = self.int_base(v, path)?;
-        if n <= 0.0 {
-            self.issues.push(Issue::new(
-                vec![
-                    ("origin", Json::str("number")),
-                    ("code", Json::str("too_small")),
-                    ("minimum", Json::int(0)),
-                    ("inclusive", Json::Bool(false)),
-                ],
-                path,
-                "Too small: expected number to be >0".to_owned(),
-            ));
-            return None;
-        }
-        const SAFE: f64 = 9_007_199_254_740_991.0;
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "an integral value checked to lie within the safe range"
-        )]
-        let out = n as i64;
-        (n <= SAFE).then_some(out)
     }
 
     pub fn object<'a>(

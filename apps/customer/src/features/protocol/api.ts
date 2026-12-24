@@ -14,7 +14,6 @@ import {
   PROTOCOL_SESSIONS_LIST,
 } from '@intafaced/contracts/protocol-procedures';
 import type { ProtocolEscrowBuildInput } from '@intafaced/contracts/protocol-escrow';
-import { type DexHealth, type DexQuote } from '@intafaced/contracts/dex-procedures';
 import type { ApiClient } from '../../shared/api';
 
 export type SessionGrantSpec = {
@@ -27,7 +26,6 @@ export type SessionGrantSpec = {
 export type ChainStatus = ProtocolChainStatus;
 export type ProtocolHealth = ProtocolServiceHealth;
 export type { IndexerStatus };
-export type { DexHealth, DexQuote };
 export type NetworksList = ProtocolNetworksListOutput;
 export type RepresentationStatus = ProtocolRepresentationStatus;
 

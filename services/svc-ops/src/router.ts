@@ -18,7 +18,6 @@ import type { OutreachCrm } from './outreach/crm.js';
 import type { FounderAuthority } from './outreach/authority.js';
 import { createOutreachRouter } from './outreach/router.js';
 import type { PublicSettingsBook } from './outreach/public-settings.js';
-import { createProtocolListingRouter, type HiddenListings } from './protocol-listing/hidden.js';
 import {
   archivePosture,
   assertIdempotencyKey,
@@ -78,7 +77,6 @@ export interface OperatorDeskConfig {
   readonly restoreStamps?: RestoreStampStore;
   readonly restoreReader?: WatermarkReader;
   readonly restoreDesk?: RestoreDesk;
-  readonly hiddenListings?: HiddenListings | undefined;
   readonly compliance?: ComplianceStore;
   readonly consoleMode?: ConsoleModeStore;
   readonly ledgerReversals?: LedgerReversalDesk;
@@ -123,7 +121,6 @@ export function createOpsRouter(
     mapError(err);
   };
   return router({
-    protocolListing: createProtocolListingRouter(desks.hiddenListings, now),
     ...(outreach ? { outreach: createOutreachRouter(outreach.crm, outreach.authority, outreach.publicSettings) } : {}),
     health: publicProcedure.output(inlineSchema1).query(() => ({ ok: true as const, service: 'svc-ops' as const })),
 

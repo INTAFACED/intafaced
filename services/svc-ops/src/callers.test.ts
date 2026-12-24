@@ -21,7 +21,6 @@ const PUBLIC = [
   'outreach.capture',
   'outreach.publicSettings',
   'outreach.resume',
-  'protocolListing.hidden',
   'valuation.prices',
 ];
 

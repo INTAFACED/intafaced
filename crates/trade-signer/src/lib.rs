@@ -5,7 +5,7 @@
 //! the address that signed that digest (viem's `recoverAddress`, on svc-trade's recovery threads), and require it to be the
 //! prepared signer's (lowercased). Any failure on the way is the one refusal, `signature_mismatch`.
 //!
-//! svc-dex recovers its order signers with it (`crates/svc-dex/src/order/signature.rs`). It covers the EIP-712 types our venues sign (string, bool, address, bytes, bytesN,
+//! It covers the EIP-712 types our venues sign (string, bool, address, bytes, bytesN,
 //! uintN, intN, structs and arrays of them); a value outside what it reads exactly as viem does is `Unsupported`, which
 //! the check answers as a mismatch, and the shadow counts every input on which that differs from the TypeScript.
 

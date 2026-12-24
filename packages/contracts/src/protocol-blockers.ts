@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { DexHealth } from './dex-procedures.js';
 
 export const INTACHAIN_P1_GO: boolean = true;
 
@@ -93,7 +92,7 @@ export interface ProtocolSnapshot {
   chain: BlockerSource<ProtocolChainStatus>;
   audit: BlockerSource<ProtocolAuditStatus>;
   indexer: BlockerSource<IndexerStatus>;
-  dex: BlockerSource<DexHealth>;
+  dex: BlockerSource<{ readonly ammVenueWired: boolean }>;
   health: BlockerSource<ProtocolServiceHealth>;
   sessionPolicy?: { refusedBy: string } | null;
 }
