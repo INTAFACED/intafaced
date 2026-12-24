@@ -109,7 +109,6 @@ export interface RoutingBook {
   setRequiredSkill(input: { ticketId: string; skill: string | null; by: string; at: string }): Promise<TicketRouting>;
   routable(groupId?: string): Promise<string[]>;
   route(ticketId: string, at: string, heartbeatWindowSeconds: number | null): Promise<RouteOutcome>;
-  log(subject?: string): Promise<RoutingLogEntry[]>;
 }
 
 const iso = (v: Date | string | null): string | null =>
@@ -359,15 +358,6 @@ export class SqlRoutingBook implements RoutingBook {
       return { status: 'assigned', ticketId, assigneeId: chosen.userId, groupId, mode: set.mode };
     });
   }
-
-  async log(subject?: string): Promise<RoutingLogEntry[]> {
-    const rows = await this.sql<{ action: RoutingLogAction; subject: string; value: string | null; by: string; at: Date | string }[]>`
-      SELECT action, subject, value, "by", "at" FROM support.routing_log
-      ${subject ? this.sql`WHERE subject = ${subject}` : this.sql``}
-      ORDER BY id ASC
-    `;
-    return rows.map((r) => ({ action: r.action, subject: r.subject, value: r.value, by: r.by, at: iso(r.at)! }));
-  }
 }
 
 async function logIn(tx: TransactionSql, entry: RoutingLogEntry): Promise<void> {
@@ -506,30 +496,6 @@ export class DeskRouting {
         await this.desk.assertDeskVisible(actorId, s.ticketId);
         out.push({ ticketId: s.ticketId, code: SUPPORT_NO_AGENT_AVAILABLE, since: s.stateAt });
       } catch {}
-    }
-    return out;
-  }
-
-  async run(actorId: string, ticketId: string): Promise<RouteOutcome> {
-    await this.lead(actorId);
-    await this.desk.assertDeskVisible(actorId, ticketId);
-    return this.route(ticketId);
-  }
-
-  async log(actorId: string, subject?: string): Promise<RoutingLogEntry[]> {
-    await this.member(actorId);
-    const out: RoutingLogEntry[] = [];
-    for (const row of await this.book.log(subject)) {
-      if (row.action === 'required_skill_set') {
-        const hidden = new Error('hidden');
-        try {
-          await this.desk.assertDeskVisible(actorId, row.subject, () => hidden);
-        } catch (err) {
-          if (err === hidden) continue;
-          throw err;
-        }
-      }
-      out.push(row);
     }
     return out;
   }

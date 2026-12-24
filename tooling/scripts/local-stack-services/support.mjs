@@ -6,7 +6,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     ...c('svc-support', PORTS.support),
     DATABASE_URL: dbUrl('svc_support', secrets),
     IDENTITY_URL: urlOf('identity'),
-    BANK_URL: urlOf('bank'),
     TRADE_URL: urlOf('trade'),
     SUPPORT_COMMENT_CAP: '50',
     ...(process.env.LOCAL_STACK_SUPPORT_BULK_CAP === 'off' ? {} : { SUPPORT_BULK_CAP: '25' }),
@@ -21,9 +20,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     ...(process.env.LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS === 'off'
       ? {}
       : { SUPPORT_OFFICIAL_CHANNELS: loadProfile().values.SUPPORT_OFFICIAL_CHANNELS.value }),
-    ...(process.env.LOCAL_STACK_SUPPORT_COMPLAINT_RESPONSE_DAYS === 'off'
-      ? {}
-      : { SUPPORT_COMPLAINT_RESPONSE_DAYS: loadProfile().values.SUPPORT_COMPLAINT_RESPONSE_DAYS.value }),
     ...(process.env.LOCAL_STACK_SUPPORT_MULE_POLICY === 'off'
       ? {}
       : { SUPPORT_MULE_POLICY: loadProfile().values.SUPPORT_MULE_POLICY.value }),
@@ -36,7 +32,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
       : {}),
     NOTIFY_URL: urlOf('notify'),
     NOTIFY_SUPPORT_SERVICE_SECRET: secrets.notifySupportService,
-    SUPPORT_CHAT_EMAIL: 'identity',
     SUPPORT_PUBLIC_ORIGIN: CUSTOMER_ORIGIN,
     SUPPORT_GUEST_ADDRESS_KEY: secrets.supportGuestAddress,
     SUPPORT_GUEST_LINK_TTL_MINUTES: '30',
@@ -44,9 +39,5 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     SUPPORT_GUEST_RATE_LIMIT: '3',
     SUPPORT_GUEST_RATE_WINDOW_SECONDS: '3600',
     SUPPORT_GUEST_RETENTION_DAYS: '30',
-    SUPPORT_CHAT_RATE_LIMIT: '30',
-    SUPPORT_CHAT_RATE_WINDOW_SECONDS: '60',
-    SUPPORT_CHAT_IDENTITY_TTL_SECONDS: '300',
-    SUPPORT_CHAT_PRECHAT_FIELDS: 'name,email',
   }),
 });

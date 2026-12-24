@@ -21,7 +21,9 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createMoves } from './moves';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
@@ -31,11 +33,6 @@ import { derive, LOADING, map, perKey, type Answer } from './store';
 import { trades } from './trades';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
-
-const never = <T>(why: string): Live<T> => {
-  const said: Known<T> = { is: 'unknown', why };
-  return { read: () => said, watch: () => () => undefined };
-};
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -77,6 +74,7 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
+const { coins } = createMoves({ access, offer, changed: orders.lookAgain });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -236,7 +234,6 @@ const waiting = createWaits({
   send: orders.send,
   from: [orders.looks],
 });
-const LATER = 'Not read here yet.';
 const saying = createSay(typed);
 
 const plug: Plug = {
@@ -255,8 +252,9 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   account: money.ownAccount,
-  worth: (range, of) => (of === 'everything' ? EVERYTHING : account.worth(range)),
-  change: () => CHANGE,
+  worth: then.worth,
+  change: then.change,
+  changeUntil: then.changeUntil,
   holdings: money.holdings,
   positions: account.positions,
   orders: account.orders,
@@ -273,6 +271,7 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
+    if (coins.isMine(draft)) return coins.preview(draft);
     lasting.soon(draft);
     return orders.preview(draft);
   },
@@ -284,17 +283,15 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts }),
-  review: (draft) => lasting.beside(draft, waiting.review(draft)),
+  daily: createDaily({ userId, lists, alerts, swap: coins.swap }),
+  review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send: (reviewed) =>
-    waiting.send(reviewed).then((answer) => {
+    (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {
       const { draft } = reviewed;
       if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
       return answer;
     }),
 };
-const EVERYTHING = never<never>(LATER);
-const CHANGE = never<never>(LATER);
 
 /** Opens the contract for whoever is signed in. `stop` ends everything it started. */
 export function openPlug(): { plug: Plug; stop(): void } {

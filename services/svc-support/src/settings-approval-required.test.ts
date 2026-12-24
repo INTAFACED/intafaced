@@ -11,8 +11,7 @@ import { MemoryResponseTargetBook } from './response-targets.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
-import { MemorySurveyBook } from './survey-settings.js';
-import { FakeIdentityApprovals } from './survey-approval.fixture.js';
+import { FakeIdentityApprovals } from './settings-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-settings-approval-required-test-secret',
@@ -45,19 +44,7 @@ async function desk() {
   const macroBook = new MemoryMacroBook();
   const macros = new DeskMacros(macroBook, support, 2);
   const identity = new FakeIdentityApprovals();
-  const router = createSupportRouter(
-    support,
-    undefined,
-    support,
-    contact,
-    attachments,
-    new MemorySurveyBook(undefined, 5),
-    identity,
-    helpCentre,
-    undefined,
-    forms,
-    macros,
-  );
+  const router = createSupportRouter(support, undefined, support, contact, attachments, identity, helpCentre, undefined, forms, macros);
   const lead = router.createCaller(await leadCtx());
   return { lead, contact, attachments, helpCentre, forms, formsStore, responseTargets, macroBook };
 }

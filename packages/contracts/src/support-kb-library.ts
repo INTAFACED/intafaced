@@ -94,22 +94,6 @@ export const supportKbSaveSectionInputSchema = z
   .strict();
 export type SupportKbSaveSectionInput = z.infer<typeof supportKbSaveSectionInputSchema>;
 
-export const supportKbPublishTextInputSchema = z
-  .object({
-    id: supportKbLibraryIdSchema,
-    title: z.string().max(SUPPORT_KB_TITLE_MAX + 50),
-    body: z.string().max(SUPPORT_KB_BODY_MAX + 50),
-    language: z
-      .string()
-      .trim()
-      .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/),
-    sectionId: supportKbLibraryIdSchema,
-    tags: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
-    baseRevision: z.number().int().nonnegative(),
-  })
-  .strict();
-export type SupportKbPublishTextInput = z.infer<typeof supportKbPublishTextInputSchema>;
-
 export const supportKbSectionReadInputSchema = z
   .object({ sectionId: z.string().min(1).max(SUPPORT_KB_LIBRARY_ID_MAX), limit: z.number().int().positive().max(500).optional() })
   .strict();

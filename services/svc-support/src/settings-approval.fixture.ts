@@ -52,7 +52,6 @@ export function founderApproves(approverId = FOUNDER): ActionApprovalConsumer {
 }
 
 const APPROVAL_PROCEDURES = new Set<string | symbol>([
-  'configureSurvey',
   'setContactChannels',
   'setAttachmentSettings',
   'setHelpCentre',

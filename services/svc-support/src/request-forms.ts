@@ -86,11 +86,6 @@ export class RequestForms {
     return { forms, fields: fields.filter((field) => used.has(field.id)) };
   }
 
-  async all(): Promise<SupportRequestForms> {
-    const [forms, fields] = await Promise.all([this.forms(), this.fields()]);
-    return { forms, fields };
-  }
-
   async defineField(input: SupportFieldDefineInput, by: string, approval?: ConsumedSupportApproval): Promise<SupportField> {
     const cap = this.caps.fields;
     if (cap === null) throw new RequestFormError('the field cap is not set', 'support.field_cap_unset');
