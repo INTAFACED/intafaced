@@ -532,30 +532,27 @@ if (!available) {
       expect(still[0]).toMatchObject({ id, revoked: false });
     });
 
-    describe('assertSubAccountTransferDoor — ownership at the door', () => {
-      it('refuses a foreign or missing partition without confirming which', async () => {
+    describe('subAccountSession — ownership at the door', () => {
+      it('refuses a foreign or missing sub-account without confirming which', async () => {
         const owner = await register();
         const other = await register();
-        const mine = await auth.createSubAccount(owner.userId, 'mine');
         const theirs = await auth.createSubAccount(other.userId, 'theirs');
+        const refusal = (subAccountId: string) =>
+          auth.subAccountSession({ userId: owner.userId, sessionId: owner.sessionId, subAccountId }).catch((err: unknown) => err);
 
-        await expect(auth.assertSubAccountTransferDoor(owner.userId, mine.id, theirs.id)).rejects.toMatchObject({
-          code: 'auth.sub_account_denied',
-        });
-        await expect(
-          auth.assertSubAccountTransferDoor(owner.userId, mine.id, '00000000-0000-4000-8000-000000000099'),
-        ).rejects.toMatchObject({ code: 'auth.sub_account_denied' });
+        const foreign = await refusal(theirs.id);
+        expect(foreign).toMatchObject({ code: 'auth.sub_account_denied' });
+        expect(await refusal('00000000-0000-4000-8000-000000000099')).toEqual(foreign);
       });
 
-      it('refuses when either side is revoked', async () => {
+      it('refuses a revoked one', async () => {
         const owner = await register();
-        const a = await auth.createSubAccount(owner.userId, 'live');
-        const b = await auth.createSubAccount(owner.userId, 'dead');
-        await auth.revokeSubAccount(owner.userId, b.id);
+        const dead = await auth.createSubAccount(owner.userId, 'dead');
+        await auth.revokeSubAccount(owner.userId, dead.id);
 
-        await expect(auth.assertSubAccountTransferDoor(owner.userId, a.id, b.id)).rejects.toMatchObject({
-          code: 'auth.sub_account_revoked',
-        });
+        await expect(
+          auth.subAccountSession({ userId: owner.userId, sessionId: owner.sessionId, subAccountId: dead.id }),
+        ).rejects.toMatchObject({ code: 'auth.sub_account_revoked' });
       });
     });
   });

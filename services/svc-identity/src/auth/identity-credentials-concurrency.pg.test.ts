@@ -1,17 +1,17 @@
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { SESSION_SCOPES } from '@intafaced/auth';
+import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
+import { FounderControls, parseFounderPair } from '../controls/founder-controls.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from './auth-service.js';
-import { disableUser, installDisabledMintRefuse } from './disable-user.js';
+import { installDisabledMintRefuse } from './disable-user.js';
 import { hashToken } from './passwords.js';
-import { stubActionApprovals } from './privileged-dual-control.js';
 import { totp } from './totp.js';
 import { b64urlEncode, type AuthenticationResponseJSON as WebauthnAuthResponseJSON, type StoredWebAuthnCredential } from './webauthn.js';
 
@@ -193,20 +193,29 @@ if (!available) {
       expect(live.map((r) => r.id)).toEqual([s1.sessionId]);
     });
 
-    it('disableUser versus concurrent key and session mint leaves zero live sessions and zero live keys after freeze', async () => {
+    it('a staff freeze versus concurrent key and session mint leaves zero live sessions and zero live keys after freeze', async () => {
       const target = await createVerifiedPasskeyUser();
       const operator = await createVerifiedPasskeyUser();
+      const second = await createVerifiedPasskeyUser();
+      const controls = new FounderControls(db.sql, parseFounderPair(operator.userId, second.userId));
+      expect(await controls.bootstrap()).toBe(true);
+      await db.sql`UPDATE sessions SET mfa = true WHERE id = ${operator.sessionId}`;
+      const { token } = await issueAccessToken(
+        { userId: operator.userId, sessionId: operator.sessionId, scopes: ['ops:read', 'ops:write'], mfa: true },
+        tokenConfig,
+      );
+      const staff = { principal: await verifyAccessToken(token, tokenConfig), service: null, region: 'DE', requestId: randomUUID() };
       const mountedAuth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKeyMaterial, undefined, undefined, 25);
       installDisabledMintRefuse(mountedAuth, db.sql);
 
-      const approvals = stubActionApprovals();
-      await Promise.allSettled([
-        disableUser(
-          db.sql,
-          target.userId,
-          { actorId: operator.userId, approvalId: 'appr-race', operationId: 'op-race', targetId: 'identity.disable_user' },
-          approvals,
-        ),
+      const [freeze] = await Promise.allSettled([
+        controls.change(staff, {
+          requestId: randomUUID(),
+          target: { area: 'identity', userId: target.userId },
+          action: 'restrict',
+          reason: 'Incident review',
+          expectedVersion: '0',
+        }),
         mountedAuth.createApiKey({
           userId: target.userId,
           name: 'race-key-1',
@@ -221,6 +230,7 @@ if (!available) {
         }),
         mountedAuth.login({ identifier: target.handle, password: PASSWORD }),
       ]);
+      expect(freeze).toMatchObject({ status: 'fulfilled', value: { outcome: 'changed' } });
 
       const [userRow] = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${target.userId}`;
       expect(userRow!.status).toBe('frozen');

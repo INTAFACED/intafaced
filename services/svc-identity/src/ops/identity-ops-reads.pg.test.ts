@@ -8,8 +8,6 @@ import type { Context } from '@intafaced/contracts';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import postgres from 'postgres';
-import { FounderControls } from '../controls/founder-controls.js';
-import { createFounderControlsRouter } from '../controls/founder-controls-router.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from '../auth/auth-service.js';
@@ -96,34 +94,6 @@ if (!databaseUrl) {
     return { principal: await verifyAccessToken(token, tokenConfig), service: null, region: 'DE', requestId: 'identbe' };
   }
 
-  async function restrict(userId: string, area: 'identity' | 'trading', reason: string, actor: string, at: string) {
-    if (area === 'identity') {
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${userId}`;
-    } else {
-      await db.sql`
-        INSERT INTO trading_restrictions (user_id, restricted, version) VALUES (${userId}, true, 1)
-      `;
-    }
-    await db.sql`
-      INSERT INTO founder_control_audit (audit_id, request_id, actor_id, kind, fingerprint, result)
-      VALUES (
-        ${randomUUID()},
-        ${randomUUID()},
-        ${actor},
-        'identity',
-        ${'fp'},
-        ${db.sql.json({
-          outcome: 'changed',
-          action: 'restrict',
-          reason,
-          actorUserId: actor,
-          occurredAt: at,
-          target: { area, userId },
-        })}
-      )
-    `;
-  }
-
   async function approval(targetUserId: string, requesterId: string, approverId: string) {
     const approvalId = `apr-${randomUUID()}`;
     await db.sql`
@@ -158,47 +128,6 @@ if (!databaseUrl) {
   });
   afterAll(async () => {
     await db.drop();
-  });
-
-  describe('restricted accounts', () => {
-    it('lists three accounts in two areas, pages, filters, and drops a lifted row', async () => {
-      const actor = await register();
-      const a = await register();
-      const b = await register();
-      const c = await register();
-      const lifted = await register();
-      await restrict(a.userId, 'identity', 'stored-a', actor.userId, '2026-01-01T00:00:03.000Z');
-      await restrict(b.userId, 'identity', 'stored-b', actor.userId, '2026-01-01T00:00:02.000Z');
-      await restrict(c.userId, 'trading', 'stored-c', actor.userId, '2026-01-01T00:00:01.000Z');
-      await restrict(lifted.userId, 'identity', 'stored-lifted', actor.userId, '2026-01-01T00:00:04.000Z');
-      await db.sql`UPDATE users SET status = 'active' WHERE id = ${lifted.userId}`;
-
-      const controls = new FounderControls(db.sql, null);
-      const reader = createFounderControlsRouter(controls).createCaller(await ctx(actor.userId, actor.sessionId, ['admin:read'], true));
-      const customer = createFounderControlsRouter(controls).createCaller(
-        await ctx(actor.userId, actor.sessionId, ['identity:read'], false),
-      );
-      await expect(customer.accountControls.listRestricted({ limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      await expect(reader.accountControls.listRestricted({})).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('identity.restricted_list_limit_unset'),
-      });
-
-      const first = await reader.accountControls.listRestricted({ limit: 1 });
-      const second = await reader.accountControls.listRestricted({ limit: 1, cursor: first.nextCursor ?? '' });
-      const third = await reader.accountControls.listRestricted({ limit: 1, cursor: second.nextCursor ?? '' });
-      const ids = [first, second, third].flatMap((page) => page.rows.map((row) => `${row.accountId}:${row.area}`));
-      expect(ids).toEqual([`${a.userId}:${'identity'}`, `${b.userId}:${'identity'}`, `${c.userId}:${'trading'}`]);
-      expect(new Set(ids).size).toBe(3);
-      expect(third.nextCursor).toBeNull();
-      expect(first.rows[0]).toMatchObject({ reason: 'stored-a', actor: actor.userId, area: 'identity' });
-      expect(JSON.stringify(first.rows)).not.toContain('@');
-
-      const identityOnly = await reader.accountControls.listRestricted({ area: 'identity', limit: 10 });
-      expect(identityOnly.rows.map((row) => row.accountId)).toEqual([a.userId, b.userId]);
-      const tradingOnly = await reader.accountControls.listRestricted({ area: 'trading', limit: 10 });
-      expect(tradingOnly.rows.map((row) => row.accountId)).toEqual([c.userId]);
-    });
   });
 
   describe('account directory and session revoke', () => {

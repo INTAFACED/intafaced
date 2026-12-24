@@ -3,12 +3,7 @@ import type { ApiVersion } from '@intafaced/contracts/api-versions';
 import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
-import {
-  type DeviceApprovalBinding,
-  deviceApprovalMessage,
-  WITHDRAW_TOKEN_APPROVAL,
-  type WithdrawTokenApproval,
-} from '@intafaced/contracts/device-signature';
+import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
 import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
@@ -246,10 +241,8 @@ export class AuthError extends Error {
       | 'auth.webauthn_unconfigured'
       | 'identity.screening_unset'
       | 'auth.domain_not_allowed'
-      | 'auth.sub_account_required'
       | 'auth.sub_account_denied'
       | 'auth.sub_account_revoked'
-      | 'auth.sub_account_same'
       | 'auth.sub_account_limit'
       | 'auth.sub_account_cap_unset'
       | 'identity.account_frozen_self'
@@ -899,10 +892,6 @@ export class AuthService {
 
   async drainMailOutbox(): Promise<{ sent: number; undeliverable: number; unknown: number }> {
     return relayMailOutbox(this.resetDeps());
-  }
-
-  passwordResetChannel(): { emailDelivery: 'on' | 'off' } {
-    return { emailDelivery: this.passwordResetMail ? 'on' : 'off' };
   }
 
   usePasswordResetClock(now: () => Date): void {
@@ -3400,7 +3389,6 @@ export class AuthService {
     totpCode?: string;
     webauthn?: AuthenticationResponseJSON;
     deviceApproval?: WithdrawTokenApproval;
-    deviceBinding?: DeviceApprovalBinding;
   }): Promise<{ accessToken: string; expiresAt: Date; scopes: Scope[] }> {
     const hasTotp = typeof input.totpCode === 'string' && input.totpCode.length > 0;
     const hasWebauthn = input.webauthn !== undefined && input.webauthn !== null;
@@ -3463,7 +3451,6 @@ export class AuthService {
     userId: string;
     sessionId: string;
     deviceApproval?: WithdrawTokenApproval;
-    deviceBinding?: DeviceApprovalBinding;
   }): Promise<void> {
     const key = await liveDeviceKeyOfSession(this.sql, { userId: input.userId, sessionId: input.sessionId, now: new Date() });
     if (!key) return;
@@ -3473,7 +3460,7 @@ export class AuthService {
     const message = deviceApprovalMessage({
       keyId: key.id,
       challengeId: approval.challengeId,
-      ...(input.deviceBinding ?? WITHDRAW_TOKEN_APPROVAL),
+      ...WITHDRAW_TOKEN_APPROVAL,
     });
     if (
       held?.userId !== input.userId ||
@@ -3850,45 +3837,6 @@ export class AuthService {
     const row = rows[0];
     if (!row) return null;
     return { id: row.id, parentUserId: row.parent_user_id, revoked: row.revoked };
-  }
-
-  async assertSubAccountOwned(userId: string, subAccountId: string | null | undefined): Promise<{ id: string; parentUserId: string }> {
-    const id = typeof subAccountId === 'string' ? subAccountId.trim() : '';
-    if (!id) {
-      throw new AuthError(
-        'Sub-account id is required — a missing id is a refusal, never a default to primary',
-        'auth.sub_account_required',
-      );
-    }
-    const row = await this.getSubAccountOwnership(id);
-    if (!row || row.parentUserId !== userId) {
-      throw new AuthError('Sub-account not found or not owned by caller', 'auth.sub_account_denied');
-    }
-    if (row.revoked) {
-      throw new AuthError('Sub-account is revoked', 'auth.sub_account_revoked');
-    }
-    return { id: row.id, parentUserId: row.parentUserId };
-  }
-
-  async assertSubAccountTransferDoor(
-    userId: string,
-    fromSubAccountId: string | null | undefined,
-    toSubAccountId: string | null | undefined,
-  ): Promise<{ fromId: string; toId: string }> {
-    const fromId = typeof fromSubAccountId === 'string' ? fromSubAccountId.trim() : '';
-    const toId = typeof toSubAccountId === 'string' ? toSubAccountId.trim() : '';
-    if (!fromId || !toId) {
-      throw new AuthError(
-        'Both from and to sub-account ids are required — a missing id is a refusal, never a default to primary',
-        'auth.sub_account_required',
-      );
-    }
-    if (fromId === toId) {
-      throw new AuthError('A transfer needs two different sub-accounts', 'auth.sub_account_same');
-    }
-    const from = await this.assertSubAccountOwned(userId, fromId);
-    const to = await this.assertSubAccountOwned(userId, toId);
-    return { fromId: from.id, toId: to.id };
   }
 
   private defaultScopes(): Scope[] {

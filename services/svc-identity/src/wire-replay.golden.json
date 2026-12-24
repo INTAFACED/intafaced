@@ -194,11 +194,6 @@
       "type": "mutation"
     },
     {
-      "path": "accountControls.listRestricted",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
       "path": "accountControls.operatorEntitlement",
       "type": "mutation",
       "caller": "service"
@@ -266,10 +261,6 @@
       "path": "actionApproval.consumeForEdge",
       "type": "mutation",
       "caller": "scope"
-    },
-    {
-      "path": "actionApproval.createSamePerson",
-      "type": "mutation"
     },
     {
       "path": "actionApproval.get",
@@ -642,11 +633,6 @@
       "caller": "person"
     },
     {
-      "path": "auth.passwordResetChannel",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "auth.passwordResetLimits",
       "type": "query",
       "caller": "public"
@@ -740,16 +726,6 @@
     {
       "path": "authKeys.state",
       "type": "query"
-    },
-    {
-      "path": "changeFeeTier",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "changeLimit",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "compliance.freezeIdentity",
@@ -893,10 +869,6 @@
       "path": "deviceKey.view",
       "type": "query",
       "caller": "scope"
-    },
-    {
-      "path": "disableUser",
-      "type": "mutation"
     },
     {
       "path": "exchangeApiKeyForAccount",
@@ -1526,16 +1498,6 @@
     },
     {
       "path": "subAccountFrozen.set",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "subAccounts.assertOwned",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "subAccounts.assertTransferDoor",
       "type": "mutation",
       "caller": "scope"
     },

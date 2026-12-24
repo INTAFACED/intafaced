@@ -652,8 +652,6 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'CONFLICT', message, cause: err });
     case 'auth.not_found':
       return new TRPCError({ code: 'NOT_FOUND', message, cause: err });
-    case 'auth.sub_account_required':
-    case 'auth.sub_account_same':
     case 'auth.password_unchanged':
     case 'auth.password_policy':
     case 'auth.password_breached':
@@ -917,7 +915,6 @@ const inlineSchema5 = z
     totpCode: z.string().optional(),
   })
   .strict();
-const inlineSchema6 = z.object({ emailDelivery: z.enum(['on', 'off']) });
 const inlineSchema7 = z.object({
   userId: z.string().guid(),
   contentType: z.string().min(1).max(128),
@@ -962,15 +959,6 @@ const inlineSchema13 = z.object({
   rateLimit: keyRateLimitSchema.nullable().optional(),
   apiVersionDefault: z.string().nullable().optional(),
 });
-const inlineSchema14 = z.object({
-  subAccountId: z.string().guid().optional().nullable(),
-});
-const inlineSchema15 = z.object({ id: z.string().guid(), parentUserId: z.string().guid() });
-const inlineSchema16 = z.object({
-  fromSubAccountId: z.string().guid().optional().nullable(),
-  toSubAccountId: z.string().guid().optional().nullable(),
-});
-const inlineSchema17 = z.object({ fromId: z.string().guid(), toId: z.string().guid() });
 const inlineSchema18 = z.object({ referrerId: z.string().guid() });
 const inlineSchema19 = z.object({
   userId: z.string().guid(),
@@ -2046,8 +2034,6 @@ export function createIdentityRouter(
         },
         kycProfileRefusal,
       ),
-
-      passwordResetChannel: publicProcedure.output(inlineSchema6).query(() => auth.passwordResetChannel()),
 
       passwordResetLimits: mountRecord(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, () => auth.passwordResetLimits(), kycProfileRefusal),
 
@@ -3133,28 +3119,6 @@ export function createIdentityRouter(
         },
         kycProfileRefusal,
       ),
-
-      assertOwned: scopedProcedure('identity:write')
-        .input(inlineSchema14)
-        .output(inlineSchema15)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            return await auth.assertSubAccountOwned(ctx.principal.userId, input.subAccountId);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      assertTransferDoor: scopedProcedure('identity:write')
-        .input(inlineSchema16)
-        .output(inlineSchema17)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            return await auth.assertSubAccountTransferDoor(ctx.principal.userId, input.fromSubAccountId, input.toSubAccountId);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
     }),
 
     affiliates: router({

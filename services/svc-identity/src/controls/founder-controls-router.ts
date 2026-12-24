@@ -6,16 +6,10 @@ import {
   currentAuthorityInputSchema,
   currentAuthorityResultSchema,
 } from '@intafaced/contracts/account-controls';
-import { scopedProcedure, router, protectedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, protectedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { FounderControlError, founderEntitlementChangeSchema, type FounderControls } from './founder-controls.js';
 import type { AccountLimitsDesk } from './account-limits.js';
 import type { CustomerDetailsDesk } from './customer-details.js';
-import {
-  RestrictedListCursorError,
-  RestrictedListDeniedError,
-  RestrictedListLimitUnsetError,
-  type RestrictedAccountPage,
-} from './restricted-accounts.js';
 import {
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_PROPOSALS,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE,
@@ -56,7 +50,6 @@ export type FounderControlsPort = Pick<
   | 'serviceOperatorEntitlement'
   | 'operatorStatus'
   | 'currentAuthority'
-  | 'listRestricted'
   | 'closure'
   | 'closureState'
   | 'closureHistory'
@@ -85,24 +78,6 @@ export async function callFounderControl(
     });
   return controlCall(() => controls.change(context, input));
 }
-async function listRestrictedCall(
-  controls: Pick<FounderControlsPort, 'listRestricted'>,
-  context: Context,
-  input: { area?: 'identity' | 'trading'; limit?: number | null; cursor?: string },
-): Promise<RestrictedAccountPage> {
-  try {
-    return await controls.listRestricted(context, input);
-  } catch (error) {
-    if (error instanceof RestrictedListLimitUnsetError || error instanceof RestrictedListCursorError) {
-      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${error.message} [${error.code}]`, cause: error });
-    }
-    if (error instanceof RestrictedListDeniedError || error instanceof FounderControlError) {
-      throw new TRPCError({ code: 'FORBIDDEN', message: error.message, cause: error });
-    }
-    throw error;
-  }
-}
-
 async function controlCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -127,29 +102,6 @@ function limitsDesk(limits: AccountLimitsPort | undefined): AccountLimitsPort {
   throw new FounderControlError('identity.controls_unconfigured', 'identity.controls_unconfigured');
 }
 
-const inlineSchema1 = z
-  .object({
-    area: z.enum(['identity', 'trading']).optional(),
-    limit: z.number().nullable().optional(),
-    cursor: z.string().min(1).max(500).optional(),
-  })
-  .strict();
-const inlineSchema2 = z
-  .object({
-    rows: z.array(
-      z
-        .object({
-          accountId: z.string().guid(),
-          area: z.enum(['identity', 'trading']),
-          since: z.string().datetime({ offset: true }),
-          reason: z.string(),
-          actor: z.string().guid(),
-        })
-        .strict(),
-    ),
-    nextCursor: z.string().nullable(),
-  })
-  .strict();
 const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
 
 export function createFounderControlsRouter(controls: FounderControlsPort, details?: CustomerDetailsPort, limits?: AccountLimitsPort) {
@@ -262,10 +214,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).history(ctx, input)),
         codedRefusal,
       ),
-      listRestricted: scopedProcedure('admin:read')
-        .input(inlineSchema1)
-        .output(inlineSchema2)
-        .query(({ ctx, input }) => listRestrictedCall(controls, ctx, input)),
       changeOperatorEntitlement: protectedProcedure
         .input(founderEntitlementChangeSchema)
         .mutation(({ ctx, input }) => controlCall(() => controls.changeEntitlement(ctx, input))),
