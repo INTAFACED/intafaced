@@ -1290,7 +1290,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  app.post('/api/v1/venue/prepare', { config: { ...orderWrite.config, takesBack } }, async (req, reply) => {
+  app.post('/api/v1/venue/prepare', { ...orderWrite, config: { ...orderWrite.config, takesBack } }, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1347,15 +1347,19 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   const sessions = door ? new SessionKeys({ door, ...door.sessionDeps }) : null;
   const session = (run: (s: SessionKeys) => Promise<unknown>) => () => run(sessions!);
 
-  const sessionRead = { config: { ...privateRead.config, beforeConnecting: async (owner: string) => sessions?.unconnected(owner) } };
-  app.get<{ Querystring: Query }>('/api/v1/venue/session', sessionRead, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:read');
-    if (!principal) return;
-    return answer(
-      reply,
-      session((s) => s.status(principal, req.query.owner ?? '')),
-    );
-  });
+  const beforeConnecting = async (owner: string) => sessions?.unconnected(owner);
+  app.get<{ Querystring: Query }>(
+    '/api/v1/venue/session',
+    { ...privateRead, config: { ...privateRead.config, beforeConnecting } },
+    async (req, reply) => {
+      const principal = await admit(req, reply, 'trade:read');
+      if (!principal) return;
+      return answer(
+        reply,
+        session((s) => s.status(principal, req.query.owner ?? '')),
+      );
+    },
+  );
 
   app.post('/api/v1/venue/session/start', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
@@ -1369,14 +1373,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  app.post('/api/v1/venue/session/end', { config: { ...privateWrite.config, takesBack: () => true } }, async (req, reply) => {
-    const principal = await admit(req, reply, 'trade:write');
-    if (!principal) return;
-    return answer(
-      reply,
-      session((s) => s.end(principal, body<{ owner?: string }>(req).owner ?? '')),
-    );
-  });
+  app.post(
+    '/api/v1/venue/session/end',
+    { ...privateWrite, config: { ...privateWrite.config, takesBack: () => true } },
+    async (req, reply) => {
+      const principal = await admit(req, reply, 'trade:write');
+      if (!principal) return;
+      return answer(
+        reply,
+        session((s) => s.end(principal, body<{ owner?: string }>(req).owner ?? '')),
+      );
+    },
+  );
 
   app.post('/api/v1/venue/submit', orderWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
