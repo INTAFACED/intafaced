@@ -430,7 +430,7 @@ export class VenueBotRuntime {
         principal: spec.principal,
         kind: this.deps.kind,
         owner: spec.owner,
-        retryRefused: true,
+        pressed: true,
       })
     ).answer;
   }

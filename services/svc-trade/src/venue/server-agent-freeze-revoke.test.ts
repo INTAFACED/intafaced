@@ -491,6 +491,57 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       },
     );
 
+    // Catches: a person who trades in three browsers signs for the stops, and only then reads the exchange's own words that there is no place.
+    it('three devices leave no place for the stops: that is said before anybody signs, and one that ends makes the place', async () => {
+      const { protections } = both();
+      for (const one of ['trade-session', 'trade-session2', 'trade-session3']) await device(one);
+      const asked = await protections.prepareAgent(person, owner).then(
+        () => null,
+        (e: unknown) => e as { code: string; status: number; message: string },
+      );
+      expect(asked).toMatchObject({ code: 'trade.venue_permission_places_full', status: 409 });
+      expect(asked!.message).toMatch(/3 permissions.*end one.*Nothing was sent/);
+
+      const last = (await agents()).find((one) => one.name === 'trade-session3')!;
+      await signAndSend(
+        await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: { kind: 'revoke_agent', agentAddress: last.address },
+          actionKey: `end:${owner}:${id('e')}`,
+        }),
+      );
+      await signAndSend(await protections.prepareAgent(person, owner));
+      // All three places are held again, one of them by the stops themselves: asked for again, that is no new place.
+      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+      clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
+      await signAndSend(await protections.prepareAgent(person, owner));
+      expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+    });
+
+    // Catches: the permission was ended on the exchange's own page, and every press on Allow answers with the old approval, which never works again.
+    it('one that was ended at the exchange itself is given again with a new key, and one just given is not', async () => {
+      const { protections } = both();
+      const first = await protections.prepareAgent(person, owner);
+      await signAndSend(first);
+      const { agentAddress } = await protections.agent(person, owner);
+      const ends = { kind: 'revoke_agent', agentAddress } as const;
+      const gone = await sim.prepare(account(), { role: 'owner', address: owner }, ends);
+      expect(await sim.submit(gone, await signNext(gone))).toMatchObject({ definite: true, accepted: true });
+      expect(await protections.agent(person, owner)).toMatchObject({ approved: false });
+      // The exchange's list can be behind for a moment: that asks nobody to sign twice.
+      expect(await protections.prepareAgent(person, owner)).toMatchObject({ actionKey: first.actionKey, reused: true });
+
+      clock = new Date(clock.getTime() + 61_000);
+      const again = await protections.prepareAgent(person, owner);
+      expect(again.actionKey).not.toBe(first.actionKey);
+      expect((await protections.prepareAgent(person, owner)).actionKey).toBe(again.actionKey);
+      await signAndSend(again);
+      const now = await protections.agent(person, owner);
+      expect(now).toMatchObject({ approved: true });
+      expect(now.agentAddress).not.toBe(agentAddress);
+    });
+
     // Catches: a person takes it back on the page of their coins, reads that nothing runs under it, and the stop of a futures order that still waits is never set.
     it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
       const { protections, spot, exits } = both();
