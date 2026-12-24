@@ -3,10 +3,10 @@
 import { randomBytes } from 'node:crypto';
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { exchange, pause, run, said } from './stack.mjs';
+import { exchange, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
-const STAGES = [10, 25, 35, 50, 75, 100, 150, 200, 300];
+const STAGES = [10, 25, 50, 60, 75, 100, 150];
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
@@ -69,13 +69,6 @@ export async function load({ note, fail, ca }) {
     );
     for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out]))
       console.log(`  ${words}`);
-    console.log(
-      run('docker', ['exec', 'intafaced-vendor-shell', 'sh', '-c', "nginx -v; awk '{print $4}' /proc/net/tcp | sort | uniq -c"], {
-        quiet: true,
-        allow: true,
-      }).text,
-      said('vendor-shell', 4),
-    );
     if (of(0.95) > 1_000 || presses.length < people / 2) break;
     carried = people;
   }
