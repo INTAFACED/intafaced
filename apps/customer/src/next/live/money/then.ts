@@ -123,6 +123,9 @@ export const pastFor = perKey((key) => {
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings } = seen.value;
+    const unread = seen.value.gaps.flatMap((one) =>
+      one.asset === null && one.where !== null ? [`${one.words}, so it isn’t counted here.`] : [],
+    );
     const equity = dec(account.worthNow(now.value));
     if (equity === null || (of === 'everything' && everything === null))
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
@@ -133,12 +136,13 @@ export const pastFor = perKey((key) => {
     const dollars = sumOf(here.filter((one) => isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO));
     const open = sumOf(held.value.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
     const pnl = all.value.pnl.value;
-    const total = sub(dec(pnl.at(-1)?.value) ?? ZERO, dec(pnl[0]?.value) ?? ZERO);
+    const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
     const began = all.value.accountValue.known ? all.value.accountValue.value[0] : undefined;
     const drift =
-      driftOf(dollars, { at: -Infinity, worth: ZERO, made: total }, moved, open) ??
+      // the record counts from nothing, also where its first point already holds the first trade
+      driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, moved, open) ??
       // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-      (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: total }, moved, open) : null);
+      (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, moved, open) : null);
 
     const time = Date.now();
     const only = of === 'trading' ? ({ only: 'trading' } as const) : {};
@@ -166,6 +170,8 @@ export const pastFor = perKey((key) => {
       known: of === 'trading' ? [] : reaches(get, lists.value, time),
       price,
       paid,
+      // a place that nobody can read isn't in the total, and so not in its change either
+      notes: of === 'everything' ? unread : [],
       ...only,
     });
     if ('why' in past) return { missing: 'unread', why: past.why };
