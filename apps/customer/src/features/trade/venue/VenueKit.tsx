@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { RowGone, useStillRows } from './still-rows';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
 import { UNKNOWN } from '../../../data/format';
@@ -35,7 +36,7 @@ import { entryKindOf } from './waiting-entry';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
-import { useRowPick } from '../screen/perps/panel-market';
+import { usePanelMarket, useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 import { practiceCopy } from '../../../shared/practice-copy';
 import { awayRefusal, useAwayMarkets } from './prices-away';
@@ -706,9 +707,15 @@ export function OrdersTable({
   const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   const pick = useRowPick(rows, orderRowKey, orderRowSymbol);
+  const list = useRef<HTMLDivElement>(null);
+  const only = usePanelMarket()?.symbol;
+  const still = useStillRows(list, sorting.rows, orderRowKey, {
+    order: JSON.stringify([sorting.sorts, sorting.tableProps.view?.value.filter, only]),
+  });
   if (finished && rows.length === 0) return null;
   return (
-    <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
+    <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'} ref={list} {...still.list}>
+      {still.says}
       {read ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (
@@ -753,6 +760,7 @@ export function OrdersTable({
                     deskName(o.symbol)
                   )}
                   {isPerpetual?.(o.symbol) ? <span className="lt-quiet"> {t('Perpetual')}</span> : null}
+                  {still.isGone(o) ? <RowGone /> : null}
                 </>
               ),
             },
@@ -844,9 +852,9 @@ export function OrdersTable({
               ),
             },
           ])}
-          rows={sorting.rows}
+          rows={still.rows}
           rowKey={orderRowKey}
-          rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
+          rowMarks={(o) => (still.isGone(o) ? { 'data-gone': '' } : { 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
       {failure && orders ? <LastSaidLine of={read?.said ?? orders} /> : <AsOfLine of={orders} />}

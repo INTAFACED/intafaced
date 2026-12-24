@@ -27,11 +27,9 @@ const BASE = [
   'Typecheck & build',
   'Gitleaks',
   'Dependency audit',
-  'Model check',
-  'Money browser checks',
   ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`),
 ].map((name) => job(name));
-const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
+const ci = (files, jobs, early = true) => judgeCi({ run: done, files, jobs, early }).state;
 
 // Catches: a commit whose CI is red, unfinished or never ran a job the change needs merging.
 test('CI: green only when every job the change needs ran and none is red', () => {
@@ -55,14 +53,28 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   assert.equal(ci(['docs/a.md'], noTooling), 'fail', 'no tooling test ran');
   assert.equal(ci(['docs/a.md'], [...noTooling, job('Tooling tests (1/2)'), job('Tooling tests (2/2)')]), 'pass');
   assert.equal(ci(['docs/a.md'], [...noTooling, job('Tooling tests (2/2)')]), 'fail', 'one of its groups never ran');
+  const gates = (steps) => noTooling.map((j) => (j.name === 'Doctrine gates' ? { ...j, steps } : j));
+  assert.equal(ci(['docs/a.md'], gates([{ name: 'Tooling tests', conclusion: 'success' }])), 'pass', 'a step of the gates');
+  for (const conclusion of ['skipped', 'failure', null])
+    assert.equal(ci(['docs/a.md'], gates([{ name: 'Tooling tests', conclusion }])), 'fail', `the step ended ${conclusion}`);
   assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
   const service = ['services/svc-pay/src/a.ts'];
   assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
   assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
+  const rust = [job('Rust (clippy & guards)'), job('Rust (rest)')];
   assert.equal(ci(['crates/svc-tax/src/lib.rs'], BASE), 'fail', 'its Rust never ran');
+  assert.equal(ci(['crates/svc-tax/src/lib.rs'], [...BASE, ...rust]), 'pass');
+  for (const one of rust) assert.equal(ci(['crates/svc-tax/src/lib.rs'], [...BASE, one]), 'fail', `only ${one.name} ran`);
+  // Catches: a change to a modelled service merging with its model never checked.
+  const modelled = ['services/svc-ws/src/a.ts'];
+  assert.equal(ci(modelled, [...BASE, job('Tests (1/1)')]), 'fail', 'its model was never checked');
+  assert.equal(ci(modelled, [...BASE, job('Tests (1/1)'), job('Model check', 'skipped')]), 'fail', 'its model was skipped');
+  assert.equal(ci(modelled, [...BASE, job('Tests (1/1)'), job('Model check')]), 'pass');
   const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
-  const everything = [...BASE, ...shards, job('Rust'), job('Money rooms (1/4)')];
+  const everything = [...BASE, job('Model check'), ...shards, ...rust, job('Money rooms (1/4)')];
   assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
+  assert.equal(ci(null, everything, false), 'fail', 'at the launch the desk frame too');
+  assert.equal(ci(null, [...everything, job('Perp desk frame (1/14)')], false), 'pass');
   // Catches: a changed screen merging without the money, sign-in and desk screens' own browser checks.
   const noRooms = everything.slice(0, -1);
   for (const file of ['packages/ui/src/theme.ts', 'apps/customer/src/shared/api.ts', 'apps/customer/tests/demo-world/page.mjs']) {

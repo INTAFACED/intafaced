@@ -675,6 +675,16 @@ describe('what isn’t known', () => {
     });
   });
 
+  // Catches: a person who pressed Confirm, reads that the exchange can't be reached, and can't tell whether the order went out.
+  it('says that nothing was sent when the last look before sending gets no answer', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.state.reads = false;
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringMatching(/\. Nothing was sent\.$/) });
+    expect(w.state.submits).toBe(0);
+  });
+
   it('is asked for: the account’s own fee, and what this size costs in the book', async () => {
     const { preview } = await reviewed(world().tab());
     // 0.25 at 3,000 and 0.25 at 3,001; 4.5 for the exchange and 1 for us in 10,000, of the worst price this order may reach

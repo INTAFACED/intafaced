@@ -1,0 +1,58 @@
+/**
+ * The iPhone's setting for larger text (Settings, Display & Brightness, Text Size). A web page has to ask for it: Safari's own
+ * `-apple-system-body` is 17 pixels at the normal setting and grows with it. A phone product is drawn to the pixel, so it doesn't
+ * grow one word and break the row around it: it is laid out as on a narrower phone, and the browser enlarges the whole page. At the
+ * normal setting, and in every browser that has no such setting, nothing is touched.
+ */
+const NORMAL = 17,
+  MOST = 1.2,
+  NARROWEST = 320;
+
+/** How much larger: 1 at the normal setting and below it. */
+export function largerBy(): number {
+  if (!CSS.supports('font', '-apple-system-body')) return 1;
+  const probe = document.createElement('i');
+  probe.style.cssText = 'position:absolute;visibility:hidden;font:-apple-system-body';
+  document.documentElement.append(probe);
+  const letters = getComputedStyle(probe).fontSize.replace('px', ''),
+    size = Number(letters);
+  probe.remove();
+  return size > NORMAL + 0.5 ? Math.min(MOST, size / NORMAL) : 1;
+}
+
+/** Holds the page's viewport at `normal`, or at its larger twin while the person asks for larger text. Returns what lets go of it. */
+export function holdViewport(normal: string): () => void {
+  let el = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
+  if (!el) {
+    el = document.createElement('meta');
+    el.name = 'viewport';
+    document.head.append(el);
+  }
+  const meta = el,
+    before = meta.content,
+    root = document.documentElement;
+  const ask = () => {
+    const by = screen.orientation?.type?.startsWith('landscape') ? 1 : largerBy(),
+      width = Math.max(Math.min(NARROWEST, screen.width), Math.round(screen.width / by)),
+      scale = (screen.width / width).toFixed(4),
+      larger = by > 1 && width < screen.width;
+    const next = larger
+      ? normal.replace('width=device-width', `width=${width}`).replace(/(initial|maximum)-scale=1\b/g, `$1-scale=${scale}`)
+      : normal;
+    root.toggleAttribute('data-larger-text', larger);
+    if (meta.content !== next) meta.content = next;
+  };
+  // The setting is changed in another app: it is asked again when the person comes back.
+  const back = () => {
+    if (!document.hidden) ask();
+  };
+  ask();
+  document.addEventListener('visibilitychange', back);
+  screen.orientation?.addEventListener?.('change', ask);
+  return () => {
+    document.removeEventListener('visibilitychange', back);
+    screen.orientation?.removeEventListener?.('change', ask);
+    root.removeAttribute('data-larger-text');
+    if (before) meta.content = before;
+  };
+}

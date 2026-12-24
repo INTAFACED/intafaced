@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CRITICAL } from './critical-flows.mjs';
 import { claimedSteps, JOURNEY_DIR, journeysRun, pickWalks, walksIn, WIDE_FILES } from './journey-pick.mjs';
+import { building } from './phase.mjs';
 import { launchFiles } from '../scripts/journey-shards.mjs';
 
 const here = walksIn(readdirSync(new URL(`../../${JOURNEY_DIR}`, import.meta.url)));
@@ -90,20 +91,27 @@ test('a change runs the walks it edits, their recordings too, and those of the s
 });
 
 // Catches: the owner's switch doing nothing (project-state#5091).
-test('PR_JOURNEYS=all brings every walk back, for a change a walk can meet', () => {
+test('at the launch PR_JOURNEYS=all brings every walk back, for a change a walk can meet', () => {
   assert.deepEqual(pick(['apps/customer/src/features/charts/ChartPanel.tsx'], { every: true }), here);
   assert.deepEqual(pick(null, { every: true }), here);
   assert.deepEqual(pick(['docs/a.md', 'tooling/ci/gates.mjs'], { every: true }), []);
 });
 
 // Catches: a change held for minutes by walks that main runs right after it (project-state decision PR #5549).
-test('until the launch no change waits for a walk, whatever it touches or claims; the owner’s switch still brings them', () => {
+test('until the launch no change waits for a walk, whatever it touches or claims', () => {
   const early = { early: true, title: 'svc-p2p: J-p2p-21 #1-3 a dispute' };
   for (const files of [['services/svc-trade/src/spot/place.ts'], [`${JOURNEY_DIR}J-p2p-21.pw.mjs`], null]) {
     assert.deepEqual(pick(files, early), []);
-    assert.deepEqual(pick(files, { ...early, every: true }), here);
+    assert.deepEqual(pick(files, { ...early, every: true }), [], 'their workflow does not start on a pull request');
   }
   assert.deepEqual(claimedSteps({ title: early.title }, { early: true }), []);
+});
+
+// Catches: the switch set to `launch` while no walk starts on a pull request, so nothing would guard a merge or every one would hang.
+test('the walks start on a pull request exactly when the switch says launch', () => {
+  const text = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const starts = /^on:\n(?: .*\n|\n)*? {2}pull_request:\n {4}branches: \[main\]\n/m.test(text);
+  assert.equal(starts, !building, 'put the two lines named at the top of real-app-journeys.yml back under `on:`, or take them out');
 });
 
 test('the steps a title claims, less the ones the body leaves; a revert claims none', () => {

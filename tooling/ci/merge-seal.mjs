@@ -17,6 +17,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
+import { reachesModel } from './model-check.mjs';
 import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { flowsOf, STACK } from './critical-flows.mjs';
@@ -38,7 +39,9 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 
-export function judgeCi({ run, jobs, files }) {
+// The jobs are read by name in both shapes: with the tooling tests as jobs of their own or as a step of the Doctrine gates, and
+// with or without the jobs that only summed up the Rust, model and browser ones (project-state decision PR #5549).
+export function judgeCi({ run, jobs, files, early = building }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
   const results = new Map();
@@ -47,20 +50,27 @@ export function judgeCi({ run, jobs, files }) {
   if (red.length) return fail(`CI: ${list(red)}`);
   const flags = files === null ? { full: true, rust: true } : classify(files);
   const need = ['Affected tests', 'Doctrine gates', 'Rules from main', 'Typecheck & build', 'Gitleaks', 'Dependency audit'];
-  need.push('Model check', 'Money browser checks');
+  if (files === null || reachesModel(files, ROOT)) need.push('Model check');
   const names = [...results.keys()];
   // As many as the run itself was split into, so it can be split otherwise.
   const width = (kind) => Math.max(0, ...names.map((n) => Number(new RegExp(`^${kind} \\(\\d+/(\\d+)\\)$`).exec(n)?.[1] ?? 0)));
-  for (let i = 1; i <= (width('Tooling tests') || 1); i++) need.push(`Tooling tests (${i}/${width('Tooling tests') || 1})`);
-  if (flags.rust) need.push('Rust');
+  for (let i = 1; i <= width('Tooling tests'); i++) need.push(`Tooling tests (${i}/${width('Tooling tests')})`);
+  if (flags.rust) need.push('Rust (clippy & guards)');
   const ran = (pattern) => names.some((n) => pattern.test(n) && results.get(n) === 'success');
   const missing = need.filter((name) => results.get(name) !== 'success');
+  const gates = newest(jobs.filter((j) => j.name === 'Doctrine gates'));
+  if (!width('Tooling tests') && !gates?.steps?.some((s) => s.name === 'Tooling tests' && s.conclusion === 'success'))
+    missing.push('Tooling tests');
+  if (flags.rust && !ran(/^Rust \((?!clippy)/)) missing.push('Rust');
   if (flags.full) {
     // A change that takes tests out is split into fewer than main.
     const parts = width('Tests') || SHARD_COUNT;
     for (let i = 1; i <= parts; i++) if (results.get(`Tests (${i}/${parts})`) !== 'success') missing.push(`Tests (${i}/${parts})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
-  if ((files === null || reachesMoneyScreens(files)) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
+  if (files === null || reachesMoneyScreens(files)) {
+    if (!ran(/^Money rooms \(/)) missing.push('Money rooms');
+    if (!early && !ran(/^Perp desk frame \(/)) missing.push('Perp desk frame');
+  }
   if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
   return pass('CI ran every job this change needs, all green');
 }

@@ -80,6 +80,18 @@ export function hits(changed, models, named) {
   return out;
 }
 
+/** Whether a change reaches a modelled service, read by the merge seal: then its CI run must hold a green Model check. */
+const modelsAt = new Map();
+export function reachesModel(changed, root) {
+  if (!modelsAt.has(root)) {
+    const files = trackedFiles(root);
+    const { models } = findModels(root, files);
+    modelsAt.set(root, { models, named: new Map(models.map((m) => [m.dir, namedPaths(root, m, files)])) });
+  }
+  const { models, named } = modelsAt.get(root);
+  return hits(changed, models, named).length > 0;
+}
+
 const CODE_FILE = /\.(?:ts|tsx|mts|mjs|js|rs|sql|sh|tla)$/;
 const ROOTED = /^(?:services|packages|crates|apps|tooling)\//;
 const NAME = /^[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*)*$/;

@@ -1,13 +1,15 @@
-# Runs the launch journeys in the real app on a local stack with TEST funds: every one on main after each merge, and on a
-# pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). Until the launch the beta takes a version
-# once its short walk passed (tooling/ci/phase.mjs), from the launch only one whose run on main passed whole. main-trust.yml
-# tells the pull request that broke it.
+# Runs the launch journeys in the real app on a local stack with TEST funds: every one on main after each merge, and at the
+# launch on a pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). Until the launch the beta
+# takes a version once its short walk passed (tooling/ci/phase.mjs), from then on only one whose run on main passed whole.
+# main-trust.yml tells the pull request that broke it.
 name: Real-app journeys
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journeys by hand, {0}', github.ref != 'refs/heads/main' && inputs.journeys != '' && inputs.journeys || 'full') || '' }}
 
+# Until the launch no walk runs on a pull request, and starting this only to skip it cost each change eight checks. The word
+# `launch` in tooling/ci/phase.mjs needs these two lines back under `on:`, and journey-pick.test.mjs is red without them:
+#   pull_request:
+#     branches: [main]
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       journeys:

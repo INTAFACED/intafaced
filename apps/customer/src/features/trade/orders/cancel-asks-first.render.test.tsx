@@ -132,8 +132,8 @@ async function confirm() {
   await press('Confirm cancel');
 }
 const review = () => document.querySelector('[data-testid="protect-cancel-review"]');
-const show = (node: ReactNode, order: VenueOrder) => {
-  account.orders = [order];
+const show = (node: ReactNode, ...orders: VenueOrder[]) => {
+  account.orders = orders;
   return act(async () =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: { rest: () => new Promise(() => undefined) } }}>
@@ -143,7 +143,7 @@ const show = (node: ReactNode, order: VenueOrder) => {
           <TestVenueProvider
             api={api}
             actions={{ run, resend: vi.fn() }}
-            account={{ openOrders: held({ asOf: ASOF, value: [order] }) }}
+            account={{ openOrders: held({ asOf: ASOF, value: orders }) }}
             read={(_load: never, key: never) => (account.asked.add(key), held(null))}
           >
             {node}
@@ -218,6 +218,28 @@ it('the orders room asks for the listed markets, and keeps the code where a coin
   expect(account.asked).toContain('venue-markets');
   await press('Cancel');
   expect(review()?.textContent).toContain(`Review cancelling your stop loss on ${symbol}`);
+});
+
+// Catches: Cancel in the orders room that reaches the order below, because the one it was aimed at left the list while a finger lay on it.
+it('the orders room keeps the place of an order that goes under a finger, and its Cancel sends nothing', async () => {
+  const below: VenueOrder = { ...BUY, symbol: 'BTC-PERP', venueClientOrderId: '0x03' };
+  await show(ROOMS[0]!.node(), BUY, below);
+  const rows = () => [...document.querySelectorAll('[data-testid="venue-open-orders"] tbody tr')];
+  const touch = (at: Element, type: string) =>
+    act(async () => void at.dispatchEvent(new PointerEvent(type, { bubbles: true, detail: 1, pointerType: 'touch' })));
+  await touch(rows()[0]!, 'pointerover');
+  await show(ROOMS[0]!.node(), below);
+  expect(rows().map((one) => [one.hasAttribute('data-gone'), one.getAttribute('data-client-order-id')])).toEqual([
+    [true, null],
+    [false, '0x03'],
+  ]);
+  const cancel = rows()[0]!.querySelector('button')!;
+  await touch(cancel, 'pointerdown');
+  await touch(cancel, 'click');
+  expect(run).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-testid="list-press-refused"]')?.textContent).toBe(
+    'This is no longer open, so this press did nothing.',
+  );
 });
 
 // Catches: a waiting limit convert that can no longer be cancelled once its order is missing from the open orders read; no type links the two lists.

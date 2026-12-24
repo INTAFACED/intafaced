@@ -12,6 +12,7 @@ import { venueApi, type VenueApi, type VenueUp } from '../../features/trade/venu
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { EXCHANGE_AWAY } from './orders/words';
 import { derive, LOADING, type Answer, type Store } from './store';
 
 // ---------------------------------------------------------------- who
@@ -83,10 +84,14 @@ export function read<T>(
   return store;
 }
 
+/** What an exchange or its adapter says about a failed read is for us ("info clearinghouseState failed"), and never for a person. */
+const readWords = ({ code, message }: { code?: string; message: string }, why: string): string =>
+  code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : code?.startsWith('trade.venue.') ? why : message || why;
+
 /** A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late. */
 export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
   if (one.data) return { value: one.data.value, at: one.at, ...(one.failure ? { late: true } : {}) };
-  return one.failure ? { missing: 'unread', why: one.failure.message || why } : LOADING;
+  return one.failure ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
 }
 
 /** One of the app's shared sources (`data/poll.ts`), which Home and Markets read in the old front. */

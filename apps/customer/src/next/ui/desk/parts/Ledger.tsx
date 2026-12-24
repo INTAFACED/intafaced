@@ -1,0 +1,416 @@
+import { cmp } from '../../../base/dec';
+import { useStopKeys, useStopMove } from './StopKeys';
+import { RowExit } from './RowExit';
+import { watchRows } from './steady';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import type { Position, Order } from '../../../plug';
+import { KeepContext, SizeCell, useKeep } from './Keep';
+import { SavedHours } from './Snapshot';
+import { FirstSteps } from '../FirstTrade';
+import { asRead, coverage, urgency, useNearLiquidation } from '../protection';
+import { Head } from '../look';
+import { pressRow } from '../look/walk';
+import { AfterLine } from '../after';
+import { useWaits, WaitRow } from '../waits';
+import {
+  base,
+  Buffered,
+  cash,
+  clock,
+  Icon,
+  pct,
+  price,
+  State,
+  tone,
+  Tool,
+  units,
+  useFeed,
+  useMarket,
+  useOnline,
+  usePlug,
+  useShell,
+  useWaking,
+  val,
+} from '../core';
+function PositionRow({ row: r, old, stopKeys }: { row: Position; old?: boolean; stopKeys: ReturnType<typeof useStopKeys> }) {
+  const { market, go, popup, review } = useShell(),
+    m = useMarket(r.market),
+    watching = usePlug().mode === 'watching';
+  // Nothing new from the exchange: the exits stand here as they were, and the head says once that nobody could check them.
+  const stop = old ? asRead(r) : coverage(r),
+    target = old ? asRead(r, 'target') : coverage(r, 'target');
+  const near = useNearLiquidation(r);
+  const result = stopKeys.result(r, m);
+  return (
+    <tr
+      data-market={r.market}
+      tabIndex={-1}
+      aria-keyshortcuts={stopKeys.ready ? 'S' : undefined}
+      data-moving={result ? true : undefined}
+      onKeyDown={(e) => stopKeys.keys(e, r, m)}
+      onBlur={(e) => {
+        if (result && !e.currentTarget.contains(e.relatedTarget)) stopKeys.clear();
+      }}
+      onClickCapture={(e) => {
+        if (!(e.target as Element).closest('button,input')) e.currentTarget.focus({ preventScroll: true });
+      }}
+      data-near={near || undefined}
+      className={market === r.market ? 'selected' : ''}
+    >
+      <td>
+        <button className="marketLink" onClick={() => go('desk', r.market)}>
+          <b>{base(r.market)}</b>
+          <small className={r.side === 'long' ? 'pos' : 'neg'}>
+            {r.side === 'long' ? '▲ Long' : '▼ Short'} {r.leverage}×
+          </small>
+        </button>
+      </td>
+      <SizeCell row={r} />
+      <td className="extra">{cash(r.value)}</td>
+      <td className="entryPrice">
+        <data value={r.entry}>{price(r.entry, m)}</data>
+      </td>
+      <td>{price(r.mark, m)}</td>
+      <td className={tone(r.profit)}>
+        {cash(r.profit, true)} <span>{pct(r.share, 1)}</span>
+      </td>
+      <td className={near ? 'warn' : ''}>
+        {r.liquidation == null
+          ? r.noLiquidation && !r.unread?.includes('liquidation')
+            ? 'None at size'
+            : 'Unknown'
+          : price(r.liquidation, m)}{' '}
+        {r.room != null && (
+          <small className="room">
+            {near ? '⚠ ' : ''}
+            {pct(r.room, 1, false)}
+          </small>
+        )}
+      </td>
+      <td className="extra">{cash(r.margin)}</td>
+      <td>
+        <button
+          disabled={watching}
+          className={old ? 'past' : !stop.full && !stop.all ? 'warn' : ''}
+          title={
+            old
+              ? 'Not checked'
+              : !stop.full && stop.status === 'After liquidation'
+                ? 'Liquidation comes before this stop'
+                : 'Edit exits · S to move stop'
+          }
+          aria-label={'Edit ' + base(r.market) + ' exits'}
+          onClick={() => popup({ edit: r })}
+        >
+          {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
+          {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+          {!watching && <Icon name="edit" size={11} />}
+        </button>
+      </td>
+      <td>
+        {result}
+        {!watching && (
+          <div className="rowActions">
+            <button
+              className="reverse"
+              title="Reverse position"
+              aria-label={'Reverse ' + m?.base}
+              onClick={() => review({ do: 'flip', market: r.market })}
+            >
+              <Icon name="move" size={12} />
+            </button>
+            <RowExit position={r} share="0.5" />
+            <RowExit position={r} share="1" />
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean; toggle: () => void }) {
+  const { market, go, popup, review } = useShell(),
+    m = useMarket(r.market),
+    watching = usePlug().mode === 'watching';
+  const partial = cmp(r.filled, '0') > 0 && cmp(r.filled, r.size) < 0;
+  return (
+    <tr className={market === r.market ? 'selected' : ''}>
+      <td>
+        {selected != null && (
+          <input
+            className="pickOrder"
+            type="checkbox"
+            aria-label={'Select ' + r.kind + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
+            checked={selected}
+            onChange={toggle}
+          />
+        )}
+        <button onClick={() => go('desk', r.market)}>
+          <b>{base(r.market)}</b>
+        </button>
+      </td>
+      <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+      <td className="capitalize">
+        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {r.waitsFor ? ' · Waiting' : ''}
+      </td>
+      <td>
+        <button disabled={watching} title="Change order" onClick={() => popup({ edit: r })}>
+          {price(r.trigger ?? r.price, m)} {!watching && <Icon name="edit" size={11} />}
+        </button>
+      </td>
+      <td>{units(r.size)}</td>
+      <td className={partial ? 'partial' : ''} aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}>
+        {units(r.filled)}
+        {partial && <small> / {units(r.size)}</small>}
+      </td>
+      <td>{r.closesOnly ? 'Yes' : 'No'}</td>
+      <td>{r.undated ? 'Unknown' : clock(r.at)}</td>
+      <td>
+        {!watching && (
+          <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
+        )}
+      </td>
+    </tr>
+  );
+}
+/** Positions or open orders. Which of them share a place is up to the boxes around them. */
+export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
+  const p = usePlug(),
+    { review, market, popup } = useShell(),
+    positions = useFeed(p.positions),
+    orders = useFeed(p.orders),
+    waits = useWaits();
+  const [picks, pick] = useState<string[] | null>(null);
+  const keep = useKeep(type === 'Positions');
+  const [rows, extend] = useState(32);
+  const [held, freeze] = useState<string[] | null>(null);
+  const watching = p.mode === 'watching',
+    online = useOnline(),
+    quiet = useWaking();
+  const previous = useRef<typeof positions | undefined>(undefined);
+  if (positions.is === 'known' || positions.is === 'old') previous.current = positions;
+  const retained = previous.current;
+  const visible = val(positions)
+    ? positions
+    : retained && (retained.is === 'known' || retained.is === 'old')
+      ? { ...retained, is: 'old' as const }
+      : positions;
+  const { move } = useStopMove(),
+    order = type === 'Positions' ? (move?.order ?? held) : held;
+  const ps = val(visible)
+      ?.slice()
+      .sort((a, b) =>
+        order
+          ? (order.includes(a.market) ? order.indexOf(a.market) : Infinity) -
+            (order.includes(b.market) ? order.indexOf(b.market) : Infinity)
+          : urgency(a) - urgency(b),
+      ),
+    os = val(orders);
+  const stopKeys = useStopKeys(type === 'Positions' ? ps : undefined, online && visible.is === 'known');
+  const missing = ps?.find((r) => urgency(r) === -1)?.market;
+  const scroll = useRef<HTMLDivElement>(null),
+    panel = useRef<HTMLElement>(null);
+  useEffect(() => (type === 'Positions' && panel.current ? watchRows(panel.current) : undefined), [type]);
+  // A stop that is being moved must not scroll the table under the hand.
+  const toTop = useEffectEvent(() => {
+    if (type !== 'Positions' || move) return;
+    if (missing) freeze(null);
+    // Also once it stands again: the row goes back to its place, and the
+    // browser would follow it and leave the first one out of sight.
+    scroll.current?.scrollTo(0, 0);
+  });
+  useLayoutEffect(() => toTop(), [type, missing]);
+  const choice = picks?.filter((id) => os?.some((o) => o.id === id));
+  const marketOrders = os?.some((o) => o.market === market && !o.closesOnly && !o.waitsFor);
+  const account = useFeed(p.account),
+    pnl = val(account)?.openProfit;
+  const remainder =
+    type === 'Positions' &&
+    !watching &&
+    online &&
+    positions.is === 'known' &&
+    account.is === 'known' &&
+    +account.value.free > 0 &&
+    ps?.length &&
+    ps.length <= 3
+      ? ps.map((r) => r.market).join('|')
+      : null;
+  return (
+    <KeepContext.Provider value={keep}>
+      <section className="panel ledger" ref={panel}>
+        <Head
+          name={
+            <>
+              <b>{type}</b>
+              <small className="tally">
+                {type === 'Positions'
+                  ? visible.is === 'known'
+                    ? ps?.length
+                    : null
+                  : orders.is === 'known' && os
+                    ? os.length + waits.length
+                    : null}
+              </small>
+            </>
+          }
+        >
+          <AfterLine head kind={type === 'Positions' ? 'positions' : 'orders'} />
+          <i className="grow" />
+          {keep.head}
+          {type === 'Positions' && visible.is === 'old' && !quiet && !!ps?.some((r) => r.stop || r.target) && (
+            <small className="warn">Exits not checked</small>
+          )}
+          {type === 'Positions' && stopKeys.ready && !move && (
+            <small className="stopHint">
+              <kbd>S</kbd> Move stop
+            </small>
+          )}
+          {type === 'Positions' &&
+            (move ? (
+              stopKeys.status
+            ) : (
+              <>
+                <small>Open P&amp;L</small>
+                {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
+                <State of={account} />
+                {!watching && !!ps?.length && (
+                  <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
+                    Close all
+                  </button>
+                )}
+              </>
+            ))}
+          {type === 'Open orders' && !watching && p.waits && (
+            <button onClick={() => popup('search', 'if ' + base(market).toLowerCase() + ' ')}>Wait for a price</button>
+          )}
+          {type === 'Open orders' && !watching && !!os?.length && (
+            <>
+              <button onClick={() => pick(picks ? null : [])}>{picks ? 'Done' : 'Select'}</button>
+              {choice ? (
+                <button className="dangerAction" disabled={!choice.length} onClick={() => review({ do: 'cancel', orders: choice })}>
+                  Cancel selected ({choice.length})
+                </button>
+              ) : (
+                <>
+                  {marketOrders && (
+                    <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: 'all', market })}>
+                      Cancel {base(market)}
+                    </button>
+                  )}
+                  <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: 'all' })}>
+                    Cancel all
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </Head>
+        <AfterLine kind={type === 'Positions' ? 'positions' : 'orders'} />
+        <div
+          className="scroll"
+          ref={scroll}
+          onClick={pressRow}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 90)
+              extend((n) => Math.min(Math.max(n, ps?.length ?? 0, os?.length ?? 0), n + 32));
+          }}
+        >
+          {!online && !(type === 'Positions' ? ps : os) ? (
+            <SavedHours orders={type === 'Open orders'} />
+          ) : type === 'Positions' ? (
+            ps && !ps.length ? (
+              <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />
+            ) : (
+              <Buffered of={visible}>
+                {ps?.length ? (
+                  <table
+                    className="openPositions"
+                    onFocusCapture={() => {
+                      if (!held) freeze(ps.map((x) => x.market));
+                    }}
+                    onMouseEnter={() => {
+                      if (!keep.edits) freeze(ps.map((x) => x.market));
+                    }}
+                    onMouseLeave={() => {
+                      if (!keep.edits) freeze(null);
+                    }}
+                    onBlur={(e) => {
+                      if (!keep.edits && !e.currentTarget.contains(e.relatedTarget)) freeze(null);
+                    }}
+                  >
+                    <thead>
+                      <tr>
+                        <th>Market</th>
+                        <th>Size</th>
+                        <th className="extra">Value</th>
+                        <th className="entryPrice">Entry</th>
+                        <th>Mark</th>
+                        <th>
+                          Open P&amp;L<span className="roe"> / ROE</span>
+                        </th>
+                        <th>Liquidation</th>
+                        <th className="extra">Margin</th>
+                        <th>Stop / target</th>
+                        <th>{watching ? '' : 'Exit'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ps.slice(0, rows).map((r) => (
+                        <PositionRow
+                          stopKeys={stopKeys}
+                          key={r.market}
+                          row={visible.is === 'known' || quiet ? r : { ...r, guardsRead: 'old' }}
+                          old={visible.is === 'old' && !quiet}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                ) : null}
+              </Buffered>
+            )
+          ) : type === 'Open orders' ? (
+            os && !(os.length + waits.length) ? (
+              <FirstSteps orders age={<State of={orders} />} />
+            ) : (
+              <Buffered of={orders}>
+                {os && os.length + waits.length ? (
+                  <table className="openOrders">
+                    <thead>
+                      <tr>
+                        {['Market', 'Side', 'Type', 'Price', 'Size', 'Filled', 'Reduce only', 'Placed', ''].map((l) => (
+                          <th key={l}>{l}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {waits.map((w) => (
+                        <WaitRow key={w.id} wait={w} />
+                      ))}
+                      {os.slice(0, rows).map((r) => (
+                        <OrderRow
+                          key={r.id}
+                          row={r}
+                          selected={choice?.includes(r.id)}
+                          toggle={() =>
+                            pick((current) => (current?.includes(r.id) ? current.filter((x) => x !== r.id) : [...(current ?? []), r.id]))
+                          }
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                ) : null}
+              </Buffered>
+            )
+          ) : null}
+        </div>
+        {remainder && (
+          <div className="scroll remainder">
+            <FirstSteps orders={false} held={remainder} />
+          </div>
+        )}
+      </section>
+      {keep.window}
+    </KeepContext.Provider>
+  );
+}

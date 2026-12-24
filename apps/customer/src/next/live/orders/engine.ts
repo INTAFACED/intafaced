@@ -58,7 +58,7 @@ import { answered, closedAll, isWide, onesOf, planOf, refusal, together, type Tu
 import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import { MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
+import { EXCHANGE_AWAY, MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
 const REVIEW_MS = 30_000;
@@ -284,7 +284,7 @@ export function createOrders(deps: OrdersDeps) {
     !acting().owner
       ? { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }
       : !status()
-        ? { refused: 'next.exchange_away', words: "The exchange can't be reached right now." }
+        ? { refused: 'next.exchange_away', words: EXCHANGE_AWAY }
         : null;
 
   /** `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. */
@@ -654,7 +654,7 @@ export function createOrders(deps: OrdersDeps) {
     const not = await first?.();
     if (not) return refused(not);
     const now = await readFor(mine.plan.closes, market, reads);
-    if (!now.ok) return refused(now.refusal);
+    if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
     const why = (now.from === null ? mine.plan.again(now.facts) : null) ?? old(reviewed);
     if (why) return refused(why);
     try {

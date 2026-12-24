@@ -11,25 +11,21 @@ export function readSeconds(root = ROOT) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
+// A test job sets itself up for about 45 seconds, so it gets about 70 seconds of tests: with 66 jobs of 16 seconds each, a
+// change waited for the setting up (project-state decision PR #5549). The seconds are the ones in test-seconds.json.
 export const PIECE_SECONDS = 70;
 
-export const SERVICE_PIECE_SECONDS = 34;
-
-export const WHOLE_SHARD_SECONDS = 69;
+export const WHOLE_SHARD_SECONDS = 70;
 
 export const NO_SERVICES = new Set(['@intafaced/customer', '@intafaced/admin']);
 
-export function splitOf(seconds, limit = PIECE_SECONDS, serviceLimit = limit, free = NO_SERVICES) {
+export function splitOf(seconds, limit = PIECE_SECONDS) {
   const out = {};
-  for (const [name, s] of Object.entries(seconds)) {
-    if (s <= limit) continue;
-    const cap = free.has(name) ? limit : Math.min(limit, serviceLimit);
-    out[name] = Math.ceil(s / cap);
-  }
+  for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
   return out;
 }
 
-export const SPLIT = splitOf(readSeconds(), PIECE_SECONDS, SERVICE_PIECE_SECONDS);
+export const SPLIT = splitOf(readSeconds());
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
