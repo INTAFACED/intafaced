@@ -53,6 +53,18 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
     page,
     shelf: { getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
   });
-  const todo = createTodo({ userId, bare, account: account.account, holdings, positions, fills, past, alerts, holds, waits });
+  const todo = createTodo({
+    userId,
+    who: account.who,
+    bare,
+    account: account.account,
+    holdings,
+    positions,
+    fills,
+    past,
+    alerts,
+    holds,
+    waits,
+  });
   return { part: { ...part, away, todo }, start };
 }

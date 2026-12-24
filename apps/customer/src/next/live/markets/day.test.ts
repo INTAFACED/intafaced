@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, Fill, Hold, Holding, Known, MarketId, Past, Position, Quote } from '../../plug';
+import type { Account, Fill, Hold, Holding, Known, MarketId, Past, Position, Quote, Who } from '../../plug';
 import type { Alert, Alerts, Asset } from '../../plug/markets';
 import type { Wait } from '../../plug/waits';
 import { cell } from '../cell';
@@ -119,6 +119,7 @@ describe('what waits for a person', () => {
   function steps(who: string | null = 'u1') {
     const reads = {
       userId: user(who),
+      who: cell<Who>(known({ as: who === null ? 'visitor' : 'person', name: null, blocked: null })),
       bare: { read: () => false, watch: () => () => undefined },
       account: cell<Account>(known({ equity: '0' } as Account)),
       holdings: cell<readonly Holding[]>(known([])),
@@ -145,7 +146,11 @@ describe('what waits for a person', () => {
     expect(states()).toMatchObject({ money: 'unknown' });
     reads.holdings.set(known([{ asset: 'USDC', amount: '0.000001' } as Holding]));
     expect(states()).toMatchObject({ money: 'done' });
-    expect(steps(null).states()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+    const visitor = steps(null);
+    expect(visitor.states()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+    // somebody who is signed in, in the moment the page opens
+    visitor.reads.who.set({ is: 'loading' });
+    expect(visitor.states()).toEqual({ is: 'loading' });
 
     const slow = steps();
     slow.reads.positions.set({ is: 'loading' });
