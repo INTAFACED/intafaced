@@ -139,7 +139,7 @@ export class AccountClosureService {
     clientRequestId: string;
   }): Promise<ClosureView> {
     this.assertSession(input);
-    this.assertEnabled();
+    const days = this.assertEnabled();
     if (!CLIENT_ID.test(input.clientRequestId)) throw new ClosureError('identity.step_up_target');
     const existing = await this.findReplay(input.userId, input.clientRequestId);
     if (existing) return viewOf(existing);
@@ -151,8 +151,6 @@ export class AccountClosureService {
       throw new ClosureError('identity.close_blocked', { blockers: checks.blockers, balances: checks.balances });
     }
     const now = this.deps.now();
-    const days = publishedCoolingOffDays(this.deps.coolingOffDays);
-    if (days === undefined) throw new ClosureError('identity.close_cooling_off_unset');
     const effective = new Date(now.getTime() + days * DAY_MS);
     try {
       const rows = await this.deps.sql<Row[]>`
@@ -201,13 +199,13 @@ export class AccountClosureService {
     userId: string;
     apiKey: boolean;
     subAccount: boolean;
-  }): Promise<{ blockers: ClosureBlocker[]; balances: ClosureBalance[] }> {
+  }): Promise<{ blockers: ClosureBlocker[]; balances: ClosureBalance[]; waitDays: number }> {
     this.assertSession(input);
-    this.assertEnabled();
+    const waitDays = this.assertEnabled();
     await this.assertAccountMayClose(input.userId);
     const checks = await this.checksFor(input.userId);
     if (!checks.ok) throw new ClosureError('identity.close_check_unavailable');
-    return { blockers: [...checks.blockers], balances: [...checks.balances] };
+    return { blockers: [...checks.blockers], balances: [...checks.balances], waitDays };
   }
 
   async status(userId: string): Promise<ClosureView | null> {
@@ -297,9 +295,11 @@ export class AccountClosureService {
     if (input.apiKey || input.subAccount) throw new ClosureError('identity.close_delegated');
   }
 
-  private assertEnabled(): void {
+  private assertEnabled(): number {
     if (!this.deps.enabled) throw new ClosureError('identity.close_disabled');
-    if (publishedCoolingOffDays(this.deps.coolingOffDays) === undefined) throw new ClosureError('identity.close_cooling_off_unset');
+    const days = publishedCoolingOffDays(this.deps.coolingOffDays);
+    if (days === undefined) throw new ClosureError('identity.close_cooling_off_unset');
+    return days;
   }
 
   private async assertAccountMayClose(userId: string): Promise<void> {

@@ -33,7 +33,8 @@ export const IDENTITY_ACCOUNT_CLOSURE_CHECK = defineProcedure({
   kind: 'query',
   path: 'accountClosure.check',
   access: { caller: 'signedIn' },
-  output: z.object({ blockers: z.array(blocker), balances: z.array(balance) }),
+  /** `waitDays`: how long the account stays open after its closing was asked for. */
+  output: z.object({ blockers: z.array(blocker), balances: z.array(balance), waitDays: z.number().int().optional() }),
 });
 
 export const IDENTITY_ACCOUNT_CLOSURE_REQUEST = defineProcedure({
