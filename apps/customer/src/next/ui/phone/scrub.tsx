@@ -259,6 +259,8 @@ export function Scrub(): JSX.Element {
       g.fillText(noLine, 16, mid - 10);
       g.fillRect(16, mid, here - 16, 1 / s);
     }
+    // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
+    if (!ahead) return;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -457,7 +459,7 @@ export function Scrub(): JSX.Element {
         aria-valuenow={0}
       >
         <canvas ref={ink} style={{ width: '100%', height: H }} />
-        {w && total !== null ? (
+        {w && total !== null && (ahead || m.is !== 'if') ? (
           <>
             <i className="s-rule" style={{ transform: `translateX(${x}px)` }} />
             <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
