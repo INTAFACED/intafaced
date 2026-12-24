@@ -647,6 +647,24 @@ describe('when the real prices are away', () => {
     expect((await fillsOf(w, ann)).at(-1)).toMatchObject({ side: 'sell', price: a('98500') });
   });
 
+  // Catches: a coin whose price in the one answer for all coins is another than when it is asked alone, above all an old one.
+  it('says of every coin at once what it says of each, and gives no price for one that is away', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    w.live('HYPE', { bid: '40.1', ask: '40.2' });
+    for (const px of ['99950', '99960']) w.trade('BTC', { px, sz: '0.1', takerSide: 'buy' });
+    const alone = async (symbol: string) => ({
+      ...(await w.venue.bestPrices(symbol)).value,
+      newest: (await w.venue.trades(symbol, 1)).value[0] ?? null,
+    });
+    const both = async () => [await alone('BTC-USDC'), await alone('HYPE-USDC')];
+    expect((await w.venue.spotNow()).value).toEqual(await both());
+    w.venue.onAway(['BTC'], 'the line dropped');
+    const [bitcoin] = (await w.venue.spotNow()).value;
+    expect(bitcoin).toMatchObject({ symbol: 'BTC-USDC', bid: null, ask: null, newest: { price: a('99960') } });
+    expect((await w.venue.spotNow()).value).toEqual(await both());
+  });
+
   // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
   it('a minute without a price counts as away', async () => {
     const w = btc();

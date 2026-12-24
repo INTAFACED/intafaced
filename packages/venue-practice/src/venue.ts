@@ -89,6 +89,7 @@ import {
   type VenueRefusal,
   type VenueSignature,
   type VenueSpotDay,
+  type VenueSpotNow,
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
@@ -506,6 +507,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           const openPrice = m.prices?.dayOpen;
           return { symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) };
         }),
+    );
+  }
+
+  async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
+    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => ({ m, symbol: coinSymbol(m.coin) }));
+    return this.asOf(
+      await Promise.all(
+        coins.map(async ({ m, symbol }) => ({
+          ...(await this.bestPrices(symbol)).value,
+          newest: this.named(m.prints.slice(-1), symbol)[0] ?? null,
+        })),
+      ),
     );
   }
 
