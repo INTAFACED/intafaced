@@ -136,7 +136,8 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     ['Protected now', 'all of it, at 57,000'],
     ['Target', 'all of it, at 63,000'],
   ]) {
-    await expect(restored.getByText(label, { exact: true }).locator('..')).toContainText(value, wait);
+    const line = restored.getByText(label, { exact: true }).locator('..');
+    await expect(label === 'Target' ? line.filter({ hasText: 'all of it, at' }) : line).toContainText(value, wait);
   }
   await button(restored, 'Look at Bitcoin').tap(wait);
   await show(page, '57000', '63000');
