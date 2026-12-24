@@ -1,4 +1,5 @@
-import { add, compare, dec, div2, str, ZERO } from './amounts';
+import { add, compare, dec, div2, str, ZERO, type Scaled } from './amounts';
+import { freed } from './aside';
 import {
   canonical,
   draftId,
@@ -495,13 +496,20 @@ export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'
   return ids.length === 0 ? [] : [ids.slice(0, most), ...batches(ids.slice(most), { status })];
 }
 
-/** The dollars that waiting purchases of a coin keep aside are free again once they are cancelled. */
+/** The dollars that waiting orders keep aside are free again once they are cancelled. */
 function givesBack(f: Facts, orders: readonly VenueOrder[]): Pick<Preview, 'before' | 'after'> {
-  const now = { ...blank(f).before, free: f.coins ? str(f.coins.dollars) : null };
-  const [free, aside] = [dec(now.free), dec(now.marginUsed)];
-  const locked = orders.filter((o) => o.side === 'buy').reduce((sum, o) => add(sum, dec(o.locked) ?? ZERO), ZERO);
-  if (free === null || aside === null) return { before: now, after: now };
-  return { before: { ...now, marginUsed: str(add(aside, locked)) }, after: { ...now, free: str(add(free, locked)) } };
+  const all = blank(f).before;
+  // Only what lies free on the side for coins can buy one.
+  const before = f.market.kind === 'spot' ? { ...all, free: f.coins ? str(f.coins.dollars) : null } : all;
+  const back = freed(orders, f);
+  const by = (from: string | null, change: Scaled | null) => {
+    const was = dec(from);
+    return was === null || change === null ? null : str(add(was, change));
+  };
+  return {
+    before,
+    after: { ...before, free: by(before.free, back), marginUsed: by(before.marginUsed, back === null ? null : -back) },
+  };
 }
 
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
@@ -550,7 +558,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...(market.kind === 'spot' ? givesBack(f, wanted) : {}), removes },
+      preview: { ...blank(f), ...givesBack(f, wanted), removes },
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [
