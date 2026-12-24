@@ -292,12 +292,12 @@ services:
     profiles: ['beta']
     restart: unless-stopped
     command: ['sh', '/backup-bin/pg-backup.sh', 'nightly']
+    # PGPASSWORD, the database's own once a host has changed it. Without it the backup fails and says so.
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/pg-backup.env', required: false }]
     environment:
       PGHOST: postgres
       PGPORT: '5432'
       PGUSER: intafaced
-      # The postgres service's own password, above.
-      PGPASSWORD: intafaced
       BACKUP_DIR: /backups
       KEEP: '14'
       METRICS_DIR: /metrics
