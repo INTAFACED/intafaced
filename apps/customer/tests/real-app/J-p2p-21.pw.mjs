@@ -1,15 +1,16 @@
-// World: freeze, gates
+// World: freeze, gates, restart
+// A one-off look at #17206 on a scratch branch. It is never merged.
 import { createPublicClient, erc20Abi, http, parseAbi, toHex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { randomUUID } from 'node:crypto';
 import { ADMIN, founderPagesOf } from './admin.mjs';
-import { api, ORIGIN, tool } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
+import { api, ORIGIN, restartService, tool } from './stack.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { acceptRepresentation, dexRun, testChain, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { METHOD, browserHoldsPasskey, confirmEmail, p2p, refusalCode, testInstrument, testPasskey } from './p2p.mjs';
+import { METHOD, browserHoldsPasskey, confirmEmail, p2p, refusalCode, testInstrument } from './p2p.mjs';
 
 // J-p2p-21, in the running app (docs/roadmap/journeys.json): a P2P order whose escrow is a contract on the TEST chain
 // instead of the ledger. One test per step, titled "J-p2p-21 #<n>", run in order. A verified TEST seller posts a TEST
@@ -30,8 +31,21 @@ const PAID = 'Marked paid by the buyer; still locked';
 
 test.describe.configure({ mode: 'default' });
 
-test.beforeAll(() => {
+process.env.LOCAL_STACK_SHORT_WAY_IN = 'on';
+test.beforeAll(async () => {
+  test.setTimeout(300_000);
   tool('local-test-gates.mjs', 'p2p');
+  for (const service of ['identity', 'p2p']) await restartService(service);
+});
+/** A client that never confirms anything a second time. */
+const unasked = (client) => ({
+  session: client.session,
+  mutate: async (proc, input) => {
+    const res = await client.bare.mutate(proc, input);
+    if (res.status !== 200) throw new Error(`${proc} refused: ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
+    console.log(`LOOK ${proc} without a confirmation: ${res.status}`);
+    return res.body.result.data;
+  },
 });
 
 function journey() {
@@ -128,8 +142,10 @@ async function takeWithContract(page) {
   await expect(dialog.getByTestId('take-review-escrow')).toContainText('Escrow type: Contract escrow');
   const passkey = dialog.getByRole('button', { name: 'Use a passkey', exact: true });
   const confirm = dialog.getByTestId('take-confirm');
-  await expect(passkey.or(confirm).first()).toBeVisible();
-  await ((await passkey.isVisible()) ? passkey : confirm).click();
+  await expect(confirm).toBeVisible();
+  await expect(passkey).toHaveCount(0);
+  console.log(`LOOK the take's review: ${(await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 900)}`);
+  await confirm.click();
   await expect(page).toHaveURL(/\/uc\/order\?tradeId=/, { timeout: 30_000 });
   return new URL(page.url()).searchParams.get('tradeId');
 }
@@ -170,9 +186,9 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
   // The seller: verified, a TEST bank account, a sell ad, and a TEST wallet with TEST ETH and TEST USD on the TEST chain.
   // Nothing in our ledger: custody off, INTAFACED holds none of their coins, and the ad is posted all the same.
   const seller = await signUp(page, 'p2p21s');
-  await verify(page, seller);
+  await page.context().clearCookies();
   const s = p2p(await api(seller));
-  await testInstrument(s, seller);
+  await testInstrument(unasked(s), seller);
   const offer = await s.mutate('offers.create', {
     side: 'sell',
     asset: 'USDT',
@@ -187,14 +203,13 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
     idempotencyKey: `${J}:offer:${seller.handle}`,
   });
   const buyer = await signUp(page, 'p2p21b');
-  await verify(page, buyer);
+  await page.context().clearCookies();
   const buyerSession = await api(buyer);
   await confirmEmail(buyerSession, buyer);
-  const passkey = await testPasskey(buyerSession);
-  const b = p2p(buyerSession, passkey);
+  const b = p2p(buyerSession);
   const sellerWallet = sellerRun.start({}, { funding: 'venue' }).walletKey;
   const sellerId = (await s.query('offers.get', { offerId: offer.id })).makerId;
-  run.reset({ ...buyerRun.start(), seller, sellerId, buyer, offerId: offer.id, sellerWallet, passkey: passkey.saved() });
+  run.reset({ ...buyerRun.start(), seller, sellerId, buyer, offerId: offer.id, sellerWallet });
 
   // What the contract escrow is, for this ad's coin, as the buyer is offered it.
   const offered = await b.query('trades.contractEscrow', { asset: 'USDT' });
@@ -246,7 +261,7 @@ test('J-p2p-21 #2 the buyer places the order; the contract deal opens with an id
   const state = journey();
   // The seller's browser is signed in first, so the deal is funded inside the order's escrow window.
   const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
-  const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey: state.passkey });
+  const buyerSide = await personPage(browser, state.buyer, buyerRun.key());
   const tradeId = await takeWithContract(buyerSide.page);
   const b = p2p(await api(state.buyer));
   const placed = await b.query('trades.get', { tradeId });
@@ -322,216 +337,3 @@ test('J-p2p-21 #3 the buyer marks paid and the seller releases: the contract rel
   await sellerSide.context.close();
 });
 
-const MAINNET_OFF = 'audit.external: the escrow contract has no external audit, so a mainnet deal is switched off in this build.';
-/** Base mainnet, the network a person's wallet is on when they open the deal on mainnet. */
-const BASE_MAINNET = 8453;
-
-test('J-p2p-21 #4 the seller opens the deal on mainnet: the audit.external notice, switched off in this build', async ({ browser }) => {
-  test.setTimeout(300_000);
-  const state = journey();
-  // A fresh contract order still waiting for its deal: the same TEST passkey as #2, its counter moved past #2's answer.
-  const passkey = { ...state.passkey, signCount: state.passkey.signCount + 10 };
-  const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
-  const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
-  const tradeId = await takeWithContract(buyerSide.page);
-  const s = p2p(await api(state.seller));
-
-  // What svc-p2p offers: mainnet is off, blocked by audit.external, and nothing claims an audit.
-  expect(await s.query('trades.contractEscrow', { asset: 'USDT' })).toMatchObject({
-    mainnet: { available: false, blocker: 'audit.external' },
-    audited: false,
-  });
-
-  // The seller opens the order with their wallet connected, then moves the wallet to Base mainnet to open the deal there.
-  await sellerSide.page.goto(`/uc/order?tradeId=${tradeId}`);
-  const panel = sellerSide.page.getByTestId('order-contract-escrow');
-  const fundButton = panel.getByRole('button', { name: 'Open and fund the deal in your wallet', exact: true });
-  await connectIn(panel, fundButton);
-  await expect(panel.getByTestId('order-escrow-mainnet')).toHaveText(MAINNET_OFF);
-  const sellerAddress = privateKeyToAccount(state.sellerWallet).address;
-  const sellerBefore = await usdOf(sellerAddress);
-  await sellerSide.wallet.setChain(BASE_MAINNET);
-
-  // The deal on mainnet is switched off: the notice names audit.external, and no deal can be opened or funded.
-  const notice = panel.getByTestId('order-contract-network');
-  await expect(notice.getByRole('alert')).toHaveText(
-    `Your wallet is on another network, so nothing was sent: this deal opens only on Base Sepolia testnet, not INTACHAIN. ${MAINNET_OFF}`,
-  );
-  await expect(fundButton).toHaveCount(0);
-  await expect(panel.getByTestId('order-contract-actions')).toHaveCount(0);
-  await expect(panel.getByTestId('order-deal-id')).toHaveText('Waiting for the seller to open and fund the deal');
-
-  // Nothing moved: the seller's TEST coins are where they were, the order has no deal, and the ledger holds nothing.
-  expect(await usdOf(sellerAddress)).toBe(sellerBefore);
-  expect(await s.query('trades.get', { tradeId })).toMatchObject({
-    status: 'created',
-    escrowKind: 'contract',
-    escrowHeld: '0',
-    contract: { dealId: null },
-  });
-  expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
-
-  // Back on the TEST network the deal can be opened again: it is the mainnet that is off, not the order.
-  await notice.getByRole('button', { name: 'Switch network', exact: true }).click();
-  await expect(fundButton).toBeVisible({ timeout: 30_000 });
-  await expect(notice).toHaveCount(0);
-
-  // This unfunded order is left to its escrow window: a contract order is not cancelled in svc-p2p, and #5 takes its own.
-  await buyerSide.context.close();
-  await sellerSide.context.close();
-});
-
-test('J-p2p-21 #5 after the buyer marked paid, the seller finds no Cancel: release or a dispute only, and the coins stay in the contract', async ({
-  browser,
-}) => {
-  test.setTimeout(300_000);
-  const state = journey();
-  // The same TEST passkey as #2 and #4, its counter moved past the answer #4's browser gave (identity needs it to rise;
-  // a second passkey would need the account's second factor).
-  const passkey = { ...state.passkey, signCount: state.passkey.signCount + 20 };
-  const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
-  const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
-  const tradeId = await takeWithContract(buyerSide.page);
-  const dealId = await sellerFunds(sellerSide.page, tradeId);
-  await markPaid(buyerSide.page, tradeId);
-
-  await sellerSide.page.goto(`/uc/order?tradeId=${tradeId}`);
-  const main = sellerSide.page.getByRole('main');
-  const panel = sellerSide.page.getByTestId('order-contract-escrow');
-  await connectIn(panel, panel.getByTestId('order-contract-actions'));
-  await expect(panel.getByTestId('order-contract-seller-paid')).toContainText('The order cannot be cancelled now.');
-  const actions = panel.getByTestId('order-contract-actions');
-  await expect(actions.getByRole('button', { name: 'Release from the contract in your wallet', exact: true })).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Open a dispute on the contract', exact: true })).toBeVisible();
-  await expect(main.getByRole('button', { name: /cancel/i })).toHaveCount(0);
-  await expect(actions.getByRole('button', { name: 'Refund to me from the contract', exact: true })).toHaveCount(0);
-  await expect(panel.getByTestId('order-deal-state')).toHaveText(PAID);
-  await expect(panel.getByTestId('order-deal-held')).toHaveText('10 USDT');
-  // A cancel asked of svc-p2p directly is refused too: the coins are the contract's.
-  const s = p2p(await api(state.seller));
-  const { escrow } = (await s.query('trades.contractEscrow', { asset: 'USDT' })).network;
-  const refused = await s.bare.mutate('trades.cancel', { tradeId });
-  expect(refused.status).not.toBe(200);
-  expect(await s.query('trades.get', { tradeId })).toMatchObject({ status: 'fiat_sent', escrowHeld: '0', contract: { dealId } });
-  expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
-  expect(await usdOf(escrow)).toBeGreaterThanOrEqual(UNITS);
-  // Nor does the contract itself pay the seller, asked from their own wallet without our app; a release it would take.
-  const asSeller = (functionName) =>
-    chain().simulateContract({
-      address: escrow,
-      abi: parseAbi([
-        'function refund(uint256)',
-        'function returnToSeller(uint256)',
-        'function release(uint256)',
-        'error BadStatus()',
-        'error NotBuyer()',
-      ]),
-      functionName,
-      args: [BigInt(dealId)],
-      account: privateKeyToAccount(state.sellerWallet).address,
-    });
-  await expect(asSeller('refund')).rejects.toThrow(/BadStatus/);
-  await expect(asSeller('returnToSeller')).rejects.toThrow(/NotBuyer/);
-  await asSeller('release');
-  await buyerSide.context.close();
-  await sellerSide.context.close();
-});
-
-/** The stack's two TEST support judges (seed-test-chain.ts): anvil's public dev accounts 1 and 2, one per founder's browser. */
-const judgeKey = (addressIndex) =>
-  toHex(mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex }).getHdKey().privateKey);
-const founders = {};
-const founderPages = founderPagesOf(founders);
-
-/** Opens one dispute on the founder console's P2P desk, in the list named by its read id. */
-async function openDisputeCase(page, list, tradeId) {
-  await page.goto(`${ADMIN}/p2p-ops`, { waitUntil: 'load' });
-  const row = page.getByTestId(`read-${list}`).locator('tr').filter({ hasText: tradeId }).first();
-  await row.getByRole('button', { name: 'Open', exact: true }).click({ timeout: 60_000 });
-  const desk = page.getByTestId('dispute-ruling');
-  await expect(desk).toBeVisible({ timeout: 60_000 });
-  return desk;
-}
-
-const holdsWallet = new WeakSet();
-async function judgeSigns(page, key, tradeId) {
-  if (!holdsWallet.has(page)) await installTestWallet(page, { chainId: 84532, privateKey: key, rpcUrl: testChain().gateUrl });
-  holdsWallet.add(page);
-  const desk = await openDisputeCase(page, 'p2p.disputes-unsigned', tradeId);
-  await desk.getByRole('button', { name: `Sign with ${TEST_WALLET.name}`, exact: true }).click();
-  return desk;
-}
-
-// Catches: a disputed contract deal nobody can decide, or one that one person alone can; the ruling, its
-// approval, the two signatures and the coins' move cross the console, two services and the chain, so no lower layer holds it.
-for (const { resolution, ruleAs, phrase, opener, moved } of [
-  { resolution: 'release', ruleAs: 'Pay the buyer', phrase: 'PAY BUYER', opener: 'buyer', moved: 'Released to the buyer' },
-  { resolution: 'refund', ruleAs: 'Return to the seller', phrase: 'RETURN TO SELLER', opener: 'seller', moved: 'Refunded to the seller' },
-]) {
-  test(`J-p2p-21 #5 support decides a disputed deal from the ops desk (${resolution}): two people rule, two judges sign, the contract pays`, async ({
-    browser,
-  }) => {
-    test.setTimeout(420_000);
-    const state = journey();
-    const passkey = { ...state.passkey, signCount: state.passkey.signCount + (resolution === 'release' ? 30 : 40) };
-    const sellerSide = await personPage(browser, state.seller, state.sellerWallet);
-    const buyerSide = await personPage(browser, state.buyer, buyerRun.key(), { passkey });
-    const tradeId = await takeWithContract(buyerSide.page);
-    await sellerFunds(sellerSide.page, tradeId);
-    await markPaid(buyerSide.page, tradeId);
-
-    // One of them opens the dispute on the contract and adds evidence on the order.
-    const side = opener === 'buyer' ? buyerSide.page : sellerSide.page;
-    await side.reload();
-    const panel = side.getByTestId('order-contract-escrow');
-    await connectIn(panel, panel.getByTestId('order-contract-actions'));
-    await panel.getByRole('button', { name: 'Open a dispute on the contract', exact: true }).click();
-    await continueInWallet(side);
-    await expect(panel.getByTestId('order-deal-state')).toContainText('In dispute', { timeout: 60_000 });
-    const evidence = `TEST evidence for ${tradeId}`;
-    await side.getByLabel('Add evidence', { exact: true }).fill(evidence);
-    await side.getByRole('button', { name: 'Append evidence', exact: true }).click();
-    const review = side.getByRole('dialog');
-    await review.getByRole('button', { name: 'Append evidence', exact: true }).click();
-    await expect(side.getByText(evidence).first()).toBeVisible({ timeout: 30_000 });
-
-    // Founder A reads the evidence and asks for the ruling; founder B approves that exact ruling; A records it.
-    const { a, b } = await founderPages(browser);
-    const desk = await openDisputeCase(a, 'p2p.disputes', tradeId);
-    await expect(desk.getByTestId('dispute-evidence')).toContainText(evidence);
-    await desk.getByRole('button', { name: ruleAs, exact: true }).click();
-    await desk.getByLabel(/^Why/).fill('LOCAL TEST the evidence was read');
-    const typed = `${phrase} ${tradeId.slice(0, 8)}`;
-    await desk.getByLabel(/to confirm$/).fill(typed);
-    await desk.getByRole('button', { name: /^Ask a second person to approve/ }).click();
-    await expect(desk.getByTestId('packet-made')).toBeVisible({ timeout: 60_000 });
-    const packet = (await desk.getByLabel('Request packet', { exact: true }).inputValue()).trim();
-    const deskB = await openDisputeCase(b, 'p2p.disputes', tradeId);
-    await deskB.getByLabel('Request packet', { exact: true }).fill(packet);
-    await deskB.getByLabel(/to approve or run it$/).fill(typed);
-    await deskB.getByRole('button', { name: 'Approve this request', exact: true }).click();
-    await expect(deskB.getByTestId('step-reply')).toContainText('Approved.');
-    await desk.getByLabel(/to approve or run it$/).fill(typed);
-    await desk.getByRole('button', { name: 'Run the approved request', exact: true }).click();
-    await expect(desk.getByTestId('dispute-sign')).toBeVisible({ timeout: 60_000 });
-
-    // The ruling alone moves nothing, nor does the first judge's signature; the second one's pays the person ruled for.
-    const winner = privateKeyToAccount(resolution === 'release' ? buyerRun.key() : state.sellerWallet).address;
-    const before = await usdOf(winner);
-    const first = await judgeSigns(a, judgeKey(1), tradeId);
-    await expect(first.getByTestId('dispute-signed-by')).toContainText('One more judge must sign', { timeout: 60_000 });
-    expect(await usdOf(winner)).toBe(before);
-    const second = await judgeSigns(b, judgeKey(2), tradeId);
-    await expect(second.getByTestId('dispute-paid')).toBeVisible({ timeout: 60_000 });
-    expect((await usdOf(winner)) - before).toBe(UNITS);
-
-    await buyerSide.page.reload();
-    await expect(buyerSide.page.getByTestId('order-deal-state')).toHaveText(moved, { timeout: 30_000 });
-    expect(await p2p(await api(state.buyer)).query('trades.get', { tradeId })).toMatchObject(
-      resolution === 'release' ? { status: 'released', resolution: 'released' } : { status: 'cancelled', resolution: 'refunded' },
-    );
-    expect(await ledgerTradeEscrow(state.sellerId, tradeId)).toBeNull();
-    await buyerSide.context.close();
-    await sellerSide.context.close();
-  });
-}
