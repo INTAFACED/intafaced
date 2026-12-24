@@ -298,6 +298,7 @@ function baseEnv() {
     LANG: 'en_US.UTF-8',
     TMPDIR: path.join(STATE, 'tmp'),
     LOCAL_STACK_STATE: STATE,
+    MALLOC_ARENA_MAX: process.env.MALLOC_ARENA_MAX || '2',
     ...slotEnv(),
   };
 }
@@ -719,7 +720,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
     const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
-    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const v8Flags = `--max-semi-space-size=2${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
     const hostBase = {
       ...baseEnv(),
       NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
@@ -2054,7 +2055,13 @@ async function startNats() {
     P.natsConf,
     `host: ${HOST}\nport: ${PORTS.nats}\nhttp: ${HOST}:${PORTS.natsMonitor}\nserver_name: local-test-stack\njetstream {\n  store_dir: "${P.natsdata}"\n}\n`,
   );
-  const pid = startProc('nats', [P.nats, '-c', P.natsConf], baseEnv(), STATE);
+  const natsEnv = {
+    ...baseEnv(),
+    GOMAXPROCS: '2',
+    GOGC: '30',
+    GOMEMLIMIT: pgDurable() ? '32MiB' : '14MiB',
+  };
+  const pid = startProc('nats', [P.nats, '-c', P.natsConf], natsEnv, STATE);
   await waitHealthy('nats', `http://${HOST}:${PORTS.natsMonitor}/healthz`, pid, 30_000);
 }
 
