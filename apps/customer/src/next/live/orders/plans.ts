@@ -4,7 +4,8 @@
  */
 import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
-import { add, dec, str, times, ZERO } from './amounts';
+import { add, dec, str, times, ZERO, type Scaled } from './amounts';
+import { kept, once } from './aside';
 import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
@@ -82,17 +83,30 @@ const total = (amounts: readonly (string | null | undefined)[]): string | null =
   return each.some((one) => one === null) ? null : str(each.reduce<bigint>((sum, one) => add(sum, one!), ZERO));
 };
 
-/** The account once all of them are done: what each of them changes, added up. Null as soon as one of them isn't known. */
-function afterAll(plans: readonly Plan[]): Preview['after'] {
+/**
+ * The account once all of them are done: what each of them changes, added up. Null as soon as one of them isn't known. `rest`: nothing stays
+ * open, and this is what orders in other markets keep.
+ */
+function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['after'] {
   const of = (key: keyof Preview['after']): string | null => {
     const each = plans.map(({ preview: { before, after } }) => [dec(before[key]), dec(after[key])] as const);
     if (each.some(([was, is]) => was === null || is === null)) return null;
-    const all = each.reduce<bigint>((sum, [was, is]) => sum + (is! - was!), each[0]![0]!);
-    // Read a moment apart, the account can say less than its trades together; then nobody knows.
-    return key === 'marginUsed' && all < ZERO ? null : str(all);
+    const began = each[0]![0]!;
+    const change = each.reduce<bigint>((sum, [was, is]) => sum + (is! - was!), ZERO);
+    if (key !== 'marginUsed') return str(add(began, change));
+    const left = once(began, -change, rest ?? ZERO, rest !== null);
+    return left === null ? null : str(left);
   };
   return { equity: of('equity'), free: of('free'), marginUsed: of('marginUsed') };
 }
+
+/** What the orders in every other market keep. */
+const restOf = (orders: Whole['orders'], going: readonly string[]): Scaled | null =>
+  orders &&
+  kept(
+    orders.filter((o) => !going.includes(o.symbol)),
+    { summary: null, orders, positions: [] },
+  );
 
 /** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
 export function together(
@@ -160,7 +174,7 @@ export function together(
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      ...(closing ? { after: afterAll(plans) } : {}),
+      after: afterAll(plans, closing && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
     },
   };
 }

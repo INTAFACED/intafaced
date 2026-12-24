@@ -59,8 +59,9 @@ describe('close everything', () => {
     // What stood behind both of them comes free, 4,000 and 1,200, and not only what the first one had.
     const { before, after, fee } = made.preview;
     expect(Number(after.marginUsed)).toBe(Number(before.marginUsed) - 5_200);
-    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee), 6);
-    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee), 6);
+    // Both close one step away from the price they stand at: 0.40 and 0.20 beside the fee.
+    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee) - 0.6, 6);
+    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee) - 0.6, 6);
     expect(made.words).toBe(
       'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Each stop stays until its position is closed.',
     );
