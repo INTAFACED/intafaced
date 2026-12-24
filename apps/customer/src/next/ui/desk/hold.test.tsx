@@ -25,6 +25,7 @@ let speaks = () => {};
 let silent = false;
 /** What the person hasn't allowed yet. */
 let missing: { words: string; start(): Promise<void> } | null = null;
+let quote: Known<never> = { is: 'loading' };
 /** Read again, and with less known: that is what a slow exchange does to the page. */
 let now: Live<readonly Position[]>;
 const plug = partial<Plug>({
@@ -34,7 +35,7 @@ const plug = partial<Plug>({
   markets: live([]),
   holds: live([]),
   who: live({ as: 'person', name: null, blocked: null }) as never,
-  quote: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {} }),
+  quote: () => ({ read: () => quote, watch: () => () => {} }),
   async review(draft) {
     if (silent) await new Promise<void>((go) => (speaks = go));
     if (missing) return { refused: 'next.fee_not_allowed', words: 'Agree to the INTAFACED fee first.', next: missing };
@@ -96,6 +97,7 @@ beforeEach(async () => {
   localStorage.clear();
   sent.length = 0;
   silent = false;
+  quote = { is: 'loading' };
   missing = null;
   tell.mockClear();
   now = live([{ ...position, openedAt: null }], 'old');
@@ -200,4 +202,42 @@ test('what is still to be allowed is one press in the review, and then the same 
   await pass(1_000);
   expect(said()).toContain('Confirm close half');
   expect(sent).toEqual([]);
+});
+
+// Catches: a press on Confirm that sent nothing and showed a new review as if it were the first.
+test('a press that sends nothing, because the price stood still, says so once', async () => {
+  const fresh = () => (quote = { is: 'known', value: {} as never, at: Date.now() });
+  fresh();
+  const buy: Draft = {
+    do: 'open',
+    kind: 'market',
+    market: 'ETH-PERP',
+    side: 'long',
+    size: { in: 'base', amount: '0.25' },
+    stop: 'none',
+  } as never;
+  const shell = { review: () => {}, popup: () => {}, tell, market: 'ETH-PERP' };
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={shell as never}>
+          <Review draft={buy} close={() => {}} accepted={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  await pass(1_000);
+  quote = { is: 'known', value: {} as never, at: Date.now() - 60_000 };
+  await act(async () => button('Confirm').click());
+  fresh();
+  await pass(1_000);
+  expect(sent).toEqual([]);
+  expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe('Not sent: the price had stopped updating. Check it again.');
+  // This one goes out: while it is on its way, nothing may still say that it wasn't sent.
+  answers = () => new Promise(() => {});
+  await act(async () => button('Confirm').click());
+  await pass(1_000);
+  expect(sent).toHaveLength(1);
+  expect(said()).toContain('Sending…');
+  expect(said()).not.toContain('Not sent');
 });
