@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Holding, Live, Market, Plug, Quote } from '../../plug.ts';
+import type { Account, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -108,4 +108,46 @@ it('never answers something to do with a figure', () => {
     'buy the top coin',
   ])
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
+});
+
+// Catches: a risk told too small. A stop that closes a part of a trade was counted as if it closed all of it, and of two trades in one coin only the first counted.
+it('counts every trade in a coin, and no stop as safe that closes only a part', () => {
+  const trade = (market: string, side: 'long' | 'short', stop: Partial<Exit> | null) =>
+      partial<Position>({
+        market,
+        side,
+        size: '1',
+        mark: '50000',
+        value: '50000',
+        leverage: '5',
+        profit: '0',
+        guardsRead: 'known',
+        stop: stop && partial<Exit>(stop),
+      }),
+    both = partial<Asset>({ ...asset, markets: ['BTC-PERP', 'other:BTC-PERP'] }),
+    plug = (...positions: readonly Position[]): Plug => ({
+      ...plugWith('5000', {}),
+      holdings: live([]),
+      positions: live(positions),
+      whatIf: (prices) =>
+        partial<ReturnType<Plug['whatIf']>>({
+          change: String(positions.reduce((n, p) => n + (Number(prices[p.market] ?? 50000) - 50000) * (p.side === 'long' ? 1 : -1), 0)),
+          positions: [],
+        }),
+      daily: partial<MarketsPart>({
+        find: (w: string) => (/^(btc|bitcoin)$/i.test(w) ? [partial<Found>({ asset: both })] : []),
+        asset: () => live(both),
+        assets: live([both]),
+      }),
+    });
+  const risk = 'how much can i lose';
+  expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
+    'From now, your trades can lose $1,000.00 down to the stop',
+  );
+  const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
+  expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
+  expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
+  const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
+  expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
+  expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
 });
