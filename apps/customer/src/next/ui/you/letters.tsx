@@ -110,7 +110,11 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
                 className={`two${x.is === 'answered' ? ' new' : ''}`}
                 face="mail"
                 name={x.title}
-                more={`${when(x.at)}, ${x.number}`}
+                more={
+                  <>
+                    {when(x.at)}, <span data-open>{x.number}</span>
+                  </>
+                }
                 end={IS[x.is]}
                 press={() => go({ do: 'letter', id: x.id })}
               />
@@ -156,7 +160,8 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
   return (
     <div className="y-form">
       <p className="y-lead">
-        {one.number}.{' '}
+        {/* It is a name and no amount: it stays when amounts are hidden. */}
+        <span data-open>{one.number}</span>.{' '}
         {one.is === 'with us'
           ? 'We have it. The answer comes here.'
           : one.is === 'answered'
