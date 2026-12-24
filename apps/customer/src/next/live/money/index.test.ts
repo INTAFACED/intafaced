@@ -249,6 +249,46 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
   });
+  // Catches: months of trades worked out again at every answer that says nothing new, which kept an open page busy with nothing.
+  it('works out a trade once, and again only when the exchange says something else about it', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const looked = { trades: 0, deposits: 0 };
+    const count = <T extends object>(what: keyof typeof looked, amount: string, row: T) =>
+      Object.defineProperty(row, 'amount', { enumerable: true, get: () => ((looked[what] += 1), amount) });
+    const day = new Date(Date.now() - 86_400_000).toISOString();
+    const rest = { venueClientOrderId: null, symbol: 'ETH-USDC', side: 'buy', price: '2000', role: 'taker', realisedPnl: null };
+    const trade = (fillId: string, amount: string) =>
+      count('trades', amount, { ...rest, fillId, venueFee: '1', builderFee: '0', feeAsset: 'USDC', filledAt: day });
+    const deposit = (arrivalId: string, amount: string) =>
+      count('deposits', amount, { arrivalId, kind: 'deposit', asset: 'USDC', arrivedAt: new Date().toISOString() });
+    const [first, second, came] = [trade('x', '0.1'), trade('y', '0.2'), deposit('1:0x1', '1000')];
+    w.answers.set('next-fills-all:0xann', ok([first, second]));
+    w.answers.set('next-arrived:0xann', ok([came]));
+    const { listed } = await import('./lists');
+    const reading = (key: string) => w.readings.get(`${key}:0xann`)!;
+    const moved = () => {
+      const now = listed.read();
+      return 'value' in now ? now.value.moved : [];
+    };
+    const [before, once] = [moved(), { ...looked }];
+    expect(before).toHaveLength(3);
+
+    // the same deposits, read again a moment later
+    reading('next-arrived').set({ ...(reading('next-arrived').read() as object), at: 2_000 });
+    expect(moved()).toBe(before);
+    expect(looked).toEqual(once);
+
+    // one more of them, and the trades are still the same two
+    reading('next-arrived').set(ok([came, deposit('1:0x2', '7')]));
+    expect(moved().map((one) => one.amount)).toContain('7');
+    expect(looked.trades).toBe(once.trades);
+
+    // the exchange corrects one trade
+    reading('next-fills-all').set(ok([trade('x', '0.3'), second]));
+    expect(moved().map((one) => one.more)).toEqual(expect.arrayContaining(['0.3 at 2000', '0.2 at 2000']));
+    expect(moved()).toHaveLength(4);
+  });
   // Catches: "In the last 24 hours" standing empty until the price history of every coin was read, and a coin's own day that is another figure than
   // its line under that sum.
   it('knows the last 24 hours without any price history, and each coin says the same as the sum', async () => {
