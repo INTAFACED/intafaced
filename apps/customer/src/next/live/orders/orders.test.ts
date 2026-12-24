@@ -38,6 +38,8 @@ function world() {
     account: true,
     /** What the account says is set aside for all its trades. */
     aside: '0',
+    /** The trade has a margin of its own. */
+    apart: false,
     ask: '3000',
     askAt: 0,
     exitsWithEntry: true,
@@ -168,7 +170,7 @@ function world() {
               markPrice: '3000',
               liquidationPrice: { known: false },
               unrealisedPnl: '0',
-              marginMode: 'cross',
+              marginMode: state.apart ? 'isolated' : 'cross',
               leverageBps: 50_000,
               margin: '100',
             },
@@ -711,6 +713,17 @@ describe('what isn’t known', () => {
       free: str(sub(add(dec(free)!, was), fee)),
       marginUsed: str(sub(dec(marginUsed)!, was)),
     });
+  });
+
+  // An isolated trade's own margin may hold its open result or not: a sum from it told somebody with a loss of more to use than there is.
+  it('says that it doesn’t know what comes free of an isolated trade', async () => {
+    const w = world();
+    w.state.aside = '1000';
+    w.state.apart = true;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const { preview } = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+    expect(preview.after).toEqual({ equity: str(sub(dec(preview.before.equity)!, dec(preview.fee)!)), free: null, marginUsed: null });
   });
 
   it('is asked for: the account’s own fee, and what this size costs in the book', async () => {

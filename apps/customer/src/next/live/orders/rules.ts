@@ -767,7 +767,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const stands = stays && standsOn(stays, f);
   const fee = brings === null ? null : str(sub(dec(result)!, brings));
   /** What was set aside for what closes, rounded down: nobody is told of a cent more to use than there is. */
-  const aside = dec(position.margin);
+  // An isolated trade's margin may or may not hold its open result already, so nobody knows what of it comes free.
+  const aside = position.marginMode === 'isolated' ? null : dec(position.margin);
   const freed = aside === null ? null : str(whole ? aside : (aside * dec(size)!) / dec(position.size)!);
   const used = less(preview.before.marginUsed, freed);
   return {
