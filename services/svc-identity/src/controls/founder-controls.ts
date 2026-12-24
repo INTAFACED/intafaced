@@ -218,12 +218,11 @@ function fingerprint(actorId: string | null, input: unknown): string {
 }
 /** Runs in the caller's transaction when it holds one; that caller then commits, retries and shapes the failure. */
 async function transactionOr<T>(
-  held: TransactionSql | undefined,
-  sql: Sql,
+  on: { readonly held: TransactionSql | undefined; readonly sql: Sql },
   fn: (tx: TransactionSql) => Promise<T>,
   options: TransactionOptions,
 ): Promise<T> {
-  return held ? fn(held) : transaction(sql, fn, options);
+  return on.held ? fn(on.held) : transaction(on.sql, fn, options);
 }
 
 function storageError(error: unknown): FounderControlError {
@@ -506,8 +505,7 @@ export class FounderControls {
     const hash = fingerprint(actorId, input);
     try {
       return await transactionOr(
-        held,
-        this.sql,
+        { held, sql: this.sql },
         async (tx) => {
           await this.lock(tx);
           const actor = await this.actor(tx, context, targetId);
@@ -624,8 +622,7 @@ export class FounderControls {
     const door = this.tradeOpsRefusal(context);
     try {
       return await transactionOr(
-        held,
-        this.sql,
+        { held, sql: this.sql },
         async (tx) => {
           await this.lock(tx);
           const [clock] = await tx<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
