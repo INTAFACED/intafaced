@@ -129,6 +129,7 @@ process.once('SIGTERM', () => {
     const health = await hostRequest(sock, 'GET', '/health');
     assert.equal(health.status, 200, `host control socket came up (stderr: ${stderr})`);
     assert.equal(health.body.ok, true);
+    assert.ok(health.body.memory?.heapUsed > 0, 'host health reports live heap usage');
 
     const [startA, startB] = await Promise.all([
       hostRequest(sock, 'POST', '/start', {
