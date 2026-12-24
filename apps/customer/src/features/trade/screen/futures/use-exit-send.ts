@@ -6,6 +6,7 @@ import { exitMoved } from './accepted-moves';
 import { guardsNow, samePrice } from './exit-figures';
 import type { ExitReview, LineKind } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
+import { movesUnderWay } from './moves-under-way';
 import { distanceOf, keepStopDistance } from './stop-distance';
 import { useHeldExit, type HeldExit } from './use-held-exit';
 import { GONE } from './use-move-trigger';
@@ -131,8 +132,9 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
   useWhenSet(waiting && restsAt(waiting, waiting.to) ? waiting : null, (asked) => {
     const { symbol, kind, to, from, orderId } = asked;
     setWaiting(null);
-    if (from !== null && orderId !== null && restsAt(asked, from)) void clearOld({ ...asked, from, orderId });
-    else setNote(heldNote(symbol, kind, to));
+    if (from !== null && orderId !== null && restsAt(asked, from)) return void clearOld({ ...asked, from, orderId });
+    if (orderId !== null) movesUnderWay.gone(orderId);
+    setNote(heldNote(symbol, kind, to));
   });
   useHeldExit(note?.held ?? null, openOrders, () => setNote(null));
   /** The old one went without this press, such as from another tab. */
@@ -140,9 +142,10 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
   const restsAlone = (old: OldExit) =>
     restsAt({ symbol: old.symbol, kind: old.role === 'stop_loss' ? 'stop' : 'target' }, old.to) &&
     !openOrders?.some((o) => o.venueClientOrderId?.toLowerCase() === old.id.toLowerCase());
-  useWhenSet(both && restsAlone(both) ? both : null, (old) =>
-    setNote(heldNote(old.symbol, old.role === 'stop_loss' ? 'stop' : 'target', old.to)),
-  );
+  useWhenSet(both && restsAlone(both) ? both : null, (old) => {
+    movesUnderWay.gone(old.id);
+    setNote(heldNote(old.symbol, old.role === 'stop_loss' ? 'stop' : 'target', old.to));
+  });
 
   return { send, note, setNote, waiting, takeOldOff };
 }

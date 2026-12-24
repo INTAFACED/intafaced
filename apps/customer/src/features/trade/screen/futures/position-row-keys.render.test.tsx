@@ -271,6 +271,25 @@ it('a stop that can lose more opens its review only with Shift and Enter, and th
   expect(moves).toEqual([]);
 });
 
+// Catches: a stop for a part moved from its row as if it covered the whole position, which the same move on the chart does say.
+it('the review of a stop that covers a part says that the rest has none', async () => {
+  const covered = () => sheet()?.querySelector('[data-testid="stops-cover-after"]')?.textContent;
+  orders = orders.map((one) => (one.symbol === 'AAA-PERP' ? { ...one, amount: '0.5', remaining: '0.5' } : one));
+  await draw();
+  for (const [symbol, nearer, words] of [
+    ['AAA-PERP', 'ArrowUp', 'The stops cover 0.5 of 2. The rest has no stop.'],
+    ['BBB-PERP', 'ArrowDown', undefined],
+  ] as const) {
+    await pickUp(symbol);
+    await press(nearer);
+    await press('Enter');
+    expect([sheet()?.textContent?.includes(symbol.slice(0, 3)), covered()]).toEqual([true, words]);
+    await act(async () => [...sheet()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click());
+    await pass(10);
+    await press('Escape', { on: row(symbol) });
+  }
+});
+
 // Catches: a change kept, and sent to whatever rests there now, after its stop or its position went away.
 it('the change is dropped and says why when the stop goes or the position changes sides', async () => {
   await draw();

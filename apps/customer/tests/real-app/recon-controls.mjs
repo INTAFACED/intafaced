@@ -275,7 +275,7 @@ export async function awaitAlerts(page, controlId, want, message) {
         }
         return want(rows);
       },
-      { message, timeout: 150_000, intervals: [5_000] },
+      { message, timeout: 150_000, intervals: [1_000] },
     )
     .toBe(true);
   await poll.catch((error) => {

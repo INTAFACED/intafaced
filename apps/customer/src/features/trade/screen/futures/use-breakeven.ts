@@ -17,7 +17,8 @@ import { closeOrder } from './close-order';
 import { lostClosesOf, sendClose } from './closes-asked';
 import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
-import { runExitMove } from './exit-move-steps';
+import { runExitMove, type ExitMoveStep } from './exit-move-steps';
+import { attend, movesUnderWay, writtenDown, type LeftExit } from './moves-under-way';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
@@ -44,6 +45,8 @@ export interface BreakevenFacts extends BreakevenAsk {
   readonly answer: BreakevenAnswer;
   readonly position: VenuePosition;
   readonly stopsNow: readonly string[];
+  /** Those that the new one takes the place of. */
+  readonly old: readonly LeftExit[];
   readonly assets: { readonly base: string; readonly quote: string } | null;
   readonly readAt: string;
   readonly thenCloses: PartClose | null;
@@ -102,7 +105,11 @@ export function useBreakeven(
     const position = positions.data.value.find((p) => holds(p, ask.symbol));
     if (!position) return unsent(t('Line position gone', { symbol: deskName(ask.symbol) }));
     const market = marketOf(ask.symbol);
-    const stopsNow = orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price);
+    const stops = orders.data.value.filter((o) => isStopOf(position, o));
+    const replaces = new Set(answer.data.replaces.map((id) => id.toLowerCase()));
+    const old = stops.flatMap(({ venueClientOrderId: id, trigger }): LeftExit[] =>
+      id && replaces.has(id.toLowerCase()) ? [{ id, price: trigger!.price, on: 'venue' }] : [],
+    );
     const part = ask.closes === undefined ? null : await partOfIt(ask.closes, position, market);
     if (typeof part === 'string') return unsent(part);
     return {
@@ -113,7 +120,8 @@ export function useBreakeven(
         signer: chosen.signer,
         answer: answer.data,
         position,
-        stopsNow,
+        stopsNow: stops.map((o) => o.trigger!.price),
+        old,
         assets: market ? { base: deskName(market.baseAsset), quote: market.quoteAsset } : null,
         readAt: positions.data.asOf,
         thenCloses: part,
@@ -247,47 +255,68 @@ export function useBreakeven(
       samePrice(answer.quantity, reviewed.answer.quantity) &&
       answer.side === closingSide(reviewed.position.side) &&
       [...answer.replaces].sort().join() === [...reviewed.answer.replaces].sort().join();
+    const leaves = writtenDown({
+      owner,
+      symbol,
+      role: 'stop_loss',
+      name: clientOrderId,
+      to: reviewed.answer.triggerPrice,
+      old: [...reviewed.old],
+    });
+    const words = ({ message: detail, code, unknown }: StepRefusal, placed: boolean): BreakevenNote => {
+      const price = displayAmount(reviewed.answer.triggerPrice);
+      const done = doneNote(reviewed.answer, symbol);
+      if (unknown === 'cancel_stop') return { tone: 'bad', text: t('Breakeven old unknown', { price }), code };
+      if (unknown !== 'place_stop') return { tone: 'bad', text: t(placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code };
+      // Seeing the new one isn't all of it while an old one has to go: the desk says what became of those two.
+      const seen = reviewed.old.length === 0 ? { held: done.held, onceHeld: done.text } : {};
+      return { tone: 'bad', text: t('Breakeven unknown', { price }), code, ...seen };
+    };
+    const free = attend('sends', [clientOrderId, ...reviewed.old.map((one) => one.id)]);
     try {
       let first = true;
-      const end = await runExitMove<StepRefusal>(MOST_CALLS, async () => {
+      const step = async (): Promise<ExitMoveStep<StepRefusal>> => {
         const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer }));
         if (!answer.ok) return { kind: 'refused', refusal: { message: answer.message, code: answer.code ?? null }, again: true };
         if (first && !sameAsReviewed(answer.data))
           return { kind: 'refused', refusal: { message: t('Breakeven changed'), code: null }, again: false };
         first = false;
         for (const step of answer.data.steps) {
-          const result = await sign(step, { intent: null, signatures: exitSignatures }).catch(() => null);
+          const places = step.does === 'place_stop';
+          const result = await sign(step, { intent: null, signatures: exitSignatures, ...(places ? { around: leaves } : {}) }).catch(
+            () => null,
+          );
           if (result === null || result.kind === 'unknown') {
-            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared);
-            return { kind: 'refused', refusal: { message: '', code: null, unknown: step.does }, again: false };
+            if (places) exitUnanswered(stopOf(reviewed), step.prepared);
+            const refusal = { message: '', code: null, unknown: step.does };
+            // Our service names an old one to cancel only while the new one rests.
+            return { kind: 'refused', refusal, again: !places || reviewed.old.length > 0, stands: places ? 'unknown' : 'yes' };
           }
-          if (step.does === 'place_stop' && result.kind === 'outcome') exitAnswered(stopOf(reviewed));
+          if (places && result.kind === 'outcome') exitAnswered(stopOf(reviewed));
           const refused = refusalOf(result, (r) => outcomeText(v, r));
-          if (refused) return { kind: 'refused', refusal: refused, again: mayPass(result) };
+          if (refused) {
+            const stands = !places ? 'yes' : result.kind === 'outcome' ? 'no' : undefined;
+            return { kind: 'refused', refusal: refused, again: mayPass(result), ...(stands ? { stands } : {}) };
+          }
         }
         if (answer.data.next !== 'done') return { kind: 'more', placed: answer.data.steps.some((step) => step.does === 'place_stop') };
         note = doneNote(answer.data, symbol);
         moved = true;
         return { kind: 'done' };
-      });
+      };
+      const end = await runExitMove<StepRefusal>(MOST_CALLS, step, (refusal, placed) => say(words(refusal, placed)));
       if (end.kind === 'refused') {
-        const { message: detail, code } = end.refusal;
-        const price = displayAmount(reviewed.answer.triggerPrice);
-        const done = doneNote(reviewed.answer, symbol);
-        moved = end.placed || end.refusal.unknown === 'cancel_stop';
-        note =
-          end.refusal.unknown === 'place_stop'
-            ? { tone: 'bad', text: t('Breakeven unknown', { price }), code, held: done.held, onceHeld: done.text }
-            : end.refusal.unknown === 'cancel_stop'
-              ? { tone: 'bad', text: t('Breakeven old unknown', { price }), code }
-              : { tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code };
+        moved = end.placed;
+        note = words(end.refusal, moved);
       }
+      if (moved && end.kind === 'done') for (const { id } of reviewed.old) movesUnderWay.gone(id);
       if (end.kind === 'unfinished') note = { tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null };
       if (note) say(await closePart(reviewed, note, moved));
     } catch {
       const stands = reviewed.thenCloses ? await standsNow(symbol) : '';
       say({ tone: 'bad', text: `${t('No answer')} ${stands}`.trim(), code: null });
     } finally {
+      free();
       onChanged();
     }
   }

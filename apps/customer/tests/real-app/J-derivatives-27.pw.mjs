@@ -715,155 +715,161 @@ async function settlementOf(page, owner, event) {
   return { settled: mine[0], row };
 }
 
-test(`${J} #9 the market's deployer halts it while the position is open: orders cancelled and the position settled at the venue's mark price, both as the venue reports them, with the time; no new open until the venue resumes the market`, async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  if (!state().margined) throw new Error(`${J} #7 moved no collateral into ${MARGINED}'s margin, so this step has none to trade with`);
-  const { owner, wallet, account } = await marginedDesk(page);
-  const { userId } = await api(account);
-  const { position, order } = await holdAndRest(page, owner);
-  const ledgerBefore = await ledgerOf(userId);
-  const marginBefore = await marketMargin(owner);
-  const { displayName } = await venueInfo();
-  try {
-    expect((await testVenue('/test/set-mark', { symbol: MARGINED, price: SETTLE_MARK })).status).toBe(200);
-    const halted = await testVenue('/test/deployer-halt', { symbol: MARGINED });
-    expect(halted.status, JSON.stringify(halted.body)).toBe(200);
-    const event = halted.body.event;
-    expect(event).toMatchObject({ kind: 'deployer_halt', settlementPrice: SETTLE_MARK, reopenedAt: null });
-    const m = await marginedMarket();
-    expect(m.status).toBe('halted');
-    expect(m.lastEvent).toEqual({ known: true, value: event });
+// The venue publishes neither event yet (journeys.json, `waits`), and a money step that fails and then passes still counts as
+// failed, so a second try can change nothing: each is tried once, which is over a minute less on every run.
+test.describe(() => {
+  test.describe.configure({ retries: 0 });
 
-    // The desk shows the venue's report: the halt, its time, the mark every position settled at, and no new open.
-    const shown = rules(page).getByTestId('venue-market-event');
-    await expect(shown).toHaveAttribute('data-kind', 'deployer_halt', { timeout: 20_000 });
-    await expect(shown).toHaveAttribute('data-at', event.eventAt);
-    await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
-      `${displayName} reports ${MARGINED} halted by its deployer at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}.`,
-    );
-    await expect(shown.getByTestId('venue-market-event-state')).toHaveText(`No new open on ${MARGINED} until the venue resumes it.`);
+  test(`${J} #9 the market's deployer halts it while the position is open: orders cancelled and the position settled at the venue's mark price, both as the venue reports them, with the time; no new open until the venue resumes the market`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    if (!state().margined) throw new Error(`${J} #7 moved no collateral into ${MARGINED}'s margin, so this step has none to trade with`);
+    const { owner, wallet, account } = await marginedDesk(page);
+    const { userId } = await api(account);
+    const { position, order } = await holdAndRest(page, owner);
+    const ledgerBefore = await ledgerOf(userId);
+    const marginBefore = await marketMargin(owner);
+    const { displayName } = await venueInfo();
+    try {
+      expect((await testVenue('/test/set-mark', { symbol: MARGINED, price: SETTLE_MARK })).status).toBe(200);
+      const halted = await testVenue('/test/deployer-halt', { symbol: MARGINED });
+      expect(halted.status, JSON.stringify(halted.body)).toBe(200);
+      const event = halted.body.event;
+      expect(event).toMatchObject({ kind: 'deployer_halt', settlementPrice: SETTLE_MARK, reopenedAt: null });
+      const m = await marginedMarket();
+      expect(m.status).toBe('halted');
+      expect(m.lastEvent).toEqual({ known: true, value: event });
 
-    // The position settled at the venue's mark, and the order cancelled, as the venue records them.
-    expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED)).toEqual([]);
-    expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === MARGINED)).toEqual([]);
-    expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: order.venueClientOrderId })).value).toMatchObject({
-      status: 'canceled',
-    });
-    const { settled, row } = await settlementOf(page, owner, event);
-    expect(settled).toMatchObject({ kind: 'deployer_halt', side: 'long', price: event.settlementPrice });
-    expect(sameDecimal(settled.size, position.size)).toBe(true);
-    expect(settled.cancelledOrders).toEqual([order.venueClientOrderId]);
-    // Its result is the venue's: (mark - entry) x size on the long it settled.
-    expect(
-      sameDecimal(
-        settled.realisedPnl,
-        fromUnits(((toUnits(SETTLE_MARK) - toUnits(position.entryPrice)) * toUnits(position.size)) / toUnits('1')),
-      ),
-    ).toBe(true);
-    await expect(row).toHaveAttribute('data-kind', 'deployer_halt');
-    await expect(row.locator('[data-cell="why"]')).toHaveText('Its deployer halted it');
-    await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
-    await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
-    await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
-    await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
-    await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions' }).click();
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
-    // The margin and the result came back to the market's own account; our ledger posted nothing of the person's.
-    const marginAfter = await marketMargin(owner);
-    expect(sameDecimal(marginAfter.locked, '0')).toBe(true);
-    expect(fromUnits(toUnits(marginAfter.free))).toBe(
-      fromUnits(toUnits(marginBefore.free) + toUnits(marginBefore.locked) + toUnits(settled.realisedPnl)),
-    );
-    expect(await ledgerOf(userId)).toEqual(ledgerBefore);
+      // The desk shows the venue's report: the halt, its time, the mark every position settled at, and no new open.
+      const shown = rules(page).getByTestId('venue-market-event');
+      await expect(shown).toHaveAttribute('data-kind', 'deployer_halt', { timeout: 20_000 });
+      await expect(shown).toHaveAttribute('data-at', event.eventAt);
+      await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
+        `${displayName} reports ${MARGINED} halted by its deployer at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}.`,
+      );
+      await expect(shown.getByTestId('venue-market-event-state')).toHaveText(`No new open on ${MARGINED} until the venue resumes it.`);
 
-    // No new open until the venue resumes the market: refused in the venue's words before anything is signed.
-    const signedBefore = wallet.requests.length;
-    const submits = submitsOf(page);
-    const ticket = page.getByTestId('venue-ticket');
-    await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
-    await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill('1');
-    await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
-    await ticket.getByRole('button', { name: 'Review long' }).click();
-    await expect(ticket.getByRole('alert')).toContainText(`The venue refused it: ${MARGINED} is halted on ${displayName}`, {
-      timeout: 15_000,
-    });
-    await expect(page.getByTestId('venue-review')).toHaveCount(0);
-    await page.waitForTimeout(1_000);
-    expect(wallet.requests.length).toBe(signedBefore);
-    expect(submits).toHaveLength(0);
+      // The position settled at the venue's mark, and the order cancelled, as the venue records them.
+      expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED)).toEqual([]);
+      expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === MARGINED)).toEqual([]);
+      expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: order.venueClientOrderId })).value).toMatchObject({
+        status: 'canceled',
+      });
+      const { settled, row } = await settlementOf(page, owner, event);
+      expect(settled).toMatchObject({ kind: 'deployer_halt', side: 'long', price: event.settlementPrice });
+      expect(sameDecimal(settled.size, position.size)).toBe(true);
+      expect(settled.cancelledOrders).toEqual([order.venueClientOrderId]);
+      // Its result is the venue's: (mark - entry) x size on the long it settled.
+      expect(
+        sameDecimal(
+          settled.realisedPnl,
+          fromUnits(((toUnits(SETTLE_MARK) - toUnits(position.entryPrice)) * toUnits(position.size)) / toUnits('1')),
+        ),
+      ).toBe(true);
+      await expect(row).toHaveAttribute('data-kind', 'deployer_halt');
+      await expect(row.locator('[data-cell="why"]')).toHaveText('Its deployer halted it');
+      await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
+      await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
+      await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
+      await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
+      await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
+      await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions' }).click();
+      await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
+      // The margin and the result came back to the market's own account; our ledger posted nothing of the person's.
+      const marginAfter = await marketMargin(owner);
+      expect(sameDecimal(marginAfter.locked, '0')).toBe(true);
+      expect(fromUnits(toUnits(marginAfter.free))).toBe(
+        fromUnits(toUnits(marginBefore.free) + toUnits(marginBefore.locked) + toUnits(settled.realisedPnl)),
+      );
+      expect(await ledgerOf(userId)).toEqual(ledgerBefore);
 
-    // The venue resumes it, and the desk shows when, as the venue reports it.
-    expect((await testVenue('/test/market-status', { symbol: MARGINED, status: 'trading' })).status).toBe(200);
-    const resumed = (await marginedMarket()).lastEvent.value;
-    expect(resumed.reopenedAt).not.toBeNull();
-    await expect(shown.getByTestId('venue-market-event-state')).toHaveText(`The venue resumed ${MARGINED} at ${resumed.reopenedAt}.`, {
-      timeout: 20_000,
-    });
-  } finally {
-    await restoreMargined();
-  }
-});
+      // No new open until the venue resumes the market: refused in the venue's words before anything is signed.
+      const signedBefore = wallet.requests.length;
+      const submits = submitsOf(page);
+      const ticket = page.getByTestId('venue-ticket');
+      await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+      await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+      await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+      await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill('1');
+      await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
+      await ticket.getByRole('button', { name: 'Review long' }).click();
+      await expect(ticket.getByRole('alert')).toContainText(`The venue refused it: ${MARGINED} is halted on ${displayName}`, {
+        timeout: 15_000,
+      });
+      await expect(page.getByTestId('venue-review')).toHaveCount(0);
+      await page.waitForTimeout(1_000);
+      expect(wallet.requests.length).toBe(signedBefore);
+      expect(submits).toHaveLength(0);
 
-test(`${J} #10 holds a stock perpetual through a TEST split: the position settled and the market reopened as the venue reports them, with the time; my orders cancelled; the result of the settlement in my history`, async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  if (!state().margined) throw new Error(`${J} #7 moved no collateral into ${MARGINED}'s margin, so this step has none to trade with`);
-  const { owner, account } = await marginedDesk(page);
-  const { userId } = await api(account);
-  const { position, order } = await holdAndRest(page, owner);
-  const ledgerBefore = await ledgerOf(userId);
-  const { displayName } = await venueInfo();
-  try {
-    expect((await testVenue('/test/set-mark', { symbol: MARGINED, price: SETTLE_MARK })).status).toBe(200);
-    const split = await testVenue('/test/split', { symbol: MARGINED, ratio: SPLIT_RATIO });
-    expect(split.status, JSON.stringify(split.body)).toBe(200);
-    const event = split.body.event;
-    expect(event).toMatchObject({ kind: 'split', settlementPrice: SETTLE_MARK, splitRatio: SPLIT_RATIO });
-    expect(event.reopenedAt).not.toBeNull();
-    // The market reopened, as the venue reports it.
-    const m = await marginedMarket();
-    expect(m.status).toBe('trading');
-    expect(m.lastEvent).toEqual({ known: true, value: event });
-    const shown = rules(page).getByTestId('venue-market-event');
-    await expect(shown).toHaveAttribute('data-kind', 'split', { timeout: 20_000 });
-    await expect(shown).toHaveAttribute('data-reopened', event.reopenedAt);
-    await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
-      `${displayName} reports a ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
-    );
+      // The venue resumes it, and the desk shows when, as the venue reports it.
+      expect((await testVenue('/test/market-status', { symbol: MARGINED, status: 'trading' })).status).toBe(200);
+      const resumed = (await marginedMarket()).lastEvent.value;
+      expect(resumed.reopenedAt).not.toBeNull();
+      await expect(shown.getByTestId('venue-market-event-state')).toHaveText(`The venue resumed ${MARGINED} at ${resumed.reopenedAt}.`, {
+        timeout: 20_000,
+      });
+    } finally {
+      await restoreMargined();
+    }
+  });
 
-    // My orders cancelled, and the position settled, as the venue records them.
-    expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === MARGINED)).toEqual([]);
-    expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: order.venueClientOrderId })).value).toMatchObject({
-      status: 'canceled',
-    });
-    expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED)).toEqual([]);
-    // The page shows the position settled once its next read lands; until then the held row (and its
-    // "Exit orders XSTD-PERP" button) is still drawn, so the tab is pressed by its exact name, after the row is gone.
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
-    await expect(page.getByTestId('venue-blotter').getByText(order.venueClientOrderId)).toHaveCount(0);
+  test(`${J} #10 holds a stock perpetual through a TEST split: the position settled and the market reopened as the venue reports them, with the time; my orders cancelled; the result of the settlement in my history`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    if (!state().margined) throw new Error(`${J} #7 moved no collateral into ${MARGINED}'s margin, so this step has none to trade with`);
+    const { owner, account } = await marginedDesk(page);
+    const { userId } = await api(account);
+    const { position, order } = await holdAndRest(page, owner);
+    const ledgerBefore = await ledgerOf(userId);
+    const { displayName } = await venueInfo();
+    try {
+      expect((await testVenue('/test/set-mark', { symbol: MARGINED, price: SETTLE_MARK })).status).toBe(200);
+      const split = await testVenue('/test/split', { symbol: MARGINED, ratio: SPLIT_RATIO });
+      expect(split.status, JSON.stringify(split.body)).toBe(200);
+      const event = split.body.event;
+      expect(event).toMatchObject({ kind: 'split', settlementPrice: SETTLE_MARK, splitRatio: SPLIT_RATIO });
+      expect(event.reopenedAt).not.toBeNull();
+      // The market reopened, as the venue reports it.
+      const m = await marginedMarket();
+      expect(m.status).toBe('trading');
+      expect(m.lastEvent).toEqual({ known: true, value: event });
+      const shown = rules(page).getByTestId('venue-market-event');
+      await expect(shown).toHaveAttribute('data-kind', 'split', { timeout: 20_000 });
+      await expect(shown).toHaveAttribute('data-reopened', event.reopenedAt);
+      await expect(shown.getByTestId('venue-market-event-words')).toHaveText(
+        `${displayName} reports a ${SPLIT_RATIO} for 1 split on ${MARGINED} at ${event.eventAt}: every order on it was cancelled and every position settled at the mark price ${event.settlementPrice}. The venue reopened it at ${event.reopenedAt}.`,
+      );
 
-    // The result of the settlement in my history: the venue's own figures, with the time.
-    const { settled, row } = await settlementOf(page, owner, event);
-    expect(settled).toMatchObject({ kind: 'split', side: 'long', price: event.settlementPrice });
-    expect(sameDecimal(settled.size, position.size)).toBe(true);
-    expect(settled.cancelledOrders).toEqual([order.venueClientOrderId]);
-    await expect(row.locator('[data-cell="why"]')).toHaveText('A split');
-    await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
-    await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
-    await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
-    await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
-    await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
-    // The venue settles; our ledger posts nothing of the person's.
-    expect(await ledgerOf(userId)).toEqual(ledgerBefore);
-  } finally {
-    await restoreMargined();
-  }
+      // My orders cancelled, and the position settled, as the venue records them.
+      expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === MARGINED)).toEqual([]);
+      expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: order.venueClientOrderId })).value).toMatchObject({
+        status: 'canceled',
+      });
+      expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED)).toEqual([]);
+      // The page shows the position settled once its next read lands; until then the held row (and its
+      // "Exit orders XSTD-PERP" button) is still drawn, so the tab is pressed by its exact name, after the row is gone.
+      await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+      await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
+      await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+      await expect(page.getByTestId('venue-blotter').getByText(order.venueClientOrderId)).toHaveCount(0);
+
+      // The result of the settlement in my history: the venue's own figures, with the time.
+      const { settled, row } = await settlementOf(page, owner, event);
+      expect(settled).toMatchObject({ kind: 'split', side: 'long', price: event.settlementPrice });
+      expect(sameDecimal(settled.size, position.size)).toBe(true);
+      expect(settled.cancelledOrders).toEqual([order.venueClientOrderId]);
+      await expect(row.locator('[data-cell="why"]')).toHaveText('A split');
+      await expect(row.locator('[data-cell="position"]')).toHaveText(`Long ${settled.size}`);
+      await expect(row.locator('[data-cell="price"]')).toHaveText(settled.price);
+      await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
+      await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
+      await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
+      // The venue settles; our ledger posts nothing of the person's.
+      expect(await ledgerOf(userId)).toEqual(ledgerBefore);
+    } finally {
+      await restoreMargined();
+    }
+  });
 });
