@@ -5,7 +5,7 @@ import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import type { Draft, Order, Outcome, Plug, Position, Reviewed, Refused } from '../../plug';
+import type { Draft, Live, Order, Outcome, Plug, Position, Reviewed, Refused } from '../../plug';
 import {
   base,
   called,
@@ -45,6 +45,8 @@ import { isTrade, type Kept } from './after/receipt';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
+const idle: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+
 export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
   const { popup } = useShell();
   return (
@@ -224,8 +226,15 @@ function Confirm({
   const [acknowledged, acknowledge] = useState(false);
   const quote = market ? p.quote(market).read() : null;
   const online = useOnline();
+  // Protection on an owned coin reads the stops on that coin. Only futures have positions.
+  const listed = useFeed(p.markets);
+  const spot = d.do === 'protect' && listed.is === 'known' && listed.value.some((m) => m.id === market && m.kind === 'spot');
+  const owned = useFeed(spot && p.owned ? p.owned : idle);
+  const guardsMissing = spot
+    ? owned.is !== 'known' || owned.value.find((o) => o.market === market)?.stopsRead !== 'known'
+    : !current || current.guardsRead === 'old' || current.guardsRead === 'unknown';
   const stale =
-    (d.do === 'protect' && (!online || !current || current.guardsRead === 'old' || current.guardsRead === 'unknown')) ||
+    (d.do === 'protect' && (!online || guardsMissing)) ||
     ((d.do === 'open' || d.do === 'flip') && (!online || account.is !== 'known' || quote?.is !== 'known' || now - quote.at > 15000));
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
