@@ -11,7 +11,7 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf, workedOut, fromOf } from './index';
+import { beforeOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
 import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -292,4 +292,41 @@ it('counts only what was opened once the funding is known, and says from when th
     state: 'unread',
     words: 'What you paid in funding is known only since 24 Dec, so older trades can’t be counted.',
   });
+});
+
+// Catches: a screen writing a sentence of its own about an account that was read and not copied yet, which says something else a second later.
+it('says the same about an account that was only read, and nothing that isn’t known of it', () => {
+  const row = (symbol: string) => ({ symbol, side: 'short', size: '2', entryPrice: '50000', markPrice: '45000' });
+  const short = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'short',
+    mark: '45000',
+    value: '90000',
+    stop: null,
+    guardsRead: 'known',
+    liquidation: null,
+  });
+  const read = (part: Partial<ReadAccount>, orders: object[] = []) => {
+    const known = readingOf({
+      at: NOW,
+      trades: [short],
+      coins: [],
+      account: partial<ReadAccount['account']>({
+        positions: ['BTC-PERP', 'SOL-PERP'].map(row) as never,
+        orders: orders as never,
+        protections: [],
+      }),
+      whatIf: () => partial<WhatIf>({ change: '-4500', positions: [{ market: 'BTC-PERP', profit: '-4500', ends: null }] }),
+      ...part,
+    }).read();
+    return known.is === 'known' ? known.value : null;
+  };
+  expect(read({})?.first?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
+  expect(read({})?.past).toMatchObject({ state: 'unread', words: 'What was traded before comes along with the copy.' });
+  const two = { trades: [short, { ...short, market: 'SOL-PERP' }] };
+  expect(read(two)?.all.map((one) => one.id)).toEqual(['no stop', 'if everything moves']);
+  // an order elsewhere opens a trade on the way, at a price that isn't known
+  const opens = { symbol: 'ETH-PERP', side: 'buy', status: 'open', remaining: '2', reduceOnly: false, price: '2000' };
+  expect(read(two, [opens])?.all.map((one) => one.id)).toEqual(['no stop']);
+  expect(read({ trades: [{ ...short, guardsRead: 'unknown' }] })?.first?.id).not.toBe('no stop');
 });
