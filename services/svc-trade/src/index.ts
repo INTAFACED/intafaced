@@ -46,7 +46,7 @@ import { leadFollowing, leadVenueUsdc } from './copy/lead-conditions.js';
 import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
 import { registerSignalIntake } from './signals/intake-rest.js';
 import { createLiveTierClient } from './signals/live-tier.js';
-import { PlatformPauseDesk } from './copy/platform-pauses.js';
+import { PlatformPauseDesk, sameSymbol } from './copy/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
@@ -373,9 +373,28 @@ const venueSpotConditionals = userVenue
       now: () => new Date(),
     })
   : null;
+const platformPauses = new PlatformPauseDesk({
+  sql,
+  approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
+  now: () => new Date(),
+  leaderUserIdByRef: (leaderRef) => leaderDirectory.resolveLeaderId(undefined, leaderRef).catch(() => null),
+  // Bots and copies run on the venue's markets, most of which are not in our own list.
+  marketIdBySymbol: async (symbol) => {
+    const own = await trade.marketBySymbol(symbol);
+    if (own || !userVenue) return own?.id ?? null;
+    const { value } = await (await userVenue.venue()).markets(null);
+    return value.find((market) => sameSymbol(market.symbol, symbol))?.symbol ?? null;
+  },
+});
 const venueAlgo =
   userVenue && venueSpotConditionals
-    ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
+    ? new VenueAlgoOrders({
+        door: userVenue,
+        store: new SqlVenueAlgoStore(sql),
+        agent: venueSpotConditionals,
+        pauses: platformPauses,
+        now: () => new Date(),
+      })
     : null;
 venueAlgoRef = venueAlgo;
 const venueAutoTopUp = userVenue
@@ -578,13 +597,6 @@ liveRuns?.supervise();
 await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
-const platformPauses = new PlatformPauseDesk({
-  sql,
-  approvals: { consume: (input) => tradeOpsApprovals.consume(input) },
-  now: () => new Date(),
-  leaderUserIdByRef: (leaderRef) => leaderDirectory.resolveLeaderId(undefined, leaderRef).catch(() => null),
-  marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
-});
 const readPlatformPauses = () => platformPauses.snapshot();
 trade.bindPlatformPauses(readPlatformPauses);
 const venueCopy =

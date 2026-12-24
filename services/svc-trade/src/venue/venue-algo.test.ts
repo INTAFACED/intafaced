@@ -16,6 +16,7 @@ import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders, venueAlgoKey } from './venue-algo.js';
+import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
 import { TradeError } from '../spot/types.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -80,6 +81,8 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
   let algo: VenueAlgoOrders;
   let freeze: MemoryFreezeRead;
   let clock: number;
+  let pauses: PauseSnapshot;
+  let pausedMs: number;
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
@@ -168,7 +171,15 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       now,
     });
     store = new InMemoryVenueAlgoStore();
-    algo = new VenueAlgoOrders({ door, store, agent: spot, now });
+    pauses = NO_PAUSES;
+    pausedMs = 0;
+    algo = new VenueAlgoOrders({
+      door,
+      store,
+      agent: spot,
+      pauses: { snapshot: async () => pauses, symbolPausedMs: async () => pausedMs },
+      now,
+    });
     for (const [who, asset] of [
       [owner, 'USDC'],
       [owner, BASE],
@@ -378,6 +389,53 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0 });
     expect(failed.failure).toBe('your account is frozen, so our engine sent no order');
     expect(await openOrders()).toEqual([]);
+  });
+
+  // Catches: a staff pause that only says "paused" while new orders still start.
+  it('refuses to start while staff paused TWAP or this market, and still answers an order made before', async () => {
+    await approveAgent();
+    const body = twap();
+    const made = await algo.create(person, body, 'DE');
+    for (const paused of [{ botTypes: new Set(['twap']) }, { symbols: new Set([`${BASE}/USDC`]) }]) {
+      pauses = { ...NO_PAUSES, ...paused };
+      expect(await refusedWith(algo.create(person, twap(), 'DE'))).toEqual({ code: 'trade.bots_paused_by_platform' });
+      expect((await algo.create(person, body, 'DE')).id).toBe(made.id);
+    }
+    expect(store.rows.size).toBe(1);
+  });
+
+  // Catches: slices that go on while a market is paused, all missed slices at once after it, and a cancelled slice still sent.
+  it('holds its slices while staff paused the market, says so, can be cancelled, and goes on where it stopped', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const other = await algo.create(person, twap(), 'DE');
+    expect(await algo.tick()).toEqual({ sent: 2 });
+    const send = spot.sendAsAgent.bind(spot);
+    clock += MINUTE;
+    spot.sendAsAgent = async () => {
+      throw new Error('simulated worker crash after claim, before signing');
+    };
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    spot.sendAsAgent = send;
+
+    pauses = { ...NO_PAUSES, symbols: new Set([`${BASE}/USDC`]) };
+    clock += 10 * MINUTE;
+    pausedMs = 10 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    for (const { id: one } of [made, other])
+      expect(await algo.get(person, one)).toMatchObject({ pausedByPlatform: true, state: 'live', nextSliceIndex: 1, filledQty: '1' });
+    expect(await algo.cancel(person, other.id)).toMatchObject({ state: 'canceled', pausedByPlatform: false });
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, other.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 1, filledQty: '1' });
+
+    pauses = NO_PAUSES;
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ pausedByPlatform: false, status: 'active', nextSliceIndex: 2, filledQty: '2' });
+    clock += MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'completed', filledQty: '3' });
   });
 
   it('refuses by name what it does not run, what it cannot judge and what the account cannot cover', async () => {
