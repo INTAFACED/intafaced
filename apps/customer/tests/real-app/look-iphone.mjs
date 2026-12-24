@@ -1,5 +1,6 @@
 // A round through the phone in WebKit with an iPhone's bars, safe areas and keyboard: it looks and writes down, and stops at nothing. Never merged.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test } from './journey.mjs';
@@ -164,7 +165,44 @@ const audit = () => {
   return [...new Set(out)];
 };
 
-export function lookRound(size) {
+/** Keeps every answer the page gets from here on, without headers, cookies or anything named token, so that the same page can be opened again without a stack. */
+function recorder(page) {
+  const t0 = Date.now(),
+    all = { t0, http: {}, ws: [] },
+    jobs = [];
+  const clean = (x) => x.replace(/("(?:access|refresh|session|device)?_?token"\s*:\s*")[^"]+/gi, '$1gone');
+  const heard = (r) => {
+    const q = r.request(),
+      u = new URL(r.url());
+    if (!/^http/.test(u.protocol) || r.status() === 304) return;
+    const job = r
+      .body()
+      .then((b) => {
+        const type = r.headers()['content-type'] ?? '',
+          text = /json|text|javascript|css|svg/.test(type),
+          at = { status: r.status(), type, ...(text ? { text: clean(b.toString('utf8')) } : { b64: b.toString('base64') }) },
+          key = `${q.method()} ${u.port}${u.pathname}${u.search}`;
+        const body = q.method() === 'GET' ? '' : ` ${(q.postData() ?? '').slice(0, 2000)}`;
+        all.http[`${key}${body}`] = at;
+      })
+      .catch(() => {});
+    jobs.push(job);
+  };
+  page.on('response', heard);
+  page.on('websocket', (w) => {
+    const one = { url: w.url(), frames: [] };
+    all.ws.push(one);
+    const put = (way) => (f) => one.frames.length < 4000 && one.frames.push([Date.now() - t0, way, clean(String(f.payload))]);
+    w.on('framesent', put('out'));
+    w.on('framereceived', put('in'));
+  });
+  return async () => {
+    await Promise.race([Promise.allSettled(jobs), new Promise((f) => setTimeout(f, 8000))]);
+    return JSON.stringify(all);
+  };
+}
+
+export function lookRound(size, only = null) {
   const [w, h, sw, sh] = size,
     run = nextVenue(`look-${w}`);
   test(`the phone at ${w} × ${h}, looked at all the way`, async ({ page }, info) => {
@@ -211,6 +249,7 @@ export function lookRound(size) {
         await W(300);
       },
       step = async (name, f) => {
+        if (only ? !only.includes(name) : name === 'record') return;
         const t = Date.now();
         try {
           await f();
@@ -546,6 +585,76 @@ export function lookRound(size) {
       await W(2000);
       await pic('activity');
       await whole('activity');
+    });
+    await step('record', async () => {
+      const done = recorder(page),
+        rooms = (x) => button(page.getByRole('navigation', { name: 'Rooms' }), x).tap(),
+        look = (name, f) => step(name, f).catch(() => {});
+      only.push('r home', 'r coin', 'r forms', 'r money', 'r send', 'r activity', 'r account', 'r link');
+      await look('r home', async () => {
+        await home();
+        await W(4000);
+        for (const x of ['Markets', 'Money', 'Activity', 'Home']) {
+          await rooms(x);
+          await W(2500);
+        }
+      });
+      await look('r coin', async () => {
+        await coin();
+        await W(3000);
+      });
+      for (const x of ['Long', 'Short', 'Buy', 'Close'])
+        await look('r forms', async () => {
+          await home();
+          await coin();
+          await button(top(), x).first().tap();
+          await W(2500);
+        });
+      await look('r send', async () => {
+        await home('/money');
+        await button(page, 'Send').first().tap();
+        await W(1500);
+        const to = page.getByRole('textbox', { name: 'To', exact: true });
+        await to.fill(privateKeyToAccount(testWalletKey()).address.toLowerCase());
+        await to.press('Enter');
+        await W(1500);
+        await page.getByRole('textbox', { name: /^Amount/ }).fill('4.27');
+        await W(1200);
+        await button(page, 'Review').tap();
+        await W(3000);
+      });
+      await look('r account', async () => {
+        await home();
+        await page.locator('.ph .me > button:not(.me-eye)').first().tap();
+        await W(2500);
+        const names = await top().getByRole('button').allInnerTexts();
+        for (const x of names.slice(0, 14)) {
+          const b = top()
+            .getByRole('button', { name: x.split('\n')[0], exact: false })
+            .first();
+          if (!x || /out|delete|remove/i.test(x) || !(await b.count())) continue;
+          await b.tap({ timeout: 3000 }).catch(() => {});
+          await W(900);
+          await home();
+          await page.locator('.ph .me > button:not(.me-eye)').first().tap();
+          await W(900);
+        }
+      });
+      await look('r link', async () => {
+        await home('/home#take=i1~BTC-PERP~long~60000~57000~66000');
+        await W(3000);
+      });
+      const local = await page.evaluate(() =>
+        JSON.stringify(
+          Object.fromEntries(Object.entries(localStorage).filter(([k, v]) => !/token|session|secret/i.test(k + v.slice(0, 400)))),
+        ),
+      );
+      const out = JSON.parse(await done());
+      out.local = local.replace(/"[^"]*token[^"]*"\s*:\s*"[^"]*",?/gi, '');
+      out.origin = new URL(page.url()).origin;
+      const z = gzipSync(JSON.stringify(out));
+      writeFileSync(info.outputPath('recorded.json.gz'), z);
+      say('recorded', Object.keys(out.http).length, 'answers', out.ws.length, 'streams', z.length, 'bytes');
     });
   });
 }
