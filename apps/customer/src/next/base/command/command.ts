@@ -307,11 +307,19 @@ export class Command {
     return true;
   }
   private list(text: string, choose: string | null): void {
-    const groups = find(this.seen, text),
-      rows = groups.flatMap((g) => g.rows);
+    let groups: readonly Group[] = [],
+      hint: string | null = null;
+    try {
+      groups = find(this.seen, text);
+    } catch (e) {
+      // The rows of the words before must never stand under these: Enter would open another trade than the one typed.
+      hint = 'This line can’t be read here.';
+      reportError(e);
+    }
+    const rows = groups.flatMap((g) => g.rows);
     const at = choose ? rows.findIndex((r) => r.id === choose) : -1;
     this.changed.clear();
-    this.show({ text, groups, rows, at: at >= 0 ? at : rows.length ? 0 : -1, menu: null, hint: null });
+    this.show({ text, groups, rows, at: at >= 0 ? at : rows.length ? 0 : -1, menu: null, hint });
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
