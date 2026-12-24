@@ -98,6 +98,39 @@ const box = () => document.querySelector<HTMLInputElement>('[data-label="Size"] 
 const press = (words: string) =>
   act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
 const send = () => act(async () => document.querySelector('form')!.requestSubmit());
+const typeIntoFocus = (value: string) =>
+  act(async () => {
+    const field = document.activeElement!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+// Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.
+test('switching size units leaves the next edit in Limit price, even before the next frame', async () => {
+  await press('limit');
+  const unit = document.querySelector<HTMLSelectElement>('[aria-label="Size in"]')!;
+  const limit = document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!;
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
+  try {
+    await act(async () => {
+      unit.focus();
+      unit.value = 'base';
+      unit.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(box().value).toBe('');
+    await act(async () => box().focus());
+    await typeIntoFocus('0.25');
+    await act(async () => limit.focus());
+    await act(async () => {
+      vi.advanceTimersToNextFrame();
+    });
+    await typeIntoFocus('99');
+    await send();
+    expect(review.mock.lastCall?.[0]).toMatchObject({ kind: 'limit', price: '99', size: { in: 'base', amount: '0.25' } });
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 // Catches: an amount of the ticket that is rounded the wrong way on its way to the screen or from it (#17294). To a type each figure is
 // only text, and the tests of the engine end before the ticket draws it.
