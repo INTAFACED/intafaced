@@ -59,4 +59,12 @@ export const STOP_SAYS = {
   opened: (price: string): string => `The same, opened at ${price}`,
   reach: (price: string): string => `If the stop only fills at ${price}`,
 } as const;
+/** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
+export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
+  if (!v) return null;
+  const { before, after } = v.liquidation;
+  if (v.noLiquidationAfter) return 'No price reaches it';
+  if (after === null) return null;
+  return before === null || before === after ? say(after) : `${say(before)} → ${say(after)}`;
+};
 export const AHEAD_FOOT = 'What the trade still brings there, counted from the price of now, the fee of leaving paid.';
