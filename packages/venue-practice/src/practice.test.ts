@@ -757,13 +757,15 @@ describe('a position', () => {
     expect(f(a(await money(w, ann)) - a(before))).toBe('0.077');
   });
 
-  // Catches: a past price that differs from the market's own candle, and a market that can't be read taking all others with it.
+  // Catches: a past price that differs from the market's own candle, and a market that can't be read, or whose answer never comes, taking all others with it.
   it('tells the past of several markets in one answer, each as its own candles say', async () => {
     const w = btc();
     const at = (time: string) => Date.parse(`2026-12-22T${time}:00Z`);
     w.opens.push({ openMs: at('07:00'), open: '100500', high: '101000.5', low: '100000', close: '100900', volume: '3' });
     w.opens.push({ openMs: at('09:00'), open: '100900', high: '100950', low: '99000.25', close: '99100', volume: '1' });
-    const told = (await w.venue.pastPrices(['BTC-PERP', 'NOBODY-PERP'], '1h', 24)).value;
+    w.live('HYPE', { bid: '30', ask: '30.1' });
+    w.silent.add('HYPE');
+    const told = (await w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP', 'NOBODY-PERP'], '1h', 24)).value;
     const own = (await w.venue.candles('BTC-PERP', '1h', 24)).value;
     expect(told).toEqual([
       {

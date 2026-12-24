@@ -8,6 +8,17 @@ export interface PastBar {
   readonly close: string;
 }
 
+/** Waits for `work`, and no longer than this. Whatever isn't done by then goes on by itself. */
+export async function atMost(ms: number, work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    work,
+    new Promise((go) => {
+      timer = setTimeout(go, ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** `bars` are of one length and the oldest comes first. */
 export function pastPricesOf(symbol: string, interval: VenueCandleInterval, bars: readonly PastBar[]): VenuePastPrices {
   const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;

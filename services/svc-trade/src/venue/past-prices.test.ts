@@ -62,6 +62,11 @@ it('leaves out a market that can’t be read, and asks the exchange once where i
   };
   expect(Object.keys((await asked(() => withReads({ candles })).ask()).markets)).toEqual(['ETH-PERP']);
 
+  // one that never answers doesn't keep the others
+  const silent: UserVenue['candles'] = async (symbol, ...rest) =>
+    symbol === 'BTC-USDC' ? new Promise(() => undefined) : (await kit.connect()).candles!(symbol, ...rest);
+  expect(Object.keys((await asked(() => withReads({ candles: silent })).ask()).markets)).toEqual(['ETH-PERP']);
+
   let questions = 0;
   const day = Date.parse('2026-12-10T00:00:00Z');
   const pastPrices: UserVenue['pastPrices'] = async (symbols, every) => {

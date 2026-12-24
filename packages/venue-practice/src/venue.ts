@@ -10,6 +10,7 @@ import {
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  atMost,
   isTriggerEntry,
   pastPricesOf,
   triggerChangeRule,
@@ -183,6 +184,8 @@ const CANCELS_PER_ACTION = 20;
 const SCHEDULED_CANCEL_LEAD_MS = 5_000;
 const ORDERS_KEPT_IN_HISTORY = 2_000;
 const MOST_CANDLES = 5_000;
+/** Twenty markets come in one answer. One whose candles are still on their way to us by then is left out, and is asked for alone. */
+const PAST_WAITS_MS = 300;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
 /** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
@@ -599,8 +602,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async pastPrices(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>> {
-    const read = symbols.map(async (symbol) => pastPricesOf(symbol, interval, (await this.bars(symbol, interval, { limit })).rows));
-    return this.asOf((await Promise.allSettled(read)).flatMap((one) => (one.status === 'fulfilled' ? [one.value] : [])));
+    const here: VenuePastPrices[] = [];
+    const reads = symbols.map(async (symbol) => {
+      const { rows } = await this.bars(symbol, interval, { limit });
+      here.push(pastPricesOf(symbol, interval, rows));
+    });
+    await atMost(PAST_WAITS_MS, Promise.allSettled(reads));
+    return this.asOf([...here]);
   }
 
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
