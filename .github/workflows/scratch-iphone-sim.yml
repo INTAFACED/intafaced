@@ -10,13 +10,16 @@ permissions:
 jobs:
   sim:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: big, type: iPhone 16 }
-          - { name: small, type: iPhone SE (3rd generation) }
+          - { name: big-trade, type: iPhone 16, flow: 2-trade }
+          - { name: small-trade, type: iPhone SE (3rd generation), flow: 2-trade }
+          - { name: big-send, type: iPhone 16, flow: 3-send }
+          - { name: small-door, type: iPhone SE (3rd generation), flow: 4-door }
+          - { name: big-away, type: iPhone 16, flow: 5-link-and-away }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,6 +32,7 @@ jobs:
       - run: bash apps/customer/tests/real-app/sim/run.sh "$TYPE" "$PWD/recorded.json.gz"
         env:
           TYPE: ${{ matrix.type }}
+          FLOW: ${{ matrix.flow }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

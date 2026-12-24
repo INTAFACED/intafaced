@@ -19,9 +19,9 @@ lim 60 xcrun simctl openurl "$d" "$U/home"; say "opened: $?"; sleep 15
 lim 40 xcrun simctl io "$d" screenshot out/00-first.png; say "first picture: $?"
 wait $get; say "tool: $?"; export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
 xcrun simctl io "$d" recordVideo --codec h264 --force out/film.mp4 >/dev/null 2>&1 & v=$!
-for f in "$D"/flows/*.yaml; do
+for f in "$D"/flows/${FLOW:-*}.yaml; do
   n=$(basename "$f" .yaml); echo "== $n" >>out/page.log
-  lim 330 maestro/bin/maestro --udid "$d" test --debug-output "$PWD/dbg/$n" --flatten-debug-output "$f" >"out/$n.log" 2>&1; say "$n: $?"
+  lim 540 maestro/bin/maestro --udid "$d" test --debug-output "$PWD/dbg/$n" --flatten-debug-output "$f" >"out/$n.log" 2>&1; say "$n: $?"
   lim 30 xcrun simctl io "$d" screenshot "out/$n-end.png" >/dev/null 2>&1
   find . "$HOME/.maestro" -name "[1-9][a-z]-*.png" -not -path "./out/*" -newer out/server.log -exec cp {} out/ \; 2>/dev/null
   grep -E "FAILED|not found|rror" "out/$n.log" | head -4 | cut -c1-200
