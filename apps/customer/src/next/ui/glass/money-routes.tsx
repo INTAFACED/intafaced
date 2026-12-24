@@ -178,7 +178,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     // Only what lies under the sentence steps back.
     const p = box.current?.querySelector('.r-says:not(.here)')?.getBoundingClientRect();
     if (!row || !there || !p) return;
-    const under = ([...row.children] as HTMLElement[]).filter((x) => {
+    const under = ((row.children.length ? [...row.children] : [row]) as HTMLElement[]).filter((x) => {
       const b = x.getBoundingClientRect();
       return b.right > p.x - 4 && b.x < p.right + 4;
     });
@@ -484,7 +484,7 @@ function free(box: HTMLElement, y: number): { y: number; row: HTMLElement | null
   let far = 40,
     row: HTMLElement | null = null,
     to = y;
-  for (const el of flow.querySelectorAll<HTMLElement>('.wallet .v-coin')) {
+  for (const el of flow.querySelectorAll<HTMLElement>('.wallet :is(.v-coin,.v-none)')) {
     const b = el.getBoundingClientRect(),
       m = (b.y + b.height / 2 - f.y) / z;
     if (Math.abs(m - y) < far) {
