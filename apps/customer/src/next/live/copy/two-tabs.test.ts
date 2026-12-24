@@ -116,6 +116,8 @@ function exchange() {
   const all = { '1': own, '2': copy };
   let stands: '1' | '2' = '1';
   let copied: string | null = null;
+  /** What the copied account did before is still being read, so none of it is on any list. */
+  let late = false;
   const as = (value: unknown) => ({ venueId: 'v', account: stands, value, asOf: iso() });
   const view = (over = {}) => ({
     reading: null,
@@ -139,7 +141,7 @@ function exchange() {
             positions: 1,
             orders: 0,
             coins: 0,
-            past: { state: 'here', trades: 1, tradesFrom: iso(48 * HOUR), fundingFrom: null, left: 0 },
+            past: { state: late ? 'coming' : 'here', trades: late ? 0 : 1, tradesFrom: null, fundingFrom: null, left: 0 },
           },
     refused: null,
     ...over,
@@ -157,7 +159,7 @@ function exchange() {
         deposit: null,
         builder: null,
       };
-    if (path === '/venue/fills') return as(now.fills.filter((one) => one.filledAt >= query.since!));
+    if (path === '/venue/fills') return as(btc && late ? [] : now.fills.filter((one) => one.filledAt >= query.since!));
     if (path === '/venue/positions')
       return as(
         btc
@@ -204,13 +206,15 @@ function exchange() {
   };
   server.call = (path) => {
     if (path === 'accountCopy.clear') [stands, copied] = ['1', null];
-    if (path === 'accountCopy.read') [stands, copied] = ['2', iso()];
+    if (path === 'accountCopy.read') [stands, copied, late] = ['2', iso(), true];
     if (path.startsWith('accountCopy.')) return path === 'accountCopy.books' ? { books: [] } : view();
     if (path.includes('mbeddedWallet') && path.endsWith('status'))
       return { wallet: { address: ME, provider: 'p', createdAt: iso(), backedUp: true }, provider: null };
     return null;
   };
   return {
+    /** The past of the copy is there. */
+    arrive: () => void (late = false),
     /** Another order of theirs fills on the account that stands there now. */
     trade: (one: Omit<Fill, 'ago'>) => void all[stands].fills.push(fill({ ...one, ago: 0 })),
   };
@@ -244,6 +248,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const LATE = 'Older trades are still being read';
 /**
  * Watches everything one tab can show, as its screens do, and writes down each figure that Activity ever adds up and each value in which both
  * accounts stand: the person's own knows only SOL here, and the copy only BTC.
@@ -259,13 +264,15 @@ function follow(plug: Plug) {
       if (text.includes('SOL') && text.includes('BTC')) both.add(`${name}: ${text}`);
     }
     const now = said(activity.read());
-    if (now) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
+    if (now && !now.gaps.includes(LATE)) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
   };
   for (const [, live] of all) ends.unshift(live.watch(look));
   look();
   return {
     both,
     sums,
+    /** What was summed up from its trades: nothing is, before all of them are there. */
+    summed: () => [plug.money!.trades!, plug.money!.years!, plug.money!.days!('ALL')].map((live) => live.read().is),
     now: () => ({ activity: said(activity.read()), account: said(plug.account.read()), copy: said(plug.copy!.now.read()) }),
   };
 }
@@ -293,6 +300,12 @@ it('shows only the account that stands there, in both tabs and in both direction
   stands('-5.4', '9953.90', 'none');
 
   void two.copy!.read({ address: THERE });
+  await pass(10_000);
+  for (const { now, summed } of [first, second]) {
+    expect(now()).toMatchObject({ activity: { lines: [], gaps: expect.arrayContaining([LATE]) }, account: { equity: '460000' } });
+    expect(summed()).toEqual(['loading', 'loading', 'loading']);
+  }
+  there.arrive();
   await pass(10_000);
   stands('-270', '460000', 'copied');
   there.trade({

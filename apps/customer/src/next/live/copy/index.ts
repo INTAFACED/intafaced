@@ -154,7 +154,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
-    coming(waits);
+    if (waits) coming(true);
     const state = nowOf(next, pressed);
     // The public read expires independently of the copy. A later poll about the old fills can no longer
     // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
@@ -173,6 +173,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     } else say(state);
     // once its past is there, everything that shows it is read again
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
+    // only now: until everything was read again, what stands there is still without that past
+    if (!waits) coming(false);
   };
 
   /** Asks for the past of a copy until it is there, and for the line of an account that waits for a yes. */
@@ -251,7 +253,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const changes = address === null ? 0 : accountTurn(address);
     const elsewhere = address === whose;
     if (elsewhere) {
-      if (address === null || changes === changedAt || pressing > 0) return;
+      if (address === null || changes === changedAt) return;
+      if (pressing > 0) return coming(true);
       changedAt = changes;
       if (view?.stands === accountStanding(address)) return;
     }
