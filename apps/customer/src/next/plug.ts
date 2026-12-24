@@ -254,6 +254,34 @@ export interface Fill {
   brings?: Dec | null;
   at: Time;
 }
+/**
+ * One order, told from the exchange's own list and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
+ * another device all say the same. Those that filled something; one without an answer is in `holds`, and what became of it in `told`.
+ */
+export interface OrderRecord {
+  /** Its own id at the exchange: one of `Outcome.orders`. */
+  id: string;
+  market: MarketId;
+  side: 'buy' | 'sell';
+  /** What it did to the trade. `bought` and `sold`: a coin, which opens and closes nothing. */
+  did: 'opened' | 'added' | 'made smaller' | 'closed' | 'turned' | 'bought' | 'sold';
+  /** What filled of it, and at what price on average. */
+  size: Dec;
+  price: Dec;
+  /** When the first part of it filled, and the last. */
+  from: Time;
+  at: Time;
+  fee: { amount: Dec; asset: string };
+  /** A coin: what arrived for it, a fee in the same asset paid. */
+  arrives?: { amount: Dec; asset: string };
+  /** What it made by closing, its own fees paid. Null: it closed nothing. */
+  brings: Dec | null;
+  /**
+   * What the whole trade made that it ended, the same figure as `Trade.result`: every fee, funding and what closed before included. Null: it ended
+   * none, or nobody can say. Absent: it is still being read, so `brings` alone is no answer yet.
+   */
+  whole?: Dec | null;
+}
 /** One whole trade from opening to closing, however many fills it took. */
 /**
  * The same dollars in the same minute, elsewhere: what he opened, beside what each of the busiest markets has made of the same money
@@ -699,7 +727,7 @@ export type Outcome =
         state: 'done' | 'refused' | 'unanswered';
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
       }[];
-      /** What everything this press closed earned, fees and funding included: the sum of its `parts`. */
+      /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
     }
   | { result: 'refused'; code: string; words: string }
@@ -820,6 +848,8 @@ export interface Plug {
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;
   trades?: Live<readonly Trade[]>; // newest first
+  /** The last seven days, the newest first. */
+  records?: Live<readonly OrderRecord[]>;
   past?: Live<readonly Past[]>; // orders that are over, newest first
   /** The latest opening first. */
   beside?: Live<readonly Beside[]>;

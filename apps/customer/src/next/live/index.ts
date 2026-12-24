@@ -38,6 +38,7 @@ import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
+import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
@@ -343,6 +344,7 @@ const plug: Plug = {
   orders: account.orders,
   fills: account.fills,
   trades,
+  records,
   past: account.past,
   events: account.events,
   dangers: risk.dangers,
