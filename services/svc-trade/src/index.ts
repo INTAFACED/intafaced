@@ -35,6 +35,7 @@ import { registerClosureCheck } from './closure/closure-check.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
+import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
 import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
@@ -463,6 +464,32 @@ if (venueProtections && protectionEngineMs > 0) {
     ])
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, protectionEngineMs).unref();
+}
+const ownRuleWatch =
+  userVenue && env.TRADE_AGENT_KEY_SEED.trim() !== ''
+    ? new OwnRuleWatch({
+        door: userVenue,
+        limits: dailyLossStore,
+        coolDowns: coolDownStore,
+        keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
+        now: () => new Date(),
+      })
+    : null;
+if (ownRuleWatch && protectionEngineMs > 0) {
+  // It counts whole days, so it has a turn of its own and never holds up a stop.
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    ownRuleWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tick_failed', message: String(err) })}\n`),
       )
       .finally(() => {
         busy = false;
