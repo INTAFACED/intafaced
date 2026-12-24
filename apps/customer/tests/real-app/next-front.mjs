@@ -291,12 +291,26 @@ export const closeHalf = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: /^Close half of / }), { list: 'Positions' });
 export const closeAll = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: 'Close', exact: true }), { list: 'Positions' });
-export async function anotherStop(page, market, stop, target) {
+export const reverse = (page, market) =>
+  act(page, position(page, market).getByRole('button', { name: /^Reverse / }), { list: 'Positions' });
+/** The window where a position's stop, target and leverage are changed. */
+async function windowOfPosition(page, market) {
   await windowsAway(page);
   await listOf(page, 'Positions');
   await position(page, market)
     .getByRole('button', { name: /^Edit .* exits$/ })
     .click();
+}
+export async function anotherLeverage(page, market, leverage) {
+  await windowOfPosition(page, market);
+  await windowOf(page)
+    .getByText(/^Margin and leverage/)
+    .click();
+  await windowOf(page).getByRole('combobox', { name: 'Position leverage', exact: true }).selectOption(String(leverage));
+  return act(page, windowOf(page).getByRole('button', { name: 'Review leverage', exact: true }), { inWindow: true });
+}
+export async function anotherStop(page, market, stop, target) {
+  await windowOfPosition(page, market);
   await windowOf(page).getByRole('textbox', { name: 'Stop loss', exact: true }).fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
@@ -313,7 +327,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-const yes = (page) => reviewOf(page).getByRole('button', { name: /^Confirm / });
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+const yes = (page) =>
+  reviewOf(page)
+    .locator('.confirmFoot')
+    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
 export async function review({ page, button, list, refusal, inWindow }) {
   if (!inWindow) await windowsAway(page);

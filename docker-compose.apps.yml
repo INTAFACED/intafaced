@@ -86,6 +86,9 @@ x-service-env: &service-env
   DATABASE_SSL: 'false'
   HTTP_HOST: 0.0.0.0
 
+# EVERY OTHER SETTING of a service, its own secrets among them, is given in .env.d/<service>.env (git-ignored), which only
+# that service gets. What a service names under `environment:` below comes from .env and wins over that file, blank too.
+
 # Asymmetric principal verification: only svc-edge holds the private signing key; receivers verify with the public
 # key alone and enforce issue time, maximum lifetime and clock skew. Required: blank or unset refuses to start.
 x-edge-verify: &edge-verify
@@ -205,10 +208,12 @@ services:
     restart: unless-stopped
     container_name: intafaced-svc-ledger
     command: ['/app/svc-ledger']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-ledger.env', required: false }]
     environment:
       <<: [*service-env, *internal-secret]
       SERVICE_NAME: svc-ledger
       HTTP_PORT: '4001'
+      IDENTITY_URL: http://svc-identity:4002
       DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced
       # svc-ledger merges `authEnvSchema` for its OPERATOR surface
       # (the operator doors, src/env.rs), so this is required at boot with no default — and it
@@ -273,6 +278,7 @@ services:
     <<: *app
     container_name: intafaced-svc-edge
     command: ['node', 'services/svc-edge/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-edge.env', required: false }]
     environment:
       <<: *service-env
       SERVICE_NAME: svc-edge
@@ -352,6 +358,7 @@ services:
     <<: *app
     container_name: intafaced-svc-identity
     command: ['node', 'services/svc-identity/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-identity.env', required: false }]
     environment:
       # internal-secret: rank.awardXp is serviceProcedure; /internal/rank needs HMAC.
       <<: [*service-env, *edge-verify, *internal-secret]
@@ -472,6 +479,7 @@ services:
     <<: *app
     container_name: intafaced-svc-trade
     command: ['node', 'services/svc-trade/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-trade.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-trade
@@ -481,6 +489,10 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
       AGENTS_URL: http://svc-agents:4008
+      BANK_URL: http://svc-bank:4009
+      CAMPAIGNS_URL: http://svc-campaigns:4024
+      NOTIFY_URL: http://svc-notify:4015
+      QUANT_URL: http://svc-quant:4021
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
       # intafaced / intafaced.api). Host `.env` can pin token life for trade;
       # without these names the container keeps schema-only defaults.
@@ -585,6 +597,7 @@ services:
     <<: *app
     container_name: intafaced-svc-ws
     command: ['node', 'services/svc-ws/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-ws.env', required: false }]
     environment:
       <<: *service-env
       SERVICE_NAME: svc-ws
@@ -599,6 +612,7 @@ services:
       # market data — so svc-ws still holds no credential. See
       # services/svc-ws/src/depth/registry.ts.
       TRADE_URL: http://svc-trade:4004
+      IDENTITY_URL: http://svc-identity:4002
       # Owner-published L2 top-N window — pass-through, no compose default.
       # Blank stays refuse-closed (ws.depth_limit_unset). Host may set 50
       # explicitly. Never invent 50.
@@ -678,6 +692,7 @@ services:
     <<: *app
     container_name: intafaced-svc-pay
     command: ['node', 'services/svc-pay/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-pay.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-pay
@@ -696,6 +711,7 @@ services:
     <<: *app
     container_name: intafaced-svc-p2p
     command: ['node', 'services/svc-p2p/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-p2p.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-p2p
@@ -703,6 +719,7 @@ services:
       HTTP_PORT: '4007'
       DATABASE_URL: postgres://svc_p2p:${SVC_P2P_DB_PASSWORD:-svc_p2p}@postgres:5432/intafaced
       IDENTITY_URL: http://svc-identity:4002
+      PROTOCOL_URL: http://svc-protocol:4012
       # p2p.merchants — host `.env` must reach the container. Empty ceilings stay
       # unset (env.ts maps "" → omitted). Never seed a magnitude or `unlimited`.
       P2P_OFFER_MAX_STANDARD: ${P2P_OFFER_MAX_STANDARD:-}
@@ -774,6 +791,7 @@ services:
     restart: unless-stopped
     container_name: intafaced-svc-bank
     command: ['/app/svc-bank']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-bank.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-bank
@@ -794,6 +812,7 @@ services:
       # Portfolio values read svc-trade public REST. env.ts defaults to
       # http://localhost:4004, which is unreachable inside compose.
       TRADE_URL: http://svc-trade:4004
+      PAY_URL: http://svc-pay:4006
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # `none` means this deployment has NO CARD PROGRAMME, and every card
       # procedure refuses `bank.no_card_issuer` by name. The only other value is
@@ -922,6 +941,7 @@ services:
     restart: unless-stopped
     container_name: intafaced-svc-agents
     command: ['/app/svc-agents']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-agents.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-agents
@@ -1035,8 +1055,9 @@ services:
     <<: *app
     container_name: intafaced-svc-notify
     command: ['node', 'services/svc-notify/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-notify.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-notify
       HTTP_PORT: '4015'
       DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced
@@ -1044,6 +1065,8 @@ services:
       # Without this, price watches stay dark forever in the compose stack even
       # though trade is up and the live MarkSource factory is wired in code.
       TRADE_URL: http://svc-trade:4004
+      IDENTITY_URL: http://svc-identity:4002
+      P2P_URL: http://svc-p2p:4007
       NOTIFY_FANOUT_ENABLED: ${NOTIFY_FANOUT_ENABLED:-true}
       NOTIFY_OUT_OF_APP_ENABLED: ${NOTIFY_OUT_OF_APP_ENABLED:-true}
       NOTIFY_EMAIL_GATEWAY_URL: ${NOTIFY_EMAIL_GATEWAY_URL:-}
@@ -1078,6 +1101,7 @@ services:
     <<: *app
     container_name: intafaced-svc-support
     command: ['node', 'services/svc-support/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-support.env', required: false }]
     environment:
       # internal-secret: the desk READS account state from svc-identity's
       # /internal/account/:userId, which hard-401s an unauthenticated caller.
@@ -1147,6 +1171,7 @@ services:
     restart: unless-stopped
     container_name: intafaced-svc-tax
     command: ['/app/svc-tax']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-tax.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-tax
@@ -1154,6 +1179,7 @@ services:
       LEDGER_URL: http://svc-ledger:4001
       # Which named spaces are the customer's, so the lot book follows a move to a space (spaces.ownedAccounts).
       BANK_URL: http://svc-bank:4009
+      TRADE_URL: http://svc-trade:4004
       # Counsel/owner map. Blank is refuse-closed (tax.jurisdiction_unmapped).
       TAX_JURISDICTION_MAP_JSON: ${TAX_JURISDICTION_MAP_JSON:-}
       # Owner-published history window. Blank refuses tax.history_years_unset (never invent 10).
@@ -1182,10 +1208,15 @@ services:
     <<: *app
     container_name: intafaced-svc-campaigns
     command: ['node', 'services/svc-campaigns/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-campaigns.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-campaigns
       HTTP_PORT: '4024'
+      IDENTITY_URL: http://svc-identity:4002
+      LEDGER_URL: http://svc-ledger:4001
+      PROTOCOL_URL: http://svc-protocol:4012
+      TRADE_URL: http://svc-trade:4004
       # Role svc_campaigns and schema campaigns come from postgres-init; migrate-all applies the drizzle files.
       # Blank DATABASE_POOL_MAX (x-service-env) refuses boot. Never invent a pool size.
       DATABASE_URL: postgres://svc_campaigns:${SVC_CAMPAIGNS_DB_PASSWORD:-svc_campaigns}@postgres:5432/intafaced
@@ -1199,10 +1230,12 @@ services:
     <<: *app
     container_name: intafaced-svc-quant
     command: ['node', 'services/svc-quant/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-quant.env', required: false }]
     environment:
-      <<: [*service-env, *edge-verify]
+      <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-quant
       HTTP_PORT: '4021'
+      TRADE_URL: http://svc-trade:4004
       # Owner-published isolate ceilings. Blank = sandbox refuses quant.sandbox_max_ops_unset / quant.sandbox_max_source_unset.
       SANDBOX_MAX_OPS: ${SANDBOX_MAX_OPS:-}
       SANDBOX_MAX_SOURCE: ${SANDBOX_MAX_SOURCE:-}
@@ -1225,6 +1258,7 @@ services:
     <<: *app
     container_name: intafaced-svc-ops
     command: ['node', 'services/svc-ops/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-ops.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-ops
@@ -1251,6 +1285,7 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       BANK_URL: http://svc-bank:4009
       PAY_URL: http://svc-pay:4006
+      NOTIFY_URL: http://svc-notify:4015
       # Reconciliation alerts read the ledger's settled evaluations through LEDGER_URL. Blank repeat → a repeat failure
       # still counts and its notice reads ops.alert_repeat_unset.
       OPS_RECON_ALERT_REPEAT_SECONDS: ${OPS_RECON_ALERT_REPEAT_SECONDS:-}
@@ -1288,11 +1323,13 @@ services:
     <<: *app
     container_name: intafaced-svc-protocol
     command: ['node', 'services/svc-protocol/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-protocol.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-protocol
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
+      IDENTITY_URL: http://svc-identity:4002
       DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}
@@ -1344,6 +1381,7 @@ services:
     <<: *app
     container_name: intafaced-svc-indexer
     command: ['node', 'services/svc-indexer/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-indexer.env', required: false }]
     environment:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-indexer
@@ -1409,6 +1447,11 @@ services:
       context: .
       dockerfile: apps/customer/Dockerfile
       target: runtime
+      # Built into the page, so they are given at the build: `real` leaves out the page's test-money mark.
+      args:
+        VITE_MONEY: ${VITE_MONEY:-}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_WALLET_RELAY_PROJECT_ID: ${VITE_WALLET_RELAY_PROJECT_ID:-}
     image: intafaced/vendor-shell:dev
     container_name: intafaced-vendor-shell
     restart: unless-stopped
@@ -1424,6 +1467,9 @@ services:
       CUSTOMER_STORAGE_ORIGIN: ${CUSTOMER_STORAGE_ORIGIN:-}
       CUSTOMER_MEDIA_ORIGINS: ${CUSTOMER_MEDIA_ORIGINS:-}
       CUSTOMER_SANDBOX_API_ORIGIN: ${CUSTOMER_SANDBOX_API_ORIGIN:-}
+      CUSTOMER_EXCHANGE_ORIGIN: ${CUSTOMER_EXCHANGE_ORIGIN:-}
+      # The same setting as svc-identity's: a visitor's page has to say that the new front is for everybody.
+      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
     # nginx proxies /api to the edge and /ws to the socket by SERVICE NAME, so
     # both must be resolvable on this network — the browser stays same-origin
     # and never learns a port.

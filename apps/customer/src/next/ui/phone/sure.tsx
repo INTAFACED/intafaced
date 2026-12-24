@@ -1,5 +1,5 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
@@ -11,6 +11,7 @@ import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePl
 import { tellPressed } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
+import { marginRows } from '../columns/margin.ts';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
@@ -47,6 +48,8 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
       return 'Close everything';
     case 'leverage':
       return 'Change the leverage';
+    case 'margin':
+      return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
     default:
       return 'Send it';
   }
@@ -156,6 +159,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       );
   };
   const v = r?.preview,
+    own = v ? marginRows(m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
     cuts = useCuts(draft, v),
@@ -210,26 +214,43 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
-          {target.at && (target.makes !== null || !stop.whole)
-            ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>)
-            : null}
-          {v.liquidation.after || v.noLiquidationAfter
-            ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
-            : null}
-          <div className="fct head">
-            <span>Your money</span>
-            <small>now</small>
-            <small>after</small>
-          </div>
-          {(
-            [
-              ['Trading account', v.before.equity, v.after.equity],
-              ['Free to use', v.before.free, v.after.free],
-              ['Set aside', v.before.marginUsed, v.after.marginUsed],
-            ] as const
-          ).map(([w, a1, z]) => (
-            <BeforeAfter key={w} name={w} a={a1} z={z} />
-          ))}
+          {target.at ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>) : null}
+          {own ? (
+            <>
+              <div className="fct head">
+                <span>Your money</span>
+                <small>now</small>
+                <small>after</small>
+              </div>
+              {own.map(([name, was, then]) => (
+                <div key={name} className="fct two">
+                  <span>{name}</span>
+                  <small>{was}</small>
+                  <b className={was === then ? 'same' : ''}>{then}</b>
+                </div>
+              ))}
+            </>
+          ) : (
+            <>
+              {v.liquidation.after || v.noLiquidationAfter
+                ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
+                : null}
+              <div className="fct head">
+                <span>Your money</span>
+                <small>now</small>
+                <small>after</small>
+              </div>
+              {(
+                [
+                  ['Trading account', v.before.equity, v.after.equity],
+                  ['Free to use', v.before.free, v.after.free],
+                  ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                ] as const
+              ).map(([w, a1, z]) => (
+                <BeforeAfter key={w} name={w} a={a1} z={z} />
+              ))}
+            </>
+          )}
         </div>
       ) : null}
       <div className="hold-box nodrag">
@@ -254,6 +275,19 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
   );
 }
 
+/** The sentence word for word, with the address in it as one piece that stands in one line. */
+const named = (words: string, to: string): ReactNode => {
+  const at = to ? words.indexOf(to) : -1;
+  return at < 0 ? (
+    words
+  ) : (
+    <>
+      {words.slice(0, at)}
+      <span className="to">{to}</span>
+      {words.slice(at + to.length)}
+    </>
+  );
+};
 /**
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
@@ -359,7 +393,11 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           </small>
         </span>
       </div>
-      {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      {no || bad ? (
+        <p className="lead warn">{bad ?? no}</p>
+      ) : (
+        <p className="lead">{r ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

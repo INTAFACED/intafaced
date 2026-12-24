@@ -62,6 +62,7 @@ const names: Record<Draft['do'], string> = {
   'move orders': 'Move orders',
   cancel: 'Cancel order',
   leverage: 'Change leverage',
+  margin: 'Change margin',
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
@@ -131,7 +132,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
           <Pair name="Our fee">{cash(v.feeParts.platform)}</Pair>
         </>
       )}
-      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage') && (
+      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage' || d.do === 'margin') && (
         <Pair name="Liquidation">
           {v.liquidation.before && price(v.liquidation.before) + ' → '}
           {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
@@ -743,7 +744,7 @@ function Receipt({
   const missing =
     ((d.do === 'open' && filled) || d.do === 'protect' || d.do === 'flip') && !checked && !parted && sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
-  const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage'].includes(d.do);
+  const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
   if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
     return (
       <Bare

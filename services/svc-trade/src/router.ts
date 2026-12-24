@@ -25,7 +25,7 @@ import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
-import { accountCopyRouter, type AccountCopyDoor } from './venue/account-copy.js';
+import { accountCopyRouter, accountLookRouter, type AccountCopyDoor } from './venue/account-copy.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
@@ -304,6 +304,7 @@ export function createTradeRouter(
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
     accountCopy: accountCopyRouter(venueDoor),
+    accountLook: accountLookRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),

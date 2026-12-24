@@ -360,6 +360,9 @@ export function TradeCard({
       {quiet || !plug.deal ? null : (
         <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Everything that happened to it" />
       )}
+      {quiet || p.marginMode !== 'isolated' ? null : (
+        <Line to={{ k: 'margin', id: a.id, market }} name="Its own margin" more="put more in, or take some out" a={cash(p.margin)} />
+      )}
     </Group>
   );
 }

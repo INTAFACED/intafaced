@@ -10,6 +10,7 @@ import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
 import { isExit } from './guards';
+import { planMargin } from './margin';
 import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
 import { planFlip } from './turn';
@@ -21,6 +22,7 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
   if (draft.do === 'flip') return planFlip(f, depth);
   if (draft.do === 'change order') return planChange(draft, f);
   if (draft.do === 'move orders') return planMoves(draft, f);
+  if (draft.do === 'margin') return planMargin(draft, f);
   return plan(draft, f, depth);
 }
 

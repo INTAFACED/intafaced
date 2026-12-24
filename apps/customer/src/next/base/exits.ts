@@ -34,10 +34,16 @@ export function stopOf(v: Preview | null | undefined): {
     whole: own === null ? null : atStop(v),
   };
 }
-/** What it makes at the target, and at which: the order alone where it adds to a trade and names one. */
-export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes: Dec | null } {
-  const own = v?.effect === 'adds' ? (v.ownIfTarget ?? null) : null;
-  return own === null ? { at: v?.exits?.target ?? null, makes: atTarget(v) } : { at: v?.ownAt?.target ?? null, makes: own };
+/**
+ * What it makes at the target, and at which: the order alone where it adds to a trade and names one. `held`: the trade has a target that covers only the
+ * part held before, so this order has nothing to say about it. A review then leaves it out; "none" would be wrong.
+ */
+export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes: Dec | null; held: boolean } {
+  const adds = v?.effect === 'adds',
+    own = adds ? (v.ownIfTarget ?? null) : null,
+    makes = own ?? atTarget(v),
+    at = (own !== null || (adds && makes === null) ? v?.ownAt?.target : v?.exits?.target) ?? null;
+  return { at, makes, held: at === null && !!v?.exits?.target };
 }
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */

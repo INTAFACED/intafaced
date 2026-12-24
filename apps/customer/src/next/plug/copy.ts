@@ -107,13 +107,18 @@ export type CopyNow =
       readonly others: Found['others'];
       readonly made: Copied | null;
     }
-  /** Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. */
+  /**
+   * Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. `visiting`: read
+   * before they had an account here, so nothing of it is saved anywhere. It stays while they go through the door, and then becomes their copy by
+   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door.
+   */
   | {
       readonly at: 'read';
       readonly found: Found;
       readonly asks: string | null;
       readonly refused: string | null;
       readonly made: Copied | null;
+      readonly visiting?: true;
     }
   /**
    * Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. `asks`: they pressed
@@ -134,6 +139,8 @@ export type CopyFailed =
   | 'no answer'
   | 'unreadable'
   | 'too many people'
+  /** Only for somebody without an account here, who had many read one after the other. */
+  | 'too often'
   /** Their yes came too late: what was read is forgotten by then. */
   | 'too long ago'
   /** We couldn't ask our own server. */

@@ -32,6 +32,8 @@ export const stepOf = ({ what }: Todo, s: Security | null): Act =>
       : what === 'keys'
         ? { do: 'keys' }
         : { do: 'looked over', id: what };
+/** Somebody got in, and not every step after it is done yet. Once they are, the account looks as it always does, and a new break-in can be told. */
+export const midway = (st: Standing | null | undefined): boolean => !!st?.brokenInto?.todo.some((t) => !t.done);
 export const nameOf = (t: Todo, s: Security | null): string =>
   t.what !== 'second step'
     ? t.words
@@ -276,9 +278,13 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'stop trading for me':
       return one(
-        id === 'stops' ? 'Take the stops’ permission back' : 'Take this device’s permission back',
+        id === 'stops'
+          ? 'Take the stops’ permission back'
+          : id === 'app'
+            ? 'Take this device’s permission back'
+            : 'Take the other device’s permission back',
         'Hold to take it back',
-        () => ({ do: 'stop trading for me', id: id === 'stops' ? 'stops' : 'app' }),
+        () => ({ do: 'stop trading for me', id }),
         {
           lead: 'Your wallet signs it, as it did when you allowed it.',
           grave: true,

@@ -2,8 +2,9 @@ import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
 import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
-import { couldNotOpen, FOR_EVERYBODY, rememberNext } from './front';
+import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './front';
 import { FROM_A_LINK } from './next-paths';
+import { stopped } from './stopped';
 
 async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has
@@ -14,10 +15,15 @@ async function toTheOldFront(): Promise<void> {
   rememberNext(false);
   // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
   if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
+  // Somebody who signed in at this door is in already: the old front's sign-in page would ask them again.
+  if (pageSession.getState().session) {
+    const on = (await import('../next/boot')).pastTheDoor(location);
+    if (on) return loadPage(on, true);
+  }
   location.reload();
 }
 
-/** What our server says about somebody who isn't signed in. Asked once a page; null until it has answered. */
+/** What our server says about somebody who isn't signed in and never had the new front here. Asked once a page; null until it has answered. */
 let visitorsMay: boolean | null = null;
 async function askForVisitors(): Promise<void> {
   const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
@@ -26,7 +32,7 @@ async function askForVisitors(): Promise<void> {
 }
 function may(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
-  return pageSession.getState().session === null ? visitorsMay === true : mayOpenNext();
+  return pageSession.getState().session === null ? visitorsMay === true || hadNext() : mayOpenNext();
 }
 
 const ASK_AGAIN_MS = 2_000;
@@ -34,7 +40,7 @@ const ASK_AGAIN_MS = 2_000;
 function unsaid(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
   const { session, restoreFailed } = pageSession.getState();
-  return session === null && (restoreFailed || visitorsMay === null);
+  return session === null && (restoreFailed || (visitorsMay === null && !hadNext()));
 }
 /**
  * No answer says nothing about the person: the beta is taking a new version, or a phone has no line. The old front would show them
@@ -59,8 +65,8 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
 }
 
 /**
- * Asks the server whether this account, or somebody without one, gets the new front, and opens it only after a yes. This runs
- * only in a browser that had that yes before, so the files are fetched while the server is asked. After a no, at an address only the
+ * Asks the server whether this account, or somebody without one, gets the new front, and opens it only after a yes. For somebody without one a yes
+ * that this browser heard before is enough. This runs only in a browser that had that yes, or where the new front is for everybody, so the files are fetched while the server is asked. After a no, at an address only the
  * old front has a page for, or when the server takes the account off its list, the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
@@ -72,7 +78,7 @@ export async function askForNext(): Promise<void> {
   let stop: () => void = () => undefined;
   try {
     const { session, restoreFailed } = pageSession.getState();
-    if (session === null && !restoreFailed) await asked;
+    if (session === null && !restoreFailed && !hadNext()) await asked;
     if (unsaid()) await untilSaid((await files).standBy);
     if (!may()) return await toTheOldFront();
     let close: () => void = () => undefined;
@@ -86,8 +92,7 @@ export async function askForNext(): Promise<void> {
     if (may()) close = next.open();
   } catch (error) {
     stop();
-    reportError(error);
-    couldNotOpen();
-    await toTheOldFront();
+    // That is no no: it starts again, or says that it stopped.
+    await stopped(error);
   }
 }

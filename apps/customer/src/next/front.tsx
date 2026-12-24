@@ -6,6 +6,7 @@
 import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { NARROW, type NextPage } from '../app/next-paths';
+import { stopped } from '../app/stopped';
 import { pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
@@ -199,22 +200,26 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     const is = productOf(at),
       door = at.room === 'door';
     // The next product is there before the page changes, so nobody looks at an empty one.
-    void bring(door ? 'door' : is).then(() => {
-      const through = door || doorIs.current,
-        change = (): void => {
-          step();
-          setUp(is);
-          flushSync(() => stand((was) => next(at, was)));
-        };
-      const was = standing?.is,
-        way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-      if (!way || !between.current?.go(way, change)) change();
-    }, reportError);
+    void bring(door ? 'door' : is).then(
+      () => {
+        const through = door || doorIs.current,
+          change = (): void => {
+            step();
+            setUp(is);
+            flushSync(() => stand((was) => next(at, was)));
+          };
+        const was = standing?.is,
+          way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
+        if (!way || !between.current?.go(way, change)) change();
+        // Its files are gone, as after a new version: the page starts again where they were going.
+      },
+      (why: unknown) => void stopped(why, step),
+    );
   }, []);
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location)));
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)));
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },

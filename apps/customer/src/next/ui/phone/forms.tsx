@@ -3,7 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -39,6 +39,7 @@ import {
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
+import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
@@ -354,7 +355,10 @@ export function End({
         spellCheck={false}
         enterKeyHint="done"
         aria-label={`${name}, a price`}
-        onFocus={pick}
+        onFocus={(e) => {
+          pick();
+          whole.onFocus(e);
+        }}
         onChange={n.onChange}
         onBlur={() => {
           n.left();
@@ -367,6 +371,30 @@ export function End({
     </label>
   );
 }
+/**
+ * A price that already stands there is replaced by what is typed. Without this the finger lands somewhere in it, and 57,000 becomes 5,700,058.
+ * An iPhone puts its cursor a moment after the click, so all of it stays chosen until something is typed or touched again; the second touch puts
+ * the cursor where it is wanted.
+ */
+const whole = {
+  onFocus: (e: FocusEvent<HTMLInputElement>): void => {
+    const el = e.currentTarget,
+      all = (): void => {
+        if (el.value && document.activeElement === el && el.selectionStart === el.selectionEnd) el.select();
+      },
+      done = (): void => {
+        clearTimeout(late);
+        document.removeEventListener('selectionchange', all, true);
+        el.removeEventListener('beforeinput', done);
+        el.removeEventListener('pointerdown', done);
+      },
+      late = setTimeout(done, 700);
+    document.addEventListener('selectionchange', all, true);
+    el.addEventListener('beforeinput', done);
+    el.addEventListener('pointerdown', done);
+    all();
+  },
+};
 /** Now, or once the price is there. The price that is offered is a little better than the one of now. */
 type When = 'now' | 'at';
 function Whens({
@@ -1099,6 +1127,7 @@ export function ExitForm({
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="done"
+            {...whole}
             onChange={typed.onChange}
             onBlur={typed.left}
             onKeyDown={(e) => {
@@ -1169,6 +1198,138 @@ export function ExitForm({
         }
       >
         {changed ? 'Review' : `Your ${what} stands here`}
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the money behind a trade
+const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
+export function MarginForm({
+  id,
+  market,
+  way,
+  amount,
+  at,
+}: {
+  id: string;
+  market: MarketId;
+  way?: Way;
+  amount?: Dec;
+  at: number;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    open = useOpens(),
+    all = useMarks(a),
+    f = useMarginForm(market, { way, amount }),
+    { m, p, own, trouble, ends } = f,
+    adds = f.way === 'add',
+    then = ends.after ?? ends.now,
+    line = then.at,
+    [touched, touch] = useState(!!amount);
+  const lines = useMemo<readonly Mark[]>(
+    () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
+    [all, line],
+  );
+  const top = (name: string, sub: string): JSX.Element => (
+    <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={name} sub={sub} market={p ? market : null} />
+  );
+  if (!p)
+    return (
+      <div className="sh-body">
+        {top(a?.name ?? id, known(plug.positions.read()) ? 'This trade is closed' : '')}
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+      </div>
+    );
+  const sub = `${a?.name ?? id} ${p.side} ${p.leverage}×`;
+  if (p.marginMode !== 'isolated')
+    return (
+      <>
+        <div className="sh-body">
+          {top('Its margin', sub)}
+          <p className="f-say">
+            This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
+            liquidation away.
+          </p>
+          <div className="sh-end" />
+        </div>
+        <GoBar off={false} press={() => open({ k: 'add' }, at)}>
+          Add money
+        </GoBar>
+      </>
+    );
+  return (
+    <>
+      <div className="sh-body">
+        {top(adds ? 'Add margin' : 'Take margin out', sub)}
+        <Chips
+          of={[
+            ['Add margin', 'add'],
+            ['Take out', 'take'],
+          ]}
+          on={f.way}
+          set={(w) => f.turn(w as Way)}
+        />
+        <Amount
+          label={adds ? 'Put into this trade' : 'Take out of this trade'}
+          unit="$"
+          text={f.text}
+          set={(t) => {
+            touch(true);
+            f.set(t);
+          }}
+          share={null}
+          pick={(x) => {
+            if (!x) return;
+            touch(true);
+            f.set(x);
+          }}
+          shares={f.picks}
+          wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}
+        />
+        {f.picks.length ? <p className="f-say">How far away its liquidation then is</p> : null}
+        <div className="f-chart">
+          <Finger m={m} marks={lines} drag={f.drag} says={<>liquidation {farOf(then)}</>}>
+            <PhoneCandles market={market} m={m} span="1D" marks={lines} height={190} drag={GRIP} />
+          </Finger>
+        </div>
+        <div className="facts">
+          <Fact name={ends.after ? 'Liquidation then' : 'Liquidation'}>
+            {ends.after ? `${ends.now.safe ? 'No price' : priced(m, ends.now.at)} → ` : ''}
+            {then.safe ? 'No price' : priced(m, then.at)}
+          </Fact>
+          {own ? (
+            <>
+              <Fact name="In this trade">
+                {cash(own.before.margin)}
+                {own.after ? ` → ${cash(own.after.margin)}` : ''}
+              </Fact>
+              <Fact name="Free to use">
+                {cash(own.before.free)}
+                {own.after ? ` → ${cash(own.after.free)}` : ''}
+              </Fact>
+              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+            </>
+          ) : null}
+        </div>
+        <Say of={trouble} />
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!f.ready}
+        step={stepOf(trouble)}
+        press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
+        note={
+          own ? (
+            <>
+              {cash(own.most)} {adds ? 'is free' : 'can come out'}
+            </>
+          ) : undefined
+        }
+        answer={trouble?.weight === 'stops' ? plain(trouble.words) : ends.after ? <>Liquidation then {farOf(ends.after)}</> : null}
+      >
+        Review
       </GoBar>
     </>
   );
@@ -1286,6 +1447,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="done"
+            {...whole}
             onChange={typed.onChange}
             onBlur={typed.left}
             onKeyDown={(e) => {

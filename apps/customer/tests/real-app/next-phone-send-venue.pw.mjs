@@ -51,7 +51,9 @@ test('on the phone send dollars to the checked address once and reconcile both w
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  await expect(sheet.getByText(new RegExp('^' + friend + '$', 'i'))).toBeVisible(wait);
+  // The whole address has a line of its own, and nothing in the review runs over the edge: its last four are compared there.
+  await expect(sheet.locator('p').filter({ hasText: new RegExp('^' + friend + '$', 'i') })).toBeVisible(wait);
+  expect(await sheet.locator('.sh-body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(sheet.getByText('Dollars in your wallet', { exact: true }).locator('..').locator('b')).toHaveText('$100.00 → $95.73');
   const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
   await expect(four).toBeVisible(wait);

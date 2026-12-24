@@ -206,7 +206,8 @@ export function Lead({
   trades: ReadonlyMap<string, readonly Trade[]>;
   name: string;
 }): JSX.Element {
-  const gap = useGap(everyTrade(usePlug())),
+  const plug = usePlug(),
+    gap = useGap(everyTrade(plug), plug.money?.days?.('ALL')),
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,

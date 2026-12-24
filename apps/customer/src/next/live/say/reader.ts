@@ -57,6 +57,10 @@ const CLOSE = ['close', 'exit', 'out', ...SMALLER],
   FLIP = ['flip', 'reverse'],
   CANCEL = ['cancel'],
   ADD = ['add'];
+/** Beside the word "margin" they are about the money behind a trade, never about its size. */
+const MARGIN_IN = ['add', 'put', 'more', 'top', 'increase', 'raise'],
+  MARGIN_OUT = ['take', 'remove', 'reduce', 'out', 'pull', 'withdraw', 'less', 'lower'],
+  MARGIN_FILL = ['to', 'into', 'in', 'from', 'up', 'extra', 'by'];
 const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss'],
   TARGET = ['target', 'targets', 'tp', 'tps', 'takeprofit', 'take-profit'],
   ENTRY = ['entry', 'entries', 'enter', 'limit'];
@@ -128,6 +132,7 @@ const KNOWN = [
   'isolated',
   'longs',
   'shorts',
+  'margin',
 ];
 
 /** Names of markets, looked up once for each list. */
@@ -370,7 +375,7 @@ export function say(
   }
 
   // ---- what each word is
-  type Verb = 'open' | 'add' | 'close' | 'flip' | 'cancel' | 'withdraw';
+  type Verb = 'open' | 'add' | 'close' | 'flip' | 'cancel' | 'withdraw' | 'margin in' | 'margin out';
   const verbs: { v: Verb; side?: 'long' | 'short'; t: Token }[] = [];
   /** Every number, by the job it has. Two for one job is a question. */
   const has = {
@@ -470,6 +475,8 @@ export function say(
     else targetAim = targetAim ?? a;
   };
 
+  // "isolated margin" and "cross margin" are how a trade is set up, not what is in it.
+  const aboutMargin = tk.some((t) => t.low === 'margin') && !tk.some((t) => t.low === 'cross' || t.low === 'isolated');
   while (i < tk.length) {
     const t = tk[i]!,
       w = t.low;
@@ -547,6 +554,17 @@ export function say(
       t.means = 'not';
       notWord ??= t;
       continue;
+    }
+    if (aboutMargin) {
+      const way = MARGIN_IN.includes(w) ? 'margin in' : MARGIN_OUT.includes(w) ? 'margin out' : null;
+      if (way) {
+        verb(way, way === 'margin in' ? 'put into the trade' : 'take out of the trade');
+        continue;
+      }
+      if (w === 'margin' || MARGIN_FILL.includes(w)) {
+        t.means = w === 'margin' ? 'margin' : '';
+        continue;
+      }
     }
     if (LONG.includes(w)) {
       verb('open', 'long', 'long');
@@ -862,10 +880,14 @@ export function say(
   /** Positions that weren't read are never "none". */
   const lacks = (words: string): string => (s.unread ? 'Your positions can’t be read right now. Try again in a moment.' : words);
   const owned = (m: Market): boolean => !!posOf(s, m.id) || s.coins.some((c) => c.where === 'trading' && c.market === m.id);
-  const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || (selling && partly);
+  const margin = verb === 'margin in' ? 'add' : verb === 'margin out' ? 'take' : null;
+  const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || margin !== null || (selling && partly);
   const pick = (f: { t: Token; ms: readonly Market[] }): Market | null => {
     // A coin that is paid in something this account doesn't hold is no answer.
     let ms = f.ms.some((m) => m.quote === 'USDC') ? f.ms.filter((m) => m.kind === 'perp' || m.quote === 'USDC') : f.ms;
+    // Only a trade has leverage and margin. A coin somebody owns has neither, so it isn't what they mean.
+    if ((margin !== null || (verb === null && (mode || lev !== null))) && ms.some((m) => m.kind === 'perp'))
+      ms = ms.filter((m) => m.kind === 'perp');
     if (dex) ms = ms.filter((m) => m.id.toLowerCase().startsWith(`${dex}:`));
     if (!ms.length) {
       stop('market', `There is no ${f.t.text.toUpperCase()} on ${dex}.`);
@@ -1092,6 +1114,19 @@ export function say(
     if (stopAim !== undefined || targetAim !== undefined || size || risk || share !== null || limit !== null || lev !== null || mode)
       return no('stop', 'A flip goes on its own. Type the flip first, then the stop for the new side.', `flip ${coin}`);
     return spare('market') ? done({ do: 'flip', market: m.id }) : done(null);
+  }
+  if (margin) {
+    if (!p) return nothing();
+    if (!spare('size')) return done(null);
+    const like = (amount: string): string =>
+      margin === 'add' ? `add ${amount} margin to ${coin}` : `take ${amount} margin out of ${coin}`;
+    if (!size || size.unit === '%') return no('size', 'How much margin, in dollars?', like('100'));
+    if (size.n === 0n) return no('size', 'Enter an amount above zero.');
+    return done({ do: 'margin', market: m.id, change: margin, amount: text(size.n) });
+  }
+  if (aboutMargin) {
+    if (!p) return nothing();
+    return no('size', `Put margin into ${m.base}, or take some out?`, `add 100 margin to ${coin}`, `take 100 margin out of ${coin}`);
   }
   if (verb === 'open' && selling && (size?.unit === '%' || m.kind === 'spot') && (p?.dir === 1 || (!p && owned(m)))) verb = 'close';
   const said = verbs.find((v) => ['long', 'short'].includes(v.t.low))?.side;

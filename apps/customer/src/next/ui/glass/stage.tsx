@@ -31,7 +31,7 @@ import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { DealMain, DealSide } from './stage-deal.tsx';
-import { AlertForm, ExitForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
+import { AlertForm, ExitForm, MarginForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, isMoney } from './stage-money.tsx';
@@ -49,6 +49,7 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
   switch (p.k) {
     case 'coin':
     case 'exit':
+    case 'margin':
     case 'trade':
     case 'swap':
     case 'alert':
@@ -208,6 +209,8 @@ function own(p: Page): JSX.Element | null {
       return <TakenForm />;
     case 'share':
       return <ShareTrade market={p.market} />;
+    case 'margin':
+      return <MarginForm {...p} />;
     case 'alert':
       return <AlertForm {...p} />;
     case 'order':

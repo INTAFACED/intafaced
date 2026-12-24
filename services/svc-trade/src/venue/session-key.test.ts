@@ -30,6 +30,7 @@ const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a1';
 const SIGN_IN_A = '44444444-4444-4444-8444-4444444444a1';
 const SIGN_IN_B = '44444444-4444-4444-8444-4444444444b2';
+const OTHER = '22222222-2222-4222-8222-2222222222c3';
 const person = (fam: string | undefined, extra: Partial<Principal> = {}) =>
   ({
     sub: USER,
@@ -58,7 +59,8 @@ const PENDING_REMOVAL = 'User has pending agent removal';
 function world(
   opts: {
     store?: PreparedActionStore;
-    pendingRemovalSends?: number;
+    /** How long the exchange takes to remove an agent that was revoked, or that a new one replaced. */
+    removalTakesMs?: number;
     sendTakesMs?: number;
     liveSignIns?: LiveSignInsRead;
     recoverSigner?: RecoverSigner;
@@ -68,7 +70,8 @@ function world(
   let now = new Date('2026-11-09T10:00:00.000Z');
   const clock = () => now;
   const sim = new TestVenueSimulator({ clock, markets: TEST_VENUE_MARKETS });
-  let pendingLeft = 0;
+  let removedAt = 0;
+  const usedUp = new Set<string>();
   const venueSends: string[] = [];
   const venue = new Proxy(sim, {
     get(target, prop, receiver) {
@@ -79,8 +82,12 @@ function world(
       return async (prepared: PreparedVenueAction, signature: Parameters<TestVenueSimulator['submit']>[1]) => {
         venueSends.push(prepared.intent.kind);
         now = new Date(now.getTime() + (opts.sendTakesMs ?? 0));
-        if (prepared.intent.kind === 'approve_agent' && pendingLeft > 0) {
-          pendingLeft -= 1;
+        const agent = prepared.intent.kind === 'approve_agent' || prepared.intent.kind === 'revoke_agent';
+        if (!agent) return target.submit(prepared, signature);
+        // As Hyperliquid's test network answered on 25 Dec 2026: the refusal uses the nonce up, so the same signed bytes never land later.
+        if (usedUp.has(prepared.digest)) return { definite: false as const, reason: 'already_submitted' as const };
+        if (now.getTime() < removedAt) {
+          usedUp.add(prepared.digest);
           return {
             definite: true as const,
             accepted: false as const,
@@ -88,8 +95,9 @@ function world(
             asOf: now,
           };
         }
+        const removes = (await target.agents(prepared.account)).value.length > 0;
         const outcome = await target.submit(prepared, signature);
-        if (prepared.intent.kind === 'revoke_agent' && outcome.definite && outcome.accepted) pendingLeft = opts.pendingRemovalSends ?? 0;
+        if (removes && outcome.definite && outcome.accepted) removedAt = now.getTime() + (opts.removalTakesMs ?? 0);
         return outcome;
       };
     },
@@ -145,9 +153,6 @@ function world(
     ownerSign,
     waits,
     venueSends,
-    clearRemoval: () => {
-      pendingLeft = 0;
-    },
     signedIn,
     clock,
     advance: (ms: number) => {
@@ -324,6 +329,31 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await w.sim.agents(w.account)).value.map((x) => x.address)).toEqual([fresh.key.address.toLowerCase()]);
   });
 
+  // Catches: a lost phone that may go on trading because only the phone itself could take its key back, the wrong device's key ended, and
+  // somebody else's key named or ended by its id.
+  it('each device sees the keys of the person’s other devices, and ends exactly the one it names', async () => {
+    const w = world();
+    await approveBuilderFee(w);
+    const phone = await startSession(w, SIGN_IN_A);
+    const mac = await startSession(w, SIGN_IN_B);
+    const seen = (await w.sessions.status(mac.p, owner)).elsewhere;
+    expect(seen.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_A}.1`]);
+    expect((await w.sessions.status(phone.p, owner)).elsewhere.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_B}.1`]);
+
+    const stranger = person(SIGN_IN_A, { userId: OTHER, sub: OTHER });
+    expect((await w.sessions.status(stranger, owner)).elsewhere).toEqual([]);
+    expect(await refusal(w.sessions.end(stranger, owner, `${SIGN_IN_A}.1`))).toBe('trade.venue_session_none');
+    expect(await refusal(w.sessions.end(mac.p, owner, `${SIGN_IN_A}.9`))).toBe('trade.venue_session_none');
+
+    const end = await w.sessions.end(mac.p, owner, seen[0]!.sessionId);
+    expect(end.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress: phone.key.address.toLowerCase() });
+    expect((await w.door.submit(mac.p, end.actionKey, await w.ownerSign(end.prepared))).outcome).toMatchObject({ accepted: true });
+    expect((await w.sessions.status(mac.p, owner)).elsewhere).toEqual([]);
+    expect((await w.sessions.status(phone.p, owner)).current?.state).toBe('ended');
+    expect(await refusal(placeWithSessionKey(w, phone.p, phone.key))).toBe('signer_not_authorised');
+    expect((await placeWithSessionKey(w, mac.p, mac.key)).outcome).toMatchObject({ accepted: true });
+  });
+
   it('a sign-out ends the session key: an order it signs is refused on the next sign-in, before any new session, while the venue still lists it', async () => {
     const w = world();
     await approveBuilderFee(w);
@@ -469,8 +499,10 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'live', sessionId: `${SIGN_IN_A}.2` });
   });
 
-  it("#11051: Start within seconds of End waits out the venue's pending removal: the same signed approval is re-sent and goes live, one prompt", async () => {
-    const w = world({ pendingRemovalSends: 2 });
+  // Catches: an approval sent while the exchange still removes the last agent. It was refused, and the same bytes sent again never landed,
+  // so on the real test network whoever allowed trading and then stops had to press again (25 Dec 2026).
+  it('#11051: an approval within seconds of End is sent once, when the exchange has removed the last agent, and goes live with one prompt', async () => {
+    const w = world({ removalTakesMs: 7_100 });
     const first = await startSession(w);
     const end = await w.sessions.end(first.p, owner);
     expect((await w.door.submit(first.p, end.actionKey, await w.ownerSign(end.prepared))).outcome).toMatchObject({ accepted: true });
@@ -480,27 +512,34 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const next = await startSession(w);
     expect(next.sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(w.ownerPrompts()).toBe(promptsBefore + 1);
-    expect(w.venueSends.slice(sendsBefore)).toEqual(['approve_agent', 'approve_agent', 'approve_agent']);
-    expect(w.waits.length).toBe(2);
+    expect(w.venueSends.slice(sendsBefore)).toEqual(['approve_agent']);
     expect((await w.sessions.status(next.p, owner)).current).toMatchObject({ state: 'live', agentAddress: next.key.address.toLowerCase() });
     expect((await w.sim.agents(w.account)).value.map((x) => x.address)).toEqual([next.key.address.toLowerCase()]);
   });
 
-  // Catches: the resends of an approval counted without the time each one takes. Past 15 s the gateway hangs up, and the person reads that
-  // no answer came while the venue had plainly refused (#16746).
-  it("#16746: the venue's refusal reaches the person before the gateway hangs up, also when each send takes its time", async () => {
-    const w = world({ pendingRemovalSends: 1_000, sendTakesMs: 1_600 });
+  it('an approval that replaced an agent makes the next one wait as well, and a first one waits for nothing', async () => {
+    const w = world({ removalTakesMs: 7_100 });
+    expect((await startSession(w)).sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect((await startSession(w)).sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(w.waits).toEqual([]);
+    expect((await startSession(w)).sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(w.waits).toEqual([8_000]);
+  });
+
+  // Catches: an approval that waits so long that the gateway hangs up at 15 s, and the person reads that no answer came while the venue
+  // had plainly refused (#16746).
+  it("#16746: the venue's refusal reaches the person before the gateway hangs up, also when a send takes its time, and the next try lands", async () => {
+    const w = world({ removalTakesMs: 12_000, sendTakesMs: 1_600 });
     const first = await startSession(w);
     const end = await w.sessions.end(first.p, owner);
     await w.door.submit(first.p, end.actionKey, await w.ownerSign(end.prepared));
-    const key = privateKeyToAccount(generatePrivateKey());
-    const started = await w.sessions.start(first.p, owner, key.address);
+    const started = await w.sessions.start(first.p, owner, privateKeyToAccount(generatePrivateKey()).address);
     const signature = await w.ownerSign(started.prepared);
     const asked = w.clock().getTime();
     const sent = await w.door.submit(first.p, started.actionKey, signature);
     expect(sent.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
     expect(w.clock().getTime() - asked).toBeLessThanOrEqual(13_000);
-    expect(w.waits.length).toBeGreaterThan(1);
+    expect((await startSession(w)).sent.outcome).toMatchObject({ definite: true, accepted: true });
   });
 
   // Catches: a signature check that waits for its thread without end, so after a reload nobody starts a session or closes a position (#16746).

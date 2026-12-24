@@ -36,6 +36,15 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: a fill opening the other trade's result when both trades ended together.
+  it('links each closing fill to its own trade', () => {
+    const first = { ...trade, closingFillId: 'first' };
+    const second = { ...trade, id: 'second trade', openedAt: trade.closedAt, closingFillId: 'second' };
+    const exit = { ...fill('BTC-PERP', 'buy', '0.01', '92000', 10, '-2', '0.1'), fillId: 'second' };
+    const [row] = rowsOf(movedOf({ ...none, fills: [exit] }), price, [first, second]);
+    expect(row?.trade).toBe(second.id);
+  });
+
   // Catches: sums above a list that aren't the sums of its lines, and another answer here than in "what changed".
   it('adds up to its lines, and says the same as the change of the total', () => {
     const all = ask({});
@@ -51,6 +60,22 @@ describe('the list of what happened', () => {
     });
     expect(sum([all.sums.net, change.coins])).toBe(sum([change.to, `-${change.from}`]));
     expect(all.sums.lines).toBe(8);
+  });
+
+  // Catches: a trade held for ten days whose story said what a hundred hours had cost, and an order of last week that no page could open (25 Dec 2026).
+  it('brings all the funding between the orders of a page, and any order by its id', () => {
+    const paid = rows.find((one) => one.group === 'funding')!,
+      did = rows.find((one) => one.group === 'trades')!,
+      hours = Array.from({ length: 240 }, (_, i): Row => ({ ...paid, id: `paid-${i}`, at: ago(1) - i * 3_600_000 })),
+      orders = Array.from({ length: 5 }, (_, i): Row => ({ ...did, id: `did-${i}`, order: undefined, at: ago(1) - i * 172_800_000 - 1 })),
+      all = [...hours, ...orders].sort((a, b) => b.at - a.at),
+      page = activityOf(all, { what: 'all' }, 4, [], NOW);
+    expect(page.lines.filter((one) => one.what !== 'funding').map((one) => one.id)).toEqual(['did-0', 'did-1', 'did-2', 'did-3']);
+    expect(page.lines.filter((one) => one.what === 'funding')).toHaveLength(8 * 24 + 1);
+    expect(page.more).toBe(true);
+    expect(activityOf(all, {}, 5, [], NOW)).toMatchObject({ more: false, lines: { length: 245 } });
+    expect(activityOf(all, { what: 'funding' }, 100, [], NOW)).toMatchObject({ more: true, lines: { length: 100 } });
+    expect(activityOf(all, { id: 'did-4' }, 1, [], NOW).lines.map((one) => one.id)).toEqual(['did-4']);
   });
 
   // Catches: one press as five lines, and a sum that changes when they become one.

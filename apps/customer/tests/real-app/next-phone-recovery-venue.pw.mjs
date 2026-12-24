@@ -5,7 +5,7 @@ import { toUnits, fromUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
 import { expectFront, openWallet } from './next-front.mjs';
-import { button, coin, allow } from './next-phone.mjs';
+import { button, coin, allow, openReview } from './next-phone.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 
@@ -77,8 +77,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   };
   const review = async (scope, asked) => {
     const go = button(scope, 'Review');
-    await allow(scope, go, asked, browserWallet);
-    await go.tap();
+    await openReview(scope, go, asked, browserWallet);
   };
   const confirm = async (label, asked) => {
     const hold = button(page, 'Hold to ' + label);

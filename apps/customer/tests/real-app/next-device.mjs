@@ -62,7 +62,8 @@ export async function switchAccounts(run, page, context, phone) {
       const confirm = tab.getByRole('heading', { name: 'Sign out here', exact: true }).locator('..');
       await confirm.getByRole('button', { name: 'Sign out', exact: true }).tap(wait);
     } else await signOutThere(tab);
-    await expectFront(tab, 'today');
+    // The door they know stays, and nothing of the last person behind it.
+    await expectFront(tab, 'next');
   };
   const first = '$1,042.67';
   await account(page, listed, '42.67', first);

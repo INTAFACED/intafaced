@@ -8,6 +8,7 @@ import {
   type UserVenueFill,
   type UserVenueOrder,
   type VenueBookFigures,
+  type VenueEndReason,
   type VenueOrderOrigin,
   type VenuePriceSample,
   type VenuePrint,
@@ -154,8 +155,11 @@ export const MAX_OPEN_ORDERS = 1_000;
 export const MIN_ORDER_NOTIONAL = parseAmount('10');
 export const BUILDER_FEE_CAP_BPS = parseAmount('10');
 export const ASSET = 'USDC';
-/** External: "the order price cannot be more than 95% away from the reference price" (Hyperliquid's error page, read 22 Dec 2026). */
-const FARTHEST_PRICE = parseAmount('0.95');
+/**
+ * External: Hyperliquid takes a price from a fifth of the reference price to five times it, for every kind of order. Its test network took
+ * 0.201 and 4.9 times and refused 0.199 and 5.1 (25 Dec 2026); its error page says 95% either way.
+ */
+const FARTHEST_TIMES = 5n;
 /** External: a position above 100,000 USDC is first closed by a fifth, and whole 30 seconds later (Hyperliquid's liquidations page, read 22 Dec 2026). */
 const LARGE_POSITION = parseAmount('100000');
 const LARGE_FIRST_SHARE = parseAmount('0.2');
@@ -461,10 +465,11 @@ export class PracticeEngine {
   onTrades(coin: string, trades: readonly RealTrade[]): void {
     const m = this.traded.get(symbolOf(coin));
     if (!m) return;
-    const fresh = trades.filter((t) => !m.seen.has(t.id)).sort((a, b) => a.timeMs - b.timeMs);
-    if (fresh.length === 0) return;
+    const sorted = [...trades].sort((a, b) => a.timeMs - b.timeMs);
     const prints: VenuePrint[] = [];
-    for (const t of fresh) {
+    for (const t of sorted) {
+      // A trade can also repeat within this very message.
+      if (m.seen.has(t.id)) continue;
       m.seen.add(t.id);
       prints.push({
         tradeId: t.id,
@@ -475,6 +480,7 @@ export class PracticeEngine {
         tradedAt: new Date(t.timeMs),
       });
     }
+    if (prints.length === 0) return;
     for (const id of m.seen) {
       if (m.seen.size <= SEEN_KEPT) break;
       m.seen.delete(id);
@@ -566,7 +572,8 @@ export class PracticeEngine {
     const tier = tierAt(volumeOf(s.volume, tx.now));
     const venueFee = deal.free ? ZERO : feeOn(notional, role === 'taker' ? tier.taker : tier.maker);
     const builderFee = o.builderFee ? feeOn(notional, o.builderFee.feeBps) : ZERO;
-    const booked = bookFill(s, m, { side: o.order.side, size, price, fees: add(venueFee, builderFee), at: tx.now });
+    const mark = m.prices?.mark ?? price;
+    const booked = bookFill(s, m, { side: o.order.side, size, price, fees: add(venueFee, builderFee), at: tx.now, mark });
     const fillId = `${this.store.epoch}:${s.no}:${tx.next()}`;
     tx.book('fill', `fill:${fillId}`, sub(booked.change, booked.covered));
     tx.book('covered', `covered:${fillId}`, booked.covered);
@@ -595,12 +602,30 @@ export class PracticeEngine {
       this.finish(tx, o);
       if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
-    this.cancelExits(
-      tx,
-      (exit) => exit.order.symbol === m.symbol && this.closable(s, exit.order) === ZERO && !(exit.parent?.live === true),
-      'position_closed',
-    );
+    // External: what only closes leaves when the position it stood beside ends, also by turning round. One that was placed before there
+    // was a position waits on beside a position of either side (Hyperliquid's test network, 25 Dec 2026).
+    const now = s.positions.get(m.symbol)?.size ?? ZERO;
+    if (booked.before !== ZERO && (now === ZERO || now > ZERO !== booked.before > ZERO))
+      this.cancelExits(tx, (exit) => exit.order.symbol === m.symbol && !(exit.parent?.live === true), 'position_closed');
+    this.fitClosing(tx, m.symbol);
     return filledNow;
+  }
+
+  /**
+   * External: the resting orders that only close never add up to more than the position. The newest keeps its size, an older one is made
+   * smaller, and one with nothing left to close is cancelled. A stop or a target keeps its size (Hyperliquid's test network, 25 Dec 2026).
+   */
+  private fitClosing(tx: AccountChange, symbol: string): void {
+    const resting = [...tx.state.orders.values()]
+      .filter(({ order: o }) => o.symbol === symbol && o.reduceOnly && !o.trigger && o.type === 'limit' && o.timeInForce !== 'IOC')
+      .sort((x, y) => y.seq - x.seq);
+    let left = abs(tx.state.positions.get(symbol)?.size ?? ZERO);
+    for (const o of resting) {
+      const keeps = min(o.order.remaining, left);
+      left = sub(left, keeps);
+      if (keeps === ZERO) this.cancel(tx, o, 'reduce_only');
+      else if (keeps !== o.order.remaining) tx.update(o, { amount: add(o.order.filled, keeps), remaining: keeps });
+    }
   }
 
   private deal(tx: AccountChange, o: PlacedOrder, deal: Level & { readonly role: 'maker' | 'taker' }): void {
@@ -627,6 +652,7 @@ export class PracticeEngine {
     const m = this.shownBy(intent.symbol);
     const s = tx.state;
     const { side, price, amount } = intent;
+    this.checkWorth(s, m, intent);
     const takes = this.takesNow(tx, m, intent);
     if (side === 'sell') {
       const has = freeCoin(s, coin);
@@ -766,10 +792,11 @@ export class PracticeEngine {
     if (intent.amount % m.lot !== ZERO)
       this.refuse('venue_rejected', `the size is finer than ${intent.symbol} takes: its step is ${formatAmount(m.lot)}`);
     this.checkPrice(m, intent.price, 'the price');
-    if (compare(abs(sub(intent.price, mark)), mul(mark, FARTHEST_PRICE)) > 0)
-      this.refuse('price_outside_venue_band', `the price is more than 95% away from ${intent.symbol}'s price now, ${formatAmount(mark)}`);
-    if (!intent.reduceOnly && compare(mul(intent.amount, intent.price), MIN_ORDER_NOTIONAL) < 0)
-      this.refuse('order_below_venue_min', `an order is worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`);
+    if (intent.price * FARTHEST_TIMES < mark || intent.price > mark * FARTHEST_TIMES)
+      this.refuse(
+        'price_outside_venue_band',
+        `the price is less than a fifth or more than five times ${intent.symbol}'s price now, ${formatAmount(mark)}`,
+      );
     const trigger = intent.trigger;
     if (!trigger) {
       if (intent.parentClientOrderKey) this.refuse('venue_rejected', 'only a stop or a target is attached to an entry');
@@ -783,6 +810,22 @@ export class PracticeEngine {
     if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
       this.refuse('not_offered', 'a limit that waits for its trigger rests until it fills');
     this.checkPrice(m, trigger.price, 'the trigger price');
+  }
+
+  /**
+   * External: Hyperliquid counts an order's worth at the price it would get, so a limit past the market counts at the price of now. An
+   * order that closes a part has to reach the smallest order too, and one that closes all of a position doesn't. A stop, a target or an
+   * entry that waits for its price is taken at any size, and is judged when it goes off (its test network, 25 Dec 2026).
+   */
+  protected tooSmall(s: AccountState, m: Market, o: Pick<UserVenueOrder, 'symbol' | 'side' | 'price' | 'amount' | 'reduceOnly'>): boolean {
+    if (o.reduceOnly && compare(o.amount, this.closable(s, o)) >= 0) return false;
+    const { mark } = this.openFor(m);
+    return compare(mul(o.amount, o.side === 'buy' ? min(o.price, mark) : max(o.price, mark)), MIN_ORDER_NOTIONAL) < 0;
+  }
+
+  protected checkWorth(s: AccountState, m: Market, intent: PlaceUserOrderIntent): void {
+    if (!intent.trigger && this.tooSmall(s, m, intent))
+      this.refuse('order_below_venue_min', `an order is worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}, unless it closes all`);
   }
 
   private checkCoinOrder(intent: PlaceUserOrderIntent): void {
@@ -864,6 +907,7 @@ export class PracticeEngine {
       const closable = this.closable(s, intent);
       if (intent.reduceOnly && closable === ZERO)
         this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
+      this.checkWorth(s, m, intent);
       const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
       const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
       const takes = this.takesNow(tx, m, { ...intent, amount });
@@ -874,6 +918,7 @@ export class PracticeEngine {
         if (immediate) this.cancel(tx, o, null);
         else tx.joined.set(cloid, this.shownAt(m, side, price));
       }
+      this.fitClosing(tx, m.symbol);
       if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
       const free = this.freeNow(s);
       if (free >= ZERO) return { order: o.order, short: null };
@@ -938,12 +983,10 @@ export class PracticeEngine {
       if (compare(intent.amount, parent.order.amount) > 0) this.refuse('venue_rejected', 'a stop or a target is not larger than its entry');
       if (!s.orders.has(orderKey(parent)) && parent.order.filled === ZERO)
         this.refuse('venue_rejected', 'the entry ended without a fill, so there is nothing to protect');
-    } else if (intent.reduceOnly && this.closable(s, intent) === ZERO)
-      this.refuse('venue_rejected', 'there is no position for this stop or target to close');
+    }
+    // External: Hyperliquid takes a stop or a target that has nothing to close yet, and one whose price has already been passed: that one
+    // goes off with the next price (its test network, 25 Dec 2026). So whoever signs one has to check both first.
     const waits = parent !== null && s.orders.has(orderKey(parent));
-    const now = parent && waits ? parent.order.price : this.openFor(m).mark;
-    if (crossesTrigger(intent.side, trigger, now))
-      this.refuse('venue_rejected', `this ${waitingName(intent, trigger)} would go off at once: the price is ${formatAmount(now)}`);
     const closes = trigger.role === 'take_profit' ? 'take_profit' : 'stop';
     const o = this.place(tx, intent, { cloid, origin: intent.reduceOnly ? closes : 'user', amount: intent.amount });
     if (parent) o.parent = { cloid: orderKey(parent), live: waits };
@@ -1099,7 +1142,11 @@ export class PracticeEngine {
         if (!o || !trigger) continue;
         const size = this.fillable(tx.state, o);
         if (size === ZERO) {
-          this.cancel(tx, o, 'position_closed');
+          this.failFired(tx, o, ['reduce_only', 'there was no position for it to close when its price was reached']);
+          continue;
+        }
+        if (this.tooSmall(tx.state, m, { ...o.order, amount: size })) {
+          this.failFired(tx, o, ['below_minimum', 'it was for less than the smallest order the exchange takes, so nothing was traded']);
           continue;
         }
         const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
@@ -1124,10 +1171,13 @@ export class PracticeEngine {
 
   /** Its price was reached, and the free money didn't cover it: the exchange turns the whole order down, and says so on it. */
   private failShort(tx: AccountChange, waiting: PlacedOrder): void {
+    this.failFired(tx, waiting, ['margin', 'the account did not have enough free margin when the trigger was reached']);
+  }
+
+  private failFired(tx: AccountChange, waiting: PlacedOrder, [cancelReason, failure]: readonly [VenueEndReason, string]): void {
     const o = tx.state.orders.get(orderKey(waiting));
     if (!o?.order.trigger) return;
-    const failure = 'the account did not have enough free margin when the trigger was reached';
-    tx.update(o, { status: 'rejected', cancelReason: 'margin', trigger: { ...o.order.trigger, state: 'failed', failure } });
+    tx.update(o, { status: 'rejected', cancelReason, trigger: { ...o.order.trigger, state: 'failed', failure } });
     this.finish(tx, o);
   }
 

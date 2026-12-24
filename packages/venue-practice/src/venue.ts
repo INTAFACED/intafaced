@@ -15,6 +15,7 @@ import {
   venueClientOrderId,
   type AccountCopyForget,
   type AccountCopyFrom,
+  type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
   type AccountCopyWanted,
@@ -277,7 +278,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ? new AccountCopies(options.addresses, {
           now: () => this.clock().getTime(),
           standing: (owner) => this.standing(owner),
-          look: (no, source) => this.writeCopy(this.successor(no), source),
+          look: (no, source) => this.writeCopy(no === null ? nobody() : this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
@@ -309,6 +310,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   override tick(): void {
     super.tick();
     this.pasts?.tick();
+    this.copies?.tick();
     const now = this.clock().getTime();
     this.creditDue(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
@@ -753,7 +755,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Level[]; readonly fees: Amount },
   ): UserVenuePosition['liquidationPrice'] {
     const { state, now } = new AccountChange(before, this.clock());
-    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now }));
+    const { mark } = this.openFor(m);
+    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now, mark }));
     const after = this.riskIn(state);
     return after?.positions.find((p) => p.symbol === m.symbol)?.liquidation ?? { known: false };
   }
@@ -938,7 +941,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     // From here to the end nothing waits: two copies of one signed action can never both be applied.
     const { no } = this.of(prepared.account);
     const seen = this.store.action(no, prepared.nonce);
-    if (seen) return seen.digest === digest ? seen.outcome : { definite: false, reason: 'already_submitted' };
+    // External: Hyperliquid does one signed action once, and answers the second copy only that it was used ("duplicate nonce"), never with
+    // what the first one did. Whoever lost the first answer has to read the account.
+    if (seen) return { definite: false, reason: 'already_submitted' };
     const now = this.clock();
     const nonce = /^\d{1,16}$/.test(prepared.nonce) ? Number(prepared.nonce) : 0;
     if (nonce + NONCE_WINDOW_MS <= now.getTime() || nonce > now.getTime() + NONCE_AHEAD_MS)
@@ -1097,11 +1102,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (p) {
       const { mark } = this.openFor(m);
       const needed = div(mul(abs(p.size), mark, 'ceil'), times(x), 'ceil');
-      if (before.mode === 'isolated' && compare(needed, p.margin) > 0 && x < before.x) {
-        const more = sub(needed, p.margin);
-        s.cash = sub(s.cash, more);
-        p.margin = add(p.margin, more);
-      }
+      // External: Hyperliquid moves no money for this. "Isolated position does not have sufficient margin available to decrease leverage.
+      // To decrease leverage, add margin to the position." (its test network, 25 Dec 2026).
+      if (before.mode === 'isolated' && x < before.x && compare(needed, add(p.margin, sub(mul(p.size, mark), p.cost))) > 0)
+        this.refuse('venue_rejected', `this position's own margin is too small for ${x}x: add margin to it first`);
     }
     s.settings.set(m.symbol, { x, mode: intent.marginMode });
     tx.dirty = true;
@@ -1218,7 +1222,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       symbol: p.symbol,
       side: p.position.size > ZERO ? 'long' : 'short',
       size: abs(p.position.size),
-      entryPrice: entryPriceOf(p.position),
+      entryPrice: entryPriceOf(p.position, this.market(p.symbol).tick),
       markPrice: p.mark,
       unrealisedPnl: p.unrealised,
       marginMode: p.mode,
@@ -1551,6 +1555,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async readForCopy(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>> {
     return this.asOf(this.copying().read(this.of(account).owner, from));
+  }
+
+  async visitorReading(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>> {
+    const copies = this.copying();
+    return this.asOf(from === null ? copies.readingFor(visitor) : copies.readFor(visitor, from));
   }
 
   async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {

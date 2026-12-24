@@ -73,6 +73,8 @@ export interface Past {
   readonly stopped: string | null;
   /** Some prices are still being read: then moments are missing that will come. */
   readonly waiting?: boolean;
+  /** Something of theirs moved long before the first moment, so what they had before it isn't known. */
+  readonly older?: boolean;
 }
 const SMALL = dec('1')!;
 const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };

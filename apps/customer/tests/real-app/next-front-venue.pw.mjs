@@ -226,10 +226,15 @@ test('only an account on the server’s list gets the new front, stays signed in
   await expectFront(page, 'next');
   await expectSignedIn(page, listed);
 
+  // Whoever had the new front here keeps it after signing out: the door they know is the one they come back to.
   await signOutThere(page);
-  await expectFront(page, 'today');
-  expect(await signedIn(), 'the sign-in is gone from this browser').toBe(false);
+  await expectFront(page, 'next');
+  await expect.poll(signedIn, { timeout: 30_000, message: 'the sign-in is gone from this browser' }).toBe(false);
   await page.reload();
+  await expectFront(page, 'next');
+  // Somebody else who signs in there gets the front the server gives them.
+  await page.goto('/login?redirect=/home');
+  await signInThere(page, other);
   await expectFront(page, 'today');
 });
 
@@ -271,11 +276,11 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await page.goto('/login?redirect=/verification');
     await expectFront(page, 'next');
     await signInThere(page, other);
-    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // A link from Support opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
     // has said who they are. It never says so there (#17275).
-    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    const onTheLink = () => new URL(page.url()).pathname === '/support/guest/verify';
     await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
-    await page.goto('/confirm-email');
+    await page.goto('/support/guest/verify');
     await expectFront(page, 'today');
     await page.goto('/home');
     await expectFront(page, 'next');

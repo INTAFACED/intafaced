@@ -4,6 +4,7 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { booked } from '../columns/cents.ts';
+import { paidOn } from '../columns/happened.ts';
 import { Did, summed } from '../columns/state.tsx';
 import {
   Face,
@@ -356,22 +357,25 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     if (of.length > 1)
       return (
         <div className="s-steps">
-          {of.map((x) => {
-            const b = baseOf(plug, x.market!),
-              p = positions.find((q) => q.market === x.market);
+          {paidOn(of).markets.map((market) => {
+            const b = baseOf(plug, market),
+              paid = of.filter((x) => x.market === market),
+              p = positions.find((q) => q.market === market);
             return (
-              <div key={x.id} className="s-fact">
+              <div key={market} className="s-fact">
                 <span>
-                  <Face of={b} share={x.market!.includes(':')} />
+                  <Face of={b} share={market.includes(':')} />
                   {b}
-                  {p ? (
+                  {paid.length > 1 ? (
+                    <small>{paid.length} times</small>
+                  ) : p ? (
                     <small>
                       {p.side}, worth {cash(p.value)}
                     </small>
                   ) : null}
                 </span>
                 <b>
-                  <Did of={x.effect} />
+                  <Did of={summed(paid)} />
                 </b>
               </div>
             );
@@ -414,7 +418,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
         {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
         <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
         <Fact
-          n={l.words.endsWith(' sold') ? 'What it made you since you bought it' : 'What it changed in all you have'}
+          n={l.words.endsWith(' sold') ? 'What its price made you, after this fee' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
         />
         {l.proof ? (

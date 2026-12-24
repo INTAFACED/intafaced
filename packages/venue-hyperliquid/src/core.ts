@@ -232,6 +232,12 @@ export interface HlBook {
   readonly asks: readonly HlBookLevel[];
 }
 
+/** What an order traded: how much, and at which average price. */
+export interface Traded {
+  readonly size: Amount;
+  readonly price: Amount | null;
+}
+
 export interface HlMarket {
   readonly symbol: string;
   readonly kind: 'spot' | 'perpetual';
@@ -332,6 +338,8 @@ export abstract class HyperliquidCore {
     string,
     { readonly due: number; readonly lastFired: { readonly firedAt: Date; readonly canceled: number } | null }
   >();
+  /** What an order that only closes really traded, by its number and what was left of it then (`reads.ts`, `sized`). */
+  protected readonly closedSizes = new Map<string, Traded>();
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
