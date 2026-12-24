@@ -3,7 +3,7 @@
  * at every price and waits for nothing else. The past is worked out once for each new list, in small pieces so that the page never waits for it.
  */
 import { sumOf, type Scaled } from '../../../data/decimal';
-import { coverOf } from '../../../features/trade/risk/hurt';
+import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
 import type { Live, MarketId, Trade } from '../../plug';
 import type { Reading } from '../../plug/reading';
 import * as account from '../account';
@@ -122,6 +122,11 @@ const past = inPieces(
 
 // ---------------------------------------------------------------- what stands open
 
+const openingIn = ({ orders, positions, markets }: HurtAccount): Open['opening'] =>
+  [...new Set((orders ?? []).filter((one) => adds(one, positions)).map((one) => one.symbol))].flatMap((market) => {
+    const mark = positions.some((one) => one.symbol === market) ? null : markets?.find((one) => one.symbol === market)?.mark;
+    return mark?.known ? [{ market, mark: mark.value }] : [];
+  });
 const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const orders = account.openOrders(get);
   // whether a trade has a stop comes first of all, so nothing is said before the orders have answered, or didn't
@@ -132,6 +137,7 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   return map(answer(get(account.positions)), (trades) => ({
     trades,
     coins: has(coins) ? coins.value : null,
+    opening: has(risk) ? openingIn(risk.value) : [],
     settling: !has(coins) && coins.missing === 'loading',
     whatIf: (prices) => whatIf(prices),
     weak(market) {

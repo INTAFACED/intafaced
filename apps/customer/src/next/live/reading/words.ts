@@ -86,10 +86,19 @@ export const tradeName = ({ side, ends, fills }: There) => {
   if (ends === 'liquidation') return `${upper(side)}, liquidated`;
   return `${upper(side)}${orders ? `, after ${orders}${at ? ` and ${at}` : ''}` : at ? `, at ${at}` : ''}`;
 };
+const UNSURE = ' That the exchange closes a trade by force on the way can’t be ruled out.';
 /** The move that hurts. `coins`: what the coins they own of it do on the way. Null: they own none. `change`: all of it together, below zero. */
-export function ifWords(
-  one: There & { coin: string; way: 'falls' | 'rises'; percent: number; change: Scaled; trade: Scaled; coins: Scaled | null },
-): string {
+type Moved = There & {
+  coin: string;
+  way: 'falls' | 'rises';
+  percent: number;
+  change: Scaled;
+  trade: Scaled;
+  coins: Scaled | null;
+  unsure: boolean;
+};
+export const ifWords = (one: Moved): string => `${moved(one)}${one.unsure ? UNSURE : ''}`;
+function moved(one: Moved): string {
   const start = `If ${one.coin} ${one.way} ${one.percent}%`;
   if (one.coins === null) {
     if (one.fills === 0 && one.ends === 'stop') return `${start}, your ${one.side} ends at its stop, ${about(one.change)} below now.`;
@@ -109,6 +118,7 @@ export function everythingWords(one: {
   stops: number;
   targets: number;
   gone: number;
+  unsure: boolean;
 }): string {
   const would = (n: number, does: string, where: string) =>
     n ? [`${count(n)} would ${does}${where && ` at ${n === 1 ? 'its' : 'their'} ${where}`}`] : [];
@@ -116,7 +126,7 @@ export function everythingWords(one: {
     // "one would be liquidated, two would end at their stop": said once each
     .map((words, at) => (at === 0 ? words : words.replace(' would end', '')));
   const trades = ends.length ? ` Of your trades, ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} and ${ends.at(-1)}` : ends[0]}.` : '';
-  return `If everything ${one.way} ${one.percent}%, you’d lose ${about(one.lost)}.${trades}`;
+  return `If everything ${one.way} ${one.percent}%, you’d lose ${about(one.lost)}.${trades}${one.unsure ? UNSURE : ''}`;
 }
 export const evenWords = (one: { coin: string; side: Side; lost: Scaled }) =>
   `Close your ${one.coin} ${one.side} at its entry and you’d still be down ${money(one.lost)}.`;
@@ -130,6 +140,11 @@ export const lastWords = (one: { coin: string; side: Side; result: Scaled; day: 
 /** `month`: "this month", "in November". */
 export const bestWords = (one: { coin: string; side: Side; made: Scaled; month: string }) =>
   `Your best trade ${one.month}: ${one.coin} ${one.side}, +${money(one.made)}.`;
+/** What something cost, never smaller than it was: to the next whole cent, as "what did I pay in fees this week" says it. */
+export const paidUp = (value: Scaled): Scaled => {
+  const cent = SCALE / 100n;
+  return ((value + cent - 1n) / cent) * cent;
+};
 export const feesWords = (one: { fees: Scaled }) => `You paid ${money(one.fees)} in fees this week.`;
 
 // ---------------------------------------------------------------- how somebody trades
