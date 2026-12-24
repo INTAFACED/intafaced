@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,7 +35,9 @@ function past(start: number, salt: number) {
 // changes, somebody else's account.
 describe('an account that is filled with a past', () => {
   it('adds up from its own records, for its new owner, and leaves everybody else alone', async () => {
-    const [{ live, Past }, { bring }] = await Promise.all([tool('active-account-life.mjs'), tool('active-account.mjs')]);
+    const [{ live, Past }, { bring }, money] = await Promise.all(
+      ['active-account-life.mjs', 'active-account.mjs', 'active-account-money.mjs'].map(tool),
+    );
     const folder = mkdtempSync(join(tmpdir(), 'active-account-'));
     const file = join(folder, 'accounts.sqlite');
     const lived = join(folder, 'lived.sqlite');
@@ -43,6 +45,27 @@ describe('an account that is filled with a past', () => {
     const starts = [100_000, 60, 400];
     const pasts = new Map(COINS.map((c, i) => [c.coin, new Past(past(starts[i]!, i + 1), c)]));
     const store = new PracticeStore(':memory:');
+    const friend = person('a friend').wallet.address.toLowerCase();
+    const until = FROM + DAYS * DAY;
+    const steps = money.moneySteps({
+      ...modules,
+      pasts,
+      from: FROM,
+      until,
+      people: [{ address: friend, sent: [[30, 150]] }],
+      held: [
+        {
+          coin: 'BTC',
+          worth: 90_000,
+          parts: [
+            [0.6, 1],
+            [0.4, 6],
+          ],
+        },
+        { coin: 'HYPE', worth: 40_000, parts: [[1, 3]] },
+      ],
+      trips: [{ coin: 'HYPE', dollars: 9_000, buy: [2, 20], sell: [21, 50] }],
+    });
     const out = await live({
       modules,
       store,
@@ -56,6 +79,8 @@ describe('an account that is filled with a past', () => {
       goal: 26_000,
       desk: [{ coin: 'BTC', side: 'buy', leverage: 5, size: 0.05, days: [0.5, 3], result: 0.01, stop: 0.04, target: 0.05 }],
       waiting: [{ coin: 'BTC', side: 'buy', away: -0.03, size: 0.01, ago: 5 }],
+      steps,
+      deposit: money.LIVED_ROUTE,
       appEnv: 'test',
       chainId: 421_614,
     });
@@ -81,7 +106,15 @@ describe('an account that is filled with a past', () => {
     const before = [];
     for (const who of [other, owner]) before.push(await venue.balances({ venueId: PRACTICE_VENUE_ID, owner: who, subAccount: null }));
     theirs.close();
-    bring(modules, { lived, file, owner });
+    bring(modules, { lived, file, owner, user: 'a user id' });
+    // Once more: a filled account is lived again. One that somebody has used since is left alone.
+    bring(modules, { lived, file, owner, user: 'a user id' });
+    const used = join(folder, 'used.sqlite');
+    copyFileSync(file, used);
+    const touched = new DatabaseSync(used);
+    touched.exec("INSERT INTO orders SELECT account, 'by hand', 0, placed_at, seq, body FROM orders LIMIT 1");
+    touched.close();
+    expect(() => bring(modules, { lived, file: used, owner, user: 'a user id' })).toThrow('somebody has used this account by hand');
 
     const db = new DatabaseSync(file, { readOnly: true });
     const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
@@ -93,9 +126,26 @@ describe('an account that is filled with a past', () => {
         .map((r) => JSON.parse(String(r.body)));
     const fills = bodies('fills');
     let total = parseAmount('25000');
-    for (const fill of fills) total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+    const coins: Record<string, bigint> = {};
+    for (const fill of fills) {
+      if (!fill.symbol.endsWith('-USDC')) {
+        total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+        continue;
+      }
+      const [coin, way] = [fill.symbol.slice(0, -5), fill.side === 'buy' ? 1n : -1n];
+      total -= (way * n(fill.price) * n(fill.amount)) / 10n ** 18n;
+      coins[coin] = (coins[coin] ?? 0n) + way * n(fill.amount);
+      if (way > 0n) coins[coin] -= n(fill.venueFee);
+      else total -= n(fill.venueFee);
+    }
+    for (const came of bodies('arrivals')) total += n(came.amount);
+    const left = bodies('withdrawals');
+    for (const one of left) if (one.status !== 'failed') total -= n(one.amount);
     for (const paid of bodies('fundings')) total += n(paid.amount);
     expect(fills.length).toBeGreaterThan(40);
+    expect(new Set(left.map((one) => one.destination))).toEqual(new Set([owner, money.spendingOf('a user id'), friend]));
+    expect(left.map((one) => one.status).filter((one) => one !== 'done')).toEqual(['failed']);
+    expect(bodies('chain_deposits').map((one) => one.status)).toEqual(['confirming']);
     expect(bodies('fundings').length).toBeGreaterThan(40);
     expect(db.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(2);
     db.close();
@@ -106,5 +156,7 @@ describe('an account that is filled with a past', () => {
     expect([first?.owner, formatAmount(first!.booked)]).toEqual([other, formatAmount(before[0]!.value[0]!.total)]);
     expect([mine?.owner, formatAmount(mine!.booked)]).toEqual([owner, formatAmount(total)]);
     expect([...mine!.positions.keys()]).toContain('BTC-PERP');
+    expect(Object.fromEntries(mine!.coins)).toEqual(coins);
+    expect(Object.keys(coins).sort()).toEqual(['BTC', 'HYPE']);
   }, 120_000);
 });

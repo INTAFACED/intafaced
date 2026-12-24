@@ -2,11 +2,14 @@
 /**
  * Fills an account on the beta's play-money exchange with a trader's last three months, so that somebody who opens it sees a desk in full use.
  *   active-account.mjs read                   the real market's public past, once: its candles and funding, into the cache
- *   active-account.mjs fill --state <folder>  lives it again for each wallet named in ACTIVE_ACCOUNT_OWNERS, and puts it into that stack's file
+ *   active-account.mjs fill --state <folder>  lives it again for each wallet named in ACTIVE_ACCOUNT_OWNERS (`<wallet>:<user id>`), and puts it
+ *                                             into that stack's file. ACTIVE_ACCOUNT_PEOPLE names a file of whom money was sent to. With
+ *                                             `--chain` the wallet and Spending hold on the TEST chain what the past sent there
  * That file belongs to one process, so the exchange stands still while `fill` runs. It works only on a test stack, which the beta is, and
  * the beta trades play money at real prices (project-state decision PR #5418). Whom it fills is said when it runs: no name and no address
  * stands in here. A filled account paid no builder fee and sent nothing through our trade service, so none of our figures counts its past.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -15,15 +18,30 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HL_TESTNET_WALLET_NODE, practiceAccountsFile } from '../scripts/local-test-venue.mjs';
 import { DAY, live, Past } from './active-account-life.mjs';
+import { landOnChain, LIVED_ROUTE, moneySteps, SPENDING, spendingOf } from './active-account-money.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CACHE = path.join(os.homedir(), '.intafaced', 'active-account');
 const ADDRESS = /^0x[0-9a-f]{40}$/;
 const DAYS = 90;
 /** An account's past. What was signed (`actions`) stays behind: the key that signed it is thrown away. */
-const TABLES = ['entries', 'orders', 'fills', 'fundings', 'liquidations', 'margin_changes', 'points'];
-/** What a new account may hold and still count as unused: the practice money everybody gets. */
-const UNUSED = new Set(['start']);
+const TABLES = 'entries coin_entries arrivals withdrawals chain_deposits orders fills fundings liquidations margin_changes points'.split(
+  ' ',
+);
+/**
+ * What only a person's own hand adds to an account, counted. Funding, a stop that goes off and a deposit that lands on its day come by
+ * themselves. The signed actions say nothing here: the exchange forgets them after four days.
+ */
+const byHand = (db, no, expected = []) =>
+  [
+    'SELECT COUNT(*) AS n FROM orders WHERE account = ?',
+    'SELECT COUNT(*) AS n FROM withdrawals WHERE account = ?',
+    'SELECT COUNT(*) AS n FROM margin_changes WHERE account = ?',
+    `SELECT COUNT(*) AS n FROM arrivals WHERE account = ? AND id NOT IN (${expected.map(() => '?').join()})`,
+  ]
+    .map((count, i) => db.prepare(count).get(no, ...(i === 3 ? expected : [])).n)
+    .join(' ');
+const NOTHING = '0 0 0 0';
 
 const COINS =
   'BTC ETH SOL HYPE xyz:NVDA LINK SUI XRP DOGE AVAX AAVE UNI NEAR ADA DOT LTC BNB ZEC ENA kPEPE WLD ONDO xyz:TSLA xyz:GOLD xyz:SP500'.split(
@@ -72,7 +90,7 @@ async function builds(repo) {
 }
 
 /** Puts the account that `lived` holds into `file` for `owner`. One that somebody has used by hand is left alone. */
-export function bring({ PracticeStore }, { lived, file, owner }) {
+export function bring({ PracticeStore }, { lived, file, owner, user = null }) {
   const who = owner.toLowerCase();
   if (!ADDRESS.test(who)) throw new Error('an account belongs to a wallet address');
   // Opening it makes the tables, adds up every account that is there, and refuses while the exchange itself is running.
@@ -85,19 +103,15 @@ export function bring({ PracticeStore }, { lived, file, owner }) {
     db.prepare('ATTACH ? AS lived').run(lived);
     db.exec('BEGIN IMMEDIATE');
     const mark = `filled:${who}`,
-      there = db.prepare('SELECT no, state FROM accounts WHERE owner = ?').get(who);
+      there = db.prepare('SELECT no, state FROM accounts WHERE owner = ?').get(who),
+      filled = db.prepare('SELECT v FROM venue WHERE k = ?').get(mark)?.v;
     if (there) {
-      const kinds = db
-        .prepare('SELECT DISTINCT kind FROM entries WHERE account = ?')
-        .all(there.no)
-        .map((r) => r.kind);
-      const filled = db.prepare('SELECT 1 FROM venue WHERE k = ?').get(mark),
-        used = db.prepare('SELECT 1 FROM actions WHERE account = ?').get(there.no);
-      if (filled ? used : kinds.some((k) => !UNUSED.has(k))) throw new Error('refused: somebody has traded on this account by hand');
+      const { was, expected } = filled ? JSON.parse(filled) : { was: NOTHING, expected: [] };
+      if (byHand(db, there.no, expected) !== was) throw new Error('refused: somebody has used this account by hand');
       for (const table of [...TABLES, 'actions']) db.prepare(`DELETE FROM ${table} WHERE account = ?`).run(there.no);
       db.prepare('DELETE FROM accounts WHERE no = ?').run(there.no);
     }
-    const past = db.prepare('SELECT no, version, state FROM lived.accounts').all();
+    const past = db.prepare('SELECT no, owner, version, state FROM lived.accounts').all();
     if (past.length !== 1) throw new Error('a lived past holds one account');
     const no = Math.max(there?.no ?? 0, db.prepare('SELECT COALESCE(MAX(no), 0) AS no FROM accounts').get().no) + 1;
     const state = { ...JSON.parse(past[0].state), no, owner: who };
@@ -110,9 +124,28 @@ export function bring({ PracticeStore }, { lived, file, owner }) {
         .all(table)
         .map((r) => r.name)
         .join(', ');
-      db.prepare(`INSERT INTO ${table} (account, ${names}) SELECT ?, ${names} FROM lived.${table}`).run(no);
+      if (table !== 'chain_deposits') db.prepare(`INSERT INTO ${table} (account, ${names}) SELECT ?, ${names} FROM lived.${table}`).run(no);
     }
-    db.prepare('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').run(mark, new Date().toISOString());
+    // What went to the lived wallet and to its Spending went to this owner's.
+    for (const { nonce, body } of db.prepare('SELECT nonce, body FROM withdrawals WHERE account = ?').all(no)) {
+      const { destination } = JSON.parse(body);
+      if (destination === SPENDING && user === null) throw new Error('a past that filled Spending needs the user id beside the wallet');
+      const to = destination === past[0].owner ? who : destination === SPENDING ? spendingOf(user) : destination;
+      db.prepare('UPDATE withdrawals SET body = ? WHERE account = ? AND nonce = ?').run(body.replace(destination, to), no, nonce);
+    }
+    // A deposit has one name on the whole exchange.
+    const expected = [];
+    for (const { ref, at, due, body } of db.prepare('SELECT ref, at, due, body FROM lived.chain_deposits').all()) {
+      const hash = `0x${createHash('sha256').update(`${ref}:${who}`).digest('hex')}`,
+        own = `${ref.split(':')[0]}:${hash}:0`,
+        seen = JSON.stringify({ ...JSON.parse(body), depositRef: own, txHash: hash });
+      db.prepare('INSERT INTO chain_deposits (ref, account, at, due, body) VALUES (?, ?, ?, ?, ?)').run(own, no, at, due, seen);
+      expected.push(own);
+    }
+    db.prepare('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').run(
+      mark,
+      JSON.stringify({ at: new Date().toISOString(), was: byHand(db, no, expected), expected }),
+    );
     db.exec('COMMIT');
   } finally {
     db.close();
@@ -188,11 +221,30 @@ export function pastsOf(cache, coins = COINS) {
   };
 }
 
-async function fill(modules, { state, cache, seed, keep }) {
+/** Puts what the past sent to the wallet and to Spending onto the stack's TEST chain, once: a second fill puts there only what is new. */
+async function land({ state, chain, wallet, user, people }) {
+  const db = new DatabaseSync(practiceAccountsFile(state), { readOnly: true }),
+    withdrawals = db
+      .prepare('SELECT w.body FROM withdrawals w JOIN accounts a ON a.no = w.account WHERE a.owner = ?')
+      .all(wallet)
+      .map(({ body }) => JSON.parse(body))
+      .map((w) => ({ ...w, arrives: (BigInt(w.amount.$n) - BigInt(w.networkFee.value.$n)) / 10n ** 12n }));
+  db.close();
+  const file = path.join(state, 'active-account-chain.json'),
+    all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {},
+    token = JSON.parse(fs.readFileSync(path.join(state, 'test-chain.json'), 'utf8')).tokens.USD.address;
+  all[wallet] = await landOnChain({ rpcUrl: chain, token, wallet, user, withdrawals, people, before: all[wallet] });
+  fs.writeFileSync(file, JSON.stringify(all), { mode: 0o600 });
+}
+
+async function fill(modules, { state, cache, seed, keep, chain }) {
   const owners = (process.env.ACTIVE_ACCOUNT_OWNERS ?? '').split(',').filter(Boolean);
   if (owners.length === 0) throw new Error('ACTIVE_ACCOUNT_OWNERS names no wallet');
   const { coins, pasts } = pastsOf(cache),
-    until = Math.min(...[...pasts.values()].map((p) => p.until)),
+    until = Math.min(Date.now(), ...[...pasts.values()].map((p) => p.until)),
+    from = until - DAYS * DAY,
+    named = process.env.ACTIVE_ACCOUNT_PEOPLE,
+    people = named ? JSON.parse(fs.readFileSync(named, 'utf8')) : [],
     store = new modules.PracticeStore(':memory:'),
     lived = path.join(cache, 'lived.sqlite');
   const out = await live({
@@ -201,13 +253,15 @@ async function fill(modules, { state, cache, seed, keep }) {
     wallet: modules.privateKeyToAccount(modules.generatePrivateKey()),
     coins,
     pasts,
-    from: until - DAYS * DAY,
+    from,
     until,
     seed,
     start: '25000',
     goal: 29_600,
     desk: DESK,
     waiting: WAITING,
+    steps: moneySteps({ ...modules, pasts, from, until, people }),
+    deposit: LIVED_ROUTE,
     appEnv: 'test',
     chainId: HL_TESTNET_WALLET_NODE.chainId,
   });
@@ -216,8 +270,10 @@ async function fill(modules, { state, cache, seed, keep }) {
   store.copyTo(lived);
   store.close();
   // One past, lived once; every wallet that is named gets it as its own account.
-  for (const [i, owner] of owners.entries()) {
-    bring(modules, { lived, file: practiceAccountsFile(state), owner });
+  for (const [i, one] of owners.entries()) {
+    const [owner, user] = one.split(':');
+    bring(modules, { lived, file: practiceAccountsFile(state), owner, user });
+    if (chain) await land({ state, chain, wallet: owner.toLowerCase(), user, people });
     console.log(`account ${i + 1}: filled, ${out.sent} actions, worth ${out.worth.toFixed(2)}`);
   }
   if (!keep) fs.rmSync(lived, { force: true });
@@ -235,9 +291,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       cache,
       seed: Number(given('seed', '7')),
       keep: rest.includes('--keep'),
+      chain: given('chain', null),
     });
   else {
-    console.error('active-account.mjs read | fill --state <folder> [--seed <n>] [--checkout <folder>]');
+    console.error(
+      'active-account.mjs read | fill --state <folder> [--chain <address of the TEST chain>] [--seed <n>] [--checkout <folder>]',
+    );
     process.exitCode = 1;
   }
 }

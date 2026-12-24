@@ -50,7 +50,8 @@ export class Past {
     })).filter((s) => s.list.length > 0);
     this.funding = funding;
     this.from = Math.min(...this.sets.map((s) => s.list[0].t));
-    this.until = Math.max(...this.sets.map((s) => s.list.at(-1).t + s.ms));
+    // The finest candles say how far it goes: an hour's candle that is still being traded ends in the future.
+    this.until = this.sets[0].list.at(-1).t + this.sets[0].ms;
   }
   candleAt(t) {
     for (const { ms, list } of this.sets) {
@@ -140,7 +141,8 @@ export function foresee(past, { side, from, until, stop, target }) {
 
 /**
  * Lives one account from `from` to `until` and leaves it in `store`. `modules` are the packages' own builds, given by the caller.
- * `steps` are things that happen beside the trading (`{ at, run(venue) }`), each called when the clock gets there.
+ * `steps` are things that happen beside the trading (`{ at, run(venue, by) }`), each called when the clock gets there. What they bring in or
+ * take out lies aside: it isn't what the trader trades with.
  */
 export async function live({
   modules,
@@ -159,6 +161,7 @@ export async function live({
   appEnv,
   betaPosture = null,
   chainId,
+  deposit = null,
   say = () => {},
 }) {
   const { PracticeVenue, PRACTICE_VENUE_ID, parseAmount, formatAmount } = modules;
@@ -201,6 +204,7 @@ export async function live({
     appEnv,
     betaPosture,
     chainId,
+    deposit,
     clock: () => new Date(time.now),
     store,
     markets: coins,
@@ -377,7 +381,8 @@ export async function live({
     results = Array.from({ length: days }, () =>
       chance(0.13) ? between(-0.026, -0.012) : chance(0.35) ? between(-0.009, -0.001) : between(0.001, 0.017),
     );
-  let outside = Number(start),
+  const outside = Number(start);
+  let aside = 0,
     trips = [],
     waits = [],
     pending = [...steps].sort((x, y) => x.at - y.at);
@@ -438,9 +443,10 @@ export async function live({
     for (const coin of inUse()) if (!last.has(coin)) showNow(coin);
     return venue.worth;
   };
+  const own = () => money() - aside;
   const free = () => coins.map((c) => c.coin).filter((c) => !inUse().has(c));
   async function trade(at) {
-    const equity = money(),
+    const equity = own(),
       want = outside * (1 + wanted(at)),
       gap = (want - equity) / equity;
     const win = chance(Math.min(0.92, Math.max(0.12, 0.56 + gap * 30)));
@@ -516,7 +522,7 @@ export async function live({
     if (!coin || past.from > at - DAY || end > (busyFrom.get(coin) ?? Infinity) || end > until - HOUR) return;
     const price = past.at(at),
       limit = price * (1 - d * past.swing(at) * between(1.4, 3)),
-      size = past.size((money() * between(0.05, 0.16)) / price);
+      size = past.size((own() * between(0.05, 0.16)) / price);
     await lever(coin, 5);
     const done = await enter(coin, side, size, { limit, stop: limit * (1 - d * past.swing(at) * 1.6) });
     if (done) waits.push({ coin, side, d, ids: done.ids, until: end, limit });
@@ -624,18 +630,18 @@ export async function live({
       const step = pending.shift(),
         before = money();
       await step.run(venue, { wallet, account, signer, send, showNow });
-      outside += money() - before;
+      aside += money() - before;
     }
     while (slot < slots.length && slots[slot].at <= time.now) {
       const s = slots[slot++];
       if (s.kind === 'final') await openFinal(s.f);
       else if (s.kind === 'wait') await leaveWaiting(s);
-      else if (money() > 0) await (s.kind === 'rest' ? rest(s.at) : trade(time.now));
+      else if (own() > 0) await (s.kind === 'rest' ? rest(s.at) : trade(time.now));
     }
     await look();
     // Somebody this active is seldom out of the market for long.
     if (venue.mine.positions.size > 0) idle = time.now;
-    else if (time.now - idle > 70 * MINUTE && until - time.now > 3 * HOUR && money() > 0) await trade(time.now);
+    else if (time.now - idle > 70 * MINUTE && until - time.now > 3 * HOUR && own() > 0) await trade(time.now);
     for (const f of finals)
       if (f.moved && f.opened && !f.stopMoved && time.now > f.at + 9 * HOUR) {
         showNow(f.coin);
@@ -650,5 +656,5 @@ export async function live({
   }
   venue.tick();
   await venue.settleFunding();
-  return { venue, account, warnings, sent, refused, worth: money(), open: finals };
+  return { venue, account, warnings, sent, refused, worth: money(), aside, open: finals };
 }
