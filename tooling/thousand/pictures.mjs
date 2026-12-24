@@ -25,6 +25,27 @@ export function picture(name, symbol, raw, b, v) {
       positionBefore,
     ];
   });
+  const orders = raw.live
+    .filter((o) => o.symbol === symbol)
+    .map((o, i) => {
+      const { type, side, price, amount, filled, remaining, trigger, reduceOnly, status, timeInForce, averagePrice, waitsForEntry } = o;
+      const point = (t) => (t == null ? null : Date.parse(t) - clock);
+      return {
+        type,
+        side,
+        price,
+        amount,
+        filled,
+        remaining,
+        trigger: trigger ? { ...trigger, triggeredAt: point(trigger.triggeredAt) } : null,
+        reduceOnly,
+        status,
+        timeInForce,
+        averagePrice,
+        waitsForEntry,
+        ref: ids.get(o.venueClientOrderId) ?? 100 + i,
+      };
+    });
   const funding = raw.funding
     .filter((x) => x.symbol === symbol && Date.parse(x.periodAt) >= Date.parse(slice[0].filledAt))
     .map((x) => [Date.parse(x.periodAt) - clock, x.side, x.size, x.markPrice, x.rate, x.amount]);
@@ -57,6 +78,7 @@ export function picture(name, symbol, raw, b, v) {
         parts,
         funding,
         held,
+        orders,
         ended,
         net: p && p.closed - p.fees + p.paid,
         closed: p?.closed,

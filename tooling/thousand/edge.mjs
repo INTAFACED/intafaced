@@ -38,15 +38,15 @@ function failed(tag, a, b) {
   }
   if (bad.size >= 10) throw Error('ten different failures');
 }
-const checked = (name, a, b) => {
-  if (!same(a, b)) failed(name, a, b);
+const checked = (name, a, b, onFault = failed) => {
+  if (!same(a, b)) onFault(name, a, b);
 };
 function see(name, actual, expected, plant) {
   if (probe) {
     const plantedReading = structuredClone(expected);
     plant(plantedReading);
-    assert.ok(!same(plantedReading, expected), name);
-    planted.add(name);
+    checked(name, plantedReading, expected, (tag) => planted.add(tag));
+    assert.ok(planted.has(name), name);
     console.log('caught', name);
   }
   checked(name, actual, expected);
@@ -93,6 +93,7 @@ async function gapped(w, who, lot, buy) {
   await traded(w, who, exit('stop_loss', exitSide, { at, amount: fmt(size) }));
   const before = await reconcile('before gap', w, who, 100000n);
   checked('guard in place', before.v.bare[marketId], 0n);
+  if (probe) picture('armed', marketId, before.raw, before.b, before.v);
   w.venue.onAway(['BTC'], 'TEST price missing');
   let rejected = false;
   try {

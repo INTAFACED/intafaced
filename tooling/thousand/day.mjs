@@ -6,6 +6,7 @@ import { world, signed, person, market, order } from '../../packages/venue-pract
 import { U, fmt, tally, compare } from './book.mjs';
 import { ledger, shown } from './read.mjs';
 const config = JSON.parse(readFileSync(new URL('round.json', import.meta.url)));
+const historic = process.env.OLD === 'test';
 const hour = 3600000;
 const BTC = 'BTC-PERP';
 const coin = ['BTC', 'HYPE'];
@@ -168,14 +169,14 @@ async function run(seed, calibrate = false) {
       if (replay === 1) {
         const [a, b] = await Promise.all([submit(), submit()]);
         const [first, other] = a.definite ? [a, b] : [b, a];
-        assert.deepEqual(other, { definite: false, reason: 'already_submitted' });
+        assert.deepEqual(other, historic ? first : { definite: false, reason: 'already_submitted' });
         result = first;
       } else {
         result = await submit();
         if (replay === 2) {
           w.restart();
           refresh();
-          assert.deepEqual(await submit(), { definite: false, reason: 'already_submitted' });
+          assert.deepEqual(await submit(), historic ? result : { definite: false, reason: 'already_submitted' });
           if (!calibrate) count.restarts++;
         }
       }

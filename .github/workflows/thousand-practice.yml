@@ -9,13 +9,17 @@ jobs:
   sample:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: main
+          ref: ${{ matrix.part == 0 && 'abbafe9768395a500cdcbe5088d9f4cc8ce749ed' || 'main' }}
           path: source
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -40,6 +44,11 @@ jobs:
           git log -1 --format=%H
           cp -r ../tooling/thousand tooling/
           export PICTURES=test
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/specific.mjs
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs 0
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/edge.mjs 0
+          export TMPDIR=/dev/shm
+          if [ "${{ matrix.part }}" = "0" ]; then
+            export OLD=test
+            node --import tsx tooling/thousand/day.mjs 0
+          else
+            node --import tsx tooling/thousand/specific.mjs
+            node --import tsx tooling/thousand/edge.mjs 0
+          fi
