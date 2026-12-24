@@ -265,7 +265,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const near = preview.filled?.ifStop && preview.price ? cents(preview.filled.ifStop) : null;
   const both = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
   const costs = lost
-    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} ${both ? 'at most ' : ''}about ${lost} ${market.quoteAsset}, ${fees}${both ? `, and about ${near.replace('-', '')} if it fills at ${shown(preview.price!)}` : ''}`
+    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} ${both ? 'at most ' : ''}about ${lost} ${market.quoteAsset}, ${fees}${both ? `, and about ${near.replace('-', '')} ${market.quoteAsset} if it fills at ${shown(preview.price!)}` : ''}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
   const brings = ({ stops, cover }: Preview): string => {
