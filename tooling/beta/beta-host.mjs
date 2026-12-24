@@ -641,7 +641,8 @@ export function decide({ screening, head, target, refused = null }) {
 
 // What judges a version of main. From the launch the beta takes main's newest version that passed all of it, and a version
 // that broke something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
-const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
+const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
+const JUDGES = [WALKS, CI];
 
 // Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): both short walks on the very
 // build it takes, and CI but for the checks that only ran after the merge. A red one of the rest opens its own repair.
@@ -650,9 +651,10 @@ export const CI_FIRST = 'Affected tests'; // CI's other jobs exist once this one
 export const CI_BUILD = 'Typecheck & build';
 const PASSED = new Set(['success', 'skipped']);
 const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
+const FAILED = new Set(['failure', 'timed_out']);
 const ENOUGH = {
-  'real-app-journeys.yml': (jobs) => SHORT_WALKS.every((name) => passedJob(jobs, name)),
-  'ci.yml': (jobs) =>
+  [WALKS]: (jobs) => SHORT_WALKS.every((name) => passedJob(jobs, name)),
+  [CI]: (jobs) =>
     [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => betaMayPass(j.name) || PASSED.has(j.conclusion)),
 };
 
@@ -661,13 +663,21 @@ const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_numb
 /**
  * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
  * machine sent no report never ends in success (its step "Red when a shard was red or sent no report"). `jobsOf`: a run's
- * jobs, asked only until the launch and only of a run that has not ended in success; null when they can't be read.
+ * jobs, of its newest attempt or of `every` one; null when they can't be read.
  */
 export async function passedAll(sha, runs, { jobsOf = async () => null, early = building } = {}) {
   const short = String(sha).slice(0, 9);
   for (const judge of JUDGES) {
-    const run = newestFirst(runs[judge]).find((r) => r.head_sha === sha);
+    const on = newestFirst(runs[judge]).filter((r) => r.head_sha === sha);
+    const [run] = on;
     if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
+    if (judge === WALKS) {
+      // The short walks move money, so one that failed stays failed on this version, however often it runs again.
+      const tries = await Promise.all(on.map((r) => jobsOf(r, { every: true })));
+      if (tries.includes(null)) return { ok: false, why: `whether a short walk failed on ${short} is unread` };
+      const lost = tries.flat().find((j) => SHORT_WALKS.includes(j.name) && FAILED.has(j.conclusion));
+      if (lost) return { ok: false, why: `${lost.name} failed on ${short}, and a later pass doesn't clear it` };
+    }
     if (run.conclusion === 'success') continue;
     const jobs = early ? await jobsOf(run) : null;
     if (jobs && ENOUGH[judge](jobs)) continue;
@@ -704,14 +714,17 @@ const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
 const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
 const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, ofMain(JSON.parse(ghApi(mainRuns(judge, more))))]));
-const jobsAt = (run, page) => actionsAt(`runs/${run.id}/jobs?per_page=100&page=${page}`);
 /** A run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
-async function allJobs(run, ask) {
-  const first = await ask(jobsAt(run, 1));
-  const more = first?.total_count > 100 ? await ask(jobsAt(run, 2)) : { jobs: [] };
-  return first && more && [...first.jobs, ...more.jobs];
+async function allJobs(run, every, ask) {
+  const jobs = [];
+  for (let page = 1; ; page++) {
+    const got = await ask(actionsAt(`runs/${run.id}/jobs?filter=${every ? 'all' : 'latest'}&per_page=100&page=${page}`));
+    if (!got) return null;
+    jobs.push(...got.jobs);
+    if (!got.jobs.length || jobs.length >= got.total_count) return jobs;
+  }
 }
-const jobsNow = (run) => allJobs(run, async (p) => JSON.parse(ghApi(p)));
+const jobsNow = (run, { every = false } = {}) => allJobs(run, every, async (p) => JSON.parse(ghApi(p)));
 
 async function passedNow(sha) {
   try {
@@ -1369,7 +1382,7 @@ export function provenLook(ask = ghConditional) {
     };
     const runs = {};
     for (const judge of JUDGES) runs[judge] = ofMain((await read(mainRuns(judge, 'per_page=30'))) ?? { workflow_runs: [] });
-    const { sha } = await provenHead(runs, null, { jobsOf: (run) => allJobs(run, read) });
+    const { sha } = await provenHead(runs, null, { jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
     kept = now;
     return sha;
   };

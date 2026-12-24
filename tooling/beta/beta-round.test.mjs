@@ -587,7 +587,7 @@ test("provenHead: from the launch main's newest version that passed the walks an
     [8, 'b', 'success'],
     [7, 'a', 'success'],
   ];
-  const strict = { early: false, jobsOf: async () => assert.fail('from the launch only how a run ended counts') };
+  const strict = { early: false, jobsOf: async () => [] };
   const got = await provenHead(runsOf(journeys, ci), 'a', strict);
   assert.deepEqual([got.sha, got.run], ['b', 20]);
   for (const missing of [[], [[9, 'c', null]], [[9, 'c', 'cancelled']]])
@@ -635,6 +635,27 @@ test('until the launch a version is ready once its short walks and fast checks p
   assert.equal(await ready(WALKED, CHECKED.slice(0, 1)), null, 'the rest of CI is not even there yet');
   assert.equal(await ready(null, CHECKED), null, 'the jobs could not be read');
   assert.equal(await ready(WALKED, null), null);
+
+  // A short walk that failed and then passed: on a second try of the run, or in a new run on the same version.
+  const [walk] = host.SHORT_WALKS;
+  const again = async (runsNow, early) =>
+    (
+      await provenHead(runsNow, null, {
+        early,
+        jobsOf: async ({ id }, { every } = {}) =>
+          id === 9 ? jobsAs(CHECKED) : [...jobsAs(WALKED), ...(id === 30 && every ? jobsAs([[walk, 'failure']]) : [])],
+      })
+    ).sha;
+  for (const early of [true, false]) {
+    const ci = [[9, 'c', 'success']];
+    assert.equal(await again(runsOf([[30, 'c', 'success']], ci), early), null, 'a second try does not clear it');
+    const anew = [
+      [31, 'c', 'success'],
+      [30, 'c', 'failure'],
+    ];
+    assert.equal(await again(runsOf(anew, ci), early), null, 'nor does a new run');
+    assert.equal(await again(runsOf([[31, 'c', 'success']], ci), early), 'c');
+  }
 });
 
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
@@ -703,7 +724,7 @@ test('provenHead never goes past the version served', async () => {
       [30, 'c', 'success'],
     ]),
     'd',
-    { early: false },
+    { early: false, jobsOf: async () => [] },
   );
   assert.equal(got.sha, 'd');
   assert.match(got.why, /none after it on main has passed everything yet/);
@@ -752,7 +773,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
 });
 
 test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {
-  const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]));
+  const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]), { jobsOf: async () => [] });
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
   fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));
