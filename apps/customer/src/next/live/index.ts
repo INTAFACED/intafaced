@@ -12,7 +12,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
-import { createAccess, type Allow } from './access';
+import { createAccess, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
@@ -47,7 +47,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -55,6 +55,7 @@ import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
+import { withAnswers } from './you/answers';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -78,6 +79,7 @@ const orders = createOrders({
     const now = access.now.read();
     return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
   },
+  shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
@@ -87,21 +89,51 @@ const orders = createOrders({
 // ---------------------------------------------------------------- who, and the one step that comes next
 
 /** What the wallet is asked right now, or what it answered last: every place that shows the step says the same. */
-const step = cell<{ waiting: boolean; refused: string | null }>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
-async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
+interface Step {
+  readonly waiting: boolean;
+  readonly refused: string | null;
+  /** What it was asked for. Absent: to be there at all. */
+  readonly what?: Offered;
+}
+const step = cell<Step>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
+async function take(ask: () => Promise<Refused | null | void>, what?: Offered): Promise<void> {
   const now = step.read();
   if ('value' in now && now.value.waiting) return;
-  const put = (waiting: boolean, refused: string | null) => step.set({ is: 'known', value: { waiting, refused }, at: Date.now() });
+  const put = (waiting: boolean, refused: string | null) =>
+    step.set({ is: 'known', value: { waiting, refused, ...(what ? { what } : {}) }, at: Date.now() });
   put(true, null);
   const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
   put(false, answer ? answer.words : null);
 }
-const ALLOWING: Readonly<Record<Allow, string>> = { trading: 'Allow trading', fee: 'Agree to the fee', stops: 'Allow stops' };
+/** Why this one didn't come. What the wallet said to something else is no answer to it. */
+const turnedDown = (what: Offered): string | null => {
+  const now = step.read();
+  return 'value' in now && now.value.what === what ? now.value.refused : null;
+};
+const ALLOWING: Readonly<Record<Offered, string>> = {
+  trading: 'Allow trading',
+  fee: 'Agree to the fee',
+  stops: 'Allow stops',
+  balance: 'Use one balance for coins and futures',
+};
+/** When the exchange showed what a wallet allowed here: a form knows it at once, and not only after its next look. */
+const shown = new Map<string, number>();
+async function allow(what: Offered): Promise<Refused | null> {
+  const no = await access.allow(what);
+  if (what === 'balance') {
+    reloadAllVenueReads();
+    return no;
+  }
+  const now = access.now.read();
+  if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === what))
+    shown.set(`${now.value.wallet} ${what}`, Date.now());
+  return no;
+}
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
-const offer = (what: Allow) => {
+const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
-  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
+  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -111,10 +143,7 @@ const {
 } = createMoves({
   access,
   offer,
-  turnedDown() {
-    const now = step.read();
-    return 'value' in now ? now.value.refused : null;
-  },
+  turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
@@ -149,7 +178,6 @@ const who: Live<Who> = derive((get): Known<Who> => {
     };
   }
   const asked = get(step);
-  const at = 'value' in asked ? asked.value : { waiting: false, refused: null };
   const allowed = get(access.now);
   const checking = { ...now, value: { ...now.value, blocked: 'Still checking that you can trade.' } };
   // what is known about another wallet, or about none, says nothing about this one
@@ -160,7 +188,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: at.refused ?? first.words,
+      blocked: ('value' in asked && asked.value.what === first.what ? asked.value.refused : null) ?? first.words,
       next: offer(first.what),
     },
   };
@@ -343,7 +371,14 @@ const copied = forVisitors({
     const now = get(account.who);
     return 'value' in now ? now.value.as : null;
   }),
-  theirs: ownCopy,
+  theirs: {
+    ...ownCopy,
+    stands: derive((get): Known<boolean> => {
+      const [now, coins] = [get(ownCopy.now), account.balances(get)];
+      const made = 'value' in now && now.value.at === 'copied' ? now.value.made.copied : null;
+      return { is: 'known', value: made !== null && has(coins) && coins.at >= made, at: Date.now() };
+    }),
+  },
   owner,
 });
 
@@ -371,6 +406,20 @@ const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as 
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
+const person = createPerson({
+  api: () => api.read(),
+  userId,
+  own,
+  changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+  said: derive((get) => {
+    const user = get(userId);
+    const now = user === null ? null : get(madeWallet(user));
+    return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
+  }),
+  readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
+  trading: access,
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -440,22 +489,10 @@ const plug: Plug = {
     lists,
     alerts,
     swap: (ask) => opensFirst(coins.swap(ask)),
-    inbox: createInbox({ api: () => api.read(), userId, own }),
+    inbox: withAnswers(createInbox({ api: () => api.read(), userId, own }), person.letters.list, kept('answers-read', {}), userId),
     ...day.part,
   }),
-  person: createPerson({
-    api: () => api.read(),
-    userId,
-    own,
-    changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
-    said: derive((get) => {
-      const user = get(userId);
-      const now = user === null ? null : get(madeWallet(user));
-      return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
-    }),
-    readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
-    trading: access,
-  }),
+  person,
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft) {
     if (coinStops.isMine(draft)) return coinStops.review(draft);

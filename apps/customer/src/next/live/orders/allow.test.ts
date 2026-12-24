@@ -50,3 +50,45 @@ it('asks for trading in the review, before anything can be sent, keeps the figur
   if ('refused' in no) await no.next?.start();
   expect(await tab.review(open)).toMatchObject({ draft: open });
 });
+
+// Catches: a form that asks the wallet again for what it just gave, because its own last look at the account is older than that.
+it.each([
+  ['fee', 'feeAgreed', '0', '1'],
+  ['stops', 'stopsAllowed', false, true],
+] as const)('doesn’t ask for the %s again once the exchange showed that it was given', async (what, kept, before, after) => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-25T00:00:00.000Z') });
+  try {
+    const x = exchange();
+    Object.assign(x.state, { [kept]: before });
+    const shown = new Map<string, number>();
+    const start = async (one: string) => {
+      Object.assign(x.state, { [kept]: after });
+      shown.set(one, Date.now());
+    };
+    const tab = x.tab({ offer: (one) => ({ words: one, start: () => start(one) }), shownAt: (one) => shown.get(one) ?? null });
+    const draft: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.4' },
+      kind: 'limit',
+      price: '49000',
+      stop: '48000',
+      target: 'none',
+    };
+    const asked = () => tab.preview(draft).problems.flatMap(({ next }) => next ?? []);
+    asked();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked()).toMatchObject([{ words: what }]);
+    await asked()[0]!.start();
+    expect(asked()).toEqual([]);
+    // Only what was given: a look from later that says no is believed, and a review always asks the exchange itself.
+    Object.assign(x.state, { [kept]: before });
+    expect(await tab.review(draft)).toMatchObject({ next: { words: what } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await tab.review(draft);
+    expect(asked()).toMatchObject([{ words: what }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

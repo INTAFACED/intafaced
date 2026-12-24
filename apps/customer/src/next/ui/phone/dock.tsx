@@ -24,16 +24,16 @@ import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { laterOf, laterPlaces } from '../../base/later.ts';
 import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner.tsx';
-import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
+import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Open } from './opens.ts';
-import { useKept, useOn } from '../columns/kept.ts';
+import { useKept } from '../columns/kept.ts';
 import { NewDot } from '../you/news.tsx';
 
 const LIST = 'found-lines';
@@ -195,8 +195,7 @@ export function Dock({
   }, [plug, open]);
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
-    times = useContext(HouseIs).times!,
-    would = useContext(WouldIs);
+    times = useContext(HouseIs).times!;
   const suggestion = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
@@ -210,16 +209,13 @@ export function Dock({
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
-  const told = useKept([typed.open, typed.text, typed.rows], () =>
-    exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
-  );
+  const time = useAskedTime(plug, typed.open ? typed.text : ''),
+    told = useKept([typed.open, typed.text, typed.rows, time], () =>
+      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
+    );
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
-    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
-    key = page ? JSON.stringify(page) : '';
-  useOn([key, plug, would], () => {
-    would.say(page ? wouldOf(plug, page) : null);
-  });
+    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   const stays = useRef(false);
   useEffect(() => {
     if (move === null) return;

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { keccak256, toHex } from 'viem';
 import { matchesOwnerActionTypedData } from './TradingSession';
 import { dropUncertainOrder, freshKey, heldKey, keepKey, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
 
@@ -103,9 +102,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     },
   });
 
-  const standIn = (revoked: string, nonce: string) =>
-    `0x${keccak256(toHex(`intafaced hyperliquid revoked agent ${revoked.toLowerCase()} ${nonce}`)).slice(-40)}`;
-
   it('accepts Hyperliquid ApproveAgent only for this tab’s own session key and chain', () => {
     const valid = {
       domain: HL_DOMAIN,
@@ -190,17 +186,16 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     ).toBe(false);
   });
 
-  it('accepts Hyperliquid revoke only when ApproveAgent replaces trading-session with this key’s keyless stand-in', () => {
+  it('accepts Hyperliquid revoke only when ApproveAgent names the zero address under this session’s own name', () => {
     const nonce = '1762646400000';
-    expect(standIn(AGENT, nonce)).toBe('0x81ac6ec1caafeda86fe627ea69432025ca9610af');
     const valid = {
       domain: HL_DOMAIN,
       types: HL_APPROVE_AGENT_TYPES,
       primaryType: 'HyperliquidTransaction:ApproveAgent',
       message: {
         hyperliquidChain: 'Testnet',
-        agentAddress: '0x81ac6ec1caafeda86fe627ea69432025ca9610af',
-        agentName: `trading-session valid_until ${Number(nonce) + 86_400_000}`,
+        agentAddress: `0x${'0'.repeat(40)}`,
+        agentName: 'trading-session',
         nonce,
       },
     };
@@ -221,17 +216,14 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         TEST_CTX,
       ),
     ).toBe(false);
-    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: OTHER, agentName: 'trading-session' }, TEST_CTX)).toBe(
-      false,
-    );
     expect(
       matchesOwnerActionTypedData(
-        { ...valid, message: { ...valid.message, agentName: 'trading-session' } },
+        { ...valid, message: { ...valid.message, agentName: `trading-session valid_until ${Number(nonce) + 86_400_000}` } },
         { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' },
         TEST_CTX,
       ),
     ).toBe(false);
-    const second = { ...valid, message: { ...valid.message, agentName: `trade-session2 valid_until ${Number(nonce) + 86_400_000}` } };
+    const second = { ...valid, message: { ...valid.message, agentName: 'trade-session2' } };
     expect(matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trade-session2' }, TEST_CTX)).toBe(
       true,
     );
@@ -241,7 +233,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trade-session2' }, TEST_CTX)).toBe(
       false,
     );
-    const assistant = { ...valid, message: { ...valid.message, agentName: `assistant valid_until ${Number(nonce) + 86_400_000}` } };
+    const assistant = { ...valid, message: { ...valid.message, agentName: 'assistant' } };
     expect(matchesOwnerActionTypedData(assistant, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'assistant' }, TEST_CTX)).toBe(
       false,
     );

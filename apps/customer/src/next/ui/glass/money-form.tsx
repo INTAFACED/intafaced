@@ -39,6 +39,7 @@ import { Lens } from './parts.tsx';
 import { sign } from './signs.ts';
 import { useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
+import { useMeant } from '../columns/meant.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
 export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
@@ -319,7 +320,7 @@ const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on
   </div>
 );
 const Trouble = ({ children }: { children: ReactNode }): JSX.Element => <p className="m-warn">{children}</p>;
-const Bright = ({
+function Bright({
   off,
   press,
   children,
@@ -329,23 +330,22 @@ const Bright = ({
   press(): void;
   children: ReactNode;
   step?: Step | undefined;
-}): JSX.Element => (
-  <button
-    type="button"
-    className="m-go"
-    aria-disabled={(!step && off) || undefined}
-    onKeyDown={(e) => {
-      if (e.repeat && e.key === 'Enter') e.preventDefault();
-    }}
-    onClick={() => {
-      if (step) void step.start();
-      else if (!off) press();
-    }}
-  >
-    {step ? step.words : children}
-    <kbd>↵</kbd>
-  </button>
-);
+}): JSX.Element {
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  return (
+    <button
+      type="button"
+      className="m-go"
+      {...go}
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === 'Enter') e.preventDefault();
+      }}
+    >
+      {step ? step.words : children}
+      <kbd>↵</kbd>
+    </button>
+  );
+}
 
 export function Form({ t, set }: { t: Till; set: Set }): JSX.Element {
   const plug = usePlug(),

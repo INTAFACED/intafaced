@@ -24,8 +24,10 @@ export interface VisitorDeps {
 const EVERY_MS = 300;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
-/** The line of the past comes a moment behind the account. After that long it doesn't come any more. */
+/** The line of the past comes a moment behind the account. After that long nobody waits for it any more, and it joins what they see when it comes. */
 const PAST_MS = 2_500;
+const PAST_EVERY_MS = 1_000;
+const PAST_MOST = 20;
 /** Hyperliquid was silent, or very many people read at once: asked again by itself, because they have pressed for the last time. */
 const AGAIN_MS = 2_500;
 const AGAIN_MOST = 4;
@@ -83,13 +85,29 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
         if (now.at === 'failed') return now;
         if (now.at === 'read') {
           since ||= Date.now();
-          if (now.found.history || !now.found.address || Date.now() - since > PAST_MS) return now;
+          if (now.found.history || !now.found.address) return now;
+          if (Date.now() - since > PAST_MS) {
+            void past(of, at);
+            return now;
+          }
         }
       } else if (shown().at === 'read') return shown();
       else if (answer.ok || (lost += 1) >= LOST_MOST) return no('not sent', NOT_SENT);
       await pause(EVERY_MS);
       if (at !== turn) return null;
       answer = await ask(null);
+    }
+  }
+
+  /** While many people read, the past waits behind their accounts. */
+  async function past(of: Kept, at: number): Promise<void> {
+    for (let asked = 0; asked < PAST_MOST; asked++) {
+      await pause(PAST_EVERY_MS);
+      if (at !== turn) return;
+      const answer = await api().call(ACCOUNT_LOOK_READ, { visitor: of.visitor });
+      if (at !== turn) return;
+      const now = answer.ok && answer.data.reading ? told(answer.data.reading) : null;
+      if (now?.at === 'read' && now.found.history) return void say(now);
     }
   }
 

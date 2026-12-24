@@ -79,9 +79,9 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
-      words: 'Set up your authenticator again',
+      words: 'Make new recovery codes',
       why: `Only ${f.factors.recoveryCodesLeft} of your recovery codes are left.`,
-      order: 'replace authenticator',
+      order: 'new recovery codes',
     });
   return {
     ways,
@@ -194,7 +194,13 @@ const TODO = {
   api_keys: ['keys', 'End the keys you don’t know'],
   addresses: ['addresses', 'Look over your saved addresses'],
 } as const;
-export function standing(freeze: Facts['freeze'], broken: Facts['broken'], mayAsk: number | null): Standing {
+/** `closing` null: that isn't known, and then nothing is said about it. */
+export function standing(
+  freeze: Facts['freeze'],
+  broken: Facts['broken'],
+  mayAsk: number | null,
+  closing: Facts['closing'] | null = null,
+): Standing {
   const limits: Limit[] = [];
   if (freeze.frozen)
     limits.push({
@@ -209,13 +215,14 @@ export function standing(freeze: Facts['freeze'], broken: Facts['broken'], mayAs
         order: { do: 'unfreeze' },
       },
     });
-  const one = broken.case;
+  const one = broken.case,
+    on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;
   return {
-    is: freeze.frozen ? 'frozen' : 'open',
+    is: freeze.frozen ? 'frozen' : on === null ? 'open' : 'closing',
     limits,
     may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
     appeal: null,
-    closing: null,
+    closing: on === null ? null : { on },
     brokenInto: one
       ? {
           since: time(one.openedAt) ?? 0,
@@ -239,6 +246,7 @@ const DID: Readonly<Record<Event['kind'], string>> = {
   totp_added: 'Authenticator added',
   totp_removed: 'Authenticator taken away',
   totp_replaced: 'Authenticator changed',
+  recovery_codes_renewed: 'New recovery codes made',
   passkey_added: 'Passkey added',
   passkey_removed: 'Passkey taken away',
   password_changed: 'Password changed',

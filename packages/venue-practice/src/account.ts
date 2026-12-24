@@ -143,10 +143,12 @@ export interface Fill {
 export interface BookedFill {
   /**
    * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
-   * which it cuts (`entryPriceOf`), so it can differ from the money by some millionths (its test network, 25 Dec 2026). No balance is
+   * which it cuts (`entryPriceOf`), so it can differ from the money (its test network, 25 Dec 2026). No balance is
    * counted from it: the money that moves is `change`, from the exact cost.
    */
   readonly pnl: Amount | null;
+  /** Gross result at the exact cost, before fees and any separate cover of an isolated loss. */
+  readonly settledPnl: Amount;
   readonly before: Amount;
   /** What an isolated position lost beyond its own margin, which is never taken from the rest of the account. */
   readonly covered: Amount;
@@ -204,7 +206,7 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
   }
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
-  return { pnl, before, covered, change: add(sub(made, f.fees), covered) };
+  return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };
 }
 
 export function moneyIn(s: AccountState): Amount {
@@ -237,6 +239,11 @@ export interface Risk {
   readonly held: Amount;
   /** What a new order may still use. Below zero while the open positions already need more than the account has. */
   readonly free: Amount;
+  /**
+   * What may leave the account or buy a coin. External: behind trades on cross margin at least a tenth of their value stays, however
+   * high their leverage is (Hyperliquid's `hold` on its test network, 25 Dec 2026: a withdrawal just above it was refused).
+   */
+  readonly leaves: Amount;
 }
 
 type MarketOf = (symbol: string) => PracticeMarket;
@@ -288,6 +295,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
   let crossValue = s.cash;
   let crossMaintenance = ZERO;
   let crossInitial = ZERO;
+  let crossSize = ZERO;
   let isolatedValue = ZERO;
   for (const [symbol, position] of s.positions) {
     const mark = markOf(symbol);
@@ -302,6 +310,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
       crossValue = add(crossValue, unrealised);
       crossMaintenance = add(crossMaintenance, maintenance);
       crossInitial = add(crossInitial, initial);
+      crossSize = add(crossSize, abs(value));
     } else isolatedValue = add(isolatedValue, add(position.margin, unrealised));
     list.push({ symbol, position, mode, x, mark, value, unrealised, initial, maintenance });
   }
@@ -327,6 +336,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
     holds,
     held,
     free: sub(sub(crossValue, crossInitial), held),
+    leaves: sub(sub(crossValue, max(crossInitial, div(crossSize, times(10), 'ceil'))), held),
   };
 }
 

@@ -32,7 +32,7 @@ import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { ApiClient } from '../../../shared/api';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
-import type { Allow } from '../access';
+import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
@@ -97,9 +97,11 @@ export interface OrdersDeps {
   /** The order book of a market, when one is on the screen: what a size costs is counted in it. */
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
-  readonly offer?: (what: Allow) => NonNullable<Problem['next']>;
+  readonly offer?: (what: Offered) => NonNullable<Problem['next']>;
   /** The exchange said that this browser may not trade yet. False while nobody knows: then sending finds out, before anything is signed. */
   readonly tradingFirst?: () => boolean;
+  /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
+  readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
 }
@@ -234,6 +236,7 @@ export function createOrders(deps: OrdersDeps) {
     depth,
     offer,
     tradingFirst,
+    shownAt,
     soFar,
     watchActing,
     whole,
@@ -254,6 +257,8 @@ export function createOrders(deps: OrdersDeps) {
   const told = cell<readonly Told[]>({ is: 'known', value: [], at: Date.now() });
   const lastReviews = reviewMemory();
   const known = new Map<string, Facts>();
+  /** When the look behind `known` was asked for. */
+  const began = new Map<string, number>();
   const looked = new Map<string, number>();
   const looks = cell<number>({ is: 'known', value: 0, at: Date.now() });
   let reviews = 0;
@@ -350,8 +355,10 @@ export function createOrders(deps: OrdersDeps) {
     const up = status();
     const { owner } = acting();
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
+    const asked = Date.now();
     const show = (facts: Facts) => {
       known.set(market, facts);
+      began.set(market, asked);
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
     };
@@ -416,7 +423,13 @@ export function createOrders(deps: OrdersDeps) {
   /** What was read last about a market. Another wallet's figures are never this one's. */
   const lastOf = (market: string): Facts | null => {
     const last = known.get(market);
-    return last && last.owner === acting().owner ? last : null;
+    return last && last.owner === acting().owner ? withShown(market, last) : null;
+  };
+  /** A look may share an answer that is SHARED_MS old. Only for what a screen says: a review and a send ask the exchange themselves. */
+  const withShown = (market: string, facts: Facts): Facts => {
+    const older = (what: Allow) => (began.get(market) ?? 0) <= (shownAt?.(what, facts.owner) ?? -Infinity) + SHARED_MS;
+    const [fee, stops] = [facts.feeAllowed === false && older('fee'), facts.stopsAllowed === false && older('stops')];
+    return fee || stops ? { ...facts, feeAllowed: fee || facts.feeAllowed, stopsAllowed: stops || facts.stopsAllowed } : facts;
   };
   /** The same for a figure on a screen, which is read again for as long as somebody looks. */
   const glanceAt = (market: string): Facts | null => {

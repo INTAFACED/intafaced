@@ -7,6 +7,10 @@ import {
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
   IDENTITY_ACCOUNT_COMPROMISED_START,
 } from '@intafaced/contracts/identity-account-procedures';
+import {
+  IDENTITY_ACCOUNT_CLOSURE_CANCEL,
+  IDENTITY_ACCOUNT_CLOSURE_REQUEST,
+} from '@intafaced/contracts/identity-account-closure-procedures';
 import { IDENTITY_AUTH_CHANGE_PASSWORD, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
@@ -28,6 +32,7 @@ import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idl
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
   IDENTITY_TOTP_MANAGE_DISABLE,
+  IDENTITY_TOTP_MANAGE_NEW_CODES,
   IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
   IDENTITY_TOTP_MANAGE_REPLACE_START,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
@@ -53,11 +58,12 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { signOut } from '../../../features/session/page-session';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
+import { dayIn, monthLong, weekdayLong } from '../../base/shared';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
+import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { tellAbout } from './telling';
 
@@ -77,6 +83,8 @@ const ASK_MS = 5 * 60_000;
 const MAIL_MS = 30 * 60_000;
 /** The service took the proof, and the code or the time after it didn't fit. */
 const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_up_used', 'identity.step_up_expired']);
+/** A recovery code gets somebody past a lost phone. For any other change the service refuses it, so it isn't offered. */
+const RECOVERS: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 'identity.step_up.totp_disable']);
 /** The service knows the person, and refuses the password they chose. */
 const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 /** Whoever acts for a person gets no more than these; the others are absent, and nothing offers them. */
@@ -91,6 +99,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'ask for my passkey',
   'add authenticator',
   'replace authenticator',
+  'new recovery codes',
   'remove way in',
   'set idle sign-out',
   'stop the reset',
@@ -106,6 +115,8 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'someone got in',
   'looked over',
   'tell of stolen money',
+  'close account',
+  'keep account',
   'end key',
   'end all keys',
   'tell me about',
@@ -127,14 +138,14 @@ export interface OrdersDeps {
   readonly settings: (change: Partial<Settings>) => Answer;
 }
 
-export function createOrders({
-  api,
-  userId,
-  reads,
-  standing,
-  changed,
-  settings,
-}: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over'> & { can(what: PersonOrder['do']): boolean } {
+export function createOrders({ api, userId, reads, standing, changed, settings }: OrdersDeps): Pick<
+  Person,
+  'before' | 'do' | 'prove' | 'again' | 'over'
+> & {
+  can(what: PersonOrder['do']): boolean;
+  /** How many days an account stays open once its closing was asked for, as our service just said. */
+  waits(days: number | null): void;
+} {
   const now = <K extends keyof Reads>(what: K): Facts[K] | null => {
     const one = reads[what].now.read() as Reading<Facts[K]>;
     return has(one) ? one.value : null;
@@ -173,7 +184,7 @@ export function createOrders({
     more: Partial<Ask> = {},
     over?: () => void,
   ): Answer {
-    const good = factors();
+    const good = factors().filter((one) => one !== 'recovery code' || RECOVERS.has(request.scope));
     if (!good.length) return refused('no_factor', 'This needs a passkey or an authenticator, and your account has none.');
     return asks(
       words,
@@ -362,6 +373,30 @@ export function createOrders({
       )({ clientRequestId, stepUpApprovalId });
     });
   }
+  function newCodes(): Answer {
+    if (!now('factors')?.authenticator.on)
+      return refused('no_authenticator', 'Recovery codes stand in for an authenticator, and your account has none.');
+    const clientRequestId = id();
+    return confirmed(
+      'Make new recovery codes',
+      stepUpBeginInput('identity.step_up.recovery_codes_regenerate', clientRequestId),
+      async (stepUpApprovalId) => {
+        const answer = await api().call(IDENTITY_TOTP_MANAGE_NEW_CODES, { clientRequestId, stepUpApprovalId });
+        again('totp', 'factors');
+        if (answer.ok)
+          return done('These are your new recovery codes. The old ones no longer work.', [
+            secret('Recovery codes', answer.data.recoveryCodes),
+          ]);
+        // They are shown once. Whoever didn't see them may hold a sheet of codes that are dead.
+        return mayHaveHappened(answer)
+          ? {
+              result: 'unanswered',
+              words: 'No answer came, so the codes you have may no longer work. Make new ones again until you see them.',
+            }
+          : failed(answer);
+      },
+    );
+  }
   function dropAuthenticator(): Answer {
     const words = 'Take away your authenticator',
       clientRequestId = id(),
@@ -445,6 +480,39 @@ export function createOrders({
     opensAt = answer.data.ask ? Date.parse(answer.data.ask.availableAt) : null;
     const wait = opensAt ? opensAt - Date.now() : 0;
     return done(wait > 0 ? `We told everyone on your account. You can open it in ${waits(wait)}.` : 'You can open it now.');
+  }
+
+  let waitDays: number | null = null;
+  /** Both ask the same proof, each for itself: a proof for closing never keeps an account, and the other way round. */
+  const closeStepUp = (intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin => ({
+    scope: 'identity.step_up.close_account',
+    purpose: 'account.close',
+    target: clientRequestId,
+    fields: { intent, clientRequestId },
+  });
+  function close(): Answer {
+    const clientRequestId = id();
+    return confirmed('Close your account', closeStepUp('request', clientRequestId), async (stepUpApprovalId) => {
+      const answer = await api().call(IDENTITY_ACCOUNT_CLOSURE_REQUEST, { stepUpApprovalId, clientRequestId });
+      again('closing');
+      return told(
+        answer,
+        ({ effectiveAt }) =>
+          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and you can take it back here. If something is open on that day, it stays open.`,
+      );
+    });
+  }
+  function keep(): Answer {
+    const open = now('closing')?.closure;
+    if (!open) return refused('unread', 'Whether it closes can’t be read right now. Try again in a minute.');
+    if (open.status !== 'requested') return done('It isn’t closing. Your account stays open.');
+    return confirmed('Keep your account', closeStepUp('cancel', open.clientRequestId), async (stepUpApprovalId) => {
+      const answer = await api().call(IDENTITY_ACCOUNT_CLOSURE_CANCEL, { stepUpApprovalId });
+      again('closing');
+      return told(answer, ({ status }) =>
+        status === 'cancelled' ? 'Your account stays open.' : 'It is closed already. Support can help.',
+      );
+    });
   }
 
   // ---------------------------------------------------------------- every order
@@ -576,6 +644,7 @@ export function createOrders({
     },
     'add authenticator': newAuthenticator,
     'replace authenticator': otherAuthenticator,
+    'new recovery codes': newCodes,
     'remove way in': removeWay,
     'set idle sign-out': async ({ seconds }) => {
       const answer = await api().call(IDENTITY_SET_IDLE_SIGNOUT, { seconds });
@@ -653,6 +722,8 @@ export function createOrders({
       again('broken');
       return told(answer, 'We have your report.', 'reason');
     },
+    'close account': close,
+    'keep account': keep,
     'end key': async ({ id: keyId, why }) => {
       const answer = await revokeDeveloperKey(api(), keyId, why ?? '');
       again('keys', 'broken');
@@ -693,6 +764,7 @@ export function createOrders({
   };
 
   return {
+    waits: (days) => void (waitDays = days),
     can: (what) => what === 'set' || (CAN.has(what) && userId() !== null),
     before(order): Before {
       const takes: string[] = [];
@@ -716,6 +788,9 @@ export function createOrders({
             takes.push('It is the lock on your sign-in. Without it, your mail or your password is enough.');
           if (order.id === 'authenticator') takes.push('Your recovery codes stop working too.');
           break;
+        case 'new recovery codes':
+          takes.push('The codes you have now stop working at once.');
+          break;
         case 'change password':
           takes.push('Your other devices are signed out.');
           break;
@@ -733,6 +808,20 @@ export function createOrders({
             );
           break;
         }
+        case 'close account':
+          if (standing()?.is === 'frozen') no = 'It can’t be closed while it is frozen. Open it again first.';
+          else if (!factors().length) no = 'Closing it needs a passkey or an authenticator, and your account has none. Add one first.';
+          takes.push(
+            waitDays === null
+              ? 'It doesn’t close at once. Until the day it does everything works, and you can take it back here.'
+              : `It closes in ${waits(waitDays * 86_400_000)}. Until then everything works, and you can keep it with one press.`,
+          );
+          takes.push('On that day every device is signed out, every key of a program ends, and nobody signs in here again.');
+          takes.push('Your money is yours before and after: it lies in your own wallet and in your trading account, never with us.');
+          break;
+        case 'keep account':
+          if (!factors().length) no = 'This needs a passkey or an authenticator, and your account has none. Support can help.';
+          break;
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
           else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';
@@ -779,6 +868,10 @@ export function createOrders({
   };
 }
 
+const dayOf = (iso: string): string => {
+  const at = Date.parse(iso);
+  return `${weekdayLong(at, 'device')} ${Number(dayIn(at, 'device').slice(8))} ${monthLong(at, 'device')}`;
+};
 /** "20 seconds", "12 minutes", "3 hours", "30 days". */
 export function waits(ms: number): string {
   const s = Math.max(1, Math.ceil(ms / 1000)),

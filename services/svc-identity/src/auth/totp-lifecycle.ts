@@ -152,6 +152,25 @@ export class TotpLifecycle {
     return { disabled: true, ...outcome };
   }
 
+  /** Ten new codes for the day the phone is gone. Whoever asks proved a second factor for exactly this, and every code from before is worth nothing after. */
+  async renewRecoveryCodes(userId: string): Promise<{ recoveryCodes: string[] }> {
+    const recoveryCodes = generateRecoveryCodes();
+    const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
+    await transaction(this.deps.sql, async (tx) => {
+      const u = await this.lock(tx, userId);
+      if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
+      if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
+      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(recoveryHashes)}, updated_at = now() WHERE id = ${userId}`;
+      await recordFactorChange(tx, {
+        userId,
+        change: 'recovery_codes_renewed',
+        signIns: { endNone: 'owner_proved_the_factor' },
+        now: this.now(),
+      });
+    });
+    return { recoveryCodes };
+  }
+
   async replaceStart(userId: string): Promise<{ secret: string; uri: string }> {
     requireKey(this.deps.key);
     const rows = await this.deps.sql<Array<{ email: string; status: string; totp_secret: string | null }>>`

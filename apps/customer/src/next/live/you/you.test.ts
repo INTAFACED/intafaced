@@ -151,6 +151,43 @@ describe('a change to the account', () => {
     expect(sent).toHaveLength(1);
   });
 
+  // Catches: an account closed or kept by whoever holds the open page, or with a proof that was given for the other of the two.
+  it('closes the account and keeps it only with a proof for exactly that', async () => {
+    const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null },
+      proof = '018f3b7a-0000-7000-8000-000000000002',
+      request = '018f3b7a-0000-7000-8000-000000000003',
+      open = { status: 'requested' as const, clientRequestId: request, effectiveAt: '2027-01-01T12:00:00Z' };
+    const {
+      sent,
+      do: run,
+      prove,
+    } = orders({ ...facts(0, false, true), closing: partial<Facts['closing']>({ closure: open }) }, (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: proof, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: proof } };
+      return { ok: true, data: { ...open, status: path === 'accountClosure.cancel' ? 'cancelled' : 'requested' } };
+    });
+    const close = asked(await run({ do: 'close account' })),
+      keep = asked(await run({ do: 'keep account' }));
+    // the service takes a recovery code only where a phone is gone
+    expect([close.good, keep.good]).toEqual([['authenticator'], ['authenticator']]);
+    expect(sent).toEqual([]);
+    const closed = await prove(close, { with: 'authenticator', code: '111111' });
+    expect(closed).toMatchObject({ result: 'done', words: expect.stringContaining('1 January') });
+    expect(await prove(keep, { with: 'authenticator', code: '222222' })).toMatchObject({
+      result: 'done',
+      words: 'Your account stays open.',
+    });
+    const begun = sent.find(({ path }) => path === 'stepUp.begin');
+    expect(begun!.input).toMatchObject({ scope: 'identity.step_up.close_account', fields: { intent: 'request' } });
+    const requests = sent.filter(({ path }) => path === 'accountClosure.request' || path === 'accountClosure.cancel');
+    expect(requests.map(({ path }) => path)).toEqual(['accountClosure.request', 'accountClosure.cancel']);
+    expect(requests[0]!.input).toEqual({ stepUpApprovalId: proof, clientRequestId: begun!.input['target'] });
+    expect(sent.filter(({ path }) => path === 'stepUp.begin')[1]!.input).toMatchObject({
+      target: request,
+      fields: { intent: 'cancel', clientRequestId: request },
+    });
+  });
+
   // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
   it('asks for the proof again after a wrong code, and then for the same code', async () => {
     const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
@@ -199,6 +236,31 @@ describe('a change to the account', () => {
     expect(reread).not.toContain('broken');
     expect(await prove(both, { with: 'new authenticator', code: '222222', also: '333333' })).toMatchObject({ result: 'done' });
     expect(reread).toContain('broken');
+  });
+
+  // Catches: somebody left without a word, holding codes that died, because the answer with the new ones got lost.
+  it('shows new recovery codes once, and says so when they were made and never arrived', async () => {
+    const guid = '018f3b7a-0000-7000-8000-000000000001',
+      base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
+    let lost = true;
+    const {
+      sent,
+      reread,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid } };
+      return lost ? { ok: false, reason: 'uncertain', message: '' } : { ok: true, data: { recoveryCodes: ['one', 'two'] } };
+    });
+    const make = async () => prove(asked(await run({ do: 'new recovery codes' })), { with: 'authenticator', code: '111111' });
+    const nothing = await make();
+    expect(nothing).toMatchObject({ result: 'unanswered', words: expect.stringContaining('may no longer work') });
+    lost = false;
+    const made = await make();
+    expect(made).toMatchObject({ result: 'done', once: [{ name: 'Recovery codes' }] });
+    expect(sent.filter(({ path }) => path === 'totpManage.newRecoveryCodes')).toHaveLength(2);
+    expect(reread).toContain('factors');
   });
 
   // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.

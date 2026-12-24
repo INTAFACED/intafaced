@@ -596,6 +596,8 @@ export interface UserVenueFill {
   readonly builderFee: Amount;
   readonly feeAsset: string;
   readonly realisedPnl: Amount | null;
+  /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
+  readonly settledPnl?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
@@ -714,7 +716,10 @@ export interface UserVenueAccountHistory {
 export interface UserVenueAccountSummary {
   readonly asset: string;
   readonly equity: Amount;
-  /** What the whole account is worth, given only where `equity` is a part of it. Not known where the venue names no such figure. */
+  /**
+   * What the whole account is worth, given only where the venue's own record of its futures holds a part of it. `equity` says the same
+   * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
+   */
   readonly whole?: MaybeKnown<Amount>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
@@ -1410,6 +1415,11 @@ export interface VenuePrint {
   readonly tradedAt: Date;
 }
 
+/** A coin's own market right now: the best of its book, and its newest trade. */
+export interface VenueSpotNow extends VenueBestPrices {
+  readonly newest: VenuePrint | null;
+}
+
 export const VENUE_CANDLE_INTERVALS = {
   '1m': 60,
   '3m': 180,
@@ -1699,6 +1709,9 @@ export interface UserVenue {
 
   spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
 
+  /** `bestPrices` and the newest of `trades`, of every coin in one answer. */
+  spotNow?(): Promise<AsOf<readonly VenueSpotNow[]>>;
+
   fundingHistory?(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>>;
 
   priceHistory?(
@@ -1756,7 +1769,8 @@ export interface UserVenue {
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
-  agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>>;
+  /** `now`: asked of the venue itself, never answered from what was read before. */
+  agents(account: UserVenueAccount, now?: boolean): Promise<AsOf<readonly UserVenueAgent[]>>;
   leverage(account: UserVenueAccount, symbol: string, opts?: { readonly fresh?: boolean }): Promise<AsOf<UserVenueLeverage | null>>;
 
   leverageChange?(

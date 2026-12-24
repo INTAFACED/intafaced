@@ -6,9 +6,10 @@ import { createAccess } from './access';
 const OWNER = '0x00000000000000000000000000000000000000aa';
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
-function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[] = []) {
+function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[] = [], kept: { mode: string } = { mode: 'standard' }) {
   const asked: string[] = [];
   const ended: unknown[] = [];
+  const changes: { kind: string; mode: string }[] = [];
   const waiting: { answer: (allowed: boolean) => void }[] = [];
   let agent = '';
   const said = (path: string, body: unknown): unknown => {
@@ -33,7 +34,28 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
       const prepared = { venueId: 'TEST', signer, nonce: '1', venueClientOrderId: null, typedData, digest: `0x${'1'.repeat(64)}` };
       return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
     }
-    if (path.includes('submit')) return { outcome: { definite: true, accepted: true, order: null } };
+    if (path === '/venue/account-mode') return { value: { mode: kept.mode }, asOf: '' };
+    if (path === '/venue/prepare') {
+      const { intent } = body as { intent: { kind: string; mode: string; changeKey: string } };
+      changes.push(intent);
+      return {
+        actionKey: intent.changeKey,
+        reused: false,
+        signed: false,
+        lastOutcome: null,
+        prepared: {
+          venueId: 'TEST',
+          signer: { role: 'owner', address: OWNER },
+          nonce: '2',
+          venueClientOrderId: null,
+          typedData: { domain: {}, types: {}, primaryType: 'UserSetAbstraction', message: {} },
+        },
+      };
+    }
+    if (path.includes('submit')) {
+      kept.mode = changes.at(-1)?.mode ?? kept.mode;
+      return { outcome: { definite: true, accepted: true, order: null } };
+    }
     if (path === '/venue/session/end') {
       ended.push(body);
       return null;
@@ -54,7 +76,7 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, waiting, missing, asked, ended };
+  return { access, sign, waiting, missing, asked, ended, changes, kept };
 }
 
 describe('a permission that was just given', () => {
@@ -134,5 +156,37 @@ describe('the permissions of the other devices', () => {
     await access.end('trading', 'phone.2');
     await access.end('trading');
     expect(ended).toEqual([{ owner: OWNER, sessionId: 'phone.2' }, { owner: OWNER }]);
+  });
+});
+
+describe('one balance for coins and futures', () => {
+  const open = async (mode: string) => {
+    const one = stand({}, [], { mode });
+    const look = one.access.look();
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1));
+    one.waiting[0]!.answer(true);
+    await look;
+    return one;
+  };
+
+  // Catches: two signatures for two presses, and a wallet that is asked although nothing lies apart, which would undo what the person chose.
+  it('is signed once, however often it is pressed, and for nothing but dollars that lie apart', async () => {
+    const { access, sign, changes, kept } = await open('standard');
+    expect(await Promise.all([access.allow('balance'), access.allow('balance')])).toEqual([null, null]);
+    expect(changes).toMatchObject([{ kind: 'set_account_mode', mode: 'unified' }]);
+    expect([sign.mock.calls.length, kept.mode]).toEqual([1, 'unified']);
+    expect(await access.allow('balance')).toBeNull();
+    expect(sign).toHaveBeenCalledTimes(1);
+
+    const chosen = await open('portfolio_margin');
+    expect(await chosen.access.allow('balance')).toBeNull();
+    expect([chosen.sign.mock.calls.length, chosen.kept.mode]).toEqual([0, 'portfolio_margin']);
+  });
+
+  it('says that the wallet turned it down, and changes nothing', async () => {
+    const { access, sign, changes, kept } = await open('standard');
+    sign.mockResolvedValueOnce({ status: 'rejected' } as never);
+    expect(await access.allow('balance')).toMatchObject({ refused: 'next.wallet_rejected' });
+    expect([changes.length, kept.mode]).toEqual([1, 'standard']);
   });
 });

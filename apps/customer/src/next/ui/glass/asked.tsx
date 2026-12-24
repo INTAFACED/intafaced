@@ -5,7 +5,8 @@
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import type { Dec, MarketId, Plug } from '../../plug.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Told } from '../../plug/rest.ts';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
@@ -67,6 +68,32 @@ const spanIn = (t: string): keyof typeof SPANS => (/\bmonth\b/i.test(t) ? '1M' :
 /** A time that only the engine can place, or a trade: it is asked about those. */
 const LATER =
   /\b(trad\w+|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+/** The time that a question is about when the answer is what changed in it: what was paid, or what they made. Null: it is another question. */
+const feesIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
+  !/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length
+    ? null
+    : /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t)
+      ? spanIn(t)
+      : '1M';
+const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
+  !/^(why|how come|what happened)\b.*\b(i|my|me)\b.*\b(up|down|los(e|t|ing)|loss|red|green|gain\w*|made|making|less|more|drop\w*|fall\w*|fell|rose|rising|money|account|total|balance)\b|^how (am i doing|much (\w+ )?(did|have) i (make|made|lose|lost|gain\w*))\b|^(what['’]?s? (is )?)?(my )?(pnl|p&l|profits?|results?) (today|this (week|month))$|^am i (up|down|winning|losing|making|in (profit|the (red|green)))\b/i.test(
+    t,
+  ) ||
+  /\bfees?\b/i.test(t) ||
+  LATER.test(t) ||
+  namedIn(plug, t).length
+    ? null
+    : spanIn(t);
+const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+/**
+ * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
+ * month while the page shows a day, the answer stayed "Reading your account…" for good.
+ */
+export function useAskedTime(plug: Plug, text: string): Known<unknown>['is'] {
+  const t = text.trim(),
+    span = t ? (madeIn(plug, t) ?? feesIn(plug, t)) : null;
+  return useLive<unknown>(span ? plug.change(span, 'everything') : NEVER).is;
+}
 /** What changed can't be said, and why. */
 function unsaid(plug: Plug, span: keyof typeof SPANS): Asked {
   const now = plug.change(span, 'everything').read(),
@@ -84,10 +111,9 @@ function unsaid(plug: Plug, span: keyof typeof SPANS): Asked {
 }
 /** "How much did I pay in fees": what everything cost, where the engine has no trade of theirs to add up. */
 function paidFees(plug: Plug, t: string): Asked | null {
-  if (!/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length)
-    return null;
-  const span = /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t) ? spanIn(t) : '1M',
-    now = known(plug.change(span, 'everything').read());
+  const span = feesIn(plug, t);
+  if (!span) return null;
+  const now = known(plug.change(span, 'everything').read());
   if (!now) return unsaid(plug, span);
   const fees = toPixel(now.fees);
   return {
@@ -105,17 +131,9 @@ function paidFees(plug: Plug, t: string): Asked | null {
 }
 /** "Why am I down today": everything they have, coins first, by the same sum that Home shows. A word about trades or fees asks the engine instead. */
 function whyMoved(plug: Plug, t: string): Asked | null {
-  if (
-    !/^(why|how come|what happened)\b.*\b(i|my|me)\b.*\b(up|down|los(e|t|ing)|loss|red|green|gain\w*|made|making|less|more|drop\w*|fall\w*|fell|rose|rising|money|account|total|balance)\b|^how (am i doing|much (\w+ )?(did|have) i (make|made|lose|lost|gain\w*))\b|^(what['’]?s? (is )?)?(my )?(pnl|p&l|profits?|results?) (today|this (week|month))$|^am i (up|down|winning|losing|making|in (profit|the (red|green)))\b/i.test(
-      t,
-    ) ||
-    /\bfees?\b/i.test(t) ||
-    LATER.test(t) ||
-    namedIn(plug, t).length
-  )
-    return null;
-  const span = spanIn(t),
-    b = became(plug, span, null);
+  const span = madeIn(plug, t);
+  if (!span) return null;
+  const b = became(plug, span, null);
   if (!b) return unsaid(plug, span);
   const x = told(b, 4),
     line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });

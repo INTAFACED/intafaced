@@ -29,13 +29,14 @@ import type { ConvertPair, ConvertPairs, ConvertQuote, VenueConvertApi } from '.
 import { holdMarket } from '../../../features/trade/venue/give-back';
 import type { Draft, Outcome, Preview, Problem, Refused, Reviewed, Short } from '../../plug';
 import type { Swap, SwapAsk } from '../../plug/markets';
-import type { Allow } from '../access';
+import type { Allow, Offered } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { nearStep } from '../orders/so-far';
 import { clock, notSent, refusedAs, shown, type Refusal } from '../orders/words';
-import { asideWords, PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
+import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
+  apartWords,
   estimate,
   fixed,
   getsCents,
@@ -108,7 +109,9 @@ export interface CoinsDeps {
   /** What the orders say about one that waits at a price of its own. */
   readonly waiting: (draft: Draft) => Preview;
   readonly missing: () => readonly Allow[];
-  readonly offer: (what: Allow) => NonNullable<Problem['next']>;
+  readonly offer: (what: Offered) => NonNullable<Problem['next']>;
+  /** Why it didn't come when it was last asked for. */
+  readonly turnedDown: (what: Offered) => string | null;
   readonly standing: () => Short;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
@@ -165,7 +168,7 @@ const intentOf = (quote: ConvertQuote): OrderIntent => ({
 });
 
 export function createCoins(deps: CoinsDeps) {
-  const { convert, venue, status, acting, glance, missing, offer, standing, moved, noted } = deps;
+  const { convert, venue, status, acting, glance, missing, offer, turnedDown, standing, moved, noted } = deps;
   const { box = localStorage, locks = navigator.locks } = deps;
   const { pause = () => new Promise<void>((resolve) => setTimeout(resolve, 700)) } = deps;
   /** Only what `review` puts here can be sent. A copy, an edited one or one made by hand is not in it. */
@@ -264,7 +267,8 @@ export function createCoins(deps: CoinsDeps) {
     if (isRefusal(way)) return stops('market', way.words);
     const have = glance.have(way.pair);
     if ('why' in have) return stops('account', have.why);
-    const now = ask.at === undefined ? swapOf(ask, way, { around: glance.around(way.pair, way.side), have }) : swapAt(ask, way, have);
+    const join = { refused: turnedDown('balance'), next: offer('balance') };
+    const now = ask.at === undefined ? swapOf(ask, way, { around: glance.around(way.pair, way.side), have, join }) : swapAt(ask, way, have);
     const said = new Set(now.problems.map((one) => one.field));
     // The orders say themselves that a sale has a fee to agree to.
     const why = [...heldNow(way.pair.symbol), ...allowed(way.side).filter((one) => !said.has(one.field) || !one.next)];
@@ -460,8 +464,10 @@ export function createCoins(deps: CoinsDeps) {
     ]);
     if (isRefusal(have)) return have;
     if (isRefusal(around)) return around;
-    if (side === 'buy' && have.dollars <= ZERO && have.aside > ZERO)
-      return refusal('next.dollars_aside', asideWords(have.aside, pair.quote));
+    if (side === 'buy' && have.dollars <= ZERO) {
+      const why = apart(have, ZERO, pair);
+      if (why) return why;
+    }
     const facts: AskFacts = { around, have };
     const sized = sizeOf(draft, pair, facts);
     if (isRefusal(sized)) return sized;
@@ -503,12 +509,20 @@ export function createCoins(deps: CoinsDeps) {
     return reviewed;
   }
 
-  function notCovered(f: Figures, have: Have, { base, quote }: ConvertPair): Refusal | null {
+  /** The money is there, on the other side: refused with the step that makes one balance of both. */
+  function apart(have: Have, needs: Scaled, { quote }: ConvertPair): Refused | null {
+    const words = apartWords(have, needs, quote);
+    return words === null ? null : { ...refusal('next.dollars_aside', `${words} Nothing was sent.`), next: offer('balance') };
+  }
+  function notCovered(f: Figures, have: Have, pair: ConvertPair): Refused | null {
+    const { base, quote } = pair;
     if (f.side === 'sell')
       return f.size > have.coin
         ? refusal('next.not_enough', `You have ${shown(str(have.coin))} ${base} free to sell. Nothing was sent.`)
         : null;
     if (f.worst <= have.dollars) return null;
+    const why = apart(have, f.worst, pair);
+    if (why) return why;
     return refusal(
       'next.not_enough',
       `This needs up to ${paysCents(f.worst)} ${quote}, because the price can move while it goes out, and you have ${getsCents(have.dollars)} ${quote}. Nothing was sent.`,

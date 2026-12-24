@@ -7,6 +7,7 @@ import {
   IDENTITY_TOTP_MANAGE_STATUS,
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
+  IDENTITY_TOTP_MANAGE_NEW_CODES,
   IDENTITY_TOTP_MANAGE_RENAME,
   IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
@@ -63,6 +64,23 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
               input.stepUpApprovalId,
             );
             return await lifecycle.disable(ctx.principal.userId, input.code);
+          } catch (err) {
+            return mapError(err);
+          }
+        },
+        codedRefusal,
+      ),
+      newRecoveryCodes: mountRecord(
+        IDENTITY_TOTP_MANAGE_NEW_CODES,
+        async ({ ctx, input }) => {
+          try {
+            await stepUp.require(
+              ctx.principal,
+              'identity.step_up.recovery_codes_regenerate',
+              { clientRequestId: input.clientRequestId },
+              input.stepUpApprovalId,
+            );
+            return await lifecycle.renewRecoveryCodes(ctx.principal.userId);
           } catch (err) {
             return mapError(err);
           }

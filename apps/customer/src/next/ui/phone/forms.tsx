@@ -51,6 +51,7 @@ import { tick } from './touch.ts';
 import { useOften } from './often.ts';
 import type { Page } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
+import { useMeant } from '../columns/meant.ts';
 import { Why } from '../columns/state.tsx';
 
 /** The chart draws a grip on the line that can be dragged; the finger itself is read around it. */
@@ -290,20 +291,22 @@ export function GoBar({
   /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
 }): JSX.Element {
   const types = useTyping(),
-    says = types && answer ? <b>{answer}</b> : note;
+    says = types && answer ? <b>{answer}</b> : note,
+    go = useMeant(step?.words ?? '', !step && off, () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (step) void step.start();
+      else press();
+    });
   return (
     <div className="f-go">
       {says ? <div className="f-note">{says}</div> : null}
       <button
         type="button"
         className="go"
-        aria-disabled={(!step && off) || undefined}
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={() => {
-          if (!step && off) return;
-          (document.activeElement as HTMLElement | null)?.blur();
-          if (step) void step.start();
-          else press();
+        {...go}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          go.onPointerDown();
         }}
       >
         {step ? step.words : children}

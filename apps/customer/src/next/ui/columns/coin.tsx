@@ -188,6 +188,8 @@ const Range = memo(function Range({ a }: { a: Asset }): JSX.Element {
 });
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
+    // Somebody nobody knows yet has nothing here, and no line is needed to say so.
+    stranger = useKnown(plug.who)?.as === 'visitor',
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
     p = (useKnown(plug.positions) ?? []).find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
@@ -414,7 +416,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {!mine.length && !p && !orders.length ? (
+      {!mine.length && !p && !orders.length && !stranger ? (
         <>
           <Part name="Yours" />
           <Why

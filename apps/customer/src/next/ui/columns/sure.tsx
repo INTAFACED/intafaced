@@ -1,6 +1,6 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { atStop, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
@@ -29,6 +29,7 @@ import {
   useStep,
   type Step,
 } from './kit.tsx';
+import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
@@ -277,11 +278,16 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   <Fact name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Fact>
                 ) : null}
                 <BeforeAfter
-                  rows={[
-                    ['Trading account', v.before.equity, v.after.equity],
-                    ['Free to use', v.before.free, v.after.free],
-                    ['Set aside', v.before.marginUsed, v.after.marginUsed],
-                  ]}
+                  rows={(
+                    [
+                      ['Trading account', v.before.equity, v.after.equity],
+                      ['Free to use', v.before.free, v.after.free],
+                      ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                    ] as const
+                  ).filter(
+                    // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                    ([, , z]) => m?.kind !== 'spot' || z !== null,
+                  )}
                 />
               </>
             )}
@@ -410,7 +416,29 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
           : null,
   };
 }
-export function Lost({ market, words, since }: { market: MarketId | null; words: string; since: number }): JSX.Element {
+/** After "close everything": the way to what is still open, by a new review of only that. */
+function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
+  const plug = usePlug();
+  return rest ? (
+    <Row
+      id="rest"
+      to={{ k: 'sure', draft: rest }}
+      face={<Sign of="check" />}
+      name={`Close ${rest.only!.map((x) => baseOf(plug, x)).join(', ')}`}
+    />
+  ) : null;
+}
+export function Lost({
+  market,
+  words,
+  since,
+  children,
+}: {
+  market: MarketId | null;
+  words: string;
+  since: number;
+  children?: ReactNode;
+}): JSX.Element {
   const plug = usePlug(),
     b = market ? baseOf(plug, market) : '',
     { all, told, name, sub } = useLost(market, since);
@@ -426,6 +454,7 @@ export function Lost({ market, words, since }: { market: MarketId | null; words:
             </Words>
           ))}
         </div>
+        {children}
         {plug.deal && trades(market) ? (
           <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="This trade, from its first order on" />
         ) : null}
@@ -446,10 +475,16 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   useKnown(plug.money?.moves);
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
     made = useMade(draft, out),
+    rest = useLeftOpen(draft, out, since),
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since);
-  if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
+  if (out.result === 'unanswered')
+    return (
+      <Lost market={market} words={out.words} since={since ?? Infinity}>
+        <CloseRest rest={rest} />
+      </Lost>
+    );
   if (out.result === 'refused')
     return (
       <>
@@ -552,6 +587,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           ),
         )}
         {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}

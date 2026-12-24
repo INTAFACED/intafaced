@@ -123,12 +123,18 @@ export const AUTO_TOP_UP_SET = defineProcedure({
     amountEach: typed,
     cap: typed,
     permissionCap: typed,
+    /** Instead of one cap for all trades: their own caps add up to it. */
+    capsAddUp: z.literal(true).optional(),
   }),
   output: autoTopUpViewSchema,
   samples: [
     {
       verdict: 'accept',
       input: { owner: OWNER, symbol: 'BTC-PERP', triggerLevel: '100', amountEach: '10', cap: '50', permissionCap: '60' },
+    },
+    {
+      verdict: 'accept',
+      input: { owner: OWNER, symbol: 'BTC-PERP', triggerLevel: '100', amountEach: '10', cap: '50', capsAddUp: true },
     },
     { verdict: 'refuse', input: { owner: OWNER, symbol: '' } },
     { verdict: 'refuse', input: {} },

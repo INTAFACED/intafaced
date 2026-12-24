@@ -865,6 +865,7 @@ export const venueMarketStateSchema = z.object({
   baseAsset: z.string(),
   quoteAsset: z.string(),
   tickSize: decimalSchema,
+  priceSignificantFigures: venueMarketSchema.shape.priceSignificantFigures,
   lotSize: decimalSchema,
   status: venueMarketSchema.shape.status.unwrap(),
   session: venueMarketSchema.shape.session,

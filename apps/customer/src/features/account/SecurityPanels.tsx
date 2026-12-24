@@ -959,6 +959,7 @@ export const LOG_ICONS: Record<Log['events'][number]['kind'], IconName> = {
   totp_added: 'shield',
   totp_removed: 'shield',
   totp_replaced: 'shield',
+  recovery_codes_renewed: 'shield',
   passkey_added: 'finger',
   passkey_removed: 'finger',
   password_changed: 'lock',

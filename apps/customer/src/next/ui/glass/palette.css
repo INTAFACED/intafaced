@@ -4,7 +4,8 @@
   position: relative;
   transition: width 0.42s var(--ease);
   &.open {
-    width: min(900px, 62vw);
+    /* what stands at the right of the line, up to their name, needs 320px */
+    width: min(900px, 62vw, max(46vw, 100vw - 640px));
   }
   & .say {
     animation-duration: 0.5s;
@@ -630,6 +631,7 @@
   }
   & .look-do {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding-top: 12px;
   }
@@ -639,8 +641,10 @@
     --bh: 32px;
     --bf: 12px;
   }
+  /* Three of them don't fit beside each other: the last then takes a line of its own. */
   & .look-do div {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
   & .look-do .main-do {

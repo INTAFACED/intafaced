@@ -154,6 +154,7 @@ export const en = {
   'notify.identity.security.totp_added.title': 'Authenticator app turned on',
   'notify.identity.security.totp_removed.title': 'Authenticator app turned off',
   'notify.identity.security.totp_replaced.title': 'Authenticator app replaced',
+  'notify.identity.security.recovery_codes_renewed.title': 'New recovery codes made',
   'notify.identity.security.passkey_added.title': 'Passkey added',
   'notify.identity.security.passkey_removed.title': 'Passkey removed',
   'notify.identity.security.password_changed.title': 'Password changed',

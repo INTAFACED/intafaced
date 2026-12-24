@@ -76,6 +76,21 @@ describe('a coin at a price of one’s own', () => {
     expect([rests(x), x.has('USDC').all, x.has('SOL').all]).toEqual([[], '840', '11.9992']);
   });
 
+  // Catches: an order for a coin that a person has the money for, and no way to it: their dollars lie on the side for futures.
+  it('offers one balance where the dollars lie on the other side, and only where both sides would pay', async () => {
+    const x = exchange();
+    const step = async (spot: string, perps: string) => {
+      x.state.mode = { mode: 'standard', spot: [{ asset: 'USDC', free: spot }], perps: [{ asset: 'USDC', free: perps }] };
+      const tab = x.tab({ offer: (what) => ({ words: what, start: async () => undefined }) });
+      const made = await running(tab.review(buy('80')));
+      return 'refused' in made ? [made.refused, made.next?.words] : ['reviewed'];
+    };
+    expect(await step('0', '200')).toEqual(['next.margin_short', 'balance']);
+    expect(await step('100', '60')).toEqual(['next.margin_short', 'balance']);
+    expect(await step('100', '59.99')).toEqual(['next.margin_short', undefined]);
+    expect(await step('160', '0')).toEqual(['reviewed']);
+  });
+
   it('sells what is free of the coin, which stays the person’s until the price is there', async () => {
     const x = exchange();
     const tab = x.tab();

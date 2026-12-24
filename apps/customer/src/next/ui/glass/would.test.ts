@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Draft, Plug, Side } from '../../plug.ts';
 import { exchange } from '../../live/orders/exchange.testkit.ts';
-import { wouldOf } from './would.ts';
+import { Would, wouldOf } from './would.ts';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of the contract as the rows read, and each field of it checked. */
@@ -48,8 +48,24 @@ async function evening() {
     holdings: { read: () => ({ is: 'known', value: [] }) },
   });
   const seen = (draft: Draft) => wouldOf(plug, { k: 'sure', draft });
-  return { tab, seen };
+  return { tab, seen, plug };
 }
+
+// Catches: the command repriced a half close while the row behind it kept the first proceeds.
+it('updates the projected row from the same new preview even while the words stay unchanged', async () => {
+  const { tab, plug } = await evening();
+  const draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' } as const;
+  const page = { k: 'sure', draft } as const;
+  const home = new Would();
+  const before = tab.preview(draft);
+  home.say(wouldOf(plug, page, before));
+  expect(home.read()?.trades.get(BTC)?.brings).toBe(before.earns!.amount);
+  const next = { ...before, earns: { ...before.earns!, amount: '12.34' } };
+  home.say(wouldOf(plug, page, next));
+  expect(home.read()?.trades.get(BTC)).toMatchObject({ size: '0.2', brings: next.earns.amount });
+  home.say(null);
+  expect(home.read()).toBeNull();
+});
 
 // Catches: "close everything except BTC" over a page on which BTC closes too.
 it('shows as closed only what the review closes', async () => {

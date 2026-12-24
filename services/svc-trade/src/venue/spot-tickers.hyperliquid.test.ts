@@ -3,6 +3,7 @@ import type http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { div, formatAmount, parseAmount, sub } from '@intafaced/ledger-client/money';
 import { parseRecording, replayRecording, startHyperliquidVenueServer, type HlRecording } from '@intafaced/venue-hyperliquid';
+import type { UserVenueReads, VenueSpotNow } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -38,12 +39,12 @@ function gate(): VenueRoutingGate {
   return { shown: async () => new Map([['PURR-USDC', shown]]), admitPlace: (venueId, intent, at) => real.admitPlace(venueId, intent, at) };
 }
 
-async function tickers(recording: HlRecording) {
+async function tickers(recording: HlRecording, more: Partial<HttpUserVenue & UserVenueReads> = {}) {
   const replay = replayRecording(recording, { trader: TRADER });
   const started = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch: replay, clock: () => NOW });
   server = started.server;
   const door = new UserVenueDoor({
-    connect: () => HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 }),
+    connect: async () => Object.assign(await HttpUserVenue.connect({ baseUrl: started.url, timeoutMs: 5_000 }), more),
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
     stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
@@ -114,5 +115,34 @@ describe('a spot market on the venue tickers: the day as the venue publishes it 
       changePct: null,
     });
     expect(row?.last).not.toBeNull();
+  });
+
+  // Catches: a coin's price that is another when the venue tells all coins at once, or a coin it leaves out shown without its price.
+  it('reads the same row from one answer for every coin as from a question for each', async () => {
+    const recording = loadRecording();
+    const { row } = await tickers(recording);
+    const [bids, asks] = (recorded(recording, 'l2Book') as { levels: { px: string }[][] }).levels;
+    const newest = (recorded(recording, 'recentTrades') as { px: string; time: number }[])[0]!;
+    const told: VenueSpotNow = {
+      symbol: 'PURR-USDC',
+      bid: parseAmount(bids![0]!.px),
+      ask: parseAmount(asks![0]!.px),
+      newest: {
+        tradeId: 'TEST',
+        symbol: 'PURR-USDC',
+        price: parseAmount(newest.px),
+        amount: 1n,
+        takerSide: null,
+        tradedAt: new Date(newest.time),
+      },
+    };
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    const asked: string[] = [];
+    const spotNow = async (value: readonly VenueSpotNow[]) => ({ venueId: 'x', value, asOf: NOW });
+    const alone = { bestPrices: async () => Promise.reject(new Error('asked alone')) };
+    expect((await tickers(recording, { spotNow: () => spotNow([told]), ...alone })).row).toEqual(row);
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    expect((await tickers(recording, { spotNow: () => (asked.push('all'), spotNow([])) })).row).toEqual(row);
+    expect(asked).toEqual(['all']);
   });
 });

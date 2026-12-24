@@ -53,6 +53,17 @@ export function sidesOf(
   };
 }
 
+/** Said where a purchase needs dollars that lie on the other side. Null when both sides together wouldn't pay for it either. */
+export function apartWords({ dollars, aside }: Have, needs: Scaled, quote: string): string | null {
+  if (aside <= ZERO || (dollars > ZERO && add(dollars, aside) < needs)) return null;
+  const lies = `${getsCents(aside)} ${quote}`;
+  const where =
+    dollars > ZERO
+      ? `You have ${getsCents(dollars)} ${quote} to buy with, and ${lies} on the futures side.`
+      : `Your ${lies} lies on the futures side of your trading account.`;
+  return `${where} With one balance the same dollars buy coins and stand behind your trades. Your wallet signs once.`;
+}
+
 type Rate = VenueFeeRates['takerFeeBps'];
 /** What this account pays in one market of coins: what the market says itself, or the account's own rate by the market's terms. */
 export function ownRate(listed: Rate, terms: VenueMarket['feeTerms'], own: Rate): Rate {

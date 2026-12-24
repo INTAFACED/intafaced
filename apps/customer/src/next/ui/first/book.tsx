@@ -352,7 +352,7 @@ function Keep() {
     return (
       <>
         <small>
-          Nothing is saved yet. Keep a copy to trade with play money.
+          Keep a copy to trade with play money.
           {first.now?.at === 'read' && first.now.found.address ? ' We save the address with your copy.' : ''}
         </small>
         <div className="ft-row ft-keep">
@@ -379,7 +379,8 @@ function Keep() {
 
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 export function ReadLine({ phone = false }: { phone?: boolean }) {
-  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state } = useReading()!;
+  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made } = useReading()!;
+  const borrowed = !info?.address && !made?.past;
   const history = state?.at === 'read' || state?.at === 'copied' ? state.found?.history : null;
   const record = history && history.points.length >= 2 ? history : null;
   const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
@@ -399,7 +400,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       <Source phone={phone} />
       <header className="hero-head">
         <div className="hero-sum">
-          <h2>{project ? 'You would have' : 'Everything you have'}</h2>
+          <h2>{borrowed ? (project ? 'Projected account value' : 'Account value') : project ? 'You would have' : 'Everything you have'}</h2>
           <strong>
             {whole}
             {cents ? <i>.{cents}</i> : null}
