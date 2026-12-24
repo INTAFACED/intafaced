@@ -120,6 +120,7 @@ import { handleRetiredByOther, lockHandleClaim } from '../profile/handle-setting
 import { queueServiceMail } from './service-mail.js';
 import { recordPasswordChange } from './password-changed-notice.js';
 import { endOtherSignIns, recordFactorChange } from './factor-changed-notice.js';
+import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { applySelfFreeze, redeemFreezeLink, type FreezeLinkResult } from './freeze-link.js';
 import {
   markCompromiseReviewed,
@@ -2693,23 +2694,27 @@ export class AuthService {
   async removeWebauthnCredential(userId: string, actor: FactorActor, credentialId: string): Promise<boolean> {
     assertMayRemoveFactor(actor);
     const target = normalizeCredId(credentialId);
-    return transaction(this.sql, async (tx) => {
+    const ended = await transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
       await assertNotSecurityLocked(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
-      if (next.length === creds.length) return false;
+      if (next.length === creds.length) return null;
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await recordFactorChange(tx, {
+      const wasLast = next.length === 0;
+      const change = await recordFactorChange(tx, {
         userId,
         change: 'passkey_removed',
-        signIns: { endNone: 'owner_proved_the_factor' },
+        signIns: wasLast ? { endAllBut: null } : { endNone: 'owner_proved_the_factor' },
         now: this.passwordResetNow(),
       });
-      return true;
+      if (wasLast) await revokeAllApiKeys(tx, userId, userId);
+      return change.ended;
     });
+    for (const id of ended ?? []) await syncNavigatorSessionClosed(this.sql, id);
+    return ended !== null;
   }
 
   async startWebauthnStepUp(userId: string) {
