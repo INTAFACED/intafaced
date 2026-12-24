@@ -111,7 +111,7 @@ export class AccountCopies {
 
   private readingOf(job: Job): AccountReading {
     const { id, state, failure, byKey, others, found, source } = job;
-    const elsewhere = found && source?.total != null ? besides(source.total, found.there) : null;
+    const elsewhere = found && source?.total != null ? besides(source.total.worth, found.there) : null;
     const ahead = Math.max(0, this.waiting().indexOf(job));
     if (job.book !== null) return { id, state, ahead, failure, byKey: false, others: [], found: state === 'done' && found ? found : null };
     return { id, state, ahead, failure, byKey, others, found: state === 'done' && found ? { ...found, elsewhere } : null };
@@ -234,7 +234,7 @@ export class AccountCopies {
   private async whyEmpty(job: Job, address: string): Promise<AccountReadFailure> {
     const [total, others] = await Promise.all([this.reads.total(address), this.reads.others(address)]);
     job.others = others;
-    return total > DOLLAR_WORTH ? 'nothing_to_copy' : 'nothing_there';
+    return total.worth > DOLLAR_WORTH ? 'nothing_to_copy' : 'nothing_there';
   }
 
   /** Without them the fees begin at the first tier, and nobody says what is elsewhere. */
