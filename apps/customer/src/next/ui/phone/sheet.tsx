@@ -439,7 +439,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         </div>
         <div className="sh-head">
           <i className="grab" />
-          <button type="button" className="sh-x" aria-label="Close" onClick={close}>
+          <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
           </button>
         </div>
