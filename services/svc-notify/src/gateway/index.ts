@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { assertProductionPosture } from '@intafaced/config/production-posture';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { readRelayEnvironment } from './env.js';
 import { buildMailboxRelay } from './relay.js';
@@ -17,6 +18,7 @@ try {
   const config = readRelayEnvironment(process.env);
   sql = postgres(config.databaseUrl, {
     max: 4,
+    backoff: databaseRetrySeconds,
     connect_timeout: 5,
     idle_timeout: 30,
     onnotice: () => undefined,

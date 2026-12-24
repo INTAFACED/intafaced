@@ -21,7 +21,7 @@ import {
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Preview, Problem } from '../../plug';
-import { apartWords, downTo, getsCents, paysCents } from '../moves/coin-figures';
+import { apartWords, downTo, getsCents, paysCents, sellsAll } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, onlyCancels, OWN_RULE, PASSED, type Found, type Judged } from './rules';
@@ -139,6 +139,7 @@ function sizeOf(draft: CoinDraft, side: Side, at: string, f: Facts, stops: Say):
       return null;
     }
     const small = sizeBelowMinimum({ size: str(size), price: at, lot, minNotional, worthAt });
+    if (side === 'sell' && coins && sellsAll(coins, size, lot)) return str(size);
     return small ? least(small) : str(size);
   };
   if (draft.do === 'close') {

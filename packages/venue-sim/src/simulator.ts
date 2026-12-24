@@ -4830,7 +4830,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     const reference = bid !== null && ask !== null ? div(add(bid, ask), parseAmount('2'), 'floor') : (bid ?? ask);
     const valuedAt = intent.type === 'market' && reference !== null ? reference : intent.price;
-    if (own.minOrderNotional !== null && compare(mul(intent.amount, valuedAt, 'floor'), own.minOrderNotional) < 0) {
+    // External: Hyperliquid takes a sale of all the whole steps of a coin at any worth (its test network, 25 Dec 2026).
+    const has = [state.balances, state.spot].reduce((n, side) => {
+      const b = side.get(market.baseAsset);
+      return b ? add(n, add(b.free, b.locked)) : n;
+    }, ZERO);
+    const sellsAll = market.kind === 'spot' && intent.side === 'sell' && intent.amount >= has - (has % market.lotSize);
+    if (own.minOrderNotional !== null && !sellsAll && compare(mul(intent.amount, valuedAt, 'floor'), own.minOrderNotional) < 0) {
       refuse(
         this.venue.id,
         'order_below_venue_min',

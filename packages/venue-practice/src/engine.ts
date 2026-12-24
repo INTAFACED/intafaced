@@ -39,7 +39,7 @@ import {
   type Risk,
 } from './account.js';
 import { AccountChange, orderKey } from './change.js';
-import { bookCoin, coinOf, COIN_UNIT, tradedAs } from './coins.js';
+import { bookCoin, coinOf, COIN_UNIT, heldOf, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import type { PracticeStore } from './store.js';
@@ -816,17 +816,23 @@ export class PracticeEngine {
   /**
    * External: Hyperliquid counts an order's worth at the price it would get, so a limit past the market counts at the price of now. An
    * order that closes a part has to reach the smallest order too, and one that closes all of a position doesn't. A stop, a target or an
-   * entry that waits for its price is taken at any size, and is judged when it goes off (its test network, 25 Dec 2026).
+   * entry that waits for its price is taken at any size, and is judged when it goes off (its test network, 25 Dec 2026). A sale of all
+   * the whole steps somebody has of a coin is free too, now or at a price: what another order holds counts as had (same network and day).
    */
   protected tooSmall(s: AccountState, m: Market, o: Pick<UserVenueOrder, 'symbol' | 'side' | 'price' | 'amount' | 'reduceOnly'>): boolean {
     if (o.reduceOnly && compare(o.amount, this.closable(s, o)) >= 0) return false;
+    const coin = coinOf(o.symbol);
+    if (coin !== null && o.side === 'sell' && compare(o.amount, (heldOf(s.coins, coin) / m.lot) * m.lot) >= 0) return false;
     const { mark } = this.openFor(m);
     return compare(mul(o.amount, o.side === 'buy' ? min(o.price, mark) : max(o.price, mark)), MIN_ORDER_NOTIONAL) < 0;
   }
 
   protected checkWorth(s: AccountState, m: Market, intent: PlaceUserOrderIntent): void {
     if (!intent.trigger && this.tooSmall(s, m, intent))
-      this.refuse('order_below_venue_min', `an order is worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}, unless it closes all`);
+      this.refuse(
+        'order_below_venue_min',
+        `an order is worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}, unless it closes or sells all`,
+      );
   }
 
   private checkCoinOrder(intent: PlaceUserOrderIntent): void {

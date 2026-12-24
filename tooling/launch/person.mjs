@@ -45,7 +45,9 @@ export async function post(to, seen = 0) {
   throw new Error(`no code reached ${to} within a minute`);
 }
 
-const uncertain = (answer) => answer.status === 0 || answer.status >= 500 || answer.body?.outcome?.definite === false;
+// "Being sent now" is no answer either: the app asks again then, and so does this person.
+const uncertain = ({ status, body }) =>
+  status === 0 || status >= 500 || body?.outcome?.definite === false || body?.intafacedCode === 'idempotency.in_progress';
 
 export class Person {
   constructor(name) {

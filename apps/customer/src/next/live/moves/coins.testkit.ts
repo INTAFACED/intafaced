@@ -55,6 +55,8 @@ export function world() {
     dollars: dec('1000')! as Scaled,
     coin: dec('0.5')! as Scaled,
     aside: ZERO as Scaled,
+    /** What another order keeps of the coin. */
+    kept: ZERO as Scaled,
     /** What the wallet said the last time it was asked for something. */
     turnedDown: {} as Partial<Record<string, string>>,
     /** What the person agreed to pay us at most, in hundredths of a percent. */
@@ -97,7 +99,8 @@ export function world() {
     const amount = dec(body.amount)!;
     const size = side === 'buy' ? (div(amount, limit, 'floor') / lot) * lot : amount;
     if (side === 'sell' && amount % lot !== ZERO) return says('trade.convert_amount_not_on_lot', `sell in steps of ${pair.lotSize} BTC`);
-    if (size <= ZERO || mul(size, limit, 'ceil') < dec(pair.minOrderNotional)!)
+    const all = side === 'sell' && size >= ((state.coin + state.kept) / lot) * lot;
+    if (size <= ZERO || (!all && mul(size, limit, 'ceil') < dec(pair.minOrderNotional)!))
       return says('trade.convert_amount_too_small', 'too small: the smallest order is 10 USDC');
     const at = dec(side === 'buy' ? state.ask : state.bid)!;
     const gross = mul(size, at, 'ceil');
@@ -347,7 +350,7 @@ export function world() {
     session: () => ({ tradesSignedBy: state.session === 'needed' ? 'session_key' : 'owner_wallet', live: null }),
     say: (words: string) => words,
   });
-  const have = () => ({ dollars: state.dollars, coin: state.coin, aside: state.aside });
+  const have = () => ({ dollars: state.dollars, coin: state.coin, kept: state.kept, aside: state.aside });
   const standing = () => ({ equity: '1000', free: '1000', marginUsed: '0' });
 
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps and its locks. */

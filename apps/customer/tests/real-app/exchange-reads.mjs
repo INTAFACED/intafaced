@@ -76,9 +76,11 @@ const hyperliquid = {
   },
   /** What left the account under the nonce its wallet signed: the amount, or null when the exchange lists nothing. */
   async left(owner, nonce) {
-    const moves = await info({ type: 'userNonFundingLedgerUpdates', user: user(owner), startTime: Number(nonce) - 60_000 });
-    const sent = moves.map((m) => m.delta).find((d) => d.type === 'send' && String(d.nonce) === nonce && d.destination === LEAVES_TO);
-    return sent?.amount ?? null;
+    return (await sentUnder(owner, nonce))?.amount ?? null;
+  },
+  /** What the exchange itself took for letting it out, beside the amount. */
+  async feeOf(owner, nonce) {
+    return (await sentUnder(owner, nonce))?.fee ?? null;
   },
   /** What the wallet itself holds on Arbitrum Sepolia of the USDC a withdrawal pays, read from that chain. */
   async inWallet(owner) {
@@ -86,6 +88,11 @@ const hyperliquid = {
     return fromUnits(units * 10n ** 12n);
   },
 };
+
+async function sentUnder(owner, nonce) {
+  const moves = await info({ type: 'userNonFundingLedgerUpdates', user: user(owner), startTime: Number(nonce) - 60_000 });
+  return moves.map((m) => m.delta).find((d) => d.type === 'send' && String(d.nonce) === nonce && d.destination === LEAVES_TO);
+}
 
 const simulator = {
   live: false,

@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
@@ -63,7 +64,7 @@ const quota = openQuota(dbEnv, {
 });
 const strategies = openStrategyRepository(dbEnv, quota.gate);
 const keyIdempotency = openKeyIdempotencyRepository(dbEnv, (url, max) =>
-  postgres(url, { max, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, onnotice: () => undefined }),
+  postgres(url, { max, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, backoff: databaseRetrySeconds, onnotice: () => undefined }),
 );
 const runs = openRunRepository(dbEnv, quota.gate);
 const disclosure = openDisclosureRepository(dbEnv);

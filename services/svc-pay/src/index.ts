@@ -8,6 +8,7 @@ import { mergeRouters, router } from '@intafaced/contracts/trpc';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import Fastify from 'fastify';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-approval-consume.js';
 import { registerMerchantWatchMetricsRoutes } from './agents/merchant-watch-metrics-routes.js';
@@ -56,6 +57,7 @@ assertNoLocalTestFixtures(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  backoff: databaseRetrySeconds,
   idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'pay,public', application_name: env.SERVICE_NAME },
