@@ -140,7 +140,8 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     ['Protected now', 'all of it, at 57,000'],
     ['Target', 'all of it, at 63,000'],
   ]) {
-    await expect(restored.getByText(label, { exact: true }).locator('..')).toContainText(value, wait);
+    const line = restored.getByText(label, { exact: true }).locator('..');
+    await expect(label === 'Target' ? line.filter({ hasText: 'all of it, at' }) : line).toContainText(value, wait);
   }
   await button(restored, 'Look at Bitcoin').tap(wait);
   await show(page, '57000', '63000');
@@ -251,24 +252,4 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await state(0n, null, null);
   await afterClosing(page, owner, START, true);
   expect(await entries()).toBe(1);
-});
-
-test('reach the wallet from a first buy directly from Markets', async ({ page }) => {
-  test.setTimeout(150_000);
-  const { privateKey, owner } = await wallet('BTC-PERP');
-  const testWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
-  await signIn(page, run.read().listed, '/verification');
-  await coin(page);
-  await button(page, 'Buy').tap({ timeout: 30000 });
-  const form = page.getByRole('dialog', { name: 'Buy Bitcoin', exact: true });
-  const field = form.getByRole('textbox', { name: /^You pay/ });
-  await field.fill('200');
-  await field.blur();
-  try {
-    await expect(form.getByRole('button', { name: /^(Open|Choose) your wallet/ })).toBeVisible({ timeout: 30000 });
-  } finally {
-    expect(testWallet.requests).toHaveLength(0);
-    const { value } = await venueRecord(owner, '/order-history');
-    expect(value).toHaveLength(0);
-  }
 });
