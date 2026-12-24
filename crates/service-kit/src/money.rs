@@ -303,10 +303,6 @@ pub fn ratio_of(a: Amount, b: Amount, per: i128, rounding: Rounding) -> i128 {
     wide_mul_div(a.0, per, b.0, rounding)
 }
 
-pub fn mul_div_count(a: i128, b: i128, d: i128, rounding: Rounding) -> i128 {
-    wide_mul_div(a, b, d, rounding)
-}
-
 pub fn mul(a: Amount, b: Amount) -> Amount {
     mul_div(a, b, SCALE_AMOUNT, Rounding::HalfUp)
 }
@@ -629,8 +625,6 @@ mod tests {
         );
         assert_eq!(ratio_of(75 * ONE, 100 * ONE, 10_000, Rounding::Ceil), 7_500);
         assert_eq!(ratio_of(ONE, Amount::ZERO, 10_000, Rounding::Ceil), 0);
-        assert_eq!(mul_div_count(i128::MAX, 3, 3, Rounding::Trunc), i128::MAX);
-        assert_eq!(mul_div_count(-7, 1, 2, Rounding::Floor), -4);
         assert_eq!(cmp_times(Amount::MAX, 3, Amount::MAX, 2), Ordering::Greater);
         assert_eq!(cmp_times(-Amount::UNIT, 5, Amount::UNIT, 1), Ordering::Less);
         assert_eq!(cmp_times(Amount::ZERO, 5, Amount::ZERO, 1), Ordering::Equal);
