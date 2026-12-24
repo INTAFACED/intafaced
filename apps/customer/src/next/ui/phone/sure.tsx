@@ -63,7 +63,7 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
 function StepBar({ step }: { step: Step }): JSX.Element {
   const go = useMeant(step.words, false, () => void step.start(), true);
   return (
-    <button type="button" className="go" {...go}>
+    <button key={step.words} type="button" className="go" {...go}>
       {step.words}
     </button>
   );

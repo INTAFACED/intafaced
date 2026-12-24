@@ -301,7 +301,9 @@ export function GoBar({
   return (
     <div className="f-go">
       {says ? <div className="f-note">{says}</div> : null}
+      {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
       <button
+        key={step?.words ?? ''}
         type="button"
         className="go"
         {...go}
