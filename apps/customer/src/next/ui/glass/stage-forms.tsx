@@ -926,7 +926,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}` : ''}`,
+              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}${ahead ? ' from now' : ''}` : ''}`,
               kind: what,
               bright: true,
               drag: still ? undefined : set,

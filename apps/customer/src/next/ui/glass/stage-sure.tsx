@@ -209,7 +209,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:stop',
               price: stop,
-              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}`.trim(),
+              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}${aheadAt(v, 'stop') ? ' from now' : ''}`.trim(),
               kind: 'stop' as const,
               bright: true,
             },
@@ -220,7 +220,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:target',
               price: target,
-              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}`.trim(),
+              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}${aheadAt(v, 'target') ? ' from now' : ''}`.trim(),
               kind: 'target' as const,
               bright: true,
             },
