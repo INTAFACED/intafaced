@@ -2,7 +2,7 @@
 /** What a receipt says of a stop, a trade and an order while the exchange's lists change under it, on the phone and on the Mac. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Exit, Known, Live, Market, Order, Outcome, Owned, Plug, Position, Trade } from '../../plug.ts';
 import { Receipt } from '../glass/stage-sure.tsx';
 import { HouseIs, type House } from './kit.tsx';
@@ -66,11 +66,17 @@ const show = (page: JSX.Element, more: Partial<Plug>): void => {
   });
   act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
 };
+/** Long enough that what is missing isn't only late. */
+const later = (): void => act(() => void vi.advanceTimersByTime(5_100));
 beforeEach(() => {
+  vi.useFakeTimers();
   box = document.createElement('div');
   root = createRoot(box);
 });
-afterEach(() => act(() => root.unmount()));
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
 
 for (const [where, Page] of BOTH) {
   // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
@@ -81,6 +87,8 @@ for (const [where, Page] of BOTH) {
     // The answer alone says that it was accepted, and nothing else.
     expect(text()).toContain('Your change was accepted');
     expect(text()).toContain('SOL short: stop at 63.');
+    // What protected it before the press is nothing to say now.
+    expect(text()).not.toContain('Protected now');
     expect(text()).not.toMatch(/stands|leave it alone/);
     act(() => positions.set([short('63', '54.67')]));
     expect(text()).toContain('Your stop stands');
@@ -109,8 +117,14 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toMatch(/stands|leave it alone/);
     act(() => positions.set([{ ...short(null), guardsRead: 'unknown' }], SENT + 300));
     expect(text()).toContain('Your change was accepted');
+    // Catches: "Your target isn’t there. Protected now: nothing" for two seconds over a trade that had just ended (two devices on the beta): the exchange's
+    // list of orders loses a stop before its list of trades loses the trade.
     act(() => positions.set([short(null)], SENT + 400));
+    expect(text()).toContain('Your change was accepted');
+    expect(text()).not.toMatch(/isn’t there|Protected now|leave it alone/);
+    later();
     expect(text()).toContain('Your stop isn’t there');
+    expect(text()).toContain('Protected nownothing, it has no stop');
     expect(text()).not.toContain('You can leave it alone');
   });
 
@@ -120,8 +134,10 @@ for (const [where, Page] of BOTH) {
     show(<Page draft={protect('none')} out={accepted()} words="TEST" since={SENT} />, { positions });
     expect(text()).toContain('The stop is gone');
     act(() => positions.set([short('70')], SENT + 200));
+    later();
     expect(text()).toContain('A stop still stands');
     show(<Page key="both" draft={protect('63', '50')} out={accepted()} words="TEST" since={SENT} />, { positions });
+    later();
     expect(text()).toContain('Your target isn’t there');
   });
 

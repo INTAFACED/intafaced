@@ -719,7 +719,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
       >
         {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
         <div role="status">
