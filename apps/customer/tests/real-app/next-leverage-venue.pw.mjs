@@ -34,6 +34,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     return positions[0];
   };
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2850' });
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   const entry = theTrade(page);
   const first = await review(entry);
   expect(first.sends, first.words).toBe(true);
@@ -60,6 +61,9 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     expect(words).toContain(x + 'x');
     const label = (name) => page.getByRole('dialog').getByText(name, { exact: true }).locator('..').locator('span').last();
     const used = toUnits(before.usedMargin);
+    await expect(label('Margin change')).toBeVisible(wait);
+    await page.getByRole('dialog').getByText('Order details', { exact: true }).click();
+    await expect(label('Margin used')).toBeVisible(wait);
     await expect(label('Margin used')).toHaveText(cash(used) + ' → ' + cash(used + delta), wait);
     await expect(label('Margin change')).toHaveText(cash(delta, true), wait);
     expect(await held()).toEqual(was);

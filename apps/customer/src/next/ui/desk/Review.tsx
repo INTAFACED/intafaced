@@ -139,7 +139,6 @@ function Details({ sealed }: { sealed: Reviewed }) {
           {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
         </Pair>
       )}
-      {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
       <Pair name="Margin used">
         {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
       </Pair>
@@ -495,6 +494,7 @@ function Confirm({
             </span>
           </Pair>
         )}
+        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
       </div>
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
