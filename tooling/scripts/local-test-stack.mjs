@@ -1880,6 +1880,9 @@ function checkedS2sMode() {
 }
 const UNUSED = `http://${HOST}:1`;
 
+// Session-level advisory locks (`svc-bank` locks.rs, `svc-ledger` reconcile, `svc-quant` run holds) require >= 2 pool slots.
+const TWO_CONN_SERVICES = new Set(['svc-bank', 'svc-ledger', 'svc-quant']);
+
 function commonEnv(secrets, name, port) {
   return {
     ...baseEnv(),
@@ -1891,7 +1894,7 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: pgDurable() ? '2' : '1',
+    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
