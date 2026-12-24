@@ -1,9 +1,9 @@
 /** One trade on the Mac: its picture at the left, and at the right everything that happened to it, from the press on. The same address while it is on its way, open and over. */
 import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
-import { cash, day, Face, HouseIs, long, many, priced, Sign, tone, type Col } from '../columns/kit.tsx';
+import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
-import { feesOf, nameOf, type Said } from '../columns/deal-words.ts';
+import { at as priceAt, feesOf, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
@@ -28,8 +28,8 @@ export function DealMain({ market, id }: DealPage): JSX.Element {
     house = useContext(HouseIs);
   const cells: [string, string, string?][] = d
     ? [
-        ['In at', d.entry ? priced(m, d.entry) : '–'],
-        [d.is === 'open' && d.exit ? 'Out so far at' : 'Out at', d.exit ? priced(m, d.exit) : '–'],
+        ['In at', d.entry ? priceAt(m, d.entry) : '–'],
+        [d.is === 'open' && d.exit ? 'Out so far at' : 'Out at', d.exit ? priceAt(m, d.exit) : '–'],
         [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
         d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
         ['Fees', cash(feesOf(d), true)],
