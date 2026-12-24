@@ -31,6 +31,8 @@ export interface Seen {
   still: { current: { lo: number; hi: number } | null };
   again(): void;
 }
+/** The line in hand: the first one marked `new`. */
+export const lineOf = (marks: readonly Mark[]): Mark | undefined => marks.find((q) => q.kind === 'new');
 /** How near the line a finger takes it, in px, and how far beside its price. */
 const NEAR = 30,
   BESIDE = 11;
@@ -142,7 +144,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
     };
     const mine = (): number | null => {
       const s = seen(),
-        q = latest.current.marks.find((k) => k.kind === 'new');
+        q = lineOf(latest.current.marks);
       return s && q ? s.bottom - ((toPixel(q.price) - s.lo) / (s.hi - s.lo || 1)) * (s.bottom - s.top) : null;
     };
     const pull = (y: number): void => {
@@ -289,7 +291,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       over = high > 14;
     l.style.transform = `translate3d(${over ? Math.max(10, Math.min(innerWidth - w - 10, x - w / 2)) : x > innerWidth / 2 ? 12 : innerWidth - w - 12}px,${over ? high : Math.max(14, y - h / 2)}px,0)`;
   };
-  const mark = marks.find((q) => q.kind === 'new'),
+  const mark = lineOf(marks),
     price = held && mark ? mark.price : null;
   useLayoutEffect(() => {
     if (!held) return;
