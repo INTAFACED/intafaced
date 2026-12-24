@@ -325,6 +325,12 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
+  // One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
+  const parts = (out.result === 'accepted' && out.parts) || [],
+    lost = parts.filter((x) => x.state === 'unanswered'),
+    told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
+    waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
+    clear = parts.every((x) => x.state === 'done');
   if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -344,61 +350,86 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
       draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side);
   const title =
-    draft.do === 'protect'
-      ? draft.stop === 'none'
-        ? 'The stop is gone'
-        : draft.stop !== 'keep'
-          ? 'Your stop stands'
-          : 'Your target stands'
-      : draft.do === 'cancel'
-        ? 'Cancelled'
-        : draft.do === 'change order'
-          ? 'Changed'
-          : filled
-            ? less
-              ? p
-                ? `${b} is smaller now`
-                : `${b} is closed`
-              : buys
-                ? trade
-                  ? `${b} ${draft.side} is open`
-                  : draft.side === 'long'
-                    ? `${b} is yours`
-                    : 'Sold'
-                : draft.do === 'close' && trade
+    !market && !clear
+      ? waits.length
+        ? 'Not every answer is here yet'
+        : lost.length
+          ? 'Every answer is here now'
+          : 'Not all of it is done'
+      : draft.do === 'close all' && !draft.only && !draft.except?.length
+        ? 'Every trade is closed'
+        : draft.do === 'protect'
+          ? draft.stop === 'none'
+            ? 'The stop is gone'
+            : draft.stop !== 'keep'
+              ? 'Your stop stands'
+              : 'Your target stands'
+          : draft.do === 'cancel'
+            ? 'Cancelled'
+            : draft.do === 'change order'
+              ? 'Changed'
+              : filled
+                ? less
                   ? p
                     ? `${b} is smaller now`
                     : `${b} is closed`
-                  : draft.do === 'close'
-                    ? 'Sold'
-                    : 'Done'
-            : buys || (draft.do === 'close' && draft.kind === 'limit')
-              ? 'It waits for your price'
-              : 'Done';
+                  : buys
+                    ? trade
+                      ? `${b} ${draft.side} is open`
+                      : draft.side === 'long'
+                        ? `${b} is yours`
+                        : 'Sold'
+                    : draft.do === 'close' && trade
+                      ? p
+                        ? `${b} is smaller now`
+                        : `${b} is closed`
+                      : draft.do === 'close'
+                        ? 'Sold'
+                        : 'Done'
+                : buys || (draft.do === 'close' && draft.kind === 'limit')
+                  ? 'It waits for your price'
+                  : 'Done';
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
   );
   return (
     <>
-      <Head face={<Sign of="check" />} name={title} sub={timeWords(Date.now(), { hour: '2-digit', minute: '2-digit' })} />
+      <Head
+        face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
+        name={title}
+        sub={timeWords(Date.now(), { hour: '2-digit', minute: '2-digit' })}
+      />
       <div className="body">
-        <p className="lead">{filled ? `${many(out.filled, 8)} ${b}${out.price ? ` at ${priced(m, out.price)}` : ''}.` : plain(words)}</p>
+        {b || !parts.length ? (
+          <p className="lead">
+            {filled && b ? `${many(out.filled, 8)} ${b}${out.price ? ` at ${priced(m, out.price)}` : ''}.` : plain(words)}
+          </p>
+        ) : null}
         {out.earned ? (
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
         ) : null}
-        {out.parts?.map((x, i) => (
-          <Fact key={i} name={x.words}>
-            {x.result ? (
-              <span className={tone(x.result)}>{cash(x.result, true)}</span>
-            ) : x.state === 'done' ? (
-              'done'
-            ) : (
-              <span className="warn">{x.state}</span>
-            )}
-          </Fact>
-        ))}
+        <div role="status">
+          {told.map((x) => (
+            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+              {plain(x.words)}
+            </Words>
+          ))}
+        </div>
+        {parts.map((x, i) =>
+          x.state === 'unanswered' && !waits.includes(x) ? null : (
+            <Fact key={i} name={plain(x.words)}>
+              {x.result ? (
+                <span className={tone(x.result)}>{cash(x.result, true)}</span>
+              ) : x.state === 'done' ? (
+                'done'
+              ) : (
+                <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
+              )}
+            </Fact>
+          ),
+        )}
         {p && trade ? (
           <>
             {p.stop ? (
@@ -418,7 +449,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
+        {!need && clear ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
         <Soonest most={rows - 14} />
       </div>
     </>
