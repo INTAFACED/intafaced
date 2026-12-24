@@ -4,6 +4,7 @@ import { nextVenue, wallet, START } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
 import {
+  answer,
   anotherPrice,
   cancel,
   expectFront,
@@ -86,9 +87,12 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     }
   };
   await fillTicket(page, { market, size, side: 'long', price, stop });
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   const order = theTrade(page);
   await ready(order, price);
   await send(order);
+  const done = await answer(order);
+  expect(done.result, done.words).toBe('accepted');
   await windowsAway(page);
   await shown(page, [stop, price]);
   const resting = await orders();
@@ -101,6 +105,8 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
   await ready(change, changed);
   expect(await orders()).toEqual(resting);
   await send(change);
+  const changedAnswer = await answer(change);
+  expect(changedAnswer.result, changedAnswer.words).toBe('accepted');
   await windowsAway(page);
   await shown(page, [stop, changed]);
   const replacement = await orders();
