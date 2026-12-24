@@ -11,7 +11,7 @@ import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Preview, Range, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -50,6 +50,7 @@ import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
+import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 
 const access = createAccess(
@@ -147,14 +148,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
   };
 });
 
-/** Until their wallet is open nothing of theirs can be read or sent, so what stops a form is that, and its button opens the wallet. */
-const opensFirst = (said: Preview): Preview => {
-  const now = who.read();
-  const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
-  if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;
-  const words = ('value' in now && now.value.blocked) || 'Your wallet is not open in this tab yet.';
-  return { ...said, problems: [{ field: 'account', words, weight: 'stops', next }] };
-};
+const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T): T => walletFirst(said, who.read());
 
 // ---------------------------------------------------------------- the contract
 
@@ -407,7 +401,14 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
+  daily: createDaily({
+    userId,
+    lists,
+    alerts,
+    swap: (ask) => opensFirst(coins.swap(ask)),
+    inbox: createInbox({ api: () => api.read(), userId, own }),
+    ...day.part,
+  }),
   person: createPerson({
     api: () => api.read(),
     userId,
