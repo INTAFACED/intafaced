@@ -769,6 +769,13 @@ export interface WhatIf {
   equity: Dec | null;
   /** `equity` there, less what it is now. */
   change?: Dec;
+  /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
+  unsure?: boolean;
+  /**
+   * Only where some of it is closed by force: `change` when the exchange also keeps what was left behind those trades. It may. Null: how much
+   * that is isn't known.
+   */
+  worst?: Dec | null;
   openProfit: Dec;
   free: Dec | null;
   positions: readonly {
@@ -778,6 +785,8 @@ export interface WhatIf {
     whole?: Dec;
     /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
     fills?: number;
+    /** Only with `fills`: everything of its own that fills on the way there, the nearest first. The stop and the target are among them. */
+    met?: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
     ends: 'stop' | 'target' | 'liquidation' | null;
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;

@@ -41,7 +41,7 @@ export const isLive = (order: VenueOrder): boolean =>
 
 // Liquidation: one pool of margin for each isolated position, and one for each account that shares its margin.
 
-interface Member {
+export interface Member {
   readonly position: VenuePosition;
   /** Below zero for a short, like `value`. */
   readonly size: Scaled;
@@ -51,7 +51,9 @@ interface Member {
   readonly step: Scaled;
 }
 
-interface Pool {
+export interface Pool {
+  /** Positions with the same key share a margin. */
+  readonly key: string;
   readonly shared: boolean;
   readonly members: readonly Member[];
   /** What the pool is worth now. Null when the exchange doesn't say enough to work it out. */
@@ -60,9 +62,9 @@ interface Pool {
 
 const USDC = 'USDC';
 /** The account that is the exchange's own, not one market operator's: the one `crossAvailable` speaks about. */
-const MAIN = `shared:${USDC}`;
+export const MAIN = `shared:${USDC}`;
 
-function tiersOf(market: HurtMarket | null): readonly DeductedMarginTier[] | null {
+export function tiersOf(market: HurtMarket | null): readonly DeductedMarginTier[] | null {
   const tiers = market?.marginTiers?.known ? market.marginTiers.value : [];
   const read = tiers.flatMap((tier): DeductedMarginTier[] => {
     const rate = dec(tier.maintenanceRate);
@@ -72,7 +74,11 @@ function tiersOf(market: HurtMarket | null): readonly DeductedMarginTier[] | nul
   return read.length > 0 && read.length === tiers.length ? read : null;
 }
 
-function poolOf(position: VenuePosition, market: HurtMarket | null, mode: VenueAccountMode | null): string {
+export function poolOf(
+  position: Pick<VenuePosition, 'symbol' | 'side' | 'marginMode'>,
+  market: HurtMarket | null,
+  mode: VenueAccountMode | null,
+): string {
   if (position.marginMode === 'isolated') return `own:${position.symbol}:${position.side}`;
   const operator = market?.listedBy.known && market.listedBy.value.kind === 'hip3' ? market.listedBy.value.name : null;
   if (mode === 'unified') return `shared:${market?.marginAccount?.known ? market.marginAccount.value.collateralAsset : USDC}`;
@@ -139,7 +145,7 @@ function spareOf(members: readonly Member[], said: Scaled | null): Scaled | null
   return spare !== null && members.every((member) => agrees(member, spare)) ? spare : null;
 }
 
-function poolsOf(account: HurtAccount): Pool[] {
+export function poolsOf(account: HurtAccount): Pool[] {
   const byKey = new Map<string, Member[]>();
   for (const position of account.positions) {
     const market = marketOf(account, position.symbol);
@@ -155,10 +161,11 @@ function poolsOf(account: HurtAccount): Pool[] {
     if (key.startsWith('own:')) {
       const posted = dec(only.position.margin);
       const result = dec(only.position.unrealisedPnl);
-      return { shared: false, members, equity: posted === null || result === null ? null : add(posted, result) };
+      return { key, shared: false, members, equity: posted === null || result === null ? null : add(posted, result) };
     }
     const spare = known ? spareOf(members, key === MAIN ? dec(account.crossAvailable) : null) : null;
     return {
+      key,
       shared: true,
       members,
       equity: spare === null ? null : members.reduce((sum, member) => add(sum, keeps(member, member.value)), spare),
@@ -167,7 +174,7 @@ function poolsOf(account: HurtAccount): Pool[] {
 }
 
 /** An isolated position's own liquidation price: what the exchange says, else its margin worked out. ZERO when it has none. */
-function ownLiquidation(member: Member, equity: Scaled | null): Scaled | null {
+export function ownLiquidation(member: Member, equity: Scaled | null): Scaled | null {
   const { liquidationPrice } = member.position;
   if (liquidationPrice.known) return dec(liquidationPrice.value);
   if (liquidationPrice.none) return ZERO;
@@ -288,7 +295,7 @@ export function coverOf(
 
 const PERP = '-PERP';
 /** Whether an order that waits would open a position or make one bigger, once it fills. */
-function adds(order: VenueOrder, positions: readonly VenuePosition[]): boolean {
+export function adds(order: VenueOrder, positions: readonly VenuePosition[]): boolean {
   if (!isLive(order) || order.reduceOnly || !order.symbol.endsWith(PERP)) return false;
   const held = positions.find((one) => one.symbol === order.symbol);
   if (!held || (held.side === 'long') === (order.side === 'buy')) return true;
