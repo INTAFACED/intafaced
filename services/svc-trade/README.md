@@ -37,7 +37,7 @@ The ledger lets this service post our own money only (project-state decision PR 
 
 - `TRADE_FUTURES_ENABLED` opens the practice options and nothing else; the venue's markets don't read it.
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk.
-- An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary venue orders. An algo fee or a default participation rate is the owner's.
+- An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary venue orders. A staff pause of TWAP refuses a new one; a paused market also holds the slices of a running one, and the schedule goes on where it stopped. An algo fee or a default participation rate is the owner's.
 - Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15). The list comes from the owner and counsel; never infer one from KYC tier, IP, `INTAFACED_SANCTIONS_REGIONS` or the jurisdiction matrix.
 - `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
