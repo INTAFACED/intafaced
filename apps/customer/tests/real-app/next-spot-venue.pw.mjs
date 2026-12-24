@@ -20,6 +20,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
     return Object.fromEntries(all.filter((b) => ['BTC', 'USDC'].includes(b.asset)).map((b) => [b.asset, toUnits(b.free)]));
   };
   const button = (name) => page.getByRole('button', { name, exact: true });
+  const granted = new Set();
   let prior = 0;
   let coins = 0n;
   let dollars = toUnits(START);
@@ -39,20 +40,32 @@ test('buy a coin and sell part of it from Markets, matching each review and both
     const typed = buy ? '200' : '0.001';
     await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
     const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
-    const approve = page.getByRole('button', { name: /^(Allow trading|Agree to the fee|Open your wallet|Allow stops)\b/ });
-    const granted = new Set();
-    for (let n = 0; n < 5; n++) {
-      await expect(confirm.or(approve).first()).toBeVisible({ timeout: 30_000 });
-      if (await confirm.isVisible()) {
-        await expect(confirm).toBeEnabled();
+    const choices = ['Open your wallet', 'Allow trading', 'Agree to the fee', 'Allow stops'];
+    for (let step = 0; step <= choices.length; step++) {
+      const next = async () => {
+        if (await confirm.isVisible()) return confirm;
+        for (const name of choices) {
+          const grant = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+          if (!granted.has(name) && (await grant.isVisible())) return { grant, name };
+        }
+        return null;
+      };
+      let choice;
+      await expect
+        .poll(
+          async () => {
+            choice = await next();
+            return Boolean(choice);
+          },
+          { timeout: 30_000, message: 'Review becomes available without another permission already granted' },
+        )
+        .toBe(true);
+      if (choice === confirm) {
         await confirm.click();
         break;
       }
-      const name = await approve.innerText();
-      expect(granted.has(name)).toBe(false);
-      granted.add(name);
-      await approve.click();
-      await expect(approve.filter({ hasText: name })).toHaveCount(0);
+      await choice.grant.click();
+      granted.add(choice.name);
     }
     const hold = button(buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);
     await expect(hold).toBeEnabled({ timeout: 30_000 });
