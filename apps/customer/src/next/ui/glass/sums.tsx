@@ -2,9 +2,9 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
@@ -34,8 +34,6 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
 export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
   <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
 );
-/** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
-export const atMost = (v: Preview): boolean => stopOf(v).near !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -68,13 +66,18 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.at ? (
-          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
-            <Makes of={stop.most} bare={v.bare?.stop} />
+          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
-          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
             {cash(stop.near, true)}
+          </Pair>
+        ) : null}
+        {stop.reach ? (
+          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+            {cash(stop.reach.makes, true)}
           </Pair>
         ) : null}
         {stop.whole ? (

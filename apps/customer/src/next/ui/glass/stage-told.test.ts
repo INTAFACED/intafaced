@@ -149,7 +149,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     });
   const risk = 'how much can i lose';
   expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
-    'From now, your trades can lose $1,000.00 down to the stop',
+    'From now, your trades can lose about $1,000.00 down to the stop',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');

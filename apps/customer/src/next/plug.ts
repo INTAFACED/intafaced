@@ -648,10 +648,16 @@ export interface Preview {
   ownIfTarget?: Dec | null;
   /**
    * Only for a market order that opens or adds: what this order alone makes at its stop and its target if all of it fills at `price`, both of its
-   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay: say both, because a stop close
+   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay to get in: say both, because a stop close
    * by loses far less than that when the price holds.
    */
   filled?: { ifStop: Dec | null; ifTarget: Dec | null };
+  /**
+   * How far past the stop of this draft the exchange may still fill it, and what the same trade makes there: `ifStop`, or `ownIfStop` where the order
+   * adds to a trade. When a price leaps further than that at once it may not fill at all. So no figure at a stop is the most that can be lost, and
+   * no screen calls it that. Absent: the exchange doesn't say how far.
+   */
+  stopReach?: { price: Dec; makes: Dec };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */

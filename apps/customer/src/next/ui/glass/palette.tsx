@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -39,7 +39,7 @@ import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, Makes, MoneySum, Pair, WhatSum, atMost, whatIf } from './sums.tsx';
+import { DraftSum, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner.tsx';
 import { WouldIs, wouldOf } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
@@ -1070,13 +1070,18 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.at ? (
-          <Pair name={`Stop at ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
-            <Makes of={stop.most} bare={v.bare?.stop} />
+          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
-          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
             {cash(stop.near, true)}
+          </Pair>
+        ) : null}
+        {stop.reach ? (
+          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+            {cash(stop.reach.makes, true)}
           </Pair>
         ) : null}
         {stop.whole ? (

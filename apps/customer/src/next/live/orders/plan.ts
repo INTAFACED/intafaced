@@ -261,11 +261,16 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const before = steps.map((step) => step.words);
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
-  // The most counts with the worst price it may fill at. At the price that is shown it is less, and with a stop close by far less.
+  // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
   const near = preview.filled?.ifStop && preview.price ? cents(preview.filled.ifStop) : null;
   const both = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
+  // A stop is no limit: where the price leaps over it, it fills at what is there.
+  const reach = preview.stopReach?.makes.startsWith('-') ? preview.stopReach : null;
+  const leaps = reach
+    ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
+    : '';
   const costs = lost
-    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} ${both ? 'at most ' : ''}about ${lost} ${market.quoteAsset}, ${fees}${both ? `, and about ${near.replace('-', '')} ${market.quoteAsset} if it fills at ${shown(preview.price!)}` : ''}`
+    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(preview.price!)}` : ''}${leaps}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
   const brings = ({ stops, cover }: Preview): string => {
