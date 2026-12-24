@@ -1,6 +1,9 @@
 {
   "permissions": {
-    "allow": ["mcp__github__merge_pull_request", "mcp__claude-code-remote__add_repo"]
+    "allow": [
+      "mcp__github__merge_pull_request",
+      "mcp__claude-code-remote__add_repo"
+    ]
   },
   "hooks": {
     "SessionStart": [
@@ -9,8 +12,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] && command -v intafaced-services >/dev/null && intafaced-services || true",
-            "timeout": 120
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.replay/start.sh\" || true",
+            "timeout": 900
           }
         ]
       }
@@ -27,6 +30,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f /opt/replay/stop.sh ] && bash /opt/replay/stop.sh || true",
+            "timeout": 900
+          }
+        ]
+      }
     ]
-  }
+  },
+  "effortLevel": "xhigh"
 }
