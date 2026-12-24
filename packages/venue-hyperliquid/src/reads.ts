@@ -42,6 +42,7 @@ import {
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
   type UserVenueAssetRoute,
@@ -1635,6 +1636,65 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       });
     }
     return this.asOf(value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
+  }
+
+  /**
+   * External: the same list, for what went between the account and a sub-account or a vault, always in the USDC of the perpetual account. A
+   * `vaultCreate` costs its `fee` on top of `usdc`. A `vaultWithdraw` brings `netWithdrawnUsd`: what was asked for less the leader's
+   * part and the cost of closing. A `vaultDistribution` is what a vault that closes pays out, and can be zero. A `vaultLeaderCommission`
+   * is left out: Hyperliquid counts it in the account's own result already. A vault lists the moves of its followers too, which aren't
+   * this account's. Shapes and sums as the testnet answers them (24 Dec 2026).
+   */
+  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
+    const user = this.user(account);
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const seen = new Map<string, number>();
+    const value: UserVenueOwnMove[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'>;
+      if (delta.type === 'subAccountTransfer') {
+        const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
+        const to = str(delta.destination, 'subAccountTransfer destination').toLowerCase();
+        if (from === to || (from !== user && to !== user)) continue;
+        const out = from === user;
+        move = {
+          with: 'sub_account',
+          direction: out ? 'out' : 'in',
+          place: out ? to : from,
+          amount: amt(delta.usdc, 'subAccountTransfer usdc'),
+        };
+      } else if (
+        delta.type === 'vaultCreate' ||
+        delta.type === 'vaultDeposit' ||
+        delta.type === 'vaultWithdraw' ||
+        delta.type === 'vaultDistribution'
+      ) {
+        const place = str(delta.vault, `${delta.type} vault`).toLowerCase();
+        const taken = delta.type === 'vaultWithdraw';
+        if (place === user || (taken && str(delta.user, 'vaultWithdraw user').toLowerCase() !== user)) continue;
+        move = {
+          with: 'vault',
+          direction: taken || delta.type === 'vaultDistribution' ? 'in' : 'out',
+          place,
+          amount: taken ? amt(delta.netWithdrawnUsd, 'vaultWithdraw netWithdrawnUsd') : amt(delta.usdc, `${delta.type} usdc`),
+        };
+      } else continue;
+      const fee = delta.type === 'vaultCreate' && typeof delta.fee === 'string' ? amt(delta.fee, 'vaultCreate fee') : ZERO;
+      if (move.amount === ZERO && fee === ZERO) continue;
+      const base = `own-move:${str(e.hash, 'own move hash').toLowerCase()}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      value.push({
+        moveId: `${base}${n === 0 ? '' : `/${n}`}`,
+        ...move,
+        asset: PERP_COLLATERAL_ASSET,
+        movedAt: new Date(int(e.time, 'own move time')),
+        ...(fee === ZERO ? {} : { accountFee: fee }),
+      });
+    }
+    return this.asOf(value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()));
   }
 
   /**
