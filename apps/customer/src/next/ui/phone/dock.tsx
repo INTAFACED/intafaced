@@ -24,7 +24,7 @@ import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { laterOf, laterPlaces } from '../../base/later.ts';
 import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
@@ -210,9 +210,10 @@ export function Dock({
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
-  const told = useKept([typed.open, typed.text, typed.rows], () =>
-    exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
-  );
+  const time = useAskedTime(plug, typed.open ? typed.text : ''),
+    told = useKept([typed.open, typed.text, typed.rows, time], () =>
+      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
+    );
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
