@@ -41,14 +41,25 @@ async function live(person) {
   })();
   await pause(phase / 2);
   for (let n = 0; ; n += 1) {
-    const from = Date.now();
+    const opened = Date.now();
     const buys = n % 2 === 0;
-    const price = String(Math.round(Number(near) * (buys ? 1.03 : 0.97)));
-    const said = await person
-      .order({ side: buys ? 'buy' : 'sell', amount: '0.001', price, closes: !buys })
-      .catch((err) => ({ lost: err.message.slice(0, 200) }));
+    const asked = {
+      side: buys ? 'buy' : 'sell',
+      amount: '0.001',
+      price: String(Math.round(Number(near) * (buys ? 1.03 : 0.97))),
+      closes: !buys,
+    };
+    let from = opened;
+    const press = async () => {
+      await person.look(asked);
+      tell({ reviewed: Date.now() - opened });
+      from = Date.now();
+      await person.look();
+      return person.order(asked);
+    };
+    const said = await press().catch((err) => ({ lost: err.message.slice(0, 200) }));
     tell({ pressed: Date.now() - from, no: said.lost ?? (said.outcome.accepted ? null : said.outcome.refusal.code) });
-    await pause(Math.max(0, 30_000 - (Date.now() - from)));
+    await pause(Math.max(0, 30_000 - (Date.now() - opened)));
   }
 }
 const come = async (i) => {

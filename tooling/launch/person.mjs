@@ -195,6 +195,26 @@ export class Person {
       throw new Error(`${intent.kind} was not made ready: ${ready.status} ${JSON.stringify(ready.body).slice(0, 400)}`);
     return this.sign(ready.body, this.desk, twice);
   }
+  /**
+   * What the app asks about a market before it shows a review, and once more before it sends (`next/live/orders/facts.ts`): all at the
+   * same moment, each alone. Without `asked` it is the second time, when nobody asks for the exchange's own figures again.
+   */
+  async look(asked) {
+    const { owner } = this;
+    const read = (path, more) => this.must('GET', `/api/v1/venue/${path}?${new URLSearchParams(more)}`);
+    const rule = (name, input) => this.must('GET', `/api/trade/trpc/${name}?input=${encodeURIComponent(JSON.stringify(input))}`);
+    await Promise.all([
+      read('markets', {}),
+      read('best-prices', { symbol: MARKET }),
+      ...['positions', 'orders/open', 'account-summary', 'protection-agent', 'builder-fee-approval'].map((path) => read(path, { owner })),
+      read('leverage', { owner, symbol: MARKET }),
+      rule('dailyLoss.get', { owner, terms: true }),
+      rule('coolDown.get', { owner }),
+      rule('entryExits.list', { owner }),
+    ]);
+    if (asked && !asked.closes)
+      await this.must('POST', '/api/v1/venue/preview', { owner, intent: intentOf(`launch:look:${owner}`, asked) });
+  }
   /** One order of the desk's key: `{ key, outcome }`. */
   async order({ twice, ...asked }) {
     const key = (this.lastKey = `launch:order:${this.owner}:${(this.orders += 1)}`);

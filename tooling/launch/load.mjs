@@ -72,6 +72,7 @@ export async function load({ note, fail, ca }) {
     const took = presses.map((one) => one.pressed).sort((a, b) => a - b);
     const of = (share) => took[Math.min(took.length - 1, Math.floor(took.length * share))] ?? Infinity;
     const no = presses.filter((one) => one.no);
+    const looked = seen.flatMap((one) => (one.reviewed === undefined ? [] : [one.reviewed])).sort((a, b) => a - b);
     const failed = seen.filter((one) => one.failed !== undefined);
     const logs = Number(run('sudo', ['du', '-sb', '/var/lib/docker/containers'], { quiet: true, allow: true }).stdout.split('\t')[0]) / 1e6;
     const busiest = [...usedNow]
@@ -81,7 +82,7 @@ export async function load({ note, fail, ca }) {
       .map(([name, share]) => `${name} ${share.toFixed(2)}`)
       .join(', ');
     note(
-      `${people} people: half of the orders took under ${of(0.5)} ms, 19 of 20 under ${of(0.95)} ms, the slowest ${took.at(-1)} ms (${presses.length} orders, ${no.length} refused, ${failed.length} reads failed, ${out.length} people never got in); ${(cores('machine') - cores('crowd')).toFixed(1)} processor cores of ${cpus().length} for the platform and ${cores('crowd').toFixed(1)} for the crowd itself; busiest, in cores: ${busiest}; the logs are ${logs.toFixed(0)} MB by now`,
+      `${people} people: half of the orders took under ${of(0.5)} ms, 19 of 20 under ${of(0.95)} ms, the slowest ${took.at(-1)} ms (${presses.length} orders, ${no.length} refused, ${failed.length} reads failed, ${out.length} people never got in), and 19 of 20 reviews before them under ${looked[Math.floor(looked.length * 0.95)]} ms; ${(cores('machine') - cores('crowd')).toFixed(1)} processor cores of ${cpus().length} for the platform and ${cores('crowd').toFixed(1)} for the crowd itself; busiest, in cores: ${busiest}; the logs are ${logs.toFixed(0)} MB by now`,
     );
     for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out]))
       console.log(`  ${words}`);
