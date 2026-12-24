@@ -34,12 +34,12 @@ const CLOSE_BEFORE_STANDS_MS = HOUR_MS;
 type SinceClose = NonNullable<VenueTickerRow['sinceClose']>;
 const pastSchema = marketDaysSchema.omit({ weekAgo: true });
 type Past = z.infer<typeof pastSchema>;
-/** A market's line, its price at the last close of its home exchange where its change counts from that, its price a week ago and its days. */
-type KeptLine = DayLine & { readonly atClose?: SinceClose; readonly weekAgo?: MarketDays['weekAgo']; readonly past?: Past };
+/** A market's line, its price at the last close of its home exchange where its change counts from that, its price a week ago and its days here. */
+type KeptLine = DayLine & { readonly atClose?: SinceClose; readonly weekAgo?: MarketDays['weekAgo']; readonly here?: Past };
 const keptLineSchema = dayLineSchema.extend({
   atClose: z.object({ at: z.string(), price: z.string().nullable() }).optional(),
   weekAgo: marketDaysSchema.shape.weekAgo.optional(),
-  past: pastSchema.optional(),
+  here: pastSchema.optional(),
 });
 
 export interface DayLineStore {
@@ -104,16 +104,21 @@ export function weekAgoOf(hours: readonly Candle[], now: number): MarketDays['we
   return { at: new Date(last.openAt.getTime() + HOUR_MS).toISOString(), price: formatAmount(last.closePrice) };
 }
 
-/** Joins the days that are over to what was known of the days before them. A day in which nobody traded has no price. */
+/**
+ * Joins the days that are over to what was known of the days before them. A day in which nobody traded has no price.
+ * External: the exchange fills in prices from before a market traded there, back to 2020 for bitcoin, with no volume: those aren't its days.
+ */
 export function pastOf(known: Past | undefined, days: readonly Candle[], now: number): Past | undefined {
   const today = Math.floor(now / DAY_MS) * DAY_MS;
-  const over = days.filter((c) => c.openAt.getTime() < today);
-  const since = known?.since ?? over[0]?.openAt.toISOString();
+  const ended = days.filter((c) => c.openAt.getTime() < today);
+  const since = known?.since ?? ended.find((c) => c.baseVolume > 0n)?.openAt.toISOString();
+  if (since === undefined) return undefined;
+  const over = ended.filter((c) => c.openAt.getTime() >= Date.parse(since));
   const top = over.reduce<Past['top'] | undefined>(
     (best, c) => (best && parseAmount(best.price) >= c.highPrice ? best : { at: c.openAt.toISOString(), price: formatAmount(c.highPrice) }),
     known?.top,
   );
-  if (since === undefined || top === undefined) return undefined;
+  if (top === undefined) return undefined;
   const closes = new Map(known?.close.map((close, i) => [Date.parse(known.firstDay) + i * DAY_MS, close]));
   for (const c of over) closes.set(c.openAt.getTime(), formatAmount(c.closePrice));
   const from = Math.max(today - KEPT_DAYS * DAY_MS, Math.floor(Date.parse(since) / DAY_MS) * DAY_MS);
@@ -145,7 +150,7 @@ export class VenueDayLines implements DayLinesReader {
     const listed = new Set((this.listed ?? (await this.list())).symbols);
     const oldest = this.deps.now().getTime() - SHOWN_FOR_MS;
     const lines: Record<string, DayLine> = {};
-    for (const [symbol, { atClose: _, weekAgo: _week, past: _past, ...line }] of this.lines)
+    for (const [symbol, { atClose: _, weekAgo: _week, here: _here, ...line }] of this.lines)
       if (listed.has(symbol) && Date.parse(line.readAt) >= oldest) lines[symbol] = line;
     return { kept: true, lines };
   }
@@ -154,7 +159,7 @@ export class VenueDayLines implements DayLinesReader {
     const listed = new Set((this.listed ?? (await this.list())).symbols);
     const oldest = this.deps.now().getTime() - SHOWN_FOR_MS;
     const markets: Record<string, MarketDays> = {};
-    for (const [symbol, { readAt, weekAgo, past }] of this.lines)
+    for (const [symbol, { readAt, weekAgo, here: past }] of this.lines)
       if (listed.has(symbol) && past) markets[symbol] = { ...past, weekAgo: Date.parse(readAt) >= oldest ? (weekAgo ?? null) : null };
     return { kept: true, markets };
   }
@@ -179,7 +184,7 @@ export class VenueDayLines implements DayLinesReader {
     const at = this.deps.now().getTime();
     const today = Math.floor(at / DAY_MS) * DAY_MS;
     const endOf = (symbol: string) => {
-      const past = this.lines.get(symbol)?.past;
+      const past = this.lines.get(symbol)?.here;
       return past ? Date.parse(past.firstDay) + past.close.length * DAY_MS : 0;
     };
     const due = symbols.filter(
@@ -189,12 +194,12 @@ export class VenueDayLines implements DayLinesReader {
     const next = due.find((symbol) => endOf(symbol) === 0) ?? due[0];
     if (next === undefined || this.venueId === null) return;
     this.triedDays.set(next, at);
-    const known = this.lines.get(next)?.past;
+    const known = this.lines.get(next)?.here;
     const days = known ? await this.lastDays(next, (today - endOf(next)) / DAY_MS + 1) : await this.allDays(next, today);
     const past = pastOf(known, days, at);
     const line = this.lines.get(next);
     if (!past || !line) return;
-    const kept = { ...line, past };
+    const kept = { ...line, here: past };
     this.lines.set(next, kept);
     await this.deps.store.save(this.venueId, next, kept);
   }
@@ -206,7 +211,7 @@ export class VenueDayLines implements DayLinesReader {
   private async allDays(symbol: string, today: number): Promise<readonly Candle[]> {
     let all = await this.lastDays(symbol, FIRST_PAGE_DAYS);
     let from = today + DAY_MS - FIRST_PAGE_DAYS * DAY_MS;
-    while (all[0] && all[0].openAt.getTime() - from < BEFORE_IT_BEGAN_MS) {
+    while (all[0] && all[0].baseVolume > 0n && all[0].openAt.getTime() - from < BEFORE_IT_BEGAN_MS) {
       const openBefore = all[0].openAt;
       const { value } = await this.deps.door.marketCandles({ symbol, interval: '1d', limit: PAGE_DAYS, openBefore });
       const older = value.filter((c) => c.openAt < openBefore);
@@ -232,7 +237,7 @@ export class VenueDayLines implements DayLinesReader {
     const last = toRead && read.value.findLast((c) => c.openAt.getTime() + HOUR_MS <= toRead.getTime());
     const atClose = toRead ? { at: toRead.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
     const value = read.value.filter((c) => c.openAt.getTime() > at - HOURS * HOUR_MS);
-    const past = this.lines.get(next)?.past;
+    const here = this.lines.get(next)?.here;
     const line: KeptLine = {
       readAt: new Date(at).toISOString(),
       openAt: value.map((c) => c.openAt.toISOString()),
@@ -243,7 +248,7 @@ export class VenueDayLines implements DayLinesReader {
       volume: value.map((c) => formatAmount(c.baseVolume)),
       ...(atClose ? { atClose } : {}),
       weekAgo: weekAgoOf(read.value, at),
-      ...(past ? { past } : {}),
+      ...(here ? { here } : {}),
     };
     this.lines.set(next, line);
     await this.deps.store.save(this.venueId, next, line);
