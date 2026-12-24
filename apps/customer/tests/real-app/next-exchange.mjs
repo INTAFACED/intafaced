@@ -60,9 +60,21 @@ const hyperliquid = {
       opens: f.dir.startsWith('Open'),
     }));
   },
-  /** The addresses of every key this account lets act for it by name. The exchange takes three. */
+  /** What it holds of a coin and of dollars, on the side where coins are kept. */
+  async coins(user, coin) {
+    const { balances } = await info({ type: 'spotClearinghouseState', user });
+    const held = (asset) => plain(balances.find((one) => one.coin === asset)?.total ?? '0');
+    return { coin: held(coin), dollars: held('USDC') };
+  },
+  /** The trades of the coin itself, for dollars. Hyperliquid's test network names that market so only for its first coin, PURR. */
+  async coinFills(user, coin, since) {
+    return (await info({ type: 'userFillsByTime', user, startTime: since }))
+      .filter((f) => f.coin === `${coin}/USDC`)
+      .map((f) => ({ order: String(f.oid), side: sideOf(f.side), size: f.sz, price: f.px, fee: f.fee, feeAsset: f.feeToken }));
+  },
+  /** The addresses of every key this account lets act for it by name. The exchange takes three, and counts one that ran out as well. */
   async permissions(user) {
-    return (await info({ type: 'extraAgents', user })).filter((one) => one.validUntil > Date.now()).map((one) => one.address);
+    return (await info({ type: 'extraAgents', user })).map((one) => one.address);
   },
   async funding(user, since) {
     return sum(await info({ type: 'userFunding', user, startTime: since }), ({ delta }) => delta.usdc);
@@ -106,6 +118,23 @@ const simulator = {
       fee: fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee)),
       opens: f.realisedPnl === null || toUnits(f.realisedPnl) === 0n,
     }));
+  },
+  async coins(owner, coin) {
+    const all = (await venueRecord(owner, '/balances')).value;
+    const held = (asset) => plain(all.find((one) => one.asset === asset)?.total ?? '0');
+    return { coin: held(coin), dollars: held('USDC') };
+  },
+  async coinFills(owner, coin, since) {
+    return (await venueRecord(owner, '/fills', { since: new Date(since).toISOString() })).value
+      .filter((f) => f.symbol === `${coin}-USDC`)
+      .map((f) => ({
+        order: f.venueClientOrderId,
+        side: f.side,
+        size: f.amount,
+        price: f.price,
+        fee: fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee)),
+        feeAsset: f.feeAsset,
+      }));
   },
   /** Every walk here has a wallet of its own, which gave nothing yet. */
   permissions: async () => [],
