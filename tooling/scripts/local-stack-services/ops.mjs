@@ -11,7 +11,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
   env: () => ({
     ...c('svc-ops', PORTS.ops),
     DATABASE_URL: dbUrl('svc_ops', secrets),
-    OPS_DATABASE_POOL_MAX: '4',
+    OPS_DATABASE_POOL_MAX: process.env.LOCAL_STACK_PG_DURABLE === '1' ? '4' : '1',
     IDENTITY_URL: urlOf('identity'),
     LEDGER_URL: urlOf('ledger'),
     OPS_HOME_WORK_LIST_CAP: testValue('OPS_HOME_WORK_LIST_CAP'),
