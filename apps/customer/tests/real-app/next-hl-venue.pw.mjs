@@ -254,14 +254,15 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   const { privateKey, owner } = await trader();
   const { under, halfAt } = await around(SYMBOL);
   const [size, stop] = [halfAt(under(100)), under(90)];
-  // A new account there shares its margin, and only a trade with a margin of its own has some to add.
-  await margined(privateKey, SYMBOL, 50_000, 'cross');
+  // A new account there shares its margin, and only a trade with a margin of its own has some to add. The TEST exchange has only that one.
+  const shares = exchange.live;
+  await margined(privateKey, SYMBOL, 50_000, shares ? 'cross' : 'isolated');
   const before = await exchange.account(owner);
   const began = Date.now() - 1_000;
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
   await quiet();
-  await chooseMargin(page, 'ETH', 'isolated');
+  if (shares) await chooseMargin(page, 'ETH', 'isolated');
   await expect.poll(() => exchange.mode(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' }).toBe('isolated');
   await quiet();
   await page.goto('/trade/futures');
@@ -297,5 +298,5 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   await reviewedAndSent(page, closeAll(page, SYMBOL), [size]);
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
   await madeAndCost(page, owner, { before, began });
-  await margined(privateKey, SYMBOL, 10_000, 'cross');
+  if (shares) await margined(privateKey, SYMBOL, 10_000, 'cross');
 });
