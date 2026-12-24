@@ -161,6 +161,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
   telling: { do: 'telling' },
+  close: { do: 'close account' },
   compromised: { do: 'someone got in' },
 };
 /** The sentence for what isn't here yet. */

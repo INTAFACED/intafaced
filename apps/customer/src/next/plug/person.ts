@@ -502,6 +502,17 @@ export type PersonOrder =
   /** Everything we keep about this person, as one file on their machine. No password, key or code is in it. */
   | { do: 'take my data' };
 
+/** What closing the account would meet right now: at the exchange, in our own books, and in what still runs for them. */
+export interface Closing {
+  /** What has to end first, in words. `to`: the room it is settled in. Empty: it can be closed. */
+  inTheWay: readonly { id: string; words: string; first: string; to: 'home' | 'money' | 'wallet' | null }[];
+  /** What is theirs in their accounts, by coin and to the last digit. It stays theirs. */
+  money: readonly { asset: string; amount: Dec }[];
+  /** How many days it stays open after they asked. Null: our service doesn't say. */
+  waitDays: number | null;
+  /** The last time it was due it stayed open, because of this. */ stopped: { at: Time; why: readonly string[] } | null;
+}
+
 // ---------------------------------------------------------------- the part of the plug
 
 export interface Person {
@@ -529,8 +540,8 @@ export interface Person {
   telling: Live<Telling>;
   /** A visitor has settings too, on this machine only. */
   settings: Live<Settings>;
-  /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time. */
-  closing(): Promise<{ inTheWay: readonly string[]; stays: readonly string[] } | null>;
+  /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
+  closing(): Promise<Closing | { no: string }>;
 
   before(order: PersonOrder): Before;
   do(order: PersonOrder): Promise<Answer>;

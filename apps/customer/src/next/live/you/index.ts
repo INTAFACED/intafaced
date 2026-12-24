@@ -3,6 +3,7 @@ import type { Known, Live } from '../../plug';
 import type { PersonHere } from '../../plug/person';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
+import { readClosing } from './closing';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
@@ -41,7 +42,10 @@ export function createPerson(deps: {
     );
   const facts = derive(secure);
   const open = mine((get) =>
-    all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => standing(freeze, broken, null)),
+    all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => {
+      const closing = get(reads.closing.now);
+      return standing(freeze, broken, null, has(closing) ? closing.value : null);
+    }),
   );
   const settings = createSettings();
   const orders = createOrders({
@@ -106,6 +110,12 @@ export function createPerson(deps: {
     wallets: wallets.wallets,
     picking: wallets.picking,
     traders: traders.traders,
+    async closing() {
+      const now = reads.closing.now.read(),
+        said = await readClosing(api(), has(now) ? now.value : null);
+      orders.waits('waitDays' in said ? said.waitDays : null);
+      return said;
+    },
     before: (order) => traders.before(order) ?? orders.before(order),
     can: (what) =>
       orders.can(what) || (what === 'stop trading for me' && userId.read() !== null) || (wallets.does(what) && userId.read() !== null),
