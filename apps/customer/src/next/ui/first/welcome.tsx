@@ -197,7 +197,7 @@ export function Balance({ children }: { children?: ReactNode }) {
       <strong>{account?.everything !== undefined ? cash(account.everything) : 'Reading balance…'}</strong>
       {who?.next ? (
         <div className="ft-row">
-          <small>{who.next.words}</small>
+          <small>{who.blocked ?? who.next.words}</small>
           <button type="button" className="press quiet" onClick={() => void who.next?.start()}>
             Go on
           </button>

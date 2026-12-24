@@ -64,7 +64,20 @@ import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, t
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import { EXCHANGE_AWAY, MOVE_UNFINISHED, TRADING_FIRST, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
+import {
+  bothFirst,
+  EXCHANGE_AWAY,
+  feeFirst,
+  MOVE_UNFINISHED,
+  TRADING_FIRST,
+  clock,
+  coinOf,
+  notSent,
+  refusedAs,
+  shown,
+  tradesCoins,
+  type Refusal,
+} from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
 const REVIEW_MS = 30_000;
@@ -98,13 +111,34 @@ export interface OrdersDeps {
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
   readonly offer?: (what: Offered) => NonNullable<Problem['next']>;
+  /** Why it didn't come when it was asked for last. */
+  readonly turnedDown?: (what: Offered) => string | null;
   /** The exchange said that this browser may not trade yet. False while nobody knows: then sending finds out, before anything is signed. */
   readonly tradingFirst?: () => boolean;
+  /** The same for our fee: then both are asked for in one step, before an order that has one. */
+  readonly feeFirst?: () => boolean;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
 }
+
+/** Whether anything of it is an order that has our fee: every one, except where a coin is bought. */
+const hasFee = ({ steps }: Plan, facts: Facts): boolean =>
+  steps.some(
+    (step) =>
+      step.do === 'exit' ||
+      step.do === 'move' ||
+      step.do === 'keep' ||
+      (step.do === 'order' && !(isCoin(facts) && step.intent.side === 'buy')),
+  );
+/** The same, before anything was read. False where it isn't sure: its review finds out. */
+const surelyHasFee = (draft: Draft): boolean =>
+  draft.do === 'close' ||
+  draft.do === 'close all' ||
+  draft.do === 'flip' ||
+  (draft.do === 'open' && !(tradesCoins(draft.market) && draft.side === 'long')) ||
+  (draft.do === 'protect' && [draft.stop, draft.target].some((one) => one !== 'keep' && one !== 'none'));
 
 /** What one review sends in one market. */
 interface Made {
@@ -235,7 +269,9 @@ export function createOrders(deps: OrdersDeps) {
     standing,
     depth,
     offer,
+    turnedDown: whyNot,
     tradingFirst,
+    feeFirst: lacksFee,
     shownAt,
     soFar,
     watchActing,
@@ -567,6 +603,9 @@ export function createOrders(deps: OrdersDeps) {
     const planned = planOf(draft, facts, depth?.(market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
+    // Our fee is on every order, also on one that closes. The exchange turns such an order down until its wallet agreed to the fee, so that
+    // is asked here, in the review, and not only once it was sent. An answer that nobody could read never stops a close.
+    if (facts.feeAllowed === false && hasFee(plan, facts)) return no(feeFirst(facts.status), facts);
     let judgedAt: string | null = null;
     if (draft.do === 'move orders') {
       const judged = await judgeMoves(draft, plan, facts);
@@ -724,8 +763,7 @@ export function createOrders(deps: OrdersDeps) {
     const draft = frozen(structuredClone(asked));
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
-    if (tradingFirst?.())
-      return { refused: TRADING_FIRST.refused, words: TRADING_FIRST.words, ...(offer ? { next: offer('trading') } : {}) };
+    if (tradingFirst?.()) return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status()) : TRADING_FIRST);
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {
@@ -739,8 +777,13 @@ export function createOrders(deps: OrdersDeps) {
     if (!market) return { refused: 'next.no_market', words: 'Pick a market first.' };
     const one = await prepare(draft, market);
     if (one.ok) return seal(draft, [one], { ...one.made.plan, wide: false });
-    const { allow, ...why } = one.refusal;
-    return allow && offer ? { ...why, next: offer(allow) } : why;
+    return offeredWith(one.refusal);
+  }
+  /** What stops it, with the step that gives what is missing. */
+  function offeredWith({ allow, ...why }: Refusal): Refused {
+    if (!allow || !offer) return why;
+    const no = whyNot?.(allow);
+    return { ...why, words: no ? `${no} ${why.words}` : why.words, next: offer(allow) };
   }
 
   /** One press for several markets, all judged on one reading. A market that refuses is named and never stops the others. */
@@ -769,6 +812,9 @@ export function createOrders(deps: OrdersDeps) {
     );
     const ready = each.filter((one) => one.ok);
     const turned = each.flatMap((one): Turned[] => (one.ok ? [] : [{ market: one.market, why: one.refusal }]));
+    // What has to be allowed is the same for each of them, and is asked for once.
+    const asks = ready.length === 0 ? turned.find((one) => one.why.allow) : undefined;
+    if (asks) return offeredWith(asks.why);
     // Orders of one market are one cancel, as if that market had been named.
     const [only] = ready;
     if (draft.do === 'cancel' && each.length === 1) return only ? seal(draft, [only], { ...only.made.plan, wide: false }) : turned[0]!.why;

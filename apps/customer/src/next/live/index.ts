@@ -12,7 +12,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
-import { createAccess, type Offered } from './access';
+import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
@@ -38,7 +38,7 @@ import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
-import { coinOf } from './orders/words';
+import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { createReading } from './reading';
 import { createRemembered } from './remembered';
@@ -62,6 +62,11 @@ const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
   { address: connected, sign, watch: walletNow.watch },
 );
+/** The exchange said that this isn't allowed yet. False while nobody knows. */
+const lacks = (one: Allow): boolean => {
+  const now = access.now.read();
+  return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
+};
 const orders = createOrders({
   api: () => api.read(),
   venue: () => venueApi(api.read()),
@@ -76,10 +81,9 @@ const orders = createOrders({
   whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
-  tradingFirst() {
-    const now = access.now.read();
-    return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
-  },
+  turnedDown: (what) => turnedDown(what),
+  tradingFirst: () => lacks('trading'),
+  feeFirst: () => lacks('fee'),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   soFar: (one) => {
     const now = account.soFars.read();
@@ -109,13 +113,29 @@ async function take(ask: () => Promise<Refused | null | void>, what?: Offered): 
 /** Why this one didn't come. What the wallet said to something else is no answer to it. */
 const turnedDown = (what: Offered): string | null => {
   const now = step.read();
-  return 'value' in now && now.value.what === what ? now.value.refused : null;
+  const asked = 'value' in now ? now.value.what : undefined;
+  return 'value' in now && asked && (asked === what || (asked !== 'balance' && partsOf(asked).some((one) => one === what)))
+    ? now.value.refused
+    : null;
 };
-const ALLOWING: Readonly<Record<Offered, string>> = {
-  trading: 'Allow trading',
-  fee: 'Agree to the fee',
-  stops: 'Allow stops',
-  balance: 'Use one balance for coins and futures',
+/** Our fee is never agreed to without its number, wherever the button stands. */
+const allowing = (what: Offered): string => {
+  const share = feeShare(access.status());
+  const fee = `gree to the fee${share ? ` of ${share}` : ''}`;
+  switch (what) {
+    case 'trading':
+      return 'Allow trading';
+    case 'fee':
+      return `A${fee}`;
+    case 'stops':
+      return 'Allow stops';
+    case 'trading and fee':
+      return `Allow trading, a${fee}`;
+    case 'stops and fee':
+      return `Allow stops, a${fee}`;
+    case 'balance':
+      return 'Use one balance for coins and futures';
+  }
 };
 /** When the exchange showed what a wallet allowed here: a form knows it at once, and not only after its next look. */
 const shown = new Map<string, number>();
@@ -126,15 +146,16 @@ async function allow(what: Offered): Promise<Refused | null> {
     return no;
   }
   const now = access.now.read();
-  if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === what))
-    shown.set(`${now.value.wallet} ${what}`, Date.now());
+  for (const part of partsOf(what))
+    if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === part))
+      shown.set(`${now.value.wallet} ${part}`, Date.now());
   return no;
 }
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
 const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
-  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => allow(what), what) };
+  return { words: waiting ? 'Waiting for your wallet' : allowing(what), start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -184,14 +205,16 @@ const who: Live<Who> = derive((get): Known<Who> => {
   const checking = { ...now, value: { ...now.value, blocked: 'Still checking that you can trade.' } };
   // what is known about another wallet, or about none, says nothing about this one
   if (!('value' in allowed) || allowed.value.wallet !== address?.toLowerCase()) return checking;
-  const first = allowed.value.missing[0];
+  // The permission for stops isn't asked for here: only what needs it asks, and says why.
+  const [first, second] = allowed.value.missing.filter((one) => one.what !== 'stops');
   if (!first) return allowed.value.unsure ? checking : now;
+  const what = second ? 'trading and fee' : first.what;
   return {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked && asked.value.what === first.what ? asked.value.refused : null) ?? first.words,
-      next: offer(first.what),
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status()).words : first.words),
+      next: offer(what),
     },
   };
 });

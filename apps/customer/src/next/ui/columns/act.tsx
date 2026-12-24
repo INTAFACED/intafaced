@@ -41,6 +41,7 @@ import {
 import { SellForm } from './sell.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
+import { withoutStop } from './no-stop.ts';
 import { Why } from './state.tsx';
 
 const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?.find((p) => p.weight === 'stops') ?? all?.[0];
@@ -422,7 +423,8 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const share = price && mark && isDec(mark) ? div(price, mark, 'half-up') : null,
     far = share ? String(Number(share) - 1) : null,
     brings = stops ? atStop(v) : atTarget(v),
-    usual = useKnown(plug.daily?.board)?.rows[id]?.usual;
+    usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
+    dangers = useKnown(plug.dangers);
   const tall = tallOf(col.rows, col.span);
   const top = (
     <>
@@ -470,7 +472,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
           {p.fired
             ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
             : p.guardsRead === 'known'
-              ? `Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: false })} A stop stays at the exchange, also when this page is closed.`
               : 'Its stop can’t be read right now, so it may have one already.'}
         </Words>
       ) : null}

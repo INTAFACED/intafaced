@@ -97,6 +97,8 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     onceClosed(f, closing.order),
     depth,
   );
+  // What has to be allowed first is asked for as it is, with its step: then the same turn goes on.
+  if (!opening.ok && opening.refusal.allow) return opening;
   if (!opening.ok)
     return no(
       opening.refusal.refused,

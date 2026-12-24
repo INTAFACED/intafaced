@@ -33,7 +33,7 @@ import type { Allow, Offered } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { nearStep } from '../orders/so-far';
-import { clock, notSent, refusedAs, shown, type Refusal } from '../orders/words';
+import { bothFirst, clock, feeFirst, notSent, refusedAs, shown, type Refusal } from '../orders/words';
 import { PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
@@ -64,7 +64,6 @@ const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchan
 const AWAY = refusal('next.exchange_away', "The exchange can't be reached right now. Nothing was sent.");
 const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
 const TRADING_FIRST = refusal('trade.venue_session_needed', 'Allow trading in this tab first. Nothing was sent.');
-const FEE_FIRST = refusal('next.fee_not_agreed', 'Agree to the INTAFACED fee first: a sale has one. Nothing was sent.');
 const NOT_SAME = refusal('next.not_the_same', 'Our service answered with something else than what you asked for. Nothing was sent.');
 const NO_CONNECTION: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
 const CONFIRM_WALLET = refusal(
@@ -205,14 +204,19 @@ export function createCoins(deps: CoinsDeps) {
 
   // ---------------------------------------------------------------- what a screen shows
 
+  /** `fee`: what goes out has one that nobody agreed to yet, so both are one step. */
+  function tradingFirst(fee: boolean) {
+    const { refused, words } = fee ? bothFirst(status()) : TRADING_FIRST;
+    return { refused, words, next: offer(fee ? 'trading and fee' : 'trading') };
+  }
   function allowed(side: CoinSide): Problem[] {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
-    const what = lacks.includes('trading') ? 'trading' : side === 'sell' && lacks.includes('fee') ? 'fee' : null;
-    if (!what) return [];
-    const { words } = what === 'trading' ? TRADING_FIRST : FEE_FIRST;
-    return [{ field: 'account', words: words.replace(' Nothing was sent.', ''), weight: 'stops', next: offer(what) }];
+    const fee = side === 'sell' && lacks.includes('fee');
+    if (!lacks.includes('trading') && !fee) return [];
+    const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
+    return [{ field: 'account', words: first.words.replace(' Nothing was sent.', ''), weight: 'stops', next: first.next }];
   }
   function heldNow(market: string): Problem[] {
     const { owner } = acting();
@@ -447,7 +451,7 @@ export function createCoins(deps: CoinsDeps) {
     const up = status();
     if (!up) return AWAY;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
-    if ('needs' in chooseSigner('place_order', owner, session())) return { ...TRADING_FIRST, next: offer('trading') };
+    if ('needs' in chooseSigner('place_order', owner, session())) return tradingFirst(draft.do === 'close' && missing().includes('fee'));
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;
@@ -482,7 +486,8 @@ export function createCoins(deps: CoinsDeps) {
       if (agreed && !agreed.ok) return refusedAs(agreed);
       const upTo = agreed?.ok ? dec(agreed.data.value) : null;
       const asks = dec(quote.builderFee.bps);
-      if (asks === null || upTo === null || compare(upTo, asks) < 0) return { ...FEE_FIRST, next: offer('fee') };
+      if (asks === null || upTo === null || compare(upTo, asks) < 0)
+        return { ...refusal('next.fee_not_agreed', feeFirst(up).words), next: offer('fee') };
     }
     if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
     const words = wordsOf(figures, pair);

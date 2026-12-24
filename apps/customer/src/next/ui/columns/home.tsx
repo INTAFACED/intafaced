@@ -344,7 +344,15 @@ export function Home(): JSX.Element {
             ))
           )
         ) : null}
-        {who?.next ? <Row id="who" press={() => void who.next!.start()} face={<Sign of="person" />} name={who.next.words} /> : null}
+        {who?.next ? (
+          <Row
+            id="who"
+            press={() => void who.next!.start()}
+            face={<Sign of="person" />}
+            name={who.next.words}
+            {...(who.blocked ? { more: who.blocked } : {})}
+          />
+        ) : null}
         {was && aways > 0 ? (
           <>
             <Part

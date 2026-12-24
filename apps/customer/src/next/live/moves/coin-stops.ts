@@ -55,6 +55,8 @@ export interface CoinNow {
   readonly target: Dec | null;
   /** Whether our service may sell for this person. */
   readonly allowed: boolean | null;
+  /** Whether they agreed to our fee, which is on what the stop sells. Null: that can't be read, and it stops nothing. */
+  readonly agreed: boolean | null;
 }
 export interface CoinStopsDeps {
   readonly venue: () => VenueApi;
@@ -65,7 +67,7 @@ export interface CoinStopsDeps {
   /** The same, asked again: for a review. */
   readonly fresh: (owner: string, market: string) => Promise<CoinNow | Refusal>;
   readonly standing: () => Short;
-  readonly allow: () => { readonly words: string; readonly next: NonNullable<Problem['next']> };
+  readonly allow: (what: 'stops' | 'fee' | 'stops and fee') => { readonly words: string; readonly next: NonNullable<Problem['next']> };
   readonly moved?: () => void;
   readonly locks?: Pick<LockManager, 'request'>;
   readonly pause?: () => Promise<void>;
@@ -153,8 +155,9 @@ export function createCoinStops(deps: CoinStopsDeps) {
           );
         at = canonical(asked);
       }
-      if (problems.length === 0 && now.allowed === false) {
-        const { words, next } = deps.allow();
+      // The sale is turned down when the stop is reached, unless the wallet agreed to our fee by then. So both are asked for now, at once.
+      if (problems.length === 0 && (now.allowed === false || now.agreed === false)) {
+        const { words, next } = deps.allow(now.allowed !== false ? 'fee' : now.agreed === false ? 'stops and fee' : 'stops');
         stop('account', words, { next });
       }
       if (problems.length === 0 && now.allowed === null)
