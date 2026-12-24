@@ -78,4 +78,17 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
     await expect(review).toBeEnabled(wait);
     await unchanged();
   }
+  // J-bank-31 #5. Going the other way must use the exchange limit even though the partner has a different balance.
+  await select('From', 'Trading');
+  await select('To', 'Spending');
+  const trading = toUnits(withdrawable);
+  expect(trading).toBeGreaterThan(free);
+  expect(trading % toUnits('0.01')).toBe(0n);
+  await amount.fill(fromUnits(trading + toUnits('0.01')));
+  await expect(panel).toContainText(fromUnits(trading) + ' USDC may leave trading now.', wait);
+  await expect(review).toBeDisabled();
+  await unchanged();
+  await amount.fill(fromUnits(trading));
+  await expect(review).toBeEnabled(wait);
+  await unchanged();
 });
