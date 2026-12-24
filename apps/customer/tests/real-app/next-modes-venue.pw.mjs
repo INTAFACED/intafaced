@@ -99,15 +99,18 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
     expect(toUnits(order.price)).toBe(toUnits('54000'));
     const held = await balance();
     expect(toUnits(held.locked)).toBeGreaterThan(0n);
-    await mode('cancel_only');
+    // The market can change while the order form is open. After that, even the Buy entry point disappears.
     await buy();
     await limit();
+    await expect(review).toBeEnabled(wait);
+    await mode('cancel_only');
     await expect(page.getByText(/takes no new orders|only lets you cancel|takes cancels only/i).first()).toBeVisible(wait);
     await expect(review).toBeDisabled();
     expect(await balance()).toEqual(held);
     expect(await orders()).toEqual([order]);
     await tab(page, 'Home').click();
     await markets(page);
+    await expect(button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy')).toHaveCount(0);
     await button(page, /^Buy 0\.\d+.*54,000/).click();
     await button(page, /^Cancel this order/).click();
     await button(page, /^Hold to cancel the order/i).click({ delay: 1200 });
