@@ -57,16 +57,17 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       .toEqual(exits);
     expect(await entries()).toBe(1);
   };
-  const bitcoin = (tab) => tab.getByRole('dialog', { name: 'Bitcoin', exact: true });
+  const bitcoin = (tab) => tab.getByRole('dialog').filter({ has: tab.getByText('Bitcoin', { exact: true }) });
   const show = async (tab, stop, target) => {
     const panel = bitcoin(tab);
     await expect(button(panel, stop ? 'Move stop' : 'Set stop')).toBeVisible(wait);
     await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
-    for (const [price, absent] of [
-      [stop, 'No stop'],
-      [target, 'No target'],
+    for (const [kind, price] of [
+      ['Stop', stop],
+      ['Target', target],
     ]) {
-      await expect(panel.getByText(price ? BigInt(price).toLocaleString('en-US') : absent, { exact: true })).toBeVisible(wait);
+      if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
+      else await expect(panel.getByText('No ' + kind.toLowerCase(), { exact: true })).toBeVisible(wait);
     }
   };
   const review = async (scope, asked) => {
@@ -112,6 +113,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await entry.hold.click({ delay: 1200 });
   await expect.poll(() => lost, wait).toBe(1);
   await state(size, '57000', '63000');
+  await expect(page.getByRole('heading', { name: /^(No answer yet|There is an answer now|BTC long is open)$/ })).toBeVisible(wait);
   try {
     await context.setOffline(true);
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
@@ -126,7 +128,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
     await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
   };
-  await market(page);
+  // The address remembers the open Bitcoin sheet on reload.
   await show(page, '57000', '63000');
   const second = await context.newPage();
   try {
@@ -144,10 +146,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   }
   const closeSheets = async () => {
     const close = button(page, 'Close this page');
-    for (let i = 0; i < 6 && (await close.count()); i++) {
+    for (let i = 0; i < 4 && (await close.count()); i++) {
       const before = await close.count();
       await close.last().tap();
-      await expect(close).toHaveCount(before - 1, wait);
+      await expect.poll(() => close.count(), wait).toBeLessThan(before);
     }
     await expect(close).toHaveCount(0);
   };
@@ -166,6 +168,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);
   };
   await move('stop', '58000');
   await state(size, '58000', '63000');
@@ -182,18 +185,19 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const { dialog, hold } = await confirm(part ? 'close half of BTC' : 'close BTC', edited);
     await expect(reviewedSize(dialog)).toHaveText(fromUnits(size / 2n) + ' BTC');
     await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: part ? 'BTC is smaller now' : 'BTC is closed', exact: true })).toBeVisible(wait);
   };
   await close(true);
   await state(size / 2n, '58000', '64000');
   await closeSheets();
   const remove = async (what) => {
     const search = page.getByRole('textbox', { name: 'Search or say what to do' });
-    await search.fill('remove BTC ' + what);
-    await expect(page.getByText('Take the ' + what + ' away', { exact: true })).toBeVisible(wait);
-    await search.press('Enter');
+    await search.fill('BTC no ' + what);
+    await button(page, 'Review').tap(wait);
     const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
     await expect(dialog).toContainText('This takes your ' + what + ' away.');
     await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: 'The ' + what + ' is gone', exact: true })).toBeVisible(wait);
   };
   await remove('target');
   await state(size / 2n, '58000', null);
