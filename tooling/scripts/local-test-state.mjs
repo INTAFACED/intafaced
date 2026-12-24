@@ -141,7 +141,10 @@ export function assertStackOwnership({
     const args = record?.argv?.slice(1) ?? [];
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
-    if (!ownBinary && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))
+    const hostEntry = [path.join(marker.repo, 'tooling', 'scripts', 'local-test-host.mjs'), stateDir];
+    const ownHost =
+      !ownBinary && Array.isArray(record?.argv) && args.length === hostEntry.length && hostEntry.every((value, i) => args[i] === value);
+    if (!ownBinary && !ownHost && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))
       refuse(`${name} checkout differs`);
     checks.push({
       name,
@@ -261,7 +264,7 @@ export function assertActiveLocalStack({ stateDir = localStackState(), services 
   } catch {
     refuse('missing ownership records');
   }
-  const pids = [Number(postgres[0]), ...services.map((name) => records[name]?.pid)];
+  const pids = [...new Set([Number(postgres[0]), ...services.map((name) => records[name]?.pid)])];
   if (pids.some((pid) => !Number.isSafeInteger(pid) || pid <= 0)) refuse('missing process IDs');
   const ps = spawnSync('ps', ['-p', pids.join(','), '-o', 'pid=,lstart=,command='], {
     encoding: 'utf8',
