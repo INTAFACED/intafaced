@@ -48,6 +48,9 @@ type DayFill = Pick<
 >;
 type DayPosition = Pick<UserVenuePosition, 'symbol' | 'side' | 'size' | 'markPrice' | 'unrealisedPnl'>;
 
+/** External: Hyperliquid names the money on its perpetuals side after that side (`USDC-PERP`, also what funding is paid in). It is the same coin. */
+const coinOf = (asset: string): string => asset.replace(/-PERP$/, '');
+
 const signed = (amount: Amount, up: boolean): Amount => (up ? amount : minus(ZERO, amount));
 const isPerp = (f: DayFill) => f.positionBefore !== undefined || f.realisedPnl !== null;
 
@@ -89,7 +92,8 @@ export function dayResultOf(day: {
     if (atStart.has(f.symbol) && isPerp(f)) result = minus(result, signed(mul(f.amount, f.price, 'half-up'), f.side === 'buy'));
   }
   for (const paid of funding) {
-    if (paid.asset !== asset) throw new DayUnreadError('uncountable', `funding today was paid in ${paid.asset}, not ${asset}`);
+    if (coinOf(paid.asset) !== coinOf(asset))
+      throw new DayUnreadError('uncountable', `funding today was paid in ${paid.asset}, not ${asset}`);
     result = add(result, paid.amount);
   }
   for (const p of positions)
