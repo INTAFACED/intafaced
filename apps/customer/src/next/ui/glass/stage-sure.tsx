@@ -10,6 +10,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useMarks } from '../columns/coin.tsx';
+import { marginDone, marginRows } from '../columns/margin.ts';
 import {
   Face,
   Sign,
@@ -60,6 +61,8 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
       return 'Close everything';
     case 'leverage':
       return 'Change the leverage';
+    case 'margin':
+      return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
     default:
       return 'Send it';
   }
@@ -242,6 +245,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       );
   };
   const v = r?.preview,
+    own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
@@ -315,27 +319,44 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
               <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
             </Tell>
           ) : null}
-          {v.liquidation.after || v.noLiquidationAfter ? (
-            <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
-          ) : null}
-          <div className="tell head">
-            <span>Your trading account</span>
-            <small>now</small>
-            <b>after</b>
-          </div>
-          {(
-            [
-              ['All of it', v.before.equity, v.after.equity],
-              ['Free to use', v.before.free, v.after.free],
-              ['Set aside', v.before.marginUsed, v.after.marginUsed],
-            ] as const
-          ).map(([w, a, z]) =>
-            // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
-            m?.kind === 'spot' && z === null ? null : (
-              <Tell key={w} name={w} was={cash(a)}>
-                <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</i>
-              </Tell>
-            ),
+          {own ? (
+            <>
+              <div className="tell head">
+                <span>Your money</span>
+                <small>now</small>
+                <b>after</b>
+              </div>
+              {own.map(([name, was, then]) => (
+                <Tell key={name} name={name} was={was}>
+                  {then}
+                </Tell>
+              ))}
+            </>
+          ) : (
+            <>
+              {v.liquidation.after || v.noLiquidationAfter ? (
+                <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
+              ) : null}
+              <div className="tell head">
+                <span>Your trading account</span>
+                <small>now</small>
+                <b>after</b>
+              </div>
+              {(
+                [
+                  ['All of it', v.before.equity, v.after.equity],
+                  ['Free to use', v.before.free, v.after.free],
+                  ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                ] as const
+              ).map(([w, a, z]) =>
+                // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                m?.kind === 'spot' && z === null ? null : (
+                  <Tell key={w} name={w} was={cash(a)}>
+                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</i>
+                  </Tell>
+                ),
+              )}
+            </>
           )}
         </div>
       ) : null}
@@ -608,8 +629,10 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const title =
+  const moved = marginDone(draft, m, p),
+    title =
       ofAll ??
+      moved?.title ??
       (draft.do === 'protect'
         ? guarded(draft).done
         : draft.do === 'cancel'
@@ -662,7 +685,12 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         foot={p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
       >
         {/* What the engine said at the press is only true as long as the order still waits. */}
-        {filled || (r?.state && r.state !== 'waits') ? null : <Say>{plain(words)}</Say>}
+        {filled || (r?.state && r.state !== 'waits') ? null : <Say>{moved?.words ?? plain(words)}</Say>}
+        {moved?.now.map(([name, now]) => (
+          <Tell key={name} name={name}>
+            {now}
+          </Tell>
+        ))}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Tell} /> : null}
         {turned && (clear || became === 'open') ? (
           <Tell name={`Your ${turned.side} made, after fees`}>
