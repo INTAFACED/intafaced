@@ -4,7 +4,7 @@ import type { Live, Plug } from '../../plug.ts';
 import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
 import { guarded } from './sure.tsx';
-import { needs } from './trail.ts';
+import { needs, received } from './trail.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
@@ -35,4 +35,31 @@ it('says on Home what became of an order, until somebody read it', () => {
   expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '' }]]);
   hear([one]);
   expect(says()).toEqual([waits]);
+});
+
+// Catches: three late answers counted as things that need somebody, with one and the same line for each.
+it('tells orders that did arrive apart, and never counts them among what needs somebody', () => {
+  const is = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+  const at = Date.now();
+  const did = (n: number, size: string) => ({
+    market: 'SOL-PERP',
+    at: at - n * 60_000,
+    reached: true,
+    words: `Your order did reach the exchange: bought ${size} of ${size} SOL at 60.468.`,
+  });
+  const plug = {
+    markets: is([]),
+    dangers: is([]),
+    positions: is([]),
+    holds: is([]),
+    became: is([did(1, '2.46'), did(2, '1.66')]),
+  } as Partial<Plug> as Plug;
+  expect(needs(plug)).toEqual([]);
+  const all = received(plug);
+  expect(all.map((x) => x.words)).toEqual(['SOL: order received', 'SOL: order received']);
+  expect(all.map((x) => x.says?.replace(/^\d\d:\d\d/, 'at'))).toEqual([
+    'at, bought 2.46 of 2.46 SOL at 60.468',
+    'at, bought 1.66 of 1.66 SOL at 60.468',
+  ]);
+  expect(new Set(all.map((x) => JSON.stringify(x.page))).size).toBe(2);
 });

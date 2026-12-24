@@ -34,7 +34,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -108,8 +108,8 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
-  useKnown(plug.money?.ways);
-  const out = useLeftOut(),
+  const ways = useLive(plug.money?.ways ?? (NONE as never)),
+    out = useLeftOut(),
     tall = size.h > 1200,
     vast = size.w > 2900,
     few = holdings !== null && coins.length < 5,
@@ -118,7 +118,8 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
     <div className={`home${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       <Pane className="hero" label="Everything you have" edge={20}>
         <Hero>
-          <nav className="do" aria-label="Your money">
+          {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
+          <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
             {(
               [
                 ['Add', 'in', { k: 'add' }],
@@ -140,6 +141,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
       </Pane>
       <div className="aside">
         <Needs all={need} />
+        <Received />
         <While />
         <Coming all={next} short={quiet} />
         {quiet ? <Movers busy={vast} /> : null}
@@ -261,6 +263,35 @@ function Share({ id, now }: { id: string; now: number }): JSX.Element {
   return <>{at ?? `${now.toFixed(1)}%`}</>;
 }
 
+const NeedLine = ({ n }: { n: Need }): JSX.Element => {
+  const plug = usePlug();
+  return (
+    <Item to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page} className="need">
+      {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
+      <span className="name">
+        <b>{n.words}</b>
+        <small>
+          <Cost need={n} />
+        </small>
+      </span>
+      <em>{n.act}</em>
+    </Item>
+  );
+};
+/** Late answers that ask for nothing: quiet, and apart from what does. */
+function Received(): JSX.Element | null {
+  const all = received(usePlug());
+  return all.length ? (
+    <Pane className="needs calm" label="Orders received">
+      <Title>{all.length === 1 ? 'An order was received' : `${all.length} orders were received`}</Title>
+      <div className="list">
+        {all.map((n) => (
+          <NeedLine key={n.id} n={n} />
+        ))}
+      </div>
+    </Pane>
+  ) : null;
+}
 function Needs({ all }: { all: readonly Need[] }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving),
@@ -270,21 +301,12 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
-        <Title more={<span className="dim">could cost</span>}>
+        <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
           {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
         </Title>
         <div className="list">
           {all.map((n) => (
-            <Item key={n.id} to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page} className="need">
-              {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
-              <span className="name">
-                <b>{n.words}</b>
-                <small>
-                  <Cost need={n} />
-                </small>
-              </span>
-              <em>{n.act}</em>
-            </Item>
+            <NeedLine key={n.id} n={n} />
           ))}
         </div>
       </Pane>
