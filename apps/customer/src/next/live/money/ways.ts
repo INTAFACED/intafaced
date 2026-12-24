@@ -4,7 +4,8 @@ import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Way, Where } from '../../plug/money';
-import { nameOf } from '../moves/sending/ways';
+import type { Soon } from '../moves/sending/pace';
+import { nameOf, plus } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
 import type { Coin, Network } from './have';
 
@@ -23,7 +24,7 @@ export interface WaysIn {
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
-  readonly into: { readonly chainId: number; readonly fee: Dec | null; readonly asset: string } | null;
+  readonly into: ({ readonly chainId: number; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
 const CENT = dec('0.01')!;
 const PLAY: Way['off'] = { words: 'It is play money. It can’t leave.', until: null, closed: true };
@@ -119,7 +120,7 @@ export function waysOf(all: WaysIn): Way[] {
       });
     }
     if (all.spending && all.into?.chainId === net.chainId) {
-      const { asset, fee } = all.into;
+      const { asset, fee, takes } = all.into;
       const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
       out.push({
         id: `wallet-spending-${asset}`,
@@ -130,7 +131,7 @@ export function waysOf(all: WaysIn): Way[] {
         least: null,
         fee,
         feeWords,
-        takes: null,
+        takes,
         needs: ['signature'],
         legs: 1,
         off: off(short('wallet', asset, most, null) ?? dry ?? (fee === null ? UNSAID_FEE : null)),
@@ -209,7 +210,7 @@ export function waysOf(all: WaysIn): Way[] {
             : kept === ZERO
               ? `${str(cost)} ${dollar} to ${all.exchange}`
               : `${str(cost)} ${dollar} to ${all.exchange} and ${str(kept)} to ${all.spending.label}`,
-      takes: there.arrivalSeconds,
+      takes: plus(there.arrivalSeconds, all.into?.takes ?? null),
       needs: ['code', 'signature'],
       legs: 1,
       off: all.stays ? PLAY : off(whyNot(least)),
@@ -221,13 +222,13 @@ export function waysOf(all: WaysIn): Way[] {
   // ---- out of Spending, into the wallet, and from there on to trading
   if (all.spending && all.into)
     for (const one of (all.spending.leaves ?? []).filter(({ asset }) => asset === all.into?.asset)) {
-      const { fee, chainId } = all.into;
+      const { fee, chainId, mined } = all.into;
       const base = {
         from: 'spending',
         asset: one.asset,
         most: one.amount,
         fee: fee === null ? null : '0',
-        takes: null,
+        takes: mined,
         needs: ['signature'],
       } as const;
       const why = (least: Scaled | null) => off(short('spending', one.asset, of(one.amount), least) ?? (fee === null ? UNSAID_FEE : null));
@@ -250,6 +251,7 @@ export function waysOf(all: WaysIn): Way[] {
           id: `spending-trading-${one.asset}`,
           to: 'trading',
           least: door.minimum ?? null,
+          takes: plus(mined, door.arrivalSeconds ?? null),
           feeWords: net?.gas ? `The network’s fee is paid in ${net.gas}` : 'The network takes a fee',
           legs: 2,
           off: why(dec(door.minimum)),

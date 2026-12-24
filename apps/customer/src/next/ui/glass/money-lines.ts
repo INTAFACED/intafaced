@@ -175,7 +175,8 @@ export function lay(flow: HTMLElement): Lines | null {
     b = sx(W.l - 2 * LANE),
     h = S.b - S.t,
     at = (part: number): number => sy(S.t + h * part),
-    down = (W.b + S.t) / 2;
+    // what trading sends to somebody has its words across the gap as well, so these stand below that line and above the next
+    down = Math.max((W.b + S.t) / 2, (Math.min((P.t + P.b) / 2, P.t + 58) + S.t) / 2);
   put(
     'wallet',
     'spending',
