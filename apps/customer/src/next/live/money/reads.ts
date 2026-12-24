@@ -21,7 +21,7 @@ import {
 } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Coin, Network, Spending } from './have';
-import { answered, api, madeWallet, owner, read, userId, venueStatus, walletNow } from '../services';
+import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
@@ -142,17 +142,18 @@ const same = (a: string | null, b: string | null | undefined) => a !== null && a
 export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 /** The person's wallet on the exchange's network, and on the app's own where that is another one. */
 export function wallet(get: Get): Network[] {
-  const [user, { address }, { up, asking }] = [get(userId), get(owner), get(venueStatus)];
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
   if (user === null || address === null) return [];
+  const up = has(says) ? says.value : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
     const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
-    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
     // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
-    if (asking) return none(LOADING);
+    if (!has(says)) return none(says);
+    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
     if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
     const by = nodeOf(get, address, chainId);
     if (by === 'loading') return none(LOADING);
@@ -179,11 +180,47 @@ export function wallet(get: Get): Network[] {
 
 // ---------------------------------------------------------------- Spending
 
+/** So long an account that held money can't have become none: a partner that has just started again knows nobody for a minute or two, and says so. */
+const FORGOT_MS = 10 * 60_000;
+type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/**
+ * Money somebody had a moment ago doesn't vanish because its account does. Such an answer counts as none at all, so the last one stands and is called old.
+ * An account that says zero by itself is believed: it was emptied. Kept in the browser, so that a page loaded again in that minute says the same.
+ */
+export function partnerMemory(user: string, box: Kept = localStorage) {
+  const name = `if.next.partner-held.${user}`;
+  let forgot = false;
+  const heldAt = (): number => {
+    try {
+      return Number(box.getItem(name)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  return (now: ApiResult<BankSpace[]>): ApiResult<BankSpace[]> => {
+    if (!now.ok) return now;
+    const held = partnerReadOf(now.data, null);
+    const money = held.state === 'read' && held.rows.length > 0;
+    forgot = !money && (forgot || held.state !== 'read') && Date.now() - heldAt() < FORGOT_MS;
+    if (forgot) return { ok: false, reason: 'unreachable', message: 'Spending couldn’t be read.' };
+    try {
+      if (money) box.setItem(name, String(Date.now()));
+      else box.removeItem(name);
+    } catch {
+      // full, or a private window: then only this page's own last answer stands
+    }
+    return now;
+  };
+}
+const memoryOf = perKey((user) => partnerMemory(user));
+
 /** The accounts at the payment partner. Null: this person can't have one before they are verified. */
 const spaces = mine<BankSpace[] | null>(
   'money-spaces',
   async (signal) => {
-    const now = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const user = userId.read();
+    const said = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const now = user === null ? said : memoryOf(user)(said);
     if (now.ok) return now;
     const failed = partnerReadOf(null, now);
     return failed.state === 'unread' && failed.verify ? { ok: true, data: null } : now;

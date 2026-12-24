@@ -68,17 +68,19 @@ describe('the list of what happened', () => {
     expect(['mara', 'mar', 'dec', 'december', 'sept', '22 dec'].map(lines)).toEqual([1, 0, 1, 1, 0, 1]);
   });
 
-  // Catches: a coin that came in on a day without a known price, told as a line that changed nothing.
-  it('says of a line that its worth isn’t known, and leaves it out of the sums by name', () => {
+  // Catches: a coin that came in on a day without a known price, told as a line that changed nothing, and 10,000 of it as "+$10,000.00": a screen
+  // writes `amount` in dollars.
+  it('says of a line that its worth isn’t known, how much of the coin it was, and leaves it out of the sums by name', () => {
     const all = rowsOf(
       movedOf({ ...none, passed: [passed('in', 'SOL', '3', 1, hash('f')), passed('in', 'USDC', '5', 1, hash('e'))] }),
       price,
     );
     const { lines, sums, gaps } = ask({}, all);
-    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: '3' });
+    expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: null, coin: '3' });
+    expect(ask({ text: 'sol 3' }, all).lines).toHaveLength(1);
     expect(sums.in).toBe('5');
     expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
-    expect(activityFile({ lines, sums, gaps, more: false })).toContain('not known');
+    expect(activityFile({ lines, sums, gaps, more: false })).toContain(',SOL,3,not known,not known,');
   });
 
   it('writes no cell that a spreadsheet would run', () => {

@@ -14,7 +14,7 @@ import { Dollars } from './sure.tsx';
 import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
-import { useMadeToday } from '../glass/reach.ts';
+import { useMadeInADay } from '../glass/reach.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Chips,
@@ -203,10 +203,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
-    [range, set] = useState<Range>('1M'),
+    /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
+      useState<Range>('1W'),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
-    today = useMadeToday(trades ? 'place' : null),
+    today = useMadeInADay(trades ? 'place' : null),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
   if (!p)
@@ -227,7 +228,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         more={
           today ? (
             <>
-              <span className={tone(today)}>{cash(today, true)}</span> today
+              <span className={tone(today)}>{cash(today, true)}</span> in 24h
             </>
           ) : (
             ''
@@ -273,7 +274,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {ways.some((w) => w.from === where && w.to === 'somebody') ? (
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
         ) : null}
-        <Part name="What lies here" a="amount" b="worth" c="today" />
+        <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine
           .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))
           .map((h) => (

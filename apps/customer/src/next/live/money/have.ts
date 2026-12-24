@@ -6,6 +6,7 @@ import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '..
 import type { Dec, Draft, Holding, MarketId } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
+import { calledHere } from './past';
 
 export interface Coin {
   readonly asset: string;
@@ -48,6 +49,8 @@ export interface Spending {
   readonly coins: readonly Coin[];
   /** What may leave, coin by coin. Null: that couldn't be read. */
   readonly leaves: readonly Coin[] | null;
+  /** Nothing leads out of it from here, whatever the partner would let go. */
+  readonly stays?: boolean;
 }
 /** Money between two of the person's own places: it left one and hasn't reached the other. */
 export interface Between {
@@ -119,7 +122,8 @@ export function haveOf(seen: Seen, now: number): Have {
   /** Writes down the coins of one place and says what they are worth together. */
   const lies = (where: Where, coins: readonly Coin[], onItsWay = false): { asset: string; value: Scaled }[] =>
     together(coins).flatMap((coin) => {
-      const { asset, amount, sure } = coin;
+      const { amount, sure } = coin;
+      const asset = calledHere(coin.asset, sure);
       const { price, value } = worth(where, coin);
       holdings.push({
         asset,
@@ -131,7 +135,11 @@ export function haveOf(seen: Seen, now: number): Have {
         where,
         ...(onItsWay ? { onItsWay } : {}),
       });
-      if (value === null) gap(`price-${where}-${asset}${sure ? '' : '-unsure'}`, where, `${amount} ${asset} has no price`, asset, amount);
+      const words =
+        asset === coin.asset
+          ? `${amount} ${asset} has no price`
+          : `The ${amount} ${coin.asset} in your wallet are another coin with the same name, so they don’t count as dollars`;
+      if (value === null) gap(`price-${where}-${asset}${sure ? '' : '-unsure'}`, where, words, asset, amount);
       return value === null ? [] : [{ asset, value }];
     });
   const total = (rows: readonly { value: Scaled }[]) => sumOf(rows.map((one) => one.value));
@@ -251,9 +259,10 @@ export function haveOf(seen: Seen, now: number): Have {
       const { value: own, at, late } = seen.spending;
       const value = total(lies('spending', own.coins));
       const leaves = own.leaves && least(value, sumOf(own.leaves.map((coin) => worth('spending', coin).value ?? ZERO)));
-      if (leaves === null) gap('leaves-spending', 'spending', 'What may leave Spending couldn’t be read');
-      const stuck: Stuck =
-        leaves === null
+      if (leaves === null && !own.stays) gap('leaves-spending', 'spending', 'What may leave Spending couldn’t be read');
+      const stuck: Stuck = own.stays
+        ? { why: 'other', words: 'In Spending. It can’t be moved from here yet', amount: str(value), until: null }
+        : leaves === null
           ? { why: 'check', words: UNSAID, amount: str(value), until: null }
           : { why: 'other', words: `${own.label} keeps it back`, amount: str(sub(value, leaves)), until: null };
       place('spending', own.label, null, value, [stuck], late ? 'old' : 'known', at);

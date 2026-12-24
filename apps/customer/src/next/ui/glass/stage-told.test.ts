@@ -53,14 +53,14 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const dark = plugWith(null, {});
   expect(title(dark, 'how much btc do i have')).toBe('You own 0.00000012 BTC. What it is worth isn’t known now');
   expect(title(dark, 'what if btc drops 20%')).toBe('What that does to your BTC can’t be counted right now');
-  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved today isn’t known now');
+  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved in 24 hours isn’t known now');
   expect(title(dark, 'how much money do i have')).toBe('You have $100.00 in trading. The rest isn’t known now');
 });
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
   expect(title(lit, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $1,000.00');
-  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% today');
+  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
@@ -105,7 +105,7 @@ it('never answers something to do with a figure', () => {
       board: live(partial<Board>({ groups: [], rows: { BTC: partial<Figures>({ day: '0.05', counts: true }) } })),
     }),
   };
-  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most today');
+  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most in 24 hours');
   for (const does of [
     'move everything to wallet',
     'can you move everything to my wallet',
@@ -156,6 +156,35 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
   expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
+});
+
+// Catches: a short told as ending at its target for all of the sum, while a buy that waits closes a part of it first, and a forced close that nobody can
+// rule out left unsaid.
+it('names what really fills, says that fees are not in it, and what can’t be ruled out', () => {
+  const at = (then: Partial<ReturnType<Plug['whatIf']>>): Plug => ({
+    ...plugWith('5000', {}),
+    holdings: live([]),
+    positions: live([partial<Position>({ market: 'BTC-PERP', side: 'short', size: '0.4968', mark: '47543', leverage: '2' })]),
+    whatIf: () => partial<ReturnType<Plug['whatIf']>>({ change: '1129.85', ...then }),
+    daily: partial<MarketsPart>({
+      find: (w: string) => (/^(btc|bitcoin)$/i.test(w) ? [partial<Found>({ asset })] : []),
+      asset: () => live(asset),
+      assets: live([asset]),
+    }),
+  });
+  const met = [
+    { what: 'buy', price: '46860' },
+    { what: 'target', price: '45410' },
+  ] as const;
+  const told = asked(
+    at({ positions: [{ market: 'BTC-PERP', profit: '1471.15', ends: 'target', fills: 1, met }] }),
+    'what if btc falls 10%',
+    false,
+  );
+  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
+  expect(told?.foot).toContain('before fees');
+  const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
 });
 
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
@@ -227,8 +256,16 @@ it('says whether the account can be left alone, and what needs the person', () =
   const leaving = { words: 'Your 1 stop stays at the exchange.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null },
     fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
     walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
-    bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
-    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+    bare = {
+      kind: 'no stop',
+      market: 'BTC-PERP',
+      words: 'BTC has no stop.',
+      title: 'BTC has no stop',
+      cost: '2090.92',
+      when: 'if it falls 50%',
+      fix,
+    } as const,
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), holds: live([]), ...one });
   const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
     const x = asked(plug(one), text, false);
     return [x?.title, x?.topic?.text, x?.page?.[0]];
@@ -241,7 +278,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
   expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
     'One thing needs you',
-    [['BTC has no stop', 'up to $2,090.92']],
+    [['BTC has no stop', '$2,090.92 if it falls 50%']],
   ]);
 
   // A market that is closed now leaves nothing to press, and that is no reason to say that nothing is wrong.
@@ -261,7 +298,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   expect(said({ ...bare, fix: null }, shut)).toEqual(['2 things to know', [bare.words, shut.words]]);
   expect(said(bare, crash)).toEqual([
     '2 things to know',
-    ['BTC has no stop: up to $2,090.92.', expect.stringContaining('That liquidates you.')],
+    ['BTC has no stop: $2,090.92 if it falls 50%.', expect.stringContaining('That liquidates you.')],
   ]);
   expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);

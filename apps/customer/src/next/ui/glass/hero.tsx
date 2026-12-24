@@ -54,7 +54,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     k = usePart(seen.account, all),
     whole_ = known(usePart(seen.account, (a) => a.everything !== undefined)),
     /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
-    part = usePart(seen.holdings, () => true).is === 'loading' && whole_ === false,
+    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
     has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
@@ -70,10 +70,10 @@ function Total({ span }: { span: Span }): JSX.Element {
           ? 'You would have'
           : at
             ? at.word
-            : (had ?? out)
-              ? (had ?? SOME)
-              : whole_ === false && !part
-                ? 'In your trading account'
+            : whole_ === false && !part
+              ? 'In your trading account'
+              : (had ?? out)
+                ? (had ?? SOME)
                 : 'Everything you have'}
       </h2>
       <strong>
@@ -107,7 +107,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     </div>
   );
 }
-/** Today always stands beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
+/** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
   const { did, share, word, why } = useGain(span);
   return did ? (
@@ -117,7 +117,7 @@ function Gain({ span }: { span: Span }): JSX.Element {
       <span>{word}</span>
     </>
   ) : why ? (
-    <span>{notYet(why, word === 'since you began' ? 'What it made' : `${word[0]!.toUpperCase()}${word.slice(1)}`)}</span>
+    <span>{notYet(why, `What it made ${word}`)}</span>
   ) : (
     <> </>
   );
@@ -439,13 +439,15 @@ function Told({
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
-            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : p?.liquidation;
+            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
           return line(
             `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
             e.whole ?? e.profit,
           );
         }),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
+        ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
+        ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no stop`, '', '', 'dim'].join('~')] : []),
       ].join('|');
     });

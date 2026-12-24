@@ -9,7 +9,7 @@ import * as account from '../account';
 import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, type Answer, type Get } from '../store';
-import { tradesOf, untoldOf, type Untold } from '../trades-of';
+import { walked, type Ended, type Untold } from '../trades-of';
 import {
   activityFile,
   activityOf,
@@ -40,6 +40,8 @@ const part = <T>(work: (get: Get) => Answer<T>): Live<T> => live(account.whose, 
 interface Told {
   readonly rows: readonly Row[];
   readonly trades: readonly Trade[];
+  /** The same trades, each with what its result is made of. */
+  readonly ended: readonly Ended[];
   readonly untold: readonly Untold[];
   readonly gaps: readonly string[];
   /** The list of the exchange that didn't answer: without it nobody knows what was booked. */
@@ -61,10 +63,10 @@ function missing(get: Get, lists: Listed): string[] {
   ];
 }
 // months of trades and funding: each list is made again only when something in it is new, and not at every new price
-const ended = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => ({
-  trades: tradesOf(fills, funding),
-  untold: untoldOf(fills),
-}));
+const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => {
+  const { ended, untold } = walked(fills, funding);
+  return { ended, trades: ended.map((one) => one.trade), untold };
+});
 const lined = kept(({ moved, price, trades }: { moved: Listed['moved']; price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[] }) =>
   rowsOf(moved, price, trades),
 );
@@ -74,12 +76,13 @@ const told = derive((get): Answer<Told> => {
   const price = paidAt(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
-  const { trades, untold } = ended({ fills, funding });
+  const { ended, trades, untold } = counted({ fills, funding });
   return {
     ...lists,
     value: {
       rows: lined({ moved, price, trades }),
       trades,
+      ended,
       untold,
       gaps: missing(get, lists.value),
       silent: lists.value.gaps.find((one) => one.of === 'trading')?.words ?? null,
@@ -89,15 +92,19 @@ const told = derive((get): Answer<Told> => {
   };
 });
 
+/** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
+const MOST_FILLS = 10_000;
 /** From the first day on. While a list of the exchange is missing nobody can say which trades there were. */
-const everyOne = <T>(of: (now: Told) => readonly T[]) =>
-  part((get): Answer<readonly T[]> => {
+const everyOne = <T>(of: (now: Told) => T) =>
+  part((get): Answer<T> => {
     const now = get(told);
     if (has(now) && now.value.unbooked !== null) return { missing: 'unread', why: `${now.value.unbooked}.` };
     return map(now, of);
   });
 export const everyTrade = everyOne((now) => now.trades);
 export const everyUntold = everyOne((now) => now.untold);
+/** What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. */
+export const everyEnded = everyOne(({ ended, untold, rows, fills }) => ({ ended, untold, rows, cut: fills >= MOST_FILLS }));
 
 const PAGE = 100;
 const asked = perKey((key): Live<Activity> & { older(): Promise<boolean> } => {
@@ -167,8 +174,6 @@ const daysFor = perKey((key) => {
 });
 
 const statements = part((get) => map(answer(get(pastFor('ALL recorded'))), statementsOf));
-/** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
-const MOST_FILLS = 10_000;
 const years = part((get): Answer<readonly Year[]> => {
   const now = get(told);
   if (!has(now)) return now;

@@ -3,16 +3,16 @@
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
 import { numberWords } from '../columns/locale.ts';
-import { cmp, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { describe } from '../../base/command/words.ts';
-import type { Market, Plug, Position } from '../../plug.ts';
+import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
 import { cash, many, marketsBy } from '../columns/kit.tsx';
-import { baseOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
 /** Said around the name of a thing, never the name itself. */
@@ -230,6 +230,28 @@ const ENDS = words(
 );
 /** Closing never does more than that, so whoever says it asks for nothing else. */
 const ONLY = /\breduce[- ]?only\b/g;
+/** "500 of sol at 55", "when it falls to 55": the number after these words is a price, never how much. */
+const TO_PRICE =
+  /(?:\b(at|limit|under|below|over|above|hits?|reaches|(?:gets|goes|falls|drops|dips|rises|climbs|is)(?: (?:back|up|down))?)|(@))(?: (?:at|or|to|below|above|under|over|around|about))*\s*\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.]*\s*(?:%|percent|x\b))/;
+/** A sentence about a coin with its price taken out of it: what is left says how much. `meets`: it isn't named as the price of the order, but as one the market has to come to. */
+function priceIn(rest: string): { at: string | null; meets: boolean; left: string } {
+  const hit = TO_PRICE.exec(rest);
+  if (!hit) return { at: null, meets: false, left: rest };
+  return {
+    at: String(Number(hit[3]) * (hit[4] ? 1000 : 1)),
+    meets: !hit[2] && !/^(?:at|limit)$/.test(hit[1] ?? ''),
+    left: `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim(),
+  };
+}
+/** The first number of some words, and what it counts. "5%" is no price and no amount: then the form asks. */
+function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; sum: string | null; coins: boolean } {
+  const n = /(\$)?\s*(\d+(?:\.\d+)?)(k)?\s*(\$|usdc?|dollars?|bucks|[a-z]+)?/.exec(said);
+  return {
+    n,
+    sum: n && !/\d\s*(%|percent)/.test(said) ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
+    coins: !!n && !!a && !n[1] && !!n[4] && [a.symbol, ...(a.name ?? '').split(' ')].some((w) => w.toLowerCase() === n[4]),
+  };
+}
 /** `lost`: what was asked for by a name nobody here has. */
 function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
   const bad = /\b(worst|losing|losers?|red)\b/.test(rest),
@@ -247,10 +269,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     thing = (id: string): Asset | null => known(plug.daily?.asset(id).read()),
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
     has = (x: Asset): string => String(holdings.filter((h) => h.asset === x.symbol).reduce((n, h) => n + toPixel(h.amount), 0));
-  const n = /(\$)?\s*(\d+(?:\.\d+)?)(k)?\s*(\$|usdc?|dollars?|bucks|[a-z]+)?/.exec(rest),
-    /** "5%" is no price and no amount: then the form asks. */ sum =
-      n && !/\d\s*(%|percent)/.test(rest) ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
-    coins = !!n && !!a && !n[1] && !!n[4] && [a.symbol, ...(a.name ?? '').split(' ')].some((w) => w.toLowerCase() === n[4]);
+  const { n, sum, coins } = numberIn(rest, a);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
   const goes = (asset: string | undefined): string | null =>
       !n
@@ -308,9 +327,19 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           ),
         ];
   const trade = (x: Asset, side: 'long' | 'short', note: string): Opens => {
+    const market = futureOf(plug, x);
+    if (!market)
+      return of(
+        side,
+        x,
+        `Nobody can go ${side} on ${nameOf(x)} here`,
+        `It has no futures market.${x.own ? ' You can buy it and own it.' : ''}`,
+        { k: 'coin', id: x.id },
+        `Open ${nameOf(x)}`,
+      );
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
     const said = saidOf(rest),
-      name = whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase(),
+      name = whereOf(plug, x) ? market : x.symbol.toLowerCase(),
       read = (words: string) => {
         const { draft } = plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null);
         return draft?.do === 'open' ? draft : null;
@@ -349,7 +378,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       {
         k: 'trade',
         id: x.id,
-        market: marketOf(plug, x),
+        market,
         side,
         ...(amount ? { amount } : {}),
         ...(more?.leverage ? { lever: Number(more.leverage) } : {}),
@@ -357,6 +386,42 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ...(stop ? { stop } : {}),
         ...(more && more.target !== 'none' ? { target: more.target } : {}),
       },
+      amount ? 'Go on' : 'Say how much',
+    );
+  };
+  /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
+  const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
+    const said = priceIn(rest),
+      { n: first, sum: much, coins: counts } = numberIn(said.left, a),
+      mark = x.own ? toPixel(known(plug.quotes.read())?.[x.own]?.mark ?? '0') : 0,
+      // "Buy it when it rises to 60" is an order that chases the price. For a coin there is none, and one at 60 would buy at once.
+      chases = said.meets && !!mark && (way === 'buy' ? Number(said.at) > mark : Number(said.at) < mark),
+      price = chases ? null : said.at,
+      dollars = !counts && (way === 'buy' || !!first?.[1] || /^(?:\$|usdc?|dollars?|bucks)$/.test(first?.[4] ?? '')),
+      lies = holdings.filter((h) => h.asset === x.symbol && h.where === 'trading').reduce<Dec>((all, h) => add(all, h.amount), '0'),
+      part = way === 'sell' && price && !/\d/.test(said.left) ? (half ? '0.5' : /\ball\b/.test(said.left) ? '1' : null) : null,
+      amount =
+        much && (way === 'buy' || x === a)
+          ? way === 'buy'
+            ? `${much}${dollars ? '' : ` ${x.symbol.toLowerCase()}`}`
+            : `${dollars ? '$' : ''}${much}`
+          : part && cmp(lies, '0') > 0
+            ? mul(lies, part, 'floor')
+            : null;
+    return of(
+      deed,
+      x,
+      [
+        `${way === 'buy' ? 'Buy' : 'Sell'} ${nameOf(x)}`,
+        ...(amount ? [dollars && much ? cash(much).replace(/\.00$/, '') : `${many(much ?? amount)} ${x.symbol}`] : []),
+        ...(price ? [`at ${numberWords(toPixel(price), { maximumFractionDigits: 8 })}`] : []),
+      ].join(', '),
+      chases
+        ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
+        : /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/.test(rest)
+          ? 'A coin of yours has no stop or target here yet: this leaves them out.'
+          : note,
+      { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
     );
   };
@@ -435,15 +500,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                   return x?.own && x.id !== a.id && x.group === 'crypto' ? [x] : [];
                 })
                 .slice(0, 1),
-        buys = (x: Asset, note: string): Opens =>
-          of(
-            deed,
-            x,
-            `Buy ${nameOf(x)}`,
-            note,
-            { k: 'swap', id: x.id, way: 'buy', ...(sum ? { amount: coins ? `${sum} ${x.symbol.toLowerCase()}` : sum } : {}) },
-            'Say how much',
-          );
+        buys = (x: Asset, note: string): Opens => swap(x, 'buy', note);
       return a.own && a.group === 'crypto'
         ? [buys(a, 'It is yours, and it stays in trading.')]
         : [
@@ -453,19 +510,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     }
     case 'sell': {
       const sells = (x: Asset): Opens =>
-        of(
-          deed,
-          x,
-          `Sell ${nameOf(x)}`,
-          `${/^(everything|all)\b/.test(rest) ? 'One coin at a time. ' : ''}You have ${many(has(x))} ${x.symbol}.`,
-          {
-            k: 'swap',
-            id: x.id,
-            way: 'sell',
-            ...(sum && x === a ? { amount: coins || !(n![1] || /^(\$|usdc?|dollars?|bucks)$/.test(n![4] ?? '')) ? sum : `$${sum}` } : {}),
-          },
-          'Say how much',
-        );
+        swap(x, 'sell', `${/^(everything|all)\b/.test(rest) && !a ? 'One coin at a time. ' : ''}You have ${many(has(x))} ${x.symbol}.`);
       if (!a) {
         const by = new Map<string, number>();
         for (const h of holdings) by.set(h.asset, (by.get(h.asset) ?? 0) + Number(h.value ?? 0));
@@ -504,7 +549,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                   deed,
                   a,
                   `You have no ${a.name ?? a.symbol} to sell`,
-                  'If you think it falls: a short earns when it does.',
+                  futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
                   { k: 'coin', id: a.id },
                   `Open ${nameOf(a)}`,
                 ),

@@ -1,7 +1,7 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
 import { dateWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { add, cmp, isZero, min, round, toPixel } from '../../base/dec.ts';
+import { cmp, isZero, round, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
@@ -19,6 +19,7 @@ import {
   day,
   everyTrade,
   hour,
+  inCoin,
   many,
   pct,
   plain,
@@ -158,14 +159,14 @@ export function MarketsRoom(): JSX.Element {
         </div>
       )}
       {far.length ? (
-        <section className="tiles three" aria-label="Furthest today">
+        <section className="tiles three" aria-label={`Furthest ${WHEN[back]}`}>
           {far.map((id) => (
             <Tile
               key={id}
               id={id}
               back={back}
               far={today ? null : (board?.rows[id]?.[OF[back]] ?? '')}
-              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} today`}
+              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} in 24h`}
             />
           ))}
         </section>
@@ -314,7 +315,7 @@ export function MarketsList({
     </>
   );
 }
-const WHEN = { '1D': 'today', '1W': 'this week', '1M': 'this month', '3M': 'in 3 months' } as const;
+const WHEN = { '1D': 'in 24 hours', '1W': 'in a week', '1M': 'in a month', '3M': 'in 3 months' } as const;
 /** Beside its short name stands what the list is ordered by, so nobody wonders why a line is where it is. */
 /** A small phone has room for fewer letters. */
 const ROOMY = innerWidth > 380 ? 7 : 5;
@@ -416,25 +417,20 @@ export function MoneyRoom(): JSX.Element {
     done = moves.filter((m) => m.endedAt).slice(0, 6),
     held = places.reduce((n, p) => n + Number(p.value), 0) || 1,
     whole100 = hundred(places.map((p) => Number(p.value)));
-  // Only dollars, and of those in trading only what no trade needs: the same two figures that Send and Withdraw allow.
-  const ready = places.flatMap((p) => {
-      const usd = (known(plug.holdings.read()) ?? [])
-          .filter((h) => h.asset === 'USDC' && h.where === p.where && !h.onItsWay)
-          .reduce<Dec>((n, h) => add(n, h.amount), '0'),
-        v = min(usd, p.mayLeave);
-      return p.read !== 'unknown' && cmp(v, '0') > 0 ? [[p.where, v] as const] : [];
-    }),
-    free = ready.reduce<Dec>((n, [, v]) => add(n, v), '0'),
+  // The same sum as on the Mac and in the search line, and under it the places it lies in.
+  const may = plug.money?.mayLeave,
+    left = useKnown(may),
+    ready = places.flatMap((p) => (p.read !== 'unknown' && cmp(p.mayLeave, '0') > 0 ? [[p.where, p.mayLeave] as const] : [])),
     hold = plug.holdings.read(),
     unread = places.filter((p) => p.read === 'unknown'),
     lost = hold.is === 'unknown' || (places.length > 0 && unread.length === places.length),
-    [main, cents] = (lost ? 'Not known' : places.length && known(hold) ? cash(free) : gap).split('.');
+    [main, cents] = (lost || may?.read().is === 'unknown' ? 'Not known' : left ? cash(left) : gap).split('.');
   // A coin without a price has no share in a picture of shares: it is counted beside it, never left out in silence.
   const blank = new Set((known(hold) ?? []).filter((h) => !h.value && cmp(h.amount, '0') > 0).map((h) => h.asset)).size;
   return (
     <div className="money">
       <Lead
-        label="Dollars you can use now"
+        label="Can leave now"
         figure={
           <>
             {main}
@@ -443,7 +439,7 @@ export function MoneyRoom(): JSX.Element {
         }
       >
         {lost ? (
-          <span>They can’t be read right now</span>
+          <span>It can’t be read right now</span>
         ) : ready.length || unread.length ? (
           <>
             {ready.map(([w, v]) => (
@@ -790,7 +786,7 @@ const OneLine = memo(function OneLine({
         ) : l.what === 'trade' ? (
           <Did of={madeBy(l, trade, part)} />
         ) : (
-          <Made what={l.what} words={l.words} amount={l.amount} />
+          <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />
         )
       }
       d={<span className="dim">{hour(l.at)}</span>}

@@ -91,24 +91,36 @@ function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
   const market = 'market' in d && d.market ? d.market : null,
     m = market ? known(plug.markets.read())?.find((x) => x.id === market) : null,
     p = all.find((x) => x.market === market);
-  if (d.do === 'close all') for (const x of all) put(x, { size: '0', brings: x.profit });
+  const exits = v.exits === undefined ? {} : { stop: v.exits?.stop ?? null, target: v.exits?.target ?? null };
+  // What the review closes, and only that: a trade that stays, or that refuses, keeps its row.
+  if (d.do === 'close all')
+    for (const c of v.closes ?? []) {
+      const x = all.find((one) => one.market === c.market);
+      if (x) put(x, { size: less(x.size, c.size), brings: c.brings });
+    }
+  // Until a limit fills it changes no trade and no coin.
+  else if ((d.do === 'open' || d.do === 'close') && d.kind === 'limit') return null;
   else if (m?.kind === 'spot' && d.do === 'open' && v.size && v.value) {
     const has = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
       buys = d.side === 'long',
-      n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y));
+      n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y)),
+      net = less(v.value, v.fee ?? '0');
+    // A purchase pays its fee in the coin, a sale in the dollars.
     coins.set(m.base, {
       amount: n(
         has.map((h) => h.amount).reduce<Dec>((x, y) => add(x, y), '0'),
-        v.size,
+        buys ? (v.arrives?.amount ?? v.size) : v.size,
       ),
       value: n(
         has.map((h) => h.value ?? '0').reduce<Dec>((x, y) => add(x, y), '0'),
-        v.value,
+        buys ? net : v.value,
       ),
     });
-    cash.set('trading', sub(buys ? neg(v.value) : v.value, v.fee ?? '0'));
-  } else if (d.do === 'close' && p && v.size) put(p, { size: less(p.size, v.size), brings: v.earns?.amount ?? null });
-  else if (d.do === 'protect' && p) put(p, { stop: v.exits?.stop ?? null, target: v.exits?.target ?? null });
+    cash.set('trading', buys ? neg(v.value) : net);
+  } else if (d.do === 'close' && p && v.size) put(p, { ...exits, size: less(p.size, v.size), brings: v.earns?.amount ?? null });
+  else if (d.do === 'protect' && p) put(p, exits);
+  else if (d.do === 'flip' && p && v.size)
+    put(p, { ...exits, side: p.side === 'long' ? 'short' : 'long', size: less(v.size, p.size), brings: v.earns?.amount ?? null });
   else if (d.do === 'open' && market && v.size && v.value && d.kind === 'market') {
     if (p) {
       const turns = v.effect === 'turns',
@@ -117,7 +129,7 @@ function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
         size,
         ...(turns ? { side: d.side } : {}),
         brings: v.effect === 'adds' ? null : (v.earns?.amount ?? null),
-        ...(v.exits ? { stop: v.exits.stop, target: v.exits.target } : {}),
+        ...exits,
       });
     } else {
       marks.set(market, toPixel(v.price ?? '0'));

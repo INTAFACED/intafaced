@@ -229,7 +229,8 @@ function useSlices(): readonly Slice[] {
     for (const x of p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: STUCK[x.why] ?? 'Kept back',
+        // a place of which nothing can leave is one part, under its own name
+        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : FREE[p.where]),
         amount: x.amount,
         is: 'held',
         words: x.words,
@@ -298,7 +299,8 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {pct(String(toPixel(x.amount) / sum), 1, false)}, {SAYS[x.is]}
+                  {pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
+                  <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
                 </small>
               </button>
             ))}

@@ -12,6 +12,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import {
+  costOf,
   Face,
   HouseIs,
   Moved,
@@ -30,7 +31,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -101,7 +102,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       if (t.is === 'trade') return coinOf(plug, t.trade.market);
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
-        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+        return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
       if (t.is === 'place') {
         caught = null;
         looking = true;
@@ -172,11 +173,16 @@ const written = (plug: Plug, a: Asset): string => {
 };
 const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['more'] => {
   const a = known(plug.daily?.asset(id).read()),
-    m = a ? marketOf(plug, a) : main;
+    m = a ? marketOf(plug, a) : main,
+    future = a ? futureOf(plug, a) : known(plug.markets.read())?.find((x) => x.id === main)?.kind === 'perp' ? main : null;
   return [
     ...(own ? [['Buy', { k: 'swap', id, way: 'buy' }] as const] : []),
-    ['Long', { k: 'trade', id, market: m, side: 'long' }],
-    ['Short', { k: 'trade', id, market: m, side: 'short' }],
+    ...(future
+      ? [
+          ['Long', { k: 'trade', id, market: future, side: 'long' }] as const,
+          ['Short', { k: 'trade', id, market: future, side: 'short' }] as const,
+        ]
+      : []),
     ['Alert', { k: 'alert', id, market: m }],
   ] as Entry['more'];
 };
@@ -194,7 +200,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
       page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page,
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -413,13 +419,13 @@ function found(
         continue;
       }
       if (t.is === 'danger') {
-        const n = needs(plug).find((x) => x.market === t.danger.market);
+        const n = repairs(plug).find((x) => x.market === t.danger.market);
         if (!n || !m || !id) continue;
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
           page: n.page.k === 'sure' ? coinOf(plug, n.market!) : n.page,
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
@@ -952,7 +958,7 @@ function CoinLook({
         <Price live id={market} />
       </strong>
       <p>
-        <Moved live id={market} /> today
+        <Moved live id={market} /> in 24h
       </p>
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>

@@ -112,7 +112,16 @@ describe('a position with orders that fill on the way', () => {
   it('counts them, each at its own price, and says how many', () => {
     // the stop closes 2 at 90 for −20, and before it 1 was bought at 95, which stands at 85 for −10
     expect(at('85', [stop, rests('a', 'buy', '95')])).toEqual([
-      expect.objectContaining({ price: '85', profit: '-30', ends: null, fills: 1 }),
+      expect.objectContaining({
+        price: '85',
+        profit: '-30',
+        ends: null,
+        fills: 1,
+        met: [
+          { what: 'buy', price: '95' },
+          { what: 'stop', price: '90' },
+        ],
+      }),
       '970',
     ]);
     // one that closes 1 at 110 for 10; the other 1 stands at 120 for 20
@@ -164,6 +173,18 @@ describe('what a finished trade earned', () => {
     const ended = (origin?: 'user' | 'stop' | 'take_profit') =>
       tradesOf([fill('10:30', 'buy', '0', '0'), { ...fill('12:30', 'sell', '1', '10'), origin }] as never, [])[0]?.ended;
     expect([ended('stop'), ended('take_profit'), ended('user'), ended()]).toEqual(['stop', 'target', 'by hand', 'unknown']);
+  });
+  // Catches: the trade a turn begins left out of what closed, its fee or an hour of funding counted in both, and a trade told with a fill of it missing.
+  it('tells both trades of a fill that turned, each cost once, and none that a fill is missing from', () => {
+    const turn = { ...fill('11:00', 'sell', '1', '10'), amount: '3' };
+    const fills = [fill('10:30', 'buy', '0', '0'), turn, { ...fill('12:30', 'buy', '-2', '-4'), amount: '2' }];
+    const told = tradesOf(fills as never, [paid('11:00', '-7'), paid('12:00', '-5')] as never);
+    // 0.6 + a third of 0.6, and the other two thirds + 0.6
+    expect(told.map(({ side, size, result }) => [side, size, result])).toEqual([
+      ['short', '2', '-10'],
+      ['long', '1', '2.2'],
+    ]);
+    expect(tradesOf([fills[0], fill('12:30', 'sell', '2', '10'), fill('12:40', 'sell', '1', '10')] as never, [])).toEqual([]);
   });
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);

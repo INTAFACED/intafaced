@@ -6,7 +6,11 @@ import { exchange } from './exchange.testkit';
 // A trade once stood on "Sending…" for half a minute with nothing sent, and Escape said nothing. TEST figures throughout.
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-24T00:00:00.000Z') });
-  return () => vi.useRealTimers();
+  vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+  return () => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  };
 });
 const BTC = 'BTC-PERP';
 const buy: Draft = {
@@ -160,4 +164,54 @@ it('is one press for several markets: once the first has left, the others go too
   await vi.advanceTimersByTimeAsync(0);
   expect(none.answer).toMatchObject({ result: 'refused' });
   expect(x.held(BTC)).toBe('0.4');
+});
+
+type Run = (lock: { name: string }) => Promise<unknown>;
+/** The same browser after a reload: what it kept is there, and nobody holds a turn any more. */
+const afterReload = (x: ReturnType<typeof exchange>): Orders =>
+  x.tab({ locks: { request: (_: string, a: unknown, b?: unknown) => ((b ?? a) as Run)({ name: 'own' }) } } as never);
+// Catches: a close whose page was loaded again before it left, and nothing ever says that it was not sent.
+it('is told as not sent when its page goes away before it left, and only then', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  let news = 0;
+  const starts = async (one: Orders) => {
+    one.became.watch(() => (news += 1));
+    const stop = one.start();
+    await vi.advanceTimersByTimeAsync(4_000);
+    stop();
+    return [one.told.read(), one.holds.read()];
+  };
+  const none = { is: 'known', value: [] };
+  const made = await reviewed(tab, half);
+  quiet.positions = true;
+  const checked = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  // Another tab, while the first one still checks it.
+  expect(await starts(x.tab())).toMatchObject([none, none]);
+  expect(checked).toMatchObject({ answer: null, left: 0 });
+  const said = { market: BTC, reached: false, words: expect.stringMatching(/^Your close of BTC at .+ was not sent.+Nothing went out\.$/) };
+  expect(await starts(afterReload(x))).toMatchObject([{ value: [said] }, none]);
+  expect(news).toBe(1);
+  // It says so once, and nothing goes out by it.
+  expect(await starts(afterReload(x))).toMatchObject([{ value: [said] }, none]);
+  expect(x.took).toHaveLength(1);
+  await speaks();
+});
+
+it('is never told as not sent once it left: its page may be gone, and the exchange is asked', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  quiet.submit = true;
+  const one = pressed(tab, await reviewed(tab, half));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(one.left).toBe(1);
+  const reloaded = afterReload(x);
+  const stop = reloaded.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reloaded.told.read()).toMatchObject({ value: [] });
+  expect(reloaded.holds.read()).toMatchObject({ value: [{ market: BTC }] });
+  stop();
+  await speaks();
+  expect(one.answer).toMatchObject({ result: 'accepted', filled: '0.2' });
 });

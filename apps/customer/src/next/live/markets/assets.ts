@@ -56,6 +56,7 @@ export function assetsOf(markets: readonly Market[], quotes: Quotes, before: Rea
     // an exchange that doesn't say what it lists calls everything crypto
     const kind = g.find((m) => m.group !== 'crypto') ?? main;
     const symbol = symbolOf(g);
+    const futures = [main, ...g].filter((m) => m.kind === 'perp');
     const spot = g.find((m) => m.kind === 'spot' && m.open && m.quote === 'USDC') ?? g.find((m) => m.kind === 'spot' && m.open);
     return {
       id,
@@ -65,6 +66,7 @@ export function assetsOf(markets: readonly Market[], quotes: Quotes, before: Rea
       main: main.id,
       markets: [main.id, ...g.filter((m) => m !== main).map((m) => m.id)],
       own: spot?.id ?? null,
+      future: (futures.find((m) => m.open) ?? futures[0])?.id ?? null,
       about: aboutOf(symbol, kind.group),
     };
   });

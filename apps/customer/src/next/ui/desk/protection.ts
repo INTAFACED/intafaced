@@ -61,12 +61,17 @@ export function movable(p: Position): string | null {
   if (p.guardsRead === 'unknown' || p.guardsRead === 'old' || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
   return coverage(p).trigger ?? (resting(p).length ? (p.stop?.trigger ?? null) : null);
 }
+/** A position nothing new came for. Exits that were never read stay unread: an old answer about them doesn't exist. */
+export const aged = (p: Position): Position => (p.guardsRead === 'unknown' ? p : { ...p, guardsRead: 'old' });
 /** Nothing new from the exchange: the exit as it was last read. The age beside it says that nobody could check it since. */
-export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover => ({
-  full: !!p[kind]?.trigger,
-  trigger: p[kind]?.trigger,
-  status: p[kind]?.trigger ? 'Active' : 'No ' + kind,
-});
+export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
+  p.guardsRead === 'unknown'
+    ? coverage(p, kind)
+    : {
+        full: !!p[kind]?.trigger,
+        trigger: p[kind]?.trigger,
+        status: p[kind]?.trigger ? 'Active' : 'No ' + kind,
+      };
 export function urgency(p: Position) {
   // A stop lost on fill must stay directly under its recovery action.
   if (p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return -1;

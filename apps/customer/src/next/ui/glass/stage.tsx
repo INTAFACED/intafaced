@@ -35,7 +35,7 @@ import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stag
 import { MoneyIn, isMoney } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { onItsWay } from './stage-parts.tsx';
-import { Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
+import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
 
@@ -52,6 +52,8 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
       return p.id;
     case 'order':
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
+    case 'lost':
+      return of(p.market);
     case 'sure':
     case 'done':
       return 'market' in p.draft ? of(p.draft.market) : null;
@@ -220,6 +222,8 @@ function own(p: Page): JSX.Element | null {
       return <LineIs id={p.id} />;
     case 'told':
       return <ToldIs {...p} />;
+    case 'lost':
+      return <LostIs {...p} />;
     case 'markets':
       return <Buy />;
     default:
@@ -313,11 +317,11 @@ function CoinIs({
     );
   const where = whereOf(plug, a);
   const cells: [string, string, string?][] = [
-    ...(lo && hi ? ([['Today', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
+    ...(lo && hi ? ([['24 hours', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
     ['Week', pct(f?.week, 1), tone(f?.week)],
     ['Month', pct(f?.month, 1), tone(f?.month)],
     ['3 months', pct(f?.quarter, 1), tone(f?.quarter)],
-    ['Traded today', f?.volume ? `$${brief(f.volume)}` : '–'],
+    ['Traded in 24h', f?.volume ? `$${brief(f.volume)}` : '–'],
     ['Usual day', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
     ['From its top', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
   ];
@@ -337,7 +341,7 @@ function CoinIs({
             <Price live id={market} />
           </strong>
           <p>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </p>
         </div>
         <div className="c-len">
@@ -345,7 +349,7 @@ function CoinIs({
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
         <Lens<Span> of={spans} on={span} set={set} label="How far back" />
-        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(trades)}>
+        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
           <Sign of="go" />
           <span>Open on the desk</span>
         </button>

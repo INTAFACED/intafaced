@@ -1,6 +1,7 @@
+import { mindingTheOuterLogin } from './outer-login-over';
 import { createSessionController, createSessionRefresher, type RefreshOutcome, type Session } from './session-restore';
 
-const refresher = createSessionRefresher();
+const refresher = mindingTheOuterLogin(createSessionRefresher());
 let listed: string | null = null;
 let leaving: Promise<unknown> = Promise.resolve();
 

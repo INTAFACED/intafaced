@@ -90,6 +90,16 @@ describe('everything a person has', () => {
     expect(have.gaps).toEqual([]);
   });
 
+  // Catches: "can leave now" that counts money of a place nothing leads out of, while the form beside it refuses to move it.
+  it('counts nothing of Spending as able to leave while no way leads out of it', () => {
+    for (const leaves of [[coin('USDC', '15')], null]) {
+      const have = haveOf(seen({ spending: read({ label: 'Partner', coins: [coin('USDC', '20')], leaves, stays: true }) }), NOW);
+      addsUp(have);
+      expect(at(have, 'spending')).toMatchObject({ value: '20', mayLeave: '0', stuck: [{ why: 'other', amount: '20' }] });
+      expect(have.gaps).toEqual([]);
+    }
+  });
+
   // Catches: a wallet that didn't answer shown as an empty one, or taking the rest of the money off the screen.
   it('names what couldn’t be read and still counts the rest', () => {
     const have = haveOf(
@@ -118,7 +128,8 @@ describe('everything a person has', () => {
     expect(have.gaps.map((one) => one.words)).toEqual(['3 coins on Base couldn’t be read']);
   });
 
-  // Catches: a worthless coin that somebody named USDC counted as dollars, or a coin without a price counted as zero.
+  // Catches: a worthless coin that somebody named USDC counted as dollars, in the total or as "Dollars in your wallet $25.00" in a form, or a coin
+  // without a price counted as zero.
   it('gives no price to a coin that only has the name, nor to one nobody trades', () => {
     const coins = [coin('USDC', '5'), coin('USDC', '1000000', false), coin('ODD', '3'), coin('ETH', '0.01')];
     const have = haveOf(seen({ wallet: [network('Base', read(coins))] }), NOW);
@@ -126,11 +137,14 @@ describe('everything a person has', () => {
     expect(at(have, 'wallet').value).toBe('35.001');
     expect(have.holdings.filter((one) => one.where === 'wallet').map(({ asset, amount, value }) => [asset, amount, value])).toEqual([
       ['USDC', '5', '5'],
-      ['USDC', '1000000', null],
+      ['Other USDC', '1000000', null],
       ['ODD', '3', null],
       ['ETH', '0.01', '30.001'],
     ]);
-    expect(have.gaps.map((one) => one.words)).toEqual(['1000000 USDC has no price', '3 ODD has no price']);
+    expect(have.gaps.map((one) => one.words)).toEqual([
+      'The 1000000 USDC in your wallet are another coin with the same name, so they don’t count as dollars',
+      '3 ODD has no price',
+    ]);
   });
 
   // Catches: "all of it may leave" while the exchange didn't say, on play money, or where nothing pays for the move.

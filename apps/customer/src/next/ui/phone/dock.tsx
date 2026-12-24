@@ -21,7 +21,7 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, needs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
@@ -131,7 +131,7 @@ export function Dock({
       if (t.is === 'trade') return coinOf(plug, t.trade.market);
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
-        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+        return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
       if (t.is === 'place') {
         caught = null;
         looking = true;

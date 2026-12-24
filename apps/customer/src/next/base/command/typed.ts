@@ -309,9 +309,12 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ends = w.positions.filter((p) => p.ends);
   if (w.equity === null) return { title: 'Your account can’t be read right now', note: words, of };
   const moved = sub(w.equity, now.equity);
-  const how = ends
-    .map((p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`)
-    .join(', ');
+  const how = [
+    ...ends.map(
+      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+    ),
+    ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
+  ].join(', ');
   return {
     title: isZero(moved) ? 'Nothing would change' : usd(moved, true),
     note: `${words} · account ${cash(now.equity)} → ${cash(w.equity)}${how ? ` · ${how}` : ''}`,

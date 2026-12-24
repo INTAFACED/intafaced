@@ -34,7 +34,7 @@ import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { useMadeToday } from './reach.ts';
+import { useMadeInADay } from './reach.ts';
 import { Small } from './small.tsx';
 
 type Pour = (from: Where, to: Where, text: string) => void;
@@ -299,7 +299,7 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    today = useMadeToday('place'),
+    today = useMadeInADay('place'),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
@@ -317,7 +317,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
           {p ? `Kept by ${p.keptBy}` : null}
           {p && today && Number(today) ? (
             <>
-              , <i className={tone(today)}>{cash(today, true)}</i> today
+              , <i className={tone(today)}>{cash(today, true)}</i> in 24h
             </>
           ) : null}
         </>
@@ -346,7 +346,14 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         {held.length ? (
           <div className="v-held list">
             {held.map((s) => (
-              <Held key={s.why + s.words} name={HELD[s.why] ?? s.words} words={s.words} amount={s.amount} parts={s.parts} wide={w > 1500} />
+              <Held
+                key={s.why + s.words}
+                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                words={s.words}
+                amount={s.amount}
+                parts={s.parts}
+                wide={w > 1500}
+              />
             ))}
           </div>
         ) : null}
@@ -463,9 +470,9 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here yet</span>}
+      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here</span>}
       aside={
-        p && p.stuck.length ? (
+        moves && p && p.stuck.length ? (
           <span className="v-may">
             <small>Can leave now</small>
             <b>{cash(p.mayLeave)}</b>

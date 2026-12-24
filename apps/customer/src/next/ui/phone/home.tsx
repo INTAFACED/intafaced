@@ -21,6 +21,7 @@ import {
   Sign,
   biggest,
   cash,
+  costOf,
   long,
   many,
   marketsBy,
@@ -246,6 +247,8 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
+  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
   usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
     m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
@@ -341,7 +344,7 @@ export function PhoneHome(): JSX.Element {
       {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {start.length ? (
         <Pane className="first" label="Buy your first coin">
-          <Title more={<span className="dim">today</span>}>Buy your first coin</Title>
+          <Title more={<span className="dim">24h</span>}>Buy your first coin</Title>
           {start.map((a) => (
             <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
           ))}
@@ -484,15 +487,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
             to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
             face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
             name={n.words}
-            sub={
-              n.cost ? (
-                <>
-                  up to <Cost id={n.id} />
-                </>
-              ) : (
-                'It stays where it is until then'
-              )
-            }
+            sub={<Cost need={n} />}
             mid={<em className="press">{act(n)}</em>}
           />
         ))}
@@ -549,11 +544,11 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     </Pane>
   );
 }
-const Cost = ({ id }: { id: string }): JSX.Element => {
+/** The price moves, and with it the figure and the move it stands for. */
+const Cost = ({ need }: { need: Need }): JSX.Element => {
   const plug = usePlug();
   useLive(plug.dangers);
-  const c = needs(plug).find((n) => n.id === id)?.cost;
-  return <>{c ? cash(c) : ''}</>;
+  return <>{costOf(needs(plug).find((n) => n.id === need.id) ?? need)}</>;
 };
 
 /** For drawing only: what everything is made of, the largest first, as coloured liquid in one glass tube. */

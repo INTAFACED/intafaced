@@ -859,12 +859,13 @@ export class Engine {
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
+          i.unsure ? 'A forced close can’t be ruled out.' : '',
           stops.length ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? 'their stops' : 'its stop'}.` : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -879,7 +880,7 @@ export class Engine {
         p.change,
         by === null || !c || (Math.abs(by) < 0.005 && !n.positions.size)
           ? ''
-          : `${dollars(by, 2, true)}  ${Number(c.from) ? pct(by / Number(c.from)) : ''} today`,
+          : `${dollars(by, 2, true)}  ${Number(c.from) ? pct(by / Number(c.from)) : ''} in 24h`,
         tone(by),
       );
       const l = held(this.plug.leaving?.read()),
@@ -1026,7 +1027,7 @@ export class Engine {
         .slice(0, 3);
     put(p.when, r.name);
     put(p.total, step(mark));
-    put(p.change, d === null ? '' : `${pct(d)} today`, tone(d));
+    put(p.change, d === null ? '' : `${pct(d)} in 24h`, tone(d));
     put(
       p.words,
       wild.length
@@ -1222,7 +1223,7 @@ export class Engine {
     g.font = `460 ${12 * k}px Inter`;
     g.textBaseline = 'middle';
     g.fillStyle = C.soft;
-    const say = 'How many moved how far today';
+    const say = 'How many moved how far in 24h';
     g.fillText(say, X(REACH) - g.measureText(say).width, 9 * k);
   }
   private axis(h: HeadParts, t: Then, W1: number, W2: number): void {

@@ -1,7 +1,7 @@
 import { dec, roundScaled, str } from '../../../data/decimal';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
-import { stamp } from '../../../shared/time';
+import { clockTime, dayDate } from '../../../shared/time';
 import type { Allow } from '../access';
 
 export interface Refusal {
@@ -100,4 +100,9 @@ export function notSent(result: ActionResult): Refusal | null {
   }
 }
 
-export const clock = (at: string | number): string => (Number.isNaN(new Date(at).getTime()) ? 'later' : stamp(at));
+/** Reads on after "at", "since" and "until": the time alone when it was today, else "20:04 on 23 Dec". */
+export function clock(at: string | number): string {
+  if (Number.isNaN(new Date(at).getTime())) return 'later';
+  const day = dayDate(at);
+  return day === dayDate(Date.now()) ? clockTime(at) : `${clockTime(at)} on ${day}`;
+}

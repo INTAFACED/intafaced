@@ -1,0 +1,72 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { Draft, Live, Market } from '../../plug';
+import { exchange } from '../orders/exchange.testkit';
+import { createSay } from '.';
+
+const BTC = 'BTC-PERP';
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-13T00:00:00.000Z'), shouldAdvanceTime: true, advanceTimeDelta: 200 });
+  return () => vi.useRealTimers();
+});
+const now = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => {} });
+const btc: Market = {
+  id: BTC,
+  kind: 'perp',
+  base: 'BTC',
+  quote: 'USDC',
+  name: 'Bitcoin',
+  maxLeverage: 40,
+  priceStep: () => '1',
+  sizeStep: '0.001',
+  minValue: '10',
+  group: 'crypto',
+  open: true,
+  closed: null,
+};
+
+/** The line as it is typed, read against the same engine that reviews it. */
+async function typing() {
+  const tab = exchange().tab();
+  // The engine knows a market once somebody looked at it.
+  await tab.review({
+    do: 'open',
+    market: BTC,
+    side: 'long',
+    size: { in: 'risk', amount: '200' },
+    kind: 'market',
+    stop: '48000',
+    target: 'none',
+  });
+  const type = createSay({
+    markets: now([btc]),
+    quotes: now({ [BTC]: { mark: '50000', bid: '49999', ask: '50001' } }),
+    account: now({ equity: '100000', free: '80000' }),
+    positions: now([]),
+    orders: now([]),
+    holdings: now([]),
+    watchlist: now([]),
+    setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+    lastRisk: () => null,
+    preview: tab.preview,
+  });
+  return { tab, draft: (line: string) => type(line, null).draft as Extract<Draft, { do: 'open' }> };
+}
+
+// Catches: 200 at risk with "target 2r" that makes 317, because only the way to the stop was doubled and the fees weren't.
+it.each([
+  ['long btc risk 200 stop 48000 target 2r', 2, 1],
+  ['short btc risk 200 stop 52000 target 2r', 2, -1],
+  ['long btc risk 200 stop 49500 target 1.5r', 1.5, 1],
+  ['long btc risk 200 stop 48000 target 3r at 49000', 3, 1],
+])('makes that many times what is lost, fees paid: %s', async (line, r, way) => {
+  const { tab, draft } = await typing();
+  const d = draft(line);
+  const made = await tab.review(d);
+  if ('refused' in made) throw new Error(made.words);
+  const [lost, won] = [-Number(made.preview.ifStop), Number(made.preview.ifTarget)];
+  expect(lost).toBeGreaterThan(195);
+  expect(won).toBeGreaterThanOrEqual(lost * r);
+  // And no further than it has to be: one step nearer makes less than that.
+  const nearer = tab.preview({ ...d, target: String(Number(d.target) - way) });
+  expect(Number(nearer.ifTarget)).toBeLessThan(lost * r);
+});
