@@ -10,7 +10,7 @@ export type PaletteItem = { id: string; name: string; sub?: string; href: string
 export type GuestLinks = { desk: string; signIn: string; signUp?: string };
 
 const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'home', label: 'Begin', icon: 'home' },
   { id: 'trade', label: 'Trade', icon: 'trade' },
   { id: 'money', label: 'Money', icon: 'money' },
   { id: 'account', label: 'Account', icon: 'account' },
