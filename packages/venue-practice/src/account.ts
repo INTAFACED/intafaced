@@ -39,8 +39,6 @@ export interface PlacedOrder {
   readonly builderFee: BuilderFee | null;
   /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
   parent: { readonly cloid: string; live: boolean } | null;
-  /** A later order carries the same id: that one is found by it now, as at Hyperliquid, and this one only among all orders. */
-  readonly older?: true;
 }
 
 export interface OwedFunding {

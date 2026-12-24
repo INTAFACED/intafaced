@@ -876,20 +876,4 @@ describe('as Hyperliquid answered the same', () => {
       '0.0114 at 1741.5, filled 0',
     ]);
   });
-
-  // Catches: an order that somebody signs twice and that trades once here and twice there: a double order would stay hidden.
-  it('does an order twice when it is signed twice, also under the same key, and finds the newest by that key', async () => {
-    const w = world({ start: '120' });
-    meets(w, 'BTC', 'buy', [['1583', '9']]);
-    const [bought, waits] = [market('buy', { amount: '0.0076', price: '1660' }), order('buy', { amount: '0.0102', price: '1267.3' })];
-    for (const one of [bought, bought, waits, waits]) expect(taken(await send(w, ann, one))).toBe(true);
-    expect([await row(w, BTC), (await openOf(w, ann)).length]).toEqual(['long 0.0152 at 1583', 2]);
-    w.restart();
-    w.now += 1_000;
-    meets(w, 'BTC', 'buy', [['1583', '9']]);
-    const cancel = () => send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: waits.clientOrderKey });
-    expect([refusal(await cancel()), refusal(await cancel())]).toEqual([null, 'order_final']);
-    expect((await openOf(w, ann)).map((o) => f(o.remaining))).toEqual(['0.0102']);
-    expect((await past(w)).filter((one) => one.startsWith('user'))).toHaveLength(4);
-  });
 });

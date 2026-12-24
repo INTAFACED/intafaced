@@ -10,7 +10,7 @@ import type {
 import type { AccountState, PlacedOrder } from './account.js';
 import type { Change, CoinEntry, Entry, Withdrawn } from './store.js';
 
-export const orderKey = (o: PlacedOrder): string => `${o.order.venueClientOrderId ?? o.order.venueOrderId}${o.older ? `#${o.seq}` : ''}`;
+export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
 
 export interface Taken {
   readonly symbol: string;

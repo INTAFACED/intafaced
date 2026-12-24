@@ -839,26 +839,6 @@ export class PracticeEngine {
     return tx.state.orders.get(cloid) ?? tx.ended.get(cloid) ?? this.store.order(tx.state.no, cloid);
   }
 
-  /**
-   * External: at Hyperliquid an order's id guards against nothing. Signed again under the same id an order is a second one, also while the
-   * first still waits, and the id then names the newest (its test network, 25 Dec 2026). Only the same signed bytes are turned away.
-   */
-  private makeWay(tx: AccountChange, cloid: string): void {
-    const before = this.known(tx, cloid);
-    if (!before) return;
-    const older: PlacedOrder = { ...before, older: true };
-    const key = orderKey(older);
-    tx.touched.delete(cloid);
-    tx.ended.delete(cloid);
-    if (!tx.state.orders.delete(cloid)) {
-      tx.ended.set(key, older);
-      return;
-    }
-    tx.state.orders.set(key, older);
-    tx.touched.add(key);
-    for (const exit of tx.state.orders.values()) if (exit.parent?.cloid === cloid) exit.parent = { cloid: key, live: exit.parent.live };
-  }
-
   private place(
     tx: AccountChange,
     intent: PlaceUserOrderIntent,
@@ -866,7 +846,6 @@ export class PracticeEngine {
   ): PlacedOrder {
     if (tx.state.orders.size >= MAX_OPEN_ORDERS)
       this.refuse('open_orders_above_venue_cap', `an account holds at most ${MAX_OPEN_ORDERS} open orders`);
-    this.makeWay(tx, how.cloid);
     const seq = tx.next();
     const o: PlacedOrder = {
       seq,
@@ -909,6 +888,8 @@ export class PracticeEngine {
     return tx.attempt(() => {
       const m = this.shownBy(intent.symbol);
       const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
+      const before = this.known(tx, cloid);
+      if (before) return { order: before.order, short: null };
       this.checkOrder(m, intent);
       this.checkBuilder(tx.state, intent);
       const coin = coinOf(intent.symbol);
