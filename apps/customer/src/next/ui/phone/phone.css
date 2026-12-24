@@ -3275,6 +3275,16 @@ body {
 .ph .f-say.warn {
   color: var(--warn);
 }
+.ph .f-say.old {
+  color: var(--w3);
+}
+/* a trade that came as a link: what it says stands apart from what the reader answers */
+.ph .facts + .f-amount {
+  margin-top: 12px;
+}
+.ph .f-ends.one {
+  grid-template-columns: 1fr;
+}
 .ph .f-part {
   padding: 12px var(--pad) 0;
   font-size: 13.5px;

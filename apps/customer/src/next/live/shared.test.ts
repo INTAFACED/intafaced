@@ -295,6 +295,7 @@ describe('a link that names nobody', () => {
     });
     expect(w.state.fresh).toEqual([]);
     expect(w.page.plain({ market: MARKET, side: 'long', entry: '0', stop: null, target: null })).toBeNull();
+    expect(await w.look(`${plain()}~5000`)).toEqual({ is: 'unknown', why: expect.stringContaining('changed or cut short') });
     expect(await w.look(plain({ market: 'QQQ-PERP' }))).toEqual({ is: 'unknown', why: 'Its market isn’t traded here.' });
   });
 

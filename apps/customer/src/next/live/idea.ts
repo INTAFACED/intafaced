@@ -31,6 +31,9 @@ export function packIdea({ market, side, entry, stop, target }: Idea): string | 
   return readIdea(code) === null ? null : code;
 }
 
+/** Meant as such a link, whether or not it can be read. */
+export const isIdea = (code: string): boolean => code.startsWith(`${MARK}~`);
+
 export function readIdea(code: string): Idea | null {
   const parts = code.split('~');
   if (parts.length !== 6 || parts[0] !== MARK) return null;

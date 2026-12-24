@@ -12,7 +12,7 @@ import { dropSharedTrade, sharedTradeCode, sharedTradePath, subscribeSharedTrade
 import { dec, ZERO } from '../../data/decimal';
 import type { Draft, Known, Refused } from '../plug';
 import type { OwnTrade, Shared, SharedTrade, TakeHow, Taking } from '../plug/shared';
-import { packIdea, readIdea, tradeOf } from './idea';
+import { isIdea, packIdea, readIdea, tradeOf } from './idea';
 import { coinOf, shown } from './orders/words';
 import type { read as readOnce, Reading } from './services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -37,6 +37,7 @@ const codeIn = (link: string): string => (link.includes(MARK) ? link.slice(link.
 
 const unread = (why: string): Answer<never> => ({ missing: 'unread', why });
 const NOT_ON_RECORD = 'This isn’t the trade on record. The link was changed or cut short. Ask for a new one.';
+const CUT_SHORT = 'This link was changed or cut short, so nothing in it counts. Ask for a new one.';
 const WHY = {
   not_on_record: NOT_ON_RECORD,
   too_far_back: 'The exchange no longer keeps a record that goes back to its opening.',
@@ -178,7 +179,7 @@ export function createShared(deps: SharedDeps): Shared {
   const seen = perKey((code): Store<Answer<Seen>> =>
     derive((get): Answer<Seen> => {
       const plain = readIdea(code) !== null;
-      if (!plain && !isLink(code)) return unread(NOT_ON_RECORD);
+      if (!plain && !isLink(code)) return unread(isIdea(code) ? CUT_SHORT : NOT_ON_RECORD);
       // Somebody's record is for who signed in. A link that names nobody has nothing to hide, so a visitor sees the trade and is told what to do.
       const first = get(step);
       if (first && !plain) return unread(STEP[first]);
