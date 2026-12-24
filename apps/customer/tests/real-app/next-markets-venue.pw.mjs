@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { toUnits } from './stack.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
-import { doorCalls } from './venue-door.mjs';
+import { ledgerView, doorCalls } from './venue-door.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import {
   accountShown,
@@ -39,6 +39,81 @@ async function confirm(action, values) {
   expect(result.result, result.words).toBe('accepted');
 }
 
+async function historyRows(page, who, base, fills, ledger) {
+  const issued = fills.filter((f) => f.realisedPnl !== null);
+  expect(issued.length).toBeGreaterThan(0);
+  expect(issued.every((f) => f.side === 'sell')).toBe(true);
+  await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Add a box' })
+    .getByRole('button', { name: /^History\b/ })
+    .click();
+  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realised', exact: true }) });
+  const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
+  await expect(rows).toHaveCount(fills.length, wait);
+  const cash = (n, signed = false) => {
+    const cent = toUnits('0.01');
+    const cents = ((n < 0n ? -n : n) + cent / 2n) / cent;
+    const sign = cents === 0n ? '' : n < 0n ? '−' : signed ? '+' : '';
+    return sign + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
+  };
+  const expected = fills
+    .map((f) => [
+      f.side,
+      toUnits(f.amount),
+      toUnits(f.price),
+      cash(toUnits(f.venueFee) + toUnits(f.builderFee)),
+      f.realisedPnl === null ? 'Entry' : cash(toUnits(f.realisedPnl), true),
+    ])
+    .sort();
+  await expect
+    .poll(async () => {
+      const shown = await rows.evaluateAll((list) => list.map((row) => Array.from(row.cells, (c) => c.innerText)));
+      return shown
+        .map(([name, side, size, price, fee, realised]) => [
+          name.includes(base) ? side.split(' ').at(-1).toLowerCase() : name,
+          toUnits(numbersIn(size)[0]),
+          toUnits(numbersIn(price)[0]),
+          fee,
+          realised,
+        ])
+        .sort();
+    }, wait)
+    .toEqual(expected);
+  await page.getByRole('button', { name: 'Closed trades', exact: true }).click();
+  const record = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Play back ' + base + ' long', exact: true }) });
+  const pnl = fills.reduce((sum, f) => sum + toUnits(f.realisedPnl ?? '0') - toUnits(f.venueFee) - toUnits(f.builderFee), 0n);
+  const volume = issued.reduce((sum, f) => sum + toUnits(f.amount), 0n);
+  await expect(record).toHaveCount(1, wait);
+  const cells = record.getByRole('cell');
+  await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
+  await cells.nth(6).evaluate((el) => {
+    el.textContent = '$0.00';
+  });
+  await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
+  await expect(cells.nth(8)).toHaveText('by hand', wait);
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const sessions = await gates.approverSessions(ctx);
+  const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
+  const fees = fills.map((f) => [toUnits(f.builderFee)]);
+  expect(fees.some(([amount]) => amount > 0n)).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        const rec = await ctx.edge.query('trade', 'admin.builderFees.recon', period, await sessions.a.tradeOpsToken());
+        expect(rec.status).toBe(200);
+        const lines = JSON.parse(rec.text).result.data.venues.flatMap((v) => v.lines);
+        return fills.map((f) =>
+          lines.filter((l) => l.fillId === f.fillId).map((l) => (l.status === 'matched' ? toUnits(l.ledgerAmount) : l.status)),
+        );
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual(fees);
+  expect(await ledgerView(who)).toEqual(ledger);
+}
+// Catches a closing fee dropping off the statement or being posted a second time.
 // Catches applying bitcoin's leverage choices or price precision to a contract with its own cap and its own tick.
 for (const { journey, base, size, stop } of contracts) {
   test(
@@ -55,7 +130,9 @@ for (const { journey, base, size, stop } of contracts) {
       const cap = listing.maxLeverageBps / 10_000;
       expect(cap).toBeGreaterThanOrEqual(5);
       if (base === 'XSTK') expect(listing.session.value.state).toBe('open');
-      await openToTrade(page, run.read().listed, privateKey);
+      const who = run.read().listed;
+      const ledger = await ledgerView(who);
+      await openToTrade(page, who, privateKey);
       await fillTicket(page, { market, side: 'long', size, stop });
       const leverage = page.getByRole('combobox', { name: 'Leverage', exact: true });
       await expect(leverage.getByRole('option').last()).toHaveText(cap + '×', wait);
@@ -110,6 +187,7 @@ for (const { journey, base, size, stop } of contracts) {
           return ['free', 'equity'].every((key) => shown[key] !== null && toUnits(shown[key]) === toUnits(summary[key]));
         }, wait)
         .toBe(true);
+      await historyRows(page, who, base, await read('/fills', { since: new Date(0).toISOString() }), ledger);
     },
   );
 }
