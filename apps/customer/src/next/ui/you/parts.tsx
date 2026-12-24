@@ -265,7 +265,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes" end="not here yet" />
+      <Row face="what" name="What is still to come" more="signing in with your wallet" end="not here yet" />
     </div>
   );
 }
@@ -308,6 +308,11 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
       <Press quiet press={() => go(app ? { do: 'replace authenticator' } : { do: 'rename passkey', id })}>
         {app ? 'Move it to another phone' : 'Give it another name'}
       </Press>
+      {app ? (
+        <Press quiet press={() => go({ do: 'new recovery codes' })}>
+          Make new recovery codes
+        </Press>
+      ) : null}
       <Press quiet press={() => go({ do: 'remove way in', id })}>
         Take it away
       </Press>

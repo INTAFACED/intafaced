@@ -192,6 +192,11 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         lead: 'For a new phone. The old one stops working, you get new recovery codes, and your other devices are signed out.',
         asks: true,
       });
+    case 'new recovery codes':
+      return one('Make new recovery codes', 'Go on', () => ({ do: 'new recovery codes' }), {
+        lead: 'Each one gets you in once when your phone is gone. You see the new ones here, one time only.',
+        asks: true,
+      });
     case 'remove way in':
       return one(
         `Take away ${way ? (way.kind === 'authenticator' ? 'your authenticator' : way.words) : 'it'}`,
