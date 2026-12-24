@@ -267,10 +267,13 @@ function Vessel({
     level = own.reduce((a, b) => a + b, 0),
     fan: [number, number] = least ? [inW * 0.04, Math.min(inW * (inW < 430 ? 0.2 : 0.33), inW > 1000 ? 380 : 230)] : [0, inW],
     y = new Map<string, { y: number; h: number }>();
+  // Little money beside a lot elsewhere is a thin layer. Its lines keep their height all the same, and stand above it.
+  const thin = level < least * all.length;
   let up = 0;
   all.forEach((x, i) => {
-    y.set(x.id, { y: 4 + up, h: wide[i]! });
-    up += wide[i]!;
+    const h = thin ? least : wide[i]!;
+    y.set(x.id, { y: 4 + up, h });
+    up += h;
   });
   useLayoutEffect(() => {
     const el = box.current?.parentElement;
