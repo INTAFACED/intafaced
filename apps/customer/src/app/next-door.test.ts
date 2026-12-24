@@ -7,8 +7,8 @@ const opened = vi.fn();
 const closed = vi.fn();
 const waits = vi.fn();
 const waited = vi.fn();
-const wait = (askNow: () => void) => (waits(askNow), waited);
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed), wait }));
+const standBy = (askNow: () => void) => (waits(askNow), waited);
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -72,7 +72,7 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
 // Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
 it('fetches the files while the server is still asked, and opens nothing before its yes', async () => {
   const fetched = vi.fn();
-  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), wait }));
+  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), standBy }));
   let answer: (one: Response) => void = () => undefined;
   server(() => new Promise<Response>((done) => (answer = done)) as never);
   const done = (await import('./next-door')).askForNext();

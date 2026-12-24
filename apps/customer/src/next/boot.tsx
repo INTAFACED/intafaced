@@ -23,7 +23,7 @@ function emptyPage() {
 }
 
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
-export function wait(askNow: () => void): () => void {
+export function standBy(askNow: () => void): () => void {
   const root = emptyPage();
   root.render(<Waiting askNow={askNow} />);
   return () => root.unmount();

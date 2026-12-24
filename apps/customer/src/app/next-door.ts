@@ -36,9 +36,9 @@ function unsaid(): boolean {
  * No answer says nothing about the person: the beta is taking a new version, or a phone has no line. The old front would show them
  * its sign-in page though they are signed in, so the page says that it waits, and asks until somebody answers.
  */
-async function untilSaid(wait: (askNow: () => void) => () => void): Promise<void> {
+async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<void> {
   let askNow: () => void = () => undefined;
-  const answered = wait(() => askNow());
+  const answered = standBy(() => askNow());
   while (unsaid()) {
     await new Promise<void>((go) => {
       const soon = setTimeout(go, ASK_AGAIN_MS);
@@ -69,7 +69,7 @@ export async function askForNext(): Promise<void> {
   try {
     const { session, restoreFailed } = pageSession.getState();
     if (session === null && !restoreFailed) await asked;
-    if (unsaid()) await untilSaid((await files).wait);
+    if (unsaid()) await untilSaid((await files).standBy);
     if (!may()) return await toTheOldFront();
     let close: () => void = () => undefined;
     stop = pageSession.subscribe(() => {
