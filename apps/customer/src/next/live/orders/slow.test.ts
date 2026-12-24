@@ -23,13 +23,15 @@ const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 /** The exchange, with a switch for each step that makes it say nothing until it is let go. */
 function slow() {
   const x = exchange();
-  const quiet = { positions: false, prepare: false, submit: false };
+  /** True: always. A market: only about that one. */
+  const quiet: Record<'positions' | 'prepare' | 'submit', boolean | string> = { positions: false, prepare: false, submit: false };
   let speak: (() => void)[] = [];
   const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
     get: (from, name: string) =>
       name in quiet
         ? async (...asked: unknown[]) => {
-            if (quiet[name as keyof typeof quiet]) await new Promise<void>((go) => speak.push(go));
+            const about = quiet[name as keyof typeof quiet];
+            if (typeof about === 'string' ? JSON.stringify(asked).includes(about) : about) await new Promise<void>((go) => speak.push(go));
             return from[name]!(...asked);
           }
         : from[name],
@@ -131,4 +133,31 @@ it('is never called back once it left: the answer that comes is told, and one th
   expect(gone.answer).toMatchObject({ result: 'unanswered' });
   expect(tab.holds.read()).toMatchObject({ value: [{ market: BTC }] });
   expect(x.took.map((one) => one.filled)).toEqual(['0.4', '0.2', '0.1']);
+});
+
+// Catches: "Close all" that says it can't be stopped any more, and still leaves a position open.
+it('is one press for several markets: once the first has left, the others go too', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  await soon(tab.send(await reviewed(tab, { ...buy, market: 'ETH-PERP', stop: '2900' } as Draft)));
+  const made = await reviewed(tab, { do: 'close all' });
+  quiet.prepare = 'ETH-PERP';
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([one.left, x.held(BTC), x.held('ETH-PERP')]).toEqual([1, '0', '0.4']);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(one.answer).toBeNull();
+  await speaks();
+  expect(one.answer).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
+  expect([one.left, x.held('ETH-PERP')]).toEqual([1, '0']);
+  // Stopped before the first has left, none goes.
+  await soon(tab.send(await reviewed(tab, buy)));
+  const all = await reviewed(tab, { do: 'close all' });
+  quiet.positions = true;
+  const none = pressed(tab, all);
+  none.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(none.answer).toMatchObject({ result: 'refused' });
+  expect(x.held(BTC)).toBe('0.4');
 });

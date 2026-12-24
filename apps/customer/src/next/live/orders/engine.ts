@@ -702,10 +702,11 @@ export function createOrders(deps: OrdersDeps) {
     underway?: Underway,
   ): Promise<Outcome> {
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
+    const press = underway && onePress(underway);
     const answers = await Promise.all(
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
-        inTime(reviewed, underway, (way) => sendOnce(reviewed, mine, way, reads, first, leaves)).catch((): Outcome =>
+        inTime(reviewed, press, (way) => sendOnce(reviewed, mine, way, reads, first, leaves)).catch((): Outcome =>
           mine.left === null
             ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
             : { result: 'unanswered', words: mine.left },
@@ -730,6 +731,22 @@ export function createOrders(deps: OrdersDeps) {
     Date.now() >= reviewed.until
       ? { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' }
       : null;
+
+  /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
+  function onePress({ stop, left }: Underway): Underway {
+    const quit = new AbortController();
+    let gone = false;
+    const stopped = () => (gone ? undefined : quit.abort());
+    stop.addEventListener('abort', stopped, { once: true });
+    if (stop.aborted) stopped();
+    return {
+      stop: quit.signal,
+      left() {
+        if (!gone) left();
+        gone = true;
+      },
+    };
+  }
 
   /**
    * Runs one send, whose reads can take as long as a slow exchange likes, and answers at once when it ends before anything left. What still
