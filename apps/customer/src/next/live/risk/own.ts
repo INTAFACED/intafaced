@@ -66,10 +66,11 @@ const quotesOf = (one: Known<Readonly<Record<MarketId, Quote>>>) => (one.is === 
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
+  const [money, sums] = [balances(get), summary(get)];
+  // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
+  const books = new Map((has(positions) ? positions.value : []).map(({ symbol }) => [symbol, answered(get(heldBook(symbol)))]));
   if ([positions, orders, listed, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders)) return null;
   const shares = has(how) && how.value.mode === 'unified';
-  const [money, sums] = [balances(get), summary(get)];
-  const books = new Map(positions.value.map(({ symbol }) => [symbol, answered(get(heldBook(symbol)))]));
   if (loading(shares ? money : sums) || [...books.values()].some(loading)) return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
