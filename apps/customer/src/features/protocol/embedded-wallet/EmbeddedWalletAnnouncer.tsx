@@ -18,6 +18,8 @@ const subscribeMade = (listener: () => void) => {
   return () => madeListeners.delete(listener);
 };
 const readMade = () => madeCount;
+/** Without an answer the person's own wallet would be missing until they load the page again. */
+const askAgainMs = (_failure: unknown, attempt: number) => (attempt < 12 ? 5_000 : null);
 type AnnouncedWallet = typeof import('./announced-wallet').announcedWallet;
 
 export function EmbeddedWalletAnnouncer() {
@@ -27,6 +29,7 @@ export function EmbeddedWalletAnnouncer() {
   const status = useResource(
     (signal) => (userId ? readSharedEmbeddedStatus(api, signal) : Promise.resolve({ ok: true as const, data: null })),
     `embedded-wallet-announce:${userId ?? 'out'}:${made}`,
+    askAgainMs,
   );
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const provider = read?.provider ?? null;
@@ -38,6 +41,7 @@ export function EmbeddedWalletAnnouncer() {
         ? import('./announced-wallet').then(({ announcedWallet }) => ({ ok: true as const, data: announcedWallet }))
         : Promise.resolve({ ok: true as const, data: null }),
     `embedded-wallet-announce-code:${provider && wallet ? 'wallet' : 'none'}`,
+    askAgainMs,
   );
   const announcedWallet = code.resource.status === 'ready' ? code.resource.data : null;
   const announced = provider && wallet && announcedWallet ? announcedWallet(provider, wallet, name) : null;
