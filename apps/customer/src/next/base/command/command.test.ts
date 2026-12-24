@@ -130,6 +130,39 @@ it('opens a pasted public address on the page that shows it, and keeps it out of
   expect(opened.mock.calls).toEqual([[`/walk-away#${address}`, '_blank', 'noopener,noreferrer']]);
 });
 
+// Catches: a recovery phrase or a private key typed into the box by mistake and kept in this browser as a recent search;
+// to types it is a line like any other, and only what was written down shows it.
+it('keeps no part of a key, a phrase or an address, however the box is left, and drops one kept before', () => {
+  const phrase = 'legal winner thank year wave sausage worth useful legal winner thank yellow',
+    key = 'c0de'.repeat(16),
+    kept: string[] = [];
+  let now: unknown = { uses: {}, words: [], recent: [phrase] };
+  const store = {
+    read: () => ({ is: 'known', value: now, at: 0 }),
+    watch: () => () => undefined,
+    set: (next: unknown) => {
+      now = next;
+      kept.push(JSON.stringify(next));
+    },
+  };
+  const box = new Command({ ...plug, kept: () => store as never }, { here: () => null, open: () => undefined });
+  for (const typed of [phrase, key, `0x${key}`, `my key is ${key}`, `0x${'aB'.repeat(20)}`])
+    for (const leave of ['close', 'back'] as const) {
+      box.open();
+      box.type('');
+      box.type(typed);
+      if (box.read().rows[0]) box.mine.used(box.read().rows[0]!.id, typed);
+      box[leave]();
+      box.close();
+    }
+  box.open();
+  box.type('ethereum');
+  box.close();
+  expect(kept.length).toBeGreaterThan(0);
+  expect(now).toMatchObject({ recent: ['ethereum'] });
+  expect(kept.at(-1)).not.toMatch(/winner|c0de|aBaB/i);
+});
+
 // Catches: somebody who sets "if eth closes the hour below 1400, close it" instead of a stop and leaves, without having read that it only asks.
 it('says before a rule is set that nothing is sent without a yes', () => {
   const box = new Command(
