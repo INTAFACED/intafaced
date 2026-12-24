@@ -30,7 +30,7 @@ export interface PastIn {
   /** The same for a coin that moved, from the source every list of moves uses: then a deposit has one worth everywhere. */
   readonly paid?: PastIn['price'];
   /** Only the places named here. The whole of `has` and `worth` lies in them. */
-  readonly only?: Leg['where'];
+  readonly only?: readonly Leg['where'][];
   readonly notes?: readonly string[];
 }
 export interface Parts {
@@ -82,10 +82,10 @@ export function madeOf(records: readonly (readonly { readonly at: string; readon
 }
 
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
-export function partsOf(one: Moved, price: PastIn['price'], only?: Leg['where']): Parts | null {
+export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
   const worth = (leg: Leg) => worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
-  const here = only ? one.legs.filter((leg) => leg.where === only) : one.legs;
-  const fee = one.fee && (!only || one.fee.where === only) ? worth(one.fee) : ZERO;
+  const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
+  const fee = one.fee && (!only || only.includes(one.fee.where)) ? worth(one.fee) : ZERO;
   if (fee === null) return null;
   const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap') return parts;
@@ -127,7 +127,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
         stopped = `What ${one.asset} was worth when it moved isn’t known.`;
         break;
       }
-      for (const leg of one.legs) if (!all.only || leg.where === all.only) put(leg, -1n);
+      for (const leg of one.legs) if (!all.only || all.only.includes(leg.where)) put(leg, -1n);
       if (one.kind === 'perp') futures = sub(futures, parts.fees);
       since = {
         deposits: add(since.deposits, parts.deposits),
@@ -160,7 +160,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
     moments.push({ ...since, trading: add(sub(result, since.funding), futures), t: at, worth });
   }
   if (moments.length === 1 && stopped !== null) return { why: stopped };
-  return { moments: moments.reverse(), note: all.notes?.[0] ?? null, stopped };
+  return { moments: moments.reverse(), note: all.notes?.length ? all.notes.join(' ') : null, stopped };
 }
 
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;

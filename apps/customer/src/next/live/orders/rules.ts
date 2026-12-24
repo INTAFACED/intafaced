@@ -595,7 +595,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
     };
   };
-  const known = withEnd(liquidation, never);
+  const known = missing ? withEnd(null, false) : withEnd(liquidation, never);
   const ending = (end: string | null) => withEnd(end, end === null);
   const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests, atStop, ending };
   const found = known.problems as readonly Found[];

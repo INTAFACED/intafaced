@@ -117,7 +117,12 @@ export function whereOf(plug: Plug, a: Asset): string | null {
     two = new Set(all.filter((x) => n.get(key(x))! > 1).map((x) => x.id));
     twice.set(all, two);
   }
-  return two.has(a.id) ? placeOf(marketOf(plug, a)) : null;
+  if (!two.has(a.id)) return null;
+  const market = marketOf(plug, a),
+    place = placeOf(market),
+    beside = all.some((x) => x.id !== a.id && key(x) === key(a) && placeOf(marketOf(plug, x)) === place);
+  // One place can have both: a price to trade, and the coin itself to own at a price of its own.
+  return beside && known(plug.markets.read())?.find((m) => m.id === market)?.kind === 'spot' ? `${place}, the coin itself` : place;
 }
 
 /** What an address of the house opens in a room of ours, the other way round: a link to "send" stands at once in the form that sends. */

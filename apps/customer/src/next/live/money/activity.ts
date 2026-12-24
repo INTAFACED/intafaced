@@ -316,7 +316,7 @@ const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', '
  * A statement for each month. Its two ends are moments the exchange recorded, the last one before the month began and the last one in it:
  * `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
  */
-export function statementsOf({ moments }: Past): Statement[] {
+export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
   if (!first || !last) return [];
   const before = (at: Time) => moments.findLast((one) => one.t < at) ?? first;
@@ -347,6 +347,7 @@ export function statementsOf({ moments }: Past): Statement[] {
       funding,
       fees,
       end: to,
+      ...(note === null ? {} : { note }),
     });
   }
   return out;
@@ -417,4 +418,5 @@ export const statementFile = (one: Statement): string =>
     ['Funding', one.funding],
     ['Fees', one.fees],
     [one.running ? 'Now' : 'At the end', one.end],
+    ...(one.note === undefined ? [] : [[one.note]]),
   ]);

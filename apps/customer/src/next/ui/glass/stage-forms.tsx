@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -167,6 +167,20 @@ export function TradeForm({
       takeAll(false);
       write(v);
     };
+  // The market's rules and its book are read while the form opens, so that the first digit is answered at once. Looking ahead never acts.
+  useEffect(() => {
+    plug.preview({
+      do: 'open',
+      market,
+      side: 'long',
+      size: { in: 'quote', amount: '100' },
+      kind: 'market',
+      leverage: '1',
+      stop: 'none',
+      target: 'none',
+    });
+    return plug.book(market).watch(() => {});
+  }, [plug, market]);
   // Added to a trade he has already, its own leverage, stop and target stay unless he changes them. Against one, the order first makes that one smaller: up to its worth nothing else is asked.
   const mine = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     same = mine?.side === side ? mine : null,

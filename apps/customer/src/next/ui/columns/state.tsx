@@ -9,7 +9,8 @@ import { useKept } from './kept.ts';
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
 /** The engine's reason where it is a sentence for a person. The name of a call that failed tells nobody anything. */
-export const forPeople = (why: string): boolean => /^[A-Z].*[.!]$/.test(why) && !/fail|fetch|[a-z][A-Z]|\d{3}/.test(why);
+export const forPeople = (why: string): boolean =>
+  /^[A-Z].*[.!]$/.test(why) && !/fail|fetch|[a-z][A-Z]|(?<![\d.,$])[45]\d\d(?![\d.,])/.test(why);
 function stateOf(of: readonly Source[]): string {
   const all = of.map((l) => l?.read()),
     no = all.find((k) => k?.is === 'unknown');

@@ -37,6 +37,7 @@ import { Pane } from './pool.tsx';
 import { notYet } from './reach.ts';
 import { spanFrom, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
+import { brief } from './stage.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -132,7 +133,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
         <Needs all={need} />
         <While />
         <Coming all={next} short={quiet} />
-        {quiet ? <Movers /> : null}
+        {quiet ? <Movers busy={vast} /> : null}
       </div>
       {vast ? <Movers /> : null}
       <div className="mid">
@@ -353,10 +354,18 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
               ) : null}
             </span>
             <span className={`n ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>
-            <span className="n far">{x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}</span>
+            <span className="n far">
+              {x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+            </span>
           </Item>
         ))}
-        {all.length ? null : <Why what="What waits" of={[plug.positions, plug.orders]} none="Nothing waits for a time or a price." />}
+        {all.length ? null : (
+          <Why
+            what="What waits"
+            of={[plug.positions, plug.orders, ...(plug.money ? [plug.money.moves] : [])]}
+            none="Nothing waits for a time or a price."
+          />
+        )}
       </div>
     </Pane>
   );
@@ -642,8 +651,8 @@ function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Elem
 
 /** What they follow without owning it, and what the world does: four or eight small windows. */
 
-/** What moves furthest today, among what is traded enough to count. The bar is how far that is against its usual day. */
-function Movers(): JSX.Element {
+/** What moves furthest today, among what is traded enough to count, and how far that is against its usual day. `busy`: what is traded most, where the other list stands already. */
+function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     board = useKnown(plug.daily?.board),
@@ -654,14 +663,18 @@ function Movers(): JSX.Element {
     () =>
       (assets ?? [])
         .filter((a) => !/ - /.test(a.name ?? '') && board?.rows[a.id]?.counts && board.rows[a.id]!.day)
-        .sort((a, b) => Math.abs(Number(board!.rows[b.id]!.day)) - Math.abs(Number(board!.rows[a.id]!.day)))
+        .sort((a, b) =>
+          busy
+            ? toPixel(board!.rows[b.id]!.volume ?? '0') - toPixel(board!.rows[a.id]!.volume ?? '0')
+            : Math.abs(Number(board!.rows[b.id]!.day)) - Math.abs(Number(board!.rows[a.id]!.day)),
+        )
         .slice(0, 40),
-    [assets, board],
+    [assets, board, busy],
   );
   return (
-    <Pane className="movers" label="Moving most today">
-      <Title press={() => open('', { k: 'markets' })} more={<span className="dim">against a usual day</span>}>
-        Moving most today
+    <Pane className="movers" label={busy ? 'Traded most today' : 'Moving most today'}>
+      <Title press={() => open('', { k: 'markets' })} more={<span className="dim">{busy ? 'in 24 hours' : 'against a usual day'}</span>}>
+        {busy ? 'Traded most today' : 'Moving most today'}
       </Title>
       <div className="list" ref={box}>
         {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
@@ -672,7 +685,13 @@ function Movers(): JSX.Element {
             <span className="n">
               <Moved id={a.main} />
             </span>
-            <span className="n far">{board?.rows[a.id]?.times ? `${Number(board.rows[a.id]!.times).toFixed(1)}×` : ''}</span>
+            <span className="n far">
+              {busy
+                ? brief(board?.rows[a.id]?.volume ?? '0')
+                : board?.rows[a.id]?.times
+                  ? `${Number(board.rows[a.id]!.times).toFixed(1)}×`
+                  : ''}
+            </span>
           </Item>
         ))}
         {list.length ? null : <Why what="What moved" of={[plug.daily?.assets, plug.daily?.board]} none="Nothing moved much today." />}
@@ -709,7 +728,9 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
           <em>Buy</em>
         </Item>
       ))}
-      {list.length ? null : <Why what="The coins" of={[plug.daily?.assets]} none="There is no other coin to buy here right now." />}
+      {list.length ? null : (
+        <Why what="The coins" of={[plug.daily?.assets]} none={`There is no ${has.length ? 'other ' : ''}coin to buy here right now.`} />
+      )}
     </div>
   );
 }
