@@ -1042,6 +1042,18 @@ body {
 .ph .words.warn {
   color: var(--warn);
 }
+.ph .beside {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 16px 10px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  text-wrap: pretty;
+  white-space: normal;
+  color: var(--w2);
+}
 
 /* what needs you */
 .ph .need {

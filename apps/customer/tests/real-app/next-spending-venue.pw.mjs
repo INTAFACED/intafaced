@@ -5,15 +5,16 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainRpc, chainUsd } from './chain-node.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { venueForThisFile, venueRecord } from './venue.mjs';
+import { testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
 import { FRONT, wallet } from './next-venue.mjs';
 import { fromUnits, toUnits, api, restartService, restartWithSetting } from './stack.mjs';
 
 venueForThisFile(test);
 const wait = { timeout: 30_000 };
-test.afterAll(() => {
+test.afterAll(async () => {
   restartWithSetting('identity', FRONT, null);
+  expect((await testVenue('/test/switches', { fastWithdrawals: null })).status).toBe(200);
 });
 // Catches the spending limit being taken from combined wallet and trading funds, or a refused move leaving a debit on either leg.
 test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or trading', async ({ page }) => {
@@ -51,6 +52,21 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
     panel.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click();
   const amount = panel.getByRole('textbox', { name: /^Amount/ });
   const review = panel.getByRole('button', { name: /^Review\b/ });
+  // Publish a withdrawal route on the same TEST chain that Spending accepts.
+  const { token, tokenDecimals } = (await testVenue('/venue')).body.deposit;
+  const fastWithdrawals = [
+    {
+      chainId: CHAIN_ID,
+      network: 'TEST chain',
+      token,
+      tokenDecimals,
+      networkFee: '0.2',
+      openingFee: '1',
+      sendFee: '0.01',
+      arrivalSeconds: 10,
+    },
+  ];
+  expect((await testVenue('/test/switches', { fastWithdrawals })).status).toBe(200);
   await page.goto('/money');
   await expectFront(page, 'next');
   const connect = walletPress(page);
@@ -78,4 +94,17 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
     await expect(review).toBeEnabled(wait);
     await unchanged();
   }
+  // J-bank-31 #5. Going the other way must use the exchange limit even though the partner has a different balance.
+  await select('From', 'Trading');
+  await select('To', 'Spending');
+  const trading = toUnits(withdrawable);
+  expect(trading).toBeGreaterThan(free);
+  expect(trading % toUnits('0.01')).toBe(0n);
+  await amount.fill(fromUnits(trading + toUnits('0.01')));
+  await expect(panel).toContainText(fromUnits(trading) + ' USDC may leave trading now.', wait);
+  await expect(review).toBeDisabled();
+  await unchanged();
+  await amount.fill(fromUnits(trading));
+  await expect(review).toBeEnabled(wait);
+  await unchanged();
 });

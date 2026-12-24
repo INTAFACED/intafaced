@@ -32,6 +32,7 @@ import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
+import { inCompany, untilBeat } from '../../../shared/together';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
@@ -419,8 +420,11 @@ export function createOrders(deps: OrdersDeps) {
   const underway = new Map<string, number>();
   /** When a market was asked for last, for a figure on a screen. */
   const glanced = new Map<string, number>();
-  /** `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. */
-  const read = async (market: string, glance: boolean | Reads = false) => {
+  /**
+   * `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. `again`: its time came and
+   * nobody waits for it, so it goes out with the page's other reads.
+   */
+  const read = async (market: string, glance: boolean | 'again' | Reads = false) => {
     const up = status();
     const { owner } = acting();
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
@@ -431,7 +435,7 @@ export function createOrders(deps: OrdersDeps) {
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
     };
-    if (glance === true) glanced.set(market, asked);
+    if (glance === true || glance === 'again') glanced.set(market, asked);
     const stood = stands(owner);
     // The first figures don't wait for what only a review needs, and neither does what is open where nobody knew it any more.
     const early = (facts: Facts) => {
@@ -445,13 +449,18 @@ export function createOrders(deps: OrdersDeps) {
     underway.set(market, (underway.get(market) ?? 0) + 1);
     const answer = await readFacts(
       {
-        ...(glance === true ? { venue: once(venue(), owner), api: once(api(), owner) } : glance || { venue: venue(), api: api() }),
+        ...(typeof glance === 'object'
+          ? glance
+          : glance
+            ? { venue: once(venue(), owner), api: once(api(), owner) }
+            : { venue: venue(), api: api() }),
         status: up,
         owner,
         rates: ratesOf(owner),
       },
       market,
       early,
+      glance === 'again' ? inCompany() : undefined,
     ).finally(() => underway.set(market, underway.get(market)! - 1));
     // Another account came to stand there meanwhile: these figures may be of both.
     if (stands(owner) !== stood) return { ok: false as const, refusal: ANOTHER_ACCOUNT };
@@ -1808,13 +1817,16 @@ export function createOrders(deps: OrdersDeps) {
         .catch(tellHolds)
         .finally(() => (asking = false));
     }, ASK_AGAIN_MS);
-    const look = setInterval(() => {
+    let look: ReturnType<typeof setTimeout>;
+    const lookAround = () => {
+      look = setTimeout(lookAround, untilBeat(LOOK_MS));
       // the one in front of the person every time, two others of a list in their turn
       const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
       const front = seen.includes(fronts) ? fronts : seen[0];
       const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
-      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, true);
-    }, LOOK_MS);
+      for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
+    };
+    look = setTimeout(lookAround, untilBeat(LOOK_MS));
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
     // What can't be read now is looked at again in a moment.
@@ -1833,7 +1845,7 @@ export function createOrders(deps: OrdersDeps) {
     return () => {
       for (const stop of stops) stop?.();
       clearInterval(again);
-      clearInterval(look);
+      clearTimeout(look);
       window.removeEventListener('storage', other);
     };
   }

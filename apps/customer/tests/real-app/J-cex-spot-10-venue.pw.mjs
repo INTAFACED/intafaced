@@ -24,6 +24,7 @@ import {
   venueRunState,
   venueWrites,
 } from './venue.mjs';
+import { asksOf } from './gathered.mjs';
 
 // J-cex-spot-10 #1 #2 #3 #4 #5 #6 #8 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they
 // pay on their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue
@@ -338,7 +339,7 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
     // show the venue's new rates too, so the list must not be read at all while the reviews are drawn.
     const listReads = [];
     page.on('request', (r) => {
-      if (new URL(r.url()).pathname === '/api/v1/venue/markets') listReads.push(r.url());
+      if (asksOf(r.url()).some((url) => url.pathname === '/api/v1/venue/markets')) listReads.push(r.url());
     });
 
     // Then the venue changes this market's TEST rates (its own control, as a venue publishes a new schedule): the list the

@@ -121,14 +121,11 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
       const next = toUnits(p.markPrice) - (delta * toUnits('1')) / toUnits(p.size);
       expect(next).toBeGreaterThan(toUnits('2600'));
       await mark(fromUnits(next));
-      if (n <= 2)
-        await expect
-          .poll(async () => {
-            const s = await setting();
-            return s.setting.armed && s.topUps.length === n;
-          }, wait)
-          .toBe(true);
-      else await expect.poll(async () => (await setting()).setting.stopped, wait).toMatch(/^(permission_)?cap$/);
+      if (n <= 2) {
+        // The service reads the setting before the history. A pre-crossing armed flag can arrive with a new entry (#18002).
+        await expect.poll(async () => (await setting()).topUps.map((t) => t.state), wait).toEqual(Array(n).fill('added'));
+        await expect.poll(async () => (await setting()).setting.armed, wait).toBe(true);
+      } else await expect.poll(async () => (await setting()).setting.stopped, wait).toMatch(/^(permission_)?cap$/);
       await snapshot(Math.min(n, 2));
     }
   } finally {

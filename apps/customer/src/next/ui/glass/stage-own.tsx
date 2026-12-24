@@ -191,7 +191,11 @@ function Has({ a }: { a: Asset }): JSX.Element {
     whole = all.reduce((n, x) => n + x.v, 0),
     part = whole ? ((all.find((x) => x.id === a.symbol)?.v ?? 0) / whole) * 100 : 0;
   return (
-    <Group name="You own" more={part >= 0.1 ? `${part.toFixed(1)}% of everything you have` : ''} className="has">
+    <Group
+      name="You own"
+      more={part >= 0.1 && !mine.some((h) => h.aside) ? `${part.toFixed(1)}% of everything you have` : ''}
+      className="has"
+    >
       <div className="g-lead">
         <strong>{cash(worth)}</strong>
         <span>

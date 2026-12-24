@@ -7,6 +7,13 @@
     /* what stands at the right of the line, up to their name, needs 320px */
     width: min(900px, 62vw, max(46vw, 100vw - 640px));
   }
+  /* On half a screen it begins at the room's edge and ends before what stands at the right. */
+  @media (max-width: 1100px) {
+    &,
+    &.open {
+      width: calc(100vw - 404px);
+    }
+  }
   & .say {
     animation-duration: 0.5s;
   }

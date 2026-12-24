@@ -2,6 +2,7 @@
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
@@ -420,8 +421,9 @@ export function MoneyRoom(): JSX.Element {
   const waits = moves.filter((m) => m.needs && !m.endedAt),
     going = moves.filter((m) => !m.needs && !m.endedAt),
     done = moves.filter((m) => m.endedAt).slice(0, 6),
-    held = places.reduce((n, p) => n + Number(p.value), 0) || 1,
-    whole100 = hundred(places.map((p) => Number(p.value)));
+    counted = places.filter((p) => !p.aside),
+    held = counted.reduce((n, p) => n + Number(p.value), 0) || 1,
+    whole100 = hundred(counted.map((p) => Number(p.value)));
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const may = plug.money?.mayLeave,
     left = useKnown(may),
@@ -431,7 +433,11 @@ export function MoneyRoom(): JSX.Element {
     lost = hold.is === 'unknown' || (places.length > 0 && unread.length === places.length),
     [main, cents] = (lost || may?.read().is === 'unknown' ? 'Not known' : left ? cash(left) : gap).split('.');
   // A coin without a price has no share in a picture of shares: it is counted beside it, never left out in silence.
-  const blank = new Set((known(hold) ?? []).filter((h) => !h.value && cmp(h.amount, '0') > 0).map((h) => h.asset)).size;
+  const blank = new Set(
+    countedIn(known(hold) ?? [])
+      .filter((h) => !h.value && cmp(h.amount, '0') > 0)
+      .map((h) => h.asset),
+  ).size;
   return (
     <div className="money">
       <Lead
@@ -506,11 +512,11 @@ export function MoneyRoom(): JSX.Element {
             sub={p.where === 'wallet' ? 'Only you' : p.keptBy}
             mid={
               <span className="fill">
-                <i style={{ width: Number(p.value) > 0 ? `${Math.max(1.5, (Number(p.value) / held) * 100)}%` : 0 }} />
+                <i style={{ width: !p.aside && Number(p.value) > 0 ? `${Math.max(1.5, (Number(p.value) / held) * 100)}%` : 0 }} />
               </span>
             }
             b={p.read === 'unknown' ? 'Not read' : cash(p.value)}
-            d={p.read === 'unknown' ? '' : <span className="dim">{whole100[places.indexOf(p)]}%</span>}
+            d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : `${whole100[counted.indexOf(p)]}%`}</span>}
           />
         ))}
         {gaps.map((g) => (
