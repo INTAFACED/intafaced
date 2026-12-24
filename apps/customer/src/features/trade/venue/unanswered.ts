@@ -109,7 +109,8 @@ export function holdBook(owner: string, box: Box = localStorage) {
   };
   const list = () => all().filter((one) => isHere(one) !== false);
   const ended = (): Told[] => parsed(box.getItem(toldKey) ?? '[]', z.array(toldSchema)) ?? [];
-  const told = () => ended().filter((one) => isHere(one) === true);
+  /** One without an account is from before it was noted. Where the exchange names one now, nobody can say whose it was, so it isn't told on either. */
+  const told = () => ended().filter((one) => isHere(one) === true && (one.account !== undefined || accountStanding(owner) === null));
   const tell = (next: Told[]) => box.setItem(toldKey, JSON.stringify(next.slice(0, 20)));
   const drop = (review: string) => box.removeItem(`${heldKey}${review}`);
   return {
