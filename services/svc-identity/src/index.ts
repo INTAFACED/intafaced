@@ -79,7 +79,6 @@ import { createSessionRevokeRouter } from './session-revoke-router.js';
 import { createListSessionsRouter } from './list-sessions-router.js';
 import { createPanicRevokeRouter } from './panic-revoke-router.js';
 import { createApiKeyProductRouter } from './api-key-product-router.js';
-import { createDisableUserRouter } from './disable-user-router.js';
 import { FounderControls, parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
 import { registerCurrentAuthorityDoor } from './controls/current-authority-door.js';
@@ -100,7 +99,6 @@ import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
 import { OperationIdentityDecisions } from './controls/operation-identity-decisions.js';
 import { createOperationIdentityRouter } from './controls/operation-identity-router.js';
-import { createLimitFeeTierRouter } from './limit-fee-tier-router.js';
 import { SavedRecipientService } from './saved-recipients.js';
 import { createSavedRecipientsRouter } from './saved-recipients.router.js';
 import { ApiVersionDefaults, createApiVersionRouter } from './api-version-default.js';
@@ -162,7 +160,6 @@ import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
 import { installApiKeyAttribution } from './auth/four-eyes.js';
 import { installFreezeDualControl, installPrivilegedDualControl } from './auth/privileged-dual-control.js';
-import { installLimitFeeTierDualControl } from './rank/limit-fee-tier.js';
 import { requestMetaAls } from './auth/request-meta.js';
 import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js';
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
@@ -704,7 +701,6 @@ const closure = new AccountClosureService({
 account.email.useOnConfirmed((userId) => auth.claimConfirmedEmailInvites(userId));
 installPrivilegedDualControl(auth, actionApprovals);
 installFreezeDualControl(freeze, actionApprovals);
-installLimitFeeTierDualControl(rank, sql, actionApprovals);
 
 const social = new SocialSignin(sql, { providers: new Map(), flowTtlSeconds: env.IDENTITY_SOCIAL_FLOW_TTL_SECONDS });
 
@@ -804,7 +800,6 @@ export const appRouter = mergeRouters(
   createListSessionsRouter(sql),
   createPanicRevokeRouter(sql),
   createApiKeyProductRouter(auth),
-  createDisableUserRouter(founderControls),
   createFounderControlsRouter(founderControls, customerDetails, accountLimits),
   createOperatorOpsRouter(sql),
   createPreferencesRouter(sql, {
@@ -838,7 +833,6 @@ export const appRouter = mergeRouters(
       registerAccount: (input, claim) => auth.registerInvitedStaff(input, claim),
     }),
   }),
-  createLimitFeeTierRouter(sql, rank, actionApprovals),
   createSavedRecipientsRouter(new SavedRecipientService(sql)),
   createApiVersionRouter(new ApiVersionDefaults(sql)),
   createDeveloperSupportRouter(sql),
@@ -891,9 +885,6 @@ export const appRouter = mergeRouters(
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {
     privilegedUserIds: founderPair ?? [],
-    verifyFactor: async (input) => {
-      await auth.stepUp(input);
-    },
     assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
   }),
   createStepUpRouter(customerStepUp),

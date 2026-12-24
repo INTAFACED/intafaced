@@ -71,9 +71,6 @@ const auth = {
   async approveKycRecord() {
     throw new Error('approveKycRecord must not run');
   },
-  async assertSubAccountOwned() {
-    throw new Error('assertSubAccountOwned must not run');
-  },
   async getSubAccountOwnership() {
     throw new Error('getSubAccountOwnership must not run');
   },
@@ -127,12 +124,10 @@ async function post(
 }
 
 const publicSubmit = { tier: 'basic', jurisdiction: 'DE' };
-const orderAssert = { subAccountId: SUB };
 const adminApprove = { recordId: RECORD };
 
 const trpcDoors = [
   { name: 'public', path: 'kyc.submit', payload: publicSubmit, badScope: ['identity:read'] as const },
-  { name: 'order-like', path: 'subAccounts.assertOwned', payload: orderAssert, badScope: ['identity:read'] as const },
   { name: 'admin', path: 'kyc.approve', payload: adminApprove, badScope: ['identity:write'] as const },
 ] as const;
 

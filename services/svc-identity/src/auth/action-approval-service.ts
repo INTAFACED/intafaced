@@ -6,13 +6,7 @@ import type {
   ActionApprovalPolicyEntry,
   ActionApprovalProposeInput,
 } from '@intafaced/contracts';
-import {
-  SAME_PERSON_APPROVAL_TTL_SECONDS,
-  isConsumableApproval,
-  isSamePersonActionType,
-  namesAreNotActionApproval,
-  samePersonTargetService,
-} from '@intafaced/contracts/action-approval';
+import { isConsumableApproval, isSamePersonActionType, namesAreNotActionApproval } from '@intafaced/contracts/action-approval';
 import {
   ACTION_APPROVAL_ALREADY_APPROVED,
   ACTION_APPROVAL_AUDIENCE_MISMATCH,
@@ -35,7 +29,6 @@ import {
   newApprovalIds,
   toActionApproval,
 } from './action-approval-store.js';
-import { stepUpPurposeOf } from './passkey-purposes.js';
 
 const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
 
@@ -56,7 +49,6 @@ export type ActionApprovalErrorCode =
   | 'action_approval.trade_ops_only'
   | 'action_approval.founder_only'
   | 'action_approval.founders_unavailable'
-  | 'action_approval.type_not_same_person'
   | 'action_approval.already_terminal'
   | typeof ACTION_APPROVAL_POLICY_UNSET
   | typeof ACTION_APPROVAL_POLICY_CHANGED
@@ -128,37 +120,6 @@ export class ActionApprovalService {
       approvedAt: null,
       consumedAt: null,
       ...(governed ? { approvalsRequired: governed.requiredApprovals, policyHash: governed.version, approvalsGiven: 0 } : {}),
-    };
-    return toActionApproval(await this.store.insert(row));
-  }
-
-  async createSamePerson(
-    principal: { readonly userId: string; readonly sessionId: string },
-    input: { readonly actionType: string; readonly payloadHash: string },
-  ): Promise<ActionApproval> {
-    if (!isSamePersonActionType(input.actionType) || stepUpPurposeOf(input.actionType) !== 'money_out') {
-      throw new ActionApprovalError('this action type does not take a same-person step-up', 'action_approval.type_not_same_person');
-    }
-    const now = this.clock();
-    const approvalId = newApprovalIds().approvalId;
-    const row: StoredApproval = {
-      approvalId,
-      actionType: input.actionType,
-      targetService: samePersonTargetService(input.actionType),
-      targetId: input.actionType,
-      expectedVersion: '1',
-      payloadHash: input.payloadHash,
-      requesterId: principal.userId,
-      approverId: principal.userId,
-      policyVersion: 'step-up-v1',
-      operationId: approvalId,
-      status: 'APPROVED',
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + SAME_PERSON_APPROVAL_TTL_SECONDS * 1000),
-      approvedAt: now,
-      consumedAt: null,
-      kind: 'same_person',
-      sessionId: principal.sessionId,
     };
     return toActionApproval(await this.store.insert(row));
   }

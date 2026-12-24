@@ -184,10 +184,6 @@
       "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"rail\":\"withdrawal\",\"assetId\":\"1\",\"perTx\":\"1.50\",\"rolling24h\":\"1.50\",\"expiresAt\":\"2026-01-01T00:00:00Z\",\"reason\":\"placeholderx\",\"expectedVersion\":\"1\"}",
       "sample-nulls": "{\"requestId\":null,\"userId\":null,\"rail\":null,\"assetId\":null,\"perTx\":null,\"rolling24h\":null,\"expiresAt\":null,\"reason\":null,\"expectedVersion\":null}"
     },
-    "accountControls.listRestricted": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
     "accountControls.operatorEntitlement": {
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"userId\":null}"
@@ -247,10 +243,6 @@
     "actionApproval.consumeForEdge": {
       "sample": "{\"approvalId\":\"placeholder\",\"operationId\":\"placeholder\",\"payloadHash\":\"placeholder\",\"targetService\":\"placeholder\",\"targetId\":\"placeholder\",\"expectedVersion\":\"placeholder\"}",
       "sample-nulls": "{\"approvalId\":null,\"operationId\":null,\"payloadHash\":null,\"targetService\":null,\"targetId\":null,\"expectedVersion\":null}"
-    },
-    "actionApproval.createSamePerson": {
-      "sample": "{\"actionType\":\"bank.step_up.transfers.toUser\",\"payloadHash\":\"x\"}",
-      "sample-nulls": "{\"actionType\":null,\"payloadHash\":null}"
     },
     "actionApproval.get": {
       "sample": "{\"approvalId\":\"placeholder\"}",
@@ -556,10 +548,6 @@
       "sample": "null",
       "sample-nulls": "null"
     },
-    "auth.passwordResetChannel": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "auth.passwordResetLimits": {
       "sample": "null",
       "sample-nulls": "null"
@@ -643,14 +631,6 @@
     "authKeys.state": {
       "sample": "null",
       "sample-nulls": "null"
-    },
-    "changeFeeTier": {
-      "sample": "{\"rank\":0,\"feeDiscountBps\":0}",
-      "sample-nulls": "{\"rank\":null,\"feeDiscountBps\":null}"
-    },
-    "changeLimit": {
-      "sample": "{\"rank\":0,\"p2pLimitMultiplier\":1}",
-      "sample-nulls": "{\"rank\":null,\"p2pLimitMultiplier\":null}"
     },
     "compliance.freezeIdentity": {
       "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}",
@@ -767,10 +747,6 @@
     "deviceKey.view": {
       "sample": "{}",
       "sample-nulls": "{}"
-    },
-    "disableUser": {
-      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}",
-      "sample-nulls": "{\"requestId\":null,\"target\":null,\"action\":null,\"reason\":null,\"expectedVersion\":null}"
     },
     "exchangeApiKeyForAccount": {
       "sample": "{\"key\":\"placeholder\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}",
@@ -1363,14 +1339,6 @@
     "subAccountFrozen.set": {
       "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\",\"frozen\":0}",
       "sample-nulls": "{\"subAccountId\":null,\"frozen\":null}"
-    },
-    "subAccounts.assertOwned": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "subAccounts.assertTransferDoor": {
-      "sample": "{}",
-      "sample-nulls": "{}"
     },
     "subAccounts.assets": {
       "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}",

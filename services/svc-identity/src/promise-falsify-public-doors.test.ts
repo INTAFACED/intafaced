@@ -12,12 +12,11 @@ import {
   signPrincipalHeader,
   verifyServiceHeaders,
 } from '@intafaced/contracts';
-import { AuthError, publishedSubAccountsListLimit, type AuthService } from './auth/auth-service.js';
+import { publishedSubAccountsListLimit, type AuthService } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } from './boot.testkit.js';
 import { createIdentityRouter } from './router.js';
 import { stubActionApprovals } from './auth/privileged-dual-control.js';
-import { userCopy } from './user-copy.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -90,45 +89,6 @@ class MemorySubAccountAuth {
     const row = this.books.get(subAccountId);
     if (!row) return null;
     return { id: row.id, parentUserId: row.parentUserId, revoked: row.revoked };
-  }
-
-  async assertSubAccountOwned(userId: string, subAccountId: string | null | undefined): Promise<{ id: string; parentUserId: string }> {
-    const id = typeof subAccountId === 'string' ? subAccountId.trim() : '';
-    if (!id) {
-      throw new AuthError(
-        'Sub-account id is required — a missing id is a refusal, never a default to primary',
-        'auth.sub_account_required',
-      );
-    }
-    const row = await this.getSubAccountOwnership(id);
-    if (!row || row.parentUserId !== userId) {
-      throw new AuthError('Sub-account not found or not owned by caller', 'auth.sub_account_denied');
-    }
-    if (row.revoked) {
-      throw new AuthError('Sub-account is revoked', 'auth.sub_account_revoked');
-    }
-    return { id: row.id, parentUserId: row.parentUserId };
-  }
-
-  async assertSubAccountTransferDoor(
-    userId: string,
-    fromSubAccountId: string | null | undefined,
-    toSubAccountId: string | null | undefined,
-  ): Promise<{ fromId: string; toId: string }> {
-    const fromId = typeof fromSubAccountId === 'string' ? fromSubAccountId.trim() : '';
-    const toId = typeof toSubAccountId === 'string' ? toSubAccountId.trim() : '';
-    if (!fromId || !toId) {
-      throw new AuthError(
-        'Both from and to sub-account ids are required — a missing id is a refusal, never a default to primary',
-        'auth.sub_account_required',
-      );
-    }
-    if (fromId === toId) {
-      throw new AuthError('A transfer needs two different sub-accounts', 'auth.sub_account_same');
-    }
-    const from = await this.assertSubAccountOwned(userId, fromId);
-    const to = await this.assertSubAccountOwned(userId, toId);
-    return { fromId: from.id, toId: to.id };
   }
 }
 
@@ -234,16 +194,6 @@ afterAll(async () => {
   await app.close();
 });
 
-async function post(
-  app: FastifyInstance,
-  path: string,
-  input: Record<string, unknown> | undefined,
-  headers: Record<string, string> = signedHeaders(),
-): Promise<{ statusCode: number; body: WireBody }> {
-  const res = await app.inject({ method: 'POST', url: `/trpc/${path}`, headers, payload: input ?? {} });
-  return { statusCode: res.statusCode, body: res.json() as WireBody };
-}
-
 async function get(
   app: FastifyInstance,
   path: string,
@@ -283,34 +233,7 @@ describe('D26-P2-12 refuse-closed identity money doors (no invent balances)', ()
   );
 });
 
-describe('D26-P2-12 public doors — ownership gate over mounted tRPC', () => {
-  it('assertOwned refuses foreign and ghost with the same denied shape (no existence oracle)', async () => {
-    const theirs = await books.createSubAccount(STRANGER, 'theirs');
-    const foreign = await post(app, 'subAccounts.assertOwned', { subAccountId: theirs.id });
-    const ghost = await post(app, 'subAccounts.assertOwned', { subAccountId: GHOST });
-
-    expect(foreign.statusCode).toBe(403);
-    expect(ghost.statusCode).toBe(403);
-    expect(foreign.body.error?.data?.code).toBe('FORBIDDEN');
-    expect(ghost.body.error?.data?.code).toBe('FORBIDDEN');
-    expect(foreign.body.error?.message).toBe(ghost.body.error?.message);
-    expect(foreign.body.error?.message).toBe(userCopy('auth.sub_account_denied'));
-  });
-});
-
 describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
-  it('assertTransferDoor refuses a foreign to-leg (cross-parent leak)', async () => {
-    const mine = await books.createSubAccount(OWNER, 'from');
-    const theirs = await books.createSubAccount(STRANGER, 'to');
-    const { statusCode, body } = await post(app, 'subAccounts.assertTransferDoor', {
-      fromSubAccountId: mine.id,
-      toSubAccountId: theirs.id,
-    });
-    expect(statusCode).toBe(403);
-    expect(body.error?.data?.code).toBe('FORBIDDEN');
-    expect(body.error?.message).toBe(userCopy('auth.sub_account_denied'));
-  });
-
   it('list is parent-scoped — stranger does not see owner books; no balance fields', async () => {
     const mine = await books.createSubAccount(OWNER, 'mine');
     await books.createSubAccount(STRANGER, 'theirs');

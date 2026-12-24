@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { staticFounderDirectory } from './action-approval-audience.js';
 import { ActionApprovalService } from './action-approval-service.js';
-import { MemoryActionApprovalStore } from './action-approval-store.js';
+import { MemoryActionApprovalStore, type StoredApproval } from './action-approval-store.js';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -16,16 +17,33 @@ function refusal(call: Promise<unknown>): Promise<unknown> {
   );
 }
 
+function approvedStepUp(payloadHash: string): StoredApproval {
+  const approvalId = randomUUID();
+  return {
+    approvalId,
+    operationId: approvalId,
+    actionType: 'bank.step_up.ownMoves.toWallet',
+    targetService: 'svc-bank',
+    targetId: 'bank.step_up.ownMoves.toWallet',
+    expectedVersion: '1',
+    payloadHash,
+    requesterId: A,
+    approverId: A,
+    policyVersion: 'step-up-v1',
+    status: 'APPROVED',
+    createdAt: NOW,
+    expiresAt: new Date(NOW.getTime() + 300_000),
+    approvedAt: NOW,
+    consumedAt: null,
+    kind: 'same_person',
+    sessionId: S1,
+  };
+}
+
 async function consumedOnce() {
-  const service = new ActionApprovalService(
-    new MemoryActionApprovalStore(),
-    { ttlSeconds: 300, founders: staticFounderDirectory([A, B]) },
-    () => NOW,
-  );
-  const stepUp = await service.createSamePerson(
-    { userId: A, sessionId: S1 },
-    { actionType: 'bank.step_up.ownMoves.toWallet', payloadHash: 'sha256:withdraw-1' },
-  );
+  const store = new MemoryActionApprovalStore();
+  const service = new ActionApprovalService(store, { ttlSeconds: 300, founders: staticFounderDirectory([A, B]) }, () => NOW);
+  const stepUp = await store.insert(approvedStepUp('sha256:withdraw-1'));
   const base = {
     approvalId: stepUp.approvalId,
     operationId: stepUp.operationId,

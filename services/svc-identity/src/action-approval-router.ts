@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import {
-  SAME_PERSON_ACTION_TYPES,
-  type SamePersonActionType,
-  actionApprovalConsumeInputSchema,
-  actionApprovalSchema,
-} from '@intafaced/contracts/action-approval';
-import { type DeviceApprovalBinding, type WithdrawTokenApproval, withdrawTokenApprovalSchema } from '@intafaced/contracts/device-signature';
+import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { protectedProcedure, router, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError as GuardError, hasScope, requireMfa } from '@intafaced/auth';
 import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
@@ -18,10 +12,7 @@ import {
   isTradeOpsOperatorPrincipal,
   type ApprovalSubject,
 } from './auth/action-approval-audience.js';
-import { AuthError, type AuthService } from './auth/auth-service.js';
-import { stepUpPurposeOf } from './auth/passkey-purposes.js';
 import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
-import { userCopy } from './user-copy.js';
 import {
   IDENTITY_ACTION_APPROVAL_REJECT,
   IDENTITY_ACTION_APPROVAL_PROPOSE,
@@ -29,80 +20,6 @@ import {
   IDENTITY_ACTION_APPROVAL_POLICIES,
   IDENTITY_ACTION_APPROVAL_REVOKE,
 } from '@intafaced/contracts/identity-action-approval-records';
-
-export type SamePersonFactorVerifier = (input: {
-  readonly userId: string;
-  readonly sessionId: string;
-  readonly totpCode?: string;
-  readonly webauthn?: Parameters<AuthService['stepUp']>[0]['webauthn'];
-  readonly deviceApproval?: WithdrawTokenApproval;
-  readonly deviceBinding?: DeviceApprovalBinding;
-}) => Promise<void>;
-
-const inlineSchema1 = z.object({
-  id: z.string().min(1),
-  rawId: z.string().min(1),
-  type: z.literal('public-key'),
-  response: z.object({
-    clientDataJSON: z.string().min(1),
-    authenticatorData: z.string().min(1),
-    signature: z.string().min(1),
-    userHandle: z.string().nullish(),
-  }),
-  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-});
-
-const webauthnShape = () => inlineSchema1;
-
-type MoneyOutSamePersonActionType = Exclude<SamePersonActionType, `identity.step_up.${string}`>;
-
-function moneyOutSamePersonActionTypes(): [MoneyOutSamePersonActionType, ...MoneyOutSamePersonActionType[]] {
-  const [first, ...rest] = SAME_PERSON_ACTION_TYPES.filter((t): t is MoneyOutSamePersonActionType => stepUpPurposeOf(t) === 'money_out');
-  if (!first) throw new Error('SAME_PERSON_ACTION_TYPES has no money-out types');
-  return [first, ...rest];
-}
-
-const MONEY_OUT_SAME_PERSON_ACTION_TYPES = moneyOutSamePersonActionTypes();
-
-const samePersonCreateInput = z
-  .object({
-    actionType: z.enum(MONEY_OUT_SAME_PERSON_ACTION_TYPES),
-    payloadHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
-    totpCode: z
-      .string()
-      .regex(/^\d{6}$/)
-      .optional(),
-    webauthn: webauthnShape().optional(),
-    deviceApproval: withdrawTokenApprovalSchema.optional(),
-  })
-  .strict()
-  .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
-    message: 'Provide exactly one of totpCode or webauthn',
-  });
-
-function factorToTrpc(err: AuthError): TRPCError {
-  const message = userCopy(err.code);
-  switch (err.code) {
-    case 'auth.mfa_invalid':
-    case 'auth.webauthn_invalid':
-    case 'auth.mfa_required':
-    case 'auth.session_invalid':
-    case 'auth.session_reused':
-      return new TRPCError({ code: 'UNAUTHORIZED', message, cause: err });
-    case 'auth.too_many_attempts':
-      return new TRPCError({ code: 'TOO_MANY_REQUESTS', message, cause: err });
-    case 'auth.mfa_not_enrolled':
-    case 'auth.webauthn_not_enrolled':
-    case 'auth.device_signature_required':
-    case 'auth.device_signature_invalid':
-    case 'auth.account_frozen':
-      return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
-    case 'auth.not_found':
-      return new TRPCError({ code: 'NOT_FOUND', message, cause: err });
-    default:
-      return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
-  }
-}
 
 function toTrpc(err: unknown): never {
   if (err instanceof GuardError) {
@@ -125,12 +42,11 @@ function toTrpc(err: unknown): never {
           ? 'FORBIDDEN'
           : err.code === 'action_approval.founders_unavailable'
             ? 'SERVICE_UNAVAILABLE'
-            : err.code === 'action_approval.type_not_same_person' || err.code === 'action_approval.type_not_four_eyes'
+            : err.code === 'action_approval.type_not_four_eyes'
               ? 'BAD_REQUEST'
               : 'PRECONDITION_FAILED';
     throw new TRPCError({ code, message: `${err.message} [${err.code}]`, cause: err });
   }
-  if (err instanceof AuthError) throw factorToTrpc(err);
   if (err instanceof TradeIdentityAuthError) {
     throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
   }
@@ -142,7 +58,6 @@ const inlineSchema2 = z.object({ approvalId: z.string().min(1).max(128) });
 export function createActionApprovalRouter(
   svc: ActionApprovalService,
   deps: {
-    readonly verifyFactor?: SamePersonFactorVerifier;
     readonly privilegedUserIds?: readonly string[];
     readonly assertStaffSessionLive?: (sessionId: string, userId: string) => Promise<void>;
   } = {},
@@ -199,35 +114,6 @@ export function createActionApprovalRouter(
 
   return router({
     actionApproval: router({
-      createSamePerson: protectedProcedure
-        .input(samePersonCreateInput)
-        .output(actionApprovalSchema)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            if (!deps.verifyFactor) {
-              throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'step-up factor verification is not wired' });
-            }
-            if (ctx.principal.kid || ctx.principal.sub_account) {
-              throw new TRPCError({ code: 'FORBIDDEN', message: 'API keys and sub-accounts cannot create step-up approvals' });
-            }
-            await deps.verifyFactor({
-              userId: ctx.principal.userId,
-              sessionId: ctx.principal.sid,
-              ...(input.totpCode ? { totpCode: input.totpCode } : {}),
-              ...(input.webauthn ? { webauthn: input.webauthn } : {}),
-              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
-              deviceBinding: { scope: input.actionType, payloadHash: input.payloadHash },
-            });
-            return await svc.createSamePerson(
-              { userId: ctx.principal.userId, sessionId: ctx.principal.sid },
-              { actionType: input.actionType, payloadHash: input.payloadHash },
-            );
-          } catch (err) {
-            if (err instanceof TRPCError) throw err;
-            toTrpc(err);
-          }
-        }),
-
       propose: mountRecord(
         IDENTITY_ACTION_APPROVAL_PROPOSE,
         async ({ ctx, input }) => {

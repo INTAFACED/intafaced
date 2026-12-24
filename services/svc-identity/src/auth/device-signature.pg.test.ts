@@ -4,8 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
-import { verifyAccessToken } from '@intafaced/auth';
-import type { Context, SamePersonActionType } from '@intafaced/contracts';
+import type { SamePersonActionType } from '@intafaced/contracts';
 import { agentLimitsStepUpFields, ownAgentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
 import {
@@ -23,7 +22,6 @@ import {
 } from '@intafaced/contracts/device-signature';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { createActionApprovalRouter } from '../action-approval-router.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
 import { AuthService } from './auth-service.js';
@@ -240,15 +238,6 @@ if (!(await postgresAvailable(URL))) {
   }
   type User = Awaited<ReturnType<typeof newUser>>;
 
-  async function ctxOf(user: User): Promise<Context> {
-    return {
-      principal: await verifyAccessToken(user.session.accessToken, tokenConfig),
-      service: null,
-      region: 'DE',
-      requestId: 'req-device-signature',
-    };
-  }
-
   async function addKey(user: User) {
     const pair = hybridPair();
     const fingerprint = await hybridKeyFingerprint(pair.publicKey);
@@ -371,15 +360,16 @@ if (!(await postgresAvailable(URL))) {
       await expect(complete({ keyId: key.keyId, signature: hybridPair().sign(message) })).rejects.toMatchObject({
         code: 'step_up.device_signature_invalid',
       });
-      const elsewhere = deviceApprovalMessage({
-        keyId: key.keyId,
-        challengeId: crypto.randomUUID(),
-        scope,
-        payloadHash: begun.payloadHash,
-      });
-      await expect(complete({ keyId: key.keyId, signature: key.sign(elsewhere) })).rejects.toMatchObject({
-        code: 'step_up.device_signature_invalid',
-      });
+      const asked = { keyId: key.keyId, challengeId: begun.challengeId, scope, payloadHash: begun.payloadHash };
+      for (const elsewhere of [
+        { ...asked, challengeId: crypto.randomUUID() },
+        { ...asked, payloadHash: `sha256:${'b'.repeat(64)}` },
+        { ...asked, ...WITHDRAW_TOKEN_APPROVAL },
+      ]) {
+        await expect(complete({ keyId: key.keyId, signature: key.sign(deviceApprovalMessage(elsewhere)) })).rejects.toMatchObject({
+          code: 'step_up.device_signature_invalid',
+        });
+      }
       await expect(complete({ keyId: crypto.randomUUID(), signature: good })).rejects.toMatchObject({
         code: 'step_up.device_signature_invalid',
       });
@@ -403,11 +393,11 @@ if (!(await postgresAvailable(URL))) {
     const totpCode = code(user.secret);
     const stepUp = (deviceApproval?: unknown) =>
       auth.stepUp({ ...user.who, totpCode, ...(deviceApproval ? { deviceApproval: deviceApproval as never } : {}) });
-    const asked = async () => {
+    const asked = async (binding: { scope: string; payloadHash: string } = WITHDRAW_TOKEN_APPROVAL) => {
       const challenge = await deviceKeys.challenge(user.principal);
       if (!challenge.required) throw new Error('a device with a key is asked to sign');
       const { keyId, challengeId } = challenge;
-      const good = key.sign(deviceApprovalMessage({ keyId, challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
+      const good = key.sign(deviceApprovalMessage({ keyId, challengeId, ...binding }));
       return { keyId, challengeId, good };
     };
     await expect(stepUp()).rejects.toMatchObject({ code: 'auth.device_signature_required' });
@@ -420,61 +410,15 @@ if (!(await postgresAvailable(URL))) {
       const { good, ...rest } = await asked();
       await expect(stepUp({ ...rest, signature: spoil(good) })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
     }
+    const { good: forAnother, ...another } = await asked({
+      scope: 'pay.step_up.payoutDestination.set',
+      payloadHash: `sha256:${'a'.repeat(64)}`,
+    });
+    await expect(stepUp({ ...another, signature: forAnother })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
     const { good, ...rest } = await asked();
     const token = await stepUp({ ...rest, signature: good });
     expect(token.scopes).toContain('trade:withdraw');
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
-  });
-
-  it('actionApproval.createSamePerson approves on a keyed device only with its signature over this action and payload (#13842)', async () => {
-    const user = await newUser();
-    const key = await addKey(user);
-    const { actionApproval } = createActionApprovalRouter(approvals, {
-      privilegedUserIds: [],
-      verifyFactor: async (input) => void (await auth.stepUp(input)),
-    }).createCaller(await ctxOf(user));
-    const actionType = 'pay.step_up.payoutDestination.set';
-    const payloadHash = `sha256:${'a'.repeat(64)}`;
-    const signed = async (binding: { scope: string; payloadHash: string }) => {
-      const challenge = await deviceKeys.challenge(user.principal);
-      if (!challenge.required) throw new Error('a device with a key is asked to sign');
-      const { keyId, challengeId } = challenge;
-      return { keyId, challengeId, signature: key.sign(deviceApprovalMessage({ keyId, challengeId, ...binding })) };
-    };
-    const UNSPENT = '000000';
-    const approved = async () => db.sql`SELECT 1 FROM action_approvals WHERE action_type = ${actionType} AND payload_hash = ${payloadHash}`;
-
-    await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(await approved()).toHaveLength(0);
-
-    for (const binding of [{ scope: actionType, payloadHash: `sha256:${'b'.repeat(64)}` }, WITHDRAW_TOKEN_APPROVAL]) {
-      const deviceApproval = await signed(binding);
-      await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
-        code: 'FORBIDDEN',
-      });
-    }
-    for (const half of ['mldsa', 'p256'] as const) {
-      const { signature, ...rest } = await signed({ scope: actionType, payloadHash });
-      await expect(
-        actionApproval.createSamePerson({
-          actionType,
-          payloadHash,
-          totpCode: UNSPENT,
-          deviceApproval: { ...rest, signature: flip(signature, half) },
-        }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    }
-    expect(await approved()).toHaveLength(0);
-
-    const deviceApproval = await signed({ scope: actionType, payloadHash });
-    const approval = await actionApproval.createSamePerson({ actionType, payloadHash, totpCode: code(user.secret), deviceApproval });
-    expect(approval).toMatchObject({ actionType, payloadHash, status: 'APPROVED' });
-    expect(await approved()).toHaveLength(1);
-    await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
   });
 
   it('a removed device holds no key, so its key no longer signs and is no longer asked for', async () => {

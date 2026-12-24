@@ -165,7 +165,6 @@ if (!available) {
       }),
       createActionApprovalRouter(partial<ActionApprovalService>(approvals), {
         privilegedUserIds: [firstId, secondId],
-        verifyFactor: async () => undefined,
         assertStaffSessionLive: liveStaff,
       }),
     );

@@ -42,7 +42,6 @@ import { createSessionRevokeRouter } from './session-revoke-router.js';
 import { createListSessionsRouter } from './list-sessions-router.js';
 import { createPanicRevokeRouter } from './panic-revoke-router.js';
 import { createApiKeyProductRouter } from './api-key-product-router.js';
-import { createDisableUserRouter } from './disable-user-router.js';
 import { parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
@@ -55,7 +54,6 @@ import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
 import { OperationIdentityDecisions } from './controls/operation-identity-decisions.js';
 import { createOperationIdentityRouter } from './controls/operation-identity-router.js';
-import { createLimitFeeTierRouter } from './limit-fee-tier-router.js';
 import { SavedRecipientService } from './saved-recipients.js';
 import { createSavedRecipientsRouter } from './saved-recipients.router.js';
 import { createHandleRouter } from './profile/handle-router.js';
@@ -288,7 +286,6 @@ export function createReplayIdentityRouter() {
     createListSessionsRouter(sql),
     createPanicRevokeRouter(sql),
     createApiKeyProductRouter(auth),
-    createDisableUserRouter(founderControls),
     createFounderControlsRouter(founderControls, stub('customerDetails'), stub('accountLimits')),
     createOperatorOpsRouter(sql),
     createPreferencesRouter(sql, {
@@ -325,7 +322,6 @@ export function createReplayIdentityRouter() {
           (auth as { registerInvitedStaff: (i: unknown, c: unknown) => never }).registerInvitedStaff(input, claim),
       }),
     }),
-    createLimitFeeTierRouter(sql, rank, actionApprovals),
     createSavedRecipientsRouter(new SavedRecipientService(sql)),
     createHandleRouter(new HandleSettingsService(sql, env.IDENTITY_HANDLE_CHANGE_MAX ?? null)),
     createReceiveContactsRouter(
@@ -378,9 +374,6 @@ export function createReplayIdentityRouter() {
     createDeathNoticesRouter(() => ({ sql, now: () => new Date('2026-06-01T00:00:00.000Z') })),
     createActionApprovalRouter(actionApprovals, {
       privilegedUserIds: founderPair ?? [],
-      verifyFactor: async (input) => {
-        await (auth as { stepUp: (i: unknown) => Promise<never> }).stepUp(input);
-      },
       assertStaffSessionLive: replayStaffSessionLive,
     }),
     createStepUpRouter(stub('customerStepUp')),
@@ -778,8 +771,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '125cd0ab8cde2229c1271cca0a55cfdfdc05bdeb21b4df163a59dc29a176c58e';
-const EXPECTED_INPUTS_SHA256 = 'deb9c721d06ba04e7a622c549264e132b319b51918187d84e9e3e4a27d8a1f2d';
+const EXPECTED_CALLERS_SHA256 = 'ab08250b825b680333a576b2eb15e6d3aee6813b7802ce28fbc601dffd9cd576';
+const EXPECTED_INPUTS_SHA256 = '4731de9c61cf6bcbfbcbf6df8745cd11f0a0fe8ce5d9f3d4e79d4d9438fb77e1';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -850,7 +843,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'accountControls.limitsClear': 'f9c8bcf63531bb8dededff96a329886957fa9d9a661148970ffe738692bb7f17',
   'accountControls.limitsHistory': '6ba3a6afee59e3209936ca8eee5bfa3d7017c134c377b931d86bef34c0707a97',
   'accountControls.limitsSet': '71aca2bf11e3ca869e14821cda1afe4d02681f5ff9f02c88b890900055b7d413',
-  'accountControls.listRestricted': '7cb583027ab1e8dc049fad18e128137fc78d92d644600efd7459a374bd625267',
   'accountControls.operatorEntitlement': '289b8fea37094b2cbd10d2012435737691329b6b8fbafd4b04a9757a2316cf48',
   'accountControls.operatorStatus': 'e21e962f074ac9e5bc117c3718ad5e96e334cd18d1beda5b0db8bad2bfa68e5f',
   'accountControls.serviceOperatorEntitlement': 'd382fac2adeecb7d3399ccb1d49fc3880cc441ea82873f27a73ee2663128daf6',
@@ -866,7 +858,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'actionApproval.approve': '67dc7d3428e043fec96d8852cdb5f53e3b60f8e660586196072071f223d22d78',
   'actionApproval.consume': '58c61bbef3a6ba8d07ebcffd2787048ed8a90f5c58eb013ed4521a089e3fb2fc',
   'actionApproval.consumeForEdge': '23ac668aa347c4367fc4050849b4f3e38494fe190ddc617249bafc87bc3e9dff',
-  'actionApproval.createSamePerson': 'b6efc71f6ad115d0abe04be02e6e5b9a3bc8fbe428268a85faa8134b8edca5b9',
   'actionApproval.get': '9bfee85831602a37f0f96d6fbd6164d0ef3622d5dd80f7fb4468f77b0359e80e',
   'actionApproval.list': '5a50da4e4cef39a3f2c2b069325041bf6e9fdc8d44c76c18b1718f6b0ab8dfc9',
   'actionApproval.policies': 'b27ad62e9cd498b50ed810df91c345cb063a7b1c01d2dcc8ac35aeb394df1642',
@@ -943,7 +934,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'auth.oauthComplete': 'a35fc991fbbc97ba8fe8be38d5e7eb8a4090f99baa2d7aab4dc5f6164b6c0c7f',
   'auth.oauthStart': 'c09c12fb42ec2c154f582f357b951cba567fee85e7b4ba9dc94471a7d0b74b41',
   'auth.ownerProofOptions': 'f2fefa2c8d738756d61b4e1cf3e2abbed58de06602b0ecac6ccd5f05151c0586',
-  'auth.passwordResetChannel': 'de7d67c70472eeada9bbb5b97dcd1c227679f61af7277f61e2848c54e4a351a1',
   'auth.passwordResetLimits': '78541e01363b3c73c4bd97876bdcd9626a8dded0fb9787060c31fc2263869ed6',
   'auth.refresh': '69fe3082ea42d4cd9f40753fa397583948400c211936f1cc20bee103093b5bc5',
   'auth.register': 'ef7e54afe5a0eee4354bf2598968975cea9e8d4328057cbc1f1faaea1ba29be4',
@@ -965,8 +955,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'authKeys.removeOld': 'd2a636efa829660acd6f4edd4d004fc88bd2c1965f9e9849d2c401399228d22d',
   'authKeys.rotate': '0091d7aded7f78052840c8d399c8a1526b34266095bda29c35de09999e426535',
   'authKeys.state': '31bda13e8fe68debbc066396b28728390fcd2ce3b6307774bdf64f478a1d354b',
-  changeFeeTier: 'a34c93a83a87a7704f692e3dee00a93af70ed8724fa60c8298164fdb5b52fec2',
-  changeLimit: '314f02a4e93172090d4dcbc959b3061bc515f7eff0d8615737c376f0a6792112',
   'compliance.freezeIdentity': '64be2097258b4ef9cfe5f95041057cb544a280f309e6ce09c438460846978263',
   'compliance.unfreezeIdentity': 'e29367f20a72a0b8c4a6f14323d14d430acf7186f5aa93418a4037e24ebb7d8f',
   createDmaHierarchyProduct: '1625cd2cd307ec52e91b71a4942f730c4dbda8fe42f675d02825ac5c38609190',
@@ -996,7 +984,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'deviceKey.add': 'e279a06a54597d7a8d0e37c218f8f757eb015fea3c3d3135b49e5e0979ac296c',
   'deviceKey.challenge': 'd2aff74d7a09eb2439e31407207549b1be76d32c631dd3e57bf3a82c368c120f',
   'deviceKey.view': 'bfabc4593df8ecf408478247574ab65e3cf29586fb9513729c770583e89e8e40',
-  disableUser: '1c4c4951bab83e087badfef19f834540634c0de6f8689d5e10f4ac42abd3a7c8',
   exchangeApiKeyForAccount: 'b87d2c28a2f03362aaf52ff8981b66b91997340ad80b7851463a3fef4c62a5cd',
   exchangeApiKeyForProduct: 'ece4ac650ba8d32c17536a8f92fa807bd6b2bb27187e6e9340bd770061dca1d7',
   factorStatus: 'e07c0b8c9e8a518ab995a317edf20c65acff14a3f580e9a750d225ca103a136e',
@@ -1127,8 +1114,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'stepUp.begin': 'b58fb7be8dd864583f46d36d9bd5fb153cc7f37f135cff6d4c410d38ecf50cec',
   'stepUp.complete': 'fa75ec148c920315883c6e2ef039d8278a7a7d95f6d191318af60c042b134f23',
   'subAccountFrozen.set': '94f330ab74945f276b12ba8853bb8bf4adab4ddd9cb703ec486e8a9a79780370',
-  'subAccounts.assertOwned': 'f56cf2239ced87141b592a7d6f1a0875d03581c5b1d2611d200e5de06bae8a06',
-  'subAccounts.assertTransferDoor': '1a52c1bed32ba95da4164f13719bb822b14a92955c1b4e0bc5b5945eb7cf421e',
   'subAccounts.assets': '8dcb6b5af6ba291f2f43a6f05055d1fe0b7fd137b3fbc017ea19fc48f33ae37f',
   'subAccounts.create': '09f38f89b36fd0974e7d901823621c17089de1bd0804833a5de78cd7e93a3274',
   'subAccounts.delete': 'da72a5300a40cced870f5190f31ba0130a457b3f96225fd9a34dc32b24a9e274',
