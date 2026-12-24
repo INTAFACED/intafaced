@@ -1,6 +1,7 @@
 import { NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accountHeard } from '../../../shared/account-stands';
 import type { OrderIntent, VenueApi, VenuePosition } from '../venue-api';
 import { createVenueActions, type Acting } from './send-action';
 import { closesOfGone, deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
@@ -226,6 +227,70 @@ describe('today’s desk and the new front share one memory of an order without 
     expect(await actions.run(order('whole', true), { whole: true })).toMatchObject({ kind: 'outcome' });
     expect(await actions.resend(order('close', true))).toMatchObject({ kind: 'outcome' });
     expect(holdBook(OWNER).list()).toEqual([]);
+  });
+
+  // Catches: a copy that tells what became of the orders of the account before it, waits for one that it never sent, or calls it never sent
+  // because its own exchange doesn't know it, so that the same goes out twice once the account is back.
+  it('keeps what one account sent for that account, while another one stands behind the address', async () => {
+    const world = exchange();
+    let clock = Date.now();
+    const stands = (account: string) => accountHeard(OWNER, { venueId: VENUE, account, asOf: new Date((clock += 1_000)).toISOString() });
+    const book = holdBook(OWNER);
+    const actions = desk(world);
+    stands('1');
+    const early = { ...fromTheNewFront('early'), review: 'early', does: 'close' as const };
+    book.put(early);
+    book.settle(early, null, { reached: true, words: 'It arrived.' });
+    world.at.road = 'answer lost';
+    await actions.run(order('lost'));
+    world.at.road = 'answers';
+    const lostId = venueClientOrderId(VENUE, order('lost').clientOrderKey);
+    const there = world.orders.get(lostId)!;
+
+    stands('2');
+    world.orders.clear();
+    world.at.settles = 'lapsed';
+    expect([book.list(), book.told(), book.of('BTC-PERP')]).toEqual([[], [], null]);
+    expect(book.unsaid('desk', { market: 'BTC-PERP', does: 'close', review: '' })).toBeNull();
+    expect(book.knows(order('lost').clientOrderKey)).toBe(true);
+    // What the copy does there is told there, and takes nothing away of the other one.
+    expect(await actions.run(order('of the copy'))).toMatchObject({ kind: 'outcome' });
+    const own = { ...fromTheNewFront('own'), review: 'own' };
+    book.put(own);
+    book.settle(own, null, { reached: false, words: 'It didn’t.' });
+    expect(book.told()).toMatchObject([{ review: 'own' }]);
+
+    stands('1');
+    world.orders.set(lostId, there);
+    expect(book.told()).toMatchObject([{ review: 'early', said: [] }]);
+    expect(book.list()).toMatchObject([{ lost: true, account: '1' }]);
+    expect(await actions.run(order('again'))).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+  });
+
+  // Catches: the answer about a lost order that comes from the account that has just taken the place of its own, taken for the truth about it.
+  it('takes no answer about a lost order from another account than its own', async () => {
+    const world = exchange();
+    let clock = Date.now() + 60_000;
+    const stands = (account: string) => accountHeard(OWNER, { venueId: VENUE, account, asOf: new Date((clock += 1_000)).toISOString() });
+    stands('1');
+    holdBook(OWNER).put(fromTheNewFront('lost'));
+    // The copy is made while it is asked about: its exchange shows nothing of it, and our service has nothing more to send.
+    world.at.settles = 'lapsed';
+    world.api.call.mockImplementationOnce(async () => {
+      stands('2');
+      return { ok: true as const, data: { state: 'lapsed', detail: null } };
+    });
+    expect(await desk(world).run(order('of the copy'))).toMatchObject({ kind: 'outcome' });
+    stands('1');
+    expect(holdBook(OWNER).list()).toMatchObject([{ review: 'r1', lost: true }]);
+    // Made and cleared again in that moment: nobody can say which one answered.
+    world.api.call.mockImplementationOnce(async () => {
+      stands('2');
+      stands('1');
+      return { ok: true as const, data: { state: 'lapsed', detail: null } };
+    });
+    expect(await desk(world).run(order('next'))).toMatchObject({ kind: 'refused', code: 'trade.venue_order_unanswered' });
+    expect(holdBook(OWNER).list()).toMatchObject([{ review: 'r1', lost: true }]);
   });
 
   it('sends nothing when what was sent before can’t be read', async () => {
