@@ -6,6 +6,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
+  AccountReading,
   AccountCopyUndo,
   AccountCopyWanted,
   BorrowedBook,
@@ -1787,6 +1788,11 @@ export interface UserVenue {
   accountCopy?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>>;
   /** Starts to read a public account and answers at once. Somebody who has never traded here gets the copy by itself, right behind it. */
   readForCopy?(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>>;
+  /**
+   * Reads a public account for somebody without an account here, and says how far it is when `from` is null. `visitor` is a name nobody can guess, and
+   * whoever has it sees this reading. It waits behind everybody with an account, is never copied, and is forgotten after a quarter of an hour.
+   */
+  visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
   /** Books anybody may borrow. Empty: they are being picked, or none was found. */
   borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;
   /** Puts what was read in the place of this account. The same reading is never copied twice. */

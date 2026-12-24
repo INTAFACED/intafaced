@@ -8,6 +8,8 @@ import {
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
   ACCOUNT_COPY_TAKE,
+  ACCOUNT_LOOK_BOOKS,
+  ACCOUNT_LOOK_READ,
   type accountCopyViewSchema,
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
@@ -15,7 +17,9 @@ import {
   VenueRefusalError,
   type AccountCopyMade,
   type AccountFound,
+  type AccountReading,
   type AsOf,
+  type BorrowedBook,
   type UserVenueAccount,
   type UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
@@ -89,13 +93,22 @@ const foundOf = (found: AccountFound) => ({
   coins: found.coins.map(({ coin, size, worth }) => ({ coin, size: formatAmount(size), worth: formatAmount(worth) })),
 });
 
+const readingOf = (reading: AccountReading) => ({
+  ...reading,
+  others: [...reading.others],
+  found: reading.found && foundOf(reading.found),
+});
+const booksOf = ({ value }: AsOf<readonly BorrowedBook[]>) => ({
+  books: value.map((b) => ({ ...b, worth: formatAmount(b.worth), markets: [...b.markets] })),
+});
+
 function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCopyViewSchema> {
   const { reading, copy, stands, traded, refused } = value;
   return {
     stands,
     traded,
     refused,
-    reading: reading && { ...reading, others: [...reading.others], found: reading.found && foundOf(reading.found) },
+    reading: reading && readingOf(reading),
     copy: copy && {
       ...sourceOf(copy),
       reading: copy.reading,
@@ -112,6 +125,16 @@ function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCo
   };
 }
 
+const unavailable = (venue: ConnectedUserVenue | null): never => {
+  const message = venue ? `${venue.venue.displayName} copies no account` : 'no exchange is connected';
+  throw new AccountCopyError(message, 'trade.account_copy_unavailable');
+};
+const connected = async (door: AccountCopyDoor | null | undefined): Promise<ConnectedUserVenue> => (door ?? unavailable(null)).venue();
+const booksAt = async (door: AccountCopyDoor | null | undefined) => {
+  const venue = await connected(door);
+  return booksOf((await venue.borrowedBooks?.()) ?? unavailable(venue));
+};
+
 /**
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
@@ -119,26 +142,13 @@ function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCo
 export function accountCopyRouter(door: AccountCopyDoor | null | undefined) {
   const guards = { refusalOf, checks: venueChecks };
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
-  const unavailable = (venue: ConnectedUserVenue | null): never => {
-    const message = venue ? `${venue.venue.displayName} copies no account` : 'no exchange is connected';
-    throw new AccountCopyError(message, 'trade.account_copy_unavailable');
-  };
-  const connected = async (): Promise<ConnectedUserVenue> => (door ?? unavailable(null)).venue();
   const told = async (owner: string, ask: Ask) => {
-    const venue = await connected();
+    const venue = await connected(door);
     return viewOf((await ask(venue, await (door ?? unavailable(venue)).account(owner))) ?? unavailable(venue));
   };
   return router({
     get: mountRecord(ACCOUNT_COPY_GET, ({ input }) => told(input.owner, (venue, account) => venue.accountCopy?.(account)), guards),
-    books: mountRecord(
-      ACCOUNT_COPY_BOOKS,
-      async () => {
-        const venue = await connected();
-        const books = (await venue.borrowedBooks?.()) ?? unavailable(venue);
-        return { books: books.value.map((b) => ({ ...b, worth: formatAmount(b.worth), markets: [...b.markets] })) };
-      },
-      guards,
-    ),
+    books: mountRecord(ACCOUNT_COPY_BOOKS, () => booksAt(door), guards),
     read: mountRecord(
       ACCOUNT_COPY_READ,
       ({ input }) =>
@@ -160,6 +170,71 @@ export function accountCopyRouter(door: AccountCopyDoor | null | undefined) {
     forget: mountRecord(
       ACCOUNT_COPY_FORGET,
       ({ input: { owner, stands } }) => told(owner, (venue, account) => venue.forgetCopied?.(account, { stands })),
+      guards,
+    ),
+  });
+}
+
+/** So often one address on the internet may have an account read without having one here. A family or an office shares it. */
+const LOOKS = [
+  { most: 10, inMs: 60_000 },
+  { most: 60, inMs: 3_600_000 },
+] as const;
+const LOOKERS_KEPT = 20_000;
+const TOO_OFTEN = { id: '', state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
+
+/** Who asked when. It is kept here for an hour and nowhere else. */
+export class Lookers {
+  private readonly asked = new Map<string, number[]>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Whether this address may have one more account read. Asking counts. */
+  may(from: string | undefined): boolean {
+    const key = networkOf(from);
+    const now = this.now();
+    const times = (this.asked.get(key) ?? []).filter((at) => now - at < LOOKS[1].inMs);
+    const may = LOOKS.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
+    if (may) times.push(now);
+    // Whoever asked last stands last, so the first ones here are those who asked longest ago.
+    this.asked.delete(key);
+    this.asked.set(key, times);
+    for (const oldest of this.asked.keys()) {
+      if (this.asked.size <= LOOKERS_KEPT) break;
+      this.asked.delete(oldest);
+    }
+    return may;
+  }
+}
+
+/** One home has a whole block of the long addresses, so the block counts and not the single one. */
+function networkOf(from: string | undefined): string {
+  const address = (from ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^::ffff:/, '');
+  if (!address.includes(':')) return address || 'unknown';
+  const [front = ''] = address.split('::');
+  return [...front.split(':'), '0', '0', '0', '0'].slice(0, 4).join(':');
+}
+
+/**
+ * The same reading for whoever has no account here. They get no copy, and stand behind everybody who has an account. `callerIp`: where the
+ * call came from, as our own gateway says it.
+ */
+export function accountLookRouter(door: AccountCopyDoor | null | undefined, lookers: Lookers = new Lookers()) {
+  const guards = { refusalOf };
+  return router({
+    books: mountRecord(ACCOUNT_LOOK_BOOKS, () => booksAt(door), guards),
+    read: mountRecord(
+      ACCOUNT_LOOK_READ,
+      async ({ input, ctx }) => {
+        const venue = await connected(door);
+        const from = 'book' in input ? { book: input.book } : 'address' in input ? { address: input.address } : null;
+        if (from && !lookers.may(ctx.callerIp)) return { reading: { ...TOO_OFTEN, others: [] } };
+        const reading = (await venue.visitorReading?.(input.visitor, from)) ?? unavailable(venue);
+        return { reading: reading.value && readingOf(reading.value) };
+      },
       guards,
     ),
   });

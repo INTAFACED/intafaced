@@ -1,0 +1,60 @@
+import { expect, it, vi } from 'vitest';
+import type { Context } from '@intafaced/contracts/trpc';
+import type { AccountReading } from '@intafaced/venue-contracts';
+import { accountLookRouter, Lookers, type AccountCopyDoor } from './account-copy.js';
+
+const VISITOR = '11111111-1111-4111-8111-111111111111';
+const ADDRESS = `0x${'c0'.repeat(20)}`;
+const reading: AccountReading = {
+  id: '1-1',
+  state: 'reading',
+  ahead: 0,
+  failure: null,
+  byKey: false,
+  others: [],
+  found: null,
+};
+
+function look(lookers = new Lookers()) {
+  const visitorReading = vi.fn(async () => ({ venueId: 'practice', value: reading, asOf: new Date(), reportedAt: new Date() }));
+  const door = { venue: async () => ({ venue: { displayName: 'Practice' }, visitorReading }) } as unknown as AccountCopyDoor;
+  const from = (callerIp?: string) =>
+    accountLookRouter(door, lookers).createCaller({
+      principal: null,
+      service: null,
+      region: 'XX',
+      requestId: 'r',
+      ...(callerIp ? { callerIp } : {}),
+    } as Context);
+  return { from, visitorReading };
+}
+
+it('somebody who is nobody here may have an account read, and asks how far it is as often as they like', async () => {
+  const { from, visitorReading } = look();
+  expect(await from('203.0.113.7').read({ visitor: VISITOR, address: ADDRESS })).toEqual({ reading });
+  for (let i = 0; i < 40; i++) expect(await from('203.0.113.7').read({ visitor: VISITOR })).toEqual({ reading });
+  expect(visitorReading).toHaveBeenCalledWith(VISITOR, { address: ADDRESS });
+  expect(visitorReading).toHaveBeenLastCalledWith(VISITOR, null);
+});
+
+// Catches: our server used to hammer the exchange, under one name or many, and a whole home that counts as many homes.
+it('one place on the internet has ten accounts read in a minute, whatever name it gives', async () => {
+  let now = 0;
+  const { from, visitorReading } = look(new Lookers(() => now));
+  const ask = (ip?: string, i = 0) => from(ip).read({ visitor: VISITOR.replace(/1$/, String(i % 10)), address: ADDRESS });
+  for (let i = 0; i < 10; i++) expect((await ask('2001:db8:1:2::1', i)).reading).toMatchObject({ failure: null });
+  expect((await ask('2001:db8:1:2:9:9:9:9')).reading).toMatchObject({ state: 'failed', failure: 'too_often' });
+  expect(visitorReading).toHaveBeenCalledTimes(10);
+  expect((await ask('2001:db8:1:3::1')).reading).toMatchObject({ failure: null });
+  expect((await ask('203.0.113.7')).reading).toMatchObject({ failure: null });
+  now += 61_000;
+  expect((await ask('2001:db8:1:2::1')).reading).toMatchObject({ failure: null });
+  // and not more than sixty in an hour
+  for (let i = 0; i < 200; i++) {
+    now += 10_000;
+    await ask('198.51.100.1', i);
+  }
+  const an = new Lookers(() => now);
+  const hour = Array.from({ length: 200 }, () => ((now += 10_000), an.may('198.51.100.1'))).filter(Boolean);
+  expect(hour).toHaveLength(60);
+});

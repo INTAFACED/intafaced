@@ -15,6 +15,7 @@ import {
   venueClientOrderId,
   type AccountCopyForget,
   type AccountCopyFrom,
+  type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
   type AccountCopyWanted,
@@ -277,7 +278,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ? new AccountCopies(options.addresses, {
           now: () => this.clock().getTime(),
           standing: (owner) => this.standing(owner),
-          look: (no, source) => this.writeCopy(this.successor(no), source),
+          look: (no, source) => this.writeCopy(no === null ? nobody() : this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
@@ -309,6 +310,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   override tick(): void {
     super.tick();
     this.pasts?.tick();
+    this.copies?.tick();
     const now = this.clock().getTime();
     this.creditDue(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
@@ -1551,6 +1553,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async readForCopy(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>> {
     return this.asOf(this.copying().read(this.of(account).owner, from));
+  }
+
+  async visitorReading(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>> {
+    const copies = this.copying();
+    return this.asOf(from === null ? copies.readingFor(visitor) : copies.readFor(visitor, from));
   }
 
   async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
