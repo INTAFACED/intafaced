@@ -79,6 +79,8 @@ export async function exchange(path, body) {
 }
 /** Starts them; compose may give up early on one that refuses, and the health says which. */
 export async function start(names, seconds) {
-  compose(['up', '-d', '--no-build', ...names], { quiet: true, allow: true });
-  return healthy(names, seconds);
+  const up = compose(['up', '-d', '--no-build', ...names], { quiet: true, allow: true });
+  const broken = await healthy(names, seconds);
+  if (broken.length > 0 && !up.ok) console.log(up.text.slice(-3000));
+  return broken;
 }

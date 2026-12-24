@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { exchange, pause, run } from './stack.mjs';
+import { exchange, pause, run, said } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
 const STAGES = [10, 25, 35, 50, 75, 100, 150, 200, 300];
@@ -66,8 +66,15 @@ export async function load({ note, fail, ca }) {
     note(
       `${people} people: half of the orders took under ${of(0.5)} ms, 19 of 20 under ${of(0.95)} ms, the slowest ${took.at(-1)} ms (${presses.length} orders, ${no.length} refused, ${failed.length} reads failed, ${out.length} people never got in); ${(cores('machine') - cores('crowd')).toFixed(1)} processor cores of ${cpus().length} for the platform and ${cores('crowd').toFixed(1)} for the crowd itself; busiest: ${busiest}`,
     );
-    for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out].slice(0, 200)))
+    for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out]))
       console.log(`  ${words}`);
+    console.log(
+      run('docker', ['exec', 'intafaced-vendor-shell', 'sh', '-c', "nginx -v; awk '{print $4}' /proc/net/tcp | sort | uniq -c"], {
+        quiet: true,
+        allow: true,
+      }).text,
+      said('vendor-shell', 4),
+    );
     if (of(0.95) > 1_000 || presses.length < people / 2) break;
     carried = people;
   }
