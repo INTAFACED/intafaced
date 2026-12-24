@@ -5,7 +5,7 @@
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Live, Plug, Trade } from '../../plug.ts';
+import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { cash, day, long, many, marketsBy, pct, priced, when } from '../columns/kit.tsx';
@@ -217,6 +217,25 @@ const mineOf = (plug: Plug, a: Asset) => {
     p,
   };
 };
+/** What was booked, day by day from the first. This is read whole. `plug.trades` isn't: it holds only what began in the last seven days, so no sum of a
+ * longer time comes from it, and nobody is told from it that he never traded. */
+const pastOf = (plug: Plug) => plug.money?.days?.('ALL');
+type Booked = Extract<ReturnType<NonNullable<ReturnType<typeof pastOf>>['read']>, { value: unknown }>['value'];
+const noPast = (plug: Plug): Asked | null => notRead('past trades', pastOf(plug));
+const past = (plug: Plug, s: Span | null): Booked =>
+  (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
+const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
+const LISTED = 7 * DAY;
+const BOOKED = 'Trades that ended, funding and fees. Coins and open trades aren’t in it.';
+const linesOf = (of: Booked): Line[] => {
+  const won = sum(of.map((d) => d.won)),
+    n = won + sum(of.map((d) => d.lost));
+  return [
+    gain(n ? `${some(n, 'trade')} ended, ${won} won` : 'No trade ended', tot(of.map((d) => d.closed))),
+    gain('Funding', tot(of.map((d) => d.funding))),
+    gain('Fees', tot(of.map((d) => d.fees))),
+  ];
+};
 /** What has no price now is in no sum, so it is named beside it. */
 const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not counted, no price now', [...new Set(of)].join(', '))] : []);
 const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend' } as const;
@@ -315,26 +334,29 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (no) return no;
   const x = mineOf(plug, a),
     s = spanIn(t),
-    trades = (known(plug.trades?.read()) ?? []).filter((y) => a.markets.includes(y.market)),
+    held = (known(plug.positions.read()) ?? []).filter((p) => a.markets.includes(p.market)),
     own = x.day === null ? [] : [gain(`Your ${many(x.amount, 5)} ${a.symbol}, in 24 hours`, x.day)];
   if (s === 'lost')
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
+  const its = (of: Booked) =>
+      of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, booked: m.booked }))),
+    made = (v: Dec): string => `${toPixel(v) < 0 ? 'lost' : 'made'} ${usd(v.replace('-', ''), false)}`;
   if (s) {
-    const gone = notRead('ended trades', plug.trades);
+    const gone = noPast(plug);
     if (gone) return gone;
-    const of = trades.filter((y) => y.closedAt >= s.from && y.closedAt < s.to),
-      v = sum(of.map((y) => y.result)),
-      open = x.p && s.to > Date.now() ? [gain(`Your ${x.p.side}, still open`, x.p.profit)] : [];
+    const of = its(past(plug, s));
     return say(
       of.length
-        ? `Your ${a.symbol} trades ${v < 0 ? 'lost' : 'made'} ${usd(Math.abs(v), false)} ${s.words}`
-        : `No ${a.symbol} trade of yours ended ${s.words}`,
+        ? `Your ${a.symbol} trades ${made(tot(of.map((y) => y.booked)))} ${s.words}, costs inside`
+        : `Nothing was booked on ${a.symbol} ${s.words}`,
       [
-        ...of.slice(0, 4).map((y) => gain(`${y.side === 'long' ? 'Long' : 'Short'}, ${when(y.closedAt)}`, y.result)),
-        ...open,
+        ...(of.length > 1 ? of.slice(-4).reverse() : []).map((y) => gain(dayName(y.at), y.booked)),
+        ...(of.length > 4 ? [gain('The days before', tot(of.slice(0, -4).map((y) => y.booked)))] : []),
+        ...(s.to > Date.now() ? held.map((p) => gain(`Your ${p.side}, still open`, p.profit)) : []),
         ...(s.back === 'day' ? own : []),
       ],
       coin(a),
+      BOOKED,
     );
   }
   if (/\bcosts?\b/.test(t) && x.p?.paid) {
@@ -350,24 +372,26 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       coin(a),
     );
   }
-  const did = plug.daily?.did?.(a.id),
-    dark = notRead(`trades in ${nameOf(a)}`, did);
-  if (dark) return dark;
-  const d = known(did?.read()),
+  const gone = noPast(plug);
+  if (gone) return gone;
+  const of = its(past(plug, null)),
+    booked = tot(of.map((y) => y.booked)),
     bought = x.all.flatMap((h) =>
       h.bought ? [gain(`Your ${many(h.amount, 5)} ${a.symbol}, since ${day(h.bought.at)}`, h.bought.gain)] : [],
     );
-  if (!d || (!d.trades && !x.p))
+  if (!of.length && !held.length)
     return say(
-      x.own ? `You own ${many(x.amount, 5)} ${a.symbol}, and never traded it` : `You never traded ${nameOf(a)} and own none`,
+      x.own
+        ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
+        : `No ${a.symbol} trade of yours is booked, and you own none`,
       bought.length ? bought : own,
       coin(a),
     );
   return say(
-    `Your ${a.symbol} trades ${toPixel(d.total) < 0 ? 'lost' : 'made'} ${usd(Math.abs(toPixel(d.total)), false)} in all`,
+    `Your ${a.symbol} trades ${made(tot([booked, ...held.map((p) => p.profit)]))} in all`,
     [
-      ...(d.trades ? [gain(`${d.trades} ended, ${d.won} won`, d.closed)] : []),
-      ...(x.p ? [gain('Still open', d.open)] : []),
+      ...(of.length ? [gain(`Booked since ${day(of[0]!.at)}`, booked)] : []),
+      ...held.map((p) => gain(`Your ${p.side}, still open`, p.profit)),
       ...(bought.length ? bought : own),
     ],
     coin(a),
@@ -386,67 +410,59 @@ function lists(plug: Plug, t: string): Asked | null {
     )
   )
     return null;
-  const trades = [...(known(plug.trades?.read()) ?? [])],
-    s = spanIn(t),
-    within = (x: readonly Trade[]): Trade[] => (s && s !== 'lost' ? x.filter((y) => y.closedAt >= s.from && y.closedAt < s.to) : [...x]),
+  const s = spanIn(t),
     time = s && s !== 'lost' ? ` ${s.words}` : '';
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
   if (top && s !== 'lost') {
     const no = notRead('ended trades', plug.trades);
     if (no) return no;
-    const bad = top[1] === 'worst' || /^(loss|loser|mistake)/.test(top[2]!),
-      all = within(trades)
-        .sort((x, y) => (Number(y.result) - Number(x.result)) * (bad ? -1 : 1))
+    /** One by one they are known for seven days only. A longer time that was named gets those, and is told so. */
+    const from = Date.now() - LISTED,
+      short = s && s.from < from,
+      bad = top[1] === 'worst' || /^(loss|loser|mistake)/.test(top[2]!),
+      all = (known(plug.trades?.read()) ?? [])
+        .filter((y) => y.closedAt >= Math.max(from, short || !s ? 0 : s.from) && (short || !s || y.closedAt < s.to))
+        .sort((x, y) => cmp(x.result, y.result) * (bad ? 1 : -1))
         .slice(0, 5),
-      f = all[0];
-    return f
-      ? say(
-          `Your ${bad ? 'worst' : 'best'} trade${time}: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`,
-          all.map((y) => gain(`${b(y.market)} ${sided(y)}, ${when(y.closedAt)}`, y.result)),
-          ACTIVITY,
-          'Trades that ended, fees and funding inside.',
-        )
-      : say(`No trade of yours ended${time}`, [], ACTIVITY, '');
-  }
-  if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'lost') {
-    const no = notRead('ended trades', plug.trades);
-    if (no) return no;
-    const all = within(trades),
-      won = all.filter((y) => Number(y.result) > 0),
-      bad = all.filter((y) => Number(y.result) <= 0);
+      f = all[0],
+      named = s && !short ? time : ' in 7 days';
     return say(
-      all.length ? `You won ${won.length} of ${some(all.length, 'trade')}${time}` : `No trade of yours ended${time}`,
-      all.length
-        ? [
-            ...(won.length ? [gain('A win brought, on average', sum(won.map((y) => y.result)) / won.length)] : []),
-            ...(bad.length ? [gain('A loss took, on average', sum(bad.map((y) => y.result)) / bad.length)] : []),
-            gain('All of them together', sum(all.map((y) => y.result))),
-          ]
-        : [],
+      short
+        ? 'One by one, trades are known here for 7 days only'
+        : f
+          ? `Your ${bad ? 'worst' : 'best'} trade${named}: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`
+          : `No trade from the last 7 days ended${named === ' in 7 days' ? '' : named}`,
+      all.map((y) => gain(`${b(y.market)} ${sided(y)}, ${when(y.closedAt)}`, y.result)),
       ACTIVITY,
-      'Trades that ended, fees and funding inside.',
+      'Only trades that began in the last 7 days. Fees and funding inside.',
     );
   }
+  if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'lost') {
+    const no = noPast(plug);
+    if (no) return no;
+    const of = past(plug, s),
+      won = sum(of.map((d) => d.won)),
+      n = won + sum(of.map((d) => d.lost));
+    return say(n ? `You won ${won} of ${some(n, 'trade')}${time}` : `No trade of yours ended${time}`, linesOf(of), ACTIVITY, BOOKED);
+  }
   if (/\b(which|what|where)\b.*\b(made|make|earn\w*|brought|cost|costs|lost|lose)\b.*\bmost\b/.test(t) && s !== 'lost') {
-    const no = notRead('ended trades', plug.trades);
+    const no = noPast(plug);
     if (no) return no;
     const bad = /\b(cost|costs|lost|lose)\b/.test(t),
-      by = new Map<string, number>();
-    for (const y of within(trades)) by.set(b(y.market), (by.get(b(y.market)) ?? 0) + Number(y.result));
+      by = new Map<string, Dec>();
+    for (const y of past(plug, s).flatMap((d) => d.markets ?? [])) by.set(b(y.market), add(by.get(b(y.market)) ?? '0', y.booked));
     const all = [...by]
-        .filter(([, v]) => (bad ? v < 0 : v > 0))
-        .sort((x, y) => (y[1] - x[1]) * (bad ? -1 : 1))
+        .filter(([, v]) => cmp(v, '0') * (bad ? -1 : 1) > 0)
+        .sort((x, y) => cmp(x[1], y[1]) * (bad ? 1 : -1))
         .slice(0, 5),
       f = all[0];
-    return f
-      ? say(
-          `${f[0]} ${bad ? 'cost' : 'made'} you most${time}: ${usd(f[1])}`,
-          all.map(([w, v]) => gain(`${w} trades`, v)),
-          ACTIVITY,
-          'Trades that ended. Coins you own aren’t in it.',
-        )
-      : say(`No coin ${bad ? 'cost you money' : 'made you money'}${time}`, [], ACTIVITY, 'Trades that ended. Coins you own aren’t in it.');
+    return say(
+      f ? `${f[0]} ${bad ? 'cost' : 'made'} you most${time}: ${usd(f[1])}` : `No coin ${bad ? 'cost you money' : 'made you money'}${time}`,
+      all.map(([w, v]) => gain(`${w} trades`, v)),
+      ACTIVITY,
+      BOOKED,
+    );
   }
   const open = [...(known(plug.positions.read()) ?? [])].sort((x, y) => Number(y.profit) - Number(x.profit));
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
@@ -519,18 +535,8 @@ const dayName = (at: number): string => dateWords(at, { weekday: 'long', day: 'n
 /** A day as the calendar on Activity books it: trades that ended, funding and fees. */
 function days(plug: Plug, t: string): Asked | null {
   const own = /\b(i|my|me)\b|^what happened\b/.test(t),
-    all = known(plug.money?.days?.('ALL').read());
+    all = known(pastOf(plug)?.read());
   if (!all?.length) return null;
-  const BOOKED = 'As the calendar on Activity books it: trades that ended, funding and fees. Coins and open trades aren’t in it.',
-    lines = (of: typeof all): Line[] => {
-      const won = sum(of.map((d) => d.won)),
-        n = won + sum(of.map((d) => d.lost));
-      return [
-        gain(n ? `${some(n, 'trade')} ended, ${won} won` : 'No trade ended', sum(of.map((d) => d.closed))),
-        gain('Funding', sum(of.map((d) => d.funding))),
-        gain('Fees', sum(of.map((d) => d.fees))),
-      ];
-    };
   const which = /\b(best|worst|biggest|greatest) (losing |winning |red |green )?(day|week|month)\b/.exec(t),
     s = spanIn(which ? t.replace(which[0], '') : t);
   if (which && !/\b(coins?|stocks?|btc|market|for)\b/.test(t)) {
@@ -544,7 +550,12 @@ function days(plug: Plug, t: string): Asked | null {
     if (!f) return null;
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
-    return say(`${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.booked)}`, lines([f]), ACTIVITY, BOOKED);
+    return say(
+      `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.booked)}`,
+      linesOf([f]),
+      ACTIVITY,
+      BOOKED,
+    );
   }
   if (
     !own ||
@@ -559,7 +570,7 @@ function days(plug: Plug, t: string): Asked | null {
   const v = sum(of.map((d) => d.booked)),
     n = of.length;
   return {
-    ...say(`Your trades ${v < 0 ? 'lost' : 'made'} ${usd(Math.abs(v), false)} ${s.words}, costs inside`, lines(of), ACTIVITY, BOOKED),
+    ...say(`Your trades ${v < 0 ? 'lost' : 'made'} ${usd(Math.abs(v), false)} ${s.words}, costs inside`, linesOf(of), ACTIVITY, BOOKED),
     ...(n > 1 && n < 63
       ? {
           days: of.map((d) => ({

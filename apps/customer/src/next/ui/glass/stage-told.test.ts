@@ -1,6 +1,7 @@
 /** A figure that nobody knows right now is never told as zero. */
 import { expect, it } from 'vitest';
 import type { Asset, MarketsPart, Found } from '../../plug/markets.ts';
+import type { Day, Money } from '../../plug/money.ts';
 import type { Account, Holding, Live, Market, Plug, Quote } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
@@ -60,4 +61,28 @@ it('tells the same figures when they are known', () => {
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
   expect(title(lit, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% today');
+});
+
+// Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
+// the last seven, and the first version of these answers took it for all there is.
+it('answers for a longer time from everything that was booked, never from the seven days of single trades', () => {
+  const old = Date.now() - 40 * 86_400_000,
+    booked = partial<Day>({
+      at: old,
+      closed: '-20',
+      funding: '-0.5',
+      fees: '-0.25',
+      booked: '-20.75',
+      won: 0,
+      lost: 1,
+      markets: [{ market: 'BTC-PERP', booked: '-20.75' }],
+    }),
+    plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live([booked]) }) };
+  expect(title(plug, 'how much did i make on btc')).toBe('Your BTC trades lost $20.75 in all');
+  expect(title(plug, 'win rate')).toBe('You won 0 of 1 trade');
+  expect(title(plug, 'which coin lost me most')).toBe('BTC cost you most: −$20.75');
+  expect(title(plug, 'what did i lose on btc today')).toBe('Nothing was booked on BTC today');
+  expect(title(plug, 'worst trade in 60 days')).toBe('One by one, trades are known here for 7 days only');
+  expect(title(plug, 'worst trade')).toBe('No trade from the last 7 days ended');
+  expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
