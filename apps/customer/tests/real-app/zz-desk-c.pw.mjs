@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { setUp, walker, say, mark, held, record, nf } from './zz-desk-walk.mjs';
+import { looks, setUp, walker, say, mark, held, record, nf } from './zz-desk-walk.mjs';
 import { testVenue } from './venue.mjs';
 
 setUp(test);
@@ -33,29 +33,29 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
         (f) => `${f.side} ${f.amount} at ${f.price} fee ${f.venueFee} ours ${f.builderFee}`,
       ),
     );
-    await page.waitForTimeout(4000);
+    await looks(page, 4000);
     await w.away();
     await w.compare();
   });
   await step('typed: close half', async () => {
     await w.type('close half', { enter: true });
     await w.confirm();
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
   await step('typed: stop to entry, in profit', async () => {
     await mark('ETH-PERP', 3100);
-    await page.waitForTimeout(6000);
+    await looks(page, 6000);
     await w.type('stop to entry', { enter: true });
     await w.confirm();
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
   await step('what can hurt me, with a coin', async () => {
     await w.type('what can hurt me', { enter: true });
-    await page.waitForTimeout(6000);
+    await looks(page, 6000);
     say('   says:', await w.windows());
     await w.away();
   });
@@ -80,13 +80,13 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await w.type(`long tsla risk 20 stop ${(now * 0.96).toFixed(1)}`, { enter: true });
     await w.confirm();
     await until((h) => h.positions.length === 2);
-    await page.waitForTimeout(4000);
+    await looks(page, 4000);
     await w.away();
     await w.compare();
   });
   await step('what can hurt me, with a stock as well', async () => {
     await w.type('what can hurt me', { enter: true });
-    await page.waitForTimeout(8000);
+    await looks(page, 8000);
     say('   says:', await w.windows());
     await w.away();
   });
@@ -95,13 +95,13 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await until((h) => h.positions.length === 1);
     await w.away();
     await w.type('what can hurt me', { enter: true });
-    await page.waitForTimeout(8000);
+    await looks(page, 8000);
     say('   says:', await w.windows());
     await w.away();
   });
   await step('what can hurt me, with only a coin', async () => {
     await mark('ETH-PERP', 3000);
-    await page.waitForTimeout(5000);
+    await looks(page, 5000);
     await page.getByRole('button', { name: 'Close all', exact: true }).click();
     await w.confirm();
     await until((h) => h.positions.length === 0);
@@ -109,10 +109,10 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await w.type('long eth risk 25 stop 2850', { enter: true });
     await w.confirm();
     await until((h) => h.positions.length === 1);
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.type('what can hurt me', { enter: true });
-    await page.waitForTimeout(8000);
+    await looks(page, 8000);
     say('   says:', await w.windows());
     await w.away();
   });
@@ -123,14 +123,14 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     };
     page.on('response', hear);
     await page.keyboard.press('Control+K');
-    await page.waitForTimeout(500);
+    await looks(page, 500);
     await page.keyboard.press('Backspace');
     await page.getByRole('combobox').first().fill('');
-    await page.waitForTimeout(800);
+    await looks(page, 800);
     const seen = [];
     for (let i = 0; i < 40; i += 1) {
       await page.keyboard.press('ArrowDown');
-      await page.waitForTimeout(900);
+      await looks(page, 900);
       const on = (await page.locator('[role="option"][aria-selected="true"]').allInnerTexts())
         .join('')
         .replace(/\s*\n\s*/g, ' ')
@@ -181,22 +181,22 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await other.page.goto('about:blank');
     await other.page.goto(link.slice(0, -1) + (link.endsWith('A') ? 'Q' : 'A'));
     await other.page.getByRole('dialog').waitFor({ timeout: 30_000 });
-    await other.page.waitForTimeout(4000);
+    await looks(other.page, 4000);
     say('   says:', await other.windows());
   });
   await other.step('sees and takes the trade', async () => {
     await other.page.goto('about:blank');
     await other.page.goto(link);
     await other.page.getByRole('dialog').waitFor({ timeout: 30_000 });
-    await other.page.waitForTimeout(5000);
+    await looks(other.page, 5000);
     say('   says:', await other.windows());
     await other.pic('shared-trade');
     await other.page.getByRole('dialog').locator('.field[data-label="Risk"] input').fill('20');
-    await other.page.waitForTimeout(1000);
+    await looks(other.page, 1000);
     say('   with 20 at risk:', await other.windows());
     await other.page.getByRole('dialog').locator('button[type="submit"]').click();
     await other.confirm();
-    await other.page.waitForTimeout(4000);
+    await looks(other.page, 4000);
     await other.away();
     await other.compare();
   });
@@ -217,11 +217,11 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
       .locator('dialog.review')
       .getByRole('button', { name: /^Confirm / })
       .click();
-    await other.page.waitForTimeout(1500);
+    await looks(other.page, 1500);
     say('   while sending:', await other.windows(), 'sent', out);
     await other.page.reload();
     await nf.expectFront(other.page, 'next');
-    await other.page.waitForTimeout(7000);
+    await looks(other.page, 7000);
     await other.pic('after-the-reload');
     say(
       '   after the reload:',
@@ -253,18 +253,18 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
       return cut === 1 ? route.abort('connectionreset') : route.continue();
     });
     await nf.fillTicket(other.page, { market: 'ETH-PERP', side: 'long', size: '0.05', stop: '2900' });
-    await other.page.waitForTimeout(500);
+    await looks(other.page, 500);
     say('   ticket:', await other.ticket());
-    await other.page.waitForTimeout(1000);
+    await looks(other.page, 1000);
     const { sends } = await nf.review(nf.theTrade(other.page));
     if (sends) {
       await other.page
         .locator('dialog.review')
         .getByRole('button', { name: /^Confirm / })
         .click();
-      await other.page.waitForTimeout(12_000);
+      await looks(other.page, 12_000);
       say('   says:', await other.windows());
-      await other.page.waitForTimeout(25_000);
+      await looks(other.page, 25_000);
       say('   half a minute later:', await other.windows());
     }
     await other.page.unroute('**/api/v1/venue/submit');
@@ -276,7 +276,7 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await other.page.goto('about:blank');
     await other.page.goto(link);
     await other.page.getByRole('dialog').waitFor({ timeout: 30_000 });
-    await other.page.waitForTimeout(5000);
+    await looks(other.page, 5000);
     say('   says:', await other.windows());
     await other.pic('shared-trade-over');
   });
@@ -287,7 +287,7 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await w.type('share');
     await w.away();
     await page.goto('/home?plain');
-    await page.waitForTimeout(6000);
+    await looks(page, 6000);
     say('   the plain money page:', (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' · ').slice(0, 3500));
   });
   await other.done();

@@ -19,6 +19,10 @@ export function setUp(test) {
     restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', null);
   });
 }
+/** A look a moment later. This walk doesn't know what will stand there, so there is no outcome to wait for: it writes down what does. */
+export const looks = (page, ms) =>
+  // oxlint-disable-next-line garden/no-wait-for-timeout -- an observer's pause in a walk that judges nothing and is never merged
+  page.waitForTimeout(ms);
 export const say = (...all) => console.log('W|', ...all.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))));
 export const mark = async (symbol, price) => {
   const { status, body } = await testVenue('/test/set-mark', { symbol, price: String(price) });
@@ -87,7 +91,7 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
   me.away = async () => {
     for (let i = 0; i < 4 && (await page.getByRole('dialog').count()) > 0; i += 1) {
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
+      await looks(page, 400);
     }
   };
   /** One step: its fault is written down with what the page showed, and the walk goes on. */
@@ -141,7 +145,7 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
     await page.keyboard.press('Control+K');
     const box = page.getByRole('combobox').first();
     await box.fill(line);
-    await page.waitForTimeout(wait);
+    await looks(page, wait);
     const rows = (await page.getByRole('option').allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, ' · ')).slice(0, 6);
     const foot = (
       await page

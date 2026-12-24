@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { setUp, walker, say, mark, held, nf } from './zz-desk-walk.mjs';
+import { looks, setUp, walker, say, mark, held, nf } from './zz-desk-walk.mjs';
 
 setUp(test);
 test('the new desk on play money: orders that wait, smallest sizes and price steps', async ({ browser }) => {
@@ -20,13 +20,13 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     step(name, async () => {
       await nf.fillTicket(page, trade);
       await more();
-      await page.waitForTimeout(1200);
+      await looks(page, 1200);
       const button = form.locator('button[type="submit"]');
       say('   ticket:', await w.ticket(), '| can be pressed:', await button.isEnabled().catch(() => 'no button'));
       if (await button.isEnabled().catch(() => false)) {
         await button.click();
         await w.confirm();
-        await page.waitForTimeout(2500);
+        await looks(page, 2500);
       }
     });
   const eth = { market: 'ETH-PERP', side: 'long', stop: '2850' };
@@ -65,7 +65,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await w.compare();
     await w.through(await nf.anotherPrice(page, '2900', '2880'));
     await until((h) => h.orders.some((o) => / 2880 /.test(o)));
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
@@ -73,29 +73,29 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     const one = await nf.anotherPrice(page, '2880', '2880');
     await page.getByRole('dialog').locator('.field[data-label="Size"] input').fill('0.05');
     await w.through(one);
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
   await step('it fills when the price gets there, and its stop and target stand', async () => {
     await mark('ETH-PERP', 2870);
     await until((h) => h.positions.length === 1, 45_000);
-    await page.waitForTimeout(5000);
+    await looks(page, 5000);
     await w.compare();
     await mark('ETH-PERP', 3000);
   });
   await step('close with a limit, from the ticket', async () => {
     await w.away();
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await form.locator('label', { hasText: 'Reduce only' }).locator('input').check();
     await form.getByRole('button', { name: 'limit', exact: true }).click();
     await form.locator('.field[data-label="Limit price"] input').fill('3100');
     await form.locator('.field[data-label="Close"] input').fill('100');
-    await page.waitForTimeout(1200);
+    await looks(page, 1200);
     say('   ticket:', await w.ticket());
     await form.locator('button[type="submit"]').click();
     await w.confirm();
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
@@ -103,7 +103,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await page.getByRole('tab', { name: /^Open orders/ }).click();
     await page.getByRole('button', { name: 'Cancel all', exact: true }).click();
     await w.confirm();
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
@@ -148,9 +148,9 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
   // ⌘K: orders that wait
   await step('an order that waits and asks', async () => {
     await mark('ETH-PERP', 3000);
-    await page.waitForTimeout(4000);
+    await looks(page, 4000);
     await w.type('if eth falls to 2950, long eth risk 25 stop 2850', { enter: true });
-    await page.waitForTimeout(2500);
+    await looks(page, 2500);
     say('   windows:', await w.windows());
     await w.away();
     await page.getByRole('tab', { name: /^Open orders/ }).click();
@@ -164,35 +164,35 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await page.locator('.waitReady .waitGo').click();
     await w.confirm();
     await until((h) => h.positions.length === 1);
-    await page.waitForTimeout(3000);
+    await looks(page, 3000);
     await w.away();
     await w.compare();
   });
   await step('one that sends itself, closing half', async () => {
     await w.type('if eth rises to 3050, close half eth');
     await page.keyboard.press('Control+K');
-    await page.waitForTimeout(500);
+    await looks(page, 500);
     say('   actions:', await page.locator('.inkmenu .k-act').allInnerTexts());
     await page.locator('.inkmenu .k-act', { hasText: 'Send it by itself' }).click();
-    await page.waitForTimeout(800);
+    await looks(page, 800);
     say('   asks:', await w.windows());
     await page.getByRole('button', { name: /Let it wait/ }).click();
-    await page.waitForTimeout(2000);
+    await looks(page, 2000);
     await w.away();
     await mark('ETH-PERP', 3055);
     const [before] = (await held(owner)).positions;
     await until((h) => h.positions[0] !== before && h.positions.length === 1, 60_000);
-    await page.waitForTimeout(5000);
+    await looks(page, 5000);
     await w.compare();
   });
   await step('one whose price is taken away', async () => {
     await w.type('if eth falls to 2900, long eth risk 25 stop 2800', { enter: true });
-    await page.waitForTimeout(2500);
+    await looks(page, 2500);
     await w.away();
     await page.getByRole('tab', { name: /^Open orders/ }).click();
     say('   rows:', await w.table('openOrders'));
     await page.getByRole('button', { name: 'Take away' }).first().click();
-    await page.waitForTimeout(2500);
+    await looks(page, 2500);
     say('   rows after:', await w.table('openOrders'));
   });
   await step('an entry that waits at the exchange', async () => {
