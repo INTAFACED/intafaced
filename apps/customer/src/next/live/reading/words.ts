@@ -249,7 +249,7 @@ export const HOW = {
   compared: (n: number, of: number) =>
     `${shown(String(n))} of ${numbered(of, 'closed trade')}, with their fees and funding. It was so in the older half of them and in the newer one.`,
   middle: (n: number) => `The middle one of each, out of ${numbered(n, 'closed trade')}.`,
-  rates: (fees: Scaled) => `${money(fees)} in fees for what was opened at the market’s price.`,
+  rates: (fees: Scaled) => `In the trades you closed. What was opened at the market’s price cost ${money(fees)} in fees.`,
 } as const;
 /** What a press opens. */
 export const PRESS = {
