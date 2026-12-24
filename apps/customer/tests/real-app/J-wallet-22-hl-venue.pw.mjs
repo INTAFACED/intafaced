@@ -27,7 +27,8 @@ import {
 // signature: SIGNATURES is what one run costs. In a pull request it runs on the TEST wallet provider and the TEST venue
 // simulator, as J-wallet-01-hl-venue does. Like that file it keeps no recording. Every figure is TEST.
 const J = 'J-wallet-22';
-const SENT = '2.5';
+/** Opening the account keeps 1 of it. The rest covers an order at a new account's 20x and keeps the liquidation price below the stop. */
+const SENT = '3';
 const WITHDRAWN = '1.1';
 /** The wallet joins the account, approves the session's key, approves our fee and signs the withdrawal: nothing else is signed. */
 const SIGNATURES = 4;
@@ -54,7 +55,7 @@ test.beforeAll(async () => {
   await restartService('identity', provider.settings);
   await restartService('protocol', {
     ...provider.settings,
-    LOCAL_STACK_USER_VENUE: venue.kind,
+    ...venue.settings,
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600',
     LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: PAID_SIGNATURES,
   });
@@ -65,7 +66,7 @@ test.afterAll(async () => {
   await restartService('identity');
 });
 
-/** TEST setup on the simulator, which asks for a leverage before any order: 5x isolated, signed with the key the TEST provider exports. */
+/** TEST setup on the simulator, which asks for a leverage before any order: 20x cross, as Hyperliquid opens an account, signed with the key the TEST provider exports. */
 async function setLeverage(page, who, owner) {
   await page.goto('/wallet');
   await walletSection(page, 'My wallet');
@@ -73,8 +74,8 @@ async function setLeverage(page, who, owner) {
   const shown = page.locator('[data-exported-key]');
   await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
   await walletDoorAct(await api(who), privateKeyToAccount(await shown.textContent()), {
-    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
-    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
+    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 200_000, marginMode: 'cross' },
+    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:20x`,
   });
 }
 

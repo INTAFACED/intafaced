@@ -7,7 +7,7 @@
 # green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
 # The `J-wallet-*-hl-venue` files keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
-# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 4.1 TEST USDC:
+# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 4.6 TEST USDC:
 # hl-testnet-send.yml refills it.
 # J-wallet-22-hl-venue makes a new TEST wallet at the owner's wallet provider each day, with his three keys (the owner:
 # "Yes, CI and the beta may use my Turnkey and OpenSanctions keys", project-state decision PR #4050, then asked about one
