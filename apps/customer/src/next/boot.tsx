@@ -10,6 +10,7 @@ import { openVeil } from './base/veil';
 import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
 import { takeMailLink } from './live/door/mail-links';
+import { visitAt } from './places';
 
 /** For somebody the old front serves who signed in at the door here. */
 export { pastTheDoor } from './places';
@@ -49,7 +50,7 @@ export function open(): () => void {
     return () => root.unmount();
   }
   begin();
-  const { plug, door, stop } = openPlug();
+  const { plug, door, stop } = openPlug(visitAt(location).room !== 'desk');
   const wants = plug.person?.settings;
   const unveil = openVeil({
     read: () => {

@@ -28,7 +28,7 @@ import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
 import { byOrder } from './orders/record';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
-import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- whose
 
@@ -40,15 +40,21 @@ const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
 type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<ApiResult<{ value: T; asOf: string }>>;
 
+export interface Own<T> {
+  (get: Get): Answer<T>;
+  /** The read behind it for one wallet, only to begin it early (`first.ts`). What a screen shows always goes through whose wallet it is. */
+  of(address: string): Store<unknown>;
+}
 /** One read about the person's own wallet, under the key the old desk uses for it. */
-export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS, retryMs = everyMs): (get: Get) => Answer<T> {
+export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS, retryMs = everyMs): Own<T> {
   const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs, undefined, retryMs));
-  return (get) => {
+  const now = (get: Get): Answer<T> => {
     const { address, unknown } = get(owner);
     if (address) return answered(get(of(address)));
     if (unknown) return LOADING;
     return get(userId) === null ? SIGN_IN : NO_WALLET;
   };
+  return Object.assign(now, { of });
 }
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -99,6 +105,8 @@ const history = perKey((range) =>
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
+/** The same record for one wallet, only to begin it early. */
+export const historyFor = (address: string, range: VenueHistoryRange) => history(range).of(address);
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
   (from, one, signal) => from.fundingPayments(one, since, signal),
@@ -135,6 +143,9 @@ export const deposits = own(
   (_from, one, signal) => createVenueAccountApi(api.read()).deposits(one, signal),
   SLOW_MS,
 );
+
+/** What every room and the desk need of an account before they can show it. */
+export const FIRST: readonly Pick<Own<unknown>, 'of'>[] = [heldPositions, openOrders, balances, summary, readFills, funding, tier];
 
 // ---------------------------------------------------------------- who
 

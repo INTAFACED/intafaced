@@ -11,7 +11,7 @@ import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
+import type { Holding, Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
 import { createAccess, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -25,6 +25,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import { EVERYTHING } from './money/lists';
 import { moneyWith } from './money/rooms';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -41,6 +42,7 @@ import { coinOf } from './orders/words';
 import { createRest } from './rest';
 import { createReading } from './reading';
 import { createRemembered } from './remembered';
+import { startFirst } from './first';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
@@ -383,7 +385,11 @@ const copied = forVisitors({
 });
 
 /** What stands on the page from the last visit until the newest answers are there. */
-const { remembered, start: remember } = createRemembered({
+const {
+  remembered,
+  last: lastVisit,
+  start: remember,
+} = createRemembered({
   userId,
   wallet(get) {
     const { address, unknown } = get(owner);
@@ -521,11 +527,28 @@ const door = createDoor({
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 
+/**
+ * What the room that opens asks first. The desk shows no sum over the past, every other room does: that needs all that ever happened to the account,
+ * and the last day of each coin that lies there.
+ */
+const firstOf = (sums: boolean) => (address: string, user: string) => [
+  ...account.FIRST.map((one) => one.of(address)),
+  account.historyFor(address, 'day'),
+  ...(sums
+    ? [
+        ...EVERYTHING.map((one) => one.of(address)),
+        ...(['week', 'month', 'all'] as const).map((range) => account.historyFor(address, range)),
+        ...then.daysOf(lastVisit(user)?.value('holdings') as readonly Holding[] | undefined),
+      ]
+    : []),
+];
+
 /** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
+export function openPlug(sums = true): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
+  const first = startFirst({ userId, owner, last: (user) => lastVisit(user)?.wallet || null, of: firstOf(sums) });
+  const stops = [first, remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
     door,
