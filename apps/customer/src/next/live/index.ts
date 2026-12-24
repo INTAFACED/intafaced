@@ -19,6 +19,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createDaily } from './daily';
+import { createDeal } from './deal';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
@@ -365,6 +366,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
+  deal: createDeal(orders),
   past: account.past,
   events: account.events,
   dangers: risk.dangers,
