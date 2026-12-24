@@ -260,7 +260,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className="warn">none</span>
               </Fact>
             ) : null}
-            {target.at && (target.makes !== null || !stop.whole) ? (
+            {target.at ? (
               <Fact name={`Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
