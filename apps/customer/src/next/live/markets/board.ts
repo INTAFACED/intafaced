@@ -192,16 +192,18 @@ interface Drawn {
 }
 export type Kept = Map<string, Drawn>;
 
-/** More than an hour and a half that nobody wrote down, or a day and a half between two days, is a gap and no move. */
-const holeAfter = (last: Time, at: Time, day: boolean): true | undefined => (at - last > 1.6 * (day ? HOUR : DAY) ? true : undefined);
+/** A line that was read before our service kept half hours is still by the hour. */
+const stepOf = (line: DayLine): number => (line.openAt.some((at) => Date.parse(at) % HOUR !== 0) ? HOUR / 2 : HOUR);
+/** More than one and a half times as long as it goes from one to the next is a gap and no move. */
+const holeAfter = (last: Time, at: Time, step: number): true | undefined => (at - last > 1.6 * step ? true : undefined);
 /** The way of one price from `first` until the last thing that was written down of it. */
-function bodyOf(slices: readonly Slice[], first: number, [from, now]: readonly [Time, Time], day: boolean): PathPoint[] {
-  const [early, late] = day ? [5 * MINUTE, 0] : [0.4 * DAY, 0.2 * DAY];
+function bodyOf(slices: readonly Slice[], first: number, [from, now]: readonly [Time, Time], step: number): PathPoint[] {
+  const [early, late] = step < DAY ? [5 * MINUTE, 0] : [0.4 * DAY, 0.2 * DAY];
   const points: PathPoint[] = [{ t: 0, v: 0, at: from }];
   let last = from;
   for (const { at, p, h, l, n } of slices) {
     if (at <= from + early || at <= last || at >= now - late) continue;
-    const gap = holeAfter(last, at, day);
+    const gap = holeAfter(last, at, step);
     // the first one began before the line did, so what it touched may lie outside
     const whole = !gap && points.length > 1;
     points.push({
@@ -238,13 +240,14 @@ export function pathsOf(
     const slices = line ? slicesOf(line) : days ? closesOf(days, daysOf(days).from) : [];
     const first = firstOf(slices, back, { quote, mark, from, weekAgo: days && daysOf(days).weekAgo });
     if (!first || !Number.isFinite(first)) continue;
+    const step = !day ? DAY : line ? stepOf(line) : HOUR;
     let drawn = kept.get(asset.id);
     // the price a day ago comes out of a rounded share: its last digit trembles, and that alone moves no line
     if (!drawn || drawn.past !== past || drawn.from !== from || Math.abs(first / drawn.first - 1) > 2e-6) {
-      drawn = { past, from, first, body: bodyOf(slices, first, [from, minute], day), whole: [] };
+      drawn = { past, from, first, body: bodyOf(slices, first, [from, minute], step), whole: [] };
       kept.set(asset.id, drawn);
     }
-    const gap = holeAfter(drawn.body.at(-1)?.at ?? from, now, day);
+    const gap = holeAfter(drawn.body.at(-1)?.at ?? from, now, step);
     const was = drawn.whole.at(-1);
     if (was?.p !== mark || was.gap !== gap)
       drawn.whole = [...drawn.body, { t: 1, v: mark / drawn.first - 1, at: now, p: mark, ...(gap ? { gap } : {}) }];
