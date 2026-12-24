@@ -417,7 +417,6 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   test.setTimeout(300_000);
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
-  await testVenue('/test/switches', { weightBudgetPerMinute: 10_000 });
   await openToTrade(page, run.read().listed, privateKey);
   await minute('desk open');
   await fillTicket(page, trade);
@@ -506,6 +505,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   const close = closeAll(page, trade.market);
   await reviewed(page, close, [trade.size]);
   await minute('close reviewed');
+  await testVenue('/test/switches', { weightBudgetPerMinute: 5_000 });
   await send(close);
   await stands(owner, { positions: [], stops: [], orders: [] }, 'the short closed once');
   expect(await entries(owner)).toBe(1);
