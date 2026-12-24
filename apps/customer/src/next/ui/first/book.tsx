@@ -4,7 +4,7 @@ import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
-import { dateWords } from '../columns/locale.ts';
+import { Past } from './history.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
@@ -332,61 +332,6 @@ function Acceptance() {
   );
 }
 
-/** The public record ends where the exchange stopped reporting it. The separate price scale starts at the read. */
-function Past({ history }: { history: NonNullable<import('../../plug/copy.ts').Found['history']> }) {
-  const { points, words } = history;
-  const date = (t: number) => dateWords(t, { day: 'numeric', month: 'short', year: '2-digit' });
-  const first = points[0]!,
-    last = points[points.length - 1]!;
-  const ink = useMemo(() => {
-    let lo = first.v,
-      hi = first.v;
-    for (const p of points) {
-      lo = Math.min(lo, p.v);
-      hi = Math.max(hi, p.v);
-    }
-    const x = (t: number) => ((t - first.t) * 1000) / Math.max(1, last.t - first.t);
-    const y = (v: number) => (hi === lo ? 85 : 157 - ((v - lo) * 144) / (hi - lo));
-    return {
-      path: points.map((p, i) => (i && !p.gap ? 'L' : 'M') + x(p.t).toFixed(2) + ' ' + y(p.v).toFixed(2)).join(' '),
-      end: y(last.v),
-    };
-  }, [points, first, last]);
-  return (
-    <div
-      className="ft-past"
-      title={words}
-      role="img"
-      aria-label={'Account value on Hyperliquid from ' + date(first.t) + ' to ' + date(last.t) + '. ' + words}
-    >
-      <div className="ft-bend">
-        <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
-          {[11, 48, 85, 122, 159].map((t) => (
-            <path key={t} d={'M0 ' + t + 'H1000'} stroke="var(--hair)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
-          ))}
-          <path
-            className="ft-trace"
-            d={ink.path}
-            stroke="var(--w1)"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        <i style={{ right: 0 }}>
-          <b style={{ top: ink.end / 1.7 + '%' }} />
-        </i>
-      </div>
-      <div className="ft-axis">
-        <span>{date(first.t)}</span>
-        <span>{date(last.t)}</span>
-      </div>
-    </div>
-  );
-}
-
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 export function ReadLine({ phone = false }: { phone?: boolean }) {
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state } = useReading()!;
@@ -608,7 +553,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               <>
                 {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
                 <b className={tone(amount)}>{cash(abs(amount))}</b>
-                {held ? ', your ' + symbol + ' counted in' : ''}.
+                {held ? ', including the ' + symbol + ' you own' : ''}.
               </>
             ) : (
               'the result is unknown.'
