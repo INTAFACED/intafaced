@@ -1,0 +1,174 @@
+diff --git a/packages/venue-hyperliquid/src/core.ts b/packages/venue-hyperliquid/src/core.ts
+index c93a660..0d35f29 100644
+--- a/packages/venue-hyperliquid/src/core.ts
++++ b/packages/venue-hyperliquid/src/core.ts
+@@ -14,7 +14,7 @@ import {
+ } from '@intafaced/venue-contracts';
+ import { AccountFeed, type AccountMove } from './account-feed.js';
+ import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+-import { deployedMarketTerms } from './fee-rates.js';
++import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
+ import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
+ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
+@@ -744,19 +744,28 @@ export abstract class HyperliquidCore {
+       });
+     });
+     const spot = obj(spotMeta, 'spotMeta');
+-    const tokens = new Map<number, { name: string; szDecimals: number; wire: string | null; weiDecimals: number | null }>();
++    const tokens = new Map<
++      number,
++      { name: string; index: number; szDecimals: number; id: string | null; wire: string | null; weiDecimals: number | null }
++    >();
+     for (const t of arr(spot.tokens, 'spotMeta.tokens')) {
+       const token = obj(t, 'token');
+       const name = str(token.name, 'token name');
+-      tokens.set(int(token.index, 'token index'), {
++      const id = typeof token.tokenId === 'string' && token.tokenId !== '' ? token.tokenId : null;
++      const index = int(token.index, 'token index');
++      tokens.set(index, {
+         name,
++        index,
+         szDecimals: int(token.szDecimals, 'token szDecimals'),
+-        wire: typeof token.tokenId === 'string' && token.tokenId !== '' ? `${name}:${token.tokenId}` : null,
++        id,
++        wire: id === null ? null : `${name}:${id}`,
+         weiDecimals: typeof token.weiDecimals === 'number' && Number.isSafeInteger(token.weiDecimals) ? token.weiDecimals : null,
+       });
+     }
+     list.push(...(await this.readDexMarkets(tokens)));
+-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
++    const pairs = arr(spot.universe, 'spotMeta.universe');
++    const quoteCoins = new Set(pairs.map((p) => int(arr(obj(p, 'spot pair').tokens, 'pair tokens')[1], 'pair token')));
++    for (const p of pairs) {
+       const pair = obj(p, 'spot pair');
+       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
+       const base = tokens.get(b!);
+@@ -773,7 +782,7 @@ export abstract class HyperliquidCore {
+         maxLeverage: null,
+         onlyIsolated: false,
+         marginTiers: null,
+-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
++        feeTerms: spotPairTerms(base, quote, quoteCoins),
+         dex: null,
+         canonical: pair.isCanonical === true,
+       });
+diff --git a/packages/venue-hyperliquid/src/fee-rates.ts b/packages/venue-hyperliquid/src/fee-rates.ts
+index 5e9382d..e468f12 100644
+--- a/packages/venue-hyperliquid/src/fee-rates.ts
++++ b/packages/venue-hyperliquid/src/fee-rates.ts
+@@ -1,5 +1,5 @@
+ import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+-import { marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
++import { ACCOUNT_RATE_TERMS, marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
+ import { rateToBps } from './wire.js';
+ import type { Json } from './wire-json.js';
+ 
+@@ -7,6 +7,20 @@ const ONE = parseAmount('1');
+ const TWO = parseAmount('2');
+ const GROWTH_MODE_TIMES = parseAmount('0.1');
+ const MAX_DEPLOYER_FEE_SCALE = parseAmount('10');
++const STABLE_PAIR_TIMES = parseAmount('0.2');
++const STABLE_PAIR_TERMS: UserVenueFeeTerms = { feeTimes: STABLE_PAIR_TIMES, rebateTimes: STABLE_PAIR_TIMES };
++
++/** USDC, the same place in every listing (`spotMeta`'s token 0). */
++const USDC_INDEX = 0;
++/**
++ * External: the other quote coins that are not "aligned", by their main-network token id, since anyone may take a name: a coin that also
++ * exists outside Hyperliquid can't be (its aligned-quote-assets page), and public fills of pairs quoted in them were charged the
++ * account's own rate (read 23 and 24 Dec 2026).
++ */
++const PLAIN_QUOTE_IDS: ReadonlySet<string> = new Set([
++  '0x25faedc3f054130dbb4e4203aca63567', // USDT0
++  '0x2e6d84f2d7ca82e6581e03523e4389f7', // USDE
++]);
+ 
+ function decimalOf(raw: Json | undefined): Amount | null {
+   if (typeof raw !== 'string') return null;
+@@ -34,6 +48,22 @@ export function deployedMarketTerms(market: { readonly [key: string]: Json }): M
+   return { known: true, value: { feeTimes: mul(growth, deployed, 'ceil'), rebateTimes: growth } };
+ }
+ 
++/**
++ * External: what a spot pair charges of the account's spot rate. A pair between two of the venue's quote coins charges a fifth of it, for
++ * a fee and for a rebate; any other pair charges the rate itself (`isStablePair` in Hyperliquid's "Fee formula for developers", and equal
++ * to public fills of 23 and 24 Dec 2026). A quote coin is one that a listed pair is quoted in. An "aligned" quote coin (USDH) lowers a
++ * taker's fee and raises a rebate, and the venue's info endpoint doesn't say which coins are, so a pair quoted in a coin that isn't known
++ * to be plain has terms that are not known.
++ */
++export function spotPairTerms(
++  base: { readonly index: number },
++  quote: { readonly index: number; readonly id: string | null },
++  quoteCoins: ReadonlySet<number>,
++): MaybeKnown<UserVenueFeeTerms> {
++  if (quote.index !== USDC_INDEX && (quote.id === null || !PLAIN_QUOTE_IDS.has(quote.id))) return { known: false };
++  return { known: true, value: quoteCoins.has(base.index) ? STABLE_PAIR_TERMS : ACCOUNT_RATE_TERMS };
++}
++
+ /**
+  * External: the account's own rates from `userFees`, before a market's terms. `activeReferralDiscount` isn't in the `user*Rate` figures:
+  * the venue takes it off a fee, never off a rebate (the same formula). One that can't be read leaves every rate not known.
+diff --git a/packages/venue-hyperliquid/src/venue.test.ts b/packages/venue-hyperliquid/src/venue.test.ts
+index 59cccc1..944ba8c 100644
+--- a/packages/venue-hyperliquid/src/venue.test.ts
++++ b/packages/venue-hyperliquid/src/venue.test.ts
+@@ -3267,6 +3267,59 @@ describe("public market data: best prices, prints and candles, no account (the d
+   });
+ });
+ 
++// Catches: every spot pair shown at the account's plain rate, five times too much between two dollar coins, or a cheaper "aligned" quote
++// coin shown at it (#16784); each figure is a plausible fee, so nothing else sees it. The rates are what the exchange took on public
++// fills of 23 and 24 December 2026.
++it('the fee of a spot pair follows its two coins: a fifth between two quote coins, not known where the quote coin may be aligned', async () => {
++  const coins = [
++    { name: 'USDC', index: 0, tokenId: '0x6d1e7cde53ba9467b783cb7c530ce054' },
++    { name: 'USDE', index: 235, tokenId: '0x2e6d84f2d7ca82e6581e03523e4389f7' },
++    { name: 'USDT0', index: 268, tokenId: '0x25faedc3f054130dbb4e4203aca63567' },
++    { name: 'USDH', index: 360, tokenId: '0x54e00a5988577cb0b0c9ab0cb6ef7f4b' },
++    { name: 'HYPE', index: 150, tokenId: '0x0d01dc56dcaaca66ad901c959b4011ec' },
++    { name: 'FAKE', index: 900, tokenId: '0x00000000000000000000000000000900' },
++  ];
++  const pairs = [[150, 0], [235, 0], [268, 0], [360, 0], [150, 235], [150, 268], [150, 360], [150, 900], [268, 360]]; // prettier-ignore
++  const at = (userFees: Record<string, string>) => {
++    const fake = fakeVenue();
++    fake.info.userFees = () => userFees;
++    fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[], [{ px: '1', sz: '5000', n: 1 }]] });
++    fake.info.spotMeta = () => ({
++      tokens: coins.map((c) => ({ ...c, szDecimals: 2, weiDecimals: 8 })),
++      universe: pairs.map((tokens, index) => ({ name: `@${index + 1}`, tokens, index: index + 1 })),
++    });
++    return venueWith(fake);
++  };
++  const said = ({ makerFeeBps, takerFeeBps }: VenueFeeRates) =>
++    [takerFeeBps, makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'));
++  const listedRates = async (userFees: Record<string, string>) =>
++    Object.fromEntries((await at(userFees).markets(account)).value.filter((m) => m.kind === 'spot').map((m) => [m.symbol, said(m)]));
++  const first = { userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004', activeReferralDiscount: '0.0' };
++  const unknown = ['unknown', 'unknown'];
++
++  expect(await listedRates(first)).toEqual({
++    'HYPE-USDC': ['7', '4'],
++    'USDE-USDC': ['1.4', '0.8'],
++    'USDT0-USDC': ['1.4', '0.8'],
++    'USDH-USDC': ['1.4', '0.8'],
++    'HYPE-USDE': ['7', '4'],
++    'HYPE-USDT0': ['7', '4'],
++    'HYPE-USDH': unknown,
++    'HYPE-FAKE': unknown,
++    'USDT0-USDH': unknown,
++  });
++  expect(await listedRates({ ...first, userSpotAddRate: '-0.00003', activeReferralDiscount: '0.04' })).toMatchObject({
++    'USDT0-USDC': ['1.344', '-0.06'],
++    'HYPE-USDT0': ['6.72', '-0.3'],
++  });
++
++  const review = async (symbol: string) =>
++    (await at(first).preview(account, order({ symbol, side: 'buy', amount: a('1000'), price: a('1') }))).value;
++  const stable = await review('USDE-USDC');
++  expect([said(stable.rates!), stable.venueFee]).toEqual([['1.4', '0.8'], { known: true, value: { asset: 'USDE', amount: a('0.14') } }]);
++  expect((await review('HYPE-USDH')).venueFee).toEqual({ known: false });
++});
++
+ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
+   const XYZ_DEPLOYER = '0x7770132f86dd4002d018edd7d348f4a0e4340777';
+   const PERP_DEXS = [

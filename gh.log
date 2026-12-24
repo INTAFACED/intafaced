@@ -1,0 +1,24 @@
+{"at":"2026-12-24T03:58:03.530Z","a":["api","repos/INTAFACED/intafaced/issues/16784","-q",".state,.title,.body,(.labels|map(.name)|join(\",\"))"]}
+{"at":"2026-12-24T03:58:03.570Z","a":["api","repos/INTAFACED/intafaced/issues/16784/comments","-q",".[]|.user.login,.created_at,.body"]}
+{"at":"2026-12-24T03:58:07.996Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:58:12.099Z","a":["api","repos/INTAFACED/intafaced/branches/fix/16784","-q",".commit.sha"]}
+{"at":"2026-12-24T03:58:12.150Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:58:18.998Z","a":["api","repos/INTAFACED/intafaced","-q",".full_name,.permissions,.default_branch,.allow_auto_merge"]}
+{"at":"2026-12-24T03:58:19.040Z","a":["api","repos/INTAFACED/intafaced/commits/main","-q",".sha,.commit.committer.date"]}
+{"at":"2026-12-24T03:58:19.089Z","a":["api","repos/INTAFACED/intafaced/branches/fix%2F16784","-q",".commit.sha"]}
+{"at":"2026-12-24T03:58:19.120Z","a":["api","repos/INTAFACED/intafaced/pulls?state=all&per_page=5&head=INTAFACED:fix/16784","-q",".[]|.number,.state"]}
+{"at":"2026-12-24T03:58:19.179Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:58:30.226Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:58:31.326Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:58:48.138Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:06:46.497Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16784"]}
+{"at":"2026-12-24T04:07:00.953Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(venue-hyperliquid): the exchange fee of a spot pair follows its two coins","-f","head=fix/16784","-f","base=main","-F","body=@/tmp/claude-0/-home-user-intafaced/86a123b1-d80a-5780-b474-bf48c9efa766/scratchpad/pr-body.md","-F","draft=false","-q",".number,.html_url"]}
+{"at":"2026-12-24T04:07:04.196Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","-q",".state,.draft,.head.ref,.head.sha,.base.ref,.changed_files,.commits,.node_id,(.auto_merge|tostring)"]}
+{"at":"2026-12-24T04:07:04.237Z","a":["api","repos/INTAFACED/intafaced/pulls/99999/files","-q",".[].filename"]}
+{"at":"2026-12-24T04:07:04.281Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16784","-q",".[]|.ref,.object.sha"]}
+{"at":"2026-12-24T04:07:04.319Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&head=INTAFACED:fix/16784","-q",".[]|.number,.head.sha"]}
+{"at":"2026-12-24T04:07:09.206Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T04:07:09.242Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","-q","(.auto_merge|tostring),.head.sha,.state"]}
+{"at":"2026-12-24T04:07:09.288Z","a":["api","repos/INTAFACED/intafaced/commits/9f5d05ddb6169900bbfbbd7e2e423b071af92b11","-q",".sha"]}
+{"at":"2026-12-24T04:07:09.325Z","a":["api","repos/INTAFACED/intafaced/commits/9f5d05ddb6169900bbfbbd7e2e423b071af92b11/check-runs","-q",".total_count"]}
+{"at":"2026-12-24T04:07:09.369Z","a":["api","repos/INTAFACED/intafaced/branches/fix/16784","-q",".commit.sha"]}

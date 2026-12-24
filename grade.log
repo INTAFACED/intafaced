@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/ledger-client, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 7 packages
+   • Remote caching disabled
+
+
+ Tasks:    7 successful, 7 total
+Cached:    6 cached, 7 total
+  Time:    727ms 
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/venue.test.ts > the fee of a spot pair follows the coins it trades > a fifth between two quote coins, the rate itself on any other pair, not known where the quote coin may be aligned
+AssertionError: expected { 'HYPE-USDC': [ '7', '4' ], …(7) } to deeply equal { 'HYPE-USDC': [ '7', '4' ], …(7) }
+
+- Expected
++ Received
+
+@@ -2,12 +2,12 @@
+    "HYPE-USDC": [
+      "7",
+      "4",
+    ],
+    "HYPE-USDE": [
+-     "7",
+-     "4",
++     "unknown",
++     "unknown",
+    ],
+    "HYPE-USDH": [
+      "unknown",
+      "unknown",
+    ],
+
+ ❯ src/venue.test.ts:3292:117
+    3290|
+    3291|   it('a fifth between two quote coins, the rate itself on any other pa…
+    3292|     expect(await listed({ userSpotCrossRate: '0.0007', userSpotAddRate…
+       |                                                                                                                     ^
+    3293|       'HYPE-USDC': ['7', '4'],
+    3294|       'USDE-USDC': ['1.4', '0.8'],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 258 passed (259)
+   Start at  04:07:23
+   Duration  2.35s (transform 485ms, setup 0ms, import 841ms, tests 1.38s, environment 0ms)
+
+hidden tests exit 1
