@@ -7,6 +7,7 @@ import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
+import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import type { Shelf } from './markets.ts';
@@ -919,7 +920,7 @@ export function waitLine(s: Seen, names: Shelf, text: string): Row | null {
   return {
     id: 'wait',
     title: w.when ? `When ${w.words}${w.ask || w.act ? `, ${w.act}` : ''}` : text.trim(),
-    note: w.ask ? [w.effect, w.warns].filter(Boolean).join(' ') : w.when ? '' : 'An order that waits',
+    note: w.ask ? [w.effect, w.warns, whileAway(w)].filter(Boolean).join(' ') : w.when ? '' : 'An order that waits',
     word: null,
     thing: { is: 'step' },
     off: w.problem,

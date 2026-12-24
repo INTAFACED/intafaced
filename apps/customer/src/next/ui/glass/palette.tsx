@@ -39,6 +39,7 @@ import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { turn } from './tuner.tsx';
 import { WouldIs, wouldOf } from './would.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import './palette.css';
@@ -76,6 +77,16 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    places.push({
+      id: 'colours',
+      title: 'Colours',
+      also: 'colors tones themes look dark light corners',
+      kind: 'setting',
+      go: () => {
+        if (looking) return;
+        turn(true);
+      },
+    });
     const c = new Command(plug, {
       tells: true,
       owns: true,

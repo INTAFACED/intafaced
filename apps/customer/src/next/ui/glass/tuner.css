@@ -166,19 +166,6 @@
     translate: -50% 14px;
   }
 }
-.tone-press svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.35;
-  stroke-linejoin: round;
-  flex: none;
-}
-.glass .who .tone-press {
-  margin: 0;
-  padding: 0 11px 0 8px;
-}
 /* under a thumb: the tones slide sideways, and what is under them stands in two columns */
 .ph .tuner {
   position: fixed;
@@ -254,14 +241,6 @@
     opacity: 0;
     translate: 0 24px;
   }
-}
-.ph .top .tone-press {
-  width: 32px;
-  --bp: 0;
-  margin: 0 -4px 0 0;
-}
-.ph .top b + .tone-press {
-  margin-left: 2px;
 }
 .ph:has(> .tuner) .dock {
   translate: 0 70px;
