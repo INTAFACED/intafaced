@@ -133,9 +133,9 @@ describe('the whole market at once', () => {
     ]);
   });
 
-  // Catches: a high, a low or a volume said of a time nobody recorded, or a hole drawn as a move; each is still a valid number.
-  it('says how far each half hour went, and nothing about the time that is missing', () => {
-    // half hours from yesterday 08:30 on: the first began before the day did, six are missing, and the last was still running at 08:50
+  // Catches: a high, a low or a volume said of a time nobody recorded, or one in which nobody traded told as unknown; each is still a valid number.
+  it('says how far each half hour went, that it stood still where nobody traded, and nothing about the time since it was read', () => {
+    // half hours from yesterday 08:30 on: the first began before the day did, nobody traded in six, and the last was still running at 08:50
     const starts = Array.from({ length: 49 }, (_, i) => NOW - DAY - HOUR / 2 + (i * HOUR) / 2).filter((_, i) => i < 10 || i > 15);
     const list = (add: number) => starts.map((_, i) => String(100 + i + add));
     const line = {
@@ -154,12 +154,35 @@ describe('the whole market at once', () => {
     // the start is what the exchange counts its own change from, so the half hour that ended then isn't told twice
     expect(points[1]).toEqual({ t: expect.any(Number), v: expect.any(Number), at: NOW - DAY + HOUR / 2, p: 101.5 });
     expect(points[2]).toMatchObject({ at: NOW - DAY + HOUR, p: 102.5, h: 102.7, l: 101.3, n: 2 });
-    expect(points.filter((one) => one.gap)).toEqual([{ ...points[10], h: undefined, l: undefined, n: undefined }]);
+    expect(points).toHaveLength(50);
+    expect(points.slice(10, 16).map(({ p, h, l, n }) => [p, h, l, n])).toEqual(Array.from({ length: 6 }, () => [109.5, 109.5, 109.5, 0]));
+    expect(points.some((one) => one.gap)).toBe(false);
     expect(points.at(-2)).toMatchObject({ at: NOW - HOUR / 6, p: 142.5, h: 142.7, n: 42 });
     expect(points.at(-1)).toEqual({ t: 1, v: expect.closeTo(0.03, 6), at: NOW, p: 150 });
     // another market moved: this line is the same one, so nobody draws it again
     reads.quotes.set(known({ 'BTC-PERP': quote('150'), 'NEW-PERP': quote('5') }));
     expect(valueOf(paths.read())['BTC']).toBe(points);
+
+    // read two and a half hours ago, and nothing since: from there to now nobody knows
+    const cut = (all: string[]) => all.slice(0, 38);
+    const [open, high, low, close] = [cut(line.open), cut(line.high), cut(line.low), cut(line.close)];
+    const old = {
+      readAt: new Date(NOW - 2.5 * HOUR).toISOString(),
+      openAt: cut(line.openAt),
+      open,
+      high,
+      low,
+      close,
+      volume: cut(line.volume),
+    };
+    const late =
+      valueOf(
+        shelf(THREE, { 'BTC-PERP': quote('150') }, {}, { 'BTC-PERP': old })
+          .part()
+          .paths('1D')
+          .read(),
+      )['BTC'] ?? [];
+    expect(late.filter((one) => one.gap)).toEqual([{ t: 1, v: expect.any(Number), at: NOW, p: 150, gap: true }]);
   });
 });
 
