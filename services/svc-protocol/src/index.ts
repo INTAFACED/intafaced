@@ -24,7 +24,7 @@ import { walletSessionFromSetting } from './address-book/session.js';
 import { PostgresAddressBookStore } from './address-book/book.pg.js';
 import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
-import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
+import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
@@ -110,8 +110,9 @@ const walletSessionSetting = walletSessionFromSetting(
   env.PROTOCOL_WALLET_SESSION_ORIGINS,
   process.env.APP_ENV,
 );
+const shortcuts = betaShortcuts();
 const venueConnectionTtl =
-  betaShortcuts().rememberSeconds ?? venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
+  shortcuts.rememberSeconds ?? venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
 const walletSanctions = walletSanctionsFromSetting(env.PROTOCOL_WALLET_SANCTIONS, process.env.APP_ENV);
 const s2s = s2sFromEnv(env, 'svc-protocol');
 const embeddedWalletSetting = embeddedWalletFromSetting(
@@ -184,6 +185,7 @@ export const appRouter = createProtocolRouter({
   embeddedWallet: {
     store: new PostgresEmbeddedWalletStore(db.sql),
     setting: () => embeddedWalletSetting,
+    ...(shortcuts.testWalletWithoutPasskey ? { noPasskey: noPasskeyProvider(env.PROTOCOL_EMBEDDED_WALLET_TEST_URL) } : {}),
     gasSponsor,
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
     paid: paidSignatureStore,

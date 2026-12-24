@@ -184,3 +184,50 @@ describe('the TEST provider client', () => {
     expect(calls).toBe(2);
   });
 });
+
+describe('a TEST wallet that asks no passkey', () => {
+  const provider: ProtocolEmbeddedWalletProvider = { ...TEST, noPasskey: true };
+  const wallet = { address: '0x1111111111111111111111111111111111111111', providerWalletId: 'w-1' };
+  const answering = (calls: Array<{ action: string; body: unknown }>) => async (action: string, body: unknown) => {
+    calls.push({ action, body });
+    return action === 'challenge'
+      ? { status: 200, body: { challenge: 'c', allowCredentials: [] } }
+      : { status: 200, body: { address: wallet.address, signature: '0x1' } };
+  };
+
+  it('signs with its ticket and asks no passkey, but the key itself and a second passkey still ask for one', async () => {
+    const calls: Array<{ action: string; body: unknown }> = [];
+    const assert = vi.fn(async () => ({ ok: true as const, data: ASSERTION }));
+    const client = testProviderClient({ post: answering(calls), assert, ticket: 'TEST-ticket' });
+    expect(await client.signMessage('w-1', 'hello')).toMatchObject({ ok: true });
+    expect(calls).toEqual([{ action: 'sign', body: { walletId: 'w-1', payload: { message: 'hello' }, ticket: 'TEST-ticket' } }]);
+    expect(assert).not.toHaveBeenCalled();
+    await client.exportKey('w-1');
+    expect(assert).toHaveBeenCalledTimes(1);
+    expect(calls.at(-1)!.body).not.toHaveProperty('ticket');
+  });
+
+  it('says that nothing was signed while the provider gave no ticket', async () => {
+    const calls: Array<{ action: string; body: unknown }> = [];
+    const client = testProviderClient({ post: answering(calls), ticket: null });
+    expect(await client.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
+    expect(calls).toEqual([]);
+  });
+
+  it('is made without a passkey, and only where the server says so', async () => {
+    const made: unknown[] = [];
+    const embedded = (answer: ProtocolEmbeddedWalletProvider): Pick<EmbeddedWalletApi, 'status' | 'create'> => ({
+      status: async () => ({ ok: true, data: { provider: answer, wallet: null, gasSponsor: { set: false, code: GAS_SPONSOR_UNSET } } }),
+      create: async (passkey) => {
+        made.push(passkey);
+        return { ok: false, reason: 'error', message: 'TEST: enough' };
+      },
+    });
+    const createPasskey = vi.fn(async () => ({ ok: true as const, data: PASSKEY }));
+    const make = () => walletMaker(() => testProviderClient({ create: createPasskey }));
+    await make()(embedded(provider));
+    expect(createPasskey).not.toHaveBeenCalled();
+    await make()(embedded(TEST));
+    expect(made).toEqual([undefined, PASSKEY]);
+  });
+});

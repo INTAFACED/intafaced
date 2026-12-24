@@ -152,6 +152,28 @@ function noAccountReader(): Plugin {
   };
 }
 
+/** Ensures chunk grouping never emits the same real module into two bundles (which would duplicate module state). */
+function noDuplicateModules(): Plugin {
+  return {
+    name: 'intafaced-no-duplicate-modules',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const seen = new Map<string, string>();
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'chunk') continue;
+        for (const id of file.moduleIds) {
+          if (id.startsWith('\0')) continue;
+          const prior = seen.get(id);
+          if (prior !== undefined) {
+            this.error(`Module "${id}" was emitted into both ${prior} and ${file.fileName}; shared modules must never be duplicated.`);
+          }
+          seen.set(id, file.fileName);
+        }
+      }
+    },
+  };
+}
+
 export function signingPage(env: Record<string, string | undefined>): Plugin {
   return ownPage('intafaced-signing-page', 'sign.html', () => [
     copyLanguages(),
@@ -229,6 +251,7 @@ export default defineConfig(({ mode }) => {
       stripRoomNotes(env),
       noNodeBuiltins(),
       noAccountReader(),
+      noDuplicateModules(),
       tailwindcss(),
       homeBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),

@@ -336,7 +336,7 @@ function digestOf(v: unknown): string {
 }
 
 const EXPECTED_CALLERS_SHA256 = '6a68a5c547e7c0712429a27f3d8891603ca7c4067cd8c9842d3692b617e5fb53';
-const EXPECTED_INPUTS_SHA256 = '33870148d3b86a55e985122bead92d6f4154b243bd1a7cadde686fd19fd69362';
+const EXPECTED_INPUTS_SHA256 = 'ee0f6ff45f83848895a641d4de6fee25f8fa66f2c4b2ec1fd58e5150f65afe8a';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'addressBook.addContact': 'f382d24fcfec2f8f5b5b3e7cb652400d6eaab4d80e7ad0b910764ec88dbfa846',
   'addressBook.createGroup': 'ac420956bef2f58f52ebda8896f1b3553bfcf7ceb6fb079c8e1d37be536ed276',
@@ -350,7 +350,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   chainStatus: '1b232aaf9665b7be594b20d877b363f7225f10cea4c79b44d977b8e384c1e52a',
   'deployments.list': '7b42af32ec203e6b643388b616e5f44722e5f9868181671dbc9010692ede1901',
   'embeddedWallet.backedUp': '25badbf348851f1a3db5ef475f6ad24bd0a79ec3720a33d896f15d7e52c3495b',
-  'embeddedWallet.create': '772bfec4ca4499a4fa878aabd0a0ebbc58c3980e9d0cfa79278e6164442f3fc5',
+  'embeddedWallet.create': 'e04e8f3f0ab8e7b18a6e8d824355a1a5af310559c37e6b12dfa0b57c74d7709d',
   'embeddedWallet.outcome': 'c7f8759f456bb761d992e928787ef36418897f5b157ae5ea22f4fda23430b74a',
   'embeddedWallet.read': '1cfc3fa40a65fac0ae4eba81c495696f9f442c5c9ca03e7169e28fd6f52d3bdf',
   'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',

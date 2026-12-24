@@ -27,6 +27,7 @@ import { callFounderControl, type FounderControlsPort } from './controls/founder
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
 import { SignUpError } from './auth/sign-up.js';
+import { outerLoginAddress } from './auth/outer-login.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
 import { TrustedDeviceError } from './auth/trusted-devices.js';
@@ -72,7 +73,7 @@ import {
   type BindProviderRefResult,
   type DocumentReview,
 } from './kyc/provider-ref-bind.js';
-import { FlagDisabledError } from '@intafaced/config';
+import { FlagDisabledError, type BetaShortcuts } from '@intafaced/config';
 import { WaitlistError, type WaitlistPosition, type WaitlistService } from './waitlist/waitlist-service.js';
 import type { WaitlistWave } from './waitlist/waitlist-store.js';
 import { ACTION_APPROVAL_MISSING, PrivilegedDualControlError, requirePrivilegedDualControl } from './auth/privileged-dual-control.js';
@@ -126,6 +127,7 @@ import {
   IDENTITY_AUTH_LOGIN,
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  IDENTITY_AUTH_OUTER_LOGIN,
   IDENTITY_AUTH_VISITOR_FRONT,
   IDENTITY_AUTH_REFRESH,
   IDENTITY_AUTH_LOGOUT,
@@ -849,6 +851,8 @@ export function createIdentityRouter(
     registrationAllowlist?: ReadonlySet<string>;
     nextFrontUserIds?: ReadonlySet<string>;
     nextFrontForEveryone?: boolean;
+    /** Only the beta's shortcut sets it: a ticket signed with this key is a sign-in. */
+    outerLogin?: BetaShortcuts['outerLogin'];
     directRegister?: boolean;
     signInChallenge?: SignInChallengeService;
     founderEnrolment?: { invites?: FounderEnrolmentConfig | undefined; now?: () => Date };
@@ -1250,6 +1254,29 @@ export function createIdentityRouter(
             return { open: await auth.founderEnrolmentOpen(founderInvites, founderNow()) };
           } catch (err) {
             throw toTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
+      outerLogin: mountRecord(
+        IDENTITY_AUTH_OUTER_LOGIN,
+        async ({ input, ctx }) => {
+          const email = options.outerLogin ? outerLoginAddress(options.outerLogin.key, input.ticket, new Date()) : null;
+          if (!options.outerLogin || !email) return { next: 'sign_in' as const };
+          const { legalName, country, dateOfBirth } = options.outerLogin.person;
+          try {
+            const entered = await auth.enterByOuterLogin({
+              email,
+              person: { country, dateOfBirth },
+              mayOpen: () => assertRegistrationOpen(email),
+              check: (userId) => signUpTradingCheck(userId, { legalName, country }),
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, undefined),
+            });
+            return entered ? { ...sessionWire(ctx, entered.session), opened: entered.opened } : { next: 'sign_in' as const };
+          } catch (err) {
+            throw signUpTrpcError(err);
           }
         },
         kycProfileRefusal,

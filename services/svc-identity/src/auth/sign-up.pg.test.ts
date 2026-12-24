@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,6 +167,91 @@ if (!available) {
       else process.env[k] = saved[k];
     }
     await db.drop();
+  });
+
+  describe('the login in front of the beta is the sign-in', () => {
+    const DOOR = 'd'.repeat(40);
+    const person = { label: 'TEST' as const, legalName: 'TEST Clear Person', country: 'DE', dateOfBirth: '1990-05-01' };
+    const beta = (options: Parameters<typeof routerWith>[0] = {}) =>
+      routerWith({ outerLogin: { key: DOOR, person }, ...options }).createCaller(anonContext).auth;
+    const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
+    const ticketFor = (claims: Record<string, unknown>, key = DOOR) => {
+      const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+      return `${body}.${createHmac('sha256', key).update(`outer-login:${body}`).digest('base64url')}`;
+    };
+    const pass = (email: string) => ({ ticket: ticketFor({ email, exp: inSeconds(30) }) });
+    const entered = async (answer: Promise<Awaited<ReturnType<ReturnType<typeof beta>['outerLogin']>>>) => {
+      const session = await answer;
+      if ('next' in session) throw new Error('was sent to the ordinary sign-in');
+      return session;
+    };
+
+    it('the first time opens an account that may trade; the next time is the same account; another address is another one', async () => {
+      const mine = newEmail();
+      const first = await entered(beta().outerLogin(pass(mine)));
+      expect(first.opened).toBe(true);
+      expect((await verifyAccessToken(first.accessToken, tokenConfig)).trd).toBe(true);
+      const again = await entered(beta().outerLogin(pass(mine.toUpperCase())));
+      expect({ userId: again.userId, opened: again.opened }).toEqual({ userId: first.userId, opened: false });
+      const other = await entered(beta().outerLogin(pass(newEmail())));
+      expect(other.userId).not.toBe(first.userId);
+      expect(await count('users')).toBe(2);
+      expect(sent).toEqual([]);
+    });
+
+    it('an account that was there before keeps its id, and one with a second step is still asked for it', async () => {
+      const mine = newEmail();
+      const before = await signUp({}, mine);
+      expect((await entered(beta().outerLogin(pass(mine)))).userId).toBe(before.userId);
+      await db.sql`UPDATE users SET totp_secret = 'sealed' WHERE id = ${before.userId}`;
+      expect(await beta().outerLogin(pass(mine))).toEqual({ next: 'sign_in' });
+      await db.sql`UPDATE users SET totp_secret = NULL, status = 'frozen' WHERE id = ${before.userId}`;
+      expect(await beta().outerLogin(pass(mine))).toEqual({ next: 'sign_in' });
+    });
+
+    it('nothing a visitor can write signs anybody in', async () => {
+      const mine = newEmail();
+      await signUp({}, mine);
+      const good = pass(mine).ticket;
+      const [body, seal] = good.split('.');
+      const elsewhere = Buffer.from(JSON.stringify({ email: newEmail(), exp: inSeconds(30) })).toString('base64url');
+      const sessions = await count('sessions');
+      for (const ticket of [
+        undefined,
+        body!,
+        `${body}.`,
+        `${body}.${seal}.${seal}`,
+        `${elsewhere}.${seal}`,
+        ticketFor({ email: mine, exp: inSeconds(30) }, 'e'.repeat(40)),
+        ticketFor({ email: mine, exp: inSeconds(-1) }),
+        ticketFor({ email: mine, exp: inSeconds(3600) }),
+        ticketFor({ email: mine, exp: inSeconds(30), userId: 'x' }),
+        ticketFor({ exp: inSeconds(30) }),
+      ])
+        expect(await beta().outerLogin(ticket === undefined ? {} : { ticket }), String(ticket)).toEqual({ next: 'sign_in' });
+      expect(await count('sessions')).toBe(sessions);
+      expect(await anon().auth.outerLogin({ ticket: good }), 'a server without the shortcut').toEqual({ next: 'sign_in' });
+    });
+
+    it('two windows at once open one account', async () => {
+      const mine = pass(newEmail());
+      const both = await Promise.all([entered(beta().outerLogin(mine)), entered(beta().outerLogin(mine))]);
+      expect(new Set(both.map((one) => one.userId)).size).toBe(1);
+      expect(await count('users')).toBe(1);
+    });
+
+    it('a blank country list and a closed registration still refuse a new account', async () => {
+      expect((await refusal(beta({ registrationOpen: false }).outerLogin(pass(newEmail())))).code).toBe('identity.registration_closed');
+      delete process.env.INTAFACED_SANCTIONS_REGIONS;
+      process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'on';
+      try {
+        expect((await refusal(beta().outerLogin(pass(newEmail())))).code).toBe('identity.screening_unset');
+      } finally {
+        process.env.INTAFACED_SANCTIONS_REGIONS = 'KP:TEST fixture';
+        process.env.INTAFACED_SCREENING_FAIL_CLOSED = 'off';
+      }
+      expect(await count('users')).toBe(0);
+    });
   });
 
   describe('sign-up', () => {

@@ -6,6 +6,7 @@ import type { DiscoveredWallet, SignResult } from './eip1193';
 import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { WalletConnectionHost } from '../../../shared/wallet-connection-host';
 import { useWallet, WalletProvider, type WalletApi } from './WalletProvider';
+import { letSignByItself } from './signs-by-itself';
 
 const ADDR = '0x1111111111111111111111111111111111111111';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,6 +55,7 @@ beforeEach(() => {
   chain = '0x14a34';
   calls.length = 0;
   refuseWith = null;
+  captured = undefined;
   listeners.clear();
   sessionStorage.clear();
 });
@@ -102,6 +104,69 @@ describe('wallet provider', () => {
     return () => result;
   };
   const press = (label: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === label)!;
+
+  describe('a TEST wallet that asks no passkey', () => {
+    const DOMAIN = { EIP712Domain: [{ name: 'name', type: 'string' }, ...PERMIT.types.EIP712Domain] };
+    const approval = (primaryType: string) => ({
+      kind: 'typedData' as const,
+      typedData: {
+        types: { ...DOMAIN, [primaryType]: [] },
+        primaryType,
+        domain: { name: 'HyperliquidSignTransaction', chainId: 84532 },
+        message: {},
+      },
+    });
+    const practice = (kind: string) => ({
+      kind: 'typedData' as const,
+      typedData: {
+        types: { ...DOMAIN, Action: [{ name: 'kind', type: 'string' }] },
+        primaryType: 'Action',
+        domain: { name: 'INTAFACED Practice', chainId: 84532 },
+        message: { kind },
+      },
+    });
+    const opens = [
+      { kind: 'message' as const, message: 'Connect', opens: 'trading' as const },
+      approval('HyperliquidTransaction:ApproveAgent'),
+      approval('HyperliquidTransaction:ApproveBuilderFee'),
+      practice('approve_agent'),
+      practice('approve_builder_fee'),
+    ];
+
+    it('signs by itself only what opens trading, and shows everything else first', async () => {
+      const found = await connected();
+      letSignByItself(found.provider);
+      for (const request of opens) expect((await openSheet(request))()).toEqual({ status: 'signed', signature: '0xsigned' });
+      const moves = [
+        { kind: 'message' as const, message: 'Withdraw' },
+        approval('HyperliquidTransaction:Withdraw'),
+        approval('HyperliquidTransaction:UsdClassTransfer'),
+        practice('withdraw'),
+        practice('place_order'),
+        { kind: 'typedData' as const, typedData: PERMIT },
+        { kind: 'transaction' as const, to: ADDR },
+      ];
+      for (const request of moves) {
+        const signed = calls.length;
+        const result = await openSheet(request);
+        expect(document.body.textContent).toContain('Check before you sign');
+        expect(calls).toHaveLength(signed);
+        await act(async () => press('Cancel').click());
+        expect(result()).toEqual({ status: 'rejected' });
+      }
+    });
+
+    it('another wallet is asked for those too, whatever it calls itself', async () => {
+      await connected();
+      for (const request of opens) {
+        const result = await openSheet(request);
+        expect(document.body.textContent).toContain('Check before you sign');
+        await act(async () => press('Cancel').click());
+        expect(result()).toEqual({ status: 'rejected' });
+      }
+      expect(captured).toBeUndefined();
+    });
+  });
 
   it('closes the open sheet when the account changes', async () => {
     await connected();
