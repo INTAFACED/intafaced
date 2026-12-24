@@ -668,7 +668,10 @@ export function createOrders({
         case 'end all keys': {
           const work = now('keys')?.keys.filter((one) => !endedAt(one, Date.now()));
           if (work && !work.length) no = 'No program has a key that works.';
-          else if (work) takes.push(`${work.map((one) => `“${one.name}”`).join(', ')}${work.length > 1 ? ': every one of them' : ''} stops working at once.`);
+          else if (work)
+            takes.push(
+              `${work.map((one) => `“${one.name}”`).join(', ')}${work.length > 1 ? ': every one of them' : ''} stops working at once.`,
+            );
           break;
         }
         case 'unfreeze':
