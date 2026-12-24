@@ -41,9 +41,12 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       };
     }
     case 'close': {
-      const all = cmp(d.share, '1') >= 0;
+      const all = cmp(d.share, '1') >= 0,
+        part = cmp(d.share, '0.5') === 0 ? 'half' : percent(d.share, { plus: false, places: 0 });
       return {
-        title: `Close ${all ? '' : cmp(d.share, '0.5') === 0 ? 'half of ' : `${percent(d.share, { plus: false, places: 0 })} of `}${name}`,
+        title:
+          // a coin he owns is sold, a trade is closed
+          m?.kind === 'spot' ? `Sell ${all ? 'all' : part} of your ${m.base}` : `Close ${all ? '' : `${part} of `}${name}`,
         note: [
           d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stopTo && `stop to ${d.stopTo === 'entry' ? 'entry' : at(d.stopTo)}`,
