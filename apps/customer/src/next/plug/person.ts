@@ -28,7 +28,15 @@ export interface Secret {
 
 /** A way to prove that it's really you. One of those offered is enough. */
 export type Proof =
-  'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator' | 'new password';
+  | 'passkey'
+  | 'authenticator'
+  | 'recovery code'
+  | 'password'
+  | 'mailed code'
+  | 'texted code'
+  | 'wallet'
+  | 'new authenticator'
+  | 'new password';
 
 /** "First show that it's you." It belongs to one order, and changes nothing until it is answered. */
 export interface Ask {
@@ -100,12 +108,16 @@ export type Door =
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
   /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
-  | { at: 'name'; invite: Invite | null; back: string | null; said?: string }
+  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }
   /** Asked for a new password. The same words whether or not the account exists. */
-  | { at: 'new password'; sentTo: string; againAt: Time; until: Time; tip?: string }
+  | { at: 'new password'; sentTo: string; againAt: Time; until: Time | null; tip?: string }
+  /** Who they are is proved, and a code is on its way: with it the second step begins to fall away. `waits`: how long that takes, "3 days". */
+  | { at: 'second step reset'; sentTo: string; until: Time; waits: string | null }
+  /** It falls away at `until`, unless somebody on the account stops it. `told`: every address that heard of it. */
+  | { at: 'second step waits'; until: Time; told: readonly string[]; words: string }
   | { at: 'second step'; good: readonly Proof[]; until: Time; tip?: string }
   /** A device never used before. A code by mail or text, or a yes on a device that is already in. */
   | { at: 'new device'; sentTo: string | null; until: Time; tip?: string }
@@ -139,10 +151,12 @@ export interface Invite {
 }
 
 export type DoorOrder =
-  | { do: 'open'; back?: string; invite?: string }
+  /** `help`: they came for a page that helps them back in, so nobody is signed in by it, and whoever is signed in already may use it too. */
+  | { do: 'open'; back?: string; invite?: string; help?: boolean }
   /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
   | { do: 'leave' }
-  | { do: 'step back' }
+  /** One step. `out`: all of it is given up, also a code that went out, for whoever needs another way in. */
+  | { do: 'step back'; out?: boolean }
   /** An e-mail address, a phone number or a handle. */
   | { do: 'send a code'; to: string }
   | { do: 'send it again' }
@@ -166,12 +180,14 @@ export type DoorOrder =
   | { do: 'forgot password'; email: string }
   | { do: 'set a new password'; code: string; password: string }
   | { do: 'forgot handle'; email: string }
-  /** The phone with the authenticator is gone. Everyone on the account is told, and there is a wait. */
-  | { do: 'lost my second step'; name: string; password: string }
+  /** The phone with the authenticator is gone. Everyone on the account is told, and there is a wait. Without a password it asks for a passkey. */
+  | { do: 'lost my second step'; name: string; password?: string }
   /** The press on `link`. A password only when the link is for a new one. */
   | { do: 'use the link'; password?: string }
-  /** For somebody who can't come in because we closed or froze the account. */
-  | { do: 'appeal'; name: string; password: string; words: string };
+  /** For somebody who can't come in because we froze the account. Without a password it asks for a passkey. */
+  | { do: 'appeal'; name: string; password?: string; words: string }
+  /** A person reads it and answers by mail. */
+  | { do: 'write to us'; email: string; words: string };
 
 // ---------------------------------------------------------------- the first minutes
 

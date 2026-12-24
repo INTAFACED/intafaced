@@ -1,12 +1,12 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
-import { useNow } from '../../base/use-live.ts';
 import type { Door, Proof } from '../../plug/person.ts';
 import { hour } from '../columns/kit.tsx';
 import { About } from './about.tsx';
+import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
-import type { In } from './index.tsx';
-import { Head, Icon, Main, Refusal, submit, TODAY, useOrder, type Enter } from './parts.tsx';
+import type { DoorPart, In } from './index.tsx';
+import { Again, Head, Icon, Main, Refusal, Secret, submit, TODAY, useOrder, type Enter } from './parts.tsx';
 
 /** An address, a phone number or a handle, in one field. */
 function NameField({
@@ -52,12 +52,12 @@ function NameField({
   );
 }
 
-type AtName = { at: Extract<Door, { at: 'name' }>; enter: Enter; swap(): void };
-function Name({ at, enter, swap }: AtName): JSX.Element {
+type Help = (to: DoorPart) => void;
+type AtName = { at: Extract<Door, { at: 'name' }>; enter: Enter; turn: Turn };
+function Name({ at, enter, turn }: AtName): JSX.Element {
   const [name, setName] = useState(''),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
-    [shown, show] = useState(false),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
   const type = (set: (v: string) => void) => (v: string) => {
@@ -76,28 +76,17 @@ function Name({ at, enter, swap }: AtName): JSX.Element {
       </Head>
       <NameField value={name} set={type(setName)} wrong={no?.field === 'name'} busy={busy} first={!secret} />
       {secret ? (
-        <div className={`field dr-field${no?.field === 'password' ? ' wrong' : ''}`}>
-          <label htmlFor="dr-password">Password</label>
-          <input
-            id="dr-password"
-            name="password"
-            placeholder=" "
-            type={shown ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => type(setPassword)(e.currentTarget.value)}
-            autoComplete="current-password"
-            enterKeyHint="go"
-            maxLength={1024}
-            readOnly={busy}
-            autoFocus={name.trim() !== ''}
-            aria-invalid={no?.field === 'password'}
-          />
-          <button type="button" aria-label={shown ? 'Hide the password' : 'Show the password'} onClick={() => show(!shown)}>
-            {shown ? 'Hide' : 'Show'}
-          </button>
-        </div>
+        <Secret
+          label="Password"
+          value={password}
+          set={type(setPassword)}
+          wrong={no?.field === 'password'}
+          busy={busy}
+          most={1024}
+          first={name.trim() !== ''}
+        />
       ) : null}
-      <Refusal no={no ?? at.said ?? null} />
+      <Refusal no={no ?? at.said ?? null} good={!no && at.good} />
       <Main busy={busy}>
         {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send me a code'}
       </Main>
@@ -135,8 +124,10 @@ function Name({ at, enter, swap }: AtName): JSX.Element {
         )}
       </div>
       <footer>
-        <a href={secret ? TODAY.forgot : TODAY.cantGetIn}>{secret ? 'Forgot your password?' : 'Can’t get in?'}</a>
-        <button type="button" className="dr-text" onClick={swap}>
+        <button type="button" className="dr-text" onClick={() => turn(secret ? 'password' : 'help')}>
+          {secret ? 'Forgot your password?' : 'Can’t get in?'}
+        </button>
+        <button type="button" className="dr-text" onClick={() => turn('new')}>
           Create an account
         </button>
       </footer>
@@ -145,7 +136,7 @@ function Name({ at, enter, swap }: AtName): JSX.Element {
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, swap }: AtName): JSX.Element {
+function Fresh({ at, enter, turn }: AtName): JSX.Element {
   const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? ''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -181,21 +172,11 @@ function Fresh({ at, enter, swap }: AtName): JSX.Element {
       </ol>
       <footer>
         <span>Have an account?</span>
-        <button type="button" className="dr-text" onClick={swap}>
+        <button type="button" className="dr-text" onClick={() => turn()}>
           Sign in
         </button>
       </footer>
     </form>
-  );
-}
-
-/** When a new code may be asked for, and the press for it. */
-function Again({ from, give, waits }: { from: number; give(): void; waits: boolean }): JSX.Element {
-  const left = Math.ceil((from - useNow(1000)) / 1000);
-  return (
-    <button type="button" className="dr-text" disabled={left > 0 || waits} onClick={give}>
-      {left > 0 ? `Send it again in ${left} s` : 'Send it again'}
-    </button>
   );
 }
 
@@ -246,7 +227,7 @@ function Code({ at, enter }: { at: Extract<Door, { at: 'code' }>; enter: Enter }
 }
 
 const PROOF: Partial<Record<Proof, string>> = { passkey: 'Passkey', authenticator: 'Authenticator', 'recovery code': 'Recovery code' };
-function Second({ at, enter }: { at: Extract<Door, { at: 'second step' }>; enter: Enter }): JSX.Element {
+function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>; enter: Enter; help: Help }): JSX.Element {
   const [by, choose] = useState<Proof>(at.good[0] ?? 'authenticator'),
     [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
@@ -319,13 +300,15 @@ function Second({ at, enter }: { at: Extract<Door, { at: 'second step' }>; enter
         </div>
       ) : null}
       <footer>
-        <a href={TODAY.cantGetIn}>None of them at hand?</a>
+        <button type="button" className="dr-text" onClick={() => help('second step')}>
+          None of them at hand?
+        </button>
       </footer>
     </form>
   );
 }
 
-function NewDevice({ at, enter }: { at: Extract<Door, { at: 'new device' }>; enter: Enter }): JSX.Element {
+function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }>; enter: Enter; help: Help }): JSX.Element {
   const [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -364,15 +347,17 @@ function NewDevice({ at, enter }: { at: Extract<Door, { at: 'new device' }>; ent
       ) : null}
       <footer>
         <span>Open until {hour(at.until)}</span>
-        <a href={TODAY.cantGetIn}>Can’t get in?</a>
+        <button type="button" className="dr-text" onClick={() => help('help')}>
+          Can’t get in?
+        </button>
       </footer>
     </form>
   );
 }
 
-function Stopped({ at, enter }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter }): JSX.Element {
+function Stopped({ at, enter, help }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter; help: Help }): JSX.Element {
   return (
-    <form onSubmit={submit(() => location.assign(TODAY.appeal))}>
+    <form onSubmit={submit(() => help('frozen'))}>
       <Head title="This account can’t open" back={() => void enter({ do: 'step back' })}>
         {at.words}
       </Head>
@@ -413,29 +398,36 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
 export function Step({
   at,
   enter,
-  making,
-  swap,
+  part,
+  turn,
   goOn,
 }: {
   at: Door;
   enter: Enter;
-  making: boolean;
-  swap(): void;
+  part: DoorPart | undefined;
+  turn: Turn;
   goOn(at: In): void;
 }): JSX.Element | null {
+  const back = backIn(at, part, enter, turn);
+  if (back) return back;
+  /** From the middle of signing in to a page that helps. */
+  const help = (to: DoorPart): void => {
+    void enter({ do: 'step back', out: true });
+    turn(to);
+  };
   switch (at.at) {
     case 'name':
-      return making ? <Fresh at={at} enter={enter} swap={swap} /> : <Name at={at} enter={enter} swap={swap} />;
+      return part === 'new' ? <Fresh at={at} enter={enter} turn={turn} /> : <Name at={at} enter={enter} turn={turn} />;
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} />;
     case 'second step':
-      return <Second at={at} enter={enter} />;
+      return <Second at={at} enter={enter} help={help} />;
     case 'new device':
-      return <NewDevice at={at} enter={enter} />;
+      return <NewDevice at={at} enter={enter} help={help} />;
     case 'about you':
       return <About at={at} enter={enter} />;
     case 'stopped':
-      return <Stopped at={at} enter={enter} />;
+      return <Stopped at={at} enter={enter} help={help} />;
     case 'in':
       if (at.codesLeft !== undefined || at.limits?.length) return <Told at={at} goOn={goOn} />;
       return (
