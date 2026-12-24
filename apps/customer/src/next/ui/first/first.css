@@ -415,8 +415,8 @@
 }
 .ph .ft-first.ft-start .ft-intro,
 .ph .ft-first.ft-start .ft-risk {
-  padding: 16px;
-  gap: 11px;
+  padding: 14px 16px;
+  gap: 9px;
 }
 .ph .ft-first.ft-start .ft-intro h2 {
   font-size: 17px;
@@ -804,6 +804,9 @@
   padding-block-start: 3px;
   border-block-start: none;
   & button {
+    display: flex;
+    width: 100%;
+    text-align: start;
     border: var(--hl) solid var(--ft-edge);
     background: var(--ft-wash);
     border-radius: var(--r);
@@ -845,6 +848,20 @@
   }
   & small {
     font-size: 11.5px;
+  }
+}
+.ph .ft-first.ft-start .ft-alt {
+  & button {
+    gap: 10px;
+    padding: 10px;
+  }
+  & .face {
+    width: 21px;
+    height: 21px;
+  }
+  & small {
+    font-size: 11px;
+    text-wrap: pretty;
   }
 }
 :is(.glass, .ph) .ft-accept {

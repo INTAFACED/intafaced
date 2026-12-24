@@ -1,11 +1,13 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
 import './first.css';
 
 export function Welcome({ first, phone = false }: { first: First; phone?: boolean }) {
+  const plug = usePlug();
   const [help, explain] = useState(false),
     [why, warn] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -121,7 +123,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
             >
               <span className="ft-faces" aria-hidden="true">
                 {book.markets.slice(0, 3).map((id) => (
-                  <Face key={id} of={id.split('-')[0]!} />
+                  <Face key={id} of={baseOf(plug, id)} />
                 ))}
               </span>
               <span className="ft-offer">
