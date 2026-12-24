@@ -9,6 +9,7 @@ import type {
   Draft,
   Exit,
   Hold,
+  Holding,
   Known,
   Live,
   Market,
@@ -19,8 +20,9 @@ import type {
   Told,
   Trade,
 } from '../../plug.ts';
-import type { Copied, CopyNow, CopyPart } from '../../plug/copy.ts';
-import { useFirst } from '../first/entry.ts';
+import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
+import { FirstHome, ReadLine } from '../first/book.tsx';
+import { useFirst, type First } from '../first/entry.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
@@ -394,10 +396,58 @@ test('a recent practice copy reopens until dismissed, and a later copy can tell 
   };
   const now = Date.now();
   expect(read(now - 3_600_000)).toBe('Close reading');
+  // A second Escape after the form disappears used to dismiss the entire reading, even on the next visit.
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  expect(box.textContent).toBe('Close reading');
+  expect(read(now - 3_600_000)).toBe('Close reading');
   act(() => box.querySelector('button')!.click());
   expect(read(now - 3_600_000)).toBe('Home');
   expect(read(now - 1_000)).toBe('Close reading');
   expect(read(now - 25 * 3_600_000)).toBe('Home');
+});
+
+// Catches: a visitor tests a fall, signs up and sees the hypothetical loss as the first balance of the copy.
+test('a price move only projects the balance in the account where it was tried', () => {
+  const found = partial<Found>({ address: 'TEST', history: null });
+  const made = partial<Copied>({ address: found.address, copied: 10 });
+  const copy = partial<CopyPart>({ view: (plug) => ({ ...plug }) });
+  const past = cell([]);
+  const showAccount = (visitor: boolean, copied: boolean) => {
+    const now: CopyNow = copied
+      ? { at: 'copied', made, found, asks: null, refused: null }
+      : { at: 'read', made: null, found, visiting: true, asks: null, refused: null };
+    const first = partial<First>({ active: true, visitor, copied, now, copy });
+    draw(
+      <FirstHome first={first}>
+        <ReadLine phone />
+      </FirstHome>,
+      {
+        account: cell(partial<Account>({ everything: '100' })),
+        holdings: cell([partial<Holding>({ asset: 'ETH', value: '100' })]),
+        quotes: cell({}),
+        worth: () => past,
+      },
+    );
+  };
+  const slider = () => box.querySelector('[role=slider]')!;
+  const fall = () => {
+    act(() => {
+      slider().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(box.textContent).toContain('You would have$99.00');
+  };
+  showAccount(true, false);
+  fall();
+  showAccount(false, false);
+  expect(box.textContent).toContain('Everything you have$100.00');
+  fall();
+  showAccount(false, true);
+  expect(box.textContent).toContain('Everything you have$100.00');
+  expect(slider().getAttribute('aria-valuenow')).toBe('0');
+  fall();
 });
 
 // Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.

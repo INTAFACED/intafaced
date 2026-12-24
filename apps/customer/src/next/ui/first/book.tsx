@@ -65,13 +65,19 @@ function useAccount(first: First, source: Plug) {
   // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
   const [asset, select] = useState(lead?.market);
   const focus = trades.find((p) => p.market === asset) ?? lead;
-  const [move, change] = useState<number | null>(null),
-    [all, together] = useState(false);
+  const state = first.now;
+  const made = state?.at === 'copied' ? state.made : null;
+  // Carry the question through sign-in, but show today's balance and trades until they move the price here.
+  const stage = first.visitor ? 'visitor' : made && !snapshot ? made.copied : 'read';
+  const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
+  const move = scenario?.stage === stage ? scenario.value : null;
+  const change = (value: number | null) => preview(value === null ? null : { stage, value });
+  const [all, together] = useState(false);
   const symbol = focus ? baseOf(source, focus.market) : null;
   const every = all || !focus;
   const about = told && focus && told.market === focus.market ? told : null;
   const hurts = about?.opens.to === 'what if' ? Number(about.opens.move) * 100 : focus?.side === 'short' ? 5 : -5;
-  const distance = move ?? hurts;
+  const distance = scenario?.value ?? hurts;
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   const ready =
     (snapshot || first.copied) &&
@@ -125,8 +131,6 @@ function useAccount(first: First, source: Plug) {
   const held = !every && coins.some((h) => h.asset === symbol && h.value !== null && cmp(h.value, '1') >= 0);
   const project = move !== null && move !== 0 && !!answer?.change;
   const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
-  const state = first.now;
-  const made = state?.at === 'copied' ? state.made : null;
   const info = state?.at === 'read' ? state.found : made;
   const says = about ? (about.stands ?? about.words) : null;
   // Only the warning that is actually on screen. Another risk or an order on the same trade still needs its own row.

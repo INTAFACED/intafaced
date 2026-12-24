@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, endsAt, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -177,6 +177,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
+    ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
@@ -257,9 +258,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             </>
           ) : (
             <>
-              {v.liquidation.after || v.noLiquidationAfter
-                ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
-                : null}
+              {ends ? fact('Liquidation', ends) : null}
               <div className="fct head">
                 <span>Your money</span>
                 <small>now</small>

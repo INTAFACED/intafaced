@@ -164,7 +164,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
 /** What a move of every price would do, in the same figures as the big line. */
 export function WhatSum({ move }: { move: number }): JSX.Element {
   const plug = usePlug(),
-    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
+    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => !h.aside && h.asset !== 'USDC'),
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
     counted = useCounted(),

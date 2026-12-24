@@ -110,7 +110,7 @@ export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
 export function useUnread(): readonly { id: string; words: string }[] {
-  return useKnown(usePlug().money?.gaps)?.filter((g) => /^(trading|spending|between)$|^wallet-/.test(g.id)) ?? [];
+  return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && /^(trading|spending|between)$|^wallet-/.test(g.id)) ?? [];
 }
 /** What the total leaves out because nobody could read it, or null when all of it is in there. */
 export function useLeftOut(): string | null {

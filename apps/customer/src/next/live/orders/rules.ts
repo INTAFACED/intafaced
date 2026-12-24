@@ -36,6 +36,7 @@ import {
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
+import { endAfterPart } from './end';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
@@ -814,6 +815,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     left === null || !sum || brings === null ? null : str(sumOf([dec(sum.net)!, rests ? ZERO : brings, left]));
   const stands = stays && standsOn(stays, f);
   const fee = brings === null ? null : str(sub(dec(result)!, brings));
+  const then = whole || rests ? null : endAfterPart(position, f, size, at, fee);
   const after = afterClose(f, { position, size, whole, rests, fee, brings, sweeps: draft.orders === 'cancel' });
   return {
     problems,
@@ -844,7 +846,11 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       worst: limit ? null : price,
       fee,
       after,
-      liquidation: { ...preview.liquidation, after: whole && !rests ? null : preview.liquidation.before },
+      liquidation: {
+        ...preview.liquidation,
+        after: rests ? preview.liquidation.before : then !== null && typeof then === 'object' ? then.at : null,
+      },
+      ...(then === 'none' ? { noLiquidationAfter: true } : {}),
       exits: stands && { stop: to.stop_loss ?? stands.stop, target: to.take_profit ?? stands.target },
       ifStop: wholeTrade(atStop),
       ifTarget: wholeTrade(atTarget),

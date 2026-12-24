@@ -4,6 +4,7 @@
  */
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { add, cmp, mul, neg, sub, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import type { Dec, Draft, MarketId, Plug, Position, Preview, Side } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import { known, type Page } from '../columns/trail.ts';
@@ -100,7 +101,7 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
   // Until a limit fills it changes no trade and no coin.
   else if ((d.do === 'open' || d.do === 'close') && d.kind === 'limit') return null;
   else if (m?.kind === 'spot' && d.do === 'open' && v.size && v.value) {
-    const has = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
+    const has = countedIn(known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
       buys = d.side === 'long',
       n = (x: Dec, y: Dec): Dec => (buys ? add(x, y) : less(x, y)),
       net = less(v.value, v.fee ?? '0');
@@ -149,7 +150,9 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
     was = new Map(
       [...coins.keys()].map((k) => [
         k,
-        (known(plug.holdings.read()) ?? []).filter((h) => h.asset === k).reduce((n, h) => n + Number(h.value ?? 0), 0),
+        countedIn(known(plug.holdings.read()) ?? [])
+          .filter((h) => h.asset === k)
+          .reduce((n, h) => n + Number(h.value ?? 0), 0),
       ]),
     );
   return {
@@ -171,10 +174,13 @@ function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 
     },
   };
 }
+/** What leaves the person's own wallet beside a copy changes nothing of what Home counts. */
+const lieAside = (plug: Plug, where: Where): boolean =>
+  known(plug.money?.places.read())?.some((p) => p.where === where && p.aside) === true;
 function ofMoney(plug: Plug, d: MoneyDraft): Omit<Then, 'key'> | null {
   const v = plug.money?.preview(d);
-  if (!v?.amount || v.problems.some((p) => p.weight === 'stops')) return null;
-  const has = known(plug.holdings.read()) ?? [],
+  if (!v?.amount || v.problems.some((p) => p.weight === 'stops') || lieAside(plug, d.from)) return null;
+  const has = countedIn(known(plug.holdings.read()) ?? []),
     price = d.asset === 'USDC' ? '1' : (has.find((h) => h.asset === d.asset)?.price ?? null);
   const cash = new Map<Where, Dec>(),
     coins = new Map<string, { amount: Dec; value: Dec }>(),
@@ -198,7 +204,7 @@ function ofMoney(plug: Plug, d: MoneyDraft): Omit<Then, 'key'> | null {
 }
 function ofSale(plug: Plug, ask: SaleAsk): Omit<Then, 'key' | 'money'> | null {
   const s = plug.money?.sale?.look(ask);
-  if (!s || s.problem || !s.left || !s.price || !s.dollars) return null;
+  if (!s || s.problem || !s.left || !s.price || !s.dollars || lieAside(plug, 'wallet')) return null;
   const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === ask.asset).reduce<Dec>((n, h) => add(n, h.amount), '0'),
     amount = less(all, s.amount ?? '0'),
     sold = Number(s.value ?? 0);
