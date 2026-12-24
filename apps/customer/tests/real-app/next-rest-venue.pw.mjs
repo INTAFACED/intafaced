@@ -41,7 +41,7 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
   await order(page, long);
   await order(page, short);
   const reason = 'TEST: the venue refused this close';
-  const change = async (refuseClose) => expect((await testVenue('/test/switches', { refuseClose })).status).toBe(200);
+  const change = async (refuseClose) => expect((await testVenue('/test/account-switches', { owner, refuseClose })).status).toBe(200);
   const done = async () =>
     (await record('/order-history')).map((h) => h.order).filter((o) => o.reduceOnly && !o.trigger && o.status === 'filled');
   const before = await current();
