@@ -576,7 +576,7 @@ function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const typed = props.query.trim();
   const [asked, setAsked] = useState(false);
   const wantsNow = !asked && props.kind === 'activity';
-  const wantsSoon = !asked && !wantsNow && typed.length >= 2 && !typed.startsWith('/');
+  const wantsSoon = !asked && !wantsNow && Boolean(typed) && !typed.startsWith('/');
   useWhenSet(wantsNow ? 'activity' : null, () => setAsked(true));
   useTimeout(() => setAsked(true), wantsSoon ? ACTIVITY_SEARCH_DEBOUNCE_MS : null, typed);
   const activity = useEveryEntry(useSearchOwner(props.values), asked);
