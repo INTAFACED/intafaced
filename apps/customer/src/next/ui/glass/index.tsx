@@ -103,7 +103,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
   );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
-  const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null, ...(leave ? { away: leave } : {}) });
+  const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null });
   const house = useMemo<House>(
     () => ({
       plug,

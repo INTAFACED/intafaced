@@ -6,7 +6,7 @@ import { add } from '../../base/dec.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
-import type { Visit } from '../../base/house.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -31,7 +31,21 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, pageAt, type Page } from '../columns/trail.ts';
+import {
+  baseOf,
+  coinOf,
+  futureOf,
+  idOf,
+  known,
+  marketOf,
+  needs,
+  repairs,
+  waitsFor,
+  whereOf,
+  laterPage,
+  pageAt,
+  type Page,
+} from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from './asked.tsx';
 import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
@@ -51,12 +65,11 @@ interface Props {
   go(p: Page): void;
   room(r: Room | 'desk'): void;
   here(): MarketId | null;
-  /** A room this product doesn't have. */ away?(to: Visit): void;
 }
 
-export function useCommand({ plug, go, room, here, away }: Props) {
-  const now = useRef({ go, room, here, away });
-  now.current = { go, room, here, away };
+export function useCommand({ plug, go, room, here }: Props) {
+  const now = useRef({ go, room, here });
+  now.current = { go, room, here };
   return useMemo(() => {
     let caught: Page | null = null,
       looking = false;
@@ -94,6 +107,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         turn(true);
       },
     });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -112,7 +126,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
-        else now.current.away?.(v);
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {

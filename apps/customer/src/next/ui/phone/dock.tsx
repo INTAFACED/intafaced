@@ -21,7 +21,8 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
+import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
@@ -114,6 +115,7 @@ export function Dock({
         turn(true);
       },
     });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -132,14 +134,9 @@ export function Dock({
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
-        else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);
-        else
-          to({
-            k: 'told',
-            words:
-              v.room === 'desk' ? 'The desk needs a big screen. Here you trade from each coin’s own page.' : 'This has no page here yet.',
-            good: false,
-          });
+        else if (v.room === 'desk')
+          to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
-import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
+import { PLACES } from './base/house';
+import { laterOf } from './base/later';
+import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt, whereIs } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -136,5 +138,60 @@ describe('the address of one trade', () => {
       expect(visitAt({ pathname: href, search: '' })).toEqual(to);
     }
     expect(visitAt({ pathname: '/deal/%E0%A4%A/x', search: '' })).toEqual({ room: 'home' });
+  });
+});
+
+describe('an address from before', () => {
+  const at = (href: string) => visitAt(new URL(href, origin));
+  // Catches: a notice, a push, a mail or a bookmark that opens Home, or nothing, where this app has the very thing it is about.
+  it.each([
+    ['/trade/futures?symbol=BTC-PERP', { room: 'desk', market: 'BTC-PERP' }],
+    ['/trade/perps?symbol=xyz%3AGOLD-PERP', { room: 'desk', market: 'xyz:GOLD-PERP' }],
+    ['/trade/futures/btc-perp', { room: 'desk', market: 'BTC-PERP' }],
+    ['/trade/spot/BTC-USDT', { room: 'coin', part: 'BTC' }],
+    ['/trade/spot/PURR%2FUSDC', { room: 'coin', part: 'PURR' }],
+    ['/charts/ETHUSDT', { room: 'coin', part: 'ETH' }],
+    ['/charts/%E0%A4%A', { room: 'markets' }],
+    ['/money/balance/ETH', { room: 'coin', part: 'ETH' }],
+    ['/trade/spot', { room: 'markets' }],
+    ['/trade/positions', { room: 'home' }],
+    ['/trade/orders/0198-abc', { room: 'activity' }],
+    ['/trade/journal', { room: 'activity' }],
+    ['/money/pnl', { room: 'activity' }],
+    ['/money/activity?tab=transfers', { room: 'activity' }],
+    ['/wallet/venue', { room: 'money' }],
+    ['/bank/cards', { room: 'money' }],
+    ['/uc/withdraw/address', { room: 'money', part: 'withdraw' }],
+    ['/notifications', { room: 'account' }],
+    ['/uc/safe/all', { room: 'account', part: 'security' }],
+    ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
+  ])('%s opens the same thing here', (href, to) => expect(at(href)).toEqual(to));
+
+  it.each([
+    ['/agents/0198', 'AI agents'],
+    ['/p2p/orders/0198', 'Trading with people'],
+    ['/uc/order?tradeId=1', 'Trading with people'],
+    ['/developers/permissions', 'For developers'],
+    ['/uc/sub-accounts#subaccount-list-heading', 'Sub-accounts'],
+    ['/verification', 'Verification'],
+    ['/support', 'Support'],
+    ['/help', 'Help'],
+    ['/no/such/page', 'Nothing is here'],
+  ])('%s says that it isn’t here', (href, title) => {
+    const to = at(href);
+    expect(to.room).toBe('home');
+    expect(laterOf(to.part)?.title).toBe(title);
+  });
+
+  // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
+  it('leaves no room of the house without a place', () => {
+    for (const room of PLACES)
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door']).toContain(whereIs({ room }).room);
+    expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
+    expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
+    expect(laterOf(whereIs({ room: 'agents', part: 'new' }).part)?.title).toBe('AI agents');
+  });
+  it('is Home without a word at the front door', () => {
+    for (const href of ['/', '/home', '/home/']) expect(at(href)).toEqual({ room: 'home' });
   });
 });
