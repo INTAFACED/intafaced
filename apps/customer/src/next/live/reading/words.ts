@@ -122,9 +122,13 @@ export function everythingWords(one: {
 }): string {
   const would = (n: number, does: string, where: string) =>
     n ? [`${count(n)} would ${does}${where && ` at ${n === 1 ? 'its' : 'their'} ${where}`}`] : [];
-  const ends = [...would(one.gone, 'be liquidated', ''), ...would(one.stops, 'end', 'stop'), ...would(one.targets, 'end', 'target')]
-    // "one would be liquidated, two would end at their stop": said once each
-    .map((words, at) => (at === 0 ? words : words.replace(' would end', '')));
+  const targets = would(one.targets, 'end', 'target');
+  const ends = [
+    ...would(one.gone, 'be liquidated', ''),
+    ...would(one.stops, 'end', 'stop'),
+    // "two would end at their stop and one at its target": said once for both
+    ...(one.stops ? targets.map((words) => words.replace(' would end', '')) : targets),
+  ];
   const trades = ends.length ? ` Of your trades, ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} and ${ends.at(-1)}` : ends[0]}.` : '';
   return `If everything ${one.way} ${one.percent}%, you’d lose ${about(one.lost)}.${trades}${one.unsure ? UNSURE : ''}`;
 }

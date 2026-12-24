@@ -27,6 +27,7 @@ import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDoor, type AtDoor } from './door';
+import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
@@ -412,6 +413,7 @@ const door = createDoor({
   arrive,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+  fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 
 /** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
