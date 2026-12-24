@@ -467,7 +467,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
               ? becameWords(became, b, buys ? draft.side : '')
               : buys
                 ? draft.side === 'long'
-                  ? `${b} is yours`
+                  ? `Bought ${many(got.size, 8)} ${b}`
                   : 'Sold'
                 : draft.do === 'close'
                   ? 'Sold'

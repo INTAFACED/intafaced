@@ -598,6 +598,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     buys = draft.do === 'open',
     trade = m?.kind === 'perp',
     worth = worthOf(got.size, got.price),
+    /** A coin bought to own: how much of it stands first, also before the record is there. */ owns =
+      m?.kind === 'spot' && buys && filled && draft.side === 'long',
     /** What it did to the trade in that market. Null: not known yet. */ became = trade && filled ? becameOf(draft, out, r, p) : null,
     /** It closed something, so its figure is what that made. What it was worth stands under it. */ closes =
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
@@ -616,7 +618,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
                 ? becameWords(became, b, buys ? draft.side : '')
                 : buys
                   ? draft.side === 'long'
-                    ? `${b} is yours`
+                    ? 'Bought'
                     : 'Sold'
                   : draft.do === 'close'
                     ? 'Sold'
@@ -644,7 +646,9 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             <span className={tone(out.earned)}>{cash(out.earned, true)}</span>
           ) : r && !ofAll ? (
             figureOf(made)
-          ) : closes ? null : worth ? (
+          ) : closes ? null : owns ? (
+            `${many(got.size, 8)} ${b}`
+          ) : worth ? (
             cash(worth)
           ) : set ? (
             priced(m, set.trigger)
