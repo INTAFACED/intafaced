@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
-import { aheadAt, atExit, atStop, atTarget, sinceAt } from '../../base/exits';
+import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
@@ -166,6 +166,10 @@ describe('what a review says about a trade that was closed in part', () => {
     // no stop of its own: the one at 95 closes 1 of 2 at an entry of 105, so 10 and 0.05225 out, with half of the 0.405 and the 0.0275
     const bare = judgeOpen({ ...add, stop: 'none', target: 'none' }, f).preview;
     expect([bare.ifStop, bare.ownIfStop, bare.stops]).toEqual(['-10.2685', undefined, { covers: '1', of: '2' }]);
+    // From the price of now, over the whole of it: 1 from 110 to 105 and 1 from 110 to its own 95, with 0.05775 and 0.05225 to leave.
+    const now = exitTold(position, [stop as never], 'stop_loss', { sum: stillOf(f.soFar, position), bps: wayOutBps(f) });
+    expect(wholeAhead(both, now)).toBe('-20.11');
+    expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);
     expect(judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, soFar: null }).preview).toMatchObject({

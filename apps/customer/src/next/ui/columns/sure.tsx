@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, atStop, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { aheadAt, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -170,6 +170,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const market = 'market' in draft && draft.market ? draft.market : null,
+    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market)?.stop,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
     { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
@@ -336,7 +337,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               <Stops
                 now={
                   market && m?.kind === 'perp' && v.exits !== undefined && draft.do !== 'cancel' && draft.do !== 'change order'
-                    ? { market, stop: v.exits?.stop ?? null, brings: atStop(v) }
+                    ? { market, stop: v.exits?.stop ?? null, brings: wholeAhead(v, held) }
                     : undefined
                 }
               />

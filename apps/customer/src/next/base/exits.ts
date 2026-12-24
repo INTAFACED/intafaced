@@ -4,7 +4,7 @@
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Exit, Preview } from '../plug.ts';
-import { round } from './dec.ts';
+import { round, sub } from './dec.ts';
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
@@ -15,6 +15,17 @@ export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'):
 /** The same trade there, counted from where it began, for the line under `aheadAt`: once a part was closed, what is left of it. Null: there is nothing new to say, or nobody can read how it began. */
 export const sinceAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
   aheadAt(v, what) === null ? null : ((what === 'stop' ? (v?.restIfStop ?? v?.ifStop) : (v?.restIfTarget ?? v?.ifTarget)) ?? null);
+
+/**
+ * What the whole position makes at its stop from the price of now, once this is through: for the lists that say "from now" over every trade. An order that
+ * adds knows only what the trade makes from its entry; what `held` made until now goes off that. Null: nobody can say.
+ */
+export function wholeAhead(v: Preview | null | undefined, held: Exit | null | undefined): Dec | null {
+  const ahead = aheadAt(v, 'stop');
+  if (ahead !== null || v?.effect !== 'adds') return ahead ?? atStop(v);
+  const [then, was] = v.restIfStop != null && held?.rest !== undefined ? [v.restIfStop, held.rest] : [v.ifStop, held?.result];
+  return then != null && was != null && held?.ahead !== undefined ? sub(then, sub(was, held.ahead)) : null;
+}
 
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
