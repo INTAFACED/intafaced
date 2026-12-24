@@ -3,7 +3,7 @@ import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
 import { ASKING, COULD_NOT_OPEN, FOR_EVERYBODY, FRONT_MEMORY, LET_IT_REST_MS } from './front';
-import { NEXT_COIN, NEXT_DEAL, NEXT_PATHS } from './next-paths';
+import { NARROW, NEXT_COIN, NEXT_DEAL, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -70,8 +70,13 @@ const deskOutlineScript = `
       return;
     }`;
 
-/** The head script of a page whose old front needs these style sheets. */
-export const bootScript = (oldSheets: readonly string[]) => `(function () {
+/** The files that the new front starts with, and those of each of its pages. */
+type NextFiles = { readonly start: readonly string[] } & Readonly<Record<NextPage, readonly string[]>>;
+/** Which page each address opens in a wide window, where that isn't Home. */
+const NEXT_PAGES = Object.fromEntries(NEXT_PATHS.map((path) => [path, pageAt(path)]).filter(([, page]) => page !== 'home'));
+
+/** The head script of a page whose old front needs these style sheets, and whose new front these files. */
+export const bootScript = (oldSheets: readonly string[], next: NextFiles) => `(function () {
   var html = document.documentElement;
   // the product whose colours and sizes the frame is drawn in, until the app follows it (shared/product.ts)
   html.setAttribute('data-product', matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'phone');
@@ -101,6 +106,18 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
     html.setAttribute('${ASKING}', '');
     html.removeAttribute('data-look');
     html.removeAttribute('data-product');
+    // Each file names the next one only once it runs, a step to the server every time. So all of them are asked for here, in one.
+    var files = ${JSON.stringify(next)};
+    var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
+    var page = ${JSON.stringify(NEXT_PAGES)}[path] || 'home';
+    files.start.concat(files[page !== 'door' && narrow ? 'phone' : page]).forEach(function (href) {
+      var hint = document.createElement('link');
+      hint.rel = /[.]css$/.test(href) ? 'preload' : 'modulepreload';
+      if (hint.rel === 'preload') hint.as = 'style';
+      hint.crossOrigin = '';
+      hint.setAttribute('href', href);
+      document.head.append(hint);
+    });
     return drop();
   }
   // written while the head is parsed, so they hold the first paint back exactly as links in the page would
@@ -140,15 +157,21 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
   }
 })();
 `;
-export const BOOT_SCRIPT = bootScript([]);
 
 const OLD_FRONT = /\/src\/app\/old-front\.tsx$/;
 const NEXT_FRONT = /\/src\/next\/boot\.tsx$/;
 const PAGE = /\/src\/main\.tsx$/;
 const DOOR = /\/src\/app\/next-door\.ts$/;
 
-/** What the old front loads at its start: its sheets, and its scripts with those they import. */
-function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scripts: string[] } {
+const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
+  desk: /\/src\/next\/ui\/desk\/index\.tsx$/,
+  home: /\/src\/next\/ui\/glass\/index\.tsx$/,
+  phone: /\/src\/next\/ui\/phone\/index\.tsx$/,
+  door: /\/src\/next\/ui\/door\/index\.tsx$/,
+};
+
+/** What a part of the app loads at its start: its sheets, and its scripts with those they import. */
+function filesOf(bundle: Rolldown.OutputBundle, part: RegExp): { sheets: string[]; scripts: string[] } {
   const sheets = new Set<string>();
   const scripts = new Set<string>();
   const add = (chunk: Rolldown.OutputChunk) => {
@@ -160,8 +183,20 @@ function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scrip
     }
     for (const sheet of chunk.viteMetadata?.importedCss ?? []) sheets.add(sheet);
   };
-  for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.moduleIds.some((id) => OLD_FRONT.test(id))) add(chunk);
+  for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.moduleIds.some((id) => part.test(id))) add(chunk);
   return { sheets: [...sheets], scripts: [...scripts] };
+}
+
+/** What the head script asks for when the new front opens. What the page itself links comes without it. */
+function nextFiles(bundle: Rolldown.OutputBundle, page: string, base: string): NextFiles {
+  const files = (...parts: readonly RegExp[]) => {
+    const all = parts.map((part) => filesOf(bundle, part));
+    const names = new Set([...all.flatMap((one) => one.scripts), ...all.flatMap((one) => one.sheets)]);
+    return [...names].filter((name) => !page.includes(name)).map((name) => base + name);
+  };
+  const start = files(DOOR, NEXT_FRONT);
+  const more = (part: RegExp) => files(part).filter((name) => !start.includes(name));
+  return { start, desk: more(NEXT_PAGE.desk), home: more(NEXT_PAGE.home), phone: more(NEXT_PAGE.phone), door: more(NEXT_PAGE.door) };
 }
 
 /**
@@ -247,25 +282,33 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const { sheets, scripts } = oldFrontFiles(bundle);
+      const { sheets, scripts } = filesOf(bundle, OLD_FRONT);
       const isApp = Object.values(bundle).some((chunk) => chunk.type === 'chunk' && chunk.moduleIds.some((id) => PAGE.test(id)));
       if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
+      const lost = Object.entries(NEXT_PAGE).find(([, part]) => isApp && filesOf(bundle, part).scripts.length === 0);
+      if (lost) return this.error(`home-boot: no file holds the new front's ${lost[0]}, so it would open a step later`);
       const way = wayToTheOldFront(bundle);
       if (way) return this.error(`home-boot: opening the new front would start the old one too: ${way.join(' -> ')}`);
-      const source = small(bootScript(sheets.map((name) => base + name)));
-      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
-      this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
+      const source = small(
+        bootScript(
+          sheets.map((name) => base + name),
+          nextFiles(bundle, html.source, base),
+        ),
+      );
+      const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName, source });
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
       const linked = sheets.find((name) => (html.source as string).includes(name));
       if (linked) return this.error(`home-boot: the page itself loads ${linked}, so the new front would open with old styles`);
       // The old front is what nearly everybody opens, so the page itself still asks for its files early. A hint only
-      // fetches: in the new front none of them runs or draws.
+      // fetches: in the new front none of them runs or draws, and its own files go before them.
+      const early = (name: string) => !(html.source as string).includes(name);
       const hints = [
-        ...scripts.map((name) => `<link rel="modulepreload" crossorigin href="${base}${name}">`),
-        ...sheets.map((name) => `<link rel="preload" as="style" crossorigin href="${base}${name}">`),
-      ].filter((hint) => !(html.source as string).includes(hint));
+        ...scripts.filter(early).map((name) => `<link rel="modulepreload" crossorigin fetchpriority="low" href="${base}${name}">`),
+        ...sheets.map((name) => `<link rel="preload" as="style" crossorigin fetchpriority="low" href="${base}${name}">`),
+      ];
       const head = [`<script src="${base}${fileName}"></script>`, ...hints].map((tag) => `\n    ${tag}`).join('');
       html.source = html.source.replace('</title>', `</title>${head}`);
     },

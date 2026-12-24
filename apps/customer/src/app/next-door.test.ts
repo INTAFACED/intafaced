@@ -8,7 +8,7 @@ const closed = vi.fn();
 const waits = vi.fn();
 const waited = vi.fn();
 const standBy = (askNow: () => void) => (waits(askNow), waited);
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy }));
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
