@@ -20,7 +20,8 @@ export async function readFillPages(
     for (const f of answer.value) {
       last = Math.max(last, f.filledAt.getTime());
       if (seen.has(f.fillId)) continue;
-      seen.set(f.fillId, f);
+      // A venue may also give the exact result that moved the balance. Keep its raw fill untouched.
+      seen.set(f.fillId, f.settledPnl === undefined ? f : { ...f, realisedPnl: f.settledPnl });
       added += 1;
     }
     if (answer.more !== true) break;

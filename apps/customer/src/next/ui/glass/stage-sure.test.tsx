@@ -3,9 +3,10 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
+import type { Change, Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
 import { Brings, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { asked, useAskedTime } from './asked.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -365,4 +366,23 @@ test('a trade that was turned says which side is open now, or that only the firs
   expect(box.textContent).toContain(bare.words);
   show(draft, out(done, done, bare), { records: cell<readonly OrderRecord[]>([]), markets });
   expect(box.querySelector('h2')?.textContent).toBe('Not all of it is done');
+});
+
+// Catches: "Reading your account…" for good under a question about the month, while the page itself showed a day: nobody listened to the month, so it was never read.
+test('a question about a time nobody shows is read, and then answered', () => {
+  let tell = (): void => undefined,
+    now: Known<Change> = { is: 'loading' };
+  const month: Live<Change> = { read: () => now, watch: (on) => ((tell = on), () => undefined) },
+    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    plug = partial<Plug>({ change: () => month, account, positions: cell([]), holdings: cell([]) });
+  function Ask(): JSX.Element {
+    const text = 'what did I pay in fees this month?';
+    useAskedTime(plug, text);
+    return <p>{asked(plug, text, false)?.title}</p>;
+  }
+  draw(<Ask />);
+  expect(box.textContent).toBe('Reading your account…');
+  now = { is: 'known', value: partial<Change>({ fees: '-12.5' }), at: 0 };
+  act(() => tell());
+  expect(box.textContent).toBe('You paid $12.50 in fees in 30 days');
 });

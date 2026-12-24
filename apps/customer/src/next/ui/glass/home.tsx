@@ -33,6 +33,7 @@ import {
   useSize,
   when,
 } from '../columns/kit.tsx';
+import { AllEnds } from '../columns/all-ends.tsx';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
@@ -215,6 +216,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               ))}
               {!reading ? <Coming1 /> : null}
             </div>
+            {!reading ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
           </Pane>
         ) : null}
         <Tiles

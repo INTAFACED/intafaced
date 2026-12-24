@@ -13,6 +13,7 @@ import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
 import { useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
+import { useMeant } from './meant.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -566,7 +567,7 @@ export function useStep(wallet?: 'wallet'): Step | undefined {
   const next = useKnown(usePlug().who)?.next;
   return next && (!wallet || next.wallet) ? next : undefined;
 }
-export const Go = ({
+export function Go({
   children,
   press,
   off,
@@ -580,26 +581,25 @@ export const Go = ({
   kind?: string;
   hint?: string;
   step?: Step | undefined;
-}): JSX.Element => (
-  <div className="gobox">
-    <button
-      type="button"
-      className={`go ${kind}`}
-      data-go=""
-      aria-disabled={(!step && off) || undefined}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-      onClick={() => {
-        if (step) void step.start();
-        else if (!off) press();
-      }}
-    >
-      {step ? step.words : children}
-      <kbd>{hint}</kbd>
-    </button>
-  </div>
-);
+}): JSX.Element {
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  return (
+    <div className="gobox">
+      <button
+        type="button"
+        className={`go ${kind}`}
+        data-go=""
+        {...go}
+        onKeyDown={(e) => {
+          if (e.repeat && e.key === 'Enter') e.preventDefault();
+        }}
+      >
+        {step ? step.words : children}
+        <kbd>{hint}</kbd>
+      </button>
+    </div>
+  );
+}
 export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') > 0 ? t.trim() : null);
 /** A price or an amount as it was typed, with or without a dollar sign. Undefined: nothing was typed. Null: something was, and it can't be read, so nothing may be put in its place. */
 export function typedNumber(t: string): Dec | null | undefined {

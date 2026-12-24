@@ -194,7 +194,13 @@ const TODO = {
   api_keys: ['keys', 'End the keys you don’t know'],
   addresses: ['addresses', 'Look over your saved addresses'],
 } as const;
-export function standing(freeze: Facts['freeze'], broken: Facts['broken'], mayAsk: number | null): Standing {
+/** `closing` null: that isn't known, and then nothing is said about it. */
+export function standing(
+  freeze: Facts['freeze'],
+  broken: Facts['broken'],
+  mayAsk: number | null,
+  closing: Facts['closing'] | null = null,
+): Standing {
   const limits: Limit[] = [];
   if (freeze.frozen)
     limits.push({
@@ -209,13 +215,14 @@ export function standing(freeze: Facts['freeze'], broken: Facts['broken'], mayAs
         order: { do: 'unfreeze' },
       },
     });
-  const one = broken.case;
+  const one = broken.case,
+    on = closing?.closure?.status === 'requested' ? time(closing.closure.effectiveAt) : null;
   return {
-    is: freeze.frozen ? 'frozen' : 'open',
+    is: freeze.frozen ? 'frozen' : on === null ? 'open' : 'closing',
     limits,
     may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
     appeal: null,
-    closing: null,
+    closing: on === null ? null : { on },
     brokenInto: one
       ? {
           since: time(one.openedAt) ?? 0,

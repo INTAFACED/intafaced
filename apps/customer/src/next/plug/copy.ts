@@ -190,6 +190,11 @@ export interface CopyPart {
   view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
+  /**
+   * The dollars and coins of the trading account were read after the copy was made, so they are the copy's. What lies in their own wallet has another
+   * clock, the network's last block, and no copy ever touches it: nothing waits for that.
+   */
+  readonly stands?: Live<boolean>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */
   read(from: CopyFrom): Promise<CopyNow | null>;
   /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */
