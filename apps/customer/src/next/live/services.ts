@@ -36,6 +36,23 @@ export interface Reading<T> {
 const readings = new Map<string, Store<Reading<unknown>>>();
 
 /**
+ * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
+ * watches only this often, and all of them at once. Who asks gets the exact time at any moment: a review or an order judges by that one.
+ */
+export const TIME_ALONE_MS = 10_000;
+const untold = new Set<() => void>();
+let telling: ReturnType<typeof setTimeout> | undefined;
+function tellLater(tell: () => void) {
+  untold.add(tell);
+  telling ??= setTimeout(() => {
+    telling = undefined;
+    const all = [...untold];
+    untold.clear();
+    for (const one of all) one();
+  }, TIME_ALONE_MS);
+}
+
+/**
  * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
  * the same keys, so both fronts ask the same question in the same way.
  */
@@ -65,19 +82,32 @@ export function read<T>(
     watch(onChange) {
       let clock: () => void = () => undefined;
       let of: unknown;
+      let told = readingNow();
+      const tell = () => {
+        untold.delete(tell);
+        told = readingNow();
+        onChange();
+      };
+      const newer = () => {
+        const now = readingNow();
+        if (now === told) return;
+        if (now.data === told.data && now.failure === told.failure) tellLater(tell);
+        else tell();
+      };
       const follow = () => {
         const { data } = one.getSnapshot();
         if (data === of) return;
         of = data;
         clock();
-        clock = clockOf(data as { asOf: string } | null).watch(onChange);
+        clock = clockOf(data as { asOf: string } | null).watch(newer);
       };
       const stop = one.subscribe(() => {
         follow();
-        onChange();
+        tell();
       });
       follow();
       return () => {
+        untold.delete(tell);
         stop();
         clock();
       };
