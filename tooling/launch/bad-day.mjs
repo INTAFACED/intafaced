@@ -2,9 +2,10 @@
 // back, a new version goes in and out, and the backup is put back on an empty machine. After each the exchange's record, our
 // journal and our ledger have to say the same about every order and every cent. The exchange never stops, as in real life.
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { Person, onRecord } from './person.mjs';
-import { compose, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
+import { ROOT, compose, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
 
 const OUTSIDE = ['outside'];
 const units = (text) => {
@@ -69,10 +70,13 @@ export async function wrongs(people, told) {
     `SELECT asset_id, sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) FROM ledger.ledger_entries GROUP BY 1 HAVING sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) <> 0`,
   ))
     wrong.push(`the ledger is off by ${off} ${asset}`);
-  const [[count, last, tip]] = sql(
-    `SELECT (SELECT count(*) FROM ledger.ledger_tx), (SELECT coalesce(max(seq), 0) FROM ledger.ledger_tx), (SELECT seq FROM ledger.chain_tip)`,
+  // Every post names the one before it, so one that is gone breaks the chain. Its numbers may skip: a database that died does that.
+  const [[count, broken, whole]] = sql(
+    `WITH posts AS (SELECT seq, hash, previous_hash, lag(hash) OVER (ORDER BY seq) AS before FROM ledger.ledger_tx)
+     SELECT count(*), count(*) FILTER (WHERE previous_hash IS DISTINCT FROM before),
+            (SELECT t.hash = (SELECT p.hash FROM posts p ORDER BY p.seq DESC LIMIT 1) FROM ledger.chain_tip t) FROM posts`,
   );
-  if (count !== last || last !== tip) wrong.push(`the ledger's chain has a hole: ${count} posts, the last is ${last}, the tip says ${tip}`);
+  if (broken !== '0' || whole !== 't') wrong.push(`the ledger's chain is broken: ${broken} of ${count} posts, and its tip fits: ${whole}`);
   return { wrong, orders: told.length, fees, posts: Number(count) };
 }
 
@@ -181,44 +185,19 @@ async function restore({ note, fail, people, told, gone, lasting }) {
   for (const volume of ['pgdata', 'redisdata', 'natsdata', 'edgestate'])
     run('docker', ['volume', 'rm', `intafaced_${volume}`], { quiet: true });
   // The server must hold none of our databases when the backup goes in, as pg-backup.sh says: without our own first-start scripts.
-  const image = 'postgres:16-alpine';
-  run(
-    'docker',
-    [
-      'run',
-      '-d',
-      '--name',
-      'launch-fresh',
-      '--network',
-      'intafaced_default',
-      '-v',
-      'intafaced_pgdata:/var/lib/postgresql/data',
-      '-e',
-      'POSTGRES_USER=intafaced',
-      '-e',
-      'POSTGRES_PASSWORD=launch-fresh',
-      '-e',
-      'POSTGRES_DB=postgres',
-      image,
-    ],
-    { quiet: true },
+  // It gets the old server's password: the backup brings its roles along and signs in with it from then on.
+  const docker = (words) => run('docker', words.split(' '), { quiet: true });
+  const [, password] = /^PG_BACKUP_PASSWORD='?([0-9a-f]+)/m.exec(readFileSync(`${ROOT}/.env`, 'utf8'));
+  docker(
+    `run -d --name launch-fresh --network intafaced_default -v intafaced_pgdata:/var/lib/postgresql/data -e POSTGRES_USER=intafaced -e POSTGRES_PASSWORD=${password} -e POSTGRES_DB=postgres postgres:16-alpine`,
   );
   run('docker', ['exec', 'launch-fresh', 'sh', '-c', 'until pg_isready -q -h 127.0.0.1 -U intafaced; do sleep 1; done'], { quiet: true });
-  const backup = (...args) => compose(['--profile', 'beta', 'run', '--rm', '-T', '--no-deps', ...args], { quiet: true, allow: true });
-  const newest = backup('pg-backup', 'sh', '-c', 'ls -1d /backups/2*Z | tail -1').stdout.trim();
-  const put = backup(
-    '-e',
-    'PGHOST=launch-fresh',
-    '-e',
-    'PGPASSWORD=launch-fresh',
-    'pg-backup',
-    'sh',
-    '/backup-bin/pg-backup.sh',
-    'restore',
-    newest,
-  );
-  run('docker', ['stop', 'launch-fresh'], { quiet: true });
-  run('docker', ['rm', 'launch-fresh'], { quiet: true });
+  const backup = (words, ...more) =>
+    compose([...`--profile beta run --rm -T --no-deps ${words}`.split(' '), ...more], { quiet: true, allow: true });
+  const newest = backup('pg-backup sh -c', 'ls -1d /backups/2*Z | tail -1').stdout.trim();
+  const put = backup(`-e PGHOST=launch-fresh pg-backup sh /backup-bin/pg-backup.sh restore ${newest}`);
+  docker('stop launch-fresh');
+  docker('rm launch-fresh');
   if (!put.ok) return fail(`the backup does not go back into an empty server: ${put.text.slice(-600)}`);
   const broken = await start(ours, 400);
   for (const one of broken) {
@@ -243,4 +222,9 @@ async function restore({ note, fail, people, told, gone, lasting }) {
     note(
       `the backup stands on an empty machine again after ${Math.round((Date.now() - from) / 1000)} s: every order and every cent as before, and a person signs in and sees their orders`,
     );
+  // Planted: one post of the ledger is gone.
+  sql(`SET session_replication_role = replica; DELETE FROM ledger.ledger_tx WHERE seq = (SELECT min(seq) + 1 FROM ledger.ledger_tx);`);
+  const torn = await wrongs(people, told);
+  if (torn.wrong.some((words) => words.includes('chain is broken'))) note('planted: a post lost from the ledger is caught');
+  else fail('the planted lost post was not caught');
 }

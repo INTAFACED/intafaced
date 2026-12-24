@@ -133,41 +133,11 @@ function madeUp({ env, own }, compose) {
 /** An authority of our own and its certificate for the two addresses of the rehearsal, beside the settings. */
 export function writeCertificate(root) {
   const dir = join(root, '.env.d');
-  const openssl = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
-  openssl(
-    'req',
-    '-x509',
-    '-newkey',
-    'rsa:2048',
-    '-nodes',
-    '-days',
-    '2',
-    '-subj',
-    '/CN=Launch rehearsal',
-    '-keyout',
-    'ca.key',
-    '-out',
-    'ca.pem',
-  );
-  openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=intafaced.test', '-keyout', 'site.key', '-out', 'site.csr');
+  const openssl = (words) => execFileSync('openssl', words.split(' '), { cwd: dir, stdio: 'pipe' });
   writeFileSync(join(dir, 'names'), 'subjectAltName=DNS:intafaced.test,DNS:mail.intafaced.test\n');
-  openssl(
-    'x509',
-    '-req',
-    '-in',
-    'site.csr',
-    '-CA',
-    'ca.pem',
-    '-CAkey',
-    'ca.key',
-    '-CAcreateserial',
-    '-days',
-    '2',
-    '-extfile',
-    'names',
-    '-out',
-    'site.pem',
-  );
+  openssl('req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=rehearsal -keyout ca.key -out ca.pem');
+  openssl('req -newkey rsa:2048 -nodes -subj /CN=intafaced.test -keyout site.key -out site.csr');
+  openssl('x509 -req -in site.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile names -out site.pem');
   chmodSync(join(dir, 'ca.pem'), 0o644);
   return readFileSync(join(dir, 'ca.pem'), 'utf8');
 }
