@@ -182,8 +182,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   }, wait);
   const closeSheets = async () => {
     const close = button(page, 'Close this page');
-    for (let i = 0; i < 4 && (await close.count()); i++) {
+    for (let i = 0; i < 4; i++) {
+      // An outgoing parent can disappear between reads. Use the same count to decide whether to tap and to check progress (#17904).
       const before = await close.count();
+      if (before === 0) break;
       // One close can also dismiss its parent. An outgoing sheet may leave while the tap waits for it to settle, and on a slow
       // machine the one on top can need longer than one try to come to rest. A try that timed out touched nothing.
       const until = Date.now() + wait.timeout;
