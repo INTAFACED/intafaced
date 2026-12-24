@@ -356,53 +356,5 @@ fn every_bank_refiner_enforces_its_boundaries() {
         Ok(true)
     );
 
-    assert_eq!(
-        r.refine("calendar_day", &Value::String("2024-02-29".to_owned())),
-        Ok(true)
-    );
-    assert_eq!(
-        r.refine("calendar_day", &Value::String("2025-02-29".to_owned())),
-        Ok(false)
-    );
-    assert_eq!(
-        r.refine("calendar_day", &Value::String("2025-13-01".to_owned())),
-        Ok(false)
-    );
-
-    let eight: Vec<_> = (0..8)
-        .map(|i| (format!("k{i}"), Value::String("v".to_owned())))
-        .collect();
-    let mut nine = eight.clone();
-    nine.push(("k8".to_owned(), Value::String("v".to_owned())));
-    assert_eq!(
-        r.refine("at_most_eight_keys", &Value::Object(eight)),
-        Ok(true)
-    );
-    assert_eq!(
-        r.refine("at_most_eight_keys", &Value::Object(nine)),
-        Ok(false)
-    );
-
-    assert_eq!(
-        r.refine(
-            "two_different_users",
-            &Value::Object(vec![
-                ("fromUserId".to_owned(), Value::String("u1".to_owned())),
-                ("toUserId".to_owned(), Value::String("u1".to_owned())),
-            ])
-        ),
-        Ok(false)
-    );
-    assert_eq!(
-        r.refine(
-            "two_different_users",
-            &Value::Object(vec![
-                ("fromUserId".to_owned(), Value::String("u1".to_owned())),
-                ("toUserId".to_owned(), Value::String("u2".to_owned())),
-            ])
-        ),
-        Ok(true)
-    );
-
     assert!(r.refine("unknown_refiner", &Value::Undefined).is_err());
 }

@@ -17,6 +17,9 @@ const closes = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: VenueOrder)
 /** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
 export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
 export const kindOf = (role: string): Guard['kind'] => (/stop/.test(role) ? 'stop' : 'target');
+/** The stop and the target that wait for this order to fill. */
+export const exitsOf = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
+  orders.filter((o) => o.waitsForEntry && o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
 
 /**
  * Every stop and target that belongs to a position, with what it is worth now. One that waits for its entry, one nobody

@@ -298,7 +298,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     const named = req.headers[VENUE_LANE_HEADER];
-    const lane: VenueLane = named === 'order' || named === 'person' ? named : 'background';
+    const lane: VenueLane = named === 'order' || named === 'person' || named === 'watch' ? named : 'background';
     req.on('end', () => {
       const path = url.pathname;
       const answer = () =>

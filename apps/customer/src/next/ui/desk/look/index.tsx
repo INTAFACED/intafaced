@@ -161,11 +161,19 @@ export function Window({
           dialog.style.setProperty(k, v + 'px');
     };
     stand();
-    window.addEventListener('resize', stand);
+    // The desk moves its boxes after it has heard the new size, so the window looks again once that is drawn.
+    let drawn = 0;
+    const resized = () => {
+      stand();
+      cancelAnimationFrame(drawn);
+      drawn = requestAnimationFrame(() => (drawn = requestAnimationFrame(stand)));
+    };
+    window.addEventListener('resize', resized);
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
     el?.focus();
     return () => {
-      window.removeEventListener('resize', stand);
+      window.removeEventListener('resize', resized);
+      cancelAnimationFrame(drawn);
       dialog.close();
     };
   }, [kind]);

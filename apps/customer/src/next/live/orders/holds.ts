@@ -37,8 +37,8 @@ export const before = (went: readonly string[]): string[] => (went.length > 0 ? 
 /** A step that isn't the order itself, by a name of its own. */
 export function nameOf(step: Exclude<Step, { do: 'order' }>, market: string): string {
   const coin = coinOf(market);
-  if (step.do === 'exit' || step.do === 'move') {
-    const role = step.do === 'exit' ? step.role : (step.order.trigger?.role ?? '');
+  if (step.do === 'exit' || step.do === 'move' || step.do === 'keep') {
+    const role = step.do === 'move' ? (step.order.trigger?.role ?? '') : step.role;
     return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;
   }
   return step.do === 'act' && step.intent.kind === 'update_leverage' ? `The new leverage in ${coin}` : `The cancel in ${coin}`;

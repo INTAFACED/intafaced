@@ -1280,14 +1280,6 @@
       "sample": "{\"handle\":\"placeholder\"}",
       "sample-nulls": "{\"handle\":null}"
     },
-    "users.searchPayees": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "users.setPayeeSearchConsent": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
     "waitlist.enroll": {
       "sample": "{\"email\":\"a@example.com\"}",
       "sample-nulls": "{\"email\":null}"
