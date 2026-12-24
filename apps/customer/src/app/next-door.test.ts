@@ -186,3 +186,18 @@ it('takes "too many requests" for no answer yet, not for a no', async () => {
   expect(opened).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
 });
+
+// Catches: a file that doesn't come once, as while the beta takes a new version, putting today's app there for a minute.
+it('starts again with the new front when it could not open', async () => {
+  server(() => session({ front: 'next' }));
+  const refuse = vi.fn(() => {
+    throw new Error('TEST: its file is gone');
+  });
+  vi.stubGlobal('reportError', vi.fn());
+  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined }));
+  await (await import('./next-door')).askForNext();
+  expect(refuse).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
+  vi.doUnmock('../next/boot');
+});

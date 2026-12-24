@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { Waiting } from './enter/waiting';
+import { Whole } from './enter/whole';
 import { openVeil } from './base/veil';
 import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
@@ -52,7 +53,9 @@ export function open(): () => void {
         <Plain plug={plug} />
       </Suspense>
     ) : (
-      <Front plug={plug} door={door} />
+      <Whole>
+        <Front plug={plug} door={door} />
+      </Whole>
     ),
   );
   return () => {
