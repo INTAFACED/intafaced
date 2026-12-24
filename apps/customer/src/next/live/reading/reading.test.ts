@@ -11,7 +11,7 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf, workedOut } from './index';
+import { beforeOf, inPieces, pastOf, workedOut, fromOf } from './index';
 import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -185,7 +185,7 @@ it('never shows one person what another one’s trades say', async () => {
   type From = Parameters<typeof inPieces>[0] extends { read(): Answer<infer F> } ? F : never;
   const of = (whose: string): Answer<From> => ({
     at: NOW,
-    value: { whose, ended: [ended(whose, on(3), '20')], untold: [], rows: [fill(on(3), '-1')], cut: false },
+    value: { whose, ended: [ended(whose, on(3), '20')], untold: [], rows: [fill(on(3), '-1')], start: null, left: false },
   });
   let now = of('one');
   const watchers = new Set<() => void>();
@@ -224,7 +224,7 @@ it('never says that nobody traded while the past of a copy is still coming, or n
   };
   const copied = (past: CopiedPast | null): CopyNow => partial<CopyNow>({ at: 'copied', made: partial<Copied>({ past }) });
   const past = (state: CopiedPast['state']) =>
-    beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, words: 'It gave none.' }) });
+    beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
   expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
@@ -239,7 +239,8 @@ it('names the start and no ranking where older trades are missing', async () => 
     return { ...one, trade: { ...one.trade, market: i % 6 === 0 ? 'BTC-PERP' : i % 2 ? 'XRP-PERP' : 'SOL-PERP' } };
   });
   const rows = trades.map((one) => partial<Row>({ ...fill(one.trade.closedAt, '-1.5'), closed: one.closed, market: one.trade.market }));
-  const read = async (cut: boolean) => (await workedOut({ whose: 'me', ended: trades, untold: [], rows, cut }, () => false))?.habits ?? [];
+  const read = async (cut: boolean) =>
+    (await workedOut(fromOf({ whose: 'me', ended: trades, untold: [], rows, cut, came: null }), () => false))?.habits ?? [];
   const [all, later] = [await read(false), await read(true)];
   const ids = (found: readonly Found[]) => found.map((one) => one.id);
   const ranked = ['coin that carries', 'coin that costs', 'few losses', 'few wins', 'given back'];
@@ -247,4 +248,32 @@ it('names the start and no ranking where older trades are missing', async () => 
   expect(ids(later).filter((id) => ranked.includes(id))).toEqual([]);
   expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down, /);
   expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down since 1 Dec, /);
+});
+
+// Catches: what older trades came to told without the funding they paid, and "your best trade" while others didn't come along with the copy.
+it('counts only what was opened once the funding is known, and says from when that is', async () => {
+  const trades = Array.from({ length: 30 }, (_, i) => ended(`t${i}`, on(1 + i / 2), i < 6 ? '-500' : '9'));
+  const rows = trades.map((one) => partial<Row>({ ...fill(one.trade.closedAt, '-1.5'), closed: one.closed }));
+  const of = (came: Partial<CopiedPast>) =>
+    fromOf({
+      whose: 'me',
+      ended: trades,
+      untold: [],
+      rows,
+      cut: false,
+      came: { state: 'here', trades: 30, from: null, funding: on(1), left: 0, words: '', ...came },
+    });
+  expect(of({})).toMatchObject({ start: null, left: false, untold: [] });
+  const known = of({ funding: on(4, 0) });
+  expect([known.start, known.ended.length, known.untold.length]).toEqual([on(4, 0), 24, 6]);
+  const made = await workedOut(known, () => false);
+  // 24 trades with 10.50 before a fee of 1.50 each: nothing of the 3,000 lost before that
+  expect(made?.habits.find((one) => one.id === 'costs')?.figures.map((one) => one.amount)).toEqual(['252', '-36', '0', '216']);
+  expect(foundLately((await workedOut(of({ left: 2 }), () => false))!.weeks, NOW)).toEqual([]);
+
+  const none = await workedOut(of({ funding: NOW }), () => false);
+  expect(pastOf({ at: NOW, value: none! }, { state: 'here', trades: 30, from: null, funding: NOW, left: 0, words: '' })).toMatchObject({
+    state: 'unread',
+    words: 'What you paid in funding is known only since 24 Dec, so older trades can’t be counted.',
+  });
 });

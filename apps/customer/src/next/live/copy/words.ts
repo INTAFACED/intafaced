@@ -122,5 +122,7 @@ export const pastOf = (past: Past): CopiedPast => ({
   state: past.state,
   trades: past.trades,
   from: past.tradesFrom === null ? null : Date.parse(past.tradesFrom),
+  funding: past.fundingFrom === null ? null : Date.parse(past.fundingFrom),
+  left: past.left,
   words: pastWords(past),
 });

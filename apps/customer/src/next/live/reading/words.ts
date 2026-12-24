@@ -243,6 +243,8 @@ export const pastWords = (one: { fills: number; since: number | null }) =>
   one.since === null || one.fills === 0 ? 'No fills yet' : `${numbered(one.fills, 'fill')} ${sinceWords(one.since)}`;
 export const fewWords = (trades: number, needs: number) =>
   `${trades === 0 ? 'No closed trade yet' : numbered(trades, 'closed trade')}. How you trade can be read from about ${needs} on.`;
+/** What a trade came to holds the funding it paid, so without that it isn't told. */
+export const fundingWords = (at: number) => `What you paid in funding is known only ${sinceWords(at)}, so older trades can’t be counted.`;
 
 /** `moving`: what it cost to move money. */
 export const bookedHow = (moving: Scaled) =>
