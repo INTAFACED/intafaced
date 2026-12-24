@@ -1,6 +1,7 @@
 .me {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
 }
 .me > button {
   color: var(--w2);
@@ -9,6 +10,25 @@
 .me > button:hover,
 .me > button[aria-expanded='true'] {
   color: var(--w1);
+}
+/* one press hides every amount, and the shut eye stays bright so that nobody wonders where the figures went */
+.me > .me-eye {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 0;
+  & .y-mark {
+    color: inherit;
+  }
+  &[aria-pressed='true'] {
+    color: var(--w1);
+  }
+}
+.ph .me > .me-eye {
+  width: 40px;
+  height: 44px;
+  margin-block: -6px;
 }
 .me-list {
   position: absolute;

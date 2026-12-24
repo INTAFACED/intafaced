@@ -60,7 +60,7 @@
 }
 
 /* ---- the small things */
-.you .y-mark {
+:is(.you, .me) .y-mark {
   flex: none;
   display: grid;
   place-items: center;
