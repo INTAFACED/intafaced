@@ -263,9 +263,10 @@ describe('an order that waited when we changed exchange', () => {
   // still send there. A wrong price here opens or closes a trade nobody asked for.
   it('ends, says so once, is never judged on the new prices and is nobody’s to send', async () => {
     const { alerts, world, make, look, messages, store } = rig();
-    const asks = await make(REACHED);
+    const [asks, sent] = [await make(REACHED), await make({ ...REACHED, sentence: 'sent before' })];
     world.price = '43999';
-    expect(await look(3)).toBe(1);
+    expect(await look(3)).toBe(2);
+    await alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'sent' });
     world.price = '45000';
     const [waits, stopped] = [await make({ ...REACHED, sentence: 'still waits' }), await make({ ...HALF, sentence: 'stopped before' })];
     await alerts.setActive(USER, stopped.id, false, at(4));
@@ -294,6 +295,9 @@ describe('an order that waited when we changed exchange', () => {
       expect(await alerts.get(USER, id)).toMatchObject({ status: 'expired', wait: { moved: at(9).toISOString() } });
       await expect(alerts.answerWait(USER, id, { answer: 'opened', by: 'a' })).rejects.toThrow('alert.wait_moved');
     }
+    // It went out on the old exchange, so nobody is told that nothing was sent.
+    await expect(alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'an old review' })).rejects.toThrow('alert.wait_answered');
+    await expect(alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'sent' })).rejects.toThrow('alert.wait_moved');
     const said = (await messages()).filter((one) => one.title === 'An order that waited has ended').map((one) => one.body);
     expect(said).toHaveLength(4);
     expect(said).toContainEqual(expect.stringMatching(/^You asked: “still waits”\. .*Nothing was sent\./));

@@ -194,6 +194,10 @@ export class WaitAnsweredError extends Error {
   }
 }
 
+/** Somebody answered it already, and not this same try. */
+const answeredBefore = ({ answer, by }: AlertWait, asking: WaitSaid['by']): boolean =>
+  Boolean(answer) && !(asking !== null && answer === 'opened' && by === asking);
+
 export class WaitMovedError extends Error {
   readonly code = WAIT_MOVED;
   constructor() {
@@ -748,15 +752,15 @@ export class AlertService {
     if (answer === 'opened') {
       const kept = await this.store.get(userId, id);
       if (!kept?.wait) return null;
-      if (kept.wait.moved || isElsewhere(kept.wait, await this.exchangeNow())) throw new WaitMovedError();
+      if (!answeredBefore(kept.wait, by) && (kept.wait.moved || isElsewhere(kept.wait, await this.exchangeNow())))
+        throw new WaitMovedError();
     }
     const found = await this.store.answerWait(userId, id, said);
     if (!found) return null;
     const { row, changed } = found;
     if (!row.wait?.answer && !row.wait?.moved) throw new AlertNotEditableError('still waiting');
+    if (answer === 'opened' && !changed && answeredBefore(row.wait, by)) throw new WaitAnsweredError();
     if (answer === 'opened' && row.wait.moved) throw new WaitMovedError();
-    if (answer === 'opened' && !changed && !(by !== null && row.wait.answer === 'opened' && row.wait.by === by))
-      throw new WaitAnsweredError();
     return row;
   }
 
