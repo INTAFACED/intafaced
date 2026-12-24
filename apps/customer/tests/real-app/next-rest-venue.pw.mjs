@@ -24,7 +24,7 @@ async function order(page, one) {
 }
 
 // Catches a partial close reported as complete, or a retry that closes a trade twice.
-test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed retry closes just that one', async ({ page }) => {
+test('J-derivatives-33 #4–6 a refusal leaves one trade open and a reviewed retry closes just that one', async ({ page }) => {
   test.setTimeout(320_000);
   page.setDefaultTimeout(30_000);
   const { owner, privateKey } = await wallet(long.market);
@@ -62,7 +62,32 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
     await expect(hold).toBeEnabled();
     expect(writes()).toHaveLength(0);
     expect(await current()).toEqual(before);
-    await hold.click({ delay: 1200 });
+    let release;
+    const resume = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      '**/api/v1/venue/submit',
+      async (route) => {
+        const response = await route.fetch();
+        await resume;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    try {
+      await hold.click({ delay: 1200 });
+      await expect.poll(() => writes().length, wait).toBeGreaterThan(0);
+      const busy = page.getByRole('dialog', { name: 'Review' }).getByRole('button', { name: /^(Sending|Checking)…/ });
+      await expect(busy).toBeDisabled(wait);
+      const box = await busy.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 1200 });
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      await expect(busy).toBeDisabled();
+      expect(new Set(writes().map((c) => c.body.actionKey)).size).toBe(writes().length);
+    } finally {
+      release();
+    }
     await expect(page.getByRole('heading', { name: 'Not all of it is done' })).toBeVisible(wait);
     await expect(page.getByText(reason, { exact: false })).toBeVisible(wait);
     await expect(page.getByRole('heading', { name: 'Every trade is closed' })).toHaveCount(0);
@@ -74,6 +99,11 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
   }
   const n = writes().length;
   expect(n).toBeGreaterThanOrEqual(2);
+  const closes = calls
+    .of('prepare')
+    .map((c) => c.body.intent)
+    .filter((i) => i.kind === 'place_order' && i.reduceOnly);
+  expect(closes.map((i) => i.symbol).sort()).toEqual([short.market, long.market]);
   await press(/^Close BTC(?: ↵)?$/).click();
   const confirm = press(/^Hold to close BTC/i);
   await expect(confirm).toBeEnabled(wait);
