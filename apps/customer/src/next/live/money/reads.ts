@@ -21,7 +21,7 @@ import {
 } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Coin, Network, Spending } from './have';
-import { answered, api, madeWallet, owner, read, userId, venueStatus, walletNow } from '../services';
+import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
@@ -141,14 +141,17 @@ const same = (a: string | null, b: string | null | undefined) => a !== null && a
 export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 /** The person's wallet on the exchange's network, and on the app's own where that is another one. */
 export function wallet(get: Get): Network[] {
-  const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
   if (user === null || address === null) return [];
+  const up = has(says) ? says.value : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
     const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
+    // without it their dollars would read as a coin without a price, and the total as that much less
+    if (!has(says)) return none(says);
     const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
     if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
     const by = nodeOf(get, address, chainId);
