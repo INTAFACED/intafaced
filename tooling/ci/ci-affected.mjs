@@ -292,10 +292,12 @@ export function bareShards(matrix, list = getShardList()) {
   });
 }
 
-export function evmShards(matrix, list = getShardList()) {
+// `tested`: what the one job of a small change tests, or null when nobody could say.
+export function evmShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
     const m = /^(\d+)\/(\d+)$/.exec(id);
-    return m === null || Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
+    if (m === null) return tested === null || needsEvm({ names: tested });
+    return Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
   });
 }
 
@@ -326,7 +328,7 @@ function githubOutput(flags, tested = []) {
   const matrix = shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
-  const evm = `evm=${JSON.stringify(evmShards(matrix))}`;
+  const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);

@@ -213,7 +213,7 @@ jobs:
         id: bins-key
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
           echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -228,6 +228,7 @@ jobs:
             [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || rm -rf -- "$dir"
           done
       - name: Restore Rust release deps cache
+        id: release
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -237,7 +238,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/deps
             ${{ runner.temp }}/stack-state/cargo-target/release/build
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
-          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ steps.bins-key.outputs.release }}
           restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Build what the stack starts
         env:
@@ -280,7 +281,7 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.bins-key.outputs.console }}
       - name: Save Rust release deps cache
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -291,7 +292,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/deps
             ${{ runner.temp }}/stack-state/cargo-target/release/build
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
-          key: stack-rust-release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: ${{ steps.bins-key.outputs.release }}
 
   # The beta runs these files instead of building them on its own busy machine. Nothing waits for this job, and without it
   # the beta builds them itself.

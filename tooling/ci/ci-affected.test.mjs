@@ -191,9 +191,9 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
 // pull request ran.
 test("the screens' own checks: until the launch two rooms on a pull request, and everything on main", () => {
   const files = ['apps/customer/src/shared/api.ts'];
-  const all = { rooms: [1, 2, 3, 4, 5, 6], desk: true };
+  const all = { rooms: ['1', '2', '3', '4', '5', '6'], desk: true };
   const pull = (early, changed = files) => screenChecks({ files: changed, event: 'pull_request', early });
-  nodeAssert.deepEqual(pull(true), { rooms: [2, 3], desk: false });
+  nodeAssert.deepEqual(pull(true), { rooms: ['2, 3'], desk: false });
   nodeAssert.deepEqual(pull(false), all);
   for (const early of [true, false]) {
     nodeAssert.deepEqual(screenChecks({ files: ['docs/a.md'], event: 'push', early }), all, 'main');
@@ -206,7 +206,9 @@ test("the screens' own checks: until the launch two rooms on a pull request, and
   ])
     nodeAssert.match(
       ci,
-      new RegExp(`matrix\\.part == ${part} \\}\\}\\n\\s+run: pnpm exec playwright test --config apps/customer/src/${config}\\.`),
+      new RegExp(
+        `contains\\(matrix\\.part, '${part}'\\) \\}\\}\\n\\s+run: pnpm exec playwright test --config apps/customer/src/${config}\\.`,
+      ),
     );
 });
 
@@ -251,7 +253,9 @@ test('shards: how many test jobs a run takes', () => {
   );
   assert(same(shardMatrix({ full: false, affected: true }, null), all), 'an unknown tested set takes all the shards');
   assert(same(shardMatrix({ full: false, affected: false }, null), ['changed']), 'docs only stays as it was');
-  assert(same(evmShards(['changed']), ['changed']), 'changed shard always gets EVM');
+  assert(same(evmShards(['changed']), ['changed']), 'a changed shard nobody could name the packages of gets EVM');
+  assert(same(evmShards(['changed'], undefined, ['@intafaced/ui', '@intafaced/svc-protocol']), ['changed']), 'one that tests a chain too');
+  assert(same(evmShards(['changed'], undefined, narrow), []), 'one that tests no chain does not');
   const evmAll = evmShards(all);
   assert(evmAll.length > 0 && evmAll.length < all.length, 'only EVM shards pull Anvil');
 });

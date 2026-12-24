@@ -13,6 +13,7 @@ import {
   parseListedTests,
   partArgs,
   partInfo,
+  partsWithTests,
   scopeArgs,
   shardSlice,
   syncRustMtimes,
@@ -135,17 +136,21 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
       assert.equal(owners.length, SHARDS[c] ?? 1, `${c} owned by its exact shard count`);
     }
   }
-  assert.deepEqual(partArgs('svc-bank-1', ['--workspace'], graph), ['-p', 'svc-bank']);
-  assert.deepEqual(partArgs('svc-bank-3', ['--workspace'], graph), ['-p', 'svc-bank']);
+  assert.deepEqual(partArgs('svc-ledger-1', ['--workspace'], graph), ['-p', 'svc-ledger']);
+  assert.deepEqual(partArgs('svc-ledger-2', ['--workspace'], graph), ['-p', 'svc-ledger']);
   assert.deepEqual(partArgs('rest', ['--workspace'], graph), ['-p', 'service-kit', '-p', 'svc-tax'], 'never --workspace');
-  assert.deepEqual(partArgs('svc-bank-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
+  // Catches: a part left out that holds a test of the change, now that only the parts with one get a machine.
+  assert.deepEqual(partsWithTests(['--workspace'], graph), CI_PARTS);
+  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-tax', graph), graph), ['rest']);
+  assert.deepEqual(partsWithTests(scopeArgs('crates/svc-bank', graph), graph), ['svc-bank', 'svc-ledger-1', 'svc-ledger-2']);
+  assert.deepEqual(partArgs('svc-ledger-1', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
   assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
   assert.throws(() => partArgs('svc-gone', ['--workspace'], graph), /no part svc-gone/);
   const renamed = graph.map((c) => (c.name === 'svc-agents' ? { ...c, name: 'svc-agent' } : c));
   assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-agents/, 'a renamed crate is never dropped silently');
 
-  assert.deepEqual(partInfo('svc-bank-1'), { crate: 'svc-bank', shard: 1, shards: 3, cacheGroup: 'svc-bank', saveCache: true });
-  assert.deepEqual(partInfo('svc-bank-2'), { crate: 'svc-bank', shard: 2, shards: 3, cacheGroup: 'svc-bank', saveCache: false });
+  assert.deepEqual(partInfo('svc-ledger-1'), { crate: 'svc-ledger', shard: 1, shards: 2, cacheGroup: 'svc-ledger', saveCache: true });
+  assert.deepEqual(partInfo('svc-ledger-2'), { crate: 'svc-ledger', shard: 2, shards: 2, cacheGroup: 'svc-ledger', saveCache: false });
   assert.deepEqual(partInfo('rest'), { crate: null, shard: 1, shards: 1, cacheGroup: 'rest', saveCache: true });
 
   const sample = parseListedTests('b::t2: test\na::t1: test\na::t2: test\nc::t1: test\n4 tests, 0 benchmarks\nignored: benchmark\n');
