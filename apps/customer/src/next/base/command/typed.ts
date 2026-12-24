@@ -372,7 +372,7 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return say(m.maxLeverage === null ? null : String(m.maxLeverage), (v) => `${v}×`, `The most on ${m.base}`);
     case 'minimum':
     case 'smallest order':
-      return say(m.minValue, (v) => usd(v), `The smallest ${m.base} order`);
+      return say(m.unread?.includes('minValue') ? null : m.minValue, (v) => usd(v), `The smallest ${m.base} order`);
     case 'entry':
       return mine(p?.entry, px, 'Entry');
     case 'pnl':

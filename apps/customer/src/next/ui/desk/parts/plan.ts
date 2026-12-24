@@ -106,7 +106,7 @@ export function usePlan(m: Market) {
   useEffect(() => takeOver(), [shell.limit, m.id]);
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
-  const sizeText = size ?? (a && unit === 'quote' && !m.unread?.includes('minValue') ? suggested(a.free, m) : '');
+  const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
@@ -286,7 +286,7 @@ export function usePlan(m: Market) {
         ? 'Leave public view to trade'
         : (barred ??
           hold?.words ??
-          (!m.open ? (m.closed ?? 'Market closed') : !selected && !!m.unread?.length ? 'Waiting for market rules' : waits));
+          (!m.open ? (m.closed ?? 'Market closed') : !selected && m.unread?.includes('maxLeverage') ? 'Waiting for market rules' : waits));
   // At a price that isn't fresh, or with a permission still to give, the figures stand there all the same, and nothing can be sent.
   const preview = draft && (!blocked || ((blocked === waits || blocked === barred) && val(q) && val(account))) ? p.preview(draft) : null;
   const wrong = preview?.problems.find((i) => i.weight === 'stops'),
