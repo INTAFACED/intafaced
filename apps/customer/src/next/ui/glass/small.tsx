@@ -53,6 +53,8 @@ const dots = (said: number | undefined, px: number): number => {
   const n = px * devicePixelRatio;
   return said !== undefined && Math.abs(said - n) < 2 ? said : Math.round(n);
 };
+/** How far outside the page one is drawn already, in px: a thumb throws a page further in one frame than a wheel does. */
+const AHEAD = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 400 : 99;
 let size: ResizeObserver | null = null,
   sight: IntersectionObserver | null = null;
 function watch(el: HTMLCanvasElement): void {
@@ -68,7 +70,7 @@ function watch(el: HTMLCanvasElement): void {
         c.W = dots(b?.inlineSize, r.width);
         c.H = dots(b?.blockSize, r.height);
         c.w = e.contentRect.width;
-        c.near = r.bottom > -99 && r.top < high + 99;
+        c.near = r.bottom > -AHEAD && r.top < high + AHEAD;
         c.drawn = '';
         c.draw();
       }
@@ -83,7 +85,7 @@ function watch(el: HTMLCanvasElement): void {
           }
         }
       },
-      { rootMargin: '99px' },
+      { rootMargin: `${AHEAD}px` },
     );
     look.watch(() => {
       for (const c of all) {
