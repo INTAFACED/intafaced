@@ -2028,7 +2028,7 @@
   .money {
     grid-template-rows: minmax(0, 1fr) 212px;
   }
-  .money :is(.v-coin, .v-row) {
+  .money .v-in .list :is(.v-coin, .v-row) {
     min-height: 21px;
   }
   .money .v-held .v-group {
