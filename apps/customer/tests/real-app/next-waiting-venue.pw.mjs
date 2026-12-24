@@ -72,9 +72,22 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   const initial = { free: toUnits(START), locked: 0n };
   expect(await dollars()).toEqual(initial);
   const calls = doorCalls(page);
-  let prepared;
+  await spend.fill('1080');
+  const refused = page.getByText('This needs $1,080.00, and you have $1,000.00 to buy with.', { exact: true });
+  await expect(refused).toBeVisible(wait);
+  await expect(review).toBeDisabled();
+  expect(calls.of('prepare').length + calls.of('submit').length).toBe(0);
+  expect(await orders()).toEqual([]);
+  expect(await dollars()).toEqual(initial);
+  await spend.fill('200');
+  await expect(refused).toBeHidden();
+  await expect(review).toBeEnabled(wait);
+  let prepared, original;
   page.on('response', async (r) => {
-    if (r.url().endsWith('/api/v1/venue/prepare') && r.ok()) prepared = (await r.json()).prepared;
+    if (r.url().endsWith('/api/v1/venue/prepare') && r.ok()) {
+      original = r.request();
+      prepared = (await r.json()).prepared;
+    }
   });
   await review.click();
   const hold = button(page, /^Hold to buy .*BTC/i);
@@ -115,10 +128,14 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   const again = await client.post('/api/v1/venue/submit', sent);
   expect(again.status).toBe(200);
   expect(again.body.outcome).toMatchObject({ definite: true, accepted: true, order: { venueOrderId: order.venueOrderId } });
-  const repeated = await client.post('/api/v1/venue/prepare', draft);
-  expect(repeated.status).toBe(200);
-  expect(repeated.body.reused && repeated.body.signed).toBe(true);
-  expect(repeated.body.lastOutcome.order.venueOrderId).toBe(order.venueOrderId);
+  // This draft names a signer authorised only for this browser session. A fresh login cannot prepare with it.
+  const otherSession = await client.post('/api/v1/venue/prepare', draft);
+  expect(otherSession.status).toBe(403);
+  const response = await page.request.fetch(original);
+  expect(response.status()).toBe(200);
+  const repeated = await response.json();
+  expect(repeated.reused && repeated.signed).toBe(true);
+  expect(repeated.lastOutcome.order.venueOrderId).toBe(order.venueOrderId);
   expect(await orders()).toEqual([order]);
   expect(await dollars()).toEqual(reserved);
   await tab(page, 'Home').click();
