@@ -36,7 +36,11 @@ export function useDeal(market: MarketId, id: string | null): Told {
     if (own && own !== id) house.open(lane, at - 1, '', { k: 'deal', market, id: own });
   }, [own, id, market, house, lane, at]);
   const typed = useTyped(),
-    said = useMemo(() => (d ? d.steps.map((s) => saidOf(s, d, b, m)) : []), [d, b, m]).map((s) => ({ ...s, typed: typed(s.id) })),
+    said = useMemo(() => (d ? d.steps.map((s) => saidOf(s, d, b, m)) : []), [d, b, m]).map((s) => ({
+      ...s,
+      // Of the first order it stands with what was asked for.
+      typed: s.id === d?.id ? null : typed(s.id),
+    })),
     sum = d ? sumOf(d, p?.profit ?? null) : [],
     a = d?.asked;
   const covers = p?.stop?.covers,
