@@ -244,7 +244,11 @@ function sent(plug: Plug): Need[] {
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
-    const did = x.words.replace(/^Your order did reach the exchange(?: and|:)? ?/, '').replace(/\.$/, '');
+    const did = x.words
+      .replace(/^Your order did reach the exchange(?: and|:)? ?/, '')
+      // First what matters: the end of a line is cut off on a phone.
+      .replace(/^(.+?)\. (?:It no longer waits there\. )?How it (?:stands now|ended) is being checked\./, 'being checked: $1.')
+      .replace(/\.$/, '');
     return {
       ...about(
         plug,

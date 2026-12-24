@@ -156,6 +156,11 @@ test.each([
   };
   draw(<Home />, { became, events: cell([]), holdings: cell([]) });
   expect(box.textContent).toContain('rests there: 3 SOL at 52');
+  // on a phone the end of that line is cut off, so what matters stands first
+  for (const words of ['How it stands now is being checked.', 'It no longer waits there. How it ended is being checked.']) {
+    act(() => became.set([{ ...before, words: `Your order did reach the exchange: 3 SOL at 52. ${words}` }]));
+    expect(box.textContent).toMatch(/, being checked: 3 SOL at 52$/);
+  }
   act(() => became.set([{ ...before, words: 'Your order did reach the exchange and was cancelled: 3 SOL at 52. Nothing was bought.' }]));
   expect(box.textContent).toContain('was cancelled: 3 SOL at 52');
   expect(box.textContent).not.toContain('rests there');
