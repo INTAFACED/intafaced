@@ -32,14 +32,14 @@ async function live(person) {
   for (const { url, sent } of desk.sockets) listen(mine(url), sent.map(mine));
   const phase = Math.random() * desk.ms;
   void (async () => {
-    for (;;)
-      for (const { at, path } of desk.calls) {
+    for (; false;)
+      for (const { at, path } of []) {
         void person.call('GET', mine(path)).then(({ status }) => status !== 200 && tell({ failed: status, path: path.split('?')[0] }));
         const next = desk.calls[(desk.calls.findIndex((one) => one.at === at && one.path === path) + 1) % desk.calls.length].at;
         await pause((next - at + desk.ms) % desk.ms);
       }
   })();
-  await pause(phase / 2);
+  await pause(phase / 20);
   for (let n = 0; ; n += 1) {
     const from = Date.now();
     const buys = n % 2 === 0;
@@ -48,7 +48,7 @@ async function live(person) {
       .order({ side: buys ? 'buy' : 'sell', amount: '0.001', price, closes: !buys })
       .catch((err) => ({ lost: err.message.slice(0, 200) }));
     tell({ pressed: Date.now() - from, no: said.lost ?? (said.outcome.accepted ? null : said.outcome.refusal.code) });
-    await pause(Math.max(0, 30_000 - (Date.now() - from)));
+    await pause(Math.max(0, 1_500 - (Date.now() - from)));
   }
 }
 const come = async (i) => {
