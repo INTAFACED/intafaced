@@ -648,12 +648,18 @@ async function runTradingWorkload(session, durationS = 60) {
         body: JSON.stringify(depBody),
       });
       const mkts = await fetchJson(`${CUSTOMER_ORIGIN}/api/v1/venue/markets`, { headers });
-      const list = Array.isArray(mkts.body?.markets) ? mkts.body.markets : Array.isArray(mkts.body) ? mkts.body : [];
-      const spot = list.find((m) => m.kind === 'spot' && m.quoteAsset === 'USDC') ?? list[0];
+      const list = Array.isArray(mkts.body?.value)
+        ? mkts.body.value
+        : Array.isArray(mkts.body?.markets)
+          ? mkts.body.markets
+          : Array.isArray(mkts.body)
+            ? mkts.body
+            : [];
+      const spot = list.find((m) => m.kind === 'spot' && m.quoteAsset === 'USDC') ?? list.find((m) => m.kind === 'spot') ?? list[0];
       if (spot?.symbol) {
         orderSymbol = spot.symbol;
         const bp = await fetchJson(`${CUSTOMER_ORIGIN}/api/v1/venue/best-prices?symbol=${encodeURIComponent(orderSymbol)}`, { headers });
-        const bid = Number(bp.body?.bid ?? bp.body?.mark ?? bp.body?.last ?? 0);
+        const bid = Number(bp.body?.value?.bid ?? bp.body?.bid ?? bp.body?.value?.mark ?? bp.body?.mark ?? 0);
         if (Number.isFinite(bid) && bid > 10) orderPrice = String(Math.max(1, Math.floor(bid * 0.85)));
         if (spot.minSize && Number(spot.minSize) > 0) orderAmount = String(spot.minSize);
       }
