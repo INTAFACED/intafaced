@@ -49,7 +49,8 @@ async function deskWithSession(page, width, height) {
       account.positions.findIndex((one) => one.symbol === `${base}-PERP`),
       1,
     );
-    await expect(row(base)).toHaveCount(0);
+    // Looks at every frame. `expect` looks once a second, and a press that comes that late is a good one again.
+    await page.waitForFunction((still) => !document.querySelector(still), `[data-testid="venue-positions"] tr[data-symbol="${base}-PERP"]`);
   };
   return { world, account, list, row, close, review, leaves };
 }
@@ -230,6 +231,9 @@ test.describe('on a phone', () => {
     await row('ETH').getByTestId('venue-close').locator('input').fill('100');
     await page.evaluate(() => document.activeElement.blur());
     await close('BTC').evaluate((key) => key.scrollIntoView({ block: 'center' }));
+    // This scroll can bring the list under the mouse that pressed the keys above. Until the list looks again, within a quarter of a
+    // second, it keeps the card of a position that goes, and the next one stays below the screen. After an answer the next is 2 s away.
+    await page.waitForResponse(/\/api\/v1\/venue\/positions(\?|$)/);
     await leaves('BTC');
     const [x, y] = await middle(close('ETH'));
     await touch('touchStart', [{ x, y }]);
