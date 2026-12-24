@@ -2367,7 +2367,10 @@ export class Stage implements Drawn {
   }
   private take_back(m: Mark): void {
     if (m.gone === 'order' && m.id) this.ears.hands.review({ do: 'cancel', orders: [m.id], market: this.market.id });
-    else if (m.gone === 'wait' && m.id) void this.plug.waits?.drop(m.id);
+    else if (m.gone === 'wait' && m.id)
+      void this.plug.waits?.drop(m.id).then((a) => {
+        if ('refused' in a) this.ears.say(a.words);
+      });
     else if (m.id) void this.plug.daily?.alerts.remove(m.id);
   }
   /** A press on a mark opens what it belongs to. */

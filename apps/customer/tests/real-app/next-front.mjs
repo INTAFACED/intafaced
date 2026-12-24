@@ -256,7 +256,10 @@ export async function review({ page, button, list, refusal, inWindow }) {
   await button.click();
   const no = reviewOf(page).locator('.statement[role="alert"]');
   await expect(yes(page).or(no), 'a review, or why there is none').toBeVisible({ timeout: 30_000 });
-  return { sends: await yes(page).isVisible(), words: await reviewOf(page).innerText() };
+  const sends = await yes(page).isVisible();
+  // What will be sent: its one sentence and its figures, without what else the window says about the account.
+  const said = sends ? reviewOf(page).locator('.statement, .facts') : reviewOf(page);
+  return { sends, words: (await said.allInnerTexts()).join('\n') };
 }
 /** Sends what was reviewed, with an impatient second press. */
 export const send = ({ page }) => yes(page).dblclick();

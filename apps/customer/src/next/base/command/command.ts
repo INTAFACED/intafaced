@@ -624,10 +624,10 @@ export class Command {
     };
     run().then(end, () => end({ to: 'told', words: 'No answer. It may have happened, so look before you do it again.', good: false }));
   }
-  private tell(d: { words: string; good: boolean; field?: string; undo?: Undo; stays?: true }): void {
+  private tell(d: { words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }): void {
     if (d.undo) this.undo = d.undo;
     const { ask } = this.s,
-      wrong = !d.good && ask && ask.ask.fields.length ? (d.field ?? ask.ask.fields[0]!.id) : null;
+      wrong = !d.good && !d.over && ask && ask.ask.fields.length ? (d.field ?? ask.ask.fields[0]!.id) : null;
     if (ask && wrong)
       return this.put({
         ask: {

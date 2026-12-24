@@ -194,8 +194,8 @@ function confirmMoney(s: Seen, r: MoneyReviewed): Do {
           const o = await m
             .send(r, { ...(four ? { lastFour: v['four']!.trim() } : {}), accept: yes.flatMap((x) => (x.must === 'accept' ? [x.id] : [])) })
             .catch(() => null);
-          if (!o) return told('No answer yet. It may have gone out, so don’t send it again.', false);
-          if (o.result !== 'accepted') return told(o.words, false);
+          if (!o) return { ...told('No answer yet. It may have gone out, so don’t send it again.', false), over: true };
+          if (o.result !== 'accepted') return { ...told(o.words, false), ...(o.result === 'unanswered' ? { over: true } : {}) };
           const move = val(m.moves.read())?.find((x) => x.id === o.move);
           return move?.needs ? reply(s, move) : told(move?.now.words ?? 'It is on its way.');
         });

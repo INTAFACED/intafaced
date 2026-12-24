@@ -141,7 +141,8 @@ export type Do =
   | { to: 'late'; make(): Do }
   /** Something that takes a moment and says what came of it. */
   | { to: 'work'; run(): Promise<Do> }
-  | { to: 'told'; words: string; good: boolean; field?: string; undo?: Undo; stays?: true }
+  /** `over`: no answer, and nothing to press again, so the window it was sent from closes. */
+  | { to: 'told'; words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }
   | { to: 'save'; name: string; type: string; text: string };
 /** `words` goes behind "Undo". `still`: false when there is nothing to undo, for example because the change was never confirmed. */
 export interface Undo {

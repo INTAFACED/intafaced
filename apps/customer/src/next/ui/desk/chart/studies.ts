@@ -1,7 +1,7 @@
 /**
  * The studies: what each one works out from the candles, and what a person can set. Every line has the length of the candles and is
  * NaN where there isn't enough before it yet, so that nothing is drawn that isn't known. The formulas are the ones their authors
- * published; `studies.test.ts` holds them against worked examples.
+ * published.
  */
 import type { Candle } from '../../../plug.ts';
 
