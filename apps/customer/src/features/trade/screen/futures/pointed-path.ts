@@ -38,8 +38,18 @@ const size = (value: Scaled) => (value < ZERO ? -value : value);
 const down = (value: bigint, by: bigint) => (value % by < 0n ? value / by - 1n : value / by);
 const up = (value: bigint, by: bigint) => -down(-value, by);
 
+type Where = Omit<Fill, 'order'> | null;
+/** A line of what a move would do asks some sixty prices about the same orders. Each order object never changes, so it is read once. */
+const known = new WeakMap<VenueOrder, { up?: Where; down?: Where }>();
 /** Where an order fills if the market goes that way, or null when it doesn't. A limit that waits for its trigger can rest further on. */
-export function fillOf(order: VenueOrder, rises: boolean): Omit<Fill, 'order'> | null {
+export function fillOf(order: VenueOrder, rises: boolean): Where {
+  let ways = known.get(order);
+  if (!ways) known.set(order, (ways = {}));
+  const way = rises ? 'up' : 'down';
+  const was = ways[way];
+  return was === undefined ? (ways[way] = whereItFills(order, rises)) : was;
+}
+function whereItFills(order: VenueOrder, rises: boolean): Where {
   const remaining = dec(order.remaining);
   const limit = dec(order.price);
   if (remaining === null || (order.status !== 'open' && order.status !== 'partially_filled')) return null;
@@ -120,15 +130,15 @@ export const wholeOnTheWay = (asked: Omit<Asked, 'size'>): PathResult => walked(
 /** `most`: an order that adds counts only as far as the position stays within this size. */
 function walked({ position, mark, to, orders, basis, size: asked }: Asked, most: Scaled | null): PathResult {
   const [from, price, whole, entry, closes] = [dec(mark), dec(to), dec(position.size), dec(position.entryPrice), dec(asked)];
-  const plain: PathResult = {
+  const plain = (): PathResult => ({
     net: basis && asked !== null ? netAt(position, to, basis, { size: asked, before: '0' }) : null,
     closes: asked,
     met: [],
     left: null,
     open: position.size,
     exited: '0',
-  };
-  if (from === null || price === null || whole === null || whole <= ZERO || entry === null || compare(from, price) === 0) return plain;
+  });
+  if (from === null || price === null || whole === null || whole <= ZERO || entry === null || compare(from, price) === 0) return plain();
   const rises = price > from;
   const further = (a: Scaled, b: Scaled) => (rises ? a > b : a < b);
   const here = orders.filter((order) => order.symbol === position.symbol);
@@ -165,7 +175,7 @@ function walked({ position, mark, to, orders, basis, size: asked }: Asked, most:
       else guessed ||= fill.length > 0;
     }
   }
-  if (met.length === 0) return plain;
+  if (met.length === 0) return plain();
   const closing = position.side === 'long' ? 'sell' : 'buy';
   const stillOpen = walk.open !== 0n && walk.open > 0n === (position.side === 'long') ? size(walk.open) : ZERO;
   const takes = closes === null ? ZERO : closes < stillOpen ? closes : stillOpen;

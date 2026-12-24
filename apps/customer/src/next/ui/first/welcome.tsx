@@ -111,9 +111,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
         </form>
         <div className="ft-row">
           <small>
-            {beside === undefined
-              ? 'Address saved with your copy. No wallet connection.'
-              : 'We keep it for 15 minutes. No wallet connection.'}
+            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
           </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address

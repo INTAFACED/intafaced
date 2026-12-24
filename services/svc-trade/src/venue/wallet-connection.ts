@@ -1,7 +1,11 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { ProcedureRecord, TrpcTransport } from '@intafaced/contracts/procedure';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { PROTOCOL_VENUE_WALLET_CHECK, PROTOCOL_VENUE_WALLET_SCREEN } from '@intafaced/contracts/protocol-wallet-procedures';
+import {
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
+  PROTOCOL_VENUE_WALLETS_OF,
+} from '@intafaced/contracts/protocol-wallet-procedures';
 import { PROTOCOL_PQ_ACCOUNT_OF } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { VenueIntent } from '@intafaced/venue-contracts';
@@ -12,6 +16,8 @@ export interface VenueWalletConnectionGate {
   assertLive(userId: string, owner: string): Promise<void>;
   screenAddress(address: string): Promise<void>;
   ownPqAccount(owner: string): Promise<string | null>;
+  /** Every wallet this person has with us. */
+  walletsOf(userId: string): Promise<z.output<(typeof PROTOCOL_VENUE_WALLETS_OF)['output']>>;
 }
 
 const TIMEOUT_MS = 5_000;
@@ -45,6 +51,7 @@ export function createUnconfiguredWalletConnectionGate(): VenueWalletConnectionG
     assertLive: refuse,
     screenAddress: refuse,
     ownPqAccount: refuse,
+    walletsOf: refuse,
   };
 }
 
@@ -132,6 +139,7 @@ export function createVenueWalletConnectionGate(
       if (reply.owner.toLowerCase() !== owner) throw unavailable();
       return reply.account;
     },
+    walletsOf: (userId) => callProtocol(PROTOCOL_VENUE_WALLETS_OF, { userId }),
   };
 }
 
