@@ -11,6 +11,7 @@
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
+import type { Reading } from './plug/reading.ts';
 import type { Rest, Story } from './plug/rest.ts';
 
 /** An exact amount as text: "0.25", "45048.5". Never a float. `base/dec.ts` adds and compares it, `base/format.ts` draws it. */
@@ -826,6 +827,8 @@ export interface Plug {
   events: Live<readonly Event[]>;
   /** What all of `events` adds up to. Only while a public account is watched; on your own it is `money.activity(ask).sums`. */
   sums?: Live<Sums>;
+  /** What their own account tells them that they didn't know: one thing to open with, and the rest for when they ask. `plug/reading.ts`. */
+  reading?: Live<Reading>;
   dangers: Live<readonly Danger[]>;
   /** The same with the trade that is being drafted, as if it had gone through. */
   dangersWith?(draft: Draft): readonly Danger[];
