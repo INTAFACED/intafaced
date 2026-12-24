@@ -43,8 +43,8 @@ async function book(page, source) {
 test('J-charts-desk-14 #2 and #9 the first book, depth curve and trade filter follow the same ETH fills', async ({ page }) => {
   test.setTimeout(240000);
   page.setDefaultTimeout(30000);
-  // At this width Trades and the book are both visible, with room for the curve below all five levels.
-  await page.setViewportSize({ width: 1920, height: 1280 });
+  // Keep room for the depth curve under all five levels, then open the Trades tab.
+  await page.setViewportSize({ width: 1440, height: 1280 });
   const { privateKey } = await wallet(symbol);
   const seller = 'tape-' + randomBytes(6).toString('hex');
   const trader = otherTraderKey(seller).address.toLowerCase();
@@ -78,13 +78,18 @@ test('J-charts-desk-14 #2 and #9 the first book, depth curve and trade filter fo
   expect(toUnits(first.bids[0].amount) - toUnits(after.bids[0].amount)).toBe(toUnits('0.09'));
   expect(after.asks).toEqual(first.asks);
   await book(page, after);
+  await page.getByRole('tab', { name: 'Trades', exact: true }).click();
   const fills = (await venueRecord(trader, '/fills', { since: new Date(0).toISOString() })).value;
   expect(fills).toHaveLength(2);
   const expected = fills.map((f) => [toUnits(f.price), toUnits(f.amount)]).sort((a, b) => (a[1] > b[1] ? -1 : 1));
+  const recent = (await testVenue('/trades', { symbol, limit: 50 })).body.value;
+  const tape = recent.map((f) => [toUnits(f.price), toUnits(f.amount)]);
+  expect(tape.slice(0, 2)).toEqual(expected);
+  const big = tape.filter((row) => row[1] >= expected[0][1]);
   const read = async () => (await prints.allInnerTexts()).map((row) => numbersIn(row).slice(0, 2).map(toUnits));
-  await expect.poll(read, wait).toEqual(expected);
+  await expect.poll(read, wait).toEqual(tape);
   await trades.getByRole('button', { name: 'Large', exact: true }).click();
-  await expect.poll(read, wait).toEqual([expected[0]]);
-  await trades.getByRole('button', { name: 'Trades', exact: true }).click();
-  await expect.poll(read, wait).toEqual(expected);
+  await expect.poll(read, wait).toEqual(big);
+  await trades.getByRole('button', { name: 'Large', exact: true }).click();
+  await expect.poll(read, wait).toEqual(tape);
 });
