@@ -4,7 +4,7 @@ import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
 import { ago, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
-import { movedOf, type Landing, type Left } from './moved';
+import { movedOf, type Landing, type Left, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { waysOf, type WaysIn } from './ways';
 
@@ -132,6 +132,24 @@ const ways = (more: Partial<WaysIn> = {}): Way[] =>
 const way = (all: readonly Way[], id: string) => all.find((one) => one.id === id);
 
 describe('money that goes to Spending', () => {
+  // Catches: a move out of Spending told as free because nobody said yet what the partner keeps.
+  it('says what the partner kept only once somebody knows it', () => {
+    const own: Own = {
+      id: '1',
+      direction: 'out',
+      status: 'sent',
+      assetId: 'USDC',
+      amount: '50',
+      partnerFee: null,
+      deliveryTx: hash('f'),
+      depositTx: null,
+      createdAt: iso(ago(1)),
+      sentAt: iso(ago(1)),
+    };
+    expect(first({ own: [own] })).toMatchObject({ amount: '50', fee: null, arrives: null, state: 'moving' });
+    const passage = [passed('in', 'USDC', '49.5', 1, hash('f'))];
+    expect(first({ own: [own], passed: passage })).toMatchObject({ amount: '50', fee: '0.5', arrives: '49.5', state: 'arrived' });
+  });
   // Catches: a payment into a person's own Spending told as money sent to a stranger.
   it('stays theirs', () => {
     const lists = { ...none, left: [left({ status: 'done', destination: '0xTILL' })], till: '0xtill' };

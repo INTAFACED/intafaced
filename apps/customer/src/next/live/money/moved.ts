@@ -32,8 +32,8 @@ export interface Moved {
   readonly legs: readonly Leg[];
   /** What it cost, above zero, and where that was taken. Below zero was given back. */
   readonly fee: Leg | null;
-  /** What it cost isn't told yet. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
-  readonly unsaid?: 'on its way' | 'never answered';
+  /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
+  readonly unsaid?: 'cost' | 'never answered';
   /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
   readonly each?: { readonly asset: string; readonly price: Scaled };
   /** What closing made before fees, and the funding. In dollars. */
@@ -344,7 +344,7 @@ export function movedOf(all: Lists): Moved[] {
             { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
             ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
           ),
-      ...(one.lands === null && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'on its way' } : {}),
+      ...(one.lands === null && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'cost' } : {}),
       fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
       ...one.row,
@@ -357,7 +357,10 @@ export function movedOf(all: Lists): Moved[] {
     const tx = one.direction === 'in' ? one.depositTx : one.deliveryTx;
     const line = tx ? byHash(tx, one.direction === 'in' ? 'out' : 'in') : undefined;
     if (line) used.add(line.id);
-    const [amount, paid] = [of(one.amount), of(one.partnerFee)];
+    const amount = of(one.amount);
+    // what reached the wallet says best what the partner kept
+    const kept = line && one.direction === 'out' ? sub(amount, of(line.amount)) : dec(one.partnerFee);
+    const paid = kept ?? ZERO;
     const sent = one.sentAt !== null || line !== undefined;
     const [from, to] = one.direction === 'in' ? (['wallet', 'spending'] as const) : (['spending', 'wallet'] as const);
     out.push({
@@ -376,6 +379,7 @@ export function movedOf(all: Lists): Moved[] {
       legs: sent
         ? legs({ where: from, asset: one.assetId, amount: -amount }, { where: to, asset: one.assetId, amount: sub(amount, paid) })
         : [],
+      ...(sent && kept === null ? { unsaid: 'cost' as const } : {}),
       fee: sent && paid !== ZERO ? { where: from, asset: one.assetId, amount: paid } : null,
       row: { spending: one },
       ...proof(line, tx ?? undefined),

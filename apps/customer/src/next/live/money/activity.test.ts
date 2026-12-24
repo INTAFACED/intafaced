@@ -94,7 +94,7 @@ describe('what was earned', () => {
     const unknown = { networkFee: { known: false } } as const;
     const flying = sent({ status: 'pending', ...unknown });
     expect(flying).toMatchObject([{ unread: true }]);
-    expect(uncounted(flying)).toMatch(/^What the withdrawal on .+ costs isn’t known/);
+    expect(uncounted(flying)).toMatch(/^What it cost to move USDC on .+ isn’t known/);
     expect(ask({}, flying).gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });

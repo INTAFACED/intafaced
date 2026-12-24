@@ -174,7 +174,7 @@ export function spending(get: Get): Answer<Spending> | null {
 }
 
 const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), SLOW_MS);
-/** Where a payment from trading into Spending arrives, and what the partner takes for it. Null: the partner takes none. */
+/** Where a payment from trading into Spending arrives, or null while it takes none in. `fee` is what the partner keeps, null when nobody said it. */
 export function intoSpending(get: Get): Answer<{ address: string; chainId: number; fee: string | null } | null> {
   const now = summary(get);
   if (!has(now)) return now;

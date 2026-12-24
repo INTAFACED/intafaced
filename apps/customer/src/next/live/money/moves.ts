@@ -42,7 +42,7 @@ export function moveOf(one: Moved, now: Time): Move {
     ? add(dec(left.networkFee.value) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO)
     : ZERO;
   const inside = left ? taken : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
-  const unsaid = left !== null && !left.networkFee.known;
+  const unsaid = one.unsaid !== undefined || (left !== null && !left.networkFee.known);
   // what a list tells of a move between two places is what arrived, and of one to somebody else what left
   const told = size(dec(one.amount) ?? ZERO);
   const gross = left ? add(dec(left.amount) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO) : add(told, inside);

@@ -28,7 +28,7 @@ export interface Row extends Line {
 
 const CANT = 'isn’t known, so the fees can’t be added up.';
 function uncountedOf(one: Moved, parts: unknown): string | null {
-  if (one.unsaid === 'on its way') return `What the withdrawal on ${dayDate(one.at)} costs ${CANT}`;
+  if (one.unsaid === 'cost') return `What it cost to move ${one.asset} on ${dayDate(one.at)} ${CANT}`;
   if (parts || !one.fee) return null;
   const coin = [one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset;
   return `What ${coin} was worth on ${dayDate(one.at)} ${CANT}`;
