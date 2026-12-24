@@ -19,7 +19,7 @@ const MAINNET_HOSTS = new Set(['api.hyperliquid.xyz', 'cloudflare-eth.com', 'eth
 
 function isMainnetHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
-  if (MAINNET_HOSTS.has(host)) return true;
+  if (MAINNET_HOSTS.has(host)) return host !== 'api.hyperliquid.xyz';
   return host.split('.').some((label) => label === 'mainnet' || label.startsWith('mainnet-') || label.endsWith('-mainnet'));
 }
 
