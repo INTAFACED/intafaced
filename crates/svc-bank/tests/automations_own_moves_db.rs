@@ -32,7 +32,7 @@ use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::pay_in::{self, PayInRail};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::partner::{AccountRef, TestPartner};
+use svc_bank::partner::{AccountRef, CardStep, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
 use svc_bank::transfers::ports::{LockState, NoIdentity, SecurityLock};
 use svc_bank::transfers::step_up::payload_hash;
@@ -1215,6 +1215,64 @@ fn a_bank_that_started_again_counts_no_payment_twice_misses_none_and_finishes_a_
     assert_eq!(standing(&again, ADA), ["1007", "0", "0", "7", "0"]);
     to_wallet(&again, ADA, &lost).ok();
     assert_eq!(standing(&again, ADA), ["907", "0", "0", "7", "100"]);
+}
+
+#[test]
+fn what_lies_in_a_space_or_is_held_for_a_card_is_still_theirs_until_the_card_takes_it() {
+    let Some(db) = db() else { return };
+    let chain = Paid::at(100);
+    let b = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            ..Options::default()
+        },
+    );
+    poll(&b);
+    let has = || {
+        let (status, out) = tool(
+            &b,
+            &format!(r#"{{"owner":"{ADA}"}}"#),
+            Some("local-test-stack"),
+        );
+        assert_eq!(status, 200, "{}", out.compact());
+        ["free", "beside"].map(|k| field(&out, k).compact())
+    };
+    let main = AccountRef::main(ADA, "USDC");
+    let rent = AccountRef {
+        space_id: Some(uuid()),
+        ..main.clone()
+    };
+    let partner = b.door.partner().partner.as_ref().unwrap();
+    let now = door::system_now();
+    let dollars = |a: &str| parse_amount(a).unwrap();
+    partner
+        .lock()
+        .book
+        .transfer("space.in:1", &main, &rent, dollars("300.25"), now)
+        .unwrap();
+    assert_eq!(has(), [r#""699.75""#, r#""300.25""#]);
+    partner
+        .lock()
+        .book
+        .transfer("space.out:1", &rent, &main, dollars("100"), now)
+        .unwrap();
+    assert_eq!(has(), [r#""799.75""#, r#""200.25""#]);
+
+    let card = |step, key: &str, a: &str| {
+        partner
+            .lock()
+            .card_move(key, step, ADA, "USDC", dollars(a), now)
+            .unwrap();
+    };
+    card(CardStep::Hold, "card.partner.hold:a", "20");
+    card(CardStep::Hold, "card.partner.hold:b", "7.5");
+    assert_eq!(has(), [r#""772.25""#, r#""227.75""#]);
+    card(CardStep::Capture, "card.partner.capture:a", "18");
+    assert_eq!(has(), [r#""772.25""#, r#""209.75""#]);
+    card(CardStep::Release, "card.partner.release:a", "2");
+    card(CardStep::Release, "card.partner.release:b", "7.5");
+    assert_eq!(has(), [r#""781.75""#, r#""200.25""#]);
 }
 
 #[test]

@@ -87,13 +87,15 @@ function unitsOf(amount) {
   return BigInt(whole) * 1_000_000n + BigInt(part.padEnd(6, '0'));
 }
 
-/** What the bank says this person has in Spending. Null: it can't say it now. `old`: this bank is too old to be asked. */
+/** What the bank says this person has in Spending, with their Spaces and what a card holds: all of it comes back as free. Null: it can't say it now. `old`: this bank is too old to be asked. */
 async function standing({ call, pause }, owner, more = {}) {
   for (let i = 0; i < 4; i++) {
     const said = await call('/standing', { owner, ...more }).catch(() => ({ status: 0 }));
     if (said.status === 200) {
-      const [free, waiting, leaving, seen, sent] = ['free', 'waiting', 'leaving', 'seen', 'sent'].map((k) => unitsOf(said.json[k]));
-      return { has: free + waiting + leaving, head: said.json.head, seen, sent };
+      const [free, beside, waiting, leaving, seen, sent] = ['free', 'beside', 'waiting', 'leaving', 'seen', 'sent'].map((k) =>
+        unitsOf(said.json[k]),
+      );
+      return { has: free + beside + waiting + leaving, head: said.json.head, seen, sent };
     }
     if (said.status === 404) return 'old';
     // the first question makes it look at the chain for this person, and that takes a moment

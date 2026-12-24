@@ -9,7 +9,7 @@ use super::own_move_key;
 use crate::db::Store;
 use crate::errors::Refusal;
 use crate::partner::pay_in::{ASSET, PayInRail, address};
-use crate::partner::{AccountRef, TestPartner, refuse};
+use crate::partner::{AccountRef, Book, CARD_HOLDS_OWNER, TestPartner, refuse};
 use crate::spaces::space::{pg, with};
 
 const LOOKS: usize = 5;
@@ -51,6 +51,32 @@ fn plus(a: Amount, b: Amount) -> Result<Amount, Refusal> {
         .ok_or_else(|| Refusal::Other("a sum past what the TEST book holds".to_owned()))
 }
 
+/// What the partner keeps for this person beside the free dollars: in their Spaces, and held for card payments that aren't taken yet.
+fn beside(book: &Book, user_id: &str) -> Result<Amount, Refusal> {
+    let mut all = Amount::ZERO;
+    for (account, held) in book.accounts() {
+        if account.user_id == user_id && account.asset_id == ASSET && account.space_id.is_some() {
+            all = plus(all, *held)?;
+        }
+    }
+    let less = |all: Amount, a: Amount| all.checked_sub(a).unwrap_or(all);
+    for m in book.person(user_id) {
+        if m.from.asset_id != ASSET {
+            continue;
+        }
+        if m.to.user_id == CARD_HOLDS_OWNER {
+            all = plus(all, m.amount)?;
+            let taken = m.key.replacen(".hold:", ".capture:", 1);
+            if let Some(gone) = book.by_key(&taken).filter(|gone| gone.key != m.key) {
+                all = less(all, gone.amount);
+            }
+        } else if m.from.user_id == CARD_HOLDS_OWNER {
+            all = less(all, m.amount);
+        }
+    }
+    Ok(all)
+}
+
 fn not_yet() -> Refusal {
     refuse(
         "bank.partner_unavailable",
@@ -58,8 +84,8 @@ fn not_yet() -> Refusal {
     )
 }
 
-/// `free` is what the partner shows. `waiting` was paid in and isn't free yet, `leaving` was taken out of `free` and hasn't reached the
-/// wallet: together they are what the person has here. `seen` is all that was paid in since this bank started, up to block `head`, and
+/// `free` is what the partner shows, `beside` lies in Spaces or is held for a card. `waiting` was paid in and isn't free yet, `leaving` was
+/// taken out of `free` and hasn't reached the wallet: together they are what the person has here. `seen` is all that was paid in since this bank started, up to block `head`, and
 /// `sent` all that ever left. `open`: an account that holds nothing is opened, so that it reads zero and not as none.
 pub fn standing(
     partner: &TestPartner,
@@ -76,6 +102,7 @@ pub fn standing(
     for _ in 0..LOOKS {
         let before = out(store, user_id)?;
         let mut leaving = Amount::ZERO;
+        let mut aside = Ok(Amount::ZERO);
         let read = rail.arriving(user_id, || {
             let state = partner.lock();
             leaving = before
@@ -85,6 +112,7 @@ pub fn standing(
                 .fold(Amount::ZERO, |all, (_, a)| {
                     all.checked_add(*a).unwrap_or(all)
                 });
+            aside = beside(&state.book, user_id);
             state.book.amount(&AccountRef::main(user_id, ASSET))
         });
         let Some((arriving, free)) = read else {
@@ -102,6 +130,7 @@ pub fn standing(
                 Json::int(i64::try_from(arriving.head).unwrap_or(i64::MAX)),
             ),
             ("free", amount(free)),
+            ("beside", amount(aside?)),
             ("waiting", amount(arriving.waiting)),
             ("leaving", amount(leaving)),
             ("seen", amount(arriving.seen)),

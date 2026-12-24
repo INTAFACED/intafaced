@@ -57,6 +57,7 @@ class Chain {
 /** The TEST partner as `/standing`, `/fund` and `/set` show it: its book is forgotten with every start, its list of moves out is not. */
 class Bank {
   free = 0n;
+  beside = 0n;
   funded = new Map();
   asked = false;
   credited = new Set();
@@ -79,6 +80,12 @@ class Bank {
     let all = 0n;
     for (let block = this.first; block <= this.read; block++) if (!waiting || !this.credited.has(block)) all += this.paidIn(block);
     return all;
+  }
+  /** Into a Space, and back out of it with a minus. */
+  setAside(amount) {
+    if (this.free < amount || this.beside < -amount) return;
+    this.free -= amount;
+    this.beside += amount;
   }
   /** The same id again finishes what was begun and takes nothing twice. */
   payOut(id, amount, { lost = false } = {}) {
@@ -115,6 +122,7 @@ class Bank {
     return ok({
       head: this.read,
       free: usd(this.free),
+      beside: usd(this.beside),
       waiting: usd(this.seen(true)),
       leaving: usd(sum(this.moves.filter((one) => !one.sent && one.at.has(this.id)))),
       seen: usd(this.seen(false)),
@@ -160,7 +168,7 @@ async function world(t) {
   w.all = async () => {
     w.bank.poll();
     const { json } = await w.bank.door('/standing', { owner: user });
-    return w.chain.at(slotOf(WALLET)) + [json.free, json.waiting, json.leaving].reduce((sum, one) => sum + units(one), 0n);
+    return w.chain.at(slotOf(WALLET)) + [json.free, json.beside, json.waiting, json.leaving].reduce((sum, one) => sum + units(one), 0n);
   };
   return w;
 }
@@ -179,13 +187,14 @@ test('whatever moves and whatever starts again, a wallet and its Spending hold t
   assert.equal(await w.all(), usdAtFirst + spendingAtFirst);
   const seen = new Set();
   for (let i = 0; i < 150; i++) {
-    const what = ['in', 'in', 'out', 'out', 'lost', 'again', 'blocks', 'pass', 'bank', 'bank', 'chain'][dice(11)];
+    const what = ['in', 'in', 'out', 'out', 'lost', 'again', 'blocks', 'pass', 'bank', 'bank', 'chain', 'space', 'space'][dice(13)];
     const some = BigInt(1 + dice(900_000_000));
     seen.add(what);
     if (what === 'in' && w.chain.at(slotOf(WALLET)) >= some) w.chain.pay(WALLET, spendingOf(w.user), some);
     if (what === 'out') w.bank.payOut(randomUUID(), some);
     if (what === 'lost') w.bank.payOut(randomUUID(), some, { lost: true });
     if (what === 'again') for (const one of w.moves.filter((each) => !each.sent)) w.bank.payOut(one.id, one.amount);
+    if (what === 'space') w.bank.setAside(dice(3) ? some : -some);
     if (what === 'blocks') for (let n = dice(15); n >= 0; n--) w.chain.mine();
     if (what === 'bank') w.startBank();
     if (what === 'chain') {
@@ -201,7 +210,7 @@ test('whatever moves and whatever starts again, a wallet and its Spending hold t
       assert.equal(await w.all(), usdAtFirst + spendingAtFirst, `after ${i} steps, the last one "${what}"`);
     }
   }
-  assert.equal(seen.size, 8);
+  assert.equal(seen.size, 9);
 });
 
 test('a loop that broke off right after it gave the money back gives it once', async (t) => {
