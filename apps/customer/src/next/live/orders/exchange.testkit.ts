@@ -80,6 +80,8 @@ export function exchange() {
   const state = {
     reads: true,
     settle: true,
+    /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
+    named: true,
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
@@ -488,7 +490,7 @@ export function exchange() {
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
     },
-    orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
+    orderByClientId: async (_owner: string, id: string) => (state.settle && state.named ? as(orders.get(id) ?? null) : lost),
     prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
       ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
     createProtection: async (one: {
