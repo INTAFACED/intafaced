@@ -1,7 +1,8 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
-import { venueRecord } from './venue.mjs';
+import { randomBytes } from 'node:crypto';
+import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { answer, fillTicket, numbersIn, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
@@ -17,6 +18,24 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   const read = async (path) => (await venueRecord(owner, path)).value;
   const entries = async () => (await read('/open-orders')).filter((o) => !o.reduceOnly);
   const listing = (await read('/markets')).find((m) => m.symbol === market);
+  // The book has two sides but the chart has no candle until there is a fill.
+  const seller = 'chart-print-' + randomBytes(6).toString('hex');
+  const trader = otherTraderKey(seller).address.toLowerCase();
+  const { chainId } = await venueInfo();
+  expect(await testDeposit(trader, 'USDC', '1000', chainId + ':0x' + randomBytes(32).toString('hex') + ':0')).toBe(true);
+  await otherTraderRun(seller, { kind: 'update_leverage', symbol: market, leverageBps: 50_000, marginMode: 'isolated' });
+  const print = await otherTraderRun(seller, {
+    kind: 'place_order',
+    symbol: market,
+    side: 'sell',
+    type: 'limit',
+    amount: '0.01',
+    price: '2990',
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    clientOrderKey: 'order:' + trader + ':' + seller + ':sell',
+  });
+  expect(print).toMatchObject({ accepted: true, order: { status: 'filled' } });
   await openToTrade(page, run.read().listed, privateKey);
   const size = '0.1',
     price = '2900',
@@ -25,8 +44,9 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await fillTicket(page, draft);
   const calls = doorCalls(page),
     writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
-  const chart = page.getByRole('application', { name: /^ETH chart,/ }).first();
+  const chart = page.getByRole('application', { name: /^ETH chart, 1h\./ }).first();
   await expect(chart).toBeVisible(wait);
+  await expect(page.getByText('No candles yet', { exact: true })).toHaveCount(0, wait);
   const box = await chart.boundingBox();
   const ticket = page.getByRole('form', { name: 'Order for ' + market }).getByRole('textbox', { name: 'Limit price', exact: true });
   await chart.click({ button: 'right', position: { x: Math.floor(box.width / 3), y: Math.floor(box.height * 0.7) } });
