@@ -1,25 +1,16 @@
 import { createHmac, randomInt } from 'node:crypto';
 import type { InsertNotificationInput, ListQuery, ListResult, Notification, NotifyStore, SystemNoticeInput } from './store.js';
-import { OwnedRecentCursorError, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
+import { type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { DispatchReport, NotificationDispatcher } from './dispatch.js';
 import type { ChannelRegistry, ChannelStatus } from './channels/registry.js';
 import { ChannelRefusal, type OutOfAppChannel, type RefusalCode } from './channels/channel.js';
 import { normaliseLocale, renderVerification } from './channels/render.js';
 import { withNotifySpan } from './tracing.js';
 import type { ChannelMutePrefs, MuteStore, MuteableChannel } from './preferences/mute.js';
-import type { AccountPrefs, HoldStore } from './preferences/account.js';
 import type { CategoryPrefs } from './preferences/categories.js';
-import {
-  RecentDeliveriesError,
-  clampRecentDeliveriesLimit,
-  decodeRecentCursor,
-  encodeRecentCursor,
-  recentDeliveryWire,
-} from './preferences/recent.js';
 import type { NoticeBoard } from './notices/board.js';
 import type { ChannelSettings } from './ops-config/channel-settings.js';
 import type { MessageTemplates } from './ops-config/templates.js';
-import type { ContactPolicy } from './ops-config/contact-policy.js';
 import { TargetRateLimiter, type TargetRateLimiterPort } from './target-rate-limit.js';
 import {
   QUARANTINE_THRESHOLD_UNSET,
@@ -155,13 +146,10 @@ export interface NotifyServiceDeps {
   readonly channels: ChannelRegistry;
   readonly dispatcher: NotificationDispatcher;
   readonly muteStore?: MuteStore;
-  readonly account?: AccountPrefs;
   readonly categories?: CategoryPrefs;
-  readonly holds?: HoldStore;
   readonly notices?: NoticeBoard;
   readonly channelSettings?: ChannelSettings;
   readonly templates?: MessageTemplates;
-  readonly contactPolicy?: ContactPolicy;
   readonly recipientHealth?: RecipientHealthStore;
   readonly quarantineThreshold?: number | null;
 }
@@ -371,19 +359,6 @@ export class NotifyService {
     });
   }
 
-  async operatorDeliveryAggregates(): Promise<{
-    asOf: string;
-    total: number;
-    byStatus: Record<DeliveryRecord['status'], number>;
-    byChannel: Record<string, number>;
-  }> {
-    if (!this.deps) {
-      throw new Error('notify.delivery_store_unconfigured: delivery rows are not wired, so no aggregate is returned');
-    }
-    const counts = await this.deps.deliveries.aggregate();
-    return { asOf: new Date().toISOString(), ...counts };
-  }
-
   async operatorRecipients(
     state: RecipientState,
     limit?: number,
@@ -424,16 +399,8 @@ export class NotifyService {
     }));
   }
 
-  get account(): AccountPrefs | null {
-    return this.deps?.account ?? null;
-  }
-
   get categories(): CategoryPrefs | null {
     return this.deps?.categories ?? null;
-  }
-
-  get holds(): HoldStore | null {
-    return this.deps?.holds ?? null;
   }
 
   get notices(): NoticeBoard | null {
@@ -446,43 +413,5 @@ export class NotifyService {
 
   get templates(): MessageTemplates | null {
     return this.deps?.templates ?? null;
-  }
-
-  get contactPolicy(): ContactPolicy | null {
-    return this.deps?.contactPolicy ?? null;
-  }
-
-  async recentDeliveries(userId: string, limit: number, cursor: string | null) {
-    const cap = clampRecentDeliveriesLimit(limit);
-    const empty = { rows: [], counts: { sent: 0, refused: 0, failed: 0 }, nextCursor: null as string | null };
-    if (!this.deps) return empty;
-    const beforeId = cursor ? decodeRecentCursor(cursor) : null;
-    let fetched;
-    try {
-      fetched = await this.deps.deliveries.listOwnedRecent({
-        userId,
-        limit: cap + 1,
-        beforeId,
-        belongsTo: async (notificationId) => (await this.store.findById(userId, notificationId)) !== null,
-      });
-    } catch (err) {
-      if (err instanceof OwnedRecentCursorError) throw new RecentDeliveriesError('notify.recent_deliveries_cursor_invalid');
-      throw err;
-    }
-    const page = fetched.slice(0, cap);
-    const rows = page.flatMap((row) => {
-      const wire = recentDeliveryWire(row);
-      return wire ? [wire] : [];
-    });
-    const last = page[page.length - 1];
-    return {
-      rows,
-      counts: {
-        sent: rows.filter((row) => row.outcome === 'sent').length,
-        refused: rows.filter((row) => row.outcome === 'refused').length,
-        failed: rows.filter((row) => row.outcome === 'failed').length,
-      },
-      nextCursor: fetched.length > cap && last ? encodeRecentCursor(last) : null,
-    };
   }
 }
