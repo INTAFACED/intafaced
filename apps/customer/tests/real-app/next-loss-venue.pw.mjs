@@ -1,10 +1,23 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
+import { doorCalls } from './venue-door.mjs';
 import { api, toUnits } from './stack.mjs';
 import { MINUTE, clearOfDayTurn, dayTurnWait } from './clock.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
-import { answer, closeAll, fillTicket, numbersIn, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  anotherStop,
+  closeHalf,
+  closeAll,
+  fillTicket,
+  numbersIn,
+  openToTrade,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+} from './next-front.mjs';
 
 const run = nextVenue('loss');
 const market = 'ETH-PERP';
@@ -117,4 +130,95 @@ test('J-derivatives-35 #6 tightening a day limit holds the next order now, even 
   expect(orders).toBe(0);
   expect(await record(owner, '/open-orders')).toEqual([]);
   expect(await lossAtVenue(owner, before.today.since)).toBe(loss);
+});
+
+// Catches a day limit blocking the actions needed to take risk off, or a second press cutting more than intended.
+test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and close the remainder', async ({ page }) => {
+  page.setDefaultTimeout(30_000);
+  const sameDay = 9 * MINUTE;
+  test.setTimeout(sameDay + dayTurnWait(Date.now(), sameDay));
+  await clearOfDayTurn(page, sameDay);
+  const { owner, privateKey } = await wallet(market);
+  const who = run.read().listed;
+
+  await mark('3000');
+  await openToTrade(page, who, privateKey);
+  const positions = () => record(owner, '/positions');
+  const orders = () => record(owner, '/open-orders');
+  const trades = async () => (await record(owner, '/order-history')).map((h) => h.order).filter((o) => !o.trigger);
+  await limit(page, '50', 'When today’s loss reaches 50 USDC, new trades wait until tomorrow 00:00.');
+  await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550', target: '3600' });
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await trade(theTrade(page), ['0.4', '2550', '3600']);
+  // The venue watcher cancels opening bids on its own once the limit is reached.
+  // A resting reduce-only target stays until the trader cancels it.
+  const target = async () => (await orders()).find((o) => o.trigger?.role === 'take_profit');
+  await expect.poll(async () => toUnits((await target())?.remaining ?? '0'), wait).toBe(toUnits('0.4'));
+  const stopped = page.getByRole('button', { name: 'Day limit reached · opens tomorrow 00:00' });
+  try {
+    await mark('2700');
+    await expect.poll(async () => toUnits((await positions())[0].markPrice), wait).toBe(toUnits('2700'));
+    await trade(closeHalf(page, market), ['0.2']);
+    await windowsAway(page);
+    await expect(stopped).toBeVisible(wait);
+    const remaining = async () => {
+      const open = await positions();
+      expect(open).toHaveLength(1);
+      expect(toUnits(open[0].size)).toBe(toUnits('0.2'));
+      expect(open[0].side).toBe('long');
+    };
+    await remaining();
+    const sale = await target();
+    expect(sale).toMatchObject({ symbol: market, side: 'sell', reduceOnly: true });
+    expect(toUnits(sale.trigger.price)).toBe(toUnits('3600'));
+    const changes = doorCalls(page);
+    const action = async (a, amount) => {
+      if (!a.inWindow) await expect(stopped).toBeVisible(wait);
+      const n = changes.of('submit').length;
+      const { sends, words } = await review(a);
+      expect(sends, words).toBe(true);
+      expect(words).not.toMatch(/limit reached|new trades wait|own limit/i);
+      expect(numbersIn(words).map(toUnits), words).toContain(toUnits(amount));
+      expect(changes.of('submit').length).toBe(n);
+      await send(a);
+      const outcome = await answer(a);
+      expect(outcome.result, outcome.words).toBe('accepted');
+      await windowsAway(page);
+      const sent = changes
+        .of('submit')
+        .slice(n)
+        .map((c) => c.body.actionKey);
+      expect(sent.length).toBeGreaterThan(0);
+      expect(new Set(sent).size).toBe(sent.length);
+    };
+    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH target', exact: true }) }, '3600');
+    await expect.poll(orders, wait).toHaveLength(1);
+    const removed = (await record(owner, '/order-history')).map((h) => h.order).find((o) => o.venueOrderId === sale.venueOrderId);
+    expect(removed.status).toBe('canceled');
+    expect(toUnits(removed.filled)).toBe(0n);
+    await remaining();
+    const [old] = await orders();
+    expect(toUnits(old.trigger.price)).toBe(toUnits('2550'));
+    await action(await anotherStop(page, market, '2600'), '2600');
+    await expect.poll(orders, wait).toHaveLength(1);
+    const [stop] = await orders();
+    expect(stop).toMatchObject({ symbol: market, side: 'sell', reduceOnly: true, trigger: { role: 'stop_loss', state: 'waiting' } });
+    expect(toUnits(stop.trigger.price)).toBe(toUnits('2600'));
+    stop.remaining = '0.4';
+    expect(toUnits(stop.remaining)).toBe(toUnits('0.2'));
+    await remaining();
+    await action(closeAll(page, market), '0.2');
+    await expect.poll(positions, wait).toEqual([]);
+    await expect.poll(orders, wait).toEqual([]);
+    const closes = (await trades()).filter((o) => o.reduceOnly);
+    expect(closes).toHaveLength(2);
+    for (const o of closes) {
+      expect(o).toMatchObject({ status: 'filled', symbol: market, side: 'sell' });
+      expect(toUnits(o.filled)).toBe(toUnits('0.2'));
+    }
+    expect(new Set(closes.map((o) => o.venueOrderId)).size).toBe(2);
+    await expect(stopped).toBeVisible(wait);
+  } finally {
+    await mark('3000');
+  }
 });
