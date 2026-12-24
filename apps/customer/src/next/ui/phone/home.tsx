@@ -31,7 +31,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -410,7 +410,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
                   {x.at && x.market ? <em>{numberWords(Number(x.at), { maximumFractionDigits: 6 })}</em> : null}
                 </>
               }
-              mid={<span className={`lm ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>}
+              mid={<Brings x={x} className="lm" />}
               b={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             />
           ))}
