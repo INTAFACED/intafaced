@@ -1,5 +1,5 @@
 import { expect } from './journey.mjs';
-import { CHOOSE, chooseWallet, expectFront } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy } from './next-front.mjs';
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const coin = async (page) => {
   await page.goto('/home');
@@ -15,11 +15,12 @@ export const coin = async (page) => {
  */
 const ready = (one) => one.and(one.page().getByRole('button', { disabled: false })).isVisible();
 
-const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
+const names = ASKS;
+const asking = (sheet, name) => sheet.getByRole('button', { name: asksFor(name) });
 export async function allow(sheet, until, asked, browserWallet) {
   const next = async () => {
     if (await ready(until)) return 'ready';
-    for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
+    for (const name of names) if (!asked.has(name) && (await ready(asking(sheet, name)))) return name;
     return null;
   };
   let looks = 0;
@@ -32,16 +33,18 @@ export async function allow(sheet, until, asked, browserWallet) {
       })
       .not.toBeNull();
     if (choice === 'ready') return;
-    const grant = button(sheet, choice);
+    const grant = asking(sheet, choice);
+    let words = '';
     // A late reply may replace the prompt as it scrolls into view. Only count a tap that was delivered.
     const before = browserWallet?.requests.length;
     let sent = false;
     try {
       // The action bar changes in place as the sheet scrolls. Check actionability without sending a touch.
       await grant.tap({ trial: true, timeout: 5000 });
+      words = await grant.innerText({ timeout: 5000 });
       sent = true;
       await grant.tap({ timeout: 5000 });
-      asked.add(choice);
+      for (const one of givenBy(choice, words)) asked.add(one);
     } catch (e) {
       // On a slow machine the sheet can take longer than one look to come to rest. While the prompt stands there and no touch was sent,
       // it is looked at again, six times in all (#17667).
@@ -60,13 +63,15 @@ export async function allow(sheet, until, asked, browserWallet) {
         });
       // Only a tap that was performed counts: then a second prompt for the same permission fails.
       if (!sent || !/performing tap action/.test(e.message)) continue;
-      asked.add(choice);
+      for (const one of givenBy(choice, words)) asked.add(one);
     }
     if (choice === CHOOSE) await chooseWallet(until.page(), 'tap');
-    if (choice === 'Agree to the fee' && browserWallet) {
+    // Trading and the fee in one press are two questions to the wallet, because the exchange wants each signed by itself.
+    const signs = givenBy(choice, words).length;
+    if (/agree to the fee/i.test(words) && browserWallet) {
       await expect
         .poll(() => browserWallet.requests.length, { timeout: 30_000, message: 'The fee prompt reaches the wallet exactly once' })
-        .toBe(before + 1);
+        .toBe(before + signs);
     }
   }
   throw new Error('trading permission did not settle');
@@ -92,7 +97,7 @@ export async function openReview(sheet, review, asked, browserWallet) {
     let came = null;
     const next = async () => {
       if ((await pages.count()) > open) return 'the review';
-      for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
+      for (const name of names) if (!asked.has(name) && (await ready(asking(sheet, name)))) return name;
       return null;
     };
     await expect
