@@ -396,12 +396,20 @@ function BeforeAfter({
  * A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it.
  * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
  * the heading says whether an answer is there, and never that something went through.
+ * `only`: the page of one answer that is there already, which came at `since`. Others in that market are not its business, and what comes in
+ * for them meanwhile must not count as heard: so it reads the list that says nothing about who read it.
  */
-export function useLost(market: MarketId | null, since: number): { all: boolean; told: readonly Told[]; name: string; sub: string } {
+export function useLost(
+  market: MarketId | null,
+  since: number,
+  only = false,
+): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since && (!market || x.market === market)),
-    waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
+    told = (useKnown(only ? plug.became : plug.told) ?? []).filter(
+      (x) => (only ? x.at === since : x.at >= since) && (!market || x.market === market),
+    ),
+    waits = only ? false : !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.length > 0;
   useHeard(told);
   return {
@@ -461,16 +469,18 @@ export function Lost({
   market,
   words,
   since,
+  only,
   children,
 }: {
   market: MarketId | null;
   words: string;
   since: number;
+  only?: boolean;
   children?: ReactNode;
 }): JSX.Element {
   const plug = usePlug(),
     b = market ? baseOf(plug, market) : '',
-    { all, told, name, sub } = useLost(market, since);
+    { all, told, name, sub } = useLost(market, since, only);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />

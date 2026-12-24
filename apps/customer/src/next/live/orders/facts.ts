@@ -57,6 +57,8 @@ export interface Facts {
   readonly ownMargin?: VenueIsolatedMargin | null;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
+  /** When the exchange said what is open and what rests, by its own clock: the older of the two. */
+  readonly saidAt: number;
   readonly at: number;
 }
 
@@ -246,6 +248,7 @@ export async function readFacts(
     summary: valueOf(summary),
     leverage: leverage && valueOf(leverage),
     ...coinsIn(balances, mode, market),
+    saidAt: Math.min(...[positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0))),
     at: Date.now(),
   };
   early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed: true, partial: true });

@@ -7,6 +7,7 @@ import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
+import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug, Trade } from '../../plug.ts';
@@ -236,6 +237,9 @@ const notRead = (what: string, of: Live<unknown> | undefined): Asked | null => {
         'So nothing is said about them. Try again in a moment.',
       );
 };
+/** By what was read last nothing of it is there, and that may have changed since. So nobody says "none" yet. Null: it was read just now. */
+const notSure = (what: string, of: Live<unknown>): Asked | null =>
+  isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
 const noTrades = (plug: Plug): Asked | null => notRead('trades', plug.positions),
   noCoins = (plug: Plug): Asked | null => notRead('coins and dollars', plug.holdings);
 const mineOf = (plug: Plug, a: Asset) => {
@@ -552,7 +556,7 @@ function lists(plug: Plug, t: string): Asked | null {
   }
   const open = [...(known(plug.positions.read()) ?? [])].sort((x, y) => Number(y.profit) - Number(x.profit));
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
-    const no = noTrades(plug);
+    const no = noTrades(plug) ?? (open.length ? null : notSure('trades', plug.positions));
     if (no) return no;
     const held = toPixel(known(plug.account.read())?.equity ?? '0'),
       v = sum(open.map((p) => p.value));
@@ -579,7 +583,9 @@ function lists(plug: Plug, t: string): Asked | null {
     const down = /\b(los\w+|worst|down|red|bad)\b/.test(t),
       up = /\b(winn?\w*|best|up|green|good|profit\w*)\b/.test(t),
       of = down ? open.filter((p) => Number(p.profit) < 0).reverse() : up ? open.filter((p) => Number(p.profit) > 0) : open,
-      v = sum(of.map((p) => p.profit));
+      v = sum(of.map((p) => p.profit)),
+      unsure = of.length ? null : notSure('trades', plug.positions);
+    if (unsure) return unsure;
     return say(
       of.length
         ? `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`
@@ -596,7 +602,9 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
     const no = notRead('orders', plug.orders);
     if (no) return no;
-    const all = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target');
+    const all = (known(plug.orders.read()) ?? []).filter((o) => o.role !== 'stop' && o.role !== 'target'),
+      unsure = all.length ? null : notSure('orders', plug.orders);
+    if (unsure) return unsure;
     return say(
       all.length ? `${some(all.length, 'order')} ${all.length === 1 ? 'waits' : 'wait'} for a price` : 'No order waits',
       all
@@ -701,6 +709,8 @@ function funding(plug: Plug, t: string): Asked | null {
   if (no) return no;
   const open = known(plug.positions.read()) ?? [],
     all = open.flatMap((p) => (p.carry ? [{ p, c: p.carry }] : [])).sort((x, y) => Math.abs(Number(y.c.day)) - Math.abs(Number(x.c.day)));
+  const unsure = all.length ? null : notSure('trades', plug.positions);
+  if (unsure) return unsure;
   if (!all.length)
     return say(
       open.length ? 'When the next funding comes isn’t known now' : 'No funding is coming: you have no open trade',
@@ -759,6 +769,8 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     return null;
   const no = notRead('trades', plug.dangers);
   if (no) return no;
+  const unsure = needs(plug).length ? null : (notSure('trades', plug.positions) ?? notSure('orders', plug.orders));
+  if (unsure) return unsure;
   const all = needs(plug),
     page: readonly [string, Page] = all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
     rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
@@ -827,6 +839,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       sub(mul(x.stop!.trigger, x.size, 'half-up'), x.value ?? '0'),
     lost = guarded.reduce<Dec>((n, x) => add(n, toStop(x)), '0'),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
+  const unsure = all.length ? null : notSure('trades', plug.positions);
+  if (unsure) return unsure;
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
@@ -925,6 +939,8 @@ function liquidation(plug: Plug, t: string, a: Asset | undefined): Asked | null 
     f = near[0],
     b = (m: string): string => baseOf(plug, m),
     NEXT = ['What comes next', { k: 'next' }] as const;
+  const unsure = all.length ? null : notSure('trades', plug.positions);
+  if (unsure) return unsure;
   if (!all.length)
     return say(`You have no open trade${a ? ` in ${nameOf(a)}` : ''}, so nothing can be liquidated`, [], a ? coin(a) : NEXT, '');
   const rest = [

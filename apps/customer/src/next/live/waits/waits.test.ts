@@ -54,6 +54,8 @@ function world() {
     owner: MINE as string | null,
     user: `u${(people += 1)}` as string | null,
     held: [long('0.25')] as readonly Held[] | null,
+    /** What is held was read a while ago, and is being asked for again. */
+    old: false,
     /** What the exchange says when a review asks it, where the list still shows something older. */
     exchange: null as readonly Held[] | null,
     target: null as string | null,
@@ -169,7 +171,7 @@ function world() {
         all: markets,
       }),
       positions: store((): Known<readonly Held[]> =>
-        state.held ? { is: 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
+        state.held ? { is: state.old ? 'old' : 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
       holds: () => state.exchange ?? state.held ?? undefined,
       preview: () => ({ problems: [] }) as never,
@@ -742,6 +744,17 @@ describe('when its moment comes', () => {
     state.review = (draft) => ({ id: 'r', draft, words: '', until: 0, preview: { size: '0.125' } as Preview }) as Reviewed;
     expect(await tab.review(waited)).toHaveProperty('draft', waited);
     expect(asks('answerWait', state.asked)).toEqual([]);
+  });
+
+  // Catches: an order called over because its position is missing in a list that is older than the position.
+  it('isn’t over while what is held is being asked for again', async () => {
+    const { state, page } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    Object.assign(state, { held: [], old: true });
+    expect(listed(tab)).toMatchObject([{ state: 'waiting' }]);
+    state.old = false;
+    expect(listed(tab)).toMatchObject([{ state: 'over' }]);
   });
 
   it.each<[string, readonly Held[]]>([

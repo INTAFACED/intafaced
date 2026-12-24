@@ -9,8 +9,10 @@ import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import {
   READ_STALE,
   forgetLastAnswers,
+  onLookAgain,
   readAhead,
   reconcileCanceledOrders,
+  speaksForNow,
   useAccountBalancePollMs,
   useAccountPollMs,
   useFreshAsOf,
@@ -706,6 +708,40 @@ describe('visibility pause and adaptive account polling', () => {
     await flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(seen.get('p')?.data).toBe(2);
+  });
+
+  // Catches: a trade opened in another tab, and this one saying "nothing open" from what it had read before it was out of sight.
+  it('an account read before the page was out of sight is asked for again at once, and doesn’t speak for now until it answered', async () => {
+    let [n, answers] = [0, (): void => undefined];
+    const load = vi.fn((): Promise<ApiResult<number>> => new Promise((go) => (answers = () => go({ ok: true, data: (n += 1) }))));
+    await act(async () => root.render(<Panel name="p" load={load} readKey="p:0xabc:true" />));
+    await act(async () => answers());
+    expect(seen.get('p')).toMatchObject({ data: 1 });
+    expect(seen.get('p')?.unsure).toBeUndefined();
+    const readAt = Date.now();
+    expect(speaksForNow(readAt)).toBe(true);
+    const heard = vi.fn();
+    const stop = onLookAgain(heard);
+
+    await act(async () => setHidden(true));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 500)));
+    await act(async () => setHidden(false));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(speaksForNow(readAt)).toBe(false);
+    // what it had said stays where it is
+    expect(seen.get('p')).toMatchObject({ data: 1, unsure: true, failure: null });
+
+    await act(async () => answers());
+    expect(seen.get('p')).toMatchObject({ data: 2 });
+    expect(seen.get('p')?.unsure).toBeUndefined();
+
+    // the same once nobody has answered for a while
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9_000)));
+    expect(seen.get('p')?.unsure).toBeUndefined();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_100)));
+    expect(seen.get('p')).toMatchObject({ data: 2, unsure: true });
+    stop();
   });
 
   it('pauses parked live-backed reads while hidden and catches up on return', async () => {

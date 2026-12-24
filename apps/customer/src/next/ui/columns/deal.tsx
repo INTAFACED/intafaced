@@ -45,7 +45,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
     a = d?.asked;
   const covers = p?.stop?.covers,
     bare =
-      !p || p.guardsRead === 'unknown'
+      !p || p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop)
         ? null
         : !p.stop
           ? p.size

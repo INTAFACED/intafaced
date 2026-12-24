@@ -26,6 +26,7 @@ import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { received, type Page } from '../columns/trail.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -104,6 +105,29 @@ test('the page behind that line on Home never says that an order without an answ
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It did arrive.');
   expect(box.textContent).not.toContain('Another one.');
+});
+
+// Catches: "See" beside "3 SOL at 52" that opened with what became of "4 SOL at 51", and took both off Home as read.
+test('"See" on one of several received orders tells about that one, and leaves the others on Home', () => {
+  const at = Date.now();
+  const did = (n: number, size: string): Told => ({
+    market: 'SOL-PERP',
+    at: at - n * 1000,
+    reached: true,
+    whole: true,
+    words: `Your order did reach the exchange and rests there: ${size} SOL.`,
+  });
+  const became = cell<readonly Told[]>([did(1, '4'), did(2, '3'), did(3, '2')]);
+  // Another order in that market has no answer yet: that is no word about this one.
+  holds.set([{ market: 'SOL-PERP', since: at } as Hold]);
+  const lines = () => received(partial<Plug>({ markets: cell([]), became }));
+  const three = lines().find((x) => x.says?.includes('3 SOL'))!;
+  expect(three.page.k).toBe('lost');
+  draw(<LostIs {...(three.page as Extract<Page, { k: 'lost' }>)} />, { became, told: became });
+  expect(box.textContent).toContain('There is an answer now');
+  expect(box.textContent).toContain('rests there: 3 SOL');
+  expect(box.textContent).not.toMatch(/4 SOL|2 SOL/);
+  expect(lines().map((x) => x.says?.match(/\d SOL/)?.[0])).toEqual(['4 SOL', '2 SOL']);
 });
 
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {

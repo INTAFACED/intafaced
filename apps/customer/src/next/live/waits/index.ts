@@ -28,6 +28,7 @@ import {
   type WaitRow,
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { isOld } from '../../base/old';
 import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed, Underway } from '../../plug';
 import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
 import { clock, MOVE_UNFINISHED } from '../orders/words';
@@ -134,7 +135,7 @@ export function createWaits(deps: WaitsDeps) {
         : `Its time was over at ${clock(expiresAt ?? now)}, and it hadn’t happened.`;
     }
     if (isOthers(row)) return others(row);
-    if (state === 'ready') return stillThere(wait.plan, held) === undefined ? 'Your position is still being read.' : null;
+    if (state === 'ready') return stillThere(wait.plan, held) ? null : 'Your position is still being read.';
     const since = behindSince(row, now);
     return since && `Nobody has looked since ${clock(since)}. The next look also reads back what happened in between.`;
   }
@@ -147,7 +148,8 @@ export function createWaits(deps: WaitsDeps) {
     if (state === null) return null;
     if (state === 'stopped') return 'over';
     // Another wallet's position isn't this one's.
-    if (!isOthers(row) && stillThere(row.wait.plan, held) === false) return 'over';
+    // A position that is missing in a list of a while ago may have come since: that ends nothing.
+    if (!isOthers(row) && stillThere(row.wait.plan, held) === false && !isOld(positions)) return 'over';
     return state === 'waiting' ? 'waiting' : 'ready';
   }
 

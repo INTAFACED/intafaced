@@ -7,6 +7,7 @@ import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
+import { isOld } from '../old.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
@@ -83,6 +84,8 @@ const since = (s: Seen, m: Market): string => {
   const k = quoteOf(s, m);
   return k.is === 'old' ? ` · price ${age(k.at, s.now())} old` : '';
 };
+const lacks = (s: Seen, m: Market): string =>
+  isOld(s.plug.positions) ? `Checking what you have open in ${m.base}` : `You have no ${m.base} position`;
 const positionIn = (s: Seen, m: Market): Position | undefined => val(s.plug.positions.read())?.find((p) => p.market === m.id);
 const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
@@ -170,7 +173,7 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
     from = a[2] ? num(a[2]) : markOf(s, m),
     of = [m.id];
   if (!from) return none(m);
-  if (!p) return { title: `You have no ${m.base} position`, note: '', of, more: [go(s, m)] };
+  if (!p) return { title: lacks(s, m), note: '', of, more: [go(s, m)] };
   const to =
     what === 'liquidation'
       ? p.liquidation
@@ -186,7 +189,7 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
           ? (p as { noLiquidation?: boolean }).noLiquidation
             ? `Your ${m.base} ${p.side} can’t be liquidated at this size`
             : 'No liquidation price known'
-          : p.guardsRead === 'unknown'
+          : p.guardsRead === 'unknown' || p.guardsRead === 'old'
             ? `Your ${what} can’t be read right now`
             : what === 'stop' && p.fired
               ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
@@ -297,7 +300,11 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     }
     if (/^(everything|all|every)$/.test(raw)) {
       ms = held.flatMap((p) => names.by.get(p.market) ?? []);
-      if (!ms.length) return { title: 'Nothing would change', note: 'You have no open position' };
+      if (!ms.length)
+        return {
+          title: 'Nothing would change',
+          note: isOld(s.plug.positions) ? 'What you have open is being checked' : 'You have no open position',
+        };
       continue;
     }
     const m = marketBy(s, names, raw);
@@ -390,7 +397,7 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
   if (!q) return none(m);
   const px = (v: Dec): string => at(m, v),
     mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said =>
-      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: `You have no ${m.base} position`, note: '', of, more };
+      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: lacks(s, m), note: '', of, more };
   switch (k) {
     case 'spread':
       return q.bid && q.ask
