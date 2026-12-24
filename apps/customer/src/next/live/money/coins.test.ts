@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { boughtOf, dayOf } from './coins';
+import { ago, hash, moved, none, NOW, passed } from './month.testkit';
+import { movedOf } from './moved';
+
+const eth = { asset: 'ETH', where: 'trading', amount: '0.1', price: '3300.5', value: '330.05', change24h: '0.1' } as const;
+const fill = (side: 'buy' | 'sell', amount: string, price: string, days: number, feeAsset = 'USDC', fee = '0') => ({
+  fillId: `${side}-${days}`,
+  venueClientOrderId: null,
+  symbol: 'ETH-USDC',
+  side,
+  price,
+  amount,
+  role: 'taker' as const,
+  venueFee: fee,
+  builderFee: '0',
+  feeAsset,
+  realisedPnl: null,
+  filledAt: new Date(ago(days)).toISOString(),
+});
+const after = (...fills: ReturnType<typeof fill>[]) => movedOf({ ...none, fills });
+
+describe('what a coin did', () => {
+  it('counts a coin held for longer than a day by its price, and one bought today by what was paid', () => {
+    // 330.05 is 10 % above 300.0454…
+    expect(Number(dayOf(eth, moved, NOW))).toBeCloseTo(30.0045, 3);
+    expect(dayOf(eth, after(fill('buy', '0.1', '3200', 0.5, 'USDC', '0.5')), NOW)).toBe('9.55');
+    expect(dayOf({ ...eth, asset: 'USDC' }, moved, NOW)).toBe('0');
+  });
+
+  // Catches: a coin that somebody sent in today shown as a gain of its whole worth.
+  it('doesn’t know the day of a coin that came another way or has no price of yesterday', () => {
+    const sent = movedOf({ ...none, passed: [passed('in', 'ETH', '0.1', 0.5, hash('1'))] });
+    expect(dayOf({ ...eth, where: 'wallet' }, sent, NOW)).toBeNull();
+    expect(dayOf({ ...eth, change24h: null }, moved, NOW)).toBeNull();
+  });
+
+  it('knows what the coins that are left cost', () => {
+    expect(boughtOf(eth, moved)).toEqual({ at: ago(8), price: '3000', cost: '300.21', gain: '29.84' });
+    const parted = after(fill('buy', '0.1', '2000', 9), fill('buy', '0.1', '3000', 8), fill('sell', '0.1', '4000', 7));
+    expect(boughtOf(eth, parted)).toEqual({ at: ago(9), price: '2500', cost: '250', gain: '80.05' });
+    // sold out in between: the older purchase has nothing to do with these
+    const again = after(fill('buy', '1', '2000', 9), fill('sell', '1', '2100', 8), fill('buy', '0.1', '3000', 7));
+    expect(boughtOf(eth, again)).toMatchObject({ at: ago(7), price: '3000' });
+  });
+
+  // Catches: a cost told for coins of which a part was a gift, or was bought before the lists begin.
+  it('says nothing about the cost when the trades don’t explain the amount', () => {
+    expect(boughtOf({ ...eth, amount: '0.2', value: '660.1' }, moved)).toBeNull();
+    expect(boughtOf(eth, after(fill('sell', '0.1', '3000', 7)))).toBeNull();
+    expect(boughtOf({ ...eth, where: 'wallet' }, moved)).toBeNull();
+  });
+});

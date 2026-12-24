@@ -9,7 +9,9 @@ import * as account from '../account';
 import { quotes } from '../market';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
+import { boughtOf, dayOf } from './coins';
 import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
+import { listed } from './lists';
 import { depositRoute, spending, wallet } from './reads';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
@@ -119,7 +121,18 @@ export const have: Live<Have> = live(account.whose, (get) => {
 });
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
-export const holdings: Live<readonly Holding[]> = part((now) => now.holdings);
+/** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
+export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
+  const [now, lists] = [asAnswer(get(have)), get(listed)];
+  return map(now, ({ holdings: rows }) => {
+    const whole = has(lists) && lists.value.gaps.length === 0 ? lists.value.moved : null;
+    return rows.map((one) => {
+      if (whole === null) return { ...one, day: null };
+      const bought = boughtOf(one, whole);
+      return { ...one, day: dayOf(one, whole, Date.now()), ...(bought ? { bought } : {}) };
+    });
+  });
+});
 export const places: Live<readonly Place[]> = part((now) => now.places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 

@@ -1,0 +1,97 @@
+/** What a coin did for the person who holds it: in the last 24 hours, and since they bought it at the exchange. */
+import { add, compare, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import type { Holding, Time } from '../../plug';
+import type { Moved } from './moved';
+import { isDollar } from './past';
+
+const DAY = 86_400_000;
+const ONE = dec('1')!;
+/** External: the last decimal Hyperliquid rounds an amount of a coin and its fee to. */
+const ROUNDED = dec('0.00000001')!;
+type Of = Pick<Holding, 'asset' | 'where' | 'amount' | 'price' | 'value' | 'change24h' | 'onItsWay'>;
+
+interface Step {
+  readonly at: Time;
+  readonly many: Scaled;
+  /** Null: it wasn't bought or sold for dollars. */
+  readonly paid: Scaled | null;
+  readonly bare: Scaled;
+  readonly size: Scaled;
+}
+/** What each move did to this coin in this place, the oldest first: how many came or went, and the dollars that were paid or got for them, with the fee and without. */
+function stepsOf(one: Of, moved: readonly Moved[]): Step[] {
+  return moved
+    .flatMap((move): Step[] => {
+      const here = move.legs.filter((leg) => leg.where === one.where);
+      const many = here.reduce((sum, leg) => (leg.asset === one.asset ? add(sum, leg.amount) : sum), ZERO);
+      if (many === ZERO) return [];
+      const dollars = here.reduce((sum, leg) => (isDollar(leg.asset) ? add(sum, leg.amount) : sum), ZERO);
+      // a coin that was sent, or exchanged for another coin, has no price here
+      const traded = move.kind === 'spot' && dollars !== ZERO && here.every((leg) => leg.asset === one.asset || isDollar(leg.asset));
+      if (!traded) return [{ at: move.at, many, paid: null, bare: ZERO, size: many }];
+      const [inCoin, fee] = [move.fee?.asset === one.asset, move.fee?.amount ?? ZERO];
+      return [{ at: move.at, many, paid: -dollars, bare: inCoin ? -dollars : sub(-dollars, fee), size: inCoin ? add(many, fee) : many }];
+    })
+    .sort((a, b) => a.at - b.at);
+}
+
+/** What it made in 24 hours, with what was paid and got for it since. Null: some of it came or went another way, or a price is missing. */
+export function dayOf(one: Of, moved: readonly Moved[], now: Time): string | null {
+  if (one.onItsWay) return null;
+  if (isDollar(one.asset)) return '0';
+  const [value, price, change, amount] = [dec(one.value), dec(one.price), dec(one.change24h), dec(one.amount)];
+  if (value === null || price === null || amount === null) return null;
+  let [held, paid] = [amount, ZERO];
+  for (const step of stepsOf(one, moved)) {
+    if (step.at <= now - DAY) continue;
+    if (step.paid === null) return null;
+    held = sub(held, step.many);
+    paid = add(paid, step.paid);
+  }
+  if (held === ZERO) return str(sub(value, paid));
+  const was = change === null || change <= -ONE ? null : ratio(price, add(ONE, change));
+  return was === null ? null : str(sub(sub(value, times(held, was)), paid));
+}
+
+interface Lot {
+  readonly at: Time;
+  readonly many: Scaled;
+  readonly cost: Scaled;
+  readonly bare: Scaled;
+  readonly size: Scaled;
+}
+/** Since when it is held, at what average price, what it cost with its fees and what it gained. Null: some of it came another way. */
+export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding['bought']> | null {
+  const [value, amount] = [dec(one.value), dec(one.amount)];
+  if (one.where !== 'trading' || one.onItsWay || isDollar(one.asset) || value === null || amount === null || amount <= ZERO) return null;
+  let lot: Lot | null = null;
+  const steps = stepsOf(one, moved);
+  for (const step of steps) {
+    if (step.paid === null) return null;
+    if (step.many > ZERO) {
+      const was: Lot = lot ?? { at: step.at, many: ZERO, cost: ZERO, bare: ZERO, size: ZERO };
+      lot = {
+        at: was.at,
+        many: add(was.many, step.many),
+        cost: add(was.cost, step.paid),
+        bare: add(was.bare, step.bare),
+        size: add(was.size, step.size),
+      };
+      continue;
+    }
+    if (!lot || add(lot.many, step.many) < ZERO) return null;
+    const left = add(lot.many, step.many);
+    // what is sold takes its share of the cost along
+    const share: Scaled = ratio(left, lot.many) ?? ZERO;
+    lot =
+      compare(left, ROUNDED) <= 0
+        ? null
+        : { at: lot.at, many: left, cost: times(lot.cost, share), bare: times(lot.bare, share), size: times(lot.size, share) };
+  }
+  if (!lot) return null;
+  const off = sub(lot.many, amount);
+  // more or less than the trades explain: some came as a gift, or was lent out
+  if ((off < ZERO ? -off : off) > ROUNDED * BigInt(steps.length)) return null;
+  const price = ratio(lot.bare, lot.size);
+  return price === null ? null : { at: lot.at, price: str(price), cost: str(lot.cost), gain: str(sub(value, lot.cost)) };
+}
