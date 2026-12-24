@@ -5,8 +5,8 @@
 import { useContext, useMemo, useRef, useSyncExternalStore, type JSX } from 'react';
 import type { Where } from '../../plug/money.ts';
 import { Guard } from '../columns/guard.tsx';
-import { useGap, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { useGap, useHad, useWhy } from '../columns/state.tsx';
+import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
@@ -170,20 +170,21 @@ function Beside({ page, col }: { page: Page; col: Col }): JSX.Element {
 }
 function Total(): JSX.Element {
   const plug = usePlug(),
-    a = useKnown(plug.account),
+    a = useKnown(seenOf(plug).account),
     may = useKnown(plug.money?.mayLeave),
     gaps = useKnown(plug.money?.gaps) ?? [],
     why = useWhy('Your account', plug.account, plug.holdings),
+    had = useHad(),
     gap = useGap(plug.account),
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
     <Pane className="m-total" label="All your money">
-      <h2>All your money</h2>
+      <h2>{had ?? 'All your money'}</h2>
       <strong>
         {whole}
         {cents ? <i>.{cents}</i> : null}
       </strong>
-      <p>{why ?? (may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}</p>
+      <p>{why ?? (had ? ' ' : may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}</p>
       {gaps.map((g) => (
         <p key={g.id} className="warn">
           {g.words}
