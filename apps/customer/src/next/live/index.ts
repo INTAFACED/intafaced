@@ -170,6 +170,7 @@ const typed: SayDeps = {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
   },
+  preview: orders.preview,
 };
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const counted = derive((get): Counted | null => {

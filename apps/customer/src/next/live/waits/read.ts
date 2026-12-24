@@ -23,7 +23,8 @@ export interface Reads {
 }
 
 /** The market with one price changed. */
-export const shifted = (look: Look, id: MarketId, price: Amount): Look => ({
+export const shifted = (look: Look, id: MarketId, price: Amount, preview?: Look['preview']): Look => ({
+  ...(preview ? { preview } : {}),
   market: look.market,
   mark: (one) => (one === id ? price : look.mark(one)),
   best: (one) => (one === id ? { bid: price, ask: price } : look.best(one)),
@@ -361,7 +362,13 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
       : { ...sofar, act: 'tell me', ask: { line: said, market: m.id, when, draft: null }, effect: '', problem: null, next: [] };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.', next: [] };
   const there = happensAt(when, mark);
-  const x: Said = say(s, shifted(look, m.id, there), all, act, m.id),
+  const x: Said = say(
+      s,
+      shifted(look, m.id, there, (draft) => doesAt(draft, m!.id, text(there))),
+      all,
+      act,
+      m.id,
+    ),
     wrong = x.problems.find((y) => y.weight === 'stops'),
     d = x.draft;
   const typing = (wrong?.words ?? '').startsWith('What about '),
