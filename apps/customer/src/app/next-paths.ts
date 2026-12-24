@@ -27,8 +27,11 @@ export const NEXT_PATHS: readonly string[] = [
 ];
 /** A coin's page: `/coin/BTC`. */
 export const NEXT_COIN = '/coin/';
+/** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
+export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
 
 export function inNext(path: string): boolean {
   const plain = path.replace(/(.)\/+$/, '$1');
-  return NEXT_PATHS.includes(plain) || (plain.startsWith(NEXT_COIN) && !plain.slice(NEXT_COIN.length).includes('/'));
+  const coin = plain.startsWith(NEXT_COIN) && !plain.slice(NEXT_COIN.length).includes('/');
+  return NEXT_PATHS.includes(plain) || coin || NEXT_DEAL.test(plain);
 }
