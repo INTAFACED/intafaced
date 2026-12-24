@@ -41,7 +41,8 @@ COPY apps/customer/security-headers-api.conf /etc/nginx/snippets/security-header
 COPY apps/customer/security-headers-sign.conf /etc/nginx/snippets/security-headers-sign.conf
 COPY apps/customer/security-headers-look.conf /etc/nginx/snippets/security-headers-look.conf
 COPY apps/customer/csp-origins.envsh /docker-entrypoint.d/16-customer-csp-origins.envsh
-RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh
+COPY apps/customer/next-front.envsh /docker-entrypoint.d/17-customer-next-front.envsh
+RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh /docker-entrypoint.d/17-customer-next-front.envsh
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
     NGINX_ENVSUBST_FILTER=^CUSTOMER_CSP_
 COPY --from=build /app/apps/customer/dist /usr/share/nginx/html

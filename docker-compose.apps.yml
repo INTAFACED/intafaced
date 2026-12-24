@@ -1467,6 +1467,8 @@ services:
       CUSTOMER_STORAGE_ORIGIN: ${CUSTOMER_STORAGE_ORIGIN:-}
       CUSTOMER_MEDIA_ORIGINS: ${CUSTOMER_MEDIA_ORIGINS:-}
       CUSTOMER_SANDBOX_API_ORIGIN: ${CUSTOMER_SANDBOX_API_ORIGIN:-}
+      # The same setting as svc-identity's: a visitor's page has to say that the new front is for everybody.
+      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
     # nginx proxies /api to the edge and /ws to the socket by SERVICE NAME, so
     # both must be resolvable on this network — the browser stays same-origin
     # and never learns a port.
