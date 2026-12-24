@@ -13,7 +13,7 @@ import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
-import { askTrades, forgetIt, takeBack, useTrades } from './copied.ts';
+import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -293,14 +293,16 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
     // Whoever signs in with a wallet of their own has told us an address already.
     for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
-      if (kind === 'wallet')
+      if (kind === 'wallet') {
+        const { asks, go } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
         one(
           `use my trades of ${id}`,
-          `Use the trades of ${words}`,
-          'my copy hyperliquid account wallet import play money practice',
-          useTrades(plug.copy, id.slice('wallet:'.length), s.host.owns ? 'line' : 'window'),
-          'the wallet you sign in with',
+          asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
+          'use the trades of my copy hyperliquid account wallet import play money practice',
+          go,
+          asks ?? 'the wallet you sign in with',
         );
+      }
     const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
     if (now && now.at !== 'none' && now.made)
       one(

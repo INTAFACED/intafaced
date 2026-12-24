@@ -289,8 +289,14 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
-  /** Whose account this is a copy of is written down nowhere any more. The copy stays. */
+  /** Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy stays. */
   forgetAddress(no: number): void {
+    const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
+      SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
+    this.atomic(() => this.rows(mine, no).forEach((r) => this.nameless(whole(r, 'account'))));
+  }
+
+  private nameless(no: number): void {
     const copy = this.copyOf<object>(no);
     if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null }), no);
   }
@@ -303,7 +309,7 @@ export class PracticeStore {
         AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts))`;
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
       const no = whole(r, 'account');
-      this.forgetAddress(no);
+      this.nameless(no);
       for (const table of ['pasts', 'past_fills', 'past_fundings']) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
       this.pastFillLists.forget(no);
       this.pastFundingLists.forget(no);

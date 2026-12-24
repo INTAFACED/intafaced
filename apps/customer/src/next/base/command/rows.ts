@@ -7,7 +7,7 @@ import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
-import { KEEPS, askedOf, copyIt, useTrades } from './copied.ts';
+import { KEEPS, lineOf } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
@@ -610,12 +610,12 @@ const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) 
 const seeAccount = (plug: Plug, address: string): Do =>
   plug.look ? { to: 'look', address } : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
 const USE = 'step:use ';
-/** The trades of a typed address as play money. Where the box has no window for a question, the line becomes the yes to it once it was asked. */
+/** The trades of a typed address as play money. */
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
-  const asks = s.host.owns ? askedOf(copy, val(copy.now.read()), address) : null;
+  const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
-    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, copyIt(copy, 'line')), means: asks }
-    : step(s, `use ${address}`, 'Use its trades as play money', KEEPS, useTrades(copy, address, s.host.owns ? 'line' : 'window'));
+    ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
+    : step(s, `use ${address}`, 'Use its trades as play money', KEEPS, go);
 }
 export function find(s: Seen, raw: string): readonly Group[] {
   const text = reads(s, raw),

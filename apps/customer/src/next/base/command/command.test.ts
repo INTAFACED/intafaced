@@ -241,10 +241,15 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).toContain('Copy it in place of your account');
 });
 
-// Catches: somebody who signs in with a wallet of their own having to paste its address, or another way in taken for one.
+// Catches: somebody who signs in with a wallet of their own having to paste its address, and a line that asks for a yes that it never takes.
 it('offers the trades of the wallet somebody signs in with', async () => {
   const wallet = `0x${'8'.repeat(40)}`;
-  const read = vi.fn(async () => null);
+  let now: CopyNow = { at: 'none' };
+  const found = partial<Found>({ address: wallet, at: 1 });
+  const read = vi.fn(
+    async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
+  );
+  const done = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
   const ways = [
     { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
     { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
@@ -258,12 +263,23 @@ it('offers the trades of the wallet somebody signs in with', async () => {
       partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
     ),
   });
-  const copy = partial<NonNullable<Plug['copy']>>({ now: live({ at: 'none' }), read });
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    read,
+    copy: done,
+  });
   const box = new Command(partial<Plug>({ ...plug, person, copy }), { here: () => null, open: () => undefined, owns: true });
   box.open();
   box.type('use the trades of');
-  const rows = box.read().rows.filter(({ title }) => title.startsWith('Use the trades of'));
-  expect(rows.map(({ title }) => title)).toEqual(['Use the trades of 0x8888…8888']);
-  box.run(rows[0]);
-  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address: wallet }));
+  const lines = () => box.read().rows.filter(({ title }) => title.includes('0x8888…8888') && title.includes(' of '));
+  expect(lines().map(({ title }) => title)).toEqual(['Use the trades of 0x8888…8888']);
+  box.run(lines()[0]);
+  await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
+  expect(read.mock.calls).toEqual([[{ address: wallet }]]);
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+  expect(lines()).toMatchObject([{ title: 'Copy 0x8888…8888 in place of your account', note: 'You have already traded here.' }]);
+  box.run(lines()[0]);
+  await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  expect(read).toHaveBeenCalledTimes(1);
 });

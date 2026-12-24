@@ -421,6 +421,14 @@ describe('nothing is lost and nothing happens twice', () => {
     expect([w.knows(PUBLIC), w.knows(OTHER)]).toEqual([true, false]);
     await cleared(w, who, back, true);
     expect(w.knows(PUBLIC)).toBe(false);
+
+    // The same account copied again on top of a copy they traded on: one press takes the address out of both.
+    await pasted(w, who);
+    await send(w, who, buys('0.01'));
+    const again = await allowed(w, who, await pasted(w, who));
+    await w.venue.forgetCopied(who.account, { stands: again.stands });
+    expect(w.knows(PUBLIC)).toBe(false);
+    expect(await cleared(w, who, again)).toMatchObject({ copy: { address: null }, traded: true });
   });
 
   it('a stop in the middle leaves the account as it was', async () => {

@@ -51,7 +51,7 @@ const press = (copy: CopyPart, how: How, asks: Asks, send: () => Promise<CopyNow
 /** What was typed for the last reading that a line sent: a key that only trades is read as the account it trades for, which has another address. */
 const sent = new WeakMap<CopyPart, { readonly typed: string; readonly found: string | null; readonly at: number }>();
 
-export const useTrades = (copy: CopyPart, address: string, asks: Asks): Do =>
+const useTrades = (copy: CopyPart, address: string, asks: Asks): Do =>
   press(copy, 'read', asks, async () => {
     const now = await copy.read({ address });
     if (now?.at === 'read') sent.set(copy, { typed: address, found: now.found.address, at: now.found.at });
@@ -59,14 +59,25 @@ export const useTrades = (copy: CopyPart, address: string, asks: Asks): Do =>
   });
 
 /** The question that stands about exactly what was typed here. Null: none, or the reading is another one's. */
-export function askedOf(copy: CopyPart, now: CopyNow | null, address: string): string | null {
+function askedOf(copy: CopyPart, now: CopyNow | null, address: string): string | null {
   const last = sent.get(copy);
   if (now?.at !== 'read' || last?.typed !== address) return null;
   return last.found === now.found.address && last.at === now.found.at ? now.asks : null;
 }
 
 /** Their yes to a copy that takes the place of an account they have traded on. */
-export const copyIt = (copy: CopyPart, asks: Asks): Do => press(copy, 'copy', asks, () => copy.copy());
+const copyIt = (copy: CopyPart, asks: Asks): Do => press(copy, 'copy', asks, () => copy.copy());
+
+/** The line of one address. Where the box has no window for a question, the line becomes the yes to it once it was asked: `asks` is that question. */
+export function lineOf(
+  copy: CopyPart,
+  now: CopyNow | null,
+  address: string,
+  owns = false,
+): { readonly asks: string | null; readonly go: Do } {
+  const asks = owns ? askedOf(copy, now, address) : null;
+  return { asks, go: asks ? copyIt(copy, 'line') : useTrades(copy, address, owns ? 'line' : 'window') };
+}
 
 export const askTrades = (copy: CopyPart): Do => ({
   to: 'ask',
