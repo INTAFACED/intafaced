@@ -637,6 +637,8 @@ export interface Reviewed {
 export interface Refused {
   readonly refused: string; // a stable code
   readonly words: string;
+  /** What the person can allow right here. Afterwards the same draft can be reviewed again. */
+  readonly next?: NonNullable<Problem['next']>;
 }
 export type Outcome =
   | {
