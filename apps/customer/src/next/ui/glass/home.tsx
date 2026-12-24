@@ -142,7 +142,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : reading ? (
         <Pane className="hero" label="Everything you have" edge={20}>
           <ReadLine />
-          <Vial />
+          <Vial hideDollars />
         </Pane>
       ) : first.visible ? (
         <Pane className="hero ft-entry" label="Your trades" edge={20}>
@@ -272,7 +272,7 @@ const thousandths = (plug: Plug): ReturnType<typeof sharesOf> => {
   return all.map((x) => ({ ...x, v: Math.round((x.v / sum) * 1000) }));
 };
 /** What everything is made of, as shades of the liquid in one glass tube. */
-const Vial = memo(function Vial(): JSX.Element {
+const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpen();
   useLook();
@@ -286,6 +286,7 @@ const Vial = memo(function Vial(): JSX.Element {
     sum = 1000,
     big = all.filter((x) => x.v / sum > 0.028),
     rest = all.filter((x) => x.v / sum <= 0.028);
+  if (hideDollars && all.some((x) => x.id === 'USDC' && x.v === sum)) return null;
   return (
     <div className="vial">
       <div className="tube">
