@@ -5,7 +5,7 @@ import { Finger } from '../phone/finger.tsx';
 import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { abs, add, cmp, div, mul, sub, toPixel, toStep } from '../../base/dec.ts';
+import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -231,6 +231,11 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
   const level = mul(mark, down ? sub('1', fraction) : add('1', fraction), 'half-up');
   const [exact, place] = useState<string | null>(null);
   const stop = exact ?? (m ? toStep(level, m.priceStep(level), 'half-up') : null);
+  // Dragging pins a price. Its distance from the mark changes with the market.
+  const shown =
+    exact && cmp(mark, '0') > 0
+      ? Number(round(div(mul(abs(sub(exact, mark)), '100', 'half-up'), mark, 'half-up'), 1, 'half-up'))
+      : distance;
   const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
   const scenario = valid && !updating ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
@@ -243,7 +248,6 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
     const level = toStep(v, m.priceStep(v), 'half-up');
     if (cmp(level, '0') <= 0 || (down ? cmp(level, mark) >= 0 : cmp(level, mark) <= 0)) return;
     place(level);
-    move(Math.round(toPixel(div(abs(sub(level, mark)), mark, 'half-up')) * 1000) / 10);
   };
   const lines: Mark[] = [
     { kind: 'entry', word: 'Entry', price: trade.entry },
@@ -253,7 +257,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
     <div ref={chart} className="ft-stop-edit">
       <div className="ft-row">
         <small>
-          {symbol} · {many(trade.size, 10)} {symbol} · {phone ? '1D' : '1h'}
+          {many(trade.size, 10)} {symbol} · {phone ? '1D' : '1h'}
         </small>
         <small>Mark {priced(m, mark)}</small>
       </div>
@@ -285,7 +289,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
         <small>Drag the line</small>
         <Percent
           label="Stop distance in percent"
-          value={distance}
+          value={shown}
           change={(n) => {
             place(null);
             move(n);
