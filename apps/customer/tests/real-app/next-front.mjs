@@ -121,7 +121,9 @@ async function listShown(page, name, amounts = {}) {
     );
   const count = list.locator('.tally').or(list.locator('[role="tab"][aria-selected="true"] small'));
   if ((await count.allInnerTexts()).join('').trim() === '0') return 'none';
-  return (await list.locator('.pending').allInnerTexts()).join('').trim().startsWith('Unknown') ? 'unknown' : null;
+  // In place of its rows it says why there are none: "Unknown", or what went wrong.
+  const instead = (await list.locator('.pending').allInnerTexts()).join('').trim();
+  return instead && !/^(Loading|Offline)/.test(instead) ? 'unknown' : null;
 }
 export async function positionsShown(page) {
   const rows = await listShown(page, 'Positions', { 3: '.entryPrice data' });
@@ -145,7 +147,8 @@ const field = (place, name) => place.locator(`.field[data-label="${name}"] input
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
 export async function fillTicket(page, { market, side, size, price = null, stop }) {
   await windowsAway(page);
-  const shown = page.locator('section.strip button b').first();
+  // The group's own button stands before it, and on a narrower screen its words are hidden.
+  const shown = page.locator('section.strip button b:visible').first();
   if ((await shown.innerText({ timeout: 30_000 })) !== market) {
     await shown.click();
     await page.getByRole('combobox').fill(market.split('-')[0]);
