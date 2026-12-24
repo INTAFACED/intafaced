@@ -12,6 +12,7 @@ import { refusedAs, type Refusal } from '../orders/words';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
+import { joinTopUps } from './top-ups-read';
 import { createCoins } from './coins';
 import { sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
 import { coinFee, coinRead, costOf, createOwned, nowOf, tier, totalOf } from './owned';
@@ -199,5 +200,18 @@ export function createMoves({
       });
     },
   });
-  return { coins, stops, owned: createOwned(holdings), sending: joinSending({ acting: access.acting, status: access.status, whileAsked }) };
+  const topUps = joinTopUps({
+    acting: access.acting,
+    standing,
+    whileAsked,
+    mayStop,
+    allow: () => ({ words: turnedDown('stops'), next: offer('stops') }),
+  });
+  return {
+    coins,
+    stops,
+    topUps,
+    owned: createOwned(holdings),
+    sending: joinSending({ acting: access.acting, status: access.status, whileAsked }),
+  };
 }
