@@ -207,6 +207,8 @@
   { "path": "riskAlerts.list", "type": "query", "caller": "scope" },
   { "path": "riskAlerts.off", "type": "mutation", "caller": "scope" },
   { "path": "riskAlerts.set", "type": "mutation", "caller": "scope" },
+  { "path": "sharedTrades.read", "type": "query", "caller": "scope" },
+  { "path": "sharedTrades.share", "type": "mutation", "caller": "scope" },
   { "path": "signals.intents", "type": "query", "caller": "scope" },
   { "path": "signals.webhooks.create", "type": "mutation", "caller": "scope" },
   { "path": "signals.webhooks.list", "type": "query", "caller": "scope" },

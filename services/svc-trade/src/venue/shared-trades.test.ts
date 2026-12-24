@@ -57,7 +57,7 @@ function world() {
   const answer = <T>(value: T) => Promise.resolve({ venueId: book.id, value, asOf: at(0), reportedAt: at(0) });
   const venue = partial<UserVenue>({
     get venue() {
-      return { id: book.id, practice: true };
+      return partial<UserVenue['venue']>({ id: book.id, practice: true });
     },
     fills: (_: unknown, since: Date) => answer(book.fills.filter((f) => f.filledAt >= since)),
     positions: () => answer(book.positions),

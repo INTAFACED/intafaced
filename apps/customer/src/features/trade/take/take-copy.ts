@@ -26,7 +26,8 @@ export const takeCopy = defineCopy(
     Unread: 'The exchange’s record of it isn’t complete right now. We keep trying.',
     Failed: 'The exchange didn’t answer. We keep trying.',
     Elsewhere: 'Its market isn’t on this desk.',
-    'Old network': 'It was shared on the beta’s earlier test network. The beta now trades practice money and no longer reads that network.',
+    'Old network':
+      'It was shared on the exchange the beta used before. The beta now trades practice money and no longer reads that exchange.',
     'Sign in why': 'Sign in to see this trade on the exchange’s record.',
     'Sign in': 'Sign in',
     Reading: 'Reading this trade from the exchange’s record.',
@@ -99,7 +100,7 @@ export const takeCopy = defineCopy(
       Failed: 'El mercado no respondió. Seguimos intentándolo.',
       Elsewhere: 'Su mercado no está aquí.',
       'Old network':
-        'Se compartió en la red de prueba anterior de la beta. La beta ahora opera con dinero de práctica y ya no lee esa red.',
+        'Se compartió en el exchange que la beta usaba antes. La beta ahora opera con dinero de práctica y ya no lee ese exchange.',
       'Sign in why': 'Inicia sesión para ver esta operación en el historial del mercado.',
       'Sign in': 'Iniciar sesión',
       Reading: 'Leyendo esta operación en el historial del mercado.',
@@ -172,7 +173,7 @@ export const takeCopy = defineCopy(
       Failed: 'Le marché n’a pas répondu. Nous continuons d’essayer.',
       Elsewhere: 'Son marché n’est pas proposé ici.',
       'Old network':
-        'Il a été partagé sur l’ancien réseau de test de la bêta. La bêta utilise maintenant de l’argent d’entraînement et ne lit plus ce réseau.',
+        'Il a été partagé sur la plateforme que la bêta utilisait avant. La bêta utilise maintenant de l’argent d’entraînement et ne lit plus cette plateforme.',
       'Sign in why': 'Connectez-vous pour voir ce trade dans l’historique du marché.',
       'Sign in': 'Se connecter',
       Reading: 'Lecture de ce trade dans l’historique du marché.',
