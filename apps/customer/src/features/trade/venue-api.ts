@@ -346,10 +346,14 @@ export function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<
   });
 }
 
-function readSharedStatus(api: ApiClient): Promise<ApiResult<VenueStatus>> {
+async function readSharedStatus(api: ApiClient): Promise<ApiResult<VenueStatus>> {
   const box = sharedStatuses.get(api);
-  if (box?.inFlight) return box.inFlight;
-  if (box?.status && Date.now() - box.at < SHARED_STATUS_FRESH_MS) return Promise.resolve({ ok: true, data: box.status });
+  if (box?.inFlight) {
+    const joined = await box.inFlight;
+    if (joined.ok || joined.reason !== 'aborted') return joined;
+  }
+  const latest = sharedStatuses.get(api);
+  if (latest?.status && Date.now() - latest.at < SHARED_STATUS_FRESH_MS) return { ok: true, data: latest.status };
   const fresh = api.rest('/venue/status', venueStatusSchema);
   noteVenueStatusFlight(api, fresh);
   return fresh;

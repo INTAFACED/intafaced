@@ -324,6 +324,10 @@ export function PriceChart({
   symbolRef.current = symbol;
   const tickSizeRef = useRef(tickSize);
   tickSizeRef.current = tickSize;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const appliedMarket = useRef('');
+  const hostedTick = useRef(tickSize);
 
   const seriesScene = useRestart([mode, upColor, accessibleColours]);
   useChartPart<ChartApiLike, SeriesApi>(ready > 0 ? chart.current : null, seriesScene, {
@@ -338,6 +342,8 @@ export function PriceChart({
         for (const drawnForTheLastMarket of [volume.current, ...averages.current]) drawnForTheLastMarket?.setData([]);
       }
       scaledFor.current = symbolRef.current;
+      hostedTick.current = tickSizeRef.current;
+      appliedMarket.current = `${symbolRef.current}:${tickSizeRef.current}:${languageRef.current}`;
       lines.current = [];
       shown.current = null;
       let own: SeriesApi | null = null;
@@ -380,10 +386,15 @@ export function PriceChart({
       const series = main.current;
       const clearance = clearanceRef.current;
       if (!api || !lib || !series || !clearance) return null;
+      const nextKey = `${symbol}:${tickSize}:${language}`;
+      if (appliedMarket.current === nextKey) return null;
+      appliedMarket.current = nextKey;
       const clearOfTags = { ...formatRef.current, tickmarksFormatter: clearance.formatter };
       series.applyOptions({ priceFormat: clearOfTags });
       averages.current.forEach((s) => s.applyOptions({ priceFormat: clearOfTags }));
-      if (scaledFor.current !== symbol) {
+      const symbolChanged = scaledFor.current !== symbol;
+      const tickChanged = hostedTick.current !== tickSize;
+      if (symbolChanged) {
         scaledFor.current = symbol;
         api.applyOptions({ rightPriceScale: { autoScale: true } });
         series.setData([]);
@@ -391,6 +402,9 @@ export function PriceChart({
         for (const line of lines.current) series.removePriceLine(line);
         lines.current = [];
         shown.current = null;
+      }
+      if (symbolChanged || tickChanged) {
+        hostedTick.current = tickSize;
         if (host.current) handHost.current?.({ lib, chart: api, main: series, element: host.current, tickSize, symbol });
       }
       return null;
