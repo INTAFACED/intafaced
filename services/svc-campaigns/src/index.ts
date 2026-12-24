@@ -29,6 +29,7 @@ const testAgeDoor = testAgeDoorOpen(process.env);
 const payFaults = new PayFaults();
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  idle_timeout: 15,
   ssl: env.DATABASE_SSL ? 'require' : false,
   onnotice: () => undefined,
 });

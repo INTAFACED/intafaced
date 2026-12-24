@@ -14,6 +14,7 @@ import {
   tradeMarginRulesPort,
   tradeVenuePricePort,
 } from './engine/ports.js';
+import { openSharedQuantSql, QUANT_PG_IDLE_TIMEOUT_SECONDS, type QuantDbEnv } from './db-open.js';
 import { openDisclosureRepository } from './disclosure/open.js';
 import { openTemplateRepository } from './templates/open.js';
 import { env } from './env.js';
@@ -54,24 +55,25 @@ const fees = env.TRADE_URL ? tradeFeePort({ tradeUrl: env.TRADE_URL }) : missing
 const venuePrices = env.TRADE_URL ? tradeVenuePricePort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingVenuePrices();
 const marginRules = env.TRADE_URL ? tradeMarginRulesPort({ tradeUrl: env.TRADE_URL }) : missingMarginRules();
 const venueVaultSet = env.QUANT_VENUE_VAULT !== undefined;
-const quota = openQuota(
-  { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX },
-  { defaultProfile: env.QUANT_DEFAULT_QUOTA_PROFILE ?? null, seed: parseQuotaSeed(env.QUANT_TEST_QUOTA_SEED) },
+const sharedSql = openSharedQuantSql({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
+const dbEnv: QuantDbEnv = { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX, sharedSql };
+const quota = openQuota(dbEnv, {
+  defaultProfile: env.QUANT_DEFAULT_QUOTA_PROFILE ?? null,
+  seed: parseQuotaSeed(env.QUANT_TEST_QUOTA_SEED),
+});
+const strategies = openStrategyRepository(dbEnv, quota.gate);
+const keyIdempotency = openKeyIdempotencyRepository(dbEnv, (url, max) =>
+  postgres(url, { max, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, onnotice: () => undefined }),
 );
-const strategies = openStrategyRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX }, quota.gate);
-const keyIdempotency = openKeyIdempotencyRepository(
-  { DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX },
-  (url, max) => postgres(url, { max, onnotice: () => undefined }),
-);
-const runs = openRunRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX }, quota.gate);
-const disclosure = openDisclosureRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const templates = openTemplateRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const lifecycle = openLifecycleRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const notify = openNotifyRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const risk = openRiskRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const team = openTeamRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX }, quota.gate);
-const library = openLibraryRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const approvals = openApprovalRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
+const runs = openRunRepository(dbEnv, quota.gate);
+const disclosure = openDisclosureRepository(dbEnv);
+const templates = openTemplateRepository(dbEnv);
+const lifecycle = openLifecycleRepository(dbEnv);
+const notify = openNotifyRepository(dbEnv);
+const risk = openRiskRepository(dbEnv);
+const team = openTeamRepository(dbEnv, quota.gate);
+const library = openLibraryRepository(dbEnv);
+const approvals = openApprovalRepository(dbEnv);
 const lakeSettings: LakeSettings = {
   symbols: (env.QUANT_LAKE_SYMBOLS ?? '')
     .split(',')
@@ -80,7 +82,7 @@ const lakeSettings: LakeSettings = {
   captureSeconds: env.QUANT_LAKE_CAPTURE_SECONDS === undefined ? null : Number(env.QUANT_LAKE_CAPTURE_SECONDS),
   retentionDays: env.QUANT_LAKE_RETENTION_DAYS === undefined ? null : Number(env.QUANT_LAKE_RETENTION_DAYS),
 };
-const lakeSql = env.DATABASE_URL && env.DATABASE_POOL_MAX ? postgres(env.DATABASE_URL, { max: 2, onnotice: () => undefined }) : null;
+const lakeSql = sharedSql ?? null;
 const lakeStore = lakeSql ? createPostgresLakeStore(lakeSql) : createMemoryLakeStore();
 
 export const appRouter = createQuantRouter({
