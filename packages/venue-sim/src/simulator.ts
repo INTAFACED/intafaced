@@ -138,6 +138,7 @@ import {
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
+import type { ChainAccounts, WithdrawalEnd } from './chain-deposits.js';
 import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenueDomain } from './signing.js';
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
@@ -971,6 +972,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(out);
   }
 
+  credit(account: UserVenueAccount, { asset, amount, ref }: Parameters<ChainAccounts['credit']>[1]): boolean {
+    return this.deposit(account, asset, amount, ref);
+  }
+
   deposit(account: UserVenueAccount, asset: string, amount: Amount, depositRef: string): boolean {
     if (compare(amount, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a deposit must be positive');
     const state = this.account(account);
@@ -1306,7 +1311,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   settleWithdrawals(outcome: 'done' | 'failed' = 'done'): number {
     let settled = 0;
     for (const pending of this.pendingWithdrawals()) {
-      if (this.settleWithdrawal(pending.account, pending.nonce, outcome)) settled += 1;
+      if (this.settleWithdrawal(pending.account, pending.nonce, { outcome })) settled += 1;
     }
     return settled;
   }
@@ -1337,7 +1342,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return out.sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());
   }
 
-  settleWithdrawal(account: UserVenueAccount, nonce: string, outcome: 'done' | 'failed', txHash?: string): boolean {
+  settleWithdrawal(account: UserVenueAccount, nonce: string, { outcome, txHash }: WithdrawalEnd): boolean {
     const state = this.account(account);
     const withdrawal = state.withdrawals.get(nonce);
     if (!withdrawal || withdrawal.status !== 'pending') return false;

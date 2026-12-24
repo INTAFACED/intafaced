@@ -4,8 +4,16 @@ The exchange behind the beta's play-money trading: it takes orders signed by a p
 at the real market's live public prices (project-state decision PR #5418). It stands behind the same adapter as Hyperliquid's
 test network, so the app and `svc-trade` work with it as with any outside exchange.
 
-- **Play money only.** Every person starts once with the amount its caller sets. Nothing here can be deposited, withdrawn or
-  sent, and nothing here ever reaches our ledger. The server listens on this machine only.
+- **Play money only** (project-state decision PR #5418). Every person starts once with the amount its caller sets. Nothing here
+  ever reaches our ledger, and the server listens on this machine only.
+- **Dollars go to a wallet and back, on a TEST chain only.** `src/moves.ts` takes them off the account the moment a withdrawal is
+  signed, and gives them back if they can't be paid. `@intafaced/venue-sim` watches the chain and pays, and it accepts only an
+  Anvil node on this machine. Each payment is on disk before it is sent, so a restart never pays one twice. Without such a chain
+  nothing can leave.
+- **Coins** (`src/coins.ts`) are bought and sold at once, on the live book of the coin's own future: of most of them the real
+  exchange has no market of the coin itself. An order for a coin never waits. The dollars and the coin are written under one key.
+- **What futures made** is the account's worth less what was put into it. A coin, a deposit and a withdrawal are never a gain or a
+  loss there.
 - **Its fees aren't ours.** `svc-trade` posts, collects, sweeps and compares no builder fee of an exchange that says it is
   practice (project-state decision PR #5418).
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
