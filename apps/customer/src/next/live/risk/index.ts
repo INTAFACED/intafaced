@@ -5,12 +5,14 @@ import type { Leaving } from '../../plug/waits';
 import { account, atRisk, leaveBps, positions, readFills, whose } from '../account';
 import type { After } from '../act';
 import { markets, quotes } from '../market';
-import { derive, has, live, map, type Get } from '../store';
+import { derive, has, lingering, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { supposed } from './suppose';
 import { reading as readingOf } from './own';
 import { walkOf } from './walk';
 
+/** Longer than the way from one room to the next takes, also on a slow machine. */
+const ON_THE_WAY_MS = 20_000;
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
 export interface RiskDeps {
@@ -49,12 +51,15 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
   };
   const reading: Get = (one) => one.read();
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(atRisk(get), (own) => dangersOf(around(get, own))));
-  const leaving: Live<Leaving> = live(whose, (get) =>
-    map(atRisk(get), (account) => {
-      const about = around(get, account);
-      const own = readingOf(get, about);
-      return { ...leavingOf(about), ...(own ? { walk: walkOf(own) } : {}) };
-    }),
+  const leaving: Live<Leaving> = lingering(
+    live(whose, (get) =>
+      map(atRisk(get), (account) => {
+        const about = around(get, account);
+        const own = readingOf(get, about);
+        return { ...leavingOf(about), ...(own ? { walk: walkOf(own) } : {}) };
+      }),
+    ),
+    ON_THE_WAY_MS,
   );
   const now = derive(atRisk);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */

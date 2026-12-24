@@ -336,4 +336,23 @@ describe('our own reading of it', () => {
     put('o', bad);
     expect(reading(get, about)).toBeNull();
   });
+
+  // Catches: "Not answered yet" for ten seconds with seven open trades: their books were asked only once everything else had come.
+  it('asks for the book of each open trade while the rest is still on its way', async () => {
+    const { read, owner } = await import('../services');
+    const { reading } = await import('./own');
+    const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
+    const held = read(`p:${ME}:true`, none, 1e9);
+    const book = read('next-held-book:BTC-PERP', none, 1e9);
+    const asked = new Set<Store<unknown>>();
+    const get = (<T>(one: Store<T>): unknown => {
+      asked.add(one);
+      if (one === (owner as Store<unknown>)) return { address: ME, unknown: false };
+      return one === (held as Store<unknown>)
+        ? { data: { value: [{ symbol: 'BTC-PERP', size: '1' }] }, failure: null, at: NOW }
+        : one.read();
+    }) as Parameters<typeof reading>[0];
+    expect(reading(get, { closed: () => null, silent: () => false, now: NOW })).toBeNull();
+    expect(asked.has(book)).toBe(true);
+  });
 });
