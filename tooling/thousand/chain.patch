@@ -1,0 +1,73 @@
+--- a/packages/venue-contracts/src/position-net.ts
++++ b/packages/venue-contracts/src/position-net.ts
+@@ -74,6 +74,29 @@
+   return ends.every(same) ? first : null;
+ }
+ 
++// Two fills can start at the same size when the position visits it twice. Only a single complete ordering proves the path.
++function uniqueTail<F extends OpeningFill>(held: Amount, fills: readonly F[]): F[] | null {
++  if (fills.length > MOST_TRIED_AT_ONCE) return null;
++  const paths: F[][] = [];
++  const follow = (at: Amount, left: readonly F[], path: F[]): void => {
++    if (left.length === 0) {
++      paths.push(path);
++      return;
++    }
++    for (const [i, f] of left.entries()) {
++      if (paths.length > 1) return;
++      if (f.positionBefore !== at) continue;
++      follow(
++        add(at, f.side === 'buy' ? f.amount : -f.amount),
++        left.filter((_, j) => j !== i),
++        [...path, f],
++      );
++    }
++  };
++  follow(held, fills, []);
++  return paths.length === 1 ? paths[0]! : null;
++}
++
+ export function fillChainFrom<F extends OpeningFill>(held: Amount, moment: readonly F[]): F[] | null {
+   if (moment.some((f) => f.positionBefore === undefined)) return null;
+   const left = [...moment];
+@@ -82,7 +105,11 @@
+   while (left.length > 0) {
+     const next = left.filter((f) => f.positionBefore !== undefined && compare(f.positionBefore, at) === 0);
+     const f = next[0];
+-    if (f === undefined || next.length !== 1) return null;
++    if (f === undefined) return null;
++    if (next.length > 1) {
++      const tail = uniqueTail(at, left);
++      return tail ? [...chain, ...tail] : null;
++    }
+     left.splice(left.indexOf(f), 1);
+     chain.push(f);
+     at = add(at, f.side === 'buy' ? f.amount : -f.amount);
+--- a/packages/venue-contracts/src/position-net.test.ts
++++ b/packages/venue-contracts/src/position-net.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, it } from 'vitest';
+ import { parseAmount } from '@intafaced/ledger-client/money';
+-import { openingOf } from './position-net.js';
++import { fillChainFrom, openingOf } from './position-net.js';
+ 
+ const val = parseAmount;
+ const permute = <T>(a: readonly T[]): T[][] =>
+@@ -18,6 +18,17 @@
+     });
+     const position = { side: direction, size: val('0.5') };
+     const opened = leg(true, '0', '0.25', '0.10', 1000);
++
++    // Catches: losing the open trade's costs when the same size occurs twice. Only one ordering reaches the final size.
++    it(`${direction}: uses a repeated position only where the complete path is unique`, () => {
++      const out = leg(true, '1', '0.5', '0.01');
++      const back = leg(false, '1.5', '0.5', '0.02');
++      const last = leg(false, '1', '0.5', '0.03');
++      const path = [out, back, last];
++      for (const rows of permute(path)) expect(fillChainFrom(out.positionBefore, rows)).toEqual(path);
++      // A second round trip could have come first or last.
++      expect(fillChainFrom(out.positionBefore, [...path, leg(true, '0.5', '0.5', '0.04')])).toBeNull();
++    });
+ 
+     // Catches: a split close and split reopen at one moment walked in row order, which names the old trade or charges its fees.
+     it(`${direction}: a split close and split reopen at one moment open the new trade, in every row order`, () => {

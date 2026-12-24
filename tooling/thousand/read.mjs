@@ -54,7 +54,11 @@ export async function shown(w, who) {
   const historyIds = (await v.orderHistory(a)).value.map((x) => x.order.venueClientOrderId ?? x.order.venueOrderId);
   const { ended, running } = walked(fills, funding);
   const trades = ended.map((e) => e.trade);
-  const receipts = recordsOf(fills, [], (m, t) => trades.find((x) => x.market === m && x.closedAt === t)?.result ?? null);
+  const receipts = recordsOf(
+    fills,
+    [],
+    (m, t, id) => trades.find((x) => x.market === m && x.closedAt === t && x.closingFillId === id)?.result ?? null,
+  );
   const deals = {},
     bare = {},
     sums = {};

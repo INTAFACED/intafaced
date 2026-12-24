@@ -314,7 +314,7 @@ async function run(seed, calibrate = false) {
 }
 const first = config.first + Number(process.argv[2]) * config.days;
 await run(0, true);
-for (const seed of config.trace ?? Array.from({ length: config.days }, (_, i) => first + i)) {
+for (const seed of [...(config.trace ?? []), ...Array.from({ length: config.days }, (_, i) => first + i)]) {
   try {
     await run(seed);
   } catch (e) {

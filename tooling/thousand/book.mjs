@@ -89,7 +89,8 @@ export function tally(raw, marks) {
     }
     if (before !== 0n && before * after <= 0n) {
       const carry = (fee * abs(after)) / amount;
-      ended.push({ m, net: p.closed + p.paid - p.fees - fee + carry, at: Date.parse(x.filledAt) });
+      r.whole = p.closed + p.paid - p.fees - fee + carry;
+      ended.push({ m, id: x.fillId, net: p.closed + p.paid - p.fees - fee + carry, at: Date.parse(x.filledAt) });
       p = blank();
       p.fees = carry;
     } else p.fees += fee;
@@ -134,7 +135,7 @@ export function compare(raw, b, v) {
   eq('trades', v.running.length, b.held.size);
   eq('closed count', v.ended.length, b.ended.length);
   for (const t of b.ended) {
-    const item = v.ended.find((x) => x.market === t.m && x.closedAt === t.at);
+    const item = v.ended.find((x) => x.market === t.m && x.closedAt === t.at && x.closingFillId === t.id);
     if (!item) errs.push('closed time');
     else eq('closed result', num(item.result), t.net);
   }
@@ -183,6 +184,7 @@ export function compare(raw, b, v) {
     eq('receipt fee', num(r.fee.amount), t.fee);
     eq('receipt price', num(r.price), (t.worth * U + t.qty / 2n) / t.qty);
     if (t.m.endsWith('-USDC')) eq('received', num(r.arrives.amount), t.received);
+    if (t.whole !== undefined) eq('whole', r.whole == null ? null : num(r.whole), t.whole);
     if (t.closed !== null) eq('receipt net', num(r.brings), t.closed - t.fee);
   }
   cents('activity fees', v.sums.fees, -b.fees);

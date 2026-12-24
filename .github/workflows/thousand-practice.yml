@@ -17,16 +17,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          path: source
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - name: Install in the checkout under test
+        working-directory: source
+        run: pnpm install --frozen-lockfile
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: .turbo/cache
+          path: source/.turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
-      - run: TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}
+      - name: Apply both candidate changes
+        working-directory: source
+        run: |
+          git log -1 --format=%H
+          git config user.name "Practice checks"
+          git config user.email "test@example.invalid"
+          git apply ../tooling/thousand/chain.patch ../tooling/thousand/receipt.patch
+          git diff > "$RUNNER_TEMP/before"
+      - name: Build
+        working-directory: source
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
+      - name: Check the changed files and their tests
+        working-directory: source
+        run: |
+          pnpm check
+          git diff > "$RUNNER_TEMP/after"
+          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+      - name: Practice and replay
+        working-directory: source
+        if: ${{ !cancelled() }}
+        run: |
+          cp -r ../tooling/thousand tooling/
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/specific.mjs
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs 0
