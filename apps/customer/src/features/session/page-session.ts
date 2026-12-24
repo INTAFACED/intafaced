@@ -1,7 +1,8 @@
+import { takeEarlyAnswer } from '../../shared/early-question';
 import { mindingTheOuterLogin } from './outer-login-over';
 import { createSessionController, createSessionRefresher, type RefreshOutcome, type Session } from './session-restore';
 
-const refresher = mindingTheOuterLogin(createSessionRefresher());
+const refresher = mindingTheOuterLogin(createSessionRefresher({ early: takeEarlyAnswer }));
 let listed: string | null = null;
 let leaving: Promise<unknown> = Promise.resolve();
 
