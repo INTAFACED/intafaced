@@ -66,16 +66,6 @@
       "value": "30",
       "note": "How many minutes an emailed link that approves a new withdrawal address works (J-wallet-04 #5)."
     },
-    "BANK_DEPOSIT_ADDRESS_CAP": {
-      "service": "bank",
-      "value": "3",
-      "note": "TEST number of deposit addresses one person may hold open for one asset on one network, the first included; small so a journey can reach it (J-wallet-02 #4)."
-    },
-    "BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS": {
-      "service": "bank",
-      "value": "30",
-      "note": "TEST days an extra deposit address stays open before it expires (J-wallet-02 #4)."
-    },
     "BANK_ONRAMP_SIM_JSON": {
       "service": "bank",
       "value": "{\"label\": \"TEST add-money stand-in for the local stack: not a partner, not a rate anyone offers\", \"quoteValidSeconds\": 20, \"quotes\": [{\"country\": \"NL\", \"method\": \"bank_transfer\", \"asset\": \"USDT\", \"payCurrency\": \"EUR\", \"rate\": \"2\", \"fee\": \"1\", \"deliveryEstimate\": \"TEST 1 business day\"}, {\"country\": \"NL\", \"method\": \"pay_by_bank\", \"asset\": \"USDT\", \"payCurrency\": \"EUR\", \"rate\": \"2\", \"fee\": \"1\", \"deliveryEstimate\": \"TEST once your bank approves\", \"quoteValidSeconds\": 600}, {\"country\": \"NL\", \"method\": \"card\", \"asset\": \"USDT\", \"payCurrency\": \"EUR\", \"rate\": \"2\", \"fee\": \"1\", \"deliveryEstimate\": \"TEST once your card is approved\", \"quoteValidSeconds\": 600}, {\"country\": \"NL\", \"method\": \"pay_by_bank\", \"asset\": \"USDC\", \"payCurrency\": \"EUR\", \"rate\": \"2\", \"fee\": \"1\", \"deliveryEstimate\": \"TEST once your bank approves\", \"quoteValidSeconds\": 600}]}",
