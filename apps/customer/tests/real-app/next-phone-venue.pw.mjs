@@ -1,5 +1,6 @@
 // World: book, restart
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { enrolOnAccount } from './next-authenticator.mjs';
+import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainUsd, mineBlocks } from './chain-node.mjs';
@@ -207,7 +208,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   fundOnTestChain(owner, 'venue');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
   await signIn(page, other, '/verification');
-  const auth = await addAuthenticator(page, totp);
+  const auth = await enrolOnAccount(page, totp, true);
   const before = await chainUsd(owner);
   const read = async (path) => (await venueRecord(owner, path)).value;
   const free = async () => (await read('/balances')).find((x) => x.asset === 'USDC').free;
