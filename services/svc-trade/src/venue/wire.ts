@@ -1,6 +1,7 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { betaShortcuts, isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
+import { OwnWallets } from './own-wallets.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
 import type { FastifyInstance } from 'fastify';
@@ -288,6 +289,13 @@ export function wireUserVenue(deps: {
 
   return {
     userVenueDoors,
+    ownWallets: new OwnWallets({
+      doors: userVenueDoors,
+      signed: userVenueStore,
+      connection: walletConnection,
+      appEnv: process.env.APP_ENV,
+      now: () => new Date(),
+    }),
     userVenue,
     userVenueRouter,
     userVenueStore,

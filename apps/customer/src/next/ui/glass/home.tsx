@@ -18,6 +18,7 @@ import {
   many,
   marketsBy,
   pct,
+  plain,
   priced,
   seenOf,
   tone,
@@ -258,8 +259,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
     leaving = useKnown(plug.leaving),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    act = (n: Need): string => (n.page.k === 'exit' ? 'Set a stop' : n.page.k === 'move' ? 'Enter code' : 'Look at it');
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -275,12 +275,13 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
                 {n.cost ? (
                   <small>
                     up to <Cost id={n.id} />
+                    {n.when ? ` ${n.when}` : ''}
                   </small>
                 ) : (
                   <small>It stays where it is until then</small>
                 )}
               </span>
-              <em>{act(n)}</em>
+              <em>{n.act}</em>
             </Item>
           ))}
         </div>
@@ -448,7 +449,7 @@ function While(): JSX.Element {
             {did.map((e) => (
               <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
                 <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-                <span className="name dim">{swapped(plug, e) ?? e.words}</span>
+                <span className="name dim">{swapped(plug, e) ?? plain(e.words)}</span>
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
@@ -597,7 +598,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     <Item to={{ k: 'coin', id: asset }} className={`have${then ? ' would' : ''}`}>
       <Face of={asset} />
       <span className="name">
-        {name}
+        <span>{name}</span>
         <small>
           {has ? (
             then ? (

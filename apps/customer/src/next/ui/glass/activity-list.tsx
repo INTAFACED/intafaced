@@ -321,8 +321,8 @@ function OneRow({
       if (ends) light(null);
     },
     sum: Dec | null = l ? (ends ? ends.result : part ? l.effect : l.amount) : summed(r.all!);
-  const figure = !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
-    colour = l && (l.what === 'transfer' || l.what === 'withdrawal') ? '' : tone(sum);
+  const figure = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
+    colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(sum);
   return (
     <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-open={on || undefined}>
       <button

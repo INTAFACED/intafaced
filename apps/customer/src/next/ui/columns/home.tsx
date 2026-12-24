@@ -1,7 +1,7 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Plug, Position } from '../../plug.ts';
@@ -771,14 +771,18 @@ export const SinceMoved = memo(function SinceMoved({
  */
 export function swapped(
   plug: Plug,
-  x: { what: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
+  x: { what: string; words: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
 ): string | null {
-  if (x.what !== 'trade' || !x.market || !x.amount || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
+  if (x.what !== 'trade' || !x.market || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
+  // The exchange says no amount for a coin: size and price say it.
+  const told = /^([\d.]+) at ([\d.]+)$/.exec(x.more ?? ''),
+    dollars = x.amount ?? (told ? mul(told[1]!, told[2]!, 'half-up') : null);
+  if (!dollars) return null;
   const b = baseOf(plug, x.market),
     size = x.did?.size ?? /^([\d.]+) at /.exec(x.more ?? '')?.[1],
     coin = size ? `${many(size)} ${b}` : b,
-    usd = cash(x.amount.replace(/^-/, ''));
-  return x.amount.startsWith('-') ? `${usd} → ${coin}` : `${coin} → ${usd}`;
+    usd = cash(dollars.replace(/^-/, ''));
+  return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({ what, words, amount }: { what: string; words: string; amount: Dec | null }): JSX.Element {

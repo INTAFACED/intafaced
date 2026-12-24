@@ -422,7 +422,10 @@ export class PracticeStore {
 
   /** The newest first. */
   chainDeposits(no: number): UserVenueDeposit[] {
-    return this.rows('SELECT body FROM chain_deposits WHERE account = ? ORDER BY at DESC, ref', no).map((r) => thaw(text(r, 'body')));
+    return this.rows('SELECT due, body FROM chain_deposits WHERE account = ? ORDER BY at DESC, ref', no).map((r) => {
+      const deposit = thaw<UserVenueDeposit>(text(r, 'body'));
+      return r['due'] === null ? deposit : { ...deposit, arrivesAt: new Date(whole(r, 'due')) };
+    });
   }
 
   marginChange(no: number, nonce: string): UserVenueMarginChange | null {
