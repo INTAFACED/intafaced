@@ -58,19 +58,12 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
   }
 }
 
-/** On the page of a coin: opens its ticket, gives what that still asks for, each once, and reads the review. `granted` lasts for the browser. */
-export async function reviewCoin(page, { coin, buy, typed, granted }) {
-  await page
-    .getByRole('navigation', { name: 'What you can do' })
-    .getByRole('button', { name: buy ? 'Buy' : 'Sell', exact: true })
-    .click({ timeout: 30_000 });
-
-  await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
-  const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
+/** Gives what the page still asks for, each once, until `goal` stands there. The key for trading lives in the page's memory, so `granted` lasts for one page load. */
+export async function allowUntil(page, goal, granted) {
   const choices = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   for (let step = 0; step <= choices.length; step++) {
     const next = async () => {
-      if (await confirm.isVisible()) return confirm;
+      if (await goal.isVisible()) return goal;
       for (const name of choices) {
         const grant = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
         if (!granted.has(name) && (await grant.isVisible())) return { grant, name };
@@ -84,17 +77,27 @@ export async function reviewCoin(page, { coin, buy, typed, granted }) {
           choice = await next();
           return Boolean(choice);
         },
-        { timeout: 30_000, message: 'Review becomes available without another permission already granted' },
+        { timeout: 30_000, message: 'the next step stands there, without another permission already granted' },
       )
       .toBe(true);
-    if (choice === confirm) {
-      await confirm.click();
-      break;
-    }
+    if (choice === goal) return;
     await choice.grant.click();
     if (choice.name === CHOOSE) await chooseWallet(page);
     granted.add(choice.name);
   }
+}
+
+/** On the page of a coin: opens its ticket, gives what that still asks for, each once, and reads the review. `granted` lasts for the browser. */
+export async function reviewCoin(page, { coin, buy, typed, granted }) {
+  await page
+    .getByRole('navigation', { name: 'What you can do' })
+    .getByRole('button', { name: buy ? 'Buy' : 'Sell', exact: true })
+    .click({ timeout: 30_000 });
+
+  await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
+  const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
+  await allowUntil(page, confirm, granted);
+  await confirm.click();
   const hold = page.getByRole('button', { name: new RegExp(`^Hold to ${buy ? 'buy' : 'sell'} .*${coin}`, 'i') });
 
   return { hold, size: page.getByText('Size', { exact: true }).locator('..').locator('b') };
