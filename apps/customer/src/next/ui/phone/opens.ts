@@ -1,5 +1,6 @@
 /** How a phone page opens another: as a sheet above the one at `at` (−1 is Home). Null closes what stands above `at`. */
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { isDec } from '../../base/dec.ts';
 import { drawnAt } from '../../base/larger-text.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Page } from '../columns/trail.ts';
@@ -8,6 +9,8 @@ import type { Page } from '../columns/trail.ts';
 export type Extra = { k: 'close'; id: string; market: MarketId; share?: string } | { k: 'sell'; id: string };
 export type Any = Page | Extra;
 export type Open = (page: Any | null, at?: number) => void;
+/** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
+export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
 export const Opens = createContext<Open>(() => {});
 export const useOpens = (): Open => useContext(Opens);
 

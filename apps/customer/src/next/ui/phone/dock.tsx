@@ -33,7 +33,7 @@ import { turn } from '../glass/tuner.tsx';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
-import { useKeyboard, type Open } from './opens.ts';
+import { fills, useKeyboard, type Open } from './opens.ts';
 import { useKept } from '../columns/kept.ts';
 import { NewDot } from '../you/news.tsx';
 
@@ -217,10 +217,10 @@ export function Dock({
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
-  /** The margin of a trade is set in its form, with what was said already in it. */
+  /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
     typed.open && !told && move === null && !page && !understood(typed.rows)
-      ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin') ?? null)
+      ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
       : null,
   );
   const stays = useRef(false);
