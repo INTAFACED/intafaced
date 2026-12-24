@@ -74,7 +74,9 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     // The letter stands first, and what fits it comes right after: a full account is looked through in two or three ms.
     text = useDeferredValue(look.text.trim()),
     box = useRef<HTMLDivElement>(null),
-    [far, setFar] = useState(false);
+    [far, setFar] = useState(false),
+    /** Whoever is about to type sees what can be asked. */
+    [asks, setAsks] = useState(false);
   const ask = useMemo<ActivityAsk>(
       () => ({
         what: look.kind,
@@ -153,8 +155,10 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           <Sign of="find" />
           <input
             value={look.text}
-            placeholder="A coin, “>100”, “12 dec”, a name"
-            aria-label="Search what happened"
+            placeholder={asks ? 'A coin, “>100”, “12 dec”' : 'Filter activity'}
+            aria-label="Filter activity"
+            onFocus={() => setAsks(true)}
+            onBlur={() => setAsks(false)}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => put({ text: e.target.value, open: null })}
