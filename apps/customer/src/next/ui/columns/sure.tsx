@@ -616,7 +616,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Fact>
           ),
         )}
-        {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />

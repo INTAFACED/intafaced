@@ -23,12 +23,18 @@ export interface Now {
   warn: boolean;
   /** All of it was read after the press and stands as it left it. Only then may a receipt say that nothing else needs anybody. */
   stands: boolean;
+  /** The lists are still coming in, so nothing is said yet about what protects the trade now. */
+  reads: boolean;
 }
 export interface Seen {
   b: string;
   /** A coin they own, and no trade. */ coin: boolean;
   /** Read after the press, and not old. */ read: boolean;
-  /** Long enough after the press that a list without it can't be one from just before it. */ settled: boolean;
+  /**
+   * Long enough after the press that a list without it can't be one from just before it. For a stop and a target: long enough without it, because the
+   * exchange's list of orders loses them a moment before its list of trades says that the trade has ended.
+   */
+  settled: boolean;
   /** The trade or the coin in that market now. */ held: Held | null;
   /** It was there after the press, or its end is in the list of trades. Without that nobody says it is closed: it may not be in the list yet. */ ended: boolean;
   became: Became | null;
@@ -38,21 +44,24 @@ export interface Seen {
   /** The exchange's record says itself what became of it. */ told: boolean;
   /** The trade puts money in by itself. Null: not known. */ topped: boolean | null;
 }
-const HOLDS: Now = { title: null, words: null, warn: false, stands: true },
+const HOLDS: Now = { title: null, words: null, warn: false, stands: true, reads: false },
   /** Nothing false in what the press said, and nothing that can be promised. */ OPEN: Now = { ...HOLDS, stands: false };
 
+/** Where the exchange lists something else than what was asked for. */
+function otherwise({ stop, target }: Pick<Extract<Draft, { do: 'protect' }>, 'stop' | 'target'>, held: Held) {
+  const asked = { stop, target },
+    ends = (['stop', 'target'] as const).filter((x) => asked[x] !== 'keep');
+  return { gone: ends.filter((x) => asked[x] !== 'none' && !held[x]), left: ends.filter((x) => asked[x] === 'none' && held[x]) };
+}
 function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, read, settled, held }: Seen): Now {
-  const accepted: Now = { ...OPEN, title: 'Your change was accepted' };
+  const accepted: Now = { ...OPEN, title: 'Your change was accepted', reads: true };
   if (!read) return accepted;
   if (!held)
     return coin
       ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its stop has nothing left to sell.' }
       : { ...OPEN, title: `${b} is closed`, words: 'The trade has ended, and its protection with it.' };
   if (held.read !== 'known') return accepted;
-  const ends = (['stop', 'target'] as const).filter((x) => (x === 'stop' ? stop : target) !== 'keep'),
-    off = (x: 'stop' | 'target'): boolean => (x === 'stop' ? stop : target) === 'none',
-    gone = ends.filter((x) => !off(x) && !held[x]),
-    left = ends.filter((x) => off(x) && held[x]);
+  const { gone, left } = otherwise({ stop, target }, held);
   if ((gone.length || left.length) && !settled) return accepted;
   if (gone.length)
     return {
@@ -60,6 +69,7 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
       words: `The change was accepted, and now no ${gone.join(' and no ')} is listed. Look at ${b} before you leave it alone.`,
       warn: true,
       stands: false,
+      reads: false,
     };
   return left.length
     ? {
@@ -135,9 +145,20 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
     const t = setTimeout(() => settle(true), Math.max(0, since + SETTLES_MS - Date.now()));
     return () => clearTimeout(t);
   });
+  const held = market ? heldIn(market, { positions, owned }) : null,
+    other = draft.do === 'protect' && held ? otherwise(draft, held) : null,
+    differs = !!other && other.gone.length + other.left.length > 0,
+    [lasts, last] = useState(false);
+  useOn([differs], () => {
+    if (!differs) return;
+    const t = setTimeout(() => last(true), SETTLES_MS);
+    return () => {
+      clearTimeout(t);
+      last(false);
+    };
+  });
   if (out.result !== 'accepted') return OPEN;
   const r = made.record,
-    held = market ? heldIn(market, { positions, owned }) : null,
     filled = cmp(r?.size ?? out.filled, '0') > 0,
     became =
       isTrade && filled
@@ -158,7 +179,7 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
     b: market ? baseOf(plug, market) : '',
     coin: !isTrade,
     read: listed,
-    settled,
+    settled: draft.do === 'protect' ? lasts : settled,
     held,
     // What a turn closed is the other side of what it opened.
     ended: side ? had.current === side || over.some((x) => x.side === side) : had.current !== null || over.length > 0,
