@@ -406,7 +406,8 @@ export function Dock({
                   take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
-                  const next = rows[rows.indexOf(on) + (e.key === 'ArrowDown' ? 1 : -1)];
+                  // The list grows upwards from the field: the best line stands lowest, the next one above it.
+                  const next = rows[rows.indexOf(on) + (e.key === 'ArrowUp' ? 1 : -1)];
                   if (next) cmd.c.choose(typed.rows.indexOf(next));
                 }
               }}
