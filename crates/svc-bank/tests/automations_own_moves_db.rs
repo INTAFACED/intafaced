@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use k256::ecdsa::SigningKey;
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
+use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
@@ -29,6 +30,7 @@ use svc_bank::automations::own_moves::{
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
+use svc_bank::partner::pay_in::{self, PayInRail};
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::partner::{AccountRef, TestPartner};
 use svc_bank::spaces::Wiring as SpacesWiring;
@@ -249,6 +251,7 @@ struct Options {
     deposits: Option<Chain>,
     refuse_step_up: bool,
     skip_confirmation: bool,
+    pay_in: Option<PayInRail>,
 }
 
 impl Default for Options {
@@ -261,6 +264,7 @@ impl Default for Options {
             deposits: None,
             refuse_step_up: false,
             skip_confirmation: false,
+            pay_in: None,
         }
     }
 }
@@ -304,7 +308,7 @@ fn wired(db: &TestDb, o: Options) -> Bank {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
         cash_legs: None,
-        pay_in: None,
+        pay_in: o.pay_in,
     })
     .with_spaces(SpacesWiring {
         ledger: Box::new(EmptyLedger),
@@ -965,4 +969,280 @@ fn a_withdrawal_ends_in_the_wallet_once_and_can_never_take_a_deposit_or_be_sent_
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
     .collect();
     assert!(approved.contains_key(&payload_hash(STEP_UP_ACTION, &out_fields)));
+}
+
+// ---------------------------------------------------------------- what a person has here while money moves
+
+const TOKEN: &str = "0x00000000000000000000000000000000000000aa";
+
+/// Block, to, units.
+type Payment = (u64, String, u128);
+
+/// The TEST chain: its newest block, and every payment.
+#[derive(Clone, Default)]
+struct Paid(Arc<Mutex<(u64, Vec<Payment>)>>);
+
+impl Paid {
+    fn at(head: u64) -> Paid {
+        Paid(Arc::new(Mutex::new((head, Vec::new()))))
+    }
+    fn pay(&self, block: u64, user: &str, units: u128) {
+        let mut c = self.0.lock().unwrap();
+        c.0 = c.0.max(block);
+        c.1.push((block, pay_in::address(user), units));
+    }
+    fn head(&self, head: u64) {
+        self.0.lock().unwrap().0 = head;
+    }
+    fn rail(&self) -> Option<PayInRail> {
+        pay_in::for_stack(
+            true,
+            Some("http://127.0.0.1:8545"),
+            Some("31337"),
+            Some(TOKEN),
+            Box::new(self.clone()),
+        )
+        .unwrap()
+    }
+}
+
+impl Fetch for Paid {
+    fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError> {
+        let body = json::parse(req.body.as_deref().unwrap()).unwrap();
+        let c = self.0.lock().unwrap();
+        let result = if body.get("method") == Some(&Json::str("eth_blockNumber")) {
+            Json::str(format!("0x{:x}", c.0))
+        } else {
+            let Some(Json::Array(params)) = body.get("params") else {
+                panic!("params")
+            };
+            let block = |k: &str| match params[0].get(k) {
+                Some(Json::String(s)) => {
+                    u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap()
+                }
+                _ => panic!("{k}"),
+            };
+            let asked = params[0].get("topics").unwrap().compact();
+            let word = |hex: &str| format!("0x{:0>64}", hex.trim_start_matches("0x"));
+            Json::Array(
+                c.1.iter()
+                    .enumerate()
+                    .filter(|(_, (at, to, _))| {
+                        (block("fromBlock")..=block("toBlock")).contains(at)
+                            && asked.contains(&word(to))
+                    })
+                    .map(|(i, (at, to, units))| {
+                        Json::obj([
+                            (
+                                "topics",
+                                Json::Array(vec![
+                                    Json::str(word("dd")),
+                                    Json::str(word(WALLET)),
+                                    Json::str(word(to)),
+                                ]),
+                            ),
+                            ("data", Json::str(format!("0x{units:064x}"))),
+                            ("logIndex", Json::str("0x0")),
+                            ("transactionHash", Json::str(tx(i + 1))),
+                            ("blockNumber", Json::str(format!("0x{at:x}"))),
+                        ])
+                    })
+                    .collect(),
+            )
+        };
+        Ok(HttpResponse {
+            status: 200,
+            body: Json::obj([
+                ("jsonrpc", Json::str("2.0")),
+                ("id", body.get("id").cloned().unwrap_or(Json::Null)),
+                ("result", result),
+            ])
+            .compact(),
+        })
+    }
+}
+
+fn poll(b: &Bank) {
+    let w = b.door.partner();
+    w.pay_in
+        .as_ref()
+        .unwrap()
+        .poll(w.partner.as_ref().unwrap(), door::system_now)
+        .unwrap();
+}
+
+fn tool(b: &Bank, body: &str, signed_as: Option<&str>) -> (u16, Json) {
+    let mut headers = vec![("content-type".to_owned(), "application/json".to_owned())];
+    if let Some(service) = signed_as {
+        headers.extend(
+            service_kit::s2s::legacy_headers(
+                service,
+                INTERNAL,
+                body,
+                service_kit::s2s::system_seconds(),
+            )
+            .unwrap(),
+        );
+    }
+    let res = b.door.handle_from(
+        &Request {
+            method: "POST",
+            url: "/test-partner/standing",
+            headers: &headers,
+            body,
+        },
+        "req-own-moves-standing",
+        "127.0.0.1",
+    );
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+/// free, waiting, leaving, seen, sent.
+fn standing(b: &Bank, user: &str) -> [String; 5] {
+    let (status, out) = tool(
+        b,
+        &format!(r#"{{"owner":"{user}"}}"#),
+        Some("local-test-stack"),
+    );
+    assert_eq!(status, 200, "{}", out.compact());
+    ["free", "waiting", "leaving", "seen", "sent"].map(|k| match field(&out, k) {
+        Json::String(s) => s,
+        other => panic!("{k}: {}", other.compact()),
+    })
+}
+
+#[test]
+fn money_on_its_way_in_or_out_of_spending_is_in_exactly_one_figure_also_when_the_answer_was_lost() {
+    let Some(db) = db() else { return };
+    let chain = Paid::at(100);
+    let b = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            ..Options::default()
+        },
+    );
+    poll(&b);
+    assert_eq!(standing(&b, ADA), ["1000", "0", "0", "0", "0"]);
+    chain.pay(101, ADA, 200_500_001);
+    poll(&b);
+    assert_eq!(
+        standing(&b, ADA),
+        ["1000", "200.500001", "0", "200.500001", "0"]
+    );
+    chain.head(112);
+    poll(&b);
+    poll(&b);
+    assert_eq!(
+        standing(&b, ADA),
+        ["1200.500001", "0", "0", "200.500001", "0"]
+    );
+
+    let out = ask_to(Direction::Out, "300.25", &uuid(), KEY);
+    to_wallet(&b, ADA, &out).ok();
+    to_wallet(&b, ADA, &out).ok();
+    assert_eq!(
+        standing(&b, ADA),
+        ["900.250001", "0", "0", "200.500001", "300.25"]
+    );
+
+    b.sends.0.lock().unwrap().fail_next = true;
+    let lost = ask_to(Direction::Out, "100", &uuid(), KEY);
+    assert_eq!(to_wallet(&b, ADA, &lost).code(), "opaque");
+    assert_eq!(
+        standing(&b, ADA),
+        ["800.250001", "0", "100", "200.500001", "300.25"]
+    );
+    to_wallet(&b, ADA, &lost).ok();
+    assert_eq!(
+        standing(&b, ADA),
+        ["800.250001", "0", "0", "200.500001", "400.25"]
+    );
+    assert_eq!(b.sends.count(), 2);
+    // somebody it never heard of: it looks at the chain for them first, and only then says that nothing came
+    let bob = format!(r#"{{"owner":"{BOB}"}}"#);
+    assert_eq!(tool(&b, &bob, Some("local-test-stack")).0, 409);
+    poll(&b);
+    assert_eq!(standing(&b, BOB), ["0", "0", "0", "0", "0"]);
+}
+
+#[test]
+fn a_bank_that_started_again_counts_no_payment_twice_misses_none_and_finishes_a_move_once() {
+    let Some(db) = db() else { return };
+    let chain = Paid::at(100);
+    let first = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            fails_once: true,
+            ..Options::default()
+        },
+    );
+    poll(&first);
+    chain.pay(101, ADA, 50_000_000);
+    chain.head(120);
+    standing(&first, ADA);
+    poll(&first);
+    let lost = ask_to(Direction::Out, "100", &uuid(), KEY);
+    assert_eq!(to_wallet(&first, ADA, &lost).code(), "opaque");
+    assert_eq!(standing(&first, ADA), ["950", "0", "100", "50", "0"]);
+
+    // it knows nothing of what came before its first look, and a move it never made is no money on its way
+    let again = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            ..Options::default()
+        },
+    );
+    poll(&again);
+    assert_eq!(standing(&again, BOB), ["0", "0", "0", "0", "0"]);
+    chain.pay(121, ADA, 7_000_000);
+    chain.head(140);
+    poll(&again);
+    let asked = || {
+        tool(
+            &again,
+            &format!(r#"{{"owner":"{ADA}"}}"#),
+            Some("local-test-stack"),
+        )
+    };
+    // nobody had asked for her address: until the chain is read once more nobody says that nothing came
+    assert_eq!(asked().0, 409);
+    poll(&again);
+    assert_eq!(standing(&again, ADA), ["1007", "0", "0", "7", "0"]);
+    poll(&again);
+    assert_eq!(standing(&again, ADA), ["1007", "0", "0", "7", "0"]);
+    to_wallet(&again, ADA, &lost).ok();
+    assert_eq!(standing(&again, ADA), ["907", "0", "0", "7", "100"]);
+}
+
+#[test]
+fn what_somebody_has_in_spending_is_told_to_the_stacks_tools_only() {
+    let Some(db) = db() else { return };
+    let chain = Paid::at(100);
+    let b = wired(
+        &db,
+        Options {
+            pay_in: chain.rail(),
+            ..Options::default()
+        },
+    );
+    poll(&b);
+    let owner = format!(r#"{{"owner":"{ADA}"}}"#);
+    assert_eq!(tool(&b, &owner, None).0, 401);
+    assert_eq!(tool(&b, &owner, Some("svc-edge")).0, 401);
+    assert_eq!(
+        tool(&b, r#"{"owner":"ada"}"#, Some("local-test-stack")).0,
+        400
+    );
+    assert_eq!(
+        tool(
+            &b,
+            &format!(r#"{{"owner":"{ADA}","more":1}}"#),
+            Some("local-test-stack")
+        )
+        .0,
+        400
+    );
 }

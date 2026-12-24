@@ -18,8 +18,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HL_TESTNET_WALLET_NODE, practiceAccountsFile } from '../scripts/local-test-venue.mjs';
 import { DAY, live, Past } from './active-account-life.mjs';
-import { remember } from './active-account-kept.mjs';
-import { LIVED_ROUTE, moneySteps, SPENDING, spendingOf } from './active-account-money.mjs';
+import { remember, spendingOf } from './active-account-kept.mjs';
+import { LIVED_ROUTE, moneySteps, SPENDING } from './active-account-money.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CACHE = path.join(os.homedir(), '.intafaced', 'active-account');

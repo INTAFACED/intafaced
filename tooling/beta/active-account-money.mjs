@@ -19,8 +19,6 @@ export const LIVED_ROUTE = {
   address: `0x${'e0'.repeat(20)}`,
   tokenDecimals: 6,
 };
-/** Where Spending takes a person's dollars in: the TEST partner's own rule (`crates/svc-bank/src/partner/pay_in.rs`). */
-export const spendingOf = (user) => `0x${createHash('sha256').update(`INTAFACED TEST partner pay-in:${user}`).digest('hex').slice(24)}`;
 
 /** What each coin is worth at the end, in dollars, and how it was bought: a share, and how many days after the low. */
 export const COINS_HELD = [
