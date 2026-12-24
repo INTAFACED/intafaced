@@ -51,13 +51,25 @@ const nameOf = (a: Asset): string => a.name ?? a.symbol,
   ACTIVITY = ['Open Activity', { k: 'activity' }] as const satisfies readonly [string, Page];
 const sum = (all: readonly (number | Dec | null | undefined)[]): number => all.reduce<number>((n, x) => n + Number(x ?? 0), 0),
   some = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
-/** The first trades of a sum in at most `most` lines, the last of them what the others come to, so that the lines are all that the title counts. */
-function upTo<T>(most: number, all: readonly T[], line: (x: T) => Line, of: (x: T) => number | Dec): Line[] {
+/** How many lines an answer has room for. */
+const MOST = 6;
+/** The first of a sum in at most `most` lines, the last of them what the others come to, so that the lines are all that the title counts. */
+function upTo<T>(most: number, all: readonly T[], line: (x: T) => Line, others: (more: string, rest: readonly T[]) => Line): Line[] {
   const cut = all.length > most ? most - 1 : all.length;
   return [
     ...all.slice(0, cut).map(line),
-    ...(cut < all.length ? [gain(`${all.length - cut} more trades`, sum(all.slice(cut).map(of)))] : []),
+    ...(cut < all.length ? [others(`${all.length - cut}${cut ? ' more' : ''}`, all.slice(cut))] : []),
   ];
+}
+/** Lines for several lists in one answer: one for each that holds anything, and the others for whichever still has the fewest. */
+function roomFor(most: number, long: readonly number[]): readonly number[] {
+  const has = long.map((n) => Math.min(n, 1));
+  for (let left = most - sum(has); left > 0; left--) {
+    const next = has.reduce((best, n, i) => (n < long[i]! && (best < 0 || n < has[best]!) ? i : best), -1);
+    if (next < 0) break;
+    has[next]! += 1;
+  }
+  return has;
 }
 
 // ---------------------------------------------------------------- the time that was named
@@ -567,10 +579,10 @@ function lists(plug: Plug, t: string): Asked | null {
         ? `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`
         : `You have no ${down ? 'losing' : up ? 'winning' : 'open'} trade`,
       upTo(
-        6,
+        MOST,
         of,
         (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, p.profit),
-        (p) => p.profit,
+        (more, rest) => gain(`${more} trades`, sum(rest.map((p) => p.profit))),
       ),
       ['What comes next', { k: 'next' }],
     );
@@ -698,10 +710,10 @@ function funding(plug: Plug, t: string): Asked | null {
       ? `Funding ${v < 0 ? 'costs' : 'brings'} you ${usd(Math.abs(v), false)} a day, at the rate of now`
       : `The next funding is in ${long(next - Date.now())}, ${usd(v)}`,
     upTo(
-      6,
+      MOST,
       all,
       (x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount),
-      (x) => (daily ? x.c.day : x.c.amount),
+      (more, rest) => gain(`${more} trades`, sum(rest.map((x) => (daily ? x.c.day : x.c.amount)))),
     ),
     ['What comes next', { k: 'next' }],
   );
@@ -818,10 +830,9 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           : all.length === 1
             ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
             : `None of your trades has a stop${partly.length ? ' that closes all of it' : ''}`;
-  return say(
-    title,
-    [
-      ...dark.map((p): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}`, text: 'its stop can’t be read' })),
+  const lose = [...held].sort((x, y) => at(x)! - at(y)!),
+    /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
+      ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'its stop can’t be read')),
       ...partly.map((p): Line => ({
         words: `${baseOf(plug, p.market)} ${p.side}`,
         text: cmp(p.stop!.covers!, '0') > 0 ? `its stop closes only ${pct(p.stop!.covers!, 0, false)}` : 'closed by force before its stop',
@@ -833,16 +844,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         text: p.side === 'long' ? `up to ${usd(p.value, false)}` : 'no limit',
         good: false,
       })),
-      ...upTo(
-        Math.max(3, 7 - dark.length - partly.length - bare.length - guarded.length - (coins ? 1 : 0)),
-        [...held].sort((x, y) => at(x)! - at(y)!),
-        (p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!),
-        (p) => at(p)!,
-      ),
-      ...guarded.map((x) => {
-        const name = `${x.asset} you own, to its stop`;
-        return x.value === null ? says(name, 'not known') : gain(name, toPixel(toStop(x)));
-      }),
+    ],
+    last = [
       ...(coins
         ? [
             says(
@@ -852,7 +855,38 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ]
         : []),
       ...unpriced(owned.filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
-    ].slice(0, 7),
+    ],
+    room = roomFor(MOST - last.length, [loose.length, lose.length, guarded.length]);
+  return say(
+    title,
+    [
+      ...upTo(
+        room[0]!,
+        loose,
+        (l) => l,
+        (more): Line => ({ words: `${more} trades`, text: 'no stop to count on', good: false }),
+      ),
+      ...upTo(
+        room[1]!,
+        lose,
+        (p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!),
+        (more, rest) => gain(`${more} trades, to their stops`, sum(rest.map((p) => at(p)!))),
+      ),
+      ...upTo(
+        room[2]!,
+        guarded,
+        (x) => {
+          const name = `${x.asset} you own, to its stop`;
+          return x.value === null ? says(name, 'not known') : gain(name, toPixel(toStop(x)));
+        },
+        (more, rest) =>
+          gain(
+            `${more} coins, to their stops`,
+            rest.reduce<Dec>((n, x) => add(n, toStop(x)), '0'),
+          ),
+      ),
+      ...last,
+    ],
     bare[0]
       ? [
           `Set a stop on ${baseOf(plug, bare[0].market)}`,
