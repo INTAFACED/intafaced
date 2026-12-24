@@ -411,7 +411,8 @@
       grid-column: 3;
     }
   }
-  .glass .c-facts > :nth-child(n + 4) {
+  .glass .c-facts > :nth-child(n + 4),
+  .glass .c-alike {
     display: none;
   }
 }
