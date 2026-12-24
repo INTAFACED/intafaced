@@ -130,6 +130,7 @@
   }
 }
 .dr .dr-no {
+  flex: none;
   min-height: 18px;
   margin: 0 0 8px;
   color: var(--down);
@@ -203,10 +204,10 @@
     color: var(--w2);
   }
 }
-.dr main:has(.dr-about) {
+.dr main:has(.dr-tall) {
   grid-template-rows: min(516px, 100%);
 }
-.dr-about {
+.dr-tall {
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -290,6 +291,74 @@
 }
 .dr .dr-rule {
   color: var(--w3);
+}
+.dr .dr-good {
+  color: var(--w1);
+}
+
+/* ---- getting back in */
+.dr .dr-lost {
+  margin: 0 -10px 10px;
+  list-style: none;
+  & button {
+    display: grid;
+    grid-template-columns: 16px auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 44px;
+    padding: 0 10px;
+    text-align: start;
+    border-radius: var(--r);
+  }
+  & svg {
+    color: var(--w2);
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & span {
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--w3);
+  }
+}
+.dr .dr-said {
+  margin-bottom: 18px;
+  line-height: 18px;
+  color: var(--w2);
+  text-wrap: pretty;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.dr .dr-words {
+  height: 96px;
+  align-items: stretch;
+  & > label {
+    top: 13px;
+  }
+  & textarea {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 20px 0 8px;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--w1);
+    user-select: text;
+    scrollbar-width: none;
+  }
+  &:is(:focus-within, :has(textarea:not(:placeholder-shown))) > label {
+    transform: translateY(-9px) scale(0.84);
+  }
 }
 .dr .dr-who {
   overflow: hidden;
@@ -442,10 +511,10 @@
     & .dr-field:is(:focus-within, :has(input:not(:placeholder-shown))) > :is(span, label) {
       transform: translateY(-12px) scale(0.84);
     }
-    & main:has(.dr-about) {
+    & main:has(.dr-tall) {
       grid-template-rows: max-content minmax(214px, 1fr);
     }
-    & .dr-about {
+    & .dr-tall {
       overflow: visible;
     }
     & .dr-field:has(select) {
@@ -456,6 +525,19 @@
         font-size: 16px;
         padding-top: 15px;
       }
+    }
+    & .dr-words {
+      height: 124px;
+      & textarea {
+        font-size: 16px;
+        line-height: 21px;
+      }
+    }
+    & .dr-lost button {
+      height: 52px;
+    }
+    & form .dr-main:has(+ footer) {
+      margin-bottom: 14px;
     }
     & .dr-pick label {
       width: 56px;

@@ -3,6 +3,7 @@ import type { Session } from '../../../features/session/plain';
 import type { ApiClient } from '../../../shared/api';
 import type { Door } from '../../plug/person';
 import { createDoor } from '.';
+import type { FromMail } from './from-mail';
 
 const ME = '018f3b7a-0000-7000-8000-000000000001';
 const FLOW = '018f3b7a-0000-7000-8000-000000000002';
@@ -20,7 +21,7 @@ function partial(one: unknown): unknown {
 }
 type Said = (input: Record<string, unknown>, nth: number) => unknown;
 /** A door in front of a service that answers as told. What isn't told is refused, so a call nobody expected shows. */
-function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' })) {
+function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' }), mail: FromMail | null = null) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   let who: Session | null = null;
   const hear = new Set<() => void>();
@@ -46,6 +47,11 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     },
     look,
     wallet,
+    fromMail: () => {
+      const one = mail;
+      mail = null;
+      return one;
+    },
   });
   const at = (): Door => {
     const one = made.door.read();
@@ -302,5 +308,146 @@ describe('the door', () => {
     await one.enter({ do: 'use a password', name: 'me@example.com', password: 'correct horse battery' });
     expect(one.at()).toMatchObject({ at: 'stopped' });
     expect(one.who()).toBeNull();
+  });
+
+  describe('getting back in', () => {
+    const RESET = { requestPasswordReset: () => yes({ accepted: true }), passwordResetLimits: () => yes(null) };
+    const saved = () => yes({ ok: true, sessionsEnded: 2, noticeTo: null, changedAt: new Date().toISOString() });
+    const NEW = 'a wholly new password';
+
+    it('sets a new password with the mailed code and signs in with it, past every check', async () => {
+      const one = door({
+        ...RESET,
+        completePasswordReset: saved,
+        'auth.login': () => no('auth.mfa_required', { secondStep: { totp: true, passkey: null } }),
+      });
+      await one.enter({ do: 'open', help: true });
+      await one.enter({ do: 'forgot password', email: 'me@example.com' });
+      expect(one.at()).toMatchObject({ at: 'new password', sentTo: 'me@example.com' });
+      expect(await one.enter({ do: 'set a new password', code: 'from the mail', password: 'short' })).toMatchObject({ field: 'password' });
+      await one.enter({ do: 'set a new password', code: ' from the mail ', password: NEW });
+      expect(one.sent.find(({ path }) => path === 'completePasswordReset')?.input).toEqual({
+        email: 'me@example.com',
+        code: 'from the mail',
+        newPassword: NEW,
+      });
+      // Catches: a new password that opens an account without its second step.
+      expect(one.at().at).toBe('second step');
+      expect(one.who()).toBeNull();
+    });
+
+    // Catches: a page that tells a stranger which addresses have an account.
+    it('says the same whether or not an address has an account', async () => {
+      const said = new Set<string>();
+      for (const answer of [() => yes({ accepted: true }), () => no('auth.not_found'), () => no('auth.account_frozen')]) {
+        const one = door({ ...RESET, requestPasswordReset: answer, requestHandleRecovery: answer });
+        await one.enter({ do: 'open', help: true });
+        said.add(JSON.stringify(await one.enter({ do: 'forgot handle', email: 'me@example.com' })));
+        said.add(`then ${JSON.stringify(await one.enter({ do: 'forgot password', email: 'me@example.com' }))}`);
+        expect(one.at()).toMatchObject({ at: 'new password' });
+      }
+      expect(said.size).toBe(2);
+    });
+
+    // Catches: a link that acts because a mail program opened it, and its code on a screen.
+    it('does nothing with a link before the press, and shows its code to no screen', async () => {
+      const mail = { for: 'new password', token: 'only in the link' } as const;
+      const one = door({ completePasswordReset: saved }, undefined, mail);
+      one.comesIn();
+      await one.enter({ do: 'open', help: true });
+      expect(one.at()).toMatchObject({ at: 'link', for: 'new password', dead: null });
+      expect(one.sent).toHaveLength(0);
+      expect(JSON.stringify(one.door.read())).not.toContain('only in the link');
+      await one.enter({ do: 'use the link', password: NEW });
+      expect(one.sent[0]?.input).toEqual({ code: 'only in the link', newPassword: NEW });
+      expect(one.at()).toMatchObject({ at: 'name', good: true, said: expect.stringContaining('new password is set') });
+    });
+
+    it('says that a link is over', async () => {
+      const mail = { for: 'new password', token: 'an old one' } as const;
+      const one = door({ completePasswordReset: () => no('auth.reset_proof_invalid') }, undefined, mail);
+      await one.enter({ do: 'open', help: true });
+      await one.enter({ do: 'use the link', password: NEW });
+      expect(one.at()).toMatchObject({ at: 'link', dead: expect.stringContaining('doesn’t work any more') });
+      const cut = door({}, undefined, { for: 'get back in', token: '' });
+      await cut.enter({ do: 'open', help: true });
+      expect(cut.at()).toMatchObject({ at: 'link', dead: expect.any(String) });
+    });
+
+    // Catches: a second step that goes away without its code, or without saying who heard of it.
+    it('lets a second step go only after a code and a wait', async () => {
+      const until = inAnHour();
+      const one = door({
+        passwordResetLimits: () => yes({ requestMax: 3, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259_200 }),
+        'mfaReset.start': () => yes({ state: 'code_sent', resetId: FLOW, email: 'm***@example.com', codeExpiresAt: until }),
+        'mfaReset.confirm': ({ code }) =>
+          code === '123456'
+            ? yes({
+                state: 'waiting',
+                resetId: FLOW,
+                completesAt: until,
+                told: { email: 'm***@example.com', also: ['x***@example.com'], sms: null },
+              })
+            : no('auth.code_invalid'),
+      });
+      await one.enter({ do: 'open', help: true });
+      expect(await one.enter({ do: 'lost my second step', name: 'me@example.com', password: '' })).toMatchObject({ field: 'password' });
+      await one.enter({ do: 'lost my second step', name: 'me@example.com', password: NEW });
+      expect(one.at()).toMatchObject({ at: 'second step reset', waits: '3 days' });
+      expect(await one.enter({ do: 'enter the code', code: '000000' })).toMatchObject({ field: 'code' });
+      await one.enter({ do: 'enter the code', code: '123 456' });
+      expect(one.at()).toMatchObject({ at: 'second step waits', told: ['m***@example.com', 'x***@example.com'] });
+      expect(one.who()).toBeNull();
+    });
+
+    // Catches: two letters to our support after an answer that was lost on the way.
+    it('sends the same letter under the same key', async () => {
+      const one = door({ guestCreate: () => LOST });
+      await one.enter({ do: 'open', help: true });
+      const letter = { do: 'write to us', email: 'me@example.com', words: 'My phone is gone.' } as const;
+      await one.enter(letter);
+      await one.enter(letter);
+      await one.enter({ ...letter, words: 'My phone is gone, and my mail.' });
+      const [first, second, third] = one.sent.map(({ input }) => input['clientRequestId']);
+      expect(first).toBe(second);
+      expect(third).not.toBe(first);
+    });
+
+    // Catches: "None of them at hand?" leading back to a code that was used already.
+    it('leaves the whole sign-in behind for whoever has lost the second step', async () => {
+      const one = door({
+        loginCodeRequest: CODE_SENT,
+        loginWithCode: () => no('auth.mfa_required', { secondStep: { totp: true, passkey: null } }),
+      });
+      await one.enter({ do: 'open' });
+      await one.enter({ do: 'send a code', to: 'me@example.com' });
+      await one.enter({ do: 'enter the code', code: '123456' });
+      expect(one.at().at).toBe('second step');
+      await one.enter({ do: 'step back', out: true });
+      await one.enter({ do: 'open', help: true });
+      expect(one.at().at).toBe('name');
+    });
+
+    // Catches: a message at the door that sends whoever presses "Can't get in?" straight back to it.
+    it('takes what was said away for whoever goes on to a page that helps', async () => {
+      const mail = { for: 'new password', token: 'only in the link' } as const;
+      const one = door({ completePasswordReset: saved }, undefined, mail);
+      await one.enter({ do: 'open', help: true });
+      await one.enter({ do: 'use the link', password: NEW });
+      expect(one.at()).toHaveProperty('said');
+      await one.enter({ do: 'open' });
+      expect(one.at()).toHaveProperty('said');
+      await one.enter({ do: 'open', help: true });
+      expect(one.at()).toMatchObject({ at: 'name' });
+      expect(one.at()).not.toHaveProperty('said');
+    });
+
+    // Catches: somebody who came to get help taken in by one click, or sent home because they are signed in already.
+    it('signs nobody in by itself on a page that helps', async () => {
+      const one = door({}, () => yes({ ...session(), opened: false }));
+      await one.enter({ do: 'open', help: true });
+      expect(one.sent).toHaveLength(0);
+      expect(one.at().at).toBe('name');
+    });
   });
 });

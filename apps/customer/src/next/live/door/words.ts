@@ -1,4 +1,5 @@
 /** What the door says to a refusal. */
+import { clockTime, dayIn, monthLong, weekdayLong } from '../../base/shared.ts';
 import type { Answer } from '../../plug/person';
 import { mayHaveHappened, refused, wordsOf, type Failed } from '../you/parts';
 
@@ -42,6 +43,23 @@ const WORDS: Readonly<Record<string, string>> = {
   'auth.email_taken': 'This address has an account already. Sign in.',
   'auth.password_policy': 'Take 12 letters or more, at most 72, not one letter repeated, and not your address.',
   'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
+  'auth.reset_unwired': 'New passwords by mail are switched off here. Nothing was sent.',
+  'auth.reset_proof_invalid': 'That code doesn’t count any more, or it isn’t whole. Take the one from the newest mail.',
+  'auth.reset_limit': 'You asked for as many mails as we send to one address. Nothing was sent. Try again later.',
+  'auth.password_unchanged': 'That is the password you have already. Take another.',
+  'identity.mfa_reset_unconfigured': 'This is switched off here: we haven’t set how long the wait is. Write to us instead.',
+  'identity.mfa_reset_no_proved_address': 'Your account has no proved address, so no code can be sent. Write to us instead.',
+  'identity.mfa_reset_not_enrolled': 'This account has no authenticator. Go back and sign in with your password.',
+  'identity.security_locked': 'Every change to signing in is locked on this account. Write to us instead.',
+  'identity.appeal_open': 'You asked us already, and somebody still looks at it. We mail you what they decide.',
+  'identity.appeal_window_unset': 'We haven’t set how long somebody can ask this, so it can’t be sent. Write to us instead.',
+  'identity.appeal_window_closed': 'The time to ask us about this freeze is over.',
+  'identity.appeal_no_restriction': 'We didn’t freeze this account. Sign in as always.',
+  'identity.appeal_setter_unknown': 'We have no record of who froze it, so this can’t be sent. Write to us instead.',
+  'identity.appeal_sign_in': 'This account isn’t frozen. Sign in as always.',
+  'identity.appeal_not_allowed': 'This account is closed, and a closed one can’t be opened this way. Write to us instead.',
+  'identity.appeal_request_conflict': 'You sent this already in other words. Load the page again to send another.',
+  'support.guest_rate_limited': 'Too many letters from this address. Nothing was sent. Try again later.',
   passkeySecure: 'This browser can’t use a passkey here.',
   passkeySignInStopped: 'Your passkey wasn’t used. Press Passkey again, or take a code.',
   passkeySignInFailed: 'Your passkey didn’t answer. Try again, or take a code.',
@@ -52,6 +70,19 @@ export const TOOK_TOO_LONG = 'That took too long, so nobody was signed in. Start
 export const FROZEN = 'This account is frozen by us. Support can say why, and only they can open it.';
 export const CLOSED = 'This account is closed, and a closed account can’t be opened again.';
 
+export const RULE = 'Take 12 letters or more.';
+/** "3 days", "an hour", "90 minutes". */
+export function long(seconds: number): string {
+  for (const [size, one, many] of [
+    [86_400, 'a day', 'days'],
+    [3_600, 'an hour', 'hours'],
+    [60, 'a minute', 'minutes'],
+  ] as const)
+    if (seconds >= size && seconds % size === 0) return seconds === size ? one : `${seconds / size} ${many}`;
+  return `${seconds} seconds`;
+}
+export const when = (at: number): string =>
+  `${weekdayLong(at, 'device')} ${Number(dayIn(at, 'device').slice(8))} ${monthLong(at, 'device')} at ${clockTime(at, 'device')}`;
 const minutes = (seconds: number): string => {
   const n = Math.max(1, Math.ceil(seconds / 60));
   return n === 1 ? 'a minute' : `${n} minutes`;

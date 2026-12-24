@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { takeFromMail } from './live/door/from-mail';
 import { backFrom, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
@@ -48,7 +49,41 @@ describe('the door for somebody new', () => {
 
   it('leads to signing in and back without losing where they were going', () => {
     const search = `?redirect=%2Fmoney&invite=${invite}`;
-    expect(otherDoor({ pathname: '/login', search })).toBe(`/register${search}`);
-    expect(otherDoor({ pathname: '/invite', search })).toBe(`/login${search}`);
+    expect(otherDoor('new', { pathname: '/login', search })).toBe(`/register${search}`);
+    expect(otherDoor(undefined, { pathname: '/invite', search })).toBe(`/login${search}`);
+    expect(otherDoor(undefined, { pathname: '/register', search: `?token=${invite}` })).toBe(`/login?invite=${invite}`);
+  });
+});
+
+describe('getting back in', () => {
+  // Catches: a link in an old mail, or a page of today's app, that leads to another page than it says.
+  it('stands at the addresses that today’s app has', () => {
+    for (const [href, part] of [
+      ['/findPwd', 'password'],
+      ['/findPwd?at=handle', 'handle'],
+      ['/findPwd?at=second-step', 'second step'],
+      ['/findPwd?at=locked-out', 'write'],
+      ['/findPwd?at=appeal', 'frozen'],
+      ['/appeal', 'frozen'],
+      ['/cannot-sign-in', 'help'],
+      ['/completePasswordReset?code=abc', 'password'],
+      ['/recover-account?token=abc', 'help'],
+    ] as const) {
+      const [pathname, search = ''] = href.split('?');
+      expect(visitAt({ pathname: pathname!, search: `?${search}` })).toEqual({ room: 'door', part });
+      if (!/code|token|at=appeal/.test(search)) expect(otherDoor(part, { pathname: '/login', search: '' })).toBe(href);
+    }
+  });
+
+  // Catches: a code from a mail that stays in the address, where the browser's history and every later page can read it.
+  it('takes what a mail’s link brings out of the address', () => {
+    const leave = vi.fn();
+    const take = (pathname: string, search: string) => takeFromMail({ pathname, search }, leave);
+    expect(take('/completePasswordReset', '?code=abc')).toEqual({ for: 'new password', token: 'abc' });
+    expect(take('/findPwd', '?code=abc')).toEqual({ for: 'new password', token: 'abc' });
+    expect(take('/recover-account', '?token=abc')).toEqual({ for: 'get back in', token: 'abc' });
+    expect(leave.mock.calls).toEqual([['/findPwd'], ['/findPwd'], ['/cannot-sign-in']]);
+    expect(take('/completePasswordReset', '')).toEqual({ for: 'new password', token: '' });
+    expect(take('/findPwd', '')).toBeNull();
   });
 });
