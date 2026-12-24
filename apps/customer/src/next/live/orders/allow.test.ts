@@ -210,3 +210,28 @@ describe('an account that agreed to nothing yet', () => {
     expect(no).toMatchObject({ words: expect.stringMatching(/^You turned it down in your wallet\. .*0\.01%/) });
   });
 });
+
+// Catches: a press on "Allow stops" that seems to do nothing, because the exchange's no is kept from the ticket (daily run 51675835453).
+it('the ticket says why the permission didn’t come, until it did', async () => {
+  const x = exchange();
+  x.state.stopsAllowed = false;
+  let no: string | null = null;
+  const tab = x.tab({ offer: (what) => ({ words: what, start: async () => {} }), turnedDown: (what) => (what === 'stops' ? no : null) });
+  const draft: Draft = {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'base', amount: '0.4' },
+    kind: 'limit',
+    price: '49000',
+    stop: '48000',
+    target: 'none',
+  };
+  await tab.review(draft);
+  const asked = () => tab.preview(draft).problems.filter((one) => one.weight === 'stops');
+  expect(asked()).toMatchObject([{ words: expect.stringMatching(/^A limit order can fill in parts\./), next: { words: 'stops' } }]);
+  no = 'All 3 permissions of your account are in use.';
+  expect(asked()).toMatchObject([{ words: no, next: { words: 'stops' } }]);
+  no = null;
+  expect(asked()).toMatchObject([{ words: expect.stringMatching(/^A limit order can fill in parts\./) }]);
+});
