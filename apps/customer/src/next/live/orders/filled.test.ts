@@ -28,7 +28,7 @@ it('says what the stop loses at most, and what it loses at the price that is sho
   expect(-Number(ifStop)).toBeLessThanOrEqual(50);
   expect(-Number(filled?.ifStop)).toBeLessThan(38);
   expect(stopOf(made.preview)).toEqual({ at: '49500', most: ifStop, near: filled?.ifStop, whole: null });
-  expect(made.words).toMatch(/you lose at most about 49\.\d\d USDC, fees included, and about 3\d\.\d\d if it fills at 50,001\./);
+  expect(made.words).toMatch(/you lose at most about 49\.\d\d USDC, fees included, and about 3\d\.\d\d USDC if it fills at 50,001\./);
   // A limit fills at its own price or better: there is only one figure.
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900' }));
   if ('refused' in waits) throw new Error(waits.words);
