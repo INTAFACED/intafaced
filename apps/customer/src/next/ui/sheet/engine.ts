@@ -403,7 +403,7 @@ export class Engine {
         say = (x: (typeof near)[number]): string => `${x.kind === 'stop' ? 'Stop' : 'Target'} ${pct(Math.abs(x.at), 1, false)}`,
         gain = p.openedAt && Date.now() - p.openedAt < 86_400_000 ? made : p.day ? Number(p.day) : null;
       const lines: readonly Cell[] =
-        p.guardsRead === 'unknown'
+        p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired)
           ? [['Stops not read', 'warn']]
           : [...(p.stop ? [] : [[p.fired ? 'Stop fired' : 'No stop', 'warn'] as Cell]), ...near.map((x): Cell => [say(x)])];
       return {

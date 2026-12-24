@@ -9,9 +9,10 @@ import {
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { Known } from '../../plug';
+import type { Known, Live } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
+import type { Which } from '../money/copied';
 import type { Store } from '../store';
 import { readBook } from './read-book';
 import {
@@ -55,6 +56,8 @@ const PAST_ASKED_MOST = 150;
 const LINE_ASKED_MOST = 30;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
+/** The total waits until somebody says whether this is a copy, so after that it is still asked for, at this pace. */
+const AGAIN_MS = 5_000;
 
 type Source = Pick<
   NonNullable<View['copy']>,
@@ -135,8 +138,10 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
   return { at: 'copied', made, found, asks: clearing && refused === 'has_traded' ? CLEAR_ASKS : null, refused: clearing ? no : null };
 }
 
-export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart {
+/** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
+export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
   const now = cell<CopyNow>();
+  const which = cell<Which>();
   let whose: string | null = null;
   let view: View | null = null;
   let pressed: Press | null = null;
@@ -154,6 +159,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
+    which.set({ is: 'known', value: { account: next.stands, copy: next.copy !== null }, at: Date.now() });
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
     if (waits) coming(true);
@@ -206,11 +212,20 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         coming(false);
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
+        if (!pressed || view?.stands !== accountStanding(of)) void later(mine, of);
         return;
       }
       await new Promise((go) => setTimeout(go, EVERY_MS));
       if (mine !== turn) return;
     }
+  }
+
+  async function later(mine: number, of: string): Promise<void> {
+    if (which.read().is === 'loading') which.set({ is: 'unknown', why: NOT_SENT });
+    await new Promise((go) => setTimeout(go, AGAIN_MS));
+    if (mine !== turn) return;
+    await follow(mine, of);
+    if (mine === turn) void awaitPast(mine, of);
   }
 
   /**
@@ -267,6 +282,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const mine = ++turn;
     coming(elsewhere);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
+    which.set({ is: 'loading' });
     if (address === null) return;
     const most = elsewhere ? LOST_MOST : 1;
     void follow(mine, address, most).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
@@ -289,7 +305,23 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   }
 
   let stop: () => void = () => undefined;
+  const watched = <T>(one: Live<T>): Live<T> => ({
+    read: one.read,
+    watch(onChange) {
+      if (watching++ === 0) {
+        const stops = [owner.watch(look), watchAccountTurns(look)];
+        stop = () => stops.forEach((each) => each());
+        look();
+      }
+      const own = one.watch(onChange);
+      return () => {
+        own();
+        if (--watching === 0) stop();
+      };
+    },
+  });
   return {
+    which: watched(which),
     view: readBook,
     books: {
       read: books.read,
@@ -303,21 +335,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         };
       },
     },
-    now: {
-      read: now.read,
-      watch(onChange) {
-        if (watching++ === 0) {
-          const stops = [owner.watch(look), watchAccountTurns(look)];
-          stop = () => stops.forEach((one) => one());
-          look();
-        }
-        const own = now.watch(onChange);
-        return () => {
-          own();
-          if (--watching === 0) stop();
-        };
-      },
-    },
+    now: watched(now),
     async read(from) {
       const before = view?.reading?.id;
       const what = 'book' in from ? { book: from.book } : { address: from.address.slice(0, 200) };

@@ -3,7 +3,7 @@
  * What a move did is written in amounts, so that going back from today's balance through these moves gives the balance of an earlier day.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, compare, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
@@ -327,6 +327,8 @@ export function movedOf(all: Lists): Moved[] {
       id: `withdrawal:${one.nonce}`,
       asset: coinName(one.asset),
       gross: of(one.amount),
+      // what the account paid for it, as its own receipt says: the exchange's fee lies on top of what was asked for
+      cost: add(of(one.amount), known(one.fee)),
       lands: one.networkFee.known ? sub(of(one.amount), of(one.networkFee.value)) : null,
       fee: { asset: coinName(one.asset), inside: known(one.networkFee), beside: known(one.fee) },
       to: one.destination,
@@ -349,6 +351,7 @@ export function movedOf(all: Lists): Moved[] {
           id: one.departureId,
           asset,
           gross: add(lands, inside),
+          cost: add(lands, inside),
           lands,
           fee: { asset: paidIn, inside, beside: sub(paid, inside) },
           to: exits ? null : one.destination,
@@ -361,33 +364,46 @@ export function movedOf(all: Lists): Moved[] {
         };
       }),
   ];
-  for (const one of both.sort((a, b) => a.at - b.at)) {
-    // the network's own list says the same move again, with what arrived
-    const costs = (line: Passed): Scaled => sub(one.lands ?? ZERO, of(line.amount));
-    // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left. A move tells one fee, so where
-    // the exchange took its own in another coin the two stay apart: gone out, and come in
-    const less = one.exits && isDollar(one.asset) && one.fee.asset === one.asset;
-    const came = wallet
-      .filter(
-        (line) =>
-          !used.has(line.id) &&
-          line.sure &&
-          line.way === 'in' &&
-          line.asset === one.asset &&
-          one.lands !== null &&
-          (costs(line) === ZERO || (less && low(line.with) === MADE_ANEW && costs(line) > ZERO && costs(line) <= EXIT_COSTS)) &&
-          line.at >= one.at - HOUR / 12 &&
-          line.at <= one.at + 48 * HOUR &&
-          (one.to === null || low(one.to) === all.address),
-      )
-      // of the same amounts the first: a later one belongs to a later withdrawal
-      .sort((a, b) => compare(costs(a), costs(b)) || a.at - b.at)[0];
-    if (came) used.add(came.id);
+  type Out = (typeof both)[number];
+  // the network's own list says the same move again, with what arrived
+  const costs = (one: Out, line: Passed): Scaled => sub(one.lands ?? ZERO, of(line.amount));
+  // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left. A move tells one fee, so where
+  // the exchange took its own in another coin the two stay apart: gone out, and come in
+  const less = (one: Out) => one.exits && isDollar(one.asset) && one.fee.asset === one.asset;
+  const isIts = (one: Out, line: Passed, exactly: boolean) =>
+    line.sure &&
+    line.way === 'in' &&
+    line.asset === one.asset &&
+    one.lands !== null &&
+    (exactly
+      ? costs(one, line) === ZERO
+      : less(one) && low(line.with) === MADE_ANEW && costs(one, line) > ZERO && costs(one, line) <= EXIT_COSTS) &&
+    line.at <= one.at + 48 * HOUR &&
+    (one.to === null || low(one.to) === all.address);
+  /**
+   * What arrived of each. The newest that left takes the first arrival after it: that way a withdrawal that went to somebody else, or is still
+   * on its way, never takes the arrival of a later one. The amounts can't tell two withdrawals apart, because what the network keeps differs by
+   * a cent from one to the next. Only what is left over then may have come a little before, by a clock that is behind.
+   */
+  const arrived = new Map<Out, Passed>();
+  const newestOut = [...both].sort((a, b) => b.at - a.at);
+  const firstIn = [...wallet].sort((a, b) => a.at - b.at);
+  for (const exactly of [true, false])
+    for (const early of [0, HOUR / 12])
+      for (const one of newestOut) {
+        if (arrived.has(one)) continue;
+        const line = firstIn.find((each) => !used.has(each.id) && each.at >= one.at - early && isIts(one, each, exactly));
+        if (!line) continue;
+        arrived.set(one, line);
+        used.add(line.id);
+      }
+  for (const one of both) {
+    const came = arrived.get(one);
     const spent = !!all.till && low(one.to) === low(all.till);
     const own = spent || came !== undefined || low(one.to) === all.address;
     const end: Where = spent ? 'spending' : 'wallet';
     const never = one.state === 'failed' || one.asking;
-    const paid = add(add(one.fee.inside, one.fee.beside), came && less ? costs(came) : ZERO);
+    const paid = add(add(one.fee.inside, one.fee.beside), came && less(one) ? costs(one, came) : ZERO);
     const lands = came ? of(came.amount) : (one.lands ?? one.gross);
     const state =
       one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done';
@@ -404,7 +420,7 @@ export function movedOf(all: Lists): Moved[] {
       words: `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
       more: own ? (state === 'done' ? 'From trading' : `From trading to ${place}`) : one.to ? `To ${short(one.to)}` : null,
       asset: one.asset,
-      amount: str(own ? lands : -one.gross),
+      amount: str(own ? lands : -one.cost),
       where: 'trading',
       legs: never
         ? []

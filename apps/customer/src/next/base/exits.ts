@@ -8,6 +8,12 @@ import { round } from './dec.ts';
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.restIfStop ?? v?.ifStop ?? null;
 export const atTarget = (v: Preview | null | undefined): Dec | null => v?.restIfTarget ?? v?.ifTarget ?? null;
+/**
+ * Where nobody can read how the trade began, such as one that was copied: what it still gains or loses from the price of now to there. Null where
+ * `atStop` or `atTarget` says it, or nobody knows. A screen always says "from now" beside it.
+ */
+export const aheadAt = (v: Preview | null | undefined, what: 'stop' | 'target'): Dec | null =>
+  (what === 'stop' ? atStop(v) : atTarget(v)) !== null ? null : ((what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null);
 
 /**
  * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
@@ -49,6 +55,16 @@ export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
   at: (stop: string): string => `Stop at ${stop}, about`,
+  ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
   opened: (price: string): string => `The same, opened at ${price}`,
   reach: (price: string): string => `If the stop only fills at ${price}`,
 } as const;
+/** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
+export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
+  if (!v) return null;
+  const { before, after } = v.liquidation;
+  if (v.noLiquidationAfter) return 'No price reaches it';
+  if (after === null) return null;
+  return before === null || before === after ? say(after) : `${say(before)} → ${say(after)}`;
+};
+export const AHEAD_FOOT = 'What the trade still brings there, counted from the price of now, the fee of leaving paid.';

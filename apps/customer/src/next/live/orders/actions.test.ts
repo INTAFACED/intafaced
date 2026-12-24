@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import type { VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueApi, VenuePosition } from '../../../features/trade/venue-api';
 import { accountHeard } from '../../../shared/account-stands';
 import type { Orders } from './engine';
 import { exchange, OWNER, type Exchange, type Fault } from './exchange.testkit';
@@ -59,8 +59,9 @@ describe('close everything', () => {
     // What stood behind both of them comes free, 4,000 and 1,200, and not only what the first one had.
     const { before, after, fee } = made.preview;
     expect(Number(after.marginUsed)).toBe(Number(before.marginUsed) - 5_200);
-    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee), 6);
-    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee), 6);
+    // Both close one step away from the price they stand at: 0.40 and 0.20 beside the fee.
+    expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee) - 0.6, 6);
+    expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee) - 0.6, 6);
     expect(made.words).toBe(
       'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Each stop stays until its position is closed.',
     );
@@ -177,7 +178,53 @@ describe('another account comes to stand behind the wallet', () => {
     expect(await press(tab, close)).toMatchObject({ result: 'accepted' });
     expect(x.held(BTC)).toBe('0');
   });
+
+  // Catches: a copy whose Home tells what became of an order of the account before it, which waits for one that it never sent, or calls it never
+  // sent because its own exchange doesn't know it.
+  it('tells what became of an order only where the account that sent it stands, and asks about it only there', async () => {
+    page();
+    const x = exchange();
+    const [tab, other] = [x.tab(), x.tab()];
+    const stops = [tab.start(), other.start()];
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + 60_000 + seconds * 1_000).toISOString() });
+    const seen = () => [tab, other].map((one) => ({ holds: marketsOf(one.holds), told: marketsOf(one.became) }));
+    stands('1', 0);
+    // One whose answer came late, and one that still has none.
+    x.faults.set(BTC, 'cut after');
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ result: 'unanswered' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    x.faults.clear();
+    x.faults.set(ETH, 'cut before');
+    x.state.settle = false;
+    expect(await press(tab, open(ETH, 'long', '1', '2000'))).toMatchObject({ result: 'unanswered' });
+    other.lookAgain();
+    const own = { holds: [ETH], told: [BTC] };
+    expect(seen()).toEqual([own, own]);
+
+    const asked = vi.spyOn(x.asked.venue as VenueApi, 'orderByClientId');
+    stands('2', 1);
+    x.state.settle = true;
+    const nothing = { holds: [], told: [] };
+    expect(seen()).toEqual([nothing, nothing]);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(asked).not.toHaveBeenCalled();
+    expect(seen()).toEqual([nothing, nothing]);
+    x.faults.clear();
+    expect(await press(tab, open(ETH, 'long', '1', '2000'))).toMatchObject({ result: 'accepted' });
+
+    stands('1', 200);
+    expect(seen()).toEqual([own, own]);
+    await vi.advanceTimersByTimeAsync(180_000);
+    other.lookAgain();
+    expect(seen()).toEqual([tab, other].map(() => ({ holds: [], told: [ETH, BTC] })));
+    for (const stop of stops) stop();
+  });
 });
+const marketsOf = (list: Orders['holds'] | Orders['became']): string[] | string => {
+  const now = list.read();
+  return 'value' in now ? now.value.map((one) => one.market) : now.is;
+};
 
 describe('post only', () => {
   const post = (over = {}) => open(BTC, 'long', '0.4', '44000', { kind: 'limit', price: '45000', lasts: 'maker only', ...over });

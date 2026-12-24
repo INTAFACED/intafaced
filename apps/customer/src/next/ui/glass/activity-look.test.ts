@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { nearly } from './activity-days.tsx';
 import { beganAt, openLamp, type Lit } from './activity-look.ts';
 
 beforeEach(() => void vi.useFakeTimers());
@@ -46,4 +47,17 @@ it('knows from the trades how far back it goes, before the days are read', () =>
   expect(beganAt([{ at: 3 }], [late, old])).toBe(3);
   vi.setSystemTime(1_000);
   expect([beganAt(null, null), beganAt([], []), beganAt(null, [])]).toEqual([1_000, 1_000, 1_000]);
+});
+
+// Catches: "≈−$133,87" beside "Today" in the calendar: the short form was as wide as the whole one.
+it('says a large day in thousands where it has no room for all of it', () => {
+  expect(['-133876.40', '133876', '-99999.60', '-99999.40', '12.40', '12', '-1338764.4'].map(nearly)).toEqual([
+    '≈−$134k',
+    '≈+$134k',
+    '≈−$100k',
+    '≈−$99,999',
+    '≈+$12',
+    '+$12',
+    '≈−$1,339k',
+  ]);
 });

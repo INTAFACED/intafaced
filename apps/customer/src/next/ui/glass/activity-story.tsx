@@ -223,13 +223,12 @@ function Steps({
         .filter((l) => l.what !== 'funding' && l.at >= from && l.at <= to)
         .reverse()
         .map((l) => {
-          const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
           const word = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
           return {
             id: l.id,
             at: l.at,
             word: word.charAt(0).toUpperCase() + word.slice(1),
-            more: x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '',
+            more: sizeAt(m, l.more) ?? plain(l.more ?? ''),
             effect: l.effect,
             end: !open && l.at === to,
           };
@@ -339,7 +338,7 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       <Foot
         market={p.market}
         id={null}
-        more={`Open for ${long(now - from)}${p.stop || p.guardsRead === 'unknown' ? '' : p.fired ? ', its stop fired' : ', without a stop'}`}
+        more={`Open for ${long(now - from)}${p.stop || p.guardsRead === 'unknown' || p.guardsRead === 'old' ? '' : p.fired ? ', its stop fired' : ', without a stop'}`}
       />
     </>
   );
@@ -373,10 +372,16 @@ function Foot({
   );
 }
 
+/** "504 DOGE at 0.049282" out of what the exchange wrote, "504 at 0.049281900000000001". Null: the words say something else, or nobody knows this market any more. */
+function sizeAt(m: Market | null, said: string | null | undefined, coin = ''): string | null {
+  const x = /^([\d.]+) at ([\d.]+)$/.exec(said ?? '');
+  return x && m && `${many(x[1]!, coin ? 8 : 5)}${coin && ` ${coin}`} at ${priced(m, x[2]!)}`;
+}
 export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undefined }): JSX.Element {
   const plug = usePlug(),
     l = of[0]!,
     made = useRecordOf(l.id),
+    m = useMarket(l.market),
     trades = useKnown(everyTrade(plug)) ?? [],
     positions = useKnown(plug.positions) ?? [],
     moves = useKnown(plug.money?.moves) ?? [];
@@ -439,7 +444,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
             ))}
           </>
         ) : l.more && !made ? (
-          <p className="s-said">{plain(l.more)}</p>
+          <p className="s-said">{(l.market && sizeAt(m, l.more, baseOf(plug, l.market))) ?? plain(l.more)}</p>
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
         {/* A coin belongs to no trade: here its order tells itself, as its receipt did. */}

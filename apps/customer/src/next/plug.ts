@@ -136,7 +136,8 @@ export interface Account {
   openProfit: Dec;
   today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %. The last 24 hours, without deposits and withdrawals
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
+   * `aside`: while a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
@@ -380,6 +381,8 @@ export interface Holding {
   bought?: { at: Time; price: Dec; cost: Dec; gain: Dec };
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
   onItsWay?: true;
+  /** Theirs, beside a copied account that stands in trading: a copy is `everything` by itself, so this is in no sum and in no picture of it. */
+  aside?: true;
 }
 /**
  * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also
@@ -474,7 +477,18 @@ export interface Lasts {
 export interface Danger {
   /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
   kind:
-    'no stop' | 'stop fired' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
+    | 'no stop'
+    | 'stop fired'
+    | 'near liquidation'
+    | 'late stop'
+    | 'stop'
+    | 'slip'
+    | 'one way'
+    | 'closed market'
+    | 'funding'
+    | 'crash'
+    | 'weekend'
+    | 'away';
   market: MarketId | null;
   words: string;
   /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */
@@ -641,6 +655,7 @@ export interface Problem {
 export interface Short {
   equity: Dec | null;
   free: Dec | null;
+  /** All that is set aside: the margin behind open trades, and what orders that wait keep. */
   marginUsed: Dec | null;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */

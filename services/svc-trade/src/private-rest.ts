@@ -3,6 +3,7 @@ import type { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { attachApiKeyRotationRoutes, type ApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, tradeTier, type Principal } from '@intafaced/auth';
+import { attachTogether } from './together.js';
 import { attachStatementRoutes, type StatementRestDeps } from './statements/statement-rest.js';
 import { attachAlgoRestRoutes } from './algo/algo-rest.js';
 import { checkAccess } from '@intafaced/config';
@@ -648,6 +649,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     regionOf: (req) => contextFrom(req).region,
   });
   attachStatementRoutes(app, deps.statements, requirePrincipal);
+  attachTogether(app, { requirePrincipal });
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
 
   function tradeAccessDecision(req: FastifyRequest, principal: Principal, kycTier = principal.tier) {

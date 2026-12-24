@@ -62,7 +62,13 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
   let url: string;
   let venueId: string;
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     await seedTestVenue(sim);
     venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
   });

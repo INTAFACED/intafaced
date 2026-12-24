@@ -6,6 +6,7 @@ import {
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
+import { gatherer } from './together';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -110,6 +111,13 @@ export function createApiClient(
   } = {},
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const together = gatherer((url, token) =>
+    fetcher(url, {
+      headers: { authorization: `Bearer ${token}` },
+      credentials: options.credentials ?? 'same-origin',
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+    }),
+  );
   /** A second try that went nowhere leaves the first one as it was: without an answer. */
   const request: typeof ask = async (url, method, schema, input, ...rest) => {
     const result = await ask(url, method, schema, input, ...rest);
@@ -149,7 +157,10 @@ export function createApiClient(
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
     const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
     try {
-      const kept = method === 'GET' ? takePrimed(primedKey(url, token, options.credentials ?? 'same-origin')) : undefined;
+      const kept =
+        method === 'GET'
+          ? (takePrimed(primedKey(url, token, options.credentials ?? 'same-origin')) ?? together(url, token, requestOptions.signal))
+          : undefined;
       const response =
         (kept && (await untilAborted(kept, controller.signal))) ??
         (await fetcher(url, {

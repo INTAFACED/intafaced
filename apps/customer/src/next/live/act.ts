@@ -1,20 +1,25 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } from '../../data/decimal';
 import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
-import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars } from './account';
+import type { Known, MarketId, Short, WhatIf } from '../plug';
+import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { standsAt, standsWith, type Standing } from './figures';
+import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay } from './risk/margin';
 import { derive, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
-const shortOf = (now: Account | null): Short => ({
-  equity: now?.equity ?? null,
-  free: now?.free ?? null,
-  marginUsed: now?.marginUsed ?? null,
-});
-export const standing = (): Short => shortOf(valueOf(account.read()));
+/** What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
+function shortOf(get: Get): Short {
+  const [now, orders, open] = [valueOf(get(account)), orNull(openOrders(get)), orNull(heldPositions(get))];
+  return {
+    equity: now?.equity ?? null,
+    free: now?.free ?? null,
+    marginUsed: orders && open ? setAside({ summary: orNull(summary(get)), orders, positions: open }) : null,
+  };
+}
+export const standing = (): Short => shortOf((one) => one.read());
 
 type Row = Standing & { readonly market: MarketId; readonly mark: string; readonly profit: string };
 
@@ -58,7 +63,7 @@ const ground = derive((get) => {
   const held = valueOf(get(positions)) ?? [];
   return new Ground(
     held,
-    shortOf(valueOf(get(account))),
+    shortOf(get),
     valueOf(get(soFars)),
     { positions: orNull(heldPositions(get)), orders: orNull(openOrders(get)) },
     orNull(get(risked)),

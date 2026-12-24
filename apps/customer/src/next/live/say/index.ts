@@ -1,5 +1,6 @@
 /** "long btc 20 stop 3%": what a line means for the account it is typed in. Nothing here sends anything. */
 import { dec, times, ZERO } from '../../../data/decimal';
+import { isOld } from '../../base/old';
 import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said } from '../../plug';
 import { say } from './reader';
 import { ONE, type Look, type Mine } from './seen';
@@ -50,6 +51,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       };
     }),
     unread: positions === null || holdings === null,
+    old: isOld(deps.positions) || isOld(deps.holdings),
     coins: (holdings ?? []).flatMap((one) => {
       const amount = dec(one.amount) ?? ZERO;
       const market = one.where === 'trading' ? all.find((m) => m.kind === 'spot' && m.base === one.asset && m.quote === 'USDC') : undefined;

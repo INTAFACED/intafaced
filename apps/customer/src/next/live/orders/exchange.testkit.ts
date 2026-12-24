@@ -106,6 +106,10 @@ export function exchange() {
     mode: { mode: 'unified' } as { mode: string; spot?: object[]; perps?: object[] },
     /** The dollars that no trade and no order holds. */
     free: dec('80000')!,
+    /** Whether the account's own figures follow what is open and what waits. Otherwise they stand still. */
+    counts: false,
+    /** How much of that margin it doesn't show yet: the price moved between two reads. */
+    late: '0',
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -404,6 +408,9 @@ export function exchange() {
       ];
     });
   };
+  const behind = () => positions().reduce((sum, one) => add(sum, dec(one.margin)!), ZERO);
+  const inOrders = () =>
+    [...orders.values()].reduce((sum, o) => (live(o) && o.lockedAsset === 'USDC' ? add(sum, dec(o.locked)!) : sum), ZERO);
   const venue = {
     markets: read(() =>
       MARKETS.map((one) => ({
@@ -446,9 +453,10 @@ export function exchange() {
     fundingPayments: read(() => []),
     entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
+      asset: 'USDC',
       equity: '100000',
-      free: str(state.free),
-      usedMargin: '20000',
+      free: str(state.counts ? dec('100000')! - behind() - inOrders() : state.free),
+      usedMargin: state.counts ? str(add(behind(), dec(state.late)!)) : '20000',
       crossAvailable: { known: true, value: '80000' },
     })),
     balances: read(() =>
@@ -484,6 +492,8 @@ export function exchange() {
       });
     },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
+    // As Hyperliquid: it doesn't say beforehand what another leverage changes.
+    leverageChange: async () => ({ ok: false as const, code: 'trade.venue.not_offered', message: 'not offered' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => (state.feeAgreed === 'unread' ? unreadable : as(state.feeAgreed)),
     preview: async (_owner: string, intent: Intent) => {
@@ -688,6 +698,8 @@ export function exchange() {
       free: str(state.free),
       changes: [...changed.values()].map(str),
     }),
+    /** Every dollar it has set aside: behind what is open, and for the orders that wait. */
+    aside: () => str(add(behind(), inOrders())),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
     /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
     fill(id: string, amount: string) {

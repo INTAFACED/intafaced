@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { dec } from '../../../../data/decimal';
+import { accountStanding } from '../../../../shared/account-stands';
 import { formatAmount } from '../../../../shared/money';
 import { useNow } from '../../../../shared/use-now';
 import { useDeviceStored } from '../../../../shared/device-stored';
@@ -16,7 +17,8 @@ import { venueConvertCopy } from './venue-convert-copy';
 
 type PriceAsk = { from: string; to: string; amount: bigint; market: string; side: 'buy' | 'sell' };
 export type SentOrder = { at: string; side: 'buy' | 'sell'; from: string; to: string; amount: string };
-export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder; limit?: true };
+/** `account`: the one it was sent from, where another one can come to stand behind the same address. */
+export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder; limit?: true; account?: string };
 export type NotFilled = { detail: string; at: string; quote: ConvertQuote | null; sent?: SentOrder; coinKept: string | null };
 export type QuoteState =
   | { state: 'idle' }
@@ -49,6 +51,7 @@ function readUnconfirmed(owner: string): Unconfirmed | null {
         return {
           actionKey,
           venueClientOrderId,
+          ...('account' in kept && typeof kept.account === 'string' ? { account: kept.account } : {}),
           ...(sent ? { sent } : {}),
           ...('limit' in kept && kept.limit === true ? { limit: true as const } : {}),
         };
@@ -216,6 +219,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
         return;
       }
       const cloid = prepared.data.prepared.venueClientOrderId ?? '';
+      const stood = accountStanding(owner) ?? undefined;
       const result = await signAndSend(prepared.data);
       if (result.kind === 'message') return setMessage(result.text);
       setReviewing(false);
@@ -225,6 +229,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
           actionKey: prepared.data.actionKey,
           venueClientOrderId: cloid,
           sent: { at: new Date().toISOString(), side, from, to, amount: spend },
+          account: stood,
         });
       if (!result.outcome.accepted)
         return setNotFilled({
@@ -253,6 +258,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
       if ('refusal' in chosen) return setMessage(chosen.refusal.message);
       const prepared = await connected(() => convert.limit({ signer: chosen.signer, owner, from, to, amount, price, limitKey: key }));
       if (!prepared.ok) return setMessage(t('Convert refused', { detail: prepared.message }));
+      const stood = accountStanding(owner) ?? undefined;
       const result = await signAndSend(prepared.data);
       if (result.kind === 'message') return setMessage(result.text);
       const cloid = prepared.data.prepared.venueClientOrderId;
@@ -261,6 +267,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
           actionKey: prepared.data.actionKey,
           venueClientOrderId: cloid ?? '',
           sent: { at: new Date().toISOString(), side, from, to, amount },
+          account: stood,
           limit: true,
         });
       limitKey.current = null;

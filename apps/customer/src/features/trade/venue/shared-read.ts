@@ -7,6 +7,7 @@ import { clearsWithAccount } from '../../../shared/account-stands';
 import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { mayWait, untilBeat } from '../../../shared/together';
 import { isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
@@ -16,6 +17,8 @@ export type SharedRead<T> = {
   reload: () => void;
   live?: boolean;
   lastSaid?: T | null;
+  /** Only about somebody's account: `data` may have changed since (`speaksForNow`), and it is being asked for again. */
+  unsure?: boolean;
 };
 
 export interface LiveRead<T> {
@@ -39,6 +42,8 @@ type Entry = {
   timer: ReturnType<typeof setTimeout> | undefined;
   goodAt: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
+  doubts: ReturnType<typeof setTimeout> | undefined;
+  unsure: boolean;
   asOf: string | null;
   asOfSeenAt: number;
   clocks: Set<() => void>;
@@ -56,6 +61,8 @@ const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
 const QUIET_LIVE_MS = 15_000;
 const CANCEL_RECONCILE_TTL_MS = 10_000;
+/** What an account holds changes on other devices too, so an answer about it speaks for now only this long. */
+const SURE_MS = 10_000;
 const RECONCILE_POLL_MS = 150;
 const MAX_RECONCILE_POLLS = 4;
 const KEPT_MOST = 40;
@@ -144,6 +151,25 @@ export function reconcileCanceledOrders(owner: string, venueClientOrderIds: read
     if (filtered.removed) publish(entry, filtered.data, entry.snapshot.failure);
   }
 }
+
+let lookedSince = 0;
+const lookers = new Set<() => void>();
+/**
+ * Whether what was read about an account at this moment, by this computer's clock, still says what is there. It doesn't once it is old, nor when nobody
+ * looked in between: the page was out of sight, the computer slept or the line was gone. Whoever says that something isn't there asks this first.
+ */
+export function speaksForNow(readAt: number): boolean {
+  const now = Date.now();
+  // this computer's clock was put back
+  if (lookedSince > now) lookedSince = 0;
+  return readAt >= lookedSince && now - readAt < SURE_MS;
+}
+/** Hears when nothing that was read before speaks for now any more. The account is being asked for at that moment. */
+export function onLookAgain(hear: () => void): () => void {
+  lookers.add(hear);
+  return () => void lookers.delete(hear);
+}
+const isAccountKey = (key: string): boolean => /^(?:p|o|b|perps-account-summary):/.test(key);
 
 const isAccountActivityKey = (key: string): boolean => key.startsWith('o:') || key.startsWith('p:');
 const isEmptyValueList = (data: unknown): boolean =>
@@ -332,6 +358,8 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       timer: undefined,
       goodAt: null,
       expiry: undefined,
+      doubts: undefined,
+      unsure: false,
       asOf: null,
       asOfSeenAt: 0,
       clocks: new Set(),
@@ -370,6 +398,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     if (subscriber.current.keepsLastAnswer && newest !== null && own.goodAt !== null) keepLastAnswer(key, newest, own.goodAt);
     stop(own);
     clearTimeout(own.expiry);
+    clearTimeout(own.doubts);
     own.live?.stop();
     own.live = null;
     own.paint.drop();
@@ -392,7 +421,7 @@ function scheduleNext(entry: Entry, waitMs: number) {
     return;
   }
   entry.pausedHidden = false;
-  entry.timer = setTimeout(entry.again, waitMs);
+  entry.timer = setTimeout(entry.again, untilBeat(waitMs));
 }
 
 function rescheduleCadence(key: string) {
@@ -429,6 +458,7 @@ function start(entry: Entry, firstInMs = 0) {
     entry.timer = undefined;
     entry.parked = false;
     entry.pausedHidden = false;
+    mayWait(controller.signal);
     void loop();
   };
   if (firstInMs > 0) scheduleNext(entry, firstInMs);
@@ -506,10 +536,19 @@ clearsWithAccount((owner) => {
   const emptied = [...entries.values()].filter(({ key }) => about(key));
   for (const entry of emptied) {
     clearTimeout(entry.expiry);
+    clearTimeout(entry.doubts);
     entry.paint.drop();
     if (entry.live) entry.live.sinceRead = null;
     const { reload } = entry.snapshot;
-    Object.assign(entry, { expiry: undefined, unpainted: null, goodAt: null, asOf: null, startedFromKept: false, reconcileSoon: false });
+    Object.assign(entry, {
+      expiry: undefined,
+      unpainted: null,
+      goodAt: null,
+      asOf: null,
+      startedFromKept: false,
+      reconcileSoon: false,
+      unsure: false,
+    });
     entry.snapshot = { data: null, failure: null, reload, live: false };
   }
   for (const entry of emptied) restart(entry);
@@ -553,6 +592,7 @@ async function read(entry: Entry, signal: AbortSignal) {
     } else if (result.ok) {
       const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
       entry.goodAt = Date.now();
+      entry.unsure = false;
       entry.startedFromKept = false;
       arm(entry);
       const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
@@ -610,6 +650,7 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
     park(entry, live);
   }
   entry.goodAt = Date.now();
+  entry.unsure = false;
   arm(entry);
   if (justRead) return publish(entry, next, null);
   entry.unpainted = next;
@@ -626,7 +667,31 @@ function expireIfOld(entry: Entry) {
   publish(entry, null, entry.snapshot.failure ?? { ok: false, reason: 'unreachable', code: READ_STALE, message: '' });
 }
 
+/** What it says stays, and says that it may have changed. A stream that is up would have told. */
+function doubt(entry: Entry) {
+  if (entry.unsure || !isAccountKey(entry.key) || entry.live?.up || entry.goodAt === null || speaksForNow(entry.goodAt)) return;
+  entry.unsure = true;
+  publish(entry, newestOf(entry), entry.snapshot.failure);
+}
+
+/** The page is seen again, or its line is back: nobody knows what happened to the account meanwhile, so all of it is asked for at once. */
+function lookAgain() {
+  const now = Date.now();
+  if (lookedSince <= now && now - lookedSince < VENUE_POLL_MS) return;
+  lookedSince = now;
+  const all = [...entries.values()].filter(({ key }) => isAccountKey(key));
+  for (const entry of all) {
+    doubt(entry);
+    restart(entry);
+  }
+  for (const hear of Array.from(lookers)) hear();
+}
+
 function arm(entry: Entry) {
+  if (isAccountKey(entry.key)) {
+    clearTimeout(entry.doubts);
+    if (entry.goodAt !== null) entry.doubts = setTimeout(() => doubt(entry), Math.max(0, entry.goodAt + SURE_MS - Date.now()));
+  }
   clearTimeout(entry.expiry);
   const remaining = entry.goodAt === null ? staleAfter(entry) : Math.max(0, entry.goodAt + staleAfter(entry) - Date.now());
   entry.expiry = setTimeout(() => {
@@ -641,8 +706,10 @@ function arm(entry: Entry) {
 
 let unlink: (() => void) | null = null;
 function watchTheLink(): () => void {
+  let hiddenAt: number | null = pageHidden() ? Date.now() : null;
   const visibilityChanged = () => {
     if (pageHidden()) {
+      hiddenAt ??= Date.now();
       for (const entry of entries.values()) {
         if (entry.timer !== undefined) {
           clearTimeout(entry.timer);
@@ -652,12 +719,19 @@ function watchTheLink(): () => void {
       }
       return;
     }
+    // shorter than the wait between two reads, nothing was missed
+    if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain();
+    hiddenAt = null;
     resumeHidden();
     catchUp();
   };
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', visibilityChanged);
-  const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
+  const stopLink = watchLink((event) => {
+    if (event !== 'woke' && event !== 'online') return;
+    lookAgain();
+    catchUp();
+  });
   const stopMoves = watchAccountMoves(readMoved);
   return () => {
     stopMoves();
@@ -710,8 +784,9 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   const next = share(before.data, data, { stampAt: 'asOf' });
   const nextFailure = sameRefusal(before.failure, failure) ? before.failure : failure;
   const live = entry.live?.up === true;
+  const unsure = entry.unsure && data !== null;
   const stamp = data === before.data ? entry.asOf : stampOf(data);
-  if (next === before.data && nextFailure === before.failure && live === (before.live === true)) {
+  if (next === before.data && nextFailure === before.failure && live === (before.live === true) && unsure === (before.unsure === true)) {
     if (stamp !== null && stamp !== entry.asOf) {
       stampWith(entry, stamp);
       for (const clock of entry.clocks) clock();
@@ -720,7 +795,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   }
   stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
-  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid };
+  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
   notifyActivity(entry.key);

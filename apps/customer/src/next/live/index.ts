@@ -6,7 +6,7 @@ import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { arrive, pageSession } from '../../features/session/page-session';
-import { reloadVenueReads } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
@@ -26,6 +26,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import { asksWhich } from './money/copied';
 import { EVERYTHING } from './money/lists';
 import { moneyWith } from './money/rooms';
 import { pastComes, standsAnew } from './money/settled';
@@ -81,6 +82,8 @@ const orders = createOrders({
   },
   standing,
   whole: account.whole,
+  speaks: speaksForNow,
+  onLookAgain,
   depth: market.depth,
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),
@@ -382,7 +385,7 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
-const ownCopy = createCopy({
+const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
   changed() {
@@ -392,6 +395,7 @@ const ownCopy = createCopy({
   },
   coming: pastComes,
 });
+asksWhich(which);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {

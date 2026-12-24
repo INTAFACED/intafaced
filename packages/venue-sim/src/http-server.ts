@@ -930,6 +930,7 @@ async function route(
     case '/test/switches': {
       if (typeof body.venueDown === 'boolean') sim.switches.venueDown = body.venueDown;
       if (typeof body.unlistPerpetuals === 'boolean') sim.switches.unlistPerpetuals = body.unlistPerpetuals;
+      if (typeof body.mergesSameId === 'boolean') sim.switches.mergesSameId = body.mergesSameId;
       if (typeof body.builderTotalsUnknown === 'boolean') sim.switches.builderTotalsUnknown = body.builderTotalsUnknown;
       if (body.declaredAgentPermissionReach !== undefined) {
         const reach = body.declaredAgentPermissionReach;
@@ -1033,6 +1034,7 @@ async function route(
       return {
         venueDown: sim.switches.venueDown,
         unlistPerpetuals: sim.switches.unlistPerpetuals,
+        mergesSameId: sim.switches.mergesSameId,
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         subAccountVolume: sim.venue.subAccountVolume ?? null,
@@ -1684,6 +1686,7 @@ export interface StartTestVenueOptions {
   readonly deposit?: UserVenueDepositRoute | null;
   readonly realVenue?: UserVenueNotOffered;
   readonly weightBudgetPerMinute?: number | null;
+  readonly mergesSameId?: boolean;
 }
 
 const SCHEDULED_CANCEL_SWEEP_MS = 250;
@@ -1710,6 +1713,7 @@ export async function startTestVenueServer(
     ...(opts.positionMoves ? { positionMoves: true } : {}),
     ...(opts.realVenue ? { realVenue: opts.realVenue } : {}),
     ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
+    ...(opts.mergesSameId !== undefined ? { switches: { mergesSameId: opts.mergesSameId } } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
   let sweep: ReturnType<typeof setInterval> | null = null;

@@ -10,8 +10,9 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
-import { usePrices } from '../../base/prices.ts';
+import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
@@ -38,6 +39,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
+import { Beside } from '../columns/beside.tsx';
 import { Brings, moveLines, sharesOf, soon, swapped } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
@@ -311,7 +313,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useLines(plug);
   useLeft();
   const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
-    holdings = known(plug.holdings.read()),
+    has = known(plug.holdings.read()),
+    holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(plug),
@@ -436,6 +439,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {dollars.map((h) => (
             <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
           ))}
+          {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
       <Watch mine={mine} />
@@ -469,7 +473,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 }
 
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
-  const p = usePrices(useLive(plug.quotes)),
+  const p = usePrices(useLive(plug.quotes), useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);
@@ -661,7 +665,7 @@ const Have = memo(function Have({
 }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
-    lies = (x: Holding): boolean => x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
+    lies = (x: Holding): boolean => !x.aside && x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
     all = (
       useSaid(plug.holdings, (l) =>
         l
@@ -747,11 +751,11 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
     mine = (
       useSaid(plug.holdings, (l) =>
         l
-          .filter((h) => of.some(([a]) => a === h.asset))
+          .filter((h) => !h.aside && of.some(([a]) => a === h.asset))
           .map((h) => h.asset + cash(h.value) + cash(h.day))
           .join(),
       ) ?? []
-    ).filter((h) => of.some(([a]) => a === h.asset)),
+    ).filter((h) => !h.aside && of.some(([a]) => a === h.asset)),
     sum = (k: 'value' | 'day'): Dec | null =>
       mine.length && mine.every((h) => h[k]) ? mine.map((h) => h[k]!).reduce((a, b) => add(a, b)) : null,
     worth = sum('value'),
@@ -1101,7 +1105,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Your trades, fees inside"
+              name="Your trades and other fees"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />

@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, atStop, stopOf, targetOf } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -138,12 +138,14 @@ export function Ends({
   const stop = stopOf(v),
     target = targetOf(v),
     s = stop.at,
-    t = target.at;
+    t = target.at,
+    far = s ? aheadAt(v, 'stop') : null,
+    near = t ? aheadAt(v, 'target') : null;
   return (
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
-        <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
+        <strong className={s ? tone(stop.makes ?? far) : 'warn'}>{s ? makes(stop.makes ?? far) : 'None'}</strong>
         <small>
           {s
             ? [
@@ -158,15 +160,17 @@ export function Ends({
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
           <span>Target</span>
-          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <strong className={t ? tone(target.makes ?? near) : ''}>{t ? makes(target.makes ?? near) : 'None'}</strong>
           <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
         </div>
       )}
       {old && (s || t) ? (
         <p>
-          {v.effect === 'shrinks'
-            ? 'What is left of the trade brings this, counted from where you got in. What you take out now comes on top.'
-            : 'What the trade makes there, counted from where you got in and not from now.'}
+          {far || near
+            ? AHEAD_FOOT
+            : v.effect === 'shrinks'
+              ? 'What is left of the trade brings this, counted from where you got in. What you take out now comes on top.'
+              : 'What the trade makes there, counted from where you got in and not from now.'}
         </p>
       ) : null}
     </div>
@@ -191,9 +195,27 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     market,
     lines: [
       ...others(all).filter((l) => !(stop && l.kind === 'stop') && !(target && l.kind === 'target')),
-      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(ends[0].makes)}`, kind: 'stop' as const, bright: true }] : []),
+      ...(stop
+        ? [
+            {
+              id: 'new:stop',
+              price: stop,
+              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}`.trim(),
+              kind: 'stop' as const,
+              bright: true,
+            },
+          ]
+        : []),
       ...(target
-        ? [{ id: 'new:target', price: target, word: `Target ${makes(ends[1].makes)}`, kind: 'target' as const, bright: true }]
+        ? [
+            {
+              id: 'new:target',
+              price: target,
+              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}`.trim(),
+              kind: 'target' as const,
+              bright: true,
+            },
+          ]
         : []),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
@@ -262,6 +284,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       );
   };
   const v = r?.preview,
+    ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
     cuts = useCuts(draft, v),
@@ -358,9 +381,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
             </>
           ) : (
             <>
-              {v.liquidation.after || v.noLiquidationAfter ? (
-                <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
-              ) : null}
+              {ends ? <Tell name="Liquidation">{ends}</Tell> : null}
               <div className="tell head">
                 <span>Your trading account</span>
                 <small>now</small>
@@ -584,8 +605,8 @@ const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Elem
   </>
 );
 /** The answer was lost: this page stays until the engine knows, and then says it. It never says by itself that something went through. */
-export function Lost({ market, words, since }: { market: string | null; words: string; since: number }): JSX.Element {
-  const { all, told, name, sub } = useLost(market, since);
+export function Lost({ market, words, since, only }: { market: string | null; words: string; since: number; only?: boolean }): JSX.Element {
+  const { all, told, name, sub } = useLost(market, since, only);
   return (
     <div className={`slip${all ? '' : ' bad'}`} role="status">
       <i className={`mark${all ? ' plain' : ''}`}>
@@ -600,7 +621,7 @@ export function Lost({ market, words, since }: { market: string | null; words: s
   );
 }
 /** The same page from Home, and after a reload. */
-export function LostIs(p: { market: string; words: string; since: number }): JSX.Element {
+export function LostIs(p: { market: string; words: string; since: number; only?: boolean }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, p.market);
   return (

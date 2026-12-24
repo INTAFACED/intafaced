@@ -6,6 +6,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
+import { isOld } from '../old.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
@@ -442,7 +443,11 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
     ],
     done: (v) => {
       const now = list(s.plug.orders).find((x) => x.id === o.id);
-      if (!now) return { field: 'price', words: 'This order isn’t open any more.' };
+      if (!now)
+        return {
+          field: 'price',
+          words: isOld(s.plug.orders) ? 'Your orders are being checked. Try again in a moment.' : 'This order isn’t open any more.',
+        };
       const p = amountOf(v['price'] ?? ''),
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };

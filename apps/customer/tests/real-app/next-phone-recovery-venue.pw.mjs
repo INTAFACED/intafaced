@@ -8,6 +8,7 @@ import { expectFront, openWallet } from './next-front.mjs';
 import { button, coin, allow, openReview } from './next-phone.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
 const run = nextVenue('phone-recovery');
@@ -87,19 +88,25 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     return { hold, dialog };
   };
   const reviewedSize = (dialog) => dialog.getByText('Size', { exact: true }).locator('..').locator('b');
-  const fill = async (name, value) => {
-    const field = page.getByRole('textbox', { name });
+  const fill = async (scope, name, value) => {
+    const field = scope.getByRole('textbox', { name });
+    // A fill can start while the sheet is sliding in. Tap waits for a stable field. In #17954 Worth was
+    // empty after both prices were entered, so Review stayed disabled before the first permission.
+    await field.tap(wait);
+    await expect(field).toBeFocused(wait);
     await field.fill(value);
     await field.blur();
+    await expect(field).toHaveValue(value, wait);
   };
   await signIn(page, run.read().listed, '/verification');
   await coin(page);
   await button(bitcoin(page), 'Long').tap();
-  await fill(/^Worth/, '607');
-  await fill('Stop, a price', '57000');
-  await fill('Target, a price', '63000');
+  const ticket = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+  await fill(ticket, /^Worth/, '607');
+  await fill(ticket, 'Stop, a price', '57000');
+  await fill(ticket, 'Target, a price', '63000');
   const asked = new Set();
-  await review(page.getByRole('dialog', { name: 'Long Bitcoin', exact: true }), asked);
+  await review(ticket, asked);
   const entry = await confirm('long BTC', asked);
   await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
   await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
@@ -156,9 +163,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     if (await giveAccess.isVisible()) {
       await giveAccess.tap(wait);
       const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
-      const worth = form.getByRole('textbox', { name: /^Worth/ });
-      await worth.fill('607');
-      await worth.blur();
+      await fill(form, /^Worth/, '607');
       await openWallet(second, 'tap');
       await expect(button(details, 'Move stop')).toBeVisible(wait);
       await button(form, 'Close this page').tap(wait);
@@ -172,13 +177,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   }
   // The second tab can renew sign-in. Wait for a read begun here after it closes before asking for a new permission (#17651).
   await page.waitForRequest(async (request) => {
-    const url = new URL(request.url());
-    return (
-      request.method() === 'GET' &&
-      url.pathname === '/api/v1/venue/session' &&
-      url.searchParams.get('owner') === owner &&
-      (await request.response())?.ok() === true
-    );
+    const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
+    if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
+    const response = await request.response();
+    return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
   }, wait);
   const closeSheets = async () => {
     const close = button(page, 'Close this page');
@@ -206,7 +208,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const panel = bitcoin(page);
     if (what === 'target') await button(panel, 'More').tap();
     await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
-    await fill(what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
+    await fill(page, what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
     await review(
       page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if it falls to|when it reaches)/ }) }),
       edited,

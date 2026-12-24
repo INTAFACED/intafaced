@@ -64,6 +64,8 @@ export interface Place {
   /** `unknown`: it couldn't be read. Its figures are then the last ones known, or zero with a line in `gaps`: never show them alone. */
   read: 'known' | 'old' | 'unknown';
   at: Time;
+  /** Beside a copied account, and so not in `account.everything` (`Holding.aside`). */
+  aside?: true;
 }
 /** Something the total doesn't count, because it couldn't be read or has no price. One gap never hides the rest. */
 export interface Gap {
@@ -74,6 +76,8 @@ export interface Gap {
   asset: string | null;
   amount: Dec | null;
   since: Time;
+  /** It lies beside a copied account, so the total is whole without it. */
+  aside?: true;
 }
 
 /**
@@ -349,6 +353,8 @@ export interface Line extends Event {
   /** The fee inside it, positive. Null: not known. */
   fee: Dec | null;
   where: Where | null;
+  /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
+  aside?: true;
   move?: string;
   trade?: string;
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */

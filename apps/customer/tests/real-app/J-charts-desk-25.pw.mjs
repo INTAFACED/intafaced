@@ -20,6 +20,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { confirmArm } from './venue-exits.mjs';
+import { asksOf, nextReads } from './gathered.mjs';
 
 // J-charts-desk-25 "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown,
 // size in dollars and sounds", in the running app. One test per step, titled "J-charts-desk-25 #<n>", run in order in one
@@ -129,10 +130,7 @@ const row = () => page.getByTestId('venue-positions').locator(`tr[data-symbol="$
 /** Every note the browser has been asked to play since the page opened, in order. */
 const notes = () => page.evaluate(() => [...window.__deskNotes]);
 /** The desk's next `n` reads of the account's fills from the venue: each one would play a fill not yet heard. */
-async function fillsReads(n) {
-  for (let i = 0; i < n; i += 1)
-    await page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/venue/fills') && r.ok(), { timeout: 30_000 });
-}
+const fillsReads = (n) => nextReads(page, 'fills', n);
 
 async function connectedAt(path) {
   const s = state();
@@ -403,8 +401,9 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
   // The chart's interval, as the desk asks the venue for its candles.
   const asked = [];
   const listen = (r) => {
-    const url = new URL(r.url());
-    if (url.pathname.endsWith('/venue/candles') && url.searchParams.get('symbol') === SYMBOL) asked.push(url.searchParams.get('interval'));
+    for (const url of asksOf(r.url()))
+      if (url.pathname.endsWith('/venue/candles') && url.searchParams.get('symbol') === SYMBOL)
+        asked.push(url.searchParams.get('interval'));
   };
   page.on('request', listen);
   await page.goto(DESK);

@@ -134,13 +134,17 @@ function Details({ sealed }: { sealed: Reviewed }) {
           <Pair name="Our fee">{cash(v.feeParts.platform)}</Pair>
         </>
       )}
-      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage' || d.do === 'margin') && (
+      {(d.do === 'open' ||
+        d.do === 'flip' ||
+        d.do === 'leverage' ||
+        d.do === 'margin' ||
+        (d.do === 'close' && (v.liquidation.after || v.noLiquidationAfter))) && (
         <Pair name="Liquidation">
-          {v.liquidation.before && price(v.liquidation.before) + ' → '}
+          {v.liquidation.before && v.liquidation.before !== v.liquidation.after && price(v.liquidation.before) + ' → '}
           {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
         </Pair>
       )}
-      <Pair name="Margin used">
+      <Pair name="Set aside">
         {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
       </Pair>
       <Pair name="Equity">

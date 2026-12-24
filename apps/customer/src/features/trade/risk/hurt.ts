@@ -64,7 +64,7 @@ const USDC = 'USDC';
 /** The account that is the exchange's own, not one market operator's: the one `crossAvailable` speaks about. */
 export const MAIN = `shared:${USDC}`;
 
-export function tiersOf(market: HurtMarket | null): readonly DeductedMarginTier[] | null {
+export function tiersOf(market: Pick<HurtMarket, 'marginTiers'> | null): readonly DeductedMarginTier[] | null {
   const tiers = market?.marginTiers?.known ? market.marginTiers.value : [];
   const read = tiers.flatMap((tier): DeductedMarginTier[] => {
     const rate = dec(tier.maintenanceRate);

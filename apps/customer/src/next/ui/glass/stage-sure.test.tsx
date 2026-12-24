@@ -9,6 +9,7 @@ import type {
   Draft,
   Exit,
   Hold,
+  Holding,
   Known,
   Live,
   Market,
@@ -19,13 +20,15 @@ import type {
   Told,
   Trade,
 } from '../../plug.ts';
-import type { Copied, CopyNow, CopyPart } from '../../plug/copy.ts';
-import { useFirst } from '../first/entry.ts';
+import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy.ts';
+import { FirstHome, ReadLine } from '../first/book.tsx';
+import { useFirst, type First } from '../first/entry.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { received, type Page } from '../columns/trail.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -104,6 +107,29 @@ test('the page behind that line on Home never says that an order without an answ
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It did arrive.');
   expect(box.textContent).not.toContain('Another one.');
+});
+
+// Catches: "See" beside "3 SOL at 52" that opened with what became of "4 SOL at 51", and took both off Home as read.
+test('"See" on one of several received orders tells about that one, and leaves the others on Home', () => {
+  const at = Date.now();
+  const did = (n: number, size: string): Told => ({
+    market: 'SOL-PERP',
+    at: at - n * 1000,
+    reached: true,
+    whole: true,
+    words: `Your order did reach the exchange and rests there: ${size} SOL.`,
+  });
+  const became = cell<readonly Told[]>([did(1, '4'), did(2, '3'), did(3, '2')]);
+  // Another order in that market has no answer yet: that is no word about this one.
+  holds.set([{ market: 'SOL-PERP', since: at } as Hold]);
+  const lines = () => received(partial<Plug>({ markets: cell([]), became }));
+  const three = lines().find((x) => x.says?.includes('3 SOL'))!;
+  expect(three.page.k).toBe('lost');
+  draw(<LostIs {...(three.page as Extract<Page, { k: 'lost' }>)} />, { became, told: became });
+  expect(box.textContent).toContain('There is an answer now');
+  expect(box.textContent).toContain('rests there: 3 SOL');
+  expect(box.textContent).not.toMatch(/4 SOL|2 SOL/);
+  expect(lines().map((x) => x.says?.match(/\d SOL/)?.[0])).toEqual(['4 SOL', '2 SOL']);
 });
 
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
@@ -370,10 +396,58 @@ test('a recent practice copy reopens until dismissed, and a later copy can tell 
   };
   const now = Date.now();
   expect(read(now - 3_600_000)).toBe('Close reading');
+  // A second Escape after the form disappears used to dismiss the entire reading, even on the next visit.
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  expect(box.textContent).toBe('Close reading');
+  expect(read(now - 3_600_000)).toBe('Close reading');
   act(() => box.querySelector('button')!.click());
   expect(read(now - 3_600_000)).toBe('Home');
   expect(read(now - 1_000)).toBe('Close reading');
   expect(read(now - 25 * 3_600_000)).toBe('Home');
+});
+
+// Catches: a visitor tests a fall, signs up and sees the hypothetical loss as the first balance of the copy.
+test('a price move only projects the balance in the account where it was tried', () => {
+  const found = partial<Found>({ address: 'TEST', history: null });
+  const made = partial<Copied>({ address: found.address, copied: 10 });
+  const copy = partial<CopyPart>({ view: (plug) => ({ ...plug }) });
+  const past = cell([]);
+  const showAccount = (visitor: boolean, copied: boolean) => {
+    const now: CopyNow = copied
+      ? { at: 'copied', made, found, asks: null, refused: null }
+      : { at: 'read', made: null, found, visiting: true, asks: null, refused: null };
+    const first = partial<First>({ active: true, visitor, copied, now, copy });
+    draw(
+      <FirstHome first={first}>
+        <ReadLine phone />
+      </FirstHome>,
+      {
+        account: cell(partial<Account>({ everything: '100' })),
+        holdings: cell([partial<Holding>({ asset: 'ETH', value: '100' })]),
+        quotes: cell({}),
+        worth: () => past,
+      },
+    );
+  };
+  const slider = () => box.querySelector('[role=slider]')!;
+  const fall = () => {
+    act(() => {
+      slider().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(box.textContent).toContain('You would have$99.00');
+  };
+  showAccount(true, false);
+  fall();
+  showAccount(false, false);
+  expect(box.textContent).toContain('Everything you have$100.00');
+  fall();
+  showAccount(false, true);
+  expect(box.textContent).toContain('Everything you have$100.00');
+  expect(slider().getAttribute('aria-valuenow')).toBe('0');
+  fall();
 });
 
 // Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.
@@ -576,6 +650,26 @@ test('Activity tells a coin that was bought or sold as its receipt did', () => {
     },
   );
   for (const says of ['Filled504 DOGE at 0.05', 'You got, after the fee$25.18']) expect(sold).toContain(says);
+  // Its order can't be read any more: size and price are still written for a person, not with all the digits of the exchange.
+  draw(
+    <Story
+      of={[
+        partial<Line>({
+          id: 'b',
+          at: SENT,
+          market,
+          what: 'trade',
+          words: 'DOGE sold',
+          more: '38977 at 0.076865205428842651',
+          effect: '97.99',
+          fee: '2.1',
+        }),
+      ]}
+      trade={undefined}
+    />,
+    { markets, trades: cell([]), records: cell([]) },
+  );
+  expect(box.querySelector('.s-said')?.textContent).toBe('38,977 DOGE at 0.076865');
 });
 
 // Catches: a trade paying funding more than a hundred times whose first payments disappear from its detail.

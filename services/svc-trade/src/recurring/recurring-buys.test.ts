@@ -59,7 +59,13 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
   let url: string;
   let venueId: string;
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     await seedTestVenue(sim);
     venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
   });
