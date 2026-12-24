@@ -7,7 +7,7 @@ import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } f
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
-import { Brings, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, moveLines, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -65,9 +65,7 @@ export function useLines(plug: Plug): void {
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(seenOf(plug).holdings, lines);
-  usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
-    m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
-  );
+  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
   usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
     a.list.map((x) => x.id + x.state).join(),
@@ -111,7 +109,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
-  const need = reading?.snapshot ? [] : needs(plug),
+  const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
     visits = useVisits(under) && !reading,

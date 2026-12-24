@@ -21,7 +21,7 @@ export const pastPricesProcedure = (venues: PastPriceDoors | null | undefined) =
       const { asOf, value } = await (await venues.door()).pastPrices(input);
       return {
         asOf: asOf.toISOString(),
-        markets: Object.fromEntries(value.map(({ symbol, from, ...lists }) => [symbol, { from: from.toISOString(), ...lists }])),
+        markets: Object.fromEntries(value.map(({ symbol, openAt, ...lists }) => [symbol, { from: openAt.toISOString(), ...lists }])),
       };
     },
     { refusalOf: tradeRefusal, checks: venueChecks },

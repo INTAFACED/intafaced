@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { router } from '@intafaced/contracts/trpc';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { pastPricesOf, VenueRefusalError, type UserVenue } from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, pastPricesOf, VenueRefusalError, type UserVenue } from '@intafaced/venue-contracts';
 import { pastPricesProcedure } from './past-prices.js';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
 import { UserVenueRouter } from './venue-router.js';
@@ -62,12 +62,19 @@ it('leaves out a market that can’t be read, and asks the exchange once where i
   };
   expect(Object.keys((await asked(() => withReads({ candles })).ask()).markets)).toEqual(['ETH-PERP']);
 
+  // one that never answers doesn't keep the others
+  const silent: UserVenue['candles'] = async (symbol, ...rest) =>
+    symbol === 'BTC-USDC' ? new Promise(() => undefined) : (await kit.connect()).candles!(symbol, ...rest);
+  expect(Object.keys((await asked(() => withReads({ candles: silent })).ask()).markets)).toEqual(['ETH-PERP']);
+
   let questions = 0;
   const day = Date.parse('2026-12-10T00:00:00Z');
   const pastPrices: UserVenue['pastPrices'] = async (symbols, every) => {
     questions += 1;
     const bar = { openMs: day, open: '1.5', high: '2', low: '1', close: '1.25' };
-    return { venueId: 'x', asOf: new Date(kit.clock), value: symbols.map((symbol) => pastPricesOf(symbol, every, [bar])) };
+    const told = { venueId: 'x', asOf: new Date(kit.clock), value: symbols.map((symbol) => pastPricesOf(symbol, every, [bar])) };
+    // As it comes from an exchange that runs elsewhere: a time that stays text there made every answer an error.
+    return decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(told))));
   };
   const { markets } = await asked(() =>
     withReads({ pastPrices, candles: async () => Promise.reject(new Error('asked one by one')) }),

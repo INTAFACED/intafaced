@@ -178,11 +178,21 @@ it('the past comes behind the copy, and once it is there everything is read agai
   const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
   const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
-  const { part, sent, seen, changed, waits } = page([none, made(coming), made(coming), made(here)]);
+  const history = [
+    { at: '2026-12-20T12:00:00.000Z', worth: '5000' },
+    { at: source.at, worth: '7050' },
+  ];
+  const { part, sent, seen, changed, waits } = page([
+    none,
+    { ...made(coming), reading: { ...done, found: { ...found!, history } } },
+    { ...made(coming), reading: null },
+    { ...made(here), reading: null },
+  ]);
   await pass();
   expect(await part.read({ address: THERE })).toMatchObject({ made: { past: { state: 'coming' } } });
   await pass(30_000);
   expect(seen.at(-1)).toMatchObject({
+    found: { history: { points: [{ v: 5000 }, { v: 7050 }] } },
     made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in coins we don’t have yet didn’t.' } },
   });
   expect(changed).toHaveBeenCalledTimes(2);

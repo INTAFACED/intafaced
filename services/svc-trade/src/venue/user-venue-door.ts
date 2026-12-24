@@ -92,6 +92,7 @@ import {
   type VenueCandleInterval,
   type VenueCandleQuery,
   type VenuePastPrices,
+  atMost,
   pastPricesOf,
   orderWorthAtMost,
   withOwnOrderLabel,
@@ -1924,7 +1925,7 @@ export class UserVenueDoor {
   }
 
   /**
-   * The newest candles of several markets in one answer. One that isn't listed or can't be read right now is left out: whoever
+   * The newest candles of several markets in one answer. One that isn't listed or can't be read soon is left out: whoever
    * needs it asks for its own candles and hears why.
    */
   async pastPrices(ask: PastPricesAsk): Promise<{ readonly asOf: Date; readonly value: readonly VenuePastPrices[] }> {
@@ -4293,6 +4294,8 @@ interface PastPricesAsk {
 }
 /** As many as an exchange is asked for at once. */
 const AT_ONCE = 4;
+/** What isn't here by then is left out, so that one slow market doesn't keep all the others. */
+const ONE_BY_ONE_WAITS_MS = 1_500;
 /** The same from an exchange that tells of one market at a time. */
 async function pastPricesOneByOne(venue: UserVenue, { symbols, every, count }: PastPricesAsk, now: Date) {
   const left = [...symbols];
@@ -4317,8 +4320,9 @@ async function pastPricesOneByOne(venue: UserVenue, { symbols, every, count }: P
       }
     }
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
-  return { asOf, value };
+  await atMost(ONE_BY_ONE_WAITS_MS, Promise.all(Array.from({ length: AT_ONCE }, work)));
+  left.length = 0;
+  return { asOf, value: [...value] };
 }
 
 const NOTHING_TOLD: ReadonlyMap<string, AsOf<VenueSpotNow>> = new Map();

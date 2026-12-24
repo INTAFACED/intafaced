@@ -1,6 +1,6 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
-import type { Live, Plug } from '../../plug.ts';
+import type { Danger, Live, Plug } from '../../plug.ts';
 import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
 import { closesWhat, guarded } from './sure.tsx';
@@ -90,4 +90,23 @@ it('never calls an order received when only something beside it arrived', () => 
   expect(needs(plug).map((x) => [x.words, x.says])).toEqual([
     [expect.stringMatching(/^BTC: an answer came at \d\d:\d\d$/), 'See what became of it'],
   ]);
+});
+
+// Catches: a second loss scenario for the same missing stop, or an unanswered order hidden with it.
+it('Home omits just the repair its main sentence already names', () => {
+  const is = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+  const risk = (market: string): Danger => ({
+    kind: 'no stop',
+    market,
+    words: 'No stop',
+    cost: null,
+    fix: { do: 'protect', market, stop: '50', target: 'keep' },
+  });
+  const plug = {
+    markets: is([]),
+    dangers: is([risk('SOL-PERP'), risk('BTC-PERP')]),
+    holds: is([{ market: 'SOL-PERP', since: 1, words: 'No answer yet.' }]),
+  } as Partial<Plug> as Plug;
+  expect(needs(plug, 'need:no stop:SOL-PERP').map((item) => item.id)).toEqual(['need:held:SOL-PERP:1', 'need:no stop:BTC-PERP']);
+  expect(needs(plug)).toHaveLength(3);
 });

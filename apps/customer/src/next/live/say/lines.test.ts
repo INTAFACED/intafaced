@@ -1047,6 +1047,14 @@ describe('while the positions can’t be read', () => {
     });
 });
 
+// Catches: "remove the stop on my hype" opening nothing (seen on the beta), where "cancel" already takes it away.
+describe('taking something away in the other words for it', () => {
+  for (const word of ['cancel', 'remove', 'delete']) {
+    reads(`${word} my btc order`, { do: 'cancel', orders: 'all', market: 'BTC-PERP' });
+    reads(`${word} the stop on btc`, { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' });
+  }
+});
+
 // Catches: "add 200 margin" read as a larger trade, or an amount that goes the other way.
 describe('the margin behind a trade', () => {
   const into = (amount: string, market = 'BTC-PERP') => ({ do: 'margin', market, change: 'add', amount });

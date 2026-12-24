@@ -161,7 +161,14 @@ export function readBook(plug: Plug, found: Found): Plug {
       at,
     ),
     whatIf: (prices: Record<string, string>) => whatIf(prices, after),
-    reading: readingOf({ at, trades: rows, coins: holdings, account: after.account, whatIf: (prices) => whatIf(prices, after) }),
+    reading: readingOf({
+      at,
+      borrowed: !found.address,
+      trades: rows,
+      coins: holdings,
+      account: after.account,
+      whatIf: (prices) => whatIf(prices, after),
+    }),
   });
   return reader;
 }

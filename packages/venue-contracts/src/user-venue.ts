@@ -1457,8 +1457,8 @@ export interface VenueCandle {
 export interface VenuePastPrices {
   readonly symbol: string;
   /** When its oldest candle opened. */
-  readonly from: Date;
-  /** How many candle lengths after `from` each one opened. A time in which nobody traded has none. */
+  readonly openAt: Date;
+  /** How many candle lengths after `openAt` each one opened. A time in which nobody traded has none. */
   readonly at: string;
   readonly open: string;
   readonly high: string;
@@ -1743,7 +1743,7 @@ export interface UserVenue {
 
   candles?(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>>;
 
-  /** The newest `limit` candles of each market in one answer. One that can't be read right now is left out. */
+  /** The newest `limit` candles of each market in one answer. One that can't be read right now, or not soon, is left out: the others don't wait for it. */
   pastPrices?(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>>;
 
   prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;

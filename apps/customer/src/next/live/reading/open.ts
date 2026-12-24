@@ -10,6 +10,8 @@ import { coinOf } from '../orders/words';
 import * as say from './words';
 
 export interface Open {
+  /** A public example, before anyone has made it their practice account. */
+  readonly borrowed?: boolean;
   readonly trades: readonly Position[];
   /** Everything they own, wherever it lies. Null: not known now, so nothing is said about a move that it would change. */
   readonly coins: readonly Holding[] | null;
@@ -50,7 +52,7 @@ const stopped = (one: Position) => one.stop !== null && one.stop.covers === unde
 /** Beside a trade twenty times its size, one with a margin of its own can cost hardly anything: that margin is all it takes. A shared one takes everything. */
 const small = (one: Position, trades: readonly Position[]) =>
   one.marginMode === 'isolated' && trades.some((x) => (dec(x.value) ?? ZERO) >= 20n * (dec(one.value) ?? ZERO) && x !== one);
-function nearLiquidation({ trades, moves }: Open): Finding | null {
+function nearLiquidation({ trades, moves, borrowed }: Open): Finding | null {
   const near = trades
     .flatMap((one) => {
       const room = one.noLiquidation || one.liquidation === null || stopped(one) ? null : dec(one.room);
@@ -65,7 +67,7 @@ function nearLiquidation({ trades, moves }: Open): Finding | null {
   return found(
     {
       id: 'near liquidation',
-      words: say.nearWords({ coin, room }),
+      words: say.nearWords({ coin, room }, borrowed),
       how: days.length > 0 ? say.oftenHow({ coin, side: one.side, times: often, days: days.length }) : say.HOW.now,
       figures: [
         { name: 'Away', amount: str(room), in: 'share', market: one.market },
@@ -80,7 +82,7 @@ function nearLiquidation({ trades, moves }: Open): Finding | null {
     one,
   );
 }
-function weakStop({ trades, weak }: Open, why: 'late' | 'limit'): Finding | null {
+function weakStop({ trades, weak, borrowed }: Open, why: 'late' | 'limit'): Finding | null {
   const one = trades.find((x) => weak(x.market)?.why === why);
   const stop = one && weak(one.market);
   if (!one || !stop) return null;
@@ -88,7 +90,7 @@ function weakStop({ trades, weak }: Open, why: 'late' | 'limit'): Finding | null
   return found(
     {
       id: `${why} stop`,
-      words: why === 'late' ? say.lateWords(about) : say.limitWords(about),
+      words: why === 'late' ? say.lateWords(about, borrowed) : say.limitWords(about, borrowed),
       how: why === 'late' ? say.HOW.late : say.HOW.limit,
       figures: [{ name: 'Your stop', amount: stop.price, in: 'price', market: one.market }],
       urgent: why === 'late',
@@ -109,7 +111,7 @@ const heldOf = (coins: readonly Holding[] | null, asset: string) =>
   (coins ?? []).filter((one) => one.asset === asset && (dec(one.amount) ?? ZERO) > ZERO);
 /** From here on one sentence about one trade says too little about all of them. */
 const MANY = 10;
-function noStop({ trades, coins, whatIf }: Open): Finding | null {
+function noStop({ trades, coins, whatIf, borrowed }: Open): Finding | null {
   // while one can't be read, nobody can say how many have none
   if (trades.some((one) => one.stop === null && (one.guardsRead ?? 'unknown') === 'unknown')) return null;
   const none = trades.filter((one) => one.stop === null);
@@ -141,8 +143,8 @@ function noStop({ trades, coins, whatIf }: Open): Finding | null {
   return found(
     {
       id: 'no stop',
-      words: say.noStopWords(about),
-      stands: say.noStopWords({ ...about, cost: null }),
+      words: say.noStopWords(about, borrowed),
+      stands: say.noStopWords({ ...about, cost: null }, borrowed),
       how: trades.length > 1 ? say.countHow({ none: none.length, of: trades.length }) : say.HOW.stops,
       figures: [...lost, counted],
       ...opens,
