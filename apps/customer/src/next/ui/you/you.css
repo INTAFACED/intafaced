@@ -506,12 +506,12 @@
     transition: translate 0.16s cubic-bezier(0.3, 0, 0, 1);
   }
   &.on {
-    border-color: transparent;
-    background: var(--w1);
+    border-color: rgba(var(--t1), 0.8);
+    background: rgba(var(--t1), 0.17);
   }
   &.on::after {
     translate: 11px 0;
-    background: rgb(var(--g1));
+    background: var(--w1);
   }
 }
 

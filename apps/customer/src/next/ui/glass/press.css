@@ -189,7 +189,7 @@
     .press:not(.quiet, em),
     .main-do,
     .m-go,
-    .go:not(.quiet, .red),
+    .go:not(.quiet),
     .ans-go,
     .m-act,
     .bright,
@@ -202,6 +202,14 @@
   --lead: 1;
   --bi: var(--t1);
   --ground: var(--main);
+  /* What takes something away has the rose of loss in the same place. */
+  &.red {
+    --bi: var(--d);
+    --main: rgb(33, 11, 18);
+    --main-lit: rgba(var(--d), 0.1);
+    --main-down: rgb(84, 33, 46);
+    color: #fff;
+  }
   border: 1px solid transparent;
   color: #fff;
   font-weight: 620;

@@ -1392,14 +1392,15 @@
     width: 12px;
     height: 12px;
     fill: none;
-    stroke: rgb(var(--g1));
+    stroke: rgb(var(--t1));
     stroke-width: 1.7;
     opacity: 0;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   & input:checked + i {
-    background: rgb(var(--t1));
+    border-color: rgb(var(--t1));
+    background: var(--main);
   }
   & input:checked + i svg {
     opacity: 1;

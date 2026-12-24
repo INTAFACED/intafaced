@@ -8,7 +8,7 @@ import { WAY, hearCandles, steps, together, words, type Span } from '../columns/
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import type { Band, Line } from './stage-lines.ts';
-import { DOWN, UP, round, tint, useLook } from './tone.ts';
+import { DOWN, UP, leads, round, tint, useLook } from './tone.ts';
 
 const color = (k: Line['kind']): string =>
   k === 'target' || k === 'buy'
@@ -376,13 +376,10 @@ export const Candles = memo(function Candles({
       g.font = last || fresh ? '620 11px Glass, sans-serif' : '540 11px Glass, sans-serif';
       const w = g.measureText(text).width + 14,
         X = W - 3 - w;
-      g.beginPath();
-      g.roundRect(X, Y - 9, w, 18, round(4));
-      if (last || fresh) {
-        g.fillStyle = q.color;
-        g.fill();
-        g.fillStyle = tint('g1');
-      } else {
+      if (last || fresh) leads(g, q.color, X, Y - 9, w, 18);
+      else {
+        g.beginPath();
+        g.roundRect(X, Y - 9, w, 18, round(4));
         g.globalAlpha = 0.17;
         g.fill();
         g.globalAlpha = 1;
@@ -415,11 +412,7 @@ export const Candles = memo(function Candles({
       }
       // a line that can be moved has a place for the hand
       if (q.drag && fresh && !q.out) {
-        g.beginPath();
-        g.roundRect(14, q.at - 8, 16, 16, round(4));
-        g.fillStyle = q.color;
-        g.fill();
-        g.strokeStyle = tint('g1');
+        leads(g, q.color, 14, q.at - 8, 16, 16);
         g.lineWidth = 1.3;
         g.beginPath();
         g.moveTo(19.5, q.at - 1.5);
