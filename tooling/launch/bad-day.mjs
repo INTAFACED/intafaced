@@ -168,21 +168,29 @@ export async function badDay({ note, fail, ca }) {
     }),
   );
 
-  // A new version with a new table in the database, and then the old one again.
+  // A new version with a new table in the database, one that can't start, and then the old one again.
   run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);
-  const next = `FROM intafaced/app:before\nENV LAUNCH_VERSION=next\nRUN echo 'CREATE TABLE trade.launch_rehearsal (id int);' > services/svc-trade/drizzle/29990101000000_launch_rehearsal.sql\n`;
-  run('docker', ['build', '-q', '-t', 'intafaced/app:next', '-'], { input: next });
-  const put = (version, ...some) => {
+  const make = (version, ...steps) =>
+    run('docker', ['build', '-q', '-t', `intafaced/app:${version}`, '-'], {
+      input: ['FROM intafaced/app:before', ...steps, ''].join('\n'),
+    });
+  make(
+    'next',
+    'ENV LAUNCH_VERSION=next',
+    "RUN echo 'CREATE TABLE trade.launch_rehearsal (id int);' > services/svc-trade/drizzle/29990101000000_launch_rehearsal.sql",
+  );
+  make('broken', 'ENV LAUNCH_VERSION=broken', 'RUN rm services/svc-campaigns/dist/index.js');
+  const put = (version) => {
     run('docker', ['tag', `intafaced/app:${version}`, 'intafaced/app:dev']);
-    compose(['up', '-d', '--no-build', ...some], { quiet: true });
+    return run('node', ['tooling/infra/new-version.mjs', '-f', 'docker-compose.apps.yml', '-f', 'tooling/launch/stand-in.yml'], {
+      allow: true,
+    });
   };
-  await scene('a new version goes in, everything at once', () => put('next', ...ours));
-  await scene('the old version comes back, one service at a time', async () => {
-    for (const name of ours.filter((one) => one.startsWith('svc-') && !/migrate/.test(one))) {
-      put('before', '--no-deps', name);
-      await healthy([name], 120, { patient: true });
-    }
-  });
+  await scene('a new version goes in, one service at a time', () => (put('next').ok ? null : fail('the new version did not go in')));
+  await scene('a version that cannot start is turned back', () => (put('broken').ok ? fail('a version that cannot start went in') : null));
+  await scene('the old version comes back, one service at a time', () =>
+    put('before').ok ? null : fail('the old version did not come back'),
+  );
 
   work.postMessage('stop');
   await over;

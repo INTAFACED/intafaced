@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, FastifyServerOptions } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { badRequest, permissionDenied } from './ccxt-errors.js';
 import { privateRead } from './route-inventory.js';
@@ -38,6 +38,10 @@ const comesBy = (userId: string, at: number): boolean =>
 
 /** Where a part comes from. A connection from outside has an address, so nobody can say this. */
 const WITHIN = 'within svc-trade';
+
+/** A gathered question stands in the log once, and one of its parts only when something is wrong with it. */
+export const partsSayLittle: NonNullable<FastifyServerOptions['childLoggerFactory']> = (logger, bindings, options, req) =>
+  logger.child(bindings, req.socket.remoteAddress === WITHIN ? { ...options, level: 'warn' } : options);
 
 export function keepToTogether(app: FastifyInstance): void {
   app.addHook('onRequest', async (req, reply) => {

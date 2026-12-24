@@ -1,9 +1,10 @@
+import { Writable } from 'node:stream';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { describe, expect, it } from 'vitest';
 import { installRouteInventory, privateRead, privateWrite } from './route-inventory.js';
-import { TOGETHER_MOST, TOGETHER_PATH, attachTogether, keepToTogether } from './together.js';
+import { TOGETHER_MOST, TOGETHER_PATH, attachTogether, keepToTogether, partsSayLittle } from './together.js';
 
 const SECRET = 'together-test-edge-secret-0123456789abcdef';
 const ANA = '11111111-1111-4111-8111-111111111111';
@@ -25,8 +26,8 @@ const as = (userId: string, more: Partial<Principal> = {}) => {
 };
 
 /** Somebody's own rows, a door only for services, a stream and a slow read, each deciding by itself who may see it. */
-function service({ readsOnly = false, now = (): number => 5_000 } = {}) {
-  const app = Fastify();
+function service({ readsOnly = false, now = (): number => 5_000, stream = undefined as Writable | undefined } = {}) {
+  const app = Fastify({ childLoggerFactory: partsSayLittle, ...(stream ? { logger: { level: 'info', stream } } : {}) });
   if (readsOnly) keepToTogether(app);
   installRouteInventory(app, { edgeSecret: SECRET, serviceName: 'svc-trade' });
   const context = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
@@ -57,6 +58,15 @@ function service({ readsOnly = false, now = (): number => 5_000 } = {}) {
   };
   return { ask, app, sent };
 }
+
+it('stands in the log once, however many parts it has', async () => {
+  const lines: string[] = [];
+  const stream = new Writable({ write: (line, _as, done) => (lines.push(String(line)), done()) });
+  const { app } = service({ stream });
+  await app.inject({ url: `${TOGETHER_PATH}?ask=${encodeURIComponent('/api/v1/venue/positions?owner=0xa')}`, headers: as(ANA) });
+  expect(lines.filter((line) => line.includes('"incoming request"'))).toHaveLength(1);
+  expect(lines.some((line) => line.includes('/venue/positions') && !line.includes('together'))).toBe(false);
+});
 
 describe('many reads in one question', () => {
   // Catches: a gathered part that is answered without the checks of its own route, which would show somebody else's trades.

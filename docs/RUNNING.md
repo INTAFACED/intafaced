@@ -4,6 +4,8 @@ Image rule: always build locally (`--build`), never Hub-pull `intafaced/app:dev`
 
 `pnpm platform:reset` destroys every volume, including the ledger (`platform:down` keeps data). `intafaced-migrate` `Exited (0)` is success.
 
+**A new version on a host that people use** goes in with `node tooling/infra/new-version.mjs` and no other way: database steps first, then one service at a time, and one that doesn't come up gets its old image back. `docker compose up` for all of them is for an empty host: it keeps everybody waiting until the last one is there.
+
 ### Founder access on the local Docker stack
 
 Customer app http://localhost:8090, founder console http://localhost:3100 (use `localhost`, not `127.0.0.1`: passkey RP ID). Use Chrome or Firefox for the console: Safari will not store its Secure cookie over plain http. Local only: commands refuse unless `NODE_ENV` is not `production`, `INTAFACED_LOCAL_FOUNDER=1` and `APP_ENV` is `dev` or `test`.

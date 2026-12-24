@@ -66,7 +66,7 @@ import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
-import { keepToTogether } from './together.js';
+import { keepToTogether, partsSayLittle } from './together.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { takeOrderDesk } from './venue/order-desk.js';
@@ -222,7 +222,7 @@ const bus = await JetStreamEventBus.connect({
 });
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, childLoggerFactory: partsSayLittle });
 if (readsOnly) keepToTogether(app);
 installRequestLane(app);
 installTradeErrorHandler(app);
