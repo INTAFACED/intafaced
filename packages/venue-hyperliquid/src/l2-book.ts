@@ -2,7 +2,7 @@ import { type Amount, ZERO } from '@intafaced/ledger-client/money';
 import { amt, arr, int, obj, str, type Json } from './wire-json.js';
 
 /** External: Hyperliquid's `l2` stream sends at most this many levels a side; one more means a removal was missed. */
-const L2_LEVELS = 20;
+export const L2_LEVELS = 20;
 
 interface L2Level {
   readonly px: string;
