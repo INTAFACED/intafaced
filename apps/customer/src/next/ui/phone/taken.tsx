@@ -175,7 +175,11 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
   return (
     <>
       <div className="sh-body">
-        <Top face={<Face of={a.symbol} share={a.group === 'stock'} />} name={`Share ${name}`} sub="This and nothing else goes along" />
+        <Top
+          face={<Face of={a.symbol} share={a.group === 'stock'} />}
+          name={`Share your ${p.side}`}
+          sub={`${a.name ?? a.symbol}, and nothing else goes along`}
+        />
         <div className="facts">
           <Fact name="You got in at">{priced(m, p.entry)}</Fact>
           <Fact name="Stop">{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
