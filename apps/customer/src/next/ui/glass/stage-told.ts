@@ -4,6 +4,7 @@
  */
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { ifMoved } from '../../base/if-moved.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
@@ -972,14 +973,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const x = mineOf(plug, a!),
     at = mark * (1 + move),
     traded = x.ps.length > 0,
-    w = traded ? plug.whatIf(Object.fromEntries(x.ps.map((p) => [p.market, (toPixel(p.mark) * (1 + move)).toFixed(12)]))) : null,
-    end = (m: string): string => ends(w?.positions.find((q) => q.market === m)?.ends ?? null),
-    trade = Number(w?.change ?? 0),
-    own = (x.value ?? 0) * move,
+    w = ifMoved(plug.whatIf, x.ps, x.all, move.toFixed(12)),
+    end = (m: string): string => ends(w.ends.find((q) => q.market === m)?.ends ?? null),
+    trade = toPixel(w.trades ?? '0'),
+    own = toPixel(w.coins),
     all = trade + own,
     k = marketsBy(plug).get(a!.main) ?? null,
     p = zero ? 'at 0' : mark ? `at ${priced(k, String(at))}` : 'not known now';
-  if ((x.own && x.value === null) || (traded && w?.change === undefined))
+  if ((x.own && x.value === null) || w.trades === null)
     return say(`What that does to your ${a!.symbol} can’t be counted right now`, [says('Its price would stand', p)], coin(a!), CANT);
   if (!x.own && !traded)
     return say(
