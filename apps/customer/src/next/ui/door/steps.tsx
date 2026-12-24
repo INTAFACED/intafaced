@@ -211,7 +211,7 @@ function Name({ at, enter }: { at: Extract<Door, { at: 'name' }>; enter: Enter }
       </div>
       <footer>
         <a href={secret ? TODAY.forgot : TODAY.cantGetIn}>{secret ? 'Forgot your password?' : 'Can’t get in?'}</a>
-        <a href={TODAY.create}>Create an account</a>
+        <a href={TODAY.create + location.search}>Create an account</a>
       </footer>
     </form>
   );
@@ -401,7 +401,7 @@ function NewDevice({ at, enter }: { at: Extract<Door, { at: 'new device' }>; ent
 /** The door knows this only after the right code from that very mailbox, so it tells no stranger anything. */
 function NewHere({ at, enter }: { at: Extract<Door, { at: 'about you' }>; enter: Enter }): JSX.Element {
   return (
-    <form onSubmit={submit(() => location.assign(TODAY.create))}>
+    <form onSubmit={submit(() => location.assign(TODAY.create + location.search))}>
       <Head title="You are new here" back={() => void enter({ do: 'step back' })}>
         No account signs in with <b>{at.email}</b> yet.
       </Head>

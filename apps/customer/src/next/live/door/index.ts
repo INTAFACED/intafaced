@@ -41,6 +41,8 @@ import { CLOSED, FROZEN, no, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
 export interface DoorDeps {
   api(): ApiClient;
   signedIn(): boolean;
+  /** Tells when somebody signs in or out, wherever that was. */
+  watch(onChange: () => void): () => void;
   /** Takes the sign-in that our service just gave. */
   arrive(session: Session): void;
   /** Asks once more who this is, for a sign-in whose answer was lost on the way. */
@@ -433,6 +435,10 @@ export function createDoor(deps: DoorDeps): AtDoor {
     }
   }
   let running: Promise<Answer> | null = null;
+  // Who was let in and is out again finds the door as it was at first, never still "in".
+  deps.watch(() => {
+    if (here().at === 'in' && !deps.signedIn()) stand({ at: 'outside', invite: null });
+  });
   return {
     door: now,
     enter(order) {

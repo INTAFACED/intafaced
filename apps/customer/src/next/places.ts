@@ -67,8 +67,11 @@ export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>
   const asked = new URLSearchParams(search).get('redirect');
   if (!asked?.startsWith('/')) return null;
   try {
-    const to = new URL(asked, origin);
-    return to.origin !== origin || to.username || to.password || WAY_IN.test(to.pathname) ? null : to.pathname + to.search + to.hash;
+    const to = new URL(asked, origin),
+      way = to.pathname + to.search + to.hash;
+    // "/.//elsewhere" is a path here, and once its dot is gone, the name of somebody else's site.
+    if (to.origin !== origin || new URL(way, origin).origin !== origin || WAY_IN.test(to.pathname)) return null;
+    return way;
   } catch {
     return null;
   }

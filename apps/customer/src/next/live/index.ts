@@ -389,6 +389,7 @@ const plug: Plug = {
 const door = createDoor({
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
+  watch: userId.watch,
   arrive,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),

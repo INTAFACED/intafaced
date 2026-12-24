@@ -23,6 +23,7 @@ type Said = (input: Record<string, unknown>, nth: number) => unknown;
 function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_in' })) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   let who: Session | null = null;
+  const hear = new Set<() => void>();
   const all: Record<string, Said> = {
     'auth.outerLogin': outer,
     'auth.selfFreezeStatus': () => yes({ frozen: false }),
@@ -39,6 +40,7 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
   const made = createDoor({
     api: () => api,
     signedIn: () => who !== null,
+    watch: (tell) => (hear.add(tell), () => void hear.delete(tell)),
     arrive: (one) => {
       who = one;
     },
@@ -50,7 +52,16 @@ function door(says: Record<string, Said>, outer: Said = () => yes({ next: 'sign_
     if (!('value' in one)) throw new Error('nothing stands at the door');
     return one.value;
   };
-  return { ...made, at, sent, look, wallet, who: () => who, comesIn: () => (who = session() as Session) };
+  return {
+    ...made,
+    at,
+    sent,
+    look,
+    wallet,
+    who: () => who,
+    comesIn: () => (who = session() as Session),
+    goesOut: () => ((who = null), hear.forEach((tell) => tell())),
+  };
 }
 
 beforeEach(() => {
@@ -189,6 +200,19 @@ describe('the door', () => {
     await opening;
     expect(two.who()).toBeNull();
     expect(two.at().at).toBe('name');
+  });
+
+  // Catches: a person who signed out and presses Sign in, sent back at once by the door that still says "in".
+  it('is a door again after they signed out', async () => {
+    const one = door({ loginCodeRequest: CODE_SENT, loginWithCode: () => yes(session()) });
+    await one.enter({ do: 'open' });
+    await one.enter({ do: 'send a code', to: 'me@example.com' });
+    await one.enter({ do: 'enter the code', code: '123456' });
+    expect(one.at().at).toBe('in');
+    one.goesOut();
+    expect(one.at().at).toBe('outside');
+    await one.enter({ do: 'open' });
+    expect(one.at().at).toBe('name');
   });
 
   it('says why an account that we stopped doesn’t open, only to whoever proved it is theirs', async () => {
