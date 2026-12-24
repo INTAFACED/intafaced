@@ -4,6 +4,7 @@
  */
 import { numberWords } from '../columns/locale.ts';
 import { add, cmp, mul, toPixel } from '../../base/dec.ts';
+import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -177,7 +178,12 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
     hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
   const [deed, re] = hit,
-    rest = t.replace(re, '').trim(),
+    later = /^(?:buy|sell|long|short|close|stop|target)$/.test(deed) ? laterIn(t) : [],
+    rest = later
+      .reduce((left, one) => left.replace(one.text, ' '), t)
+      .replace(re, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
     first = namedIn(plug, rest, true)[0] ?? null,
     lost = first
       ? ''
@@ -185,6 +191,21 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
           .split(' ')
           .filter((w) => w && !AROUND.has(w) && !BESIDE.test(w))
           .join(' ');
+  // "Get" alone is said of many things; "get me out of everything" only of his trades.
+  if (later.length && (first || deed !== 'buy' || !t.startsWith('get'))) {
+    const ends = /^(?:sell|close|stop|target)$/.test(deed);
+    return [
+      {
+        deed,
+        title: AT_ONCE.title,
+        note: AT_ONCE.note(later),
+        page: first ? { k: 'coin', id: first.id } : { k: ends ? 'trades' : 'markets' },
+        asset: first,
+        sign: 'go',
+        verb: first ? `Open ${first.name ?? first.symbol}` : ends ? 'Open your trades' : 'Open Markets',
+      },
+    ];
+  }
   const all =
     /^(send|withdraw|add)$/.test(deed) || t.startsWith('get ')
       ? []
