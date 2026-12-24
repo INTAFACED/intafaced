@@ -5,7 +5,7 @@
 import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import type { MarketId, Plug } from '../../plug.ts';
+import type { Dec, MarketId, Plug } from '../../plug.ts';
 import type { Told } from '../../plug/rest.ts';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
@@ -115,24 +115,21 @@ function whyMoved(plug: Plug, t: string): Asked | null {
   const span = spanIn(t),
     b = became(plug, span, null);
   if (!b) return unsaid(plug, span);
-  const own = new Set((known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
-    x = told(b, 4, own),
-    way = b.made < 0 ? 'down' : 'up',
-    d = (v: number): string => String(Math.round(v * 100) / 100),
-    line = (words: string, v: number) => ({ words, text: cash(d(v), true), good: v >= 0 });
+  const x = told(b, 4),
+    line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });
   return {
     ...NOTHING,
     title:
-      Math.abs(b.made) < 0.005
-        ? `You made and lost ${b.made ? 'less than a cent' : 'nothing'} ${SPANS[span]}`
-        : `You are ${way} ${cash(d(Math.abs(b.made)))} ${SPANS[span]}`,
+      Number(b.made) === 0
+        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${SPANS[span]}`
+        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${SPANS[span]}`,
     go: null,
     foot: OWN,
     page: ['Open what you own', { k: 'worth' }],
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),
-      ...(x.more > 0 ? [line(`${x.more} more coins`, x.rest)] : []),
-      ...(b.trades || b.costs ? [line('Your trades, fees inside', b.trades + b.costs)] : []),
+      ...(x.more > 0 || Number(x.rest) ? [line(x.name, x.rest)] : []),
+      ...(Number(b.trades) ? [line('Your trades, fees inside', b.trades)] : []),
     ],
   };
 }

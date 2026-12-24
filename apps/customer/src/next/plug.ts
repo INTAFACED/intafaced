@@ -9,7 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { MarketsPart } from './plug/markets.ts';
-import type { Money, Sums } from './plug/money.ts';
+import type { Money, Sums, Where } from './plug/money.ts';
 import type { Person } from './plug/person.ts';
 import type { Rest, Story } from './plug/rest.ts';
 
@@ -25,10 +25,7 @@ export type Time = number;
  * into zero, into an empty list or into a missing position.
  */
 export type Known<T> =
-  | { is: 'known'; value: T; at: Time }
-  | { is: 'old'; value: T; at: Time }
-  | { is: 'loading' }
-  | { is: 'unknown'; why: string };
+  { is: 'known'; value: T; at: Time } | { is: 'old'; value: T; at: Time } | { is: 'loading' } | { is: 'unknown'; why: string };
 
 /** A value that lives. Made for React's `useSyncExternalStore`: `read` returns the same object until something changes. */
 export interface Live<T> {
@@ -84,7 +81,7 @@ export interface Level {
 /** Best price first on both sides. */
 export interface Book {
   /** Optional whole-size book costs in basis points by quote size. Null for a side without enough depth. */
-  slippageBps?: Readonly<Record<Dec, {buy: Dec | null; sell: Dec | null}>>;
+  slippageBps?: Readonly<Record<Dec, { buy: Dec | null; sell: Dec | null }>>;
   bids: readonly Level[];
   asks: readonly Level[];
   /**
@@ -345,6 +342,17 @@ export interface Point {
   /** Some prices since the point before are missing, so nobody knows the way from there to here. Leave it open: a line across would be a guess. */
   gap?: true;
 }
+/** One coin in one of the person's places. */
+export interface CoinChange {
+  asset: string;
+  where: Where;
+  /** By its price, and by buying and selling it, the fees of that inside. In whole cents. */
+  made: Dec;
+  /** What was in it: its worth at the start, with what was put in since. */
+  had: Dec;
+  /** How far that came: "0.031" is +3.1 %. Null: nothing was in it. */
+  share: Dec | null;
+}
 /** Why the account is worth more or less than at the start of the range. The parts carry their sign (fees and withdrawals are negative) and add up to `to - from`. */
 export interface Change {
   from: Dec;
@@ -357,6 +365,12 @@ export interface Change {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /**
+   * What each coin did, in whole cents: `coins` with that part of `fees` that buying and selling them cost. The sum of `trading`, `coins`, `funding` and
+   * `fees` in cents, less all of these, is what the trades and the other costs made: so the lines under a sum always come to it. Left out: nobody can
+   * tell it coin by coin.
+   */
+  by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
 }
@@ -365,12 +379,17 @@ export interface Change {
  * How long the account would have lasted, now and with the draft: run through the real days after each of the last `of` days, it is the
  * day by which half of those runs had lost a tenth of the money to liquidations. `over`: fewer than half had. Null: nothing is open.
  */
-export interface Lasts { now: { days: number; over: boolean } | null; after: { days: number; over: boolean } | null; of: number }
+export interface Lasts {
+  now: { days: number; over: boolean } | null;
+  after: { days: number; over: boolean } | null;
+  of: number;
+}
 
 /** What could hurt this person, worst first. Arithmetic only, no guess. `fix` is one step away from its review. */
 export interface Danger {
   /** `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
-  kind: 'no stop' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
+  kind:
+    'no stop' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
   market: MarketId | null;
   words: string;
   /** The most it would cost, when that can be worked out. `words` say this same figure, so a screen shows one of the two. */
@@ -473,7 +492,17 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
    * with a part that closes at the market: after a limit order nothing has closed yet.
    */
   /** `share` "0.5" is half. `F` held closes all of it and cancels that market's orders, so that no old order opens it again. */
-  | { do: 'close'; market: MarketId; share: Dec; kind: 'market' | 'limit'; price?: Dec; stopTo?: 'entry' | Dec; targetTo?: Dec; orders?: 'cancel' | 'keep'; slip?: Dec }
+  | {
+      do: 'close';
+      market: MarketId;
+      share: Dec;
+      kind: 'market' | 'limit';
+      price?: Dec;
+      stopTo?: 'entry' | Dec;
+      targetTo?: Dec;
+      orders?: 'cancel' | 'keep';
+      slip?: Dec;
+    }
   | { do: 'flip'; market: MarketId }
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
@@ -485,7 +514,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'move orders'; market: MarketId; side?: 'buy' | 'sell'; by: { in: 'share' | 'price'; amount: Dec } }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
-  | { do: 'withdraw'; asset: string; amount: Dec; to: string });
+  | { do: 'withdraw'; asset: string; amount: Dec; to: string }
+);
 
 export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
@@ -653,7 +683,12 @@ export type Outcome =
       orders: readonly string[];
       protected: boolean;
       /** When one press was several orders, each with its own answer. "All clear" only when every part is done. */
-      parts?: readonly { market: MarketId; words: string; state: 'done' | 'refused' | 'unanswered'; /** What the trade it closed earned: its `Trade.result`. */ result?: Dec }[];
+      parts?: readonly {
+        market: MarketId;
+        words: string;
+        state: 'done' | 'refused' | 'unanswered';
+        /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
+      }[];
       /** What everything this press closed earned, fees and funding included: the sum of its `parts`. */
       earned?: Dec;
     }
@@ -757,6 +792,10 @@ export interface Plug {
   change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
   /** The same from the start of the range until a moment in it: the one at which `daily.away` begins, or the nearest that is known. Null: none is. */
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
+  /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
+  changeSince?(from: Time): Live<Change>;
+  /** The first moment that `worth` and `change` of everything can reach back to: they had something here, and it is known what. Null: nothing yet. */
+  began?: Live<Time | null>;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
@@ -825,7 +864,9 @@ export interface Plug {
    * "Paste your address and see your own positions." The product opens again on that public account, read only:
    * `mode` is `watching` and every draft is refused. `null` goes back to your own. Absent where it can't be done.
    */
-  look?(address: string | null): Promise<{ address: string; /** Said once: "That was a key that signs orders. …" */ words?: string } | Refused>;
+  look?(
+    address: string | null,
+  ): Promise<{ address: string; /** Said once: "That was a key that signs orders. …" */ words?: string } | Refused>;
   /** Public accounts for whoever has no address at hand. They open even without a network. */
   examples?: readonly Example[];
   looking?: Live<Looking | null>;

@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Change, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
+import type { Account, Change, CoinChange, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -186,22 +186,39 @@ it('says that nothing changed, what was paid, or why nobody can say it', () => {
     expect(asked(dark, line, false)).toMatchObject({ title: `What changed ${span} isn’t known`, topic: { text: [why] } });
 });
 
-// Catches: a coin bought today at −$0.05 beside "Your trades, fees inside −$0.07" under a sum of −$0.05: its fee counted twice, on Home and here.
-it('counts the fee of a coin that was bought today once', () => {
-  const bought = { at: Date.now() - 60_000, price: '50000', cost: '100.07', gain: '-0.05' },
-    held = partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'trading', amount: '0.002', value: '100.02', day: '-0.05', bought }),
-    change = { from: '200', to: '199.95', deposits: '0', withdrawals: '0', trading: '0', coins: '0.02', funding: '0', fees: '-0.07' },
+// Catches: a coin that was bought and partly sold today beside lines that don't come to the sum over them: its fee in two lines, the sold part in none,
+// one sold out completely left out, or each line rounded for itself. On Home and here.
+it('says lines that come to the sum of the day to the cent', () => {
+  const change = { deposits: '0', withdrawals: '0', trading: '20', coins: '23.20865', funding: '0', fees: '-4.0871' },
+    did = (asset: string, made: string): CoinChange => ({ asset, where: 'trading', made, had: '1000', share: '0.01' }),
+    by = [did('SOL', '12.34'), did('BTC', '14.16'), did('ETH', '-7.1')],
+    btc = partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'trading', amount: '0.013', value: '1177.22', day: '14.16' }),
     plug = (more: Partial<Change>): Plug => ({
-      ...plugWith('100.02', {}),
-      holdings: live([held]),
+      ...plugWith('100', {}),
+      holdings: live([btc]),
       change: () => live(partial<Change>({ ...change, ...more })),
-    });
-  const lines = (more: Partial<Change>): unknown => asked(plug(more), 'why am i down today', false)?.lines.map((l) => [l.words, l.text]);
-  expect(title(plug({}), 'why am i down today')).toBe('You are down $0.05 in 24 hours');
-  expect(lines({})).toEqual([['Bitcoin', '−$0.05']]);
-  expect(lines({ trading: '-3', fees: '-1.07' })).toEqual([
-    ['Bitcoin', '−$0.05'],
-    ['Your trades, fees inside', '−$4.00'],
+    }),
+    lines = (more: Partial<Change>): unknown => asked(plug(more), 'why am i up today', false)?.lines.map((l) => [l.words, l.text]);
+  expect(title(plug({ by }), 'why am i up today')).toBe('You are up $39.12 in 24 hours');
+  expect(lines({ by })).toEqual([
+    ['Bitcoin', '+$14.16'],
+    ['SOL', '+$12.34'],
+    ['ETH', '−$7.10'],
+    ['Your trades, fees inside', '+$19.72'],
+  ]);
+  // more coins than there is room for: the others are one line
+  expect(lines({ by: [...by, did('UNI', '1'), did('DOT', '2'), did('ADA', '-0.01')], coins: '26.19865' })).toEqual([
+    ['Bitcoin', '+$14.16'],
+    ['SOL', '+$12.34'],
+    ['ETH', '−$7.10'],
+    ['DOT', '+$2.00'],
+    ['2 more coins', '+$0.99'],
+    ['Your trades, fees inside', '+$19.72'],
+  ]);
+  // nobody can tell it coin by coin: they stay one line, and none of them is given a figure
+  expect(lines({})).toEqual([
+    ['Your coin', '+$23.21'],
+    ['Your trades, fees inside', '+$15.91'],
   ]);
 });
 

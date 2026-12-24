@@ -36,7 +36,7 @@ import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
-import { spanFrom, told, useSince } from '../glass/since.ts';
+import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Drop, useTuner } from '../glass/tuner.tsx';
@@ -917,17 +917,16 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, own } = useSince(),
+    { from, away, came, is, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
-    t = is ? told(is, 3, own) : null,
-    changes = plug.change(away ? spanFrom(from) : '1D', 'everything');
+    t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
     .filter(
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
     )
     .slice(0, 2);
-  const sum = (v: number): JSX.Element => <span className={tone(String(v))}>{cash(String(v), true)}</span>,
-    moved = (v: number): boolean => Math.abs(v) >= 0.005;
+  const sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>,
+    moved = (v: Dec): boolean => Number(v) !== 0;
   if (quiet && !did.length && !(is && moved(is.made))) return null;
   return (
     <Pane className="while" label="Since you left">
@@ -935,7 +934,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (
-        <Why what="What changed" of={[plug.account, changes]} />
+        <Why what="What changed" of={[plug.account, of]} />
       ) : (
         <>
           {t.each.map((x) => (
@@ -946,7 +945,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               face={<Face of={x.asset} />}
               name={x.name}
               mid={<span className="lm">{sum(x.made)}</span>}
-              b={<span className="dim">{pct(String(x.change), 1)}</span>}
+              b={<span className="dim">{x.share === null ? '' : pct(String(x.share), 1)}</span>}
             />
           ))}
           {t.unread.map((x) => (
@@ -960,32 +959,23 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               b={<span className="dim">–</span>}
             />
           ))}
-          {t.more > 0 ? (
+          {t.more > 0 || moved(t.rest) ? (
             <Line
               className="thin"
               to={{ k: 'worth' }}
               face={<Sign of="line" />}
-              name="Other coins"
-              mid={<span className="lm">{sum(t.rest)}</span>}
-              b=""
-            />
-          ) : moved(t.rest) ? (
-            <Line
-              className="thin"
-              to={{ k: 'activity' }}
-              face={<Sign of="between" />}
-              name="Bought and sold"
+              name={t.unread.length ? 'All your coins' : 'Other coins'}
               mid={<span className="lm">{sum(t.rest)}</span>}
               b=""
             />
           ) : null}
-          {is.trades || is.costs ? (
+          {moved(is.trades) ? (
             <Line
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
               name="Trades and fees"
-              mid={<span className="lm">{sum(is.trades + is.costs)}</span>}
+              mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />
           ) : null}
@@ -1000,7 +990,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               b={<span className="dim">{when(e.at)}</span>}
             />
           ))}
-          {!t.each.length && !is.trades && !did.length ? <p className="words">Nothing changed.</p> : null}
+          {!t.each.length && !moved(t.rest) && !moved(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
         </>
       )}
     </Pane>
