@@ -155,3 +155,5 @@ export type Book = ReturnType<typeof bookOf>;
 
 /** Nobody can say yet whether it left. */
 export const open = (one: Entry): boolean => one.is === 'going' || one.is === 'asking';
+/** Spending may have taken it from its book already, and only wants to hear once more who asks. */
+export const begun = (one: Entry): boolean => one.kind === 'payout' && one.is === 'confirm' && one.sentAt !== null;

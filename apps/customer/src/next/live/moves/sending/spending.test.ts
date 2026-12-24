@@ -202,6 +202,33 @@ describe('out of Spending', () => {
     expect(w.state.prompts).toBe(1);
   });
 
+  // Catches: "It never left" about money that Spending took from its book before it could answer.
+  it.each([
+    ['locked', 'asking', null],
+    ['asks who', 'needs you', 'next.begun'],
+  ] as const)(
+    'never calls a move stopped that Spending has begun, when the bank says "%s" to the next question',
+    async (says, state, stop) => {
+      const w = start();
+      const tab = w.tab();
+      w.state.bank = 'cut halfway';
+      expect(await tab.send(await reviewed(tab, go('spending', 'wallet')))).toMatchObject({ result: 'unanswered' });
+      w.state.bank = says;
+      const later = w.tab();
+      await later.look();
+      const { id } = w.row().move;
+      expect(w.row().move).toMatchObject({ state, canStop: false });
+      if (stop) {
+        expect(await later.reply(id, 'stop')).toMatchObject({ refused: stop });
+        expect(await later.reply(id, 'go on')).toEqual({ ok: true });
+      } else w.state.bank = 'open';
+      await later.look();
+      await later.look();
+      expect(w.row().move.state).toBe('arrived');
+      expect([w.bank.paid.size, lies(w)]).toEqual([1, ['1000', '500', '2200']]);
+    },
+  );
+
   it('leaves everything where it is when the wallet turns it down', async () => {
     const w = start();
     w.state.wallet_ = 'turns down';
@@ -221,6 +248,8 @@ describe('from Spending to trading, by way of the wallet', () => {
     const made = await reviewed(tab, go('spending', 'trading'));
     expect(made.preview).toMatchObject({ way: { legs: 2 }, from: { after: '2200' }, to: { before: '1000', after: '1200' } });
     expect(await tab.send(made)).toEqual({ result: 'accepted', move: made.id });
+    // to the bank it is a move into the wallet and done: an "in" without its deposit is offered for finishing on today's front, and paid again there
+    expect([...w.bank.paid.values()]).toMatchObject([{ direction: 'out', status: 'sent' }]);
     expect(w.chain.sent).toMatchObject([{ to: w.state.door, units: 200_000_000n }]);
     expect(w.row().move).toMatchObject({ state: 'moving', from: { where: 'spending' }, to: { where: 'trading' }, kind: 'move' });
     w.credit();

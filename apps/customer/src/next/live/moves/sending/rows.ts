@@ -4,7 +4,7 @@ import { dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep, Where } from '../../../plug/money';
 import { isLate, lands, LATE } from '../../money/moves';
-import type { Entry } from './book';
+import { begun, type Entry } from './book';
 import { UNANSWERED } from './send';
 import { short } from './person';
 import { many } from './ways';
@@ -222,7 +222,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       expected: state !== 'moving' || one.is !== 'left' ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
       needs: needsOf(one),
       problem: over || state === 'asking' ? one.why : null,
-      canStop: state === 'needs you',
+      canStop: state === 'needs you' && !begun(one),
       proof: tx ? { words: one.network ? `On ${one.network}` : 'On the network', value: tx, link: seen.in?.explorerUrl ?? null } : null,
     },
   };

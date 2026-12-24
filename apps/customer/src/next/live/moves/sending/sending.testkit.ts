@@ -71,7 +71,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     /** What Spending keeps of a payment. Null: it doesn't say. */
     keeps_: '0' as string | null,
     till: TILL,
-    bank: 'open' as 'open' | 'cut before' | 'cut halfway' | 'cut after' | 'asks who' | 'down',
+    bank: 'open' as 'open' | 'cut before' | 'cut halfway' | 'cut after' | 'asks who' | 'locked' | 'down',
     /** How far the network is, and the network that a withdrawal arrives on. */
     block: 1,
     outOn: 1,
@@ -299,6 +299,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     bank.asked += 1;
     if (ask.wallet !== OWNER) return says('bank.wallet_delivery_unproven', 'another wallet');
     if (state.bank === 'cut before') return lost;
+    if (state.bank === 'locked') return says('bank.account_locked', 'Your account is locked.');
     if (state.bank === 'asks who' && !ask.stepUpApprovalId) return says('bank.step_up_missing', 'confirm it');
     const amount = dec(ask.amount)!;
     let one = bank.paid.get(ask.moveId);

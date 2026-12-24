@@ -44,7 +44,7 @@ import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { refusedAs, shown, type Refusal } from '../../orders/words';
-import { BookUnread, open, type Book, type Entry } from './book';
+import { begun, BookUnread, open, type Book, type Entry } from './book';
 import {
   AGAIN,
   callOf,
@@ -1189,7 +1189,8 @@ export function createSending(deps: SendingDeps) {
     assetId: one.asset,
     amount: one.amount,
     wallet: low(one.owner),
-    direction: one.onward ? ('in' as const) : ('out' as const),
+    // a move that goes on to trading too: to the bank it ends in the wallet, so no other screen takes it for unfinished and pays the second half again
+    direction: 'out' as const,
   });
   async function payout(kept: Book, one: Entry): Promise<Refusal | null> {
     if (one.signature === null) {
@@ -1215,8 +1216,8 @@ export function createSending(deps: SendingDeps) {
     handed.add(one.id);
     return askFor(kept, kept.of(one.id)!);
   }
-  /** Asks Spending for a payment, for the first time or once more: under the same id and signature it is always the same one. */
-  async function askFor(kept: Book, one: Entry): Promise<Refusal | null> {
+  /** Asks Spending for a payment, for the first time or once more: under the same id and signature it is always the same one. `asked`: it is on its list already. */
+  async function askFor(kept: Book, one: Entry, asked = false): Promise<Refusal | null> {
     const answer = await api().call(BANK_OWN_MOVES_TO_WALLET, {
       ...outOf(one),
       walletSignature: one.signature!,
@@ -1232,12 +1233,21 @@ export function createSending(deps: SendingDeps) {
       kept.change(one.id, { is: 'asking' }, one.is);
       return null;
     }
+    if (code.startsWith('bank.step_up_') && asked) {
+      kept.change(one.id, { is: 'confirm', approval: null, why: 'Spending has begun it. Confirm once more, and it finishes.' }, one.is);
+      return null;
+    }
     if (code.startsWith('bank.step_up_')) {
       const again = no(code, 'That confirmation ran out. Confirm once more. Nothing left.');
       kept.change(one.id, { is: 'confirm', sentAt: null, approval: null, why: one.approval === null ? null : again.words }, one.is);
       return one.approval === null ? null : again;
     }
     const why = code === 'bank.own_move_above_free' ? NOT_ALL : said(answer);
+    // it may have been taken out of Spending already, so only "less than that is there" proves that it wasn't
+    if (asked && why !== NOT_ALL) {
+      kept.change(one.id, { is: 'asking', why: why.words }, one.is);
+      return null;
+    }
     end(kept, one.id, why.words, {}, one.is);
     return why;
   }
@@ -1348,7 +1358,10 @@ export function createSending(deps: SendingDeps) {
           const kept = book(owner);
           const one = kept.of(id);
           if (!one || (one.is !== 'confirm' && one.is !== 'sign')) return NOT_HERE;
-          if (answer === 'stop' || (typeof answer === 'object' && 'signature' in answer && answer.signature === 'no')) {
+          const stop = answer === 'stop' || (typeof answer === 'object' && 'signature' in answer && answer.signature === 'no');
+          if (stop && begun(one))
+            return no('next.begun', 'Spending has begun it, so it can’t be stopped. Confirm once more, and it finishes.');
+          if (stop) {
             end(kept, id, null);
             // our service forgets it too, so it can't be signed later from anywhere
             if (one.nonce !== null) await api().call(VENUE_ACTION_SETTLE, { actionKey: one.key });
@@ -1446,7 +1459,7 @@ export function createSending(deps: SendingDeps) {
     const row = list.find((each) => each.id === one.key);
     if (row?.status === 'sent') kept.change(one.id, { is: 'left', tx: row.deliveryTx && low(row.deliveryTx), why: null }, 'asking');
     // begun and not finished: the same asked for again finishes it, and pays nothing twice
-    else if (row) await askFor(kept, one);
+    else if (row) await askFor(kept, one, true);
     else if (now() - (one.sentAt ?? one.at) >= NEVER_MS) end(kept, one.id, 'It never left. The money is in Spending.', {}, 'asking');
     else return;
     moved();

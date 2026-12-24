@@ -224,7 +224,8 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
     asset: coin,
     most: till.may === null ? null : str(cut(till.may)),
     least,
-    fee: till.fee === null ? null : str(till.fee),
+    // the bank pays out all of it
+    fee: till.fee === null ? null : '0',
     feeWords: onward ? `The network’s own fee is paid in ${onward.gas.coin}, from your wallet` : 'Spending takes nothing for it',
     takes: onward ? (onward.route.arrivalSeconds ?? null) : null,
     needs: ['signature'],

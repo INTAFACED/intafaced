@@ -222,7 +222,14 @@ export function waysOf(all: WaysIn): Way[] {
   if (all.spending && all.into)
     for (const one of (all.spending.leaves ?? []).filter(({ asset }) => asset === all.into?.asset)) {
       const { fee, chainId } = all.into;
-      const base = { from: 'spending', asset: one.asset, most: one.amount, fee, takes: null, needs: ['signature'] } as const;
+      const base = {
+        from: 'spending',
+        asset: one.asset,
+        most: one.amount,
+        fee: fee === null ? null : '0',
+        takes: null,
+        needs: ['signature'],
+      } as const;
       const why = (least: Scaled | null) => off(short('spending', one.asset, of(one.amount), least) ?? (fee === null ? UNSAID_FEE : null));
       const onto = nameOf(chainId, null);
       out.push({
