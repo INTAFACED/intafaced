@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cell } from './cell';
 import { derive, lingering, live, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
@@ -69,6 +70,82 @@ describe('a figure that something else reads first', () => {
     expect(page.told).toBe(0);
     price.set('101.00');
     expect(page).toEqual({ shows: { shown: '101' }, told: 1 });
+  });
+});
+
+// Catches: a page that takes a whole core with nobody touching it, because a look at one figure went down every way to every read (three months of
+// trades have thousands of ways), and the other way round a figure that stays what it was because it was looked at a moment before it changed.
+describe('one look at many figures', () => {
+  /** Each level is made from the one below it twice, so there are 2 to the power of 12 ways down. */
+  const tower = (floor: Store<number>) => {
+    let worked = 0;
+    let top: Store<number> = floor;
+    for (let level = 0; level < 12; level += 1) {
+      const below = top;
+      const [left, right] = [derive((get) => get(below) + 1), derive((get) => get(below) + 1)];
+      top = derive((get) => ((worked += 1), get(left) + get(right)));
+    }
+    return { top, worked: () => worked };
+  };
+  const counted = (floor: Store<number>) => {
+    let reads = 0;
+    return { ...floor, read: () => ((reads += 1), floor.read()), reads: () => reads };
+  };
+
+  it('asks every read a few times and not once for each way to it', () => {
+    const floor = source(1);
+    const seen = counted(floor);
+    const { top, worked } = tower(seen);
+    top.watch(() => undefined);
+    const before = seen.reads();
+    top.read();
+    expect(seen.reads() - before).toBeLessThanOrEqual(2);
+    const were = worked();
+    floor.set(2);
+    expect(seen.reads() - before).toBeLessThanOrEqual(12);
+    expect(worked() - were).toBe(12);
+  });
+
+  it('sees at once what changed since the last look, also when nobody was told', () => {
+    let now = 1;
+    const quiet: Store<number> = { read: () => now, watch: () => () => undefined };
+    const { top } = tower(quiet);
+    top.watch(() => undefined);
+    const was = top.read();
+    now = 2;
+    expect(top.read() - was).toBe(2 ** 12);
+  });
+
+  it('sees what somebody changes in the middle of it', () => {
+    const size = source(1);
+    const own = cell<number>({ is: 'known', value: 1, at: 0 });
+    const shown = derive((get) => ('value' in get(own) ? get(own) : null));
+    const both = derive((get) => [get(size), get(shown)] as const);
+    const heard: unknown[] = [];
+    shown.watch(() => undefined);
+    // hears of the size while others still wait to be told, writes, and looks again
+    derive((get) => get(size)).watch(() => {
+      shown.read();
+      own.set({ is: 'known', value: size.read() * 10, at: 0 });
+      heard.push(both.read());
+    });
+    size.set(2);
+    expect(heard).toEqual([[2, { is: 'known', value: 20, at: 0 }]]);
+  });
+
+  it('goes on after something in it broke', () => {
+    const size = source(1);
+    const breaks = derive((get) => {
+      if (get(size) === 2) throw new Error('unreadable');
+      return get(size);
+    });
+    const page = derive((get) => get(size) * 2);
+    page.watch(() => undefined);
+    expect(breaks.read()).toBe(1);
+    size.set(2);
+    expect(() => breaks.read()).toThrow('unreadable');
+    size.set(3);
+    expect([breaks.read(), page.read()]).toEqual([3, 6]);
   });
 });
 

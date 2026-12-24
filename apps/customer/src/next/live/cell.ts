@@ -1,4 +1,5 @@
 import type { Known, Live } from '../plug';
+import { stirred } from './store';
 
 export interface Cell<T> extends Live<T> {
   set(next: Known<T>): void;
@@ -16,9 +17,10 @@ export function cell<T>(first: Known<T> = { is: 'loading' }): Cell<T> {
     },
     set(next) {
       const same = JSON.stringify({ ...now, at: 0 }) === JSON.stringify({ ...next, at: 0 });
-      if (same && now.is === next.is && now.is !== 'known') return;
-      now = same ? now : next;
-      if (!same) for (const tell of watchers) tell();
+      if (same) return;
+      now = next;
+      stirred();
+      for (const tell of watchers) tell();
     },
   };
 }

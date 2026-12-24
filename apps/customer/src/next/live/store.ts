@@ -10,18 +10,49 @@ export interface Store<T> {
 export type Get = <U>(one: Store<U>) => U;
 
 /**
+ * One look at the figures: from the first question until its answer is there nothing else runs, so nothing can change. A figure that was checked in
+ * this look is not checked again, however many others are made from it: without that a look went down every way to every read, and there are thousands
+ * of ways. Whatever changes in the middle of a look says so (`stirred`), and from there on everything is checked anew.
+ */
+let look = 0;
+let deep = 0;
+export const stirred = (): void => void (look += 1);
+function looking<T>(work: () => T): T {
+  if (deep === 0) stirred();
+  deep += 1;
+  try {
+    return work();
+  } finally {
+    deep -= 1;
+  }
+}
+/** What each figure does when something it is made from tells it. `same`: a figure told it, so it is about the look that goes on. */
+const followers = new WeakSet<(same?: boolean) => void>();
+
+/**
  * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
  * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
  */
 export function derive<T>(work: (get: Get) => T): Store<T> {
   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
+  /** The look in which `made` was last found to be true. */
+  let checked = -1;
   /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
   let owed = false;
   const watchers = new Set<() => void>();
   const links = new Map<Store<unknown>, () => void>();
 
-  const read = (): T => {
-    if (made && [...made.from].every(([one, seen]) => one.read() === seen)) return made.value;
+  const holds = (): boolean => {
+    if (!made) return false;
+    for (const [one, seen] of made.from) if (one.read() !== seen) return false;
+    return true;
+  };
+  const check = (): T => {
+    const at = look;
+    if (made && holds()) {
+      checked = at;
+      return made.value;
+    }
     const from = new Map<Store<unknown>, unknown>();
     const value = work((one) => {
       if (!from.has(one)) from.set(one, one.read());
@@ -30,30 +61,41 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
     const next = made ? (share(made.value, value) as T) : value;
     owed ||= made !== null && next !== made.value;
     made = { value: next, from };
+    checked = at;
     if (watchers.size > 0) link(from);
     return made.value;
   };
+  const read = (): T => (made && deep > 0 && checked === look ? made.value : looking(check));
   const link = (from: ReadonlyMap<Store<unknown>, unknown>) => {
     // the new ones first: two that share a read keep it going
-    for (const one of from.keys()) if (!links.has(one)) links.set(one, one.watch(changed));
+    for (const one of from.keys()) {
+      if (links.has(one)) continue;
+      links.set(one, one.watch(changed));
+      // a read that begins here may have its answer from before at once
+      stirred();
+    }
     for (const [one, unlink] of links)
       if (!from.has(one)) {
         links.delete(one);
         unlink();
       }
   };
-  const changed = () => {
+  const changed = (same = false) => {
     if (watchers.size === 0) return;
-    read();
-    if (!owed) return;
-    owed = false;
-    for (const watcher of watchers) watcher();
+    if (!same) stirred();
+    looking(() => {
+      read();
+      if (!owed) return;
+      owed = false;
+      for (const watcher of watchers) watcher();
+    });
   };
+  followers.add(changed);
 
   return {
     read,
     watch(onChange) {
-      const own = () => onChange();
+      const own = followers.has(onChange) ? () => (onChange as (same: boolean) => void)(true) : () => onChange();
       watchers.add(own);
       if (watchers.size === 1) {
         read();
