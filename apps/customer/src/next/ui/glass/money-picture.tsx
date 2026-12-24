@@ -307,8 +307,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
     [box, { w }] = useSize<HTMLDivElement>(),
-    // where one row would be drawn out into a long thin line, the coins stand in two columns
-    pair = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400;
+    // where a line would be drawn out long and thin, every coin stands in a field of its own, with its day as large as there is room
+    fields = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400,
+    cols = Math.max(3, Math.ceil(Math.sqrt(coins.length)));
   return (
     <Vessel
       where="trading"
@@ -336,7 +337,10 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     >
       <div className={`v-two${coins.length && held.length ? '' : ' one'}`} ref={box}>
         {coins.length ? (
-          <div className={`v-coins list${pair ? ' pair' : ''}`} style={{ '--rows': Math.ceil(coins.length / 2) } as CSSProperties}>
+          <div
+            className={`v-coins list${fields ? ' fields' : ''}`}
+            style={{ '--cols': cols, '--rows': Math.ceil(coins.length / cols) } as CSSProperties}
+          >
             <p className="v-group" title={lies?.words}>
               <span className="name">{coins.length === 1 ? 'One coin' : `${coins.length} coins`}. Only dollars can leave</span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>

@@ -56,6 +56,10 @@ describe('user-venue wire', () => {
     const found: AccountFound = {
       ...source,
       elsewhere: n('50'),
+      history: [
+        { at, worth: n('0') },
+        { at, worth: n('1250.5') },
+      ],
       dollars: n('1000'),
       positions: [
         { ...place, side: 'long', entry: n('44800'), result: n('20'), liquidation: n('36000') },

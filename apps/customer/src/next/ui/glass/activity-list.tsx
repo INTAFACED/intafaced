@@ -124,6 +124,16 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     setFar(true);
     void live.older().finally(() => setFar(false));
   };
+  // A list that doesn't fill its room reads on by itself, for as long as that brings more.
+  const had = useRef(0);
+  useOn([ask], () => void (had.current = 0));
+  useOn([rows, far], () => {
+    const el = box.current,
+      n = a?.lines.length ?? 0;
+    if (!el || n <= had.current || el.scrollHeight > el.clientHeight + 1) return;
+    had.current = n;
+    older();
+  });
   const walk = (e: React.KeyboardEvent): void => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const all = [...box.current!.querySelectorAll<HTMLElement>('[data-line]')],

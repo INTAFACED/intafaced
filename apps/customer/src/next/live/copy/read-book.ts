@@ -2,6 +2,7 @@
  * It cannot send orders, change the active account, or substitute anything from the trader's previous book. */
 import { abs, add, cmp, div, max, sub } from '../../base/dec.ts';
 import { whatIf, type After } from '../act.ts';
+import { worthOf } from './line.ts';
 import { exitTold } from '../figures.ts';
 import { readingOf } from '../reading/index.ts';
 import type { Account, Holding, Known, Live, Plug, Position, Quote } from '../../plug.ts';
@@ -135,6 +136,7 @@ export function readBook(plug: Plug, found: Found): Plug {
   Object.assign(reader, {
     mode: 'watching',
     markets: plug.markets,
+    worth: worthOf(found),
     who: plug.who,
     candles: plug.candles,
     watchlist: still([], at),

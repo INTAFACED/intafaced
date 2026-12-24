@@ -9,7 +9,7 @@
  * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
  * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
  */
-import type { Dec, Live, MarketId, Plug, Side, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Plug, Point, Side, Time } from '../plug.ts';
 
 /** `book`: one the app picked itself (`books`). Whose it is, nobody is told. */
 export type CopyFrom = { readonly address: string } | { readonly book: string };
@@ -74,6 +74,11 @@ export interface Found {
   readonly here: Dec;
   /** About what the address holds in vaults and staking, which is never copied. Null: not known, or not yet. */
   readonly elsewhere: Dec | null;
+  /**
+   * What it was worth from its first day until it was read, and what is in that. `gap` on a point: nobody knows the way there. Null: not known, or
+   * not yet, or a borrowed book. `worthOf` in `live/copy/line.ts` makes of it what `Plug.worth` gives Home's own line.
+   */
+  readonly history: { readonly points: readonly Point[]; readonly words: string } | null;
   /** Without the open results. */
   readonly dollars: Dec;
   /** The largest first, like the coins. */
@@ -149,7 +154,7 @@ export interface CopiedPast {
   readonly words: string;
 }
 
-export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
+export type Copied = Omit<Found, 'history' | 'dollars' | 'trades' | 'orders' | 'coins'> & {
   readonly copied: Time;
   readonly trades: number;
   readonly orders: number;

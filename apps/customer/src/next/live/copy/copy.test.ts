@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CopyNow } from '../../plug/copy';
 import { createCopy } from './index';
-import type { Reading, View } from './words';
+import { worthOf } from './line';
+import { historyOf, type Reading, type View } from './words';
 
 /** Made up, like every account here. */
 const ME = `0x${'a1'.repeat(20)}`;
@@ -24,7 +25,7 @@ const source = {
     { coin: 'BTC', amount: '-0.5', dollars: '-50000', why: 'loan' },
   ],
 } satisfies Partial<NonNullable<View['copy']>>;
-const found: Reading['found'] = { ...source, dollars: '7000', positions: [], orders: [], coins: [] };
+const found: Reading['found'] = { ...source, history: null, dollars: '7000', positions: [], orders: [], coins: [] };
 const reading: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
 const done: Reading = { ...reading, state: 'done', found };
 const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
@@ -187,6 +188,26 @@ it('the past comes behind the copy, and once it is there everything is read agai
   expect(sent).toHaveLength(4);
   // meanwhile nobody can say what the last 24 hours brought
   expect(waits).toEqual([false, true, false]);
+});
+
+// Catches: a line drawn across a time nobody knows, or an account's whole life called its last week.
+it('an account that was only read has its own line, with what is in it', () => {
+  const day = (ago: number, worth: string) => ({ at: new Date(Date.parse(source.at) - ago * 86_400_000).toISOString(), worth });
+  const history = [day(60, '0'), day(40, '900.5'), day(8, '7000'), day(3, '7100'), day(0, '7050')];
+  const others = [{ name: 'second', address: ME }];
+  const read = historyOf({ found: { ...found!, elsewhere: '120', history }, others })!;
+  expect(read.words).toBe('Deposits and withdrawals move it too, vaults and staking are in it, your other accounts aren’t.');
+  expect(read.points.map(({ v, gap }) => [v, gap ?? false])).toEqual([
+    [0, false],
+    [900.5, true],
+    [7000, true],
+    [7100, false],
+    [7050, false],
+  ]);
+  const worth = worthOf({ history: read, at: Date.parse(source.at) });
+  expect(worth('1W', 'everything').read()).toMatchObject({ is: 'known', value: [{ v: 7000 }, { v: 7100 }, { v: 7050 }] });
+  expect(worth('ALL', 'everything')).toBe(worth('ALL', 'everything'));
+  expect(worthOf({ history: null, at: 0 })('ALL', 'everything').read()).toMatchObject({ is: 'unknown' });
 });
 
 // A null price from the copy means the position cannot liquidate on its own. Unknown margin must not stand in for it.
