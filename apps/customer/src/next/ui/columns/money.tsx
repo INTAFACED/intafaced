@@ -203,7 +203,8 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
-    [range, set] = useState<Range>('1M'),
+    /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
+      useState<Range>('1W'),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeToday(trades ? 'place' : null),

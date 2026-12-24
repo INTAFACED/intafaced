@@ -25,7 +25,7 @@ const WORLD: readonly (readonly [id: string, words: string])[] = [
   ['SP500', 'US shares'],
   ['GOLD', 'Metal'],
   ['CL', 'Oil price'],
-  ['XYZ100', 'US tech shares'],
+  ['XYZ100', 'Tech shares'],
   ['EUR', 'Euro in dollars'],
   ['SILVER', 'Metal'],
   ['AAPL', 'US share'],
@@ -40,6 +40,8 @@ const WORLD: readonly (readonly [id: string, words: string])[] = [
   ['BNB', 'Coin'],
   ['LTC', 'Coin'],
 ];
+/** Where the exchange's own short name tells nobody what it is. */
+const SHORT: Readonly<Record<string, string>> = { SP500: 'S&P 500', XYZ100: 'Tech 100', CL: 'Oil' };
 /** What almost everybody has heard of. */
 const HEARD = [
   'BTC',
@@ -202,7 +204,7 @@ function One({ tile: { id, why }, path }: { tile: Tile; path: readonly PathPoint
         <span className="t-top">
           <Face of={a.symbol} share={a.group === 'stock'} />
           <b>
-            <Fits of={a.name ?? a.symbol} short={a.symbol} />
+            <Fits of={a.name ?? a.symbol} short={SHORT[a.symbol] ?? a.symbol} />
           </b>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
