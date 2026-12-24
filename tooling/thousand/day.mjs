@@ -49,6 +49,7 @@ function checkTools(raw, b, view, other) {
     owner: (x) => x.fillIds.push(other.fillIds[0]),
     'one order': (x) => x.historyIds.push(x.historyIds[0]),
     status: (x) => (x.deals[BTC].is = 'closed'),
+    'flat receipt': (x) => (x.receipts[0].did = 'closed'),
     'receipt fee': (x) => (x.receipts[0].fee.amount = '0'),
     'activity net': (x) => (x.sums.earned = '0'),
     unknown: (x) => (x.unknown = '0'),

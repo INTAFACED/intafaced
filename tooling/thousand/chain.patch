@@ -24,7 +24,7 @@
 +    }
 +  };
 +  follow(held, fills, []);
-+  return paths.length === 1 ? paths[0]! : null;
++  return paths.length === 1 ? (paths[0] ?? null) : null;
 +}
 +
  export function fillChainFrom<F extends OpeningFill>(held: Amount, moment: readonly F[]): F[] | null {

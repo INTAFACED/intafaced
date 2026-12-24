@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0]
+        part: [-1, 0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -41,12 +41,27 @@ jobs:
           git log -1 --format=%H
           git config user.name "Practice checks"
           git config user.email "test@example.invalid"
-          git apply ../tooling/thousand/chain.patch ../tooling/thousand/receipt.patch
-          git diff > "$RUNNER_TEMP/before"
+          git apply --include='*.test.ts' ../tooling/thousand/chain.patch ../tooling/thousand/receipt.patch
+          cp ../tooling/thousand/screen.mjs apps/customer/tests/real-app/next-samples-venue.pw.mjs
+          git add --intent-to-add apps/customer/tests/real-app/next-samples-venue.pw.mjs
       - name: Build
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
+      - name: Demonstrate each regression on the previous code
+        working-directory: source/apps/customer
+        if: matrix.part == -1
+        run: |
+          for file in orders/record money/activity; do
+            if node_modules/.bin/vitest run "src/next/live/$file.test.ts" --reporter=verbose; then exit 1; fi
+          done
+      - name: Add the implementations
+        working-directory: source
+        run: |
+          git apply --exclude='*.test.ts' ../tooling/thousand/chain.patch ../tooling/thousand/receipt.patch
+          git diff > "$RUNNER_TEMP/before"
+          node_modules/.bin/turbo run build --filter=@intafaced/venue-contracts --output-logs=errors-only
       - name: Check the changed files and their tests
+        if: matrix.part == -1
         working-directory: source
         run: |
           pnpm check
@@ -54,8 +69,8 @@ jobs:
           cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
       - name: Practice and replay
         working-directory: source
-        if: ${{ !cancelled() }}
+        if: matrix.part >= 0
         run: |
           cp -r ../tooling/thousand tooling/
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/specific.mjs
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs 0
+          if [ "${{ matrix.part }}" = 0 ]; then TMPDIR=/dev/shm node --import tsx tooling/thousand/specific.mjs; fi
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}

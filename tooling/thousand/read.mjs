@@ -100,13 +100,8 @@ export async function shown(w, who) {
     address: a.owner,
     door: null,
   });
-  const activity = activityOf(
-    rowsOf(moves, () => null, trades, new Map(fills.map((f) => [f.fillId, f.venueClientOrderId]))),
-    {},
-    2000,
-    [],
-    w.now,
-  );
+  const rows = rowsOf(moves, () => null, trades, new Map(fills.map((f) => [f.fillId, f.venueClientOrderId])));
+  const activity = activityOf(rows, {}, 2000, [], w.now);
   const unknown = boughtOf({ asset: 'BTC', where: 'trading', amount: '1', value: null }, moves);
   return {
     balances,
@@ -122,6 +117,7 @@ export async function shown(w, who) {
     bare,
     receipts,
     sums: activity.sums,
+    links: new Map(rows.map((row) => [row.id, row.trade])),
     unknown,
   };
 }

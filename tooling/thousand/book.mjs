@@ -75,6 +75,7 @@ export function tally(raw, marks) {
     const before = p.qty,
       delta = buy ? amount : -amount,
       after = before + delta;
+    r.flat = after === 0n;
     if (before !== x.positionBefore) wrong.push('before');
     const cuts = before * delta < 0n ? min(amount, abs(before)) : 0n;
     if (cuts) {
@@ -137,7 +138,10 @@ export function compare(raw, b, v) {
   for (const t of b.ended) {
     const item = v.ended.find((x) => x.market === t.m && x.closedAt === t.at && x.closingFillId === t.id);
     if (!item) errs.push('closed time');
-    else eq('closed result', num(item.result), t.net);
+    else {
+      eq('closed result', num(item.result), t.net);
+      eq('activity link', v.links.get(t.id), item.id);
+    }
   }
   for (const [m, p] of b.held) {
     const pos = v.positions.find((x) => x.symbol === m),
@@ -184,6 +188,7 @@ export function compare(raw, b, v) {
     eq('receipt fee', num(r.fee.amount), t.fee);
     eq('receipt price', num(r.price), (t.worth * U + t.qty / 2n) / t.qty);
     if (t.m.endsWith('-USDC')) eq('received', num(r.arrives.amount), t.received);
+    if (t.flat !== undefined) eq('flat receipt', r.did === 'closed', t.flat);
     if (t.whole !== undefined) eq('whole', r.whole == null ? null : num(r.whole), t.whole);
     if (t.closed !== null) eq('receipt net', num(r.brings), t.closed - t.fee);
   }
