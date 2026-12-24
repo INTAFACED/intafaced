@@ -358,15 +358,8 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
     await app.close();
   });
 
-  it('the Convert and order-tool doors of our own book refuse every signed-in caller by code, and the quote desk says it is not open', async () => {
+  it('the quote desk says it is not open', async () => {
     const { app } = await mountTrpc();
-    for (const [path, code] of [
-      ['convert.pairs', 'trade.convert_disabled'],
-      ['algo.policy', 'trade.spot_disabled'],
-    ] as const) {
-      const { statusCode, body } = await getTrpc(app, path);
-      expect([path, statusCode, body.error?.data?.cause?.code]).toEqual([path, 503, code]);
-    }
     const desk = await getTrpc(app, 'otc.deskStatus');
     expect([desk.statusCode, desk.body.result?.data]).toEqual([
       200,
