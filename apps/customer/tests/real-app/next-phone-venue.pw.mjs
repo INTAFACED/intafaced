@@ -1,4 +1,5 @@
 // World: book, restart
+import { spawn } from 'node:child_process';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
@@ -57,91 +58,102 @@ async function allow(sheet, until, asked) {
 
 const WATCH = () => {
   const out = (window.__taps = []);
-  const at = () => Math.round(performance.now());
-  const name = (el) => (el && el.nodeType === 1 ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 24)}[${(el.textContent ?? '').slice(0, 18)}]${el.isConnected ? '' : 'GONE'}` : String(el && el.nodeName));
-  const go = () => [...document.querySelectorAll('.sh.on:not(.under) .go')].at(-1) ?? null;
-  const ids = new WeakMap();
+  const id = new WeakMap();
   let n = 0;
-  const id = (el) => (el ? (ids.has(el) || ids.set(el, ++n), ids.get(el)) : 0);
-  const place = () => {
-    const g = go(), r = g?.getBoundingClientRect(), s = g?.closest('.sh'), q = s?.getBoundingClientRect();
-    return g ? `go#${id(g)}(${g.textContent}) y${r.top.toFixed(1)}-${r.bottom.toFixed(1)} sheet y${q.top.toFixed(1)}-${q.bottom.toFixed(1)} still:${'still' in s.dataset} ${getComputedStyle(s).transform.slice(0, 44)}` : 'no go';
+  const name = (el) => {
+    if (!el || el.nodeType !== 1) return String(el && el.nodeName);
+    if (!id.has(el)) id.set(el, ++n);
+    return `${el.tagName.toLowerCase()}#${id.get(el)}.${String(el.className).slice(0, 24)}`;
   };
-  let last = null;
-  const see = (e) => {
-    const t = e.touches?.[0] ?? e.changedTouches?.[0] ?? e;
-    last = { x: t.clientX, y: t.clientY };
-    out.push(`${at()} ${e.type} ts${Math.round(e.timeStamp)} (${Math.round(t.clientX)},${Math.round(t.clientY)}) on ${name(e.target)} | under ${name(document.elementFromPoint(t.clientX, t.clientY))} | ${place()}`);
-    if (e.type === 'pointerdown') {
-      const from = performance.now();
-      const step = () => {
-        out.push(`${at()}   frame ${place()} | under ${name(document.elementFromPoint(last.x, last.y))}`);
-        if (performance.now() - from < 700) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
-  };
+  // Nothing here asks where anything stands: that would lay the page out and could hide what is looked for.
   for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel', 'mousedown', 'mouseup', 'click'])
-    addEventListener(k, see, { capture: true, passive: true });
-  for (const k of ['pointerdown', 'touchstart', 'touchend', 'mousedown'])
-    addEventListener(k, (e) => e.defaultPrevented && out.push(`${at()}   ${e.type} was prevented`), { passive: true });
+    addEventListener(
+      k,
+      (e) => {
+        const t = e.touches?.[0] ?? e.changedTouches?.[0] ?? e;
+        out.push(`${Math.round(performance.now())} ${k} ts${Math.round(e.timeStamp)} (${Math.round(t.clientX)},${Math.round(t.clientY)}) ${name(e.target)}`);
+      },
+      { capture: true, passive: true },
+    );
 };
-for (let n = 1; n <= 14; n++)
+const PRESSES = 45;
+for (let n = 1; n <= 8; n++)
   test(`look ${n}`, async ({ page }) => {
-    test.setTimeout(170_000);
+    test.setTimeout(290_000);
     page.setDefaultTimeout(30_000);
-    const lines = [];
-    const from = Date.now();
-    const say = (words) => lines.push(`${Date.now() - from} ${words}`);
-    page.on('console', (m) => (/LOOK/.test(m.text()) ? say(m.text()) : undefined));
-    page.on('request', (r) => (r.method() === 'POST' && /venue/.test(r.url()) ? say(`-> ${new URL(r.url()).pathname}`) : undefined));
-    page.on('requestfailed', (r) => (/venue/.test(r.url()) ? say(`failed ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText}`) : undefined));
-    page.on('pageerror', (e) => say(`error ${e.message}`));
-    const { privateKey } = await wallet('BTC-PERP');
-    const { chainId } = await venueInfo();
-    await installTestWallet(page, { privateKey, chainId });
-    await page.addInitScript(WATCH);
-    const { listed } = run.read();
-    await signIn(page, listed, '/verification');
-    await coin(page);
-    await button(page, 'Short').tap({ timeout: 30_000 });
-    const field = (name) => page.getByRole('textbox', { name });
-    await field(/^Worth/).fill('600');
-    await field('Stop, a price').fill('62000');
-    await field('Target, a price').fill('57000');
-    await field('Target, a price').blur();
-    let lost = 0;
-    const press = async (sheet, until) => {
-      const names = ['Open your wallet', 'Allow trading', 'Agree to the fee', 'Allow stops'];
-      for (let i = 0; i < 8; i++) {
-        let choice = null;
-        await expect
-          .poll(async () => {
-            if ((await until.isVisible()) && (await until.isEnabled())) return (choice = 'ready');
-            for (const name of names) {
-              const step = button(sheet, name);
-              if ((await step.isVisible()) && (await step.isEnabled())) return (choice = name);
-            }
-            return null;
-          }, { timeout: 30_000 })
-          .not.toBeNull();
-        if (choice === 'ready') return;
+    const load = n % 2 ? [] : [1, 2, 3].map(() => spawn(process.execPath, ['-e', 'for(;;);'], { stdio: 'ignore' }));
+    try {
+      const lines = [];
+      const from = Date.now();
+      const say = (words) => lines.push(`${Date.now() - from} ${words}`);
+      let posts = 0;
+      page.on('console', (m) => (/LOOK/.test(m.text()) ? say(m.text()) : undefined));
+      page.on('request', (r) => {
+        if (r.method() !== 'POST' || !/venue/.test(r.url())) return;
+        posts += 1;
+        say(`-> ${new URL(r.url()).pathname}`);
+      });
+      page.on('requestfailed', (r) => (/venue/.test(r.url()) ? say(`failed ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText}`) : undefined));
+      page.on('pageerror', (e) => say(`error ${e.message}`));
+      const { privateKey } = await wallet('BTC-PERP');
+      const { chainId } = await venueInfo();
+      const mine = await installTestWallet(page, { privateKey, chainId });
+      await page.addInitScript(WATCH);
+      const { listed } = run.read();
+      await signIn(page, listed, '/verification');
+      await coin(page);
+      await button(page, 'Short').tap({ timeout: 30_000 });
+      const field = (name) => page.getByRole('textbox', { name });
+      await field(/^Worth/).fill('600');
+      await field('Stop, a price').fill('62000');
+      await field('Target, a price').fill('57000');
+      await field('Target, a price').blur();
+      const tally = {};
+      /** One press of a button that asks the wallet, as the walk does it. True when a request left the page. */
+      const press = async (sheet, name, i) => {
+        const step = button(sheet, name);
+        await expect.poll(async () => (await step.isVisible()) && (await step.isEnabled()), { timeout: 30_000 }).toBe(true);
         await page.evaluate(() => window.__taps.splice(0));
-        say(`tap ${choice}`);
-        await button(sheet, choice).tap({ timeout: 5000 });
-        say(`tapped ${choice}`);
-        const gone = await expect(button(sheet, choice)).toBeHidden({ timeout: 4000 }).then(() => true, () => false);
-        const seen = await page.evaluate(() => window.__taps.slice());
-        const clicked = seen.some((one) => / click /.test(one));
-        if (!clicked || !gone) {
-          lost += 1;
-          console.log(`LOST look ${n} "${choice}" clicked:${clicked} gone:${gone}\n${lines.slice(-14).join('\n')}\n${seen.slice(0, 40).join('\n')}`);
-        } else console.log(`FINE look ${n} "${choice}"\n${seen.filter((one) => !/ frame /.test(one)).join('\n')}`);
+        const before = posts;
+        say(`tap ${name}`);
+        let slow = '';
+        await step.tap({ timeout: 8000 }).catch((e) => (slow = e.message.split('\n').slice(0, 14).join(' / ')));
+        say(`tapped ${name} ${slow}`);
+        const went = await expect.poll(() => posts > before, { timeout: 3500 }).toBe(true).then(() => true, () => false);
+        const of = (tally[name] ??= { pressed: 0, lost: 0, slow: 0 });
+        of.pressed += 1;
+        if (slow) of.slow += 1;
+        else if (!went) {
+          of.lost += 1;
+          const seen = await page.evaluate(() => window.__taps.slice());
+          console.log(`LOST look ${n} "${name}" press ${i} loaded:${load.length > 0}\n${lines.slice(-16).join('\n')}\n${seen.join('\n')}\nEND`);
+        }
+        return went;
+      };
+      const form = page.getByRole('dialog', { name: 'Short Bitcoin', exact: true });
+      const opened = button(form, 'Open your wallet');
+      await expect(opened).toBeVisible({ timeout: 30_000 });
+      await opened.tap();
+      for (let i = 1; i <= PRESSES; i++) {
+        mine.rejectNext();
+        await press(form, 'Agree to the fee', i);
       }
-    };
-    const review = button(page, 'Review');
-    await press(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review);
-    await review.tap();
-    await press(page.getByRole('dialog', { name: 'Short BTC', exact: true }), button(page, /^Hold to short BTC$/i));
-    console.log(`DONE look ${n} lost ${lost}`);
+      const review = button(page, 'Review');
+      for (let i = 0; i < 6 && !(await review.isVisible()); i++) {
+        await press(form, 'Agree to the fee', `last ${i}`);
+        await expect(review).toBeVisible({ timeout: 6000 }).catch(() => {});
+      }
+      const sure = page.getByRole('dialog', { name: 'Short BTC', exact: true });
+      for (let i = 1; i <= PRESSES; i++) {
+        await review.tap();
+        mine.rejectNext();
+        await press(sure, 'Allow trading', i);
+        await button(sure, 'Close this page').tap();
+        await expect(sure).toBeHidden();
+        if (Date.now() - from > 255_000) break;
+      }
+      console.log(`DONE look ${n} loaded:${load.length > 0} ${JSON.stringify(tally)}`);
+    } finally {
+      for (const one of load) one.kill('SIGKILL');
+    }
   });
