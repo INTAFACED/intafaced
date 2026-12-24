@@ -22,6 +22,7 @@ import {
   cash,
   many,
   pct,
+  plain,
   priced,
   stepOf,
   tone,
@@ -235,7 +236,7 @@ const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; 
   </div>
 );
 const Say = ({ of }: { of: { words: string; weight: string } | undefined }): JSX.Element | null =>
-  of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{of.words}</p> : null;
+  of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{plain(of.words)}</p> : null;
 /** The button to the review, at the bottom of the sheet: the sheet ends above the keyboard, so it is always in sight. The keyboard goes away with it, and the review has the whole screen. */
 function GoBar({
   off,
@@ -505,7 +506,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
               }
             : {})}
           means={v?.value ? cash(v.value) : null}
-          wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
         <Whens
           on={kind}
@@ -670,7 +671,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
         note={<>You can use {cash(account?.free)}</>}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : !v ? null : less ? (
             v.earns ? (
               <>
@@ -771,7 +772,7 @@ export function SwapForm({
                 ]
           }
           means={s?.gives ? sum(s.gives) : null}
-          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
           have={buys ? null : here}
         />
         {coinWaits(plug) ? (
@@ -815,7 +816,7 @@ export function SwapForm({
             </>
           )
         }
-        answer={trouble?.weight === 'stops' ? trouble.words : s?.gets ? <>You get about {sum(s.gets)}</> : null}
+        answer={trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>You get about {sum(s.gets)}</> : null}
       >
         Review
       </GoBar>
@@ -895,7 +896,7 @@ function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode 
             ['All', '1'],
           ]}
           means={s?.amount ? many(s.amount, 8) : null}
-          wrong={s?.problem ?? null}
+          wrong={s?.problem ? plain(s.problem) : null}
           have={all.have}
         />
         <div className="facts">
@@ -918,7 +919,7 @@ function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode 
             You have {many(all.have, 8)} {sym} in your wallet
           </>
         }
-        answer={s?.problem ?? (s?.gets ? <>You get about {gets(s.gets)}</> : null)}
+        answer={s?.problem ? plain(s.problem) : s?.gets ? <>You get about {gets(s.gets)}</> : null}
       >
         Review
       </GoBar>
@@ -1063,7 +1064,7 @@ export function ExitForm({
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : brings ? (
             <>
               {stops ? 'If it fires, this trade makes' : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
@@ -1314,7 +1315,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
           have={p.size}
         />
         <div className="facts">
@@ -1346,7 +1347,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : v?.earns ? (
             <>
               It brings <i className={tone(v.earns.amount)}>{makes(v.earns.amount)}</i>
@@ -1438,7 +1439,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
             ['All', '1'],
           ]}
           means={v?.amount ? cash(v.amount) : null}
-          wrong={bad?.weight === 'stops' ? bad.words : null}
+          wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
@@ -1463,7 +1464,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
         note={way?.most ? <>{cash(way.most)} can go</> : undefined}
         answer={
           bad?.weight === 'stops' ? (
-            bad.words
+            plain(bad.words)
           ) : v?.arrives ? (
             <>
               {exact(v.arrives)} arrives in {PLACE[to]}
@@ -1553,7 +1554,7 @@ export function SendForm({
             ['All', '1'],
           ]}
           means={v?.amount ? (usd ? cash(v.amount) : many(v.amount)) : null}
-          wrong={bad?.weight === 'stops' ? bad.words : null}
+          wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
           have={usd ? null : (way?.most ?? null)}
         />
         <label className="f-amount note">
@@ -1590,7 +1591,11 @@ export function SendForm({
           ) : undefined
         }
         answer={
-          bad?.weight === 'stops' ? bad.words : v?.arrives ? <>{usd ? exact(v.arrives) : `${many(v.arrives, 8)} ${asset}`} arrives</> : null
+          bad?.weight === 'stops' ? (
+            plain(bad.words)
+          ) : v?.arrives ? (
+            <>{usd ? exact(v.arrives) : `${many(v.arrives, 8)} ${asset}`} arrives</>
+          ) : null
         }
       >
         Review

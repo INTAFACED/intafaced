@@ -1098,6 +1098,16 @@ body {
 .ph .tiles.three .tile:has(> small) {
   height: 104px;
 }
+/* a page this narrow is a phone with its letters enlarged: the day's move goes under the price instead of over the edge */
+@media (max-width: 350px) {
+  .ph .tiles.three .tile:has(> small) {
+    height: auto;
+    padding-bottom: 9px;
+    & .t-foot {
+      flex-wrap: wrap;
+    }
+  }
+}
 
 /* a line pushed aside for its quick actions */
 .ph .swipe {
@@ -2984,11 +2994,14 @@ body {
     height: 1px;
     background: var(--hair);
   }
+  /* with large letters, or on a narrow phone, a name takes a second line: it is never cut */
   & > span {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 6px 0;
+    line-height: 16px;
+    white-space: normal;
+    text-wrap: balance;
     color: var(--w3);
   }
   & > b {
@@ -3014,6 +3027,7 @@ body {
   &.head small,
   &.two small,
   &.two > b {
+    flex: none;
     width: 92px;
     text-align: right;
     font-size: inherit;
@@ -3162,10 +3176,13 @@ body {
     font-size: 20px;
     letter-spacing: 0.2em;
   }
+  /* a review longer than the screen goes away under it: no figure is ever read through the button */
   & .hold-box {
     position: sticky;
+    z-index: 1;
     bottom: 0;
-    padding: 10px 12px 12px;
+    padding: 14px 12px 12px;
+    background: linear-gradient(to top, rgb(var(--g1)) 84%, rgba(var(--g1), 0.86) 92%, transparent);
   }
 }
 .ph .hold {

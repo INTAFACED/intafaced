@@ -150,7 +150,9 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+          <small>
+            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
+          </small>
         </span>
       </div>
       {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
@@ -314,7 +316,9 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         <Sign of={draft.do === 'send' ? 'person' : 'between'} />
         <span>
           <b>{title}</b>
-          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+          <small>
+            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
+          </small>
         </span>
       </div>
       {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
@@ -501,7 +505,9 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
         <Face of={ask.asset} />
         <span>
           <b>{`Sell ${name}`}</b>
-          <small>{state === 'sent' ? 'Sold' : 'Look once, then hold to sell'}</small>
+          <small>
+            {state === 'sent' ? 'Sold' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to sell'}
+          </small>
         </span>
       </div>
       {bad ? <p className="lead warn">{bad}</p> : null}
