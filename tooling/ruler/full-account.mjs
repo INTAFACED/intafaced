@@ -1,0 +1,406 @@
+#!/usr/bin/env node
+/**
+ * RULER (branch only, never merged). What the new screens cost and how fast they stand, with a full account and the recorded market, in a real browser.
+ *   full-account.mjs setup                          on a stack that is up: signs a person up, fills the account, opens the exchange, allows trading
+ *   full-account.mjs measure [--only home/mac,…] [--rest 20] [--times 3] [--out file.json]
+ *   full-account.mjs profile home/mac [--rest 15] [--out folder]     where the processor goes, while it opens and at rest
+ * LOCAL_STACK_SLOT or LOCAL_STACK_STATE names the stack. Everything is TEST: the person, the wallet, the money.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { localStackState, stackPids, stackRecords, stackUrl } from '../scripts/local-test-facts.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '..', '..');
+const STATE = localStackState();
+const KEPT = path.join(STATE, 'ruler.json');
+const PROFILE = path.join(STATE, 'ruler-browser');
+const ORIGIN = stackUrl('customer');
+const REAL_APP = path.join(REPO, 'apps/customer/tests/real-app');
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const [command, ...rest] = process.argv.slice(2);
+const given = (name, or) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : or);
+
+const SCREENS = {
+  home: '/home',
+  desk: '/trade/futures?symbol=BTC-PERP',
+  money: '/money',
+  activity: '/money/activity',
+  coin: '/coin/ETH',
+  markets: '/trade',
+};
+/** The owner's own laptop, and the phone the testers use. */
+const DEVICES = {
+  mac: { width: 1710, height: 980, deviceScaleFactor: 2, mobile: false },
+  phone: { width: 393, height: 852, deviceScaleFactor: 3, mobile: true },
+};
+const HZ = 100;
+
+const stat = (pid) => {
+  try {
+    const text = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'),
+      f = text.slice(text.lastIndexOf(')') + 2).split(' ');
+    return { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / HZ };
+  } catch {
+    return null;
+  }
+};
+const allPids = () =>
+  fs
+    .readdirSync('/proc')
+    .filter((n) => /^\d+$/.test(n))
+    .map(Number);
+/** Processor seconds of the browser, by kind of process. */
+function browserCpu() {
+  const out = {};
+  for (const pid of allPids()) {
+    let line;
+    try {
+      line = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    } catch {
+      continue;
+    }
+    if (!line.includes(PROFILE)) {
+      const up = stat(pid);
+      if (!up || !browserCpu.of?.has(up.ppid)) continue;
+    }
+    (browserCpu.of ??= new Set()).add(pid);
+    const kind = /--type=([a-z-]+)/.exec(line)?.[1] ?? 'browser',
+      own = stat(pid);
+    if (own) out[kind] = (out[kind] ?? 0) + own.cpu;
+  }
+  return out;
+}
+/** Processor seconds of the stack, by service, its children (postgres) with it. */
+function servicesCpu() {
+  const names = new Map(Object.entries(stackRecords(STATE)).map(([name, r]) => [r?.pid, name]));
+  const roots = new Set(stackPids(STATE)),
+    out = {};
+  const parents = new Map(allPids().map((pid) => [pid, stat(pid)]));
+  for (const [pid, own] of parents) {
+    if (!own) continue;
+    const root = roots.has(pid) ? pid : roots.has(own.ppid) ? own.ppid : null;
+    if (root === null) continue;
+    const name = names.get(root) ?? 'postgres';
+    out[name] = (out[name] ?? 0) + own.cpu;
+  }
+  return out;
+}
+const less = (after, before) => Object.fromEntries(Object.entries(after).map(([k, v]) => [k, Number((v - (before[k] ?? 0)).toFixed(2))]).filter(([, v]) => v > 0)); // prettier-ignore
+
+async function open({ wallet }) {
+  const { chromium } = await import('@playwright/test');
+  const context = await chromium.launchPersistentContext(PROFILE, {
+    channel: 'chromium',
+    headless: true,
+    viewport: null,
+    baseURL: ORIGIN,
+    args: ['--disable-best-effort-tasks', '--window-size=1710,1067'],
+  });
+  const page = context.pages()[0] ?? (await context.newPage());
+  if (wallet) {
+    const { installTestWallet } = await import(path.join(REAL_APP, 'test-wallet.mjs'));
+    await installTestWallet(page, { chainId: wallet.chainId, privateKey: wallet.privateKey });
+    await page.addInitScript(() => void window.__testWalletAuthorised?.(true));
+  }
+  const cdp = await context.newCDPSession(page);
+  return { context, page, cdp };
+}
+async function as({ cdp }, device) {
+  const d = DEVICES[device];
+  await cdp.send('Emulation.setDeviceMetricsOverride', { ...d, screenWidth: d.width, screenHeight: d.height });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: d.mobile });
+}
+
+async function setup() {
+  const { signUpInBrowser, restartWithSetting } = await import(path.join(REAL_APP, 'stack.mjs'));
+  const { localTestDeviceState } = await import('../scripts/local-test-facts.mjs');
+  const { fillAccount } = await import('./fill.mjs');
+  const { keepFilled } = await import('../beta/active-account-kept.mjs');
+  const { generatePrivateKey, privateKeyToAccount } = await import(
+    path.join(REPO, 'apps/customer/node_modules/viem/_esm/accounts/index.js')
+  );
+  const market = path.join(STATE, 'ruler-market');
+  if (!fs.existsSync(path.join(market, 'recorded.json'))) throw new Error(`the recorded market is missing: ${market}`);
+  fs.rmSync(PROFILE, { recursive: true, force: true });
+  const privateKey = generatePrivateKey(),
+    owner = privateKeyToAccount(privateKey).address.toLowerCase();
+  const handle = `ruler${Date.now().toString(36)}`;
+  const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
+  let one = await open({});
+  await one.context.addCookies(localTestDeviceState().cookies);
+  await as(one, 'mac');
+  await signUpInBrowser(one.page, who, { landing: '/verification' });
+  const userId = await one.page.evaluate(async () => {
+    const res = await fetch('/api/identity/trpc/auth.refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    return JSON.stringify(await res.json());
+  });
+  const user = /"userId":"([0-9a-f-]{36})"/.exec(userId)?.[1];
+  if (!user) throw new Error(`whose account this is wasn't said: ${userId.slice(0, 200)}`);
+  await one.context.close();
+  console.log('signed up; the past is lived now');
+  const filled = await fillAccount({ state: STATE, market, owner, user });
+  console.log('filled', JSON.stringify(filled));
+  await keepFilled({ state: STATE, bank: null, partner: null });
+  restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'practice-test');
+  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', user);
+  const venue = await (await fetch(`${stackUrl('test-venue')}/venue`)).json();
+  const kept = { user, owner, who, wallet: { privateKey, chainId: venue.chainId } };
+  fs.writeFileSync(KEPT, JSON.stringify(kept), { mode: 0o600 });
+
+  one = await open(kept);
+  await as(one, 'mac');
+  const { page } = one;
+  await page.goto('/login?redirect=%2Ftrade%2Ffutures');
+  if (/\/login/.test(page.url())) {
+    await page.fill('input[name=identifier]', who.email);
+    await page.fill('input[name=password]', who.password);
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+  }
+  await page.waitForURL(/\/trade/, { timeout: 60_000 });
+  const ticket = page.getByRole('form', { name: /^Order for / });
+  const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
+  const ready = ticket.locator('button[type="submit"]:enabled');
+  for (let asked = 0; asked < 6; asked += 1) {
+    await ready
+      .or(next)
+      .first()
+      .waitFor({ timeout: 60_000 })
+      .catch(async (error) => {
+        await page.screenshot({ path: path.join(STATE, 'ruler-setup.png') });
+        throw error;
+      });
+    if (await ready.isVisible()) break;
+    const words = await next.textContent();
+    console.log('allows:', words);
+    await next.click();
+    await next.filter({ hasText: words }).waitFor({ state: 'hidden', timeout: 60_000 });
+  }
+  await wait(3_000);
+  await page.screenshot({ path: path.join(STATE, 'ruler-setup.png') });
+  await one.context.close();
+  console.log('ready', path.join(STATE, 'ruler-setup.png'));
+}
+
+const metricsOf = async (cdp) =>
+  Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]));
+const spent = (a, b) => ({
+  task: Number((b.TaskDuration - a.TaskDuration).toFixed(3)),
+  script: Number((b.ScriptDuration - a.ScriptDuration).toFixed(3)),
+  style: Number((b.RecalcStyleDuration - a.RecalcStyleDuration).toFixed(3)),
+  layout: Number((b.LayoutDuration - a.LayoutDuration).toFixed(3)),
+});
+function wire(cdp) {
+  const now = { requests: 0, api: 0, bytes: 0, frames: 0, frameBytes: 0, urls: {} };
+  const url = new Map();
+  cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    now.requests += 1;
+    const { pathname } = new URL(request.url);
+    url.set(requestId, pathname);
+    if (pathname.startsWith('/api')) {
+      now.api += 1;
+      const name = pathname.replace(/0x[0-9a-f]{8,}/gi, '0x…').slice(0, 80);
+      now.urls[name] = (now.urls[name] ?? 0) + 1;
+    }
+  });
+  cdp.on('Network.loadingFinished', ({ encodedDataLength }) => (now.bytes += encodedDataLength));
+  cdp.on('Network.webSocketFrameReceived', ({ response }) => {
+    now.frames += 1;
+    now.frameBytes += response.payloadData.length;
+  });
+  return { now: () => structuredClone(now) };
+}
+const wireLess = (b, a) => ({
+  requests: b.requests - a.requests,
+  api: b.api - a.api,
+  kb: Math.round((b.bytes - a.bytes) / 1024),
+  frames: b.frames - a.frames,
+  frameKb: Math.round((b.frameBytes - a.frameBytes) / 1024),
+  urls: Object.fromEntries(Object.entries(b.urls).map(([k, v]) => [k, v - (a.urls[k] ?? 0)]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]).slice(0, 25)), // prettier-ignore
+});
+
+/** When the last figure stood: from then on the page holds as many figures as at the end, and nothing says that it still loads. */
+function standsAt(frames, until) {
+  const settled = frames.filter((f) => f.t <= until);
+  const end = settled.at(-1);
+  if (!end) return null;
+  let at = null;
+  for (const f of settled) {
+    const whole = f.digits >= end.digits * 0.97 && f.waits.length <= end.waits.length && f.busy <= end.busy;
+    if (!whole) at = null;
+    else at ??= f.t;
+  }
+  return { at, digits: end.digits, waits: end.waits.slice(0, 6), first: settled.find((f) => f.digits >= 5)?.t ?? null };
+}
+
+async function measure() {
+  const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));
+  const restS = Number(given('rest', '20')),
+    times = Number(given('times', '2')),
+    openS = Number(given('open', '10'));
+  const only = given('only', null)?.split(',') ?? Object.keys(SCREENS).flatMap((s) => Object.keys(DEVICES).map((d) => `${s}/${d}`));
+  const one = await open(kept);
+  const { page, cdp, context } = one;
+  await page.addInitScript({ path: path.join(HERE, 'page.js') });
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+  await cdp.send('Network.enable');
+  const net = wire(cdp);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  const all = {};
+  const quiet0 = servicesCpu();
+  await wait(8_000);
+  const quiet = less(servicesCpu(), quiet0);
+  // The files are in the browser's cache from here on, as they are for somebody who comes back.
+  for (const device of new Set(only.map((o) => o.split('/')[1]))) {
+    await as(one, device);
+    await page.goto('/home');
+    await wait(9_000);
+  }
+  for (const what of only) {
+    const [screen, device] = what.split('/');
+    await as(one, device);
+    // ---- what opening costs
+    await page.goto('about:blank');
+    await wait(500);
+    const n0 = net.now(),
+      b0 = browserCpu();
+    await page.goto(SCREENS[screen], { waitUntil: 'commit' });
+    await wait(openS * 1000);
+    const m1 = await metricsOf(cdp),
+      opened = {
+        ...spent({ TaskDuration: 0, ScriptDuration: 0, RecalcStyleDuration: 0, LayoutDuration: 0 }, m1),
+        ...wireLess(net.now(), n0),
+      };
+    const r1 = await page.evaluate(() => ({ commits: window.__ruler.commits, long: window.__ruler.long }));
+    opened.browser = less(browserCpu(), b0);
+    opened.commits = r1.commits;
+    opened.longTasks = {
+      n: r1.long.length,
+      ms: r1.long.reduce((s, [, d]) => s + d, 0),
+      longest: Math.max(0, ...r1.long.map(([, d]) => d)),
+    };
+    // ---- what an open page costs while nobody touches it
+    await wait(3_000);
+    const [m2, n2, b2, s2, t2, c2] = [await metricsOf(cdp), net.now(), browserCpu(), servicesCpu(), Date.now(), await page.evaluate(() => ((window.__ruler.deep = false), window.__ruler.commits))]; // prettier-ignore
+    await wait(restS * 1000);
+    const [m3, n3, b3, s3, t3, c3] = [await metricsOf(cdp), net.now(), browserCpu(), servicesCpu(), Date.now(), await page.evaluate(() => window.__ruler.commits)]; // prettier-ignore
+    const seconds = (t3 - t2) / 1000,
+      cpu = spent(m2, m3),
+      share = (x) => Number(((100 * x) / seconds).toFixed(1));
+    const atRest = {
+      core: share(cpu.task),
+      script: share(cpu.script),
+      style: share(cpu.style),
+      layout: share(cpu.layout),
+      browser: Object.fromEntries(Object.entries(less(b3, b2)).map(([k, v]) => [k, share(v)])),
+      services: Object.fromEntries(Object.entries(less(s3, s2)).map(([k, v]) => [k, share(v)])),
+      commits: Number(((c3 - c2) / seconds).toFixed(1)),
+      ...wireLess(n3, n2),
+    };
+    // ---- when the last figure stands
+    const stands = [];
+    for (let i = 0; i < times; i += 1) {
+      await page.goto('about:blank');
+      await wait(400);
+      await page.evaluate(() => (window.name = 'ruler-time'));
+      await page.goto(SCREENS[screen], { waitUntil: 'commit' });
+      await wait(openS * 1000);
+      const frames = await page.evaluate(() => (clearInterval(window.__ruler.timer), window.__ruler.frames));
+      stands.push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy]) });
+    }
+    await page.evaluate(() => (window.name = ''));
+    all[what] = { opened, atRest, stands };
+    if (given('pictures', null)) await page.screenshot({ path: path.join(given('pictures'), `${screen}-${device}.png`) });
+    const s = stands.map((x) => `${x.first}→${x.at}`).join(' ');
+    console.log(`${what.padEnd(15)} opens ${opened.task.toFixed(2)} s cpu, ${opened.longTasks.n} long (${opened.longTasks.longest}), ${opened.api} calls, ${opened.kb} kB, ${opened.commits} commits | stands ms ${s} | rest ${atRest.core}% (js ${atRest.script} style ${atRest.style} layout ${atRest.layout}) renderer ${atRest.browser.renderer ?? 0}% gpu ${atRest.browser['gpu-process'] ?? 0}%, ${atRest.commits} commits/s, ${atRest.api} calls, ${atRest.frames} frames ${atRest.frameKb} kB`); // prettier-ignore
+  }
+  const out = {
+    sha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(),
+    at: new Date().toISOString(),
+    restS,
+    openS,
+    quiet,
+    errors,
+    all,
+  };
+  if (given('out', null)) fs.writeFileSync(given('out'), JSON.stringify(out, null, 1));
+  if (errors.length) console.log('page errors', errors.slice(0, 5));
+  await context.close();
+}
+
+/** The functions the processor was in, by their own time, from a browser's profile. */
+export function heaviest(profile, most = 40) {
+  const own = new Map(),
+    byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  profile.samples.forEach((id, i) => own.set(id, (own.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const nameOf = ({ callFrame: f }) =>
+    `${f.functionName || '(anonymous)'} ${f.url.split('/').at(-1)}:${f.lineNumber + 1}:${f.columnNumber + 1}`;
+  const self = new Map(),
+    total = new Map();
+  for (const [id, us] of own) {
+    const n = byId.get(id);
+    self.set(nameOf(n), (self.get(nameOf(n)) ?? 0) + us);
+    const seen = new Set();
+    for (let at = id; at !== undefined; at = parent.get(at)) {
+      const name = nameOf(byId.get(at));
+      if (!seen.has(name)) total.set(name, (total.get(name) ?? 0) + us);
+      seen.add(name);
+    }
+  }
+  const top = (map) =>
+    [...map]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, most)
+      .map(([name, us]) => `${(us / 1000).toFixed(0).padStart(7)} ms  ${name}`);
+  return { own: top(self), whole: top(total) };
+}
+
+async function profile() {
+  const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));
+  const [screen, device] = rest[0].split('/');
+  const folder = given('out', path.join(STATE, 'ruler-profiles'));
+  fs.mkdirSync(folder, { recursive: true });
+  const one = await open(kept);
+  const { page, cdp, context } = one;
+  await as(one, device);
+  await page.goto(SCREENS[screen]);
+  await wait(8_000);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+  const run = async (name, ms, begin) => {
+    await cdp.send('Profiler.start');
+    await begin();
+    await wait(ms);
+    const { profile: got } = await cdp.send('Profiler.stop');
+    fs.writeFileSync(path.join(folder, `${screen}-${device}-${name}.cpuprofile`), JSON.stringify(got));
+    const { own, whole } = heaviest(got);
+    fs.writeFileSync(
+      path.join(folder, `${screen}-${device}-${name}.txt`),
+      `OWN\n${own.join('\n')}\n\nWITH WHAT IT CALLS\n${whole.join('\n')}\n`,
+    );
+    console.log(`--- ${name}\n${own.slice(0, 18).join('\n')}\n   with what it calls\n${whole.slice(0, 28).join('\n')}`);
+  };
+  await run('rest', Number(given('rest', '15')) * 1000, async () => undefined);
+  await page.goto('about:blank');
+  await run('open', 8_000, () => page.goto(SCREENS[screen], { waitUntil: 'commit' }));
+  await context.close();
+}
+
+if (command === 'setup') await setup();
+else if (command === 'measure') await measure();
+else if (command === 'profile') await profile();
+else {
+  console.error('full-account.mjs setup | measure | profile <screen>/<device>');
+  process.exitCode = 1;
+}
+process.exit(process.exitCode ?? 0);
