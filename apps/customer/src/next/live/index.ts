@@ -412,6 +412,7 @@ const plug: Plug = {
     lasting.shown(draft);
     return opensFirst(orders.preview(draft));
   },
+  marginFor: orders.marginFor,
   lasts: lasting.lasts,
   usualStop,
   reading: createReading(() => (access.status()?.venue.practice ? copied.now : undefined)),

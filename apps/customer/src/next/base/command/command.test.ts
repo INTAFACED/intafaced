@@ -330,3 +330,21 @@ it('asks for the address on the line itself where there is no window, and takes 
   box.run(box.read().rows[0]);
   await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
 });
+
+// Catches: a line about margin that never reaches the reader because its first words start no trade, so that Enter opens the coin
+// without the amount somebody typed (red team finding 10, 24 December); the reader's own tests read such a line without the box.
+it.each(['add 20 margin to eth', 'eth add 20 margin', 'increase eth margin by 20', 'put 20 more margin into eth'])(
+  'hands “%s” to the reader and shows it first',
+  (line) => {
+    const box = new Command(
+      {
+        ...plug,
+        say: () => ({ draft: { do: 'margin', market: 'ETH-PERP', change: 'add', amount: '20' }, parts: [], problems: [], next: [] }),
+      },
+      { here: () => null, open: () => undefined },
+    );
+    box.open();
+    box.type(line);
+    expect(box.read().rows[0]).toMatchObject({ id: 'line', note: '20.00 USDC' });
+  },
+);
