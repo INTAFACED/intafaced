@@ -1,3 +1,4 @@
+import { sumOf } from '../../apps/customer/src/next/ui/columns/deal-words.ts';
 import { readFillPages } from '../../packages/venue-contracts/src/fills-pages.ts';
 import { encodeVenueWire, decodeVenueWire } from '../../packages/venue-contracts/src/user-venue-wire.ts';
 // Two independent reads. The journal is read-only throughout, including across service restarts.
@@ -64,6 +65,7 @@ export async function shown(w, who) {
     (m, t, id) => trades.find((x) => x.market === m && x.closedAt === t && x.closingFillId === id)?.result ?? null,
   );
   const deals = {},
+    totals = {},
     bare = {},
     sums = {};
   for (const p of strings(positions)) {
@@ -82,6 +84,7 @@ export async function shown(w, who) {
       },
       null,
     );
+    if (deals[market]) totals[market] = sumOf(deals[market], p.unrealisedPnl).at(-1);
     sums[market] = soFar(p, fills, funding);
     const stops = guardsOf(p, orders).filter((g) => g.kind === 'stop' && g.state === 'armed');
     bare[market] = metFirst(
@@ -117,6 +120,7 @@ export async function shown(w, who) {
     ended: trades,
     running,
     deals,
+    totals,
     soFar: sums,
     bare,
     receipts,

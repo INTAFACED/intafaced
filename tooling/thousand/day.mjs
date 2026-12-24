@@ -45,6 +45,8 @@ function checkTools(raw, b, view, other) {
   const clean = compare(raw, b, view);
   assert.deepEqual(clean, []);
   const trials = {
+    'open total': (x) => (x.totals[BTC].value = '0'),
+    'written total': (x) => (x.totals[BTC].says = '$0.00'),
     cash: (x) => (x.balances[0].total += U / 100n),
     equity: (x) => (x.equity -= U / 100n),
     average: (x) => (x.positions[0].entryPrice += U),

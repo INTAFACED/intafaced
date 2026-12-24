@@ -178,6 +178,17 @@ export function compare(raw, b, v) {
       eq('deal side', deal.side, side);
       eq('deal entry', num(deal.entry), p.entry);
       eq('deal net', num(deal.net), p.closed - p.fees + p.paid);
+      const total = v.totals[m],
+        actual = p.closed - p.fees + p.paid + p.pnl;
+      if (!total?.whole) errs.push('missing total');
+      else {
+        eq('open total', num(total.value), actual);
+        const said = total.says.replace('−', '-').replaceAll(/[+$,]/g, '');
+        const places = said.split('.')[1]?.length ?? 0;
+        const unit = 10n ** BigInt(18 - places);
+        const check = ((abs(actual) + unit / 2n) / unit) * unit * (actual < 0n ? -1n : 1n);
+        eq('written total', num(said), check);
+      }
     }
     const soFar = v.soFar[m];
     if (!soFar) errs.push('missing result');
