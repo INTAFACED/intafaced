@@ -194,6 +194,7 @@ export function wireUserVenue(deps: {
         eligibility: { level: eligibilityLevel },
         builderFeesAt: async (at) => (await builderFeesAt(sql, at)).book,
         now: () => new Date(),
+        readCacheMs: { markets: 2_000, tickers: 1_000, candles: 2_000 },
         ...(signerRecovery ? { recoverSigner: signerRecovery.recover } : {}),
         feeDiscounts: {
           rankBps: async (userId) => {

@@ -273,6 +273,16 @@ export class VenueBalanceWatch {
     const held = startedAt < this.backoffUntilMs;
     if (held && (startedAt < this.deskBackoffUntilMs || !this.deps.onDesk?.users().size))
       return { accounts: 0, read: 0, published: 0, failed: 0 };
+    if (
+      this.deps.onDesk &&
+      !this.deps.onDesk.users().size &&
+      this.listed &&
+      this.listed.accounts.length === 0 &&
+      startedAt - this.listed.at >= 0 &&
+      startedAt - this.listed.at < BALANCE_WATCH_LIST_EVERY_MS
+    ) {
+      return { accounts: 0, read: 0, published: 0, failed: 0 };
+    }
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
     const group = (list: readonly WatchedAccount[]) => {

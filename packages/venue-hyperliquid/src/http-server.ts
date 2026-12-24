@@ -243,8 +243,11 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
         return book(symbol, depth, {
           onBook: (b) => {
             const wire = encodeVenueWire(b);
-            const valueKey = userVenueAnswerJson(encodeVenueWire(b.value));
-            once(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
+            const bookValue = typeof wire === 'object' && wire !== null && 'value' in wire ? wire.value : wire;
+            const key = `book:${userVenueAnswerJson(bookValue)}`;
+            if (key === last) return;
+            last = key;
+            write(`data: ${userVenueAnswerJson(wire)}\n\n`);
           },
           onRefusal: (refusal) => {
             const text = JSON.stringify(refusal);

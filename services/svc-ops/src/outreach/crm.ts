@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { markOutreachOutboxDirty } from './notification-worker.js';
 import { z } from 'zod';
 import type { OutreachAddInterestsInput } from '@intafaced/contracts';
 import {
@@ -255,6 +256,7 @@ export class OutreachCrm {
       }
       await tx`INSERT INTO ops.crm_outbox(id,business_key,submission_id,kind,status,payload,created_at,updated_at,error_code)
         VALUES (${randomUUID()},${`acknowledgement:${submissionId}`},${submissionId},'enquiry_acknowledgement','unconfigured',${tx.json({ contactId, audiences: input.contact.interests, marketingPermission: input.contact.marketingOptIn })},${at},${at},'ops.crm.notification_unconfigured')`;
+      markOutreachOutboxDirty();
       const receipt = { submissionId, revision: 1, capturedAt: at, continuationExpiresAt: expires };
       await this.remember(tx, input.requestId, 'prospect', 'capture', { ...input, continuationToken: undefined }, receipt, submissionId);
       return receipt;

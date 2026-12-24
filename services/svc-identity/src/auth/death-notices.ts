@@ -110,6 +110,10 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return left.size === new Set(b).size && b.every((id) => left.has(id));
 }
 
+const DEATH_NOTICE_EMPTY_CACHE_MS = 15_000;
+let deathNoticeDirtyEpoch = 0;
+const deathNoticeEmptyBySql = new WeakMap<Sql, { until: number; epoch: number }>();
+
 export async function recordDeathNotice(
   deps: DeathNoticeDeps,
   context: Context,
@@ -126,7 +130,7 @@ export async function recordDeathNotice(
   const caseRef = input.caseRef.trim();
   const evidence = [...new Set(input.evidenceDocumentIds.map((id) => id.toLowerCase()))];
   if (userId === actor.userId) throw new DeathNoticeError('identity.death_notice_self');
-  return transaction(deps.sql, async (tx) => {
+  const view = await transaction(deps.sql, async (tx) => {
     await lockOperatorSession(tx, actor, deps.now());
     const [account] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`;
     if (!account) throw new DeathNoticeError('identity.death_notice_not_found');
@@ -145,6 +149,9 @@ export async function recordDeathNotice(
       RETURNING ${tx.unsafe(NOTICE_COLUMNS)}`;
     return noticeView(row!);
   });
+  deathNoticeDirtyEpoch += 1;
+  deathNoticeEmptyBySql.delete(deps.sql);
+  return view;
 }
 
 export async function listDeathNotices(deps: DeathNoticeDeps, context: Context, userId: string): Promise<DeathNoticeView[]> {
@@ -194,7 +201,7 @@ export async function confirmDeathNotice(
 ): Promise<DeathNoticeView> {
   const actor = requireOperator(context);
   const approvalId = input.approvalId.trim();
-  return transaction(deps.sql, async (tx) => {
+  const view = await transaction(deps.sql, async (tx) => {
     await lockOperatorSession(tx, actor, deps.now());
     const { row, status } = await lockNotice(tx, input.noticeId);
     if (row.subject_user_id === actor.userId) throw new DeathNoticeError('identity.death_notice_self');
@@ -253,6 +260,9 @@ export async function confirmDeathNotice(
       WHERE user_id = ${row.subject_user_id} AND status = 'open'`;
     return noticeView(confirmed!);
   });
+  deathNoticeDirtyEpoch += 1;
+  deathNoticeEmptyBySql.delete(deps.sql);
+  return view;
 }
 
 export interface DeathNoticeRelayDeps {
@@ -262,10 +272,20 @@ export interface DeathNoticeRelayDeps {
 }
 
 export async function relayDeathNoticeEvents(deps: DeathNoticeRelayDeps, limit = 50): Promise<number> {
+  const cached = deathNoticeEmptyBySql.get(deps.sql);
+  if (cached && cached.epoch === deathNoticeDirtyEpoch && Date.now() < cached.until) return 0;
+  const startEpoch = deathNoticeDirtyEpoch;
   const due = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM death_notices
     WHERE created_published_at IS NULL OR (status = 'confirmed' AND confirmed_published_at IS NULL)
     ORDER BY created_at, id LIMIT ${limit}`;
+  if (due.length === 0) {
+    if (startEpoch === deathNoticeDirtyEpoch) {
+      deathNoticeEmptyBySql.set(deps.sql, { until: Date.now() + DEATH_NOTICE_EMPTY_CACHE_MS, epoch: startEpoch });
+    }
+    return 0;
+  }
+  deathNoticeEmptyBySql.delete(deps.sql);
   let published = 0;
   let failure: unknown;
   for (const { id } of due) {

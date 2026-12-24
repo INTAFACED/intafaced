@@ -146,10 +146,15 @@ function fromRow(r: Row): EngineProtection {
 
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
 
+const EMPTY_CACHE_MS = 10_000;
+
 export class SqlEngineProtectionStore implements EngineProtectionStore {
+  private liveEmptyUntil = 0;
+
   constructor(private readonly sql: Sql) {}
 
   async createOnce(p: EngineProtection) {
+    this.liveEmptyUntil = 0;
     await this.sql`
       INSERT INTO trade.user_venue_engine_protections
         (id, user_id, venue_id, owner, client_key, symbol, kind, side, quantity, trigger_source, trigger_price,
@@ -182,8 +187,10 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
   }
 
   async live() {
+    if (Date.now() < this.liveEmptyUntil) return [];
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_engine_protections WHERE status IN ('armed', 'firing') ORDER BY created_at, id`;
+    if (rows.length === 0) this.liveEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(fromRow);
   }
 
@@ -206,6 +213,7 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
     at: Date,
     extra: { failure?: string; cancelReason?: string; firedAt?: Date } = {},
   ) {
+    if (to === 'armed' || to === 'firing') this.liveEmptyUntil = 0;
     const rows = await this.sql`
       UPDATE trade.user_venue_engine_protections
       SET status = ${to}, updated_at = ${at},

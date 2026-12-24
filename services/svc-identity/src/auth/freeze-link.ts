@@ -2,6 +2,7 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { MailPurpose, PasswordResetMail } from './password-reset.js';
 import { generateToken, hashToken } from './passwords.js';
+import { markSelfFreezeEventsDirty } from './self-freeze-events.js';
 
 const FREEZE_LINK_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
   'password-changed',
@@ -59,6 +60,7 @@ export async function applySelfFreeze(tx: Queryable, userId: string, reason: Sel
   }
   const made = await tx<Array<{ id: string; since: Date }>>`
     INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, ${reason}) RETURNING id, since`;
+  markSelfFreezeEventsDirty();
   await endAllAccess(tx, userId);
   return { id: made[0]!.id, reason, since: made[0]!.since, changed: true };
 }

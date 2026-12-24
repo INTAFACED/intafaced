@@ -32,9 +32,16 @@ const firstAlert = (rows: unknown): BuilderModeAlert | null => {
 };
 
 export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
+  private readonly knownClear = new Set<string>();
+
   constructor(private readonly sql: Sql) {}
 
+  private key(venueId: string, builder: string): string {
+    return `${venueId}\u0000${builder}`;
+  }
+
   async open(a: Parameters<BuilderModeAlertStore['open']>[0]): Promise<BuilderModeAlert | null> {
+    this.knownClear.delete(this.key(a.venueId, a.builder));
     const rows = await this.sql`
       INSERT INTO trade.builder_mode_alerts (venue_id, builder, mode_seen, required_mode, contact, opened_at)
       VALUES (${a.venueId}, ${a.builder}, ${a.modeSeen}, ${a.requiredMode}, ${a.contact}, ${a.at})
@@ -44,11 +51,14 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
   }
 
   async clear(a: Parameters<BuilderModeAlertStore['clear']>[0]): Promise<BuilderModeAlert | null> {
+    const k = this.key(a.venueId, a.builder);
+    if (this.knownClear.has(k)) return null;
     const rows = await this.sql`
       UPDATE trade.builder_mode_alerts
          SET cleared_at = ${a.at}, cleared_mode = ${a.mode}, updated_at = now()
        WHERE venue_id = ${a.venueId} AND builder = ${a.builder} AND cleared_at IS NULL
       RETURNING id::text, venue_id, builder, mode_seen, required_mode, contact, opened_at, cleared_at, cleared_mode`;
+    this.knownClear.add(k);
     return firstAlert(rows);
   }
 

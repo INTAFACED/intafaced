@@ -287,7 +287,9 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
             expiryTimers.delete(expiryTimer);
             lease.dispose();
             detach();
+            syncHeartbeat();
           });
+          syncHeartbeat();
           lease.start(() => {
             closeUnauthorized(ws);
             ws.terminate();
@@ -305,7 +307,12 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
 
   server.on('upgrade', onUpgrade);
 
-  const heartbeat = setInterval(() => {
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  const runHeartbeat = () => {
+    if (wss.clients.size === 0) {
+      syncHeartbeat();
+      return;
+    }
     hub.sweepLag();
     for (const ws of wss.clients) {
       const seat = seats.get(ws);
@@ -374,8 +381,17 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
         ws.terminate();
       }
     }
-  }, heartbeatMs);
-  heartbeat.unref?.();
+  };
+  const syncHeartbeat = () => {
+    if (!draining && wss.clients.size > 0) {
+      if (heartbeat) return;
+      heartbeat = setInterval(runHeartbeat, heartbeatMs);
+      heartbeat.unref?.();
+    } else if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+  };
 
   return {
     get connections() {
@@ -383,7 +399,7 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
     },
     async close(reason: string) {
       draining = true;
-      clearInterval(heartbeat);
+      syncHeartbeat();
       for (const timer of expiryTimers) clearTimeout(timer);
       expiryTimers.clear();
       server.off('upgrade', onUpgrade);
