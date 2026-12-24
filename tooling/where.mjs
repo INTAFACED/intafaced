@@ -34,6 +34,10 @@ export function termsOf(title, body = '') {
   const clean = body.replace(/^>.*$/gm, ' ').replace(/https?:\/\/\S+/g, ' ');
   const text = `${title}\n${clean}`;
   const paths = [...new Set(text.match(/[\w.@-]+(?:\/[\w.@-]+)+\.\w+|\b[\w-]+\.(?:tsx?|mjs|rs)\b/g) ?? [])];
+  const folders = [
+    ...new Set(text.match(/\b(?:apps|packages|services|crates|tooling)(?:\/[\w@-]+)+(?![\w@-]*[./]\w)/g) ?? []),
+    ...(/\bnew front\b/i.test(text) ? ['apps/customer/src/next'] : []),
+  ];
   for (const m of text.matchAll(/`([^`\n]{3,80})`/g))
     for (const id of m[1].match(/[A-Za-z_$][\w$]{3,}/g) ?? [])
       if (!STOP.has(id.toLowerCase())) add(id.toLowerCase(), escape(id.toLowerCase()), /[a-z][A-Z]|_/.test(id) ? 5 : 2);
@@ -55,7 +59,7 @@ export function termsOf(title, body = '') {
     });
   }
   const strength = (t) => t.weight * (1 + Math.log(t.times));
-  return { terms: [...terms.values()].sort((a, b) => strength(b) - strength(a)).slice(0, MAX_TERMS), paths };
+  return { terms: [...terms.values()].sort((a, b) => strength(b) - strength(a)).slice(0, MAX_TERMS), paths, folders };
 }
 
 const lineStarts = (text) => {
@@ -148,7 +152,7 @@ const GLOBS = [
 ];
 
 /** Which pieces of code the terms are about, best first. `at` is a commit; without one it reads the files as they are now. */
-export function search({ terms, paths }, { at, root = ROOT, maxPiece = 70 } = {}) {
+export function search({ terms, paths, folders = [] }, { at, root = ROOT, maxPiece = 70 } = {}) {
   if (!terms.length) return { hits: [], tests: [], files: [] };
   const git = (args) => {
     try {
@@ -161,32 +165,28 @@ export function search({ terms, paths }, { at, root = ROOT, maxPiece = 70 } = {}
   const each = terms.map((t) => new RegExp(t.pattern, 'i'));
   const found = new Map();
   const hit = (path) => found.get(path) ?? found.set(path, { path, marks: [], counts: new Map(), inPath: [] }).get(path);
-  const lines = git([
-    'grep',
-    '-n',
-    '-i',
-    '-I',
-    '-o',
-    '-P',
-    terms.map((t) => `(?:${t.pattern})`).join('|'),
-    ...(at ? [at] : []),
-    '--',
-    ...GLOBS,
-  ]).split('\n');
+  // a file's name stands once above its lines: common words give more than 100,000 of them
+  const args = ['grep', '-n', '-i', '-I', '-o', '-P', '--heading', terms.map((t) => `(?:${t.pattern})`).join('|')];
+  const out = git([...args, ...(at ? [at] : []), '--', ...GLOBS]);
   const known = new Map();
-  for (const l of lines) {
-    const m = /^(?:[0-9a-f]{40}:)?([^:]+):(\d+):(.*)$/.exec(l);
-    if (!m || SKIP.test(m[1])) continue;
-    const said = m[3].toLowerCase();
-    if (!known.has(said))
-      known.set(
-        said,
-        each.flatMap((re, i) => (re.test(said) ? [i] : [])),
-      );
-    const f = hit(m[1]);
-    for (const t of known.get(said)) {
-      f.marks.push([Number(m[2]), t]);
-      f.counts.set(t, (f.counts.get(t) ?? 0) + 1);
+  let file = null;
+  for (let from = 0, end; from < out.length; from = end + 1) {
+    end = out.indexOf('\n', from);
+    if (end < 0) end = out.length;
+    const line = out.charCodeAt(from) <= 57 ? parseInt(out.slice(from, from + 7), 10) : NaN;
+    const colon = out.indexOf(':', from);
+    if (!line || colon - from !== String(line).length) {
+      const path = at ? out.slice(colon + 1, end) : out.slice(from, end);
+      file = SKIP.test(path) ? null : hit(path);
+      continue;
+    }
+    if (!file) continue;
+    const said = out.slice(colon + 1, end).toLowerCase();
+    let which = known.get(said);
+    if (!which) known.set(said, (which = each.flatMap((re, i) => (re.test(said) ? [i] : []))));
+    for (const t of which) {
+      file.marks.push([line, t]);
+      file.counts.set(t, (file.counts.get(t) ?? 0) + 1);
     }
   }
   const everywhere = git(at ? ['ls-tree', '-r', '--name-only', at] : ['ls-files'])
@@ -201,14 +201,16 @@ export function search({ terms, paths }, { at, root = ROOT, maxPiece = 70 } = {}
   for (const f of found.values()) for (const t of f.counts.keys()) df[t]++;
   const weight = terms.map((t, i) => t.weight * Math.log(1 + everywhere.length / (1 + df[i])) ** 1.5);
   const said = (counts) => [...counts].reduce((s, [t, n]) => s + weight[t] * (n / (n + 1.2)), 0);
+  const inFolder = (path) => folders.some((d) => path.startsWith(`${d}/`));
   const named = (path) => paths.some((p) => path === p || path.endsWith(`/${p}`));
   for (const f of found.values()) {
     f.score = said(f.counts) + f.inPath.reduce((s, t) => s + weight[t] * 0.8, 0);
     if (named(f.path)) f.score = f.score * 1.5 + 60;
+    else if (folders.length) f.score *= inFolder(f.path) ? 2 : 0.5;
   }
   const ranked = [...found.values()].sort((a, b) => b.score - a.score);
   const code = ranked.filter((f) => !TEST.test(f.path));
-  const top = code.slice(0, 40);
+  const top = code.slice(0, 20);
   const best = top[0]?.score || 1;
   const texts = textsOf(
     top.map((f) => f.path),
@@ -233,7 +235,7 @@ export function search({ terms, paths }, { at, root = ROOT, maxPiece = 70 } = {}
       const outer =
         p.to - p.from < 5
           ? all
-              .filter((x) => x !== p && x.from <= p.from && x.to >= p.to && x.to - x.from < 40)
+              .filter((x) => x !== p && x.from <= p.from && x.to >= p.to && x.to - x.from >= 5)
               .reduce((m, x) => (m && m.to - m.from <= x.to - x.from ? m : x), null)
           : null;
       const whole = outer ?? p;
@@ -260,15 +262,25 @@ export function search({ terms, paths }, { at, root = ROOT, maxPiece = 70 } = {}
         from: p.from,
         to: Math.min(total, p.to),
         part: p.part,
-        score: ((said(counts) + byName) * (0.35 + (0.65 * f.score) / best)) / (1 + size / 400),
+        score:
+          ((folders.length && !inFolder(f.path) && !named(f.path) ? 0.4 : 1) * (said(counts) + byName) * (0.35 + (0.65 * f.score) / best)) /
+          (1 + size / 400),
         text,
       });
     }
+  }
+  // a test the text names is what it is about
+  const asked = everywhere.filter((p) => TEST.test(p) && named(p)).slice(0, 4);
+  for (const [path, text] of asked.length ? textsOf(asked, at, root) : []) {
+    const total = text.split('\n').length;
+    if (total <= 120) hits.push({ path, name: '', from: 1, to: total, score: 1e6, text });
   }
   hits.sort((a, b) => b.score - a.score);
   const chosen = [];
   for (const h of hits)
     if (chosen.length < 60 && !chosen.some((c) => c.path === h.path && c.from <= h.to && h.from <= c.to)) chosen.push(h);
+  const enough = 0.3 * (chosen.find((h) => h.score < 1e6)?.score ?? 0); // far below the best it is only a word in common
+  for (const h of chosen) h.strong = h.score >= enough;
   return { hits: chosen, tests: ranked.filter((f) => TEST.test(f.path)).slice(0, 6), files: code.slice(0, 25).map((f) => f.path) };
 }
 
@@ -310,7 +322,7 @@ function print(query, issue) {
       .split('\n')
       .slice(h.from - 1, h.to)
       .join('\n');
-    if (code.length > left || shown.length >= 14) rest.push(h);
+    if (code.length > left || shown.length >= 14 || !h.strong) rest.push(h);
     else {
       left -= code.length + 60;
       shown.push({ ...h, code });
@@ -353,7 +365,20 @@ function print(query, issue) {
       .sort((a, b) => Number(basename(b).startsWith(stem)) - Number(basename(a).startsWith(stem)))
       .slice(0, 3);
   });
-  if (tests.length) console.log(`\n━━ tests of these\n${[...new Set(tests)].join('\n')}`);
+  if (tests.length) {
+    console.log(`\n━━ tests of these\n${[...new Set(tests)].join('\n')}`);
+    const [first] = tests;
+    const text = readFileSync(join(ROOT, first), 'utf8').split('\n');
+    const from = text.findLastIndex((l) => /^import\b|^\} from /.test(l)) + 1;
+    const one = text.findIndex((l, i) => i >= from && /^\s*(?:it|test)(?:\.each)?\(/.test(l));
+    const end = one < 0 ? from : text.findIndex((l, i) => i > one && l.startsWith(`${/^\s*/.exec(text[one])[0]}}`));
+    console.log(
+      `\n━━ how ${basename(first)} sets up, and its first test (${text.length} lines)\n${text
+        .slice(from, Math.min(end + 1, from + 70))
+        .join('\n')
+        .slice(0, 3000)}`,
+    );
+  }
   const more = [
     ...rest.slice(0, 12).map((h) => `${h.path}:${h.from} ${h.name}`),
     ...files.filter((f) => !byFile.has(f) && !rest.slice(0, 12).some((h) => h.path === f)).slice(0, 6),
