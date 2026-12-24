@@ -327,13 +327,45 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
 ] as const);
 const orderActions = new Set<string>();
 
+const SHARED_STATUS_FRESH_MS = 15_000;
+const sharedStatuses = new WeakMap<
+  ApiClient,
+  { inFlight: Promise<ApiResult<VenueStatus>> | null; status: VenueStatus | null; at: number }
+>();
+
+export function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<VenueStatus>>): void {
+  const box = sharedStatuses.get(api) ?? { inFlight: null, status: null, at: 0 };
+  box.inFlight = flight;
+  sharedStatuses.set(api, box);
+  void flight.then((result) => {
+    if (box.inFlight === flight) box.inFlight = null;
+    if (result.ok) {
+      box.status = result.data;
+      box.at = Date.now();
+    }
+  });
+}
+
+async function readSharedStatus(api: ApiClient): Promise<ApiResult<VenueStatus>> {
+  const box = sharedStatuses.get(api);
+  if (box?.inFlight) {
+    const joined = await box.inFlight;
+    if (joined.ok || joined.reason !== 'aborted') return joined;
+  }
+  const latest = sharedStatuses.get(api);
+  if (latest?.status && Date.now() - latest.at < SHARED_STATUS_FRESH_MS) return { ok: true, data: latest.status };
+  const fresh = api.rest('/venue/status', venueStatusSchema);
+  noteVenueStatusFlight(api, fresh);
+  return fresh;
+}
+
 function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   const now = Date.now();
   const kept = walletReaders.get(api);
   if (kept && now - kept.at < kept.ttl) return kept.reader;
   const built = kept?.built ?? null;
   const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, built, reader: Promise.resolve(built?.reader ?? null) };
-  const asked = notePractice(api.rest('/venue/status', venueStatusSchema)).then(async (status) => {
+  const asked = notePractice(readSharedStatus(api)).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return built?.reader ?? null;

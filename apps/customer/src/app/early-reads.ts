@@ -28,7 +28,13 @@ const DESK_READS: readonly Parameters<ApiClient['prime']>[0][] = [
   { path: '/time' },
 ];
 
-const ARRIVAL_READS: typeof DESK_READS = [{ path: '/venue/status' }];
+const ARRIVAL_READS: typeof DESK_READS = [
+  { path: '/venue/status' },
+  { record: PREFERENCES_GET_ROUTE, input: { namespace: DESK_LAYOUTS_NAMESPACE } },
+  { path: '/venue/chart-markets' },
+  { path: '/venue/tickers' },
+  { path: '/venue/market-states' },
+];
 const GUEST_READS: typeof DESK_READS = [{ path: '/venue/market-states' }, { path: '/venue/tickers' }];
 
 const FIRST_CHART = { interval: '5m', limit: 240 } as const;
