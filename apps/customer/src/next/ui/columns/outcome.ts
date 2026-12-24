@@ -1,0 +1,92 @@
+/** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
+import { isZero } from '../../base/dec.ts';
+import type { Dec } from '../../plug.ts';
+import type { End, Move } from '../../plug/money.ts';
+import { cash, day, hour, many } from './kit.tsx';
+
+export interface Outcome {
+  /** What the figure is: "Mara received", "Should arrive in your wallet". */
+  lead: string;
+  /** Never an amount that left where one that arrived is meant. */
+  figure: string;
+  /** What left and what of it was the fee: "You paid $25.00, including the $1.00 fee". */
+  under: string;
+  /** The whole of it in one line, for a list. */
+  line: string;
+}
+
+export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? cash(x) : `${many(x, 8)} ${asset}`);
+const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending' } as const;
+/** An end as it stands in the middle of a sentence. */
+export const endWords = (e: End): string =>
+  e.where === 'somebody' ? (e.name ?? short(e.address)) : e.where === 'outside' ? (e.address ? short(e.address) : 'outside') : AT[e.where];
+const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
+
+/** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
+function feeWords(m: Move): string {
+  if (m.fee === null) return ', the fee isn’t known yet';
+  const beside = m.also ? ` and a ${sumIn(m.also.asset, m.also.amount)} fee` : '';
+  if (!isZero(m.fee)) return `, including the ${sumIn(m.asset, m.fee)} fee${beside}`;
+  return beside || (m.from.where === 'wallet' ? ' and the network’s own fee' : ', no fee');
+}
+/** The same as a figure in a list of facts. It is never "None" where a network was paid. */
+export const feeOf = (m: Move): string =>
+  m.fee === null
+    ? 'Not known'
+    : [...(isZero(m.fee) ? [] : [sumIn(m.asset, m.fee)]), ...(m.also ? [sumIn(m.also.asset, m.also.amount)] : [])].join(' and ') ||
+      (m.from.where === 'wallet' ? 'The network’s own' : 'None');
+
+/** Where something has left already. In every other state it only would. */
+export const GONE = new Set<Move['state']>(['arrived', 'moving', 'not credited']);
+
+export function outcomeOf(m: Move): Outcome {
+  const out = m.to.where === 'somebody' || m.to.where === 'outside',
+    to = endWords(m.to),
+    from = endWords(m.from),
+    left = sumIn(m.asset, m.amount),
+    got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
+    sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
+    /** Somebody else is paid. Between two places of their own it only leaves one of them. */
+    paid = m.to.where === 'somebody',
+    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${left}` : `${left} left ${from}`}${feeWords(m)}`,
+    should =
+      got === null
+        ? 'How much arrives isn’t known yet'
+        : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${m.fee === null || isZero(m.fee) ? '' : `, after the ${sumIn(m.asset, m.fee)} fee`}`;
+  switch (m.state) {
+    case 'arrived':
+      // It is there, but nobody told how much of it: then the figure is what left, and says so.
+      if (got === null)
+        return { lead: sentFrom, figure: left, under: `It arrived. How much of it isn’t known`, line: `${left} to ${to}, arrived` };
+      return paid
+        ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
+        : { lead: `Arrived ${out ? 'at' : 'in'} ${to}`, figure: got, under: gone, line: `${got} arrived ${out ? 'at' : 'in'} ${to}` };
+    case 'moving':
+      if (got === null) return { lead: sentFrom, figure: left, under: should, line: `${left} to ${to}` };
+      return { lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`, figure: got, under: gone, line: `${got} to ${to}` };
+    case 'asking':
+      return { lead: 'We are finding out', figure: left, under: `If it went through: ${should}`, line: `${left} to ${to}, no answer yet` };
+    case 'needs you':
+      return { lead: 'Waits for you', figure: left, under: should, line: `${left} to ${to}` };
+    case 'came back':
+    case 'stopped':
+      return {
+        lead: `Still in ${from}`,
+        figure: left,
+        under: paid ? `${big(to)} received nothing` : `Nothing arrived in ${to}`,
+        line: `Not ${paid ? 'sent' : 'moved'}: ${left} to ${to}`,
+      };
+    default:
+      return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${left}` };
+  }
+}
+
+/** The one time that counts for a move that is on its way: when it should be there, as a clock says it. */
+export function dueWords(m: Move, now = Date.now()): string {
+  if (m.late) return 'Takes longer than usual. Don’t send it again';
+  if (m.state === 'asking') return 'No answer yet. Don’t send it again';
+  if (m.expected === null) return 'When it arrives isn’t known';
+  const same = new Date(m.expected).toDateString() === new Date(now).toDateString();
+  return m.expected <= now ? 'Should be there any moment' : `Should arrive ${same ? 'at' : `on ${day(m.expected)},`} ${hour(m.expected)}`;
+}

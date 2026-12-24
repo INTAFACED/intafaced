@@ -1,5 +1,4 @@
 /** Money: everything together, one place, putting some in, taking some out, sending it, and where it is on its way. */
-import { isZero } from '../../base/dec.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
@@ -44,6 +43,7 @@ import {
   useStep,
   when,
 } from './kit.tsx';
+import { GONE, dueWords, feeOf, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf, known, type Page } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -574,7 +574,7 @@ export function Shift({ from: a, to: z }: { from: Where; to: Where }): JSX.Eleme
         name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${NAME[to].toLowerCase()}`}
         sub={`From ${NAME[from].toLowerCase()}`}
         figure={way?.most ? cash(way.most) : null}
-        more={way?.most ? 'can go' : ''}
+        more={way?.most ? 'available' : ''}
       />
       <div className="body">
         <Field
@@ -642,31 +642,18 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const usd = m.asset === 'USDC',
     sum = (x: string | null): string => (x === null ? 'Not known' : usd ? cash(x) : `${many(x, 8)} ${m.asset}`),
     need = m.endedAt ? null : m.needs,
-    title =
-      m.state === 'needs you'
-        ? 'It waits for you'
-        : m.state === 'moving'
-          ? 'On its way'
-          : m.state === 'arrived'
-            ? 'It arrived'
-            : m.state === 'came back'
-              ? 'It came back'
-              : m.state === 'stopped'
-                ? 'Called back'
-                : m.state === 'asking'
-                  ? 'We are finding out'
-                  : 'Not credited';
+    o = outcomeOf(m);
   return (
     <>
       <Head
         face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' ? 'in' : 'between'} />}
-        name={title}
-        sub={m.words}
-        figure={sum(m.amount)}
+        name={o.lead}
+        sub={o.under}
+        figure={o.figure}
         more={when(m.startedAt)}
       />
       <div className="body">
-        <p className="lead">{m.now.words}</p>
+        {m.state === 'arrived' ? null : <p className="lead">{m.state === 'moving' ? dueWords(m) : m.now.words}</p>}
         {m.problem ? <Words warn>{m.problem}</Words> : null}
         {need?.what === 'code' ? (
           <>
@@ -731,8 +718,8 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
-        <Fact name="Leaves">{sum(m.amount)}</Fact>
-        <Fact name="Fee">{m.fee === null ? 'Not known' : !isZero(m.fee) ? sum(m.fee) : 'None'}</Fact>
+        <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
+        <Fact name="Fee">{feeOf(m)}</Fact>
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>{sum(m.arrives)}</Fact>
         {m.canStop && !m.endedAt ? (
           <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />

@@ -29,7 +29,8 @@ import {
 import { useGap, useWhy } from '../columns/state.tsx';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
-import { Copy, Dot, NAME, SIGN, short, sumOf, type Plan } from './money-form.tsx';
+import { Copy, Dot, NAME, SIGN, sumOf, type Plan } from './money-form.tsx';
+import { short } from '../columns/outcome.ts';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Title, Track } from './parts.tsx';

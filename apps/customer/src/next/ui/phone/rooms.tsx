@@ -6,11 +6,10 @@ import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
-import type { ActivityAsk, Line as Told, Where } from '../../plug/money.ts';
+import type { ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
   Face,
-  Left,
   Moved,
   Price,
   Sign,
@@ -30,6 +29,7 @@ import {
 } from '../columns/kit.tsx';
 import { Did, Why, summed, useGap, useWhy } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf } from '../columns/trade-line.ts';
+import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -398,6 +398,9 @@ function hundred(all: readonly number[]): readonly number[] {
     });
   return out;
 }
+const FaceOf = ({ m }: { m: Move }): JSX.Element => (
+  <Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />
+);
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
@@ -413,7 +416,9 @@ export function MoneyRoom(): JSX.Element {
     sum = parts.reduce((n, x) => n + x.v, 0) || 1,
     first = parts.slice(0, parts.length > 8 ? 7 : 8),
     others = parts.slice(first.length);
-  const going = moves.filter((m) => !m.endedAt),
+  // What stands still until they do something is never told as if it were already travelling.
+  const waits = moves.filter((m) => m.needs && !m.endedAt),
+    going = moves.filter((m) => !m.needs && !m.endedAt),
     done = moves.filter((m) => m.endedAt).slice(0, 6),
     held = places.reduce((n, p) => n + Number(p.value), 0) || 1,
     whole100 = hundred(places.map((p) => Number(p.value)));
@@ -456,29 +461,35 @@ export function MoneyRoom(): JSX.Element {
         )}
       </Lead>
       <Presses />
+      {waits.length ? (
+        <Pane className="warm" needs label="Needs you">
+          <Title>Needs you</Title>
+          {waits.map((m) => (
+            <Line
+              key={m.id}
+              className="need"
+              to={{ k: 'move', id: m.id }}
+              face={<FaceOf m={m} />}
+              name={outcomeOf(m).line}
+              sub={outcomeOf(m).under}
+              mid={
+                <em className="press">{m.needs!.what === 'code' ? 'Enter code' : m.needs!.what === 'signature' ? 'Sign it' : 'Go on'}</em>
+              }
+            />
+          ))}
+        </Pane>
+      ) : null}
       {going.length ? (
-        <Pane className={going.some((m) => m.needs) ? 'warm' : ''} needs={going.some((m) => !!m.needs)} label="On its way">
+        <Pane label="On its way">
           <Title>On its way</Title>
           {going.map((m) => (
             <Line
               key={m.id}
               className="need"
               to={{ k: 'move', id: m.id }}
-              face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
-              name={m.words}
-              sub={
-                m.needs
-                  ? 'It waits for you'
-                  : m.words.toLowerCase().includes(m.now.words.toLowerCase().replace(/\.$/, ''))
-                    ? 'It comes by itself'
-                    : m.now.words
-              }
-              mid={
-                m.needs ? (
-                  <em className="press">{m.needs.what === 'code' ? 'Enter code' : m.needs.what === 'signature' ? 'Sign it' : 'Go on'}</em>
-                ) : null
-              }
-              {...(m.needs ? {} : { b: m.expected ? <Left to={m.expected} /> : '' })}
+              face={<FaceOf m={m} />}
+              name={outcomeOf(m).line}
+              sub={dueWords(m)}
             />
           ))}
         </Pane>
@@ -572,8 +583,8 @@ export function MoneyRoom(): JSX.Element {
             key={m.id}
             className="thin"
             to={{ k: 'move', id: m.id }}
-            face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
-            name={m.words}
+            face={<FaceOf m={m} />}
+            name={outcomeOf(m).line}
             b={<span className="dim">{when(m.endedAt!)}</span>}
           />
         ))}

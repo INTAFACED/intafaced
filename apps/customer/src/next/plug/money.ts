@@ -236,6 +236,8 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
+  /** What it cost in another coin than its own, beside `fee`. */
+  also?: { asset: string; amount: Dec };
   from: End;
   to: End;
   startedAt: Time;
