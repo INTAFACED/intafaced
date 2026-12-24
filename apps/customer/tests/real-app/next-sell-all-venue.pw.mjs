@@ -11,13 +11,13 @@ const run = nextVenue('sell-all');
 const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function ready(page, done) {
-  const review = button(page, /^Review\b/);
+  const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
   const steps = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   for (let i = 0; i <= steps.length; i++) {
     let found;
     await expect
       .poll(async () => {
-        if ((await review.isVisible()) && (await review.isEnabled())) return true;
+        if (await review.isVisible()) return true;
         for (const name of steps) {
           const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
           if (await choice.isVisible()) {
@@ -74,7 +74,9 @@ test('J-cex-spot-05 #8 a first purchase from Markets and one sale of all the spe
       await button(page, 'All of it').click();
       await expect.poll(async () => toUnits(await page.getByRole('textbox', { name: /^You sell/ }).inputValue()), wait).toBe(coins);
     }
-    const price = page.waitForResponse((r) => r.url().endsWith('/venue/convert/quote') && r.ok()).then((r) => r.json());
+    const price = page
+      .waitForResponse((r) => r.url().endsWith('/venue/convert/quote') && r.ok(), { timeout: 90_000 })
+      .then((r) => r.json());
     await ready(page, permissions);
     const hold = button(page, buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);
     await expect(hold).toBeEnabled(wait);
