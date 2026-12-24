@@ -505,6 +505,58 @@ it('a borrowed book comes over whole, says whose it is to nobody, and is never o
   expect((await w.venue.readForCopy(person('late').account, { book: one!.id })).value.reading).toMatchObject({ failure: 'not_an_address' });
 });
 
+describe('a visitor sees an account and gets none', () => {
+  const ME = '11111111-1111-4111-8111-111111111111';
+  const book = there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] });
+  const asked = async (w: World, visitor = ME) => {
+    const { value } = await w.venue.visitorReading(visitor, null);
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(value))))).toEqual(value);
+    return value;
+  };
+  const done = (w: World, visitor = ME) => vi.waitFor(async () => expect(await asked(w, visitor)).toMatchObject({ state: 'done' }));
+
+  it('what is read is what a copy would hold, nothing is written down, and it is forgotten', async () => {
+    const w = start(reads(book, a('9000')));
+    expect(await asked(w)).toBeNull();
+    await w.venue.visitorReading(ME, { address: PUBLIC });
+    await done(w);
+    await vi.waitFor(async () => expect((await asked(w))?.found?.elsewhere).not.toBeNull());
+    const seen = await asked(w);
+    expect(seen).toMatchObject({ found: { address: PUBLIC, positions: [{ symbol: BTC, side: 'long', size: a('0.05') }] } });
+    expect(w.knows(PUBLIC) || w.knows(`visitor:${ME}`)).toBe(false);
+    // Another one sees nothing of it, and the same account read by somebody who has one here says the same.
+    expect(await asked(w, `${ME}0`)).toBeNull();
+    const theirs = await pasted(w, person('has one'));
+    expect({ ...theirs.reading?.found, history: null }).toEqual({ ...seen?.found, history: null });
+    w.now += 16 * 60_000;
+    expect(await asked(w)).toBeNull();
+  });
+
+  it('they stand behind everybody who has an account here, two at once, and a crowd of them is told to wait', async () => {
+    const from = reads(book);
+    const w = start(from);
+    from.hold();
+    const crowd = Array.from({ length: 50 }, (_, i) => `visitor-${i}`);
+    for (const one of crowd) await w.venue.visitorReading(one, { address: PUBLIC });
+    const states = await Promise.all(crowd.map(async (one) => (await asked(w, one))!));
+    expect(states.filter(({ state }) => state === 'reading')).toHaveLength(2);
+    expect(states.filter(({ state }) => state === 'waiting')).toHaveLength(40);
+    expect(new Set(states.slice(42).map(({ failure }) => failure))).toEqual(new Set(['too_many_waiting']));
+    const last = person('last to come');
+    await w.venue.readForCopy(last.account, { address: PUBLIC });
+    expect((await view(w, last)).reading).toMatchObject({ state: 'reading', ahead: 0 });
+    from.letGo();
+    // Thirty in a minute, whatever they do. The rest goes on when that minute is over.
+    const read = async () => (await Promise.all(crowd.slice(0, 42).map((one) => asked(w, one)))).filter((one) => one?.state === 'done');
+    await vi.waitFor(async () => expect(await read()).toHaveLength(30));
+    w.venue.tick();
+    expect(await read()).toHaveLength(30);
+    w.now += 61_000;
+    w.venue.tick();
+    await vi.waitFor(async () => expect(await read()).toHaveLength(42));
+  });
+});
+
 // Catches: somebody's old trades counted as money, as fees or as losses here, or missing without a word.
 it('what was there before stands beside the copy: it moves no dollar, and only who asks for the past sees it', async () => {
   const at = (hour: number) => Date.parse('2026-12-21T00:00:00Z') + hour * 3_600_000;

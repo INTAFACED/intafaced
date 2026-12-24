@@ -8,6 +8,8 @@
   { "path": "accountCopy.get", "type": "query", "caller": "scope" },
   { "path": "accountCopy.read", "type": "mutation", "caller": "scope" },
   { "path": "accountCopy.take", "type": "mutation", "caller": "scope" },
+  { "path": "accountLook.books", "type": "query", "caller": "public" },
+  { "path": "accountLook.read", "type": "mutation", "caller": "public" },
   { "path": "admin.agentDesk.audit", "type": "query", "caller": "scope" },
   { "path": "admin.agentDesk.connection", "type": "query", "caller": "scope" },
   { "path": "admin.agentDesk.connections", "type": "query", "caller": "scope" },
