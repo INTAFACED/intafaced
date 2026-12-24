@@ -116,13 +116,15 @@ test('a press where another position stood a moment ago does nothing and says so
 
 // Catches: Close that does nothing right after the first position came, because the line that said "none open" had stood there.
 test('Close opens its review at once on a position that has just come into an empty list', async ({ page }) => {
-  const { account, list, close, review } = await deskWithSession(page, 1440, 900);
+  const { account, list, close, review, row } = await deskWithSession(page, 1440, 900);
   const [first] = account.positions.splice(0);
   await expect(list.locator('tr[data-symbol]')).toHaveCount(0);
   await page.mouse.move(600, 400);
   await expect(list.locator('tr[data-gone]')).toHaveCount(0);
   account.positions.push(first);
-  await close(first.symbol.replace('-PERP', '')).click();
+  const base = first.symbol.replace('-PERP', '');
+  await row(base).getByTestId('venue-close').getByRole('textbox').fill('50');
+  await close(base).click();
   await expect(review).toBeVisible();
   await expect(page.getByTestId('list-press-refused')).toHaveCount(0);
 });
