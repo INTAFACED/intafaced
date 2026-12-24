@@ -30,7 +30,7 @@ async function ctx(userId: string): Promise<Context> {
 async function desk(allGroupsRoles: StaffRole[] = []) {
   const groups = new MemoryGroupBook();
   const staff = new MemoryStaffBook();
-  const support = new SupportService(undefined, undefined, undefined, staff, undefined, null, undefined, groups, allGroupsRoles);
+  const support = new SupportService(undefined, undefined, undefined, staff, null, undefined, groups, allGroupsRoles);
   const router = createSupportRouter(support, undefined, support);
   const as = async (userId: string) => router.createCaller(await ctx(userId));
   const lead = await as(LEAD);
@@ -56,7 +56,7 @@ async function twoGroups() {
 }
 
 describe('desk groups and visibility (SP-desk-04)', () => {
-  it("a request a chat left unassigned and ungrouped is the lead's on the request-source door once any group exists", async () => {
+  it("a request nobody holds and no group owns is the lead's once any group exists", async () => {
     const { support, loose } = await twoGroups();
     await expect(support.assertDeskVisible(LEAD, loose.id)).resolves.toBeUndefined();
     await expect(support.assertDeskVisible(AGENT_A, loose.id)).rejects.toMatchObject({ code: 'support.not_found' });
@@ -82,60 +82,9 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     expect((await d.staff.list()).filter((s) => s.role === 'lead')).toEqual(lead);
   });
 
-  it('keeps a linked chat transcript inside ticket group scope', async () => {
+  it("an agent opens a request of their own group, and another group's reads as not found", async () => {
     const d = await twoGroups();
-    const { MemoryChatBook, SupportChat } = await import('./chat.js');
-    const { randomBytes } = await import('node:crypto');
-    await d.support.setStaffAvailability({ actorId: LEAD, userId: LEAD, availability: 'online' });
-    const chat = new SupportChat(
-      new MemoryChatBook(),
-      d.support,
-      { profileOf: async () => null },
-      {
-        rateLimit: 5,
-        rateWindowSeconds: 60,
-        identityTtlSeconds: 300,
-        prechatFields: [],
-        addressKey: null,
-        retentionDays: null,
-        guestRateLimit: null,
-        guestRateWindowSeconds: null,
-        claimSecret: 'a'.repeat(64),
-      },
-      async () => null,
-    );
-    const { session } = await chat.open(CUSTOMER, {
-      clientKey: randomBytes(32).toString('base64url'),
-      message: 'This transcript is for Payments',
-    });
-    const { ticketId } = await chat.close({ userId: CUSTOMER }, session.id);
-    await d.lead.ticketSetGroup({ ticketId: ticketId!, groupId: d.two.id });
-    const api = createSupportRouter(
-      d.support,
-      undefined,
-      d.support,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      chat,
-    );
-    const allowed = api.createCaller(await ctx(AGENT_B));
-    const outside = api.createCaller(await ctx(AGENT_A));
-    await expect(allowed.requestSource({ ticketId: ticketId! })).resolves.toMatchObject({
-      transcript: [{ body: 'This transcript is for Payments' }],
-    });
-    await expect(outside.get({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(outside.requestSource({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect((await d.as(AGENT_B)).get({ ticketId: d.inTwo.id })).resolves.toMatchObject({ id: d.inTwo.id });
+    await expect((await d.as(AGENT_A)).get({ ticketId: d.inTwo.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

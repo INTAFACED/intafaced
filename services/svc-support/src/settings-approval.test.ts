@@ -17,8 +17,7 @@ import { MemoryResponseTargetBook } from './response-targets.js';
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
-import { FakeIdentityApprovals, FOUNDER } from './survey-approval.fixture.js';
-import { MemorySurveyBook } from './survey-settings.js';
+import { FakeIdentityApprovals, FOUNDER } from './settings-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-settings-approval-test-secret-long-enough',
@@ -48,7 +47,6 @@ async function desk(customIdentity?: ActionApprovalConsumer) {
     undefined,
     undefined,
     staff,
-    undefined,
     null,
     undefined,
     undefined,
@@ -73,7 +71,6 @@ async function desk(customIdentity?: ActionApprovalConsumer) {
     support,
     contact,
     attachments,
-    new MemorySurveyBook(undefined, 5),
     customIdentity ?? identity,
     helpCentre,
     undefined,

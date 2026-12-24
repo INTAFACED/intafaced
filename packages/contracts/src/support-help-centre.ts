@@ -132,45 +132,6 @@ export const supportHelpCentreSetInputSchema = z
   );
 export type SupportHelpCentreSetInput = z.infer<typeof supportHelpCentreSetInputSchema>;
 
-export const supportHelpCentreLanguageInputSchema = z
-  .object({
-    language: z.string().trim().min(1).max(32),
-    articleId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .regex(/^[a-z0-9][a-z0-9-]*$/)
-      .optional(),
-    version: z.number().int().positive().optional(),
-  })
-  .strict()
-  .refine((input) => (input.articleId === undefined) === (input.version === undefined), {
-    message: SUPPORT_HELP_CENTRE_SETTING_INVALID,
-  });
-export type SupportHelpCentreLanguageInput = z.infer<typeof supportHelpCentreLanguageInputSchema>;
-
-export const supportHelpCentreLanguageSchema = z
-  .object({
-    language: z.string().min(1),
-    defaultLanguage: z.string().min(1).nullable(),
-    languages: z.array(z.string().min(1)).min(1),
-    published: z.boolean().nullable(),
-    setupMode: z.enum(SUPPORT_HELP_CENTRE_SETUP_MODES).nullable(),
-    name: z.string().min(1).nullable(),
-    address: z.string().min(1).nullable(),
-    translation: z
-      .object({
-        articleId: z.string().min(1),
-        version: z.number().int().positive(),
-        state: z.enum(SUPPORT_HELP_CENTRE_TRANSLATION_STATES),
-      })
-      .strict()
-      .nullable(),
-  })
-  .strict();
-export type SupportHelpCentreLanguage = z.infer<typeof supportHelpCentreLanguageSchema>;
-
 export const supportHelpCentreTranslationSetInputSchema = z
   .object({
     articleId: z
@@ -220,29 +181,8 @@ export const supportHelpCentreTranslationListSchema = z
   .strict();
 export type SupportHelpCentreTranslationList = z.infer<typeof supportHelpCentreTranslationListSchema>;
 
-export const supportHelpCentreChangesInputSchema = z
-  .object({
-    limit: z.number().int().positive().max(SUPPORT_HELP_CENTRE_LIST_LIMIT_MAX).optional(),
-  })
-  .strict();
-export type SupportHelpCentreChangesInput = z.infer<typeof supportHelpCentreChangesInputSchema>;
-
 export const SUPPORT_HELP_CENTRE_FIELDS = ['name', 'address', 'defaultLanguage', 'languages', 'setupMode', 'theme', 'published'] as const;
 export type SupportHelpCentreField = (typeof SUPPORT_HELP_CENTRE_FIELDS)[number];
-
-export const supportHelpCentreChangeSchema = z
-  .object({
-    revision: z.number().int().positive(),
-    by: z.string().min(1),
-    reason: z.string().min(1),
-    at: z.string().datetime(),
-    changed: z.array(z.enum(SUPPORT_HELP_CENTRE_FIELDS)),
-    before: supportHelpCentreSchema,
-    after: supportHelpCentreSchema,
-  })
-  .strict();
-export type SupportHelpCentreChange = z.infer<typeof supportHelpCentreChangeSchema>;
-export const supportHelpCentreChangeListSchema = z.array(supportHelpCentreChangeSchema);
 
 export function supportHelpCentreSetKey(expectedRevision: number): string {
   return `support.helpCentre:r${expectedRevision}`;

@@ -2,9 +2,7 @@ import { z } from 'zod';
 import type { ServiceName } from './service-keys.js';
 import { deskLayoutSchema } from './desk-layouts-preferences.js';
 
-export const SUPPORT_CHARTS_ALERTS_PROCEDURE = 'supportCharts.alerts' as const;
 export const SUPPORT_DESK_LAYOUTS_PATH = '/internal/desk-layouts/:userId' as const;
-export const supportDeskLayoutsPath = (userId: string): string => `/internal/desk-layouts/${encodeURIComponent(userId)}`;
 export const SUPPORT_CHARTS_READERS: readonly ServiceName[] = ['svc-support'];
 
 export const SUPPORT_CHARTS_ALERTS_MAX = 100;
@@ -79,33 +77,3 @@ export const supportDeskLayoutsReadSchema = z
   })
   .strict();
 export type SupportDeskLayoutsRead = z.infer<typeof supportDeskLayoutsReadSchema>;
-
-const unread = z.object({ status: z.literal('unread'), reason: z.enum(['plane_dark', 'unwired']) }).strict();
-
-export const supportChartsLookupInputSchema = z.object({ ticketId: z.string().guid() }).strict();
-export type SupportChartsLookupInput = z.infer<typeof supportChartsLookupInputSchema>;
-
-export const supportChartsLookupSchema = z
-  .object({
-    ticketId: z.string().guid(),
-    audit: z.object({ sequence: z.number().int().positive(), agentId: z.string().guid(), customerId: z.string().guid(), at }).strict(),
-    alerts: z.discriminatedUnion('status', [
-      z
-        .object({
-          status: z.literal('read'),
-          items: z.array(supportChartsAlertSchema),
-          more: z.boolean(),
-          history: supportChartsHistorySchema,
-        })
-        .strict(),
-      unread,
-    ]),
-    layouts: z.discriminatedUnion('status', [
-      z.object({ status: z.literal('read'), items: z.array(deskLayoutSchema), active: z.string().nullable() }).strict(),
-      unread,
-    ]),
-  })
-  .strict();
-export type SupportChartsLookup = z.infer<typeof supportChartsLookupSchema>;
-
-export const chartsLookupNote = (customerId: string): string => `customer:${customerId}`;
