@@ -65,7 +65,7 @@ describe('the long lists of accounts', () => {
   // Catches: one person's trades shown to another who asks right after, a list kept with an old time, and a booked result lost on the way.
   it('are read out once for each account, and nobody gets the list of another', async () => {
     let now = 0;
-    const said = vi.fn(async (url: URL | RequestInfo, init?: RequestInit) => {
+    const said = vi.fn(async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const path = new URL(String(url)).pathname;
       if (path === '/venue')
         return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null });
