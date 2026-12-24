@@ -56,6 +56,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await menu.getByRole('menuitem', { name: 'Buy limit here' }).click();
   await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
   await fillTicket(page, draft);
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   const line = (name) => chart.locator('..').getByRole('button', { name });
   await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
@@ -72,7 +73,9 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
     expect(done.result, done.words).toBe('accepted');
     await windowsAway(page);
   };
-  const posted = page.waitForResponse((r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST');
+  const posted = page.waitForResponse(
+    async (r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST' && Boolean((await r.json()).outcome?.order),
+  );
   await confirm();
   const old = line(/^Buy 2,900(?:\.0+)?\. Arrows/);
   await expect(old).toHaveCount(1, wait);
