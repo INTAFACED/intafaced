@@ -1130,8 +1130,10 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
               do: {
                 to: 'work',
                 run: async () => {
-                  await bells!.remove(r.id);
-                  return { to: 'told', words: 'The alert is gone.', good: true };
+                  const x = await bells!.remove(r.id);
+                  return 'refused' in x
+                    ? { to: 'told', words: x.words, good: false }
+                    : { to: 'told', words: 'The alert is gone.', good: true };
                 },
               },
             },

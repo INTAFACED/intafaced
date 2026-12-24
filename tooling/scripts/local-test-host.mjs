@@ -355,11 +355,20 @@ function runHost(stateDir) {
   globalThis.clearTimeout = wrappedClearTimeout;
 
   // 5. Track every net.Server / http.Server opened inside a hosted service.
+  const openSockets = new WeakMap();
   net.Server.prototype.listen = function trackedListen(...args) {
     const store = svcAls.getStore();
     if (store) {
       store.servers.add(this);
       this.once('close', () => store.servers.delete(this));
+      if (!openSockets.has(this)) {
+        const sockets = new Set();
+        openSockets.set(this, sockets);
+        this.on('connection', (socket) => {
+          sockets.add(socket);
+          socket.once('close', () => sockets.delete(socket));
+        });
+      }
     }
     return realListen.apply(this, args);
   };
@@ -447,6 +456,17 @@ function runHost(stateDir) {
         server.closeAllConnections?.();
       } catch {}
       server.close(() => resolve());
+      // `closeAllConnections` leaves upgraded ones: a single open desk's WebSocket kept the old host alive until it was killed (#17363).
+      for (const socket of openSockets.get(server) ?? []) socket.destroy();
+    });
+  }
+
+  /** A helper has started only once its port is its own: unanswered, a busy port left somebody else's server counted as ours (#17363). */
+  function listening(server) {
+    if (server.listening) return Promise.resolve(server);
+    return new Promise((resolve, reject) => {
+      server.once('listening', () => resolve(server));
+      server.once('error', reject);
     });
   }
 
@@ -533,10 +553,10 @@ function runHost(stateDir) {
         const { stack, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {
-            const server = stack.serveCustomer(helperArgs.port, stack.SITES[name]);
+            const server = await listening(stack.serveCustomer(helperArgs.port, stack.SITES[name]));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
-            const server = rail.serveRailStatements(helperArgs);
+            const server = await listening(rail.serveRailStatements(helperArgs));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'test-wallet-provider') {
             const started = await wallet.serveTestWalletProvider(helperArgs);

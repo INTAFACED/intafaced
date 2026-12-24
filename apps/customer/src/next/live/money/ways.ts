@@ -15,7 +15,8 @@ export interface WaysIn {
   readonly networks: readonly Network[];
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
-  readonly practice: boolean;
+  /** Play money that can’t leave (`stays`). */
+  readonly stays: boolean;
   readonly dollar: string;
   readonly terms: Answer<VenueWithdrawalTerms>;
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
@@ -135,7 +136,7 @@ export function waysOf(all: WaysIn): Way[] {
   const [terms, may] = [has(all.terms) ? all.terms.value : null, dec(all.leaves)];
   const ways = withdrawWays(terms);
   const whyNot = (least: Scaled | null): string | null => {
-    if (all.practice) return 'It is play money. It can’t leave.';
+    if (all.stays) return 'It is play money. It can’t leave.';
     return may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
   };
   for (const way of ways) {

@@ -612,19 +612,39 @@ function hostCovers(health, units) {
 }
 
 /**
+ * The host's answer, waited for while its process lives. A full machine's host can take longer than one look, and taken for none
+ * it lost its socket to a second host while it kept its ports.
+ */
+async function answeringHost() {
+  const rec = Object.values(readProcs()).find((r) => isHostedRec(r));
+  for (const until = Date.now() + 60_000; ; await sleep(250)) {
+    const health = await hostHealth();
+    if (health || !rec || Date.now() >= until || !ownedAlive(rec)) return health;
+  }
+}
+
+/** What the host runs without a record here: a start that broke off halfway left it, and it would hold its port as a stranger (#17363). */
+const unrecordedUnits = (health, procs) =>
+  (health.units ?? []).filter((name) => !isHostedRec(procs[name]) || procs[name].pid !== health.pid);
+
+/**
  * Stops a host that can't run this start's settings, before any service is counted as ready: replaced halfway, it would take
  * down services this start had already passed. Returns the names that ran in it, which all have to start again.
  */
-async function settleHost(secrets) {
+export async function settleHost(secrets) {
   if (!useSingleHost()) return [];
-  const health = await hostHealth();
+  const health = await answeringHost();
   if (!health) return [];
-  const hosted = Object.entries(readProcs()).filter(([, rec]) => isHostedRec(rec));
+  const procs = readProcs();
+  const hosted = Object.entries(procs).filter(([, rec]) => isHostedRec(rec));
   const sameCode = hosted.every(([, rec]) => !rec.hostMark || rec.hostMark === currentHostMark());
-  if (sameCode && hostCovers(health, collectPlannedHostUnits(secrets))) return [];
-  say(`  host: restarting onto ${sameCode ? 'new settings' : 'the new build'}, with the ${hosted.length} parts it runs`);
+  const left = unrecordedUnits(health, procs);
+  if (sameCode && !left.length && hostCovers(health, collectPlannedHostUnits(secrets))) return [];
+  const names = [...new Set([...hosted.map(([name]) => name), ...left])];
+  const why = !sameCode ? 'onto the new build' : left.length ? `after a start that broke off (${left.join(', ')})` : 'onto new settings';
+  say(`  host: restarting ${why}, with the ${names.length} parts it runs`);
   await shutdownHost();
-  return hosted.map(([name]) => name);
+  return names;
 }
 
 async function shutdownHost() {
@@ -632,11 +652,9 @@ async function shutdownHost() {
   const hostedNames = Object.entries(procs)
     .filter(([, rec]) => isHostedRec(rec))
     .map(([name]) => name);
-  const hostRec = hostedNames.length ? procs[hostedNames[0]] : null;
   const sock = hostSocketPath(STATE);
-  let pid = hostRec?.pid ?? null;
-  const health = await hostHealth();
-  if (health?.pid) pid = health.pid;
+  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : null);
+  const pid = hostRec?.pid ?? null;
   if (fs.existsSync(sock)) {
     try {
       await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
@@ -653,6 +671,8 @@ async function shutdownHost() {
         try {
           process.kill(pid, 'SIGKILL');
         } catch {}
+        // It holds its ports until it is gone, and the next host asks for them at once.
+        for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
       }
     }
   }
@@ -674,7 +694,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   });
   try {
     const wantMark = currentHostMark();
-    const health = await hostHealth();
+    const health = await answeringHost();
     if (health) {
       const procs = readProcs();
       const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
@@ -684,8 +704,8 @@ async function ensureHost(requiredUnit = null, secrets = null) {
       if (ownedAlive(liveRec) && markOk && urlsOk) {
         return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
       }
-      await shutdownHost();
     }
+    await shutdownHost();
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
     const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
@@ -2972,6 +2992,9 @@ async function pgHealthOk() {
   }
 }
 
+/** One late answer is not a part that is down: a full machine's Customer site sent a whole version of the beta back (#17381). */
+const ownHealth = (name, procs, url, get = httpGet) => settledHealth(() => get(url, 2500), { alive: () => ownedAlive(procs[name]) });
+
 async function healthTable() {
   const procs = readProcs();
   const chain = testChain();
@@ -2983,22 +3006,28 @@ async function healthTable() {
     natsHealthRow({ procs }),
     Promise.all(serviceNames().map((n) => serviceHealthRow(n, { procs, chain }))),
     procs.chain
-      ? Promise.all([chainStatus(), rpcChainId()]).then(([status, answer]) => [
+      ? settledHealth(
+          async () => {
+            const [{ gate }, answer] = await Promise.all([chainStatus(), rpcChainId()]);
+            return { status: answer || gate === 'closed' ? 200 : 0, gate, answer };
+          },
+          { alive: () => ownedAlive(procs.chain) },
+        ).then(({ gate, answer }) => [
           'chain (TEST)',
           `${CHAIN_PORTS.gate}`,
           procs.chain.pid ?? '-',
           answer === `0x${TEST_CHAIN_ID.toString(16)}`
             ? `ok (anvil ${TEST_CHAIN_ID}, gate open)`
-            : status.gate === 'closed'
+            : gate === 'closed'
               ? 'ok (gate closed by a journey)'
               : 'DOWN',
         ])
       : Promise.resolve(null),
-    httpGet(`${urlOf('rail-statements')}/health`, 2500),
+    ownHealth('rail-statements', procs, `${urlOf('rail-statements')}/health`),
     Promise.all(['test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted }))),
-    httpGet(`${CUSTOMER_ORIGIN}/`, 2500),
-    httpGet(`${INVITATION_ORIGIN}/`, 2500),
-    httpGet(`${APEX_ORIGIN}/`, 2500),
+    ownHealth('customer', procs, `${CUSTOMER_ORIGIN}/`),
+    ownHealth('invitation', procs, `${INVITATION_ORIGIN}/`),
+    ownHealth('apex', procs, `${APEX_ORIGIN}/`),
     adminWanted || ownedAlive(procs.admin) ? httpGet(`${ADMIN_ORIGIN}/login`, 4000) : Promise.resolve({ status: 0, text: '' }),
     (adminWanted || ownedAlive(procs['team-tls'])) && fs.existsSync(teamCert) ? teamTlsAnswers(teamCert, 4000) : Promise.resolve(false),
   ]);
@@ -3081,7 +3110,7 @@ const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(
 
 async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
-  const adapter = await get(`${urlOf(name)}/health`, 2500);
+  const adapter = await ownHealth(name, procs, `${urlOf(name)}/health`, get);
   return [`${name} (TEST)`, PORTS[name], procs[name].pid ?? '-', adapter.status === 200 ? 'ok (TEST)' : `DOWN (${adapter.status})`];
 }
 
@@ -3220,7 +3249,7 @@ async function cmdSwitch(flags) {
     const urlsCovered = Boolean(health && hostCovers(health, allHosted));
     const existingHosted = allHosted.find((p) => isHostedRec(procs[p.name]) && ownedAlive(procs[p.name]));
     const markMatches = Boolean(health && existingHosted && existingHosted.hostMark === wantMark);
-    if (!health || !markMatches || !urlsCovered) {
+    if (!health || !markMatches || !urlsCovered || unrecordedUnits(health, procs).length) {
       recycleHost = true;
       parts = partsToSwitch(all, [...moved, ...allHosted]);
     }
@@ -3254,7 +3283,8 @@ async function cmdSwitch(flags) {
       if (recycleHost) {
         await shutdownHost();
         await Promise.all(
-          [...parts.filter((p) => !isHostedPart(p) && p.name !== 'edge'), ...gone]
+          // A part that still runs as a process of its own didn't stop with the host.
+          [...parts.filter((p) => p.name !== 'edge' && !isHostedRec(procs[p.name])), ...gone]
             .filter((p) => procs[p.name])
             .map((p) => stopProc(p.name, procs[p.name])),
         );
