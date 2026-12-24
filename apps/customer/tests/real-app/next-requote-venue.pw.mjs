@@ -39,7 +39,7 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
   const first = await book();
   expect(toUnits(first.bids[0].price)).toBeLessThan(toUnits(price));
   expect(toUnits(first.asks[0].price)).toBeGreaterThan(toUnits(price));
-  const calls = doorCalls(page);
+  const access = doorCalls(page);
   const fee = page.getByText('Fee', { exact: true }).locator('..').locator('b');
   const size = page.getByText('Size', { exact: true }).locator('..').locator('b');
   const hold = button(page, /^Hold to buy .*BTC/i);
@@ -49,6 +49,10 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
   await expect(allow).toBeHidden(wait);
   const check = button(page, /^Review\b/);
   await expect(check).toBeEnabled(wait);
+  // Allow trading has its own signed submission. No order may have been prepared while granting it.
+  expect(access.of('prepare').filter((x) => x.body.intent.kind === 'place_order')).toHaveLength(0);
+  expect(await read('/order-history')).toEqual([]);
+  const calls = doorCalls(page);
   await check.focus();
   await page.keyboard.press('Enter');
   await expect(hold).toBeEnabled(wait);
