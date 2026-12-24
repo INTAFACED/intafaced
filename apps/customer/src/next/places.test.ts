@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backFrom, inviteIn, otherDoor, visitAt } from './places';
+import { backFrom, drawn, hrefOf, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -50,5 +50,21 @@ describe('the door for somebody new', () => {
     const search = `?redirect=%2Fmoney&invite=${invite}`;
     expect(otherDoor({ pathname: '/login', search })).toBe(`/register${search}`);
     expect(otherDoor({ pathname: '/invite', search })).toBe(`/login${search}`);
+  });
+});
+
+describe('the addresses of the account', () => {
+  const at = (href: string) => visitAt(new URL(href, origin));
+  // Catches: a reload, a mail's link or Back inside the account that opens Home or today's page instead.
+  it('open the account, and the way out of trouble its own form', () => {
+    expect(at('/uc/account')).toEqual({ room: 'account' });
+    expect(at('/uc/safe/')).toEqual({ room: 'account', part: 'security' });
+    for (const href of ['/uc/safe/compromised', '/uc/safe?at=compromised'])
+      expect(at(href)).toEqual({ room: 'account', part: 'compromised' });
+    for (const part of [undefined, 'security', 'compromised'] as const) {
+      const to = { room: 'account' as const, ...(part ? { part } : {}) };
+      expect(at(hrefOf(to))).toEqual(to);
+      expect(drawn(to)).toBe(true);
+    }
   });
 });

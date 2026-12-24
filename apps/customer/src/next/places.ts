@@ -25,6 +25,7 @@ const MAKES = new Set([NEW, '/reg', '/invite']);
 const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
+  'account/compromised': '/uc/safe/compromised',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
   // The words of shared/move-ask.ts, so that a link from today's app means the same here.
@@ -53,6 +54,10 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
+  if (path === PATHS.account) return { room: 'account' };
+  if (path === PARTS['account/security'])
+    return { room: 'account', part: new URLSearchParams(search).get('at') === 'compromised' ? 'compromised' : 'security' };
+  if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
   if (path === PATHS.door) return { room: 'door' };
   if (MAKES.has(path)) return { room: 'door', part: 'new' };
   return { room: 'home' };

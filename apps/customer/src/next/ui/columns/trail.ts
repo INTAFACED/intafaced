@@ -147,6 +147,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   passkey: { do: 'add passkey' },
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
+  compromised: { do: 'someone got in' },
 };
 export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
