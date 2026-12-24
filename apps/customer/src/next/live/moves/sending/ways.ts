@@ -166,13 +166,15 @@ export const stopped = (field: MoneyProblem['field'], words: string, way: Way | 
   problems: [{ field, words, weight: 'stops' }],
 });
 
+/** Whether anything leads out of a place from here. The headline "can leave now" asks this too, so it never promises what the form refuses. */
+export const leadsOut = (from: Where): boolean => from !== 'spending';
+
 /** A move this road doesn't take, in one sentence. */
 export function notHere(draft: MoneyDraft): MoneyPreview | null {
-  if (draft.do === 'send')
-    return draft.from === 'spending' ? stopped('from', 'Money in Spending can’t be sent to somebody from here.') : null;
+  if (draft.do === 'send') return !leadsOut(draft.from) ? stopped('from', 'Money in Spending can’t be sent to somebody from here.') : null;
   if (draft.from === draft.to) return stopped('to', 'Choose a different destination.');
-  if (draft.from === 'spending' || draft.to === 'spending')
-    return stopped(draft.from === 'spending' ? 'from' : 'to', 'Spending can’t be filled or emptied from here.');
+  if (!leadsOut(draft.from) || draft.to === 'spending')
+    return stopped(!leadsOut(draft.from) ? 'from' : 'to', 'Spending can’t be filled or emptied from here.');
   return null;
 }
 

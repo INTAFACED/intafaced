@@ -90,6 +90,16 @@ describe('everything a person has', () => {
     expect(have.gaps).toEqual([]);
   });
 
+  // Catches: "can leave now" that counts money of a place nothing leads out of, while the form beside it refuses to move it.
+  it('counts nothing of Spending as able to leave while no way leads out of it', () => {
+    for (const leaves of [[coin('USDC', '15')], null]) {
+      const have = haveOf(seen({ spending: read({ label: 'Partner', coins: [coin('USDC', '20')], leaves, stays: true }) }), NOW);
+      addsUp(have);
+      expect(at(have, 'spending')).toMatchObject({ value: '20', mayLeave: '0', stuck: [{ why: 'other', amount: '20' }] });
+      expect(have.gaps).toEqual([]);
+    }
+  });
+
   // Catches: a wallet that didn't answer shown as an empty one, or taking the rest of the money off the screen.
   it('names what couldn’t be read and still counts the rest', () => {
     const have = haveOf(
