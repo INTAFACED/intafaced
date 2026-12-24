@@ -886,7 +886,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
     // Being told
-    if (tell)
+    if (p.telling)
       one(
         'telling',
         'What we tell you',

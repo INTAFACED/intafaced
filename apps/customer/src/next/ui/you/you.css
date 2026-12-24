@@ -414,6 +414,18 @@
     text-overflow: ellipsis;
   }
 }
+/* On a page of its own a line stands under the sentence above it, and a long one takes two lines. */
+.you .y-told .y-row {
+  width: auto;
+  margin-inline: -10px;
+  & .name {
+    white-space: normal;
+  }
+}
+.you.phone .y-told .y-row {
+  padding: 5px 0;
+  margin-inline: 0;
+}
 .you.phone .log .y-row {
   min-height: 42px;
 }

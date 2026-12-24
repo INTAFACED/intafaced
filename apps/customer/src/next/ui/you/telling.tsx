@@ -57,7 +57,7 @@ export function Telling(): JSX.Element {
         .map((w, _, all) => (
           <section key={w.way}>
             {all.length > 1 ? <h3>{BY[w.way].replace(/^./, (c) => c.toUpperCase())}</h3> : null}
-            <div className="y-rows">
+            <div className="y-rows y-told">
               {t.about
                 .filter((a) => a.can.includes(w.way))
                 .map((a) => {

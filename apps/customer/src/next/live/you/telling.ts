@@ -44,8 +44,8 @@ export async function readTold(api: ApiClient, signal: AbortSignal): Promise<Api
 
 /** What each part holds, so that nobody switches off more than they think. A stop that filled and a margin that runs low come with the orders. */
 const ABOUT: Readonly<Record<CategoryId, string>> = {
-  security: 'Your account: sign-ins, locks and devices',
-  orders: 'Orders, stops and a margin that runs low',
+  security: 'Sign-ins, locks and devices',
+  orders: 'Orders, stops and low margin',
   price_alerts: 'Prices you set an alert for',
   promotions: 'Offers and rewards',
   news: 'What is new in the app',
