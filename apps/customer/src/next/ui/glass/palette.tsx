@@ -33,6 +33,7 @@ import {
 import { sentTo } from '../columns/called.tsx';
 import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
+import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -710,6 +711,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         e.preventDefault();
         e.stopPropagation();
         choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
+        // the sentences of an answer are pressed too, so Tab goes on to them
+        return;
       } else if (e.key === 'Tab' && st.open) {
         e.preventDefault();
         if (st.ghost && !e.shiftKey) cmd.c.take();
@@ -803,7 +807,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                     </button>
                   )}
                 </div>
-                {on!.sum}
+                <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
