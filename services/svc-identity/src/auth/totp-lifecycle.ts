@@ -160,7 +160,7 @@ export class TotpLifecycle {
       const u = await this.lock(tx, userId);
       if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
       if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
-      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(recoveryHashes as never)}, updated_at = now() WHERE id = ${userId}`;
+      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(recoveryHashes)}, updated_at = now() WHERE id = ${userId}`;
       await recordFactorChange(tx, {
         userId,
         change: 'recovery_codes_renewed',
