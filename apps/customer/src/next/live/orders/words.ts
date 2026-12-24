@@ -47,9 +47,12 @@ const said = (words: string): string => {
   return /[.!?]$/.test(first) ? first : `${first}.`;
 };
 
-/** A refusal of our own services, in the words they gave. */
+export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
+
+/** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  return { refused: answer.code ?? `next.${answer.reason}`, words: said(answer.message) };
+  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : said(answer.message);
+  return { refused: answer.code ?? `next.${answer.reason}`, words };
 }
 
 const OWN_WORDS: Readonly<Record<string, string>> = {
