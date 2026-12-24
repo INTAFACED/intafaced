@@ -209,8 +209,8 @@ export function pastOf(now: Answer<Made>, before: Before): Reading['past'] {
   const { rows } = now.value.from;
   const { length: trades } = now.value.weeks.facts;
   const [fills, since] = [rows.filter((one) => one.group === 'trades').length, firstFill(rows)];
-  // it came along, and the lists that hold it are being read again
-  if (fills === 0 && before !== null && before.trades > 0) return { state: 'reading', ...none, words: '' };
+  // it came along, and the lists that hold it are being read again: the last days come first, and the rest a moment later
+  if (before !== null && fills < before.trades) return { state: 'reading', ...none, words: '' };
   const reach = say.pastWords({ fills, since });
   if (before?.state === 'missing' && trades < ENOUGH) return { state: 'unread', fills, trades, since, words: before.words };
   if (before?.funding && since !== null && before.funding > since && trades < ENOUGH)
