@@ -38,7 +38,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
   if (phone) {
     const trading = region('Where it lies').getByRole('button', { name: /^Trading\b/ });
     await visible(trading.getByText(/^\$/), dollars(equity));
-    await visible(heading('Dollars you can use now').locator('..').locator('strong'), dollars(toUnits(account.withdrawable)));
+    await visible(heading('Can leave now').locator('..').locator('strong'), dollars(toUnits(account.withdrawable)));
   } else {
     const money = region('All your money');
     await visible(money.locator('strong'), dollars(equity));
