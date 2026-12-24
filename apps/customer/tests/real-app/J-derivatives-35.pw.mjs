@@ -303,6 +303,14 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   await entry.getByRole('button', { name: 'Back', exact: true }).click();
   expect(sameDecimal((await positionOf(owner)).size, '0.6')).toBe(true);
   await setMarket(LOW);
+  await expect(page.getByTestId('daily-loss-desk')).toHaveAttribute('data-state', 'advisory', { timeout: 20_000 });
+  console.log(`PROOF before the close the desk says ${await page.getByTestId('daily-loss-desk').getAttribute('data-loss')}`);
+  await page.route(/dailyLoss\.get/, async (route) => {
+    const answer = await route.fetch().catch(() => null);
+    await new Promise((done) => setTimeout(done, 2_500));
+    if (answer) await route.fulfill({ response: answer }).catch(() => undefined);
+    else await route.abort().catch(() => undefined);
+  });
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('50');
   await close.getByRole('button', { name: 'Close 50%', exact: true }).click();
@@ -322,7 +330,10 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   // figure after it by itself.
   const warning = page.getByTestId('daily-loss-desk');
   await expect(warning).toHaveAttribute('data-state', 'advisory', { timeout: 20_000 });
+  const waitedFrom = Date.now();
   await expect(warning).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
+  console.log(`PROOF the desk came to ${view.today.loss} after ${Date.now() - waitedFrom} ms`);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   const lossNow = await warning.getAttribute('data-loss');
   expect(lossNow).toBe((await limitView()).today.loss);
   expect(toUnits(lossNow)).toBe(await venueLoss(owner, view.today.since));
