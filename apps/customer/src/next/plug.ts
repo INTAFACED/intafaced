@@ -654,6 +654,14 @@ export type Outcome =
   /** It may have gone out. The market stays held until the engine knows, and nothing sends it again. */
   | { result: 'unanswered'; words: string };
 
+/** Between the press and the answer. An engine that takes it always says `left`: until then a screen says that nothing is sent. */
+export interface Underway {
+  /** The person gives it up. Before `left` nothing goes out any more, and the answer says so (`next.stopped`). After it this changes nothing. */
+  stop: AbortSignal;
+  /** It is leaving now. It can't be taken back, and only its answer ends it. */
+  left(): void;
+}
+
 /**
  * A market that takes no new order, because the last one may still arrive. It survives a reload and holds in every tab.
  * It ends only when the exchange shows the order or says that it can never come, never because time has passed.
@@ -797,8 +805,8 @@ export interface Plug {
    * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller.
    */
   review(draft: Draft): Promise<Reviewed | Refused>;
-  /** Sending the same `Reviewed` twice is one order. */
-  send(reviewed: Reviewed): Promise<Outcome>;
+  /** Sending the same `Reviewed` twice is one order. Once the review is over nothing leaves any more: a send that hasn't left by then is refused. */
+  send(reviewed: Reviewed, underway?: Underway): Promise<Outcome>;
 
   /**
    * "Paste your address and see your own positions." The product opens again on that public account, read only:
