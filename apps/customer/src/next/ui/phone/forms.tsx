@@ -1560,7 +1560,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
         off={!ready}
         step={step}
         press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-        note={way?.most ? <>{cash(way.most)} can go</> : undefined}
+        note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
         answer={
           bad?.weight === 'stops' ? (
             plain(bad.words)
@@ -1687,7 +1687,7 @@ export function SendForm({
         note={
           way?.most ? (
             <>
-              {usd ? cash(way.most) : `${many(way.most)} ${asset}`} can go, from {PLACE[from]}
+              {usd ? `${cash(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
             </>
           ) : undefined
         }

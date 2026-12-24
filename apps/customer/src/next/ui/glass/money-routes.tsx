@@ -5,8 +5,10 @@
  */
 import { isZero } from '../../base/dec.ts';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
+import type { Dec } from '../../plug.ts';
 import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { hasLeft } from '../columns/outcome.ts';
 import type { Page } from '../columns/trail.ts';
 import { secs, sumOf, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
@@ -47,9 +49,11 @@ function sentence(w: Road): [string, string] {
       : `${!isZero(w.fee) ? `costs ${cash(w.fee)}` : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
   ];
 }
+/** On its way and at its end it is what the other side gets; before that, what would leave. */
+const carried = (m: Move): Dec => (hasLeft(m) ? (m.arrives ?? m.amount) : m.amount);
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
 const sum = (m: Move): string => {
-  const t = sumOf(m.asset, m.amount);
+  const t = sumOf(m.asset, carried(m));
   return t.length > 10 ? t.replace(/\.00$/, '') : t;
 };
 const left = (ms: number): string =>
@@ -76,11 +80,13 @@ const state = (m: Move): string =>
 function told(m: Move): [string, string] {
   const to = m.to.where === 'somebody' ? ((m.to as { name: string | null }).name ?? 'somebody') : NAMES[m.to.where];
   return [
-    sumOf(m.asset, m.amount),
+    sumOf(m.asset, carried(m)),
     m.needs
       ? `to ${to} waits for ${m.needs.what === 'code' ? 'your code' : m.needs.what === 'signature' ? 'your signature' : 'you'}`
       : m.state === 'arrived'
-        ? `arrived${m.to.where === 'somebody' ? '' : ` in ${to}`}`
+        ? m.arrives === null
+          ? `left and arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. How much of it arrived isn’t known`
+          : `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}`
         : m.state === 'asking'
           ? `to ${to}: we are finding out where it is`
           : `is on its way to ${to}${m.expected ? `, ${left(m.expected - Date.now())}` : ''}`,

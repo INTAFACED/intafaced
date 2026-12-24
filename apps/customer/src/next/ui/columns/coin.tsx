@@ -239,8 +239,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               </>
             }
             a="at"
-            b="brings"
-            c="away"
+            b="from entry"
+            c="from now"
           />
           <Fact
             name="So far"

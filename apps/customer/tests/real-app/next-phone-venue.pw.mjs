@@ -254,8 +254,8 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     await expect(hold).toBeEnabled();
     await hold.click({ delay: 1200 });
   };
-  const received = async (amount) => {
-    const sheet = page.getByRole('dialog').filter({ has: page.getByText('It arrived', { exact: true }) });
+  const received = async (lead, amount) => {
+    const sheet = page.getByRole('dialog').filter({ has: page.getByText(lead, { exact: true }) });
     await expect(fact(sheet, 'Arrived').getByText(amount, { exact: true })).toHaveText(amount, wait);
   };
   await openAtHome(page);
@@ -266,7 +266,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   await expect.poll(free, wait).toBe('1025');
   expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: browserWallet.sends[0].hash }]);
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
-  await received('$25.00');
+  await received('Arrived in trading', '$25.00');
   await money('$1,025.00');
   await choose(false);
   const code = page.getByRole('textbox', { name: /^Code/ });
@@ -275,7 +275,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   await button(page, /^Confirm the code/).tap();
   await expect.poll(free, wait).toBe('1014');
   await expect.poll(() => chainUsd(owner), wait).toBe(before - 25_000_000n + 9_750_000n);
-  await received('$9.75');
+  await received('Arrived in your wallet', '$9.75');
   await money('$1,014.00');
   expect(browserWallet.sends).toHaveLength(1);
   expect(await read('/deposits')).toHaveLength(1);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Draft } from '../../plug.ts';
+import type { Draft, Exit } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
@@ -52,7 +52,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.guardsRead ?? ''}` : null;
     }),
     p = known(mine),
-    blind = mine.is === 'unknown';
+    blind = mine.is === 'unknown',
+    // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
+    visitor = useKnown(plug.who)?.as === 'visitor';
   const here = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0)),
   );
@@ -165,6 +167,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <There a={a} market={future} spot={spot} />
         <div className="spans">
           <Lens<Span> of={SPANS} on={span} set={set} label="How far back" />
+          <button
+            type="button"
+            className="c-tell"
+            aria-label="Tell me at a price"
+            onClick={() => go({ k: 'alert', id: a.id, market: a.main })}
+          >
+            <Sign of="bell" />
+          </button>
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
@@ -175,8 +185,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           ))}
         </dl>
         {market ? (
-          <Mine a={a} market={market} />
-        ) : blind ? (
+          <Mine a={a} market={market} go={go} />
+        ) : blind && !visitor ? (
           <p className="words">Your trades can’t be read right now. One may be open here.</p>
         ) : null}
         {wallet && !here && !plug.money?.sale ? <p className="words">{inWallet(a.symbol)}</p> : null}
@@ -322,10 +332,23 @@ function Between({ id }: { id: string }): JSX.Element {
   );
   return <i className="day">{at === null ? null : <b style={{ left: `${at}%` }} />}</i>;
 }
-function Mine({ a, market }: { a: Asset; market: string }): JSX.Element | null {
+function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void }): JSX.Element | null {
   const plug = usePlug(),
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   if (!p) return null;
+  const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
+    <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
+      {e ? (
+        <>
+          {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
+        </>
+      ) : p.guardsRead === 'unknown' ? (
+        `${name} not read`
+      ) : (
+        `Set a ${what}`
+      )}
+    </button>
+  );
   return (
     <div className={p.guardsRead === 'unknown' ? 'own-trade unread' : 'own-trade'}>
       <div>
@@ -338,28 +361,10 @@ function Mine({ a, market }: { a: Asset; market: string }): JSX.Element | null {
         </span>
       </div>
       <Track id={market} />
-      {p.stop || p.target ? (
-        <p>
-          <span>
-            {p.stop ? (
-              <>
-                Stop <b className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</b>
-              </>
-            ) : (
-              ''
-            )}
-          </span>
-          <span>
-            {p.target ? (
-              <>
-                Target <b className={tone(atExit(p.target))}>{cash(atExit(p.target), true)}</b>
-              </>
-            ) : (
-              ''
-            )}
-          </span>
-        </p>
-      ) : null}
+      <p>
+        {end('stop', 'Stop', p.stop)}
+        {end('target', 'Target', p.target)}
+      </p>
     </div>
   );
 }
