@@ -6,8 +6,14 @@ import { z } from 'zod';
 import type { Box, Held } from '../../../features/trade/plain';
 import { clock, coinOf } from './words';
 
-const shape = z.object({ review: z.string(), market: z.string(), does: z.enum(['open', 'close', 'other']), since: z.number() });
-export type Pressed = Pick<Held, 'review' | 'market' | 'does' | 'since'>;
+const shape = z.object({
+  review: z.string(),
+  market: z.string(),
+  does: z.enum(['open', 'close', 'other']),
+  since: z.number(),
+  account: z.string().optional(),
+});
+export type Pressed = Pick<Held, 'review' | 'market' | 'does' | 'since' | 'account'>;
 
 export function pressBook(owner: string, box: Box = localStorage) {
   const mine = `if.next.pressed.${owner.toLowerCase()}.`;
@@ -20,9 +26,9 @@ export function pressBook(owner: string, box: Box = localStorage) {
   };
   return {
     /** It only tells: where nothing can be written down, the order goes its way all the same. */
-    put({ review, market, does, since }: Pressed): void {
+    put({ review, market, does, since, account }: Pressed): void {
       try {
-        box.setItem(mine + review, JSON.stringify({ review, market, does, since }));
+        box.setItem(mine + review, JSON.stringify({ review, market, does, since, account }));
       } catch {
         // full, or a private window
       }
