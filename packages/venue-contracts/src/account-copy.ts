@@ -99,7 +99,7 @@ export interface AccountCopyCoin {
 }
 
 interface AccountCopySource {
-  /** Null: a borrowed book. Whose it is, nobody is told. */
+  /** Null: a borrowed book, and whose it is, nobody is told. Or the person had it forgotten. */
   readonly address: string | null;
   /** The moment it was read, by the exchange's own clock. */
   readonly at: Date;
@@ -148,7 +148,7 @@ export interface AccountCopyMade extends AccountCopySource {
   readonly positions: number;
   readonly orders: number;
   readonly coins: number;
-  /** Null: a borrowed book. What its owner did before is nobody's past here. */
+  /** Null: a borrowed book, and what its owner did before is nobody's past here. Or the address was forgotten before this was read. */
   readonly past: AccountCopyPast | null;
 }
 
@@ -204,4 +204,9 @@ export interface AccountCopyUndo {
   readonly stands: string;
   /** The person said that what they did on it since goes too. */
   readonly evenTraded: boolean;
+}
+
+export interface AccountCopyForget {
+  /** The copy (`stands`) whose address is forgotten. When another account stands there by now, nothing happens. */
+  readonly stands: string;
 }
