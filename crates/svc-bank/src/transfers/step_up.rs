@@ -5,7 +5,7 @@ use service_kit::edge::Principal;
 use service_kit::schema::js_trim;
 use service_kit::time::{Instant, zod_datetime};
 
-use super::{Approvals, Deps};
+use super::{Approvals, Deps, Settings};
 use crate::db::Store;
 use crate::errors::Refusal;
 use crate::partner::refuse;
@@ -321,6 +321,11 @@ impl Gate<'_> {
 
 pub fn enforced(d: &Deps<'_>) -> bool {
     d.w.settings.step_up_required
+}
+
+/// Whether this caller sends money out without being asked again: only the person's own signed-in session, never an API key or a sub-account.
+pub fn not_asked(settings: &Settings, p: &Principal) -> bool {
+    settings.skip_confirmation && p.kid.is_none() && p.sub_account.is_none()
 }
 
 pub fn require(

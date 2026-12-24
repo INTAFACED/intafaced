@@ -8,7 +8,7 @@ import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError } from '@intafaced/contracts';
 import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import { VenueRefusalError, withdrawalAssetOf, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -125,7 +125,7 @@ describe('/api/v1/venue/*', () => {
     expect(allowed.statusCode, allowed.body).toBe(200);
   });
 
-  // Catches: the beta's skipped confirmation (project-state decision PR #5589) letting an API key withdraw, which the confirmation used to stop as well.
+  // Catches: the beta's skipped confirmation letting an API key withdraw, which the confirmation used to stop as well.
   it('where no confirmation is asked, the person withdraws without one, and an API key or a sub-account still cannot', async () => {
     const beta = new UserVenueDoor({ ...doorDeps(), stepUp: createStepUpCheck({ service: 'svc-trade', approvals: null, skip: true }) });
     const withdraw = (who: object) =>
@@ -136,7 +136,7 @@ describe('/api/v1/venue/*', () => {
           signer: { role: 'owner', address: owner },
           intent: {
             kind: 'withdraw',
-            asset: 'USDC',
+            asset: withdrawalAssetOf({}, 'USDC'),
             amount: parseAmount('2.5'),
             destination: owner,
             withdrawalKey: `withdraw:${USER.userId}:beta:1`,

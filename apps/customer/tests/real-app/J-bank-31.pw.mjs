@@ -78,6 +78,18 @@ test('look 2: money out of the bank and off the exchange, without a second confi
   const owner = wallet.address.toLowerCase();
   await connectVenueWallet(who, key);
   await testDeposit(owner, 'USDC', '50', `84532:0x${randomBytes(32).toString('hex')}:0`);
+  await fundAtPartner(who, `look-${randomUUID().slice(0, 8)}`, 'USDC', '50');
+  const own = { moveId: randomUUID(), assetId: 'USDC', amount: '5', wallet: owner, direction: 'out' };
+  const words = await session.get(query('/api/bank/trpc/ownMoves.message', own));
+  expect(words.status, short(words)).toBe(200);
+  const walletSignature = await wallet.signMessage({ message: words.body.result.data.message });
+  const moved = await session.post('/api/bank/trpc/ownMoves.toWallet', { ...own, walletSignature });
+  say('bank to the own wallet', short(moved));
+  expect(moved.status).toBe(200);
+  const again = await session.post('/api/bank/trpc/ownMoves.toWallet', { ...own, walletSignature });
+  const kept = await session.get(query('/api/bank/trpc/ownMoves.list', { limit: 10 }));
+  say('asked twice, kept once', `${again.status} ${short(kept)}`);
+  expect(kept.body.result.data).toHaveLength(1);
   const intent = { kind: 'withdraw', asset: 'USDC', amount: '5', destination: `0x${randomBytes(20).toString('hex')}`, withdrawalKey: `withdraw:${session.userId}:look:1` };
   const prep = await session.post('/api/v1/venue/prepare', { owner, signer: { role: 'owner', address: owner }, intent });
   say('exchange withdrawal prepared', short(prep));

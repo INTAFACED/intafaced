@@ -188,6 +188,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
     let settings = transfers::Settings {
         send_review: owned("BANK_PERSONAL_SEND_REVIEW_JSON"),
         step_up_required: env.str("BANK_STEP_UP_MONEY_OUT") == Some("required"),
+        skip_confirmation: env.str("INTAFACED_BETA_SHORTCUT_CONFIRM") == Some("skip"),
         scheduled_transfers: env.flag("SCHEDULED_TRANSFERS_ENABLED").unwrap_or(false),
         batch_size: env.int("TRANSFER_BATCH_SIZE"),
         producer: env.str("SERVICE_NAME").unwrap_or("svc-bank").to_owned(),
@@ -539,7 +540,6 @@ fn door(env: &BankEnv, store: Store, bus: &Arc<JetStream>) -> Result<BankDoor, S
         edge_key,
     )?
     .with_test_age(test_age)
-    .with_skip_confirmation(env.str("INTAFACED_BETA_SHORTCUT_CONFIRM") == Some("skip"))
     .with_partner(partner)
     .with_spaces(spaces)
     .with_transfers(transfers)
