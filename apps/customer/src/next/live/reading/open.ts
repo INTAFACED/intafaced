@@ -3,7 +3,7 @@
  * and nothing of the past, so it is there at once. What a price does is `base/if-moved.ts`, the same sum that answers in the search line.
  */
 import { add, dec, ratio, SCALE, str, sub, ZERO, type Scaled } from '../../../data/decimal';
-import { ifMoved } from '../../base/if-moved';
+import { ifMoved, type Coin } from '../../base/if-moved';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
 import type { Figure, Finding } from '../../plug/reading';
 import { coinOf } from '../orders/words';
@@ -13,6 +13,8 @@ export interface Open {
   readonly trades: readonly Position[];
   /** Everything they own, wherever it lies. Null: not known now, so nothing is said about a move that it would change. */
   readonly coins: readonly Holding[] | null;
+  /** The same with the stops and the orders that wait on them, for what a move does. */
+  readonly lying?: readonly Coin[];
   /** The markets where an order waits that would open a trade: when everything moves, that one needs margin too. */
   readonly opening: readonly Pick<Position, 'market' | 'mark'>[];
   readonly whatIf: Plug['whatIf'];
@@ -149,7 +151,7 @@ function noStop({ trades, coins, whatIf }: Open): Finding | null {
 // ---------------------------------------------------------------- at another price
 
 /** One market they trade, with what they own of it: the move that hurts the two together. */
-function ifItMoves({ trades, coins, whatIf }: Open, both: boolean): Finding | null {
+function ifItMoves({ trades, coins, lying, whatIf }: Open, both: boolean): Finding | null {
   if (!coins) return null;
   const all = trades.flatMap((one) => {
     const [asset, of] = [coinOf(one.market), trades.filter((x) => coinOf(x.market) === coinOf(one.market))];
@@ -163,7 +165,7 @@ function ifItMoves({ trades, coins, whatIf }: Open, both: boolean): Finding | nu
   const { one, asset, held } = top;
   const tries = both ? [`-${TEN}`, TEN] : [against(one, FIVE)];
   const x = tries
-    .map((move) => ({ move, ...ifMoved(whatIf, [one], held, move) }))
+    .map((move) => ({ move, ...ifMoved(whatIf, [one], both && lying ? lying.filter((x) => x.asset === asset) : held, move) }))
     .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
   const [change, trade, own] = [dec(x.change), dec(x.trades), dec(x.coins)];
   // nothing to try where it can't be worked out, or where it hardly costs anything
@@ -201,10 +203,10 @@ function ifItMoves({ trades, coins, whatIf }: Open, both: boolean): Finding | nu
     one,
   );
 }
-function ifEverythingMoves({ trades, coins, opening, whatIf }: Open): Finding | null {
+function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Finding | null {
   if (!coins || trades.length < 2) return null;
   const { move, ...x } = [`-${TEN}`, TEN]
-    .map((by) => ({ move: by, ...ifMoved(whatIf, trades, coins, by, opening) }))
+    .map((by) => ({ move: by, ...ifMoved(whatIf, trades, lying ?? coins, by, opening) }))
     .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
   const lost = dec(x.change);
   if (lost === null || lost > -SCALE) return null;

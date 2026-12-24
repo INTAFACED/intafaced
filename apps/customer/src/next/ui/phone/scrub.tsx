@@ -618,8 +618,10 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
     of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
-  const stops = of('stop'),
-    targets = of('target'),
+  const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
+  const stops = [...of('stop'), ...met('stop')],
+    targets = [...of('target'), ...met('sell')],
+    buys = met('buy'),
     gone = of('liquidation'),
     bare = [...n.positions.values()]
       .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
@@ -627,12 +629,14 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+    return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
     i.unsure ? 'a forced close can’t be ruled out' : '',
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
+    buys.length ? `${count(buys.length, 'buy')} filled` : '',
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)
