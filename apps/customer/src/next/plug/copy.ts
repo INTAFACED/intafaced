@@ -141,6 +141,10 @@ export interface CopiedPast {
   readonly trades: number;
   /** From here on no trade is missing. Null: there never was an older one, or it isn't here. */
   readonly from: Time | null;
+  /** From here on no funding is missing. What a trade came to that was opened before it isn't known. Null: it isn't here. */
+  readonly funding: Time | null;
+  /** Trades that didn't come along, in coins and dollars that this exchange doesn't have. */
+  readonly left: number;
   /** The whole sentence: "1,612 past trades came along, from 29 Oct on." */
   readonly words: string;
 }

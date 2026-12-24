@@ -36,7 +36,7 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { coinOf } from './orders/words';
 import { createRest } from './rest';
-import { reading } from './reading';
+import { createReading } from './reading';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -396,7 +396,7 @@ const plug: Plug = {
   },
   lasts: lasting.lasts,
   usualStop,
-  reading,
+  reading: createReading(() => (access.status()?.venue.practice ? copied.now : undefined)),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
