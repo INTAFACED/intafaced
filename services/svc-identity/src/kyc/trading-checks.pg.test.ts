@@ -221,7 +221,7 @@ if (!available) {
     it('on the beta an account in the name given at sign-up is the own account, and any other name is refused (project-state decision PR #5589)', async () => {
       const own = await person();
       const outcome = async (userId: string, name: string, openLevel: 'full' | null) =>
-        (await new CustomerDetailsDesk(db.sql, new FounderControls(db.sql, null), KEY, openLevel).holderNameCheck({ userId, name }))
+        (await new CustomerDetailsDesk(db.sql, new FounderControls(db.sql, null), KEY).holderNameCheck({ userId, name }, openLevel))
           ?.outcome;
       expect(await outcome(own, 'TEST Trader One', 'full')).toBe('unverified');
       await desk().run(own, { legalName: 'TEST Trader One', country: 'DE', confirmed: true });

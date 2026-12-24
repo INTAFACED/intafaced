@@ -565,7 +565,7 @@ const kycSelfie = new KycSelfieDesk(sql, {
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY), shortcuts.openLevel);
+const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY));
 const accountLimits = new AccountLimitsDesk(sql, founderControls, parseLimitPolicy(env.IDENTITY_LIMIT_OVERRIDE_POLICY));
 
 const waitlist = new WaitlistService(
@@ -1013,7 +1013,11 @@ registerBusinessDirectoryRoutes(app, {
   installRawBody: false,
 });
 
-registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, details: customerDetails });
+registerHolderNameCheck(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  details: { holderNameCheck: (input) => customerDetails.holderNameCheck(input, shortcuts.openLevel) },
+});
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
 registerGraceClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, controls: founderControls });

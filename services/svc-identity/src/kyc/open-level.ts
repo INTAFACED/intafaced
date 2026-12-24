@@ -1,6 +1,9 @@
 import type { KycTier } from '@intafaced/config';
 import type { Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { decryptDocument } from './document-crypto.js';
+
+const givenAtSignUp = z.object({ legalName: z.string() });
 
 /**
  * What an account may do where every account is let in at one level: the beta with TEST money (`betaShortcuts().openLevel`).
@@ -28,6 +31,5 @@ export async function nameGivenAtSignUp(
   const [row] = await sql<Array<{ name_ciphertext: Buffer; name_nonce: Buffer }>>`
     SELECT name_ciphertext, name_nonce FROM trading_checks WHERE user_id = ${userId} AND outcome = 'cleared' LIMIT 1`;
   if (!row) return null;
-  const given = JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8')) as { legalName?: unknown };
-  return typeof given.legalName === 'string' ? given.legalName : null;
+  return givenAtSignUp.parse(JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8'))).legalName;
 }
