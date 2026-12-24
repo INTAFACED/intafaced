@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../shared/api';
 import { clockTime, dayDate, dayIn } from '../../../shared/time';
 import { parseAmount } from '../../../shared/money';
+import { accountTurn } from '../../../shared/account-stands';
 import type { AsOf, VenueApi, VenueIntent, VenuePosition } from '../venue-api';
 import { didNothing, findOutAll, type Found } from './find-out';
 import type { ActionResult } from './send-action';
@@ -120,8 +121,11 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
           const refused = await inTurn(owner, market, true, async (free) => {
             for (const held of others()) {
               if (!free && !unansweredNow(held)) continue;
+              const turn = accountTurn(owner);
               const found = await inTime(findOutAll({ venue, api, owner }, held));
-              if (found.is === 'waiting') return unanswered(held);
+              // Another account came to stand there: that one never sent it, and whatever was found out may be about either.
+              if (book.isHere(held) === false) continue;
+              if (found.is === 'waiting' || book.isHere(held) === null || accountTurn(owner) !== turn) return unanswered(held);
               const reached = found.is === 'reached' && !didNothing(found.order);
               book.settle(held, 'desk', { reached, words: '' });
               if (reached && !held.gone) return arrived(held);

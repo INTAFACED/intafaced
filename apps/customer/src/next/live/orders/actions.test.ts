@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import type { VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueApi, VenuePosition } from '../../../features/trade/venue-api';
+import { accountHeard } from '../../../shared/account-stands';
 import type { Orders } from './engine';
-import { exchange, type Exchange, type Fault } from './exchange.testkit';
+import { exchange, OWNER, type Exchange, type Fault } from './exchange.testkit';
 import { openAfter } from './facts';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
@@ -152,6 +153,77 @@ describe('close everything', () => {
     expect(await refusedIn(tab, { do: 'close all' })).toMatchObject({ refused: 'next.nothing_open' });
   });
 });
+
+// Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
+describe('another account comes to stand behind the wallet', () => {
+  it('sends nothing that was reviewed on the one before, also when that one is back', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    const close: Draft = { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'keep' };
+    stands('1', 0);
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    const [before, submits] = [await reviewed(tab, close), x.state.submits];
+    stands('2', 1);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      code: 'next.other_account',
+      words: 'Another account stands here now. Review it again. Nothing was sent.',
+    });
+    stands('1', 2);
+    expect(await tab.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect([x.state.submits, x.held(BTC)]).toEqual([submits, '0.4']);
+    expect(await press(tab, close)).toMatchObject({ result: 'accepted' });
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  // Catches: a copy whose Home tells what became of an order of the account before it, which waits for one that it never sent, or calls it never
+  // sent because its own exchange doesn't know it.
+  it('tells what became of an order only where the account that sent it stands, and asks about it only there', async () => {
+    page();
+    const x = exchange();
+    const [tab, other] = [x.tab(), x.tab()];
+    const stops = [tab.start(), other.start()];
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + 60_000 + seconds * 1_000).toISOString() });
+    const seen = () => [tab, other].map((one) => ({ holds: marketsOf(one.holds), told: marketsOf(one.became) }));
+    stands('1', 0);
+    // One whose answer came late, and one that still has none.
+    x.faults.set(BTC, 'cut after');
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ result: 'unanswered' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    x.faults.clear();
+    x.faults.set(ETH, 'cut before');
+    x.state.settle = false;
+    expect(await press(tab, open(ETH, 'long', '1', '2000'))).toMatchObject({ result: 'unanswered' });
+    other.lookAgain();
+    const own = { holds: [ETH], told: [BTC] };
+    expect(seen()).toEqual([own, own]);
+
+    const asked = vi.spyOn(x.asked.venue as VenueApi, 'orderByClientId');
+    stands('2', 1);
+    x.state.settle = true;
+    const nothing = { holds: [], told: [] };
+    expect(seen()).toEqual([nothing, nothing]);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(asked).not.toHaveBeenCalled();
+    expect(seen()).toEqual([nothing, nothing]);
+    x.faults.clear();
+    expect(await press(tab, open(ETH, 'long', '1', '2000'))).toMatchObject({ result: 'accepted' });
+
+    stands('1', 200);
+    expect(seen()).toEqual([own, own]);
+    await vi.advanceTimersByTimeAsync(180_000);
+    other.lookAgain();
+    expect(seen()).toEqual([tab, other].map(() => ({ holds: [], told: [ETH, BTC] })));
+    for (const stop of stops) stop();
+  });
+});
+const marketsOf = (list: Orders['holds'] | Orders['became']): string[] | string => {
+  const now = list.read();
+  return 'value' in now ? now.value.map((one) => one.market) : now.is;
+};
 
 describe('post only', () => {
   const post = (over = {}) => open(BTC, 'long', '0.4', '44000', { kind: 'limit', price: '45000', lasts: 'maker only', ...over });
@@ -1118,4 +1190,74 @@ describe('attack: random evenings with faults, two tabs, two presses each and a 
       if (stop(night.before.resting)) expect([seed, stop(night.x.resting())]).toEqual([seed, true]);
     }
   }, 120_000);
+});
+
+/** On Hyperliquid's own site most orders get no client id. A person who already trades there has such orders when they come here. */
+describe('an order that was placed on the exchange’s own site', () => {
+  const limit = (price: string) => ({ symbol: BTC, side: 'buy' as const, price, amount: '0.4' });
+  const stop = (price: string) => ({
+    symbol: BTC,
+    side: 'sell' as const,
+    type: 'market' as const,
+    price,
+    amount: '0.4',
+    reduceOnly: true,
+    trigger: { price, source: 'mark', role: 'stop_loss' },
+  });
+
+  it('is cancelled by its number, alone and together with one of ours', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const there = x.placeThere(limit('45000'));
+    const one = await reviewed(tab, { do: 'cancel', market: BTC, orders: [there.venueOrderId!] });
+    expect(one.words).toBe('Cancel your BTC order at 45,000.');
+    expect(await running(tab.send(one))).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+
+    x.placeThere(limit('44000'));
+    x.place(limit('43000'));
+    x.place({ ...limit('90'), symbol: SOL });
+    expect(await press(tab, { do: 'cancel', market: BTC, orders: 'all' })).toMatchObject({ result: 'accepted' });
+    expect(x.resting().map((o) => o.symbol)).toEqual([SOL]);
+  });
+
+  it('goes first where it is an old stop that would sit on the next trade', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    const old = x.placeThere(stop('47000'));
+    await press(tab, { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'keep' });
+    if (x.resting(BTC).length === 0) x.orders.set(old.venueOrderId!, old);
+    const made = await reviewed(tab, open(BTC, 'long', '0.4', '48000'));
+    expect(made.words).toContain('The old stop or target in BTC goes first.');
+    await running(tab.send(made));
+    expect(x.resting(BTC).map((o) => o.trigger?.price)).toEqual(['48000']);
+  });
+
+  it('is taken off as a stop, and can’t be moved: the exchange moves one only by its id', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    x.placeThere(stop('47000'));
+    expect(await refusedIn(tab, { do: 'protect', market: BTC, stop: '48000', target: 'none' })).toEqual({
+      refused: 'next.exit_not_ours',
+      words: "One of the stops on BTC wasn't set here, so it can't be moved here. Take it off and set a new one.",
+    });
+    const made = await reviewed(tab, { do: 'protect', market: BTC, stop: 'none', target: 'none' });
+    expect(made.preview.removes).toEqual(['stop']);
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
+  // Catches: a cancel without an answer that is called done because no order of that name is looked for by its number.
+  it('is not called cancelled while the exchange still shows it', async () => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    const there = x.placeThere(limit('45000'));
+    x.faults.set(BTC, 'cut before');
+    expect(await press(tab, { do: 'cancel', market: BTC, orders: [there.venueOrderId!] })).toMatchObject({ result: 'unanswered' });
+    expect(x.resting(BTC)).toHaveLength(1);
+    expect((await later(tab)).join(' ')).not.toContain('did reach the exchange');
+  });
 });

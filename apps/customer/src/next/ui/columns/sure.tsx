@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { atStop, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { aheadAt, atStop, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -78,18 +78,23 @@ export function useReview<D, R extends { until: number; id: string }>(
     key = JSON.stringify(draft);
   useOn([key, turn, still], () => {
     if (still) return;
-    return askReview(() => ask(draft), 90, {
-      got(x) {
-        refuse(null);
-        set(x);
+    return askReview(
+      () => ask(draft),
+      90,
+      {
+        got(x) {
+          refuse(null);
+          set(x);
+        },
+        not(words, allow) {
+          refuse(words);
+          first(allow);
+          set(null);
+        },
+        again: () => next((n) => n + 1),
       },
-      not(words, allow) {
-        refuse(words);
-        first(allow);
-        set(null);
-      },
-      again: () => next((n) => n + 1),
-    });
+      r?.until,
+    );
   });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {
@@ -210,6 +215,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
+    far = aheadAt(v, 'stop'),
+    near = aheadAt(v, 'target'),
     title = TITLE(draft, b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
@@ -257,8 +264,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {stop.at ? (
               <>
-                <Fact name={STOP_SAYS.at(priced(m, stop.at))}>
-                  <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
+                <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}>
+                  <span className={tone(stop.makes ?? far)}>{makes(stop.makes ?? far)}</span>
                 </Fact>
                 {stop.near ? (
                   <Fact name={STOP_SAYS.opened(priced(m, v.price))}>
@@ -282,8 +289,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {target.at ? (
-              <Fact name={`Target at ${priced(m, target.at)}`}>
-                <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
+                <span className={tone(target.makes ?? near)}>{makes(target.makes ?? near)}</span>
               </Fact>
             ) : null}
             {tops ? (
@@ -616,7 +623,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Fact>
           ),
         )}
-        {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />

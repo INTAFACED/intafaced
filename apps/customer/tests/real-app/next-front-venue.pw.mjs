@@ -9,6 +9,7 @@ import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import {
+  allowStops,
   accountShown,
   anotherPrice,
   anotherStop,
@@ -169,6 +170,7 @@ async function honestMoney(page, owner) {
 
 /** Its review names these figures, and nothing leaves the browser before Send. */
 async function reviewed(page, one, figures) {
+  await allowStops(one);
   const sent = [];
   const watch = (request) => request.url().endsWith('/api/v1/venue/submit') && sent.push(request.url());
   page.on('request', watch);

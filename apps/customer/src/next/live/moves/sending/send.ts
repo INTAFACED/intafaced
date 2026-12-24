@@ -40,11 +40,12 @@ import {
   type VenueUp,
 } from '../../../../features/trade/plain';
 import { PREPARE_UNREAD } from '../../../../features/trade/venue/send-action';
+import { accountStanding } from '../../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { refusedAs, shown, type Refusal } from '../../orders/words';
-import { begun, BookUnread, open, type Book, type Entry } from './book';
+import { begun, BookUnread, ofAccount, open, type Book, type Entry } from './book';
 import {
   AGAIN,
   callOf,
@@ -83,6 +84,7 @@ import {
 /** The figures of a review hold for a minute. After that the person looks again. */
 const REVIEW_MS = 60_000;
 const LOOK_MS = 4_000;
+const OLD_MS = 3_600_000;
 /** A press waits this long for whatever else this browser does with the same wallet's money. */
 const TURN_MS = 6_000;
 /** A wallet that never answered about a deposit can still be holding the question: this long nobody says that it didn't leave. */
@@ -203,6 +205,7 @@ export const UNVERIFIED = no('next.unverified', 'Until your identity is verified
 const NO_GAS_PRICE = no('next.fee_unknown', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.');
 export const UNANSWERED = 'We didn’t hear back. We are asking the exchange, and nothing sends it again.';
 const LOOK_AGAIN = 'Look again. Nothing left.';
+const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
 
 /** What an answer of our own services says to a person: their code in front of the sentence is for us. */
 const said = (answer: Parameters<typeof refusedAs>[0]): Refusal =>
@@ -266,7 +269,12 @@ const frozen = <T>(value: T): T => {
 // ---------------------------------------------------------------- what is known
 
 type Move = Extract<MoneyDraft, { do: 'move' }>;
-type Listed = Pick<VenueListedWithdrawal, 'nonce' | 'amount' | 'destination' | 'status' | 'fee' | 'unanswered' | 'askedAt' | 'txHash'>;
+type Listed = Pick<
+  VenueListedWithdrawal,
+  'nonce' | 'amount' | 'destination' | 'status' | 'fee' | 'unanswered' | 'askedAt' | 'arrivedAt' | 'txHash'
+>;
+/** Out of trading and not on into Spending: only the exchange's list says when it is there. */
+const toWallet = (one: Pick<Entry, 'kind' | 'into'>): boolean => one.kind === 'withdraw' && one.into === null;
 /** Money that came out of Spending is on the way that began there, also after it went on from the wallet. */
 const began = (one: Pick<Entry, 'kind' | 'onward'>): Entry['kind'] => (one.onward ? 'payout' : one.kind);
 /** Where it goes: to somebody, into Spending, or null for the person's other place. */
@@ -461,7 +469,11 @@ export function createSending(deps: SendingDeps) {
     const [cost, list] = await Promise.all([account().withdrawalTerms(owner, asset), listed(owner)]);
     if (!cost.ok) return said(cost);
     if ('refused' in list) return list;
-    const waits = gone('trading', book(owner).list(), list, now());
+    const stands = accountStanding(owner);
+    const its = book(owner)
+      .list()
+      .filter((one) => ofAccount(one, stands));
+    const waits = gone('trading', its, list, now());
     const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides });
     return facts ? { facts, list, asset, terms: cost.data.value } : NO_LIMIT;
   }
@@ -595,6 +607,7 @@ export function createSending(deps: SendingDeps) {
       passed: null,
       signature: null,
       owner,
+      account: accountStanding(owner),
       asset: coin,
       coin,
       amount: view.amount!,
@@ -1053,6 +1066,7 @@ export function createSending(deps: SendingDeps) {
 
   /** Whether the exchange still does what the person read. Null: it does. */
   function moreNow(one: Entry, { facts, list, terms, asset }: Exclude<Awaited<ReturnType<typeof outNow>>, Refusal>): string | null {
+    if (!ofAccount(one, accountStanding(one.owner))) return ELSE;
     const { way } = one;
     const now = withdrawWays(terms).find((each) => each.id === way!.id);
     const cost = now && costOf(now);
@@ -1170,6 +1184,7 @@ export function createSending(deps: SendingDeps) {
     const { door } = one;
     const told = await inNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
+    if (!ofAccount(one, accountStanding(one.owner))) return ends(kept, one.id, no('next.changed', ELSE));
     const { facts, funds, read } = told;
     const { route } = facts;
     const elsewhere =
@@ -1399,13 +1414,14 @@ export function createSending(deps: SendingDeps) {
   // ---------------------------------------------------------------- finding out
 
   let looking: Promise<void> | null = null;
+  const askedAbout = new Set<string>();
   /** What became of everything that is out. Nothing here sends anew: it asks, and writes down what it hears. */
   const look = (): Promise<void> => (looking ??= lookNow().finally(() => (looking = null)));
   async function lookNow(): Promise<void> {
     const { owner } = acting();
     if (!owner) return;
     const kept = book(owner);
-    const out = (one: Entry) => open(one) || (one.is === 'left' && one.endedAt === null && (one.kind !== 'withdraw' || one.into !== null));
+    const out = (one: Entry) => open(one) || (one.is === 'left' && one.endedAt === null && (!toWallet(one) || !askedAbout.has(one.id)));
     if (!(kept.read() ?? []).some(out)) return;
     // whoever sends holds the lock. If nobody does and one is still going, the page went away in the middle of it
     if (kept.list().some((one) => one.is === 'going'))
@@ -1420,7 +1436,10 @@ export function createSending(deps: SendingDeps) {
     const rows = kept.list();
     const asking = rows.filter((one) => one.is === 'asking');
     const paid = rows.some((one) => one.kind === 'withdraw' && out(one)) ? await listed(owner) : [];
-    if (!('refused' in paid)) for (const one of asking) if (one.kind === 'withdraw') await findWithdrawal(kept, one, paid);
+    if (!('refused' in paid)) {
+      for (const one of asking) if (one.kind === 'withdraw') await findWithdrawal(kept, one, paid);
+      for (const one of rows) if (toWallet(one) && one.is === 'left' && out(one)) wroteArrival(kept, one, paid);
+    }
     const taken = asking.some((one) => one.kind === 'payout') ? await api().call(BANK_OWN_MOVES_LIST, { limit: 100 }) : null;
     if (taken?.ok) for (const one of asking) if (one.kind === 'payout') await findPayout(kept, one, taken.data);
     const filling = rows.filter((one) => one.into !== null && one.is === 'left' && out(one));
@@ -1447,6 +1466,16 @@ export function createSending(deps: SendingDeps) {
           if (seen.ok) await findDeposit(kept, one, seen.data.value);
         } else await mined(kept, one, seen.ok ? seen.data.value : []);
     }
+  }
+  /**
+   * Once it arrived it stays arrived: until the list is read again, the next page would call it on its way. One that isn't there after an
+   * hour is asked about once on each page, not every few seconds.
+   */
+  function wroteArrival(kept: Book, one: Entry, list: readonly Listed[]): void {
+    const row = ofAccount(one, accountStanding(one.owner)) ? list.find((each) => each.nonce === one.nonce) : undefined;
+    const at = row?.arrivedAt ? Date.parse(row.arrivedAt) : now();
+    if (row?.status === 'done') kept.change(one.id, { endedAt: at }, 'left');
+    else if (row?.status === 'failed' || now() - (one.sentAt ?? one.at) > OLD_MS) askedAbout.add(one.id);
   }
   /** Our service lists every withdrawal it sent, with what the exchange shows of it. What isn't on that list, it says for good. */
   async function findWithdrawal(kept: Book, one: Entry, list: readonly Listed[]): Promise<void> {

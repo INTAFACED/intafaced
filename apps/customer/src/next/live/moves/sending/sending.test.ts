@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { MoneyDraft } from '../../../plug/money';
+import { accountHeard } from '../../../../shared/account-stands';
+import { rowOf } from './rows';
 import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
@@ -34,6 +36,20 @@ describe('one confirmation takes money out once', () => {
       { target: w.paid[0]!.key, amount: '100', fields: { destination: OWNER, withdrawalKey: w.paid[0]!.key } },
     ]);
     expect([w.state.submits, w.state.prompts]).toEqual([1, 1]);
+  });
+
+  // Catches: money that arrived long ago called "on its way, any moment" on every new page, until the exchange's list was read.
+  it('keeps a withdrawal that arrived as arrived, also while the exchange’s list isn’t read', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const unread = () => rowOf(w.kept()[0]!, {}, Date.now()).move;
+    await tab.look();
+    expect(unread()).toMatchObject({ state: 'moving', endedAt: null });
+    w.paid[0]!.status = 'done';
+    await tab.look();
+    expect(unread()).toMatchObject({ state: 'arrived', words: 'Moved 99 USDC to your wallet · 1 USDC fee' });
+    expect(unread().endedAt).not.toBeNull();
   });
 
   // Catches: somebody without a passkey sent away to add one, where the service lets the money leave without it.
@@ -243,12 +259,12 @@ describe('one confirmation takes money out once', () => {
     await tab.send(made);
     expect(w.row().move).toMatchObject({
       state: 'needs you',
-      words: 'Not moved yet: 100 USDC to your wallet · 1 USDC fee',
+      words: 'Not moved yet: 99 USDC to your wallet · 1 USDC fee',
       now: { where: 'trading' },
     });
     expect(w.row().move.needs!.words).toContain('after a passkey or an authenticator app');
     expect(await tab.reply(made.id, 'stop')).toEqual({ ok: true });
-    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 100 USDC to your wallet' });
+    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 99 USDC to your wallet' });
     expect([w.paid.length, w.state.prompts]).toEqual([0, 0]);
   });
 
@@ -309,6 +325,29 @@ describe('one confirmation takes money out once', () => {
     Object.assign(w.state, { allowed: null, connected: false });
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect([w.state.connects, w.paid.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a withdrawal that was read on the person's own account leaving the copy in its place, and one of theirs held against what the copy can pay.
+  it('takes nothing out of another account than the one it was read on, and counts nothing of that one there', async () => {
+    const w = world();
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    stands('1', 0);
+    const before = await reviewed(tab, out('900'));
+    stands('2', 1);
+    expect(await tab.send(before)).toMatchObject({
+      result: 'refused',
+      words: 'Another account stands here now. Look again. Nothing left.',
+    });
+    // one of the copy gets no answer, and then the person's own account is back
+    [w.state.submit, w.state.settle] = ['cut before', false];
+    await tab.send(await reviewed(tab, out('900')));
+    w.state.submit = 'open';
+    expect(await words(tab, out('800'))).not.toBe('reviewed');
+    stands('1', 2);
+    expect(await words(tab, out('800'))).toBe('reviewed');
+    expect(w.paid).toEqual([]);
   });
 
   it('lets nothing out that was stopped, turned down, old, copied, or can’t be kept', async () => {

@@ -1,6 +1,7 @@
 /** What this browser wrote down of a move, as the screens tell it: how far it is, where the money is this moment, and what it needs. */
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { dec, str, sub, ZERO } from '../../../../data/decimal';
+import { carried } from '../../../base/carried';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep, Where } from '../../../plug/money';
 import { isLate, lands, LATE } from '../../money/moves';
@@ -56,8 +57,8 @@ function stateOf(one: Entry, seen: Seen, busy: boolean): State {
   if (one.is === 'asking') return 'asking';
   if (one.is === 'going') return 'moving';
   if (one.kind === 'withdraw' && seen.out?.status === 'failed') return 'came back';
+  if (one.kind === 'withdraw' && one.into === null && seen.out?.status === 'done') return 'arrived';
   // Spending takes a while to let it be spent, and only then is it there
-  if (one.kind === 'withdraw' && one.into === null) return seen.out?.status === 'done' ? 'arrived' : 'moving';
   if (one.kind !== 'deposit') return one.endedAt === null ? 'moving' : 'arrived';
   return seen.in?.status === 'credited' ? 'arrived' : seen.in?.status === 'not_credited' ? 'not credited' : 'moving';
 }
@@ -202,7 +203,9 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               ? 'Moving'
               : 'Sending';
   const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
-  const words = `${verb} ${what} to ${to === null ? name[there] : them}${costs}`;
+  // called by what arrives, as on every screen
+  const arrives = state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO));
+  const words = `${verb} ${many(carried({ amount: one.amount, arrives, state }), one.coin)} to ${to === null ? name[there] : them}${costs}`;
   return {
     listed: listedAs(one),
     tx: one.tx,
@@ -214,7 +217,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       asset: one.coin,
       amount: one.amount,
       fee: one.fee,
-      arrives: state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO)),
+      arrives,
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,

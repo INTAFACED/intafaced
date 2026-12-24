@@ -241,7 +241,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
   const steps: Step[] = [];
   const old = positionIn(f) ? [] : leftovers(f);
-  const oldIds = old.map((o) => o.venueClientOrderId).filter((id) => id !== null);
+  const oldIds = namesOf(old);
   if (oldIds.length < old.length)
     return no(
       'next.exit_not_ours',
@@ -330,7 +330,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const { market, owner } = f;
   const coin = coinOf(market.symbol);
   const { position, rests } = order;
-  if (order.moves.some((one) => one.kind !== 'place' && idOf(one.order) === null)) return notOurs(coin);
+  if (order.moves.some(stuck)) return notOurs(coin);
   const intent: OrderIntent = {
     kind: 'place_order',
     symbol: market.symbol,
@@ -414,8 +414,19 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   };
 }
 
-const idOf = (order: VenueOrder) => order.venueClientOrderId;
-const notOurs = (coin: string) => no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be changed here.`);
+/**
+ * What a cancel calls these orders. One placed on the exchange's own site often has no client id, and goes by the exchange's number. One
+ * cancel takes only one kind of name, so with such an order among them all go by their numbers.
+ */
+export const namesOf = (orders: readonly VenueOrder[]): readonly string[] => {
+  const ours = orders.every((o) => o.venueClientOrderId !== null);
+  return orders.map((o) => (ours ? o.venueClientOrderId : o.venueOrderId)).filter((id) => id !== null);
+};
+/** The exchange moves a stop only by its client id. Taking one off works by its number too. */
+const stuck = (one: ExitChange) =>
+  one.kind === 'move' ? one.order.venueClientOrderId === null : one.kind === 'drop' && namesOf([one.order]).length === 0;
+const notOurs = (coin: string) =>
+  no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be moved here. Take it off and set a new one.`);
 
 const nameOf = (role: ExitLeg[0]) => (role === 'stop_loss' ? 'stop' : 'target');
 /** An old one that goes because another stands in its place: that is one change, not two. */
@@ -445,7 +456,7 @@ function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: st
   const side = position.side === 'long' ? 'sell' : 'buy';
   if (one.kind === 'place') return { do: 'exit', words, role: one.role, side, size: position.size, at: one.at, ...later };
   if (one.kind === 'move') return { do: 'move', words, order: one.order, at: one.at, ...later };
-  return cancelStep(f, [idOf(one.order)!], words, one.role === 'stop_loss');
+  return cancelStep(f, namesOf([one.order]), words, one.role === 'stop_loss');
 }
 
 function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planned {
@@ -454,7 +465,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
   const { market } = f;
   const { position, changes } = order;
   const coin = coinOf(market.symbol);
-  if (changes.some((one) => one.kind !== 'place' && idOf(one.order) === null)) return notOurs(coin);
+  if (changes.some(stuck)) return notOurs(coin);
   const bare = draft.stop === 'none' && preview.removes?.includes('stop');
   const even = draft.stop === 'entry' ? preview.exits?.stop : null;
   /** The price that was reviewed: it doesn't move with a funding payment on the way out. */
@@ -501,7 +512,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       o.symbol === market.symbol &&
       (draft.orders === 'all' ? !isExit(o) : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
   );
-  const ids = wanted.map(idOf).filter((id) => id !== null);
+  const ids = namesOf(wanted);
   if (wanted.length === 0) return no('next.no_such_order', 'That order is no longer open.');
   if (ids.length !== wanted.length)
     return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
@@ -552,7 +563,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       spends: false,
       closes: false,
       again: (now) => {
-        const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? ''));
+        const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? '') || ids.includes(o.venueOrderId ?? ''));
         return open.length === 0 ? { refused: 'next.no_such_order', words: 'That order is no longer open. Nothing was sent.' } : null;
       },
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
+import { aheadAt } from '../../base/exits';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar } from './so-far';
@@ -198,6 +199,12 @@ describe('what a review says about a trade that was closed in part', () => {
     expect([partly.ifStop, partly.restIfStop]).toEqual([null, null]);
     const unread = judgeProtect(protect('keep', '120'), facts({ soFar: null })).preview;
     expect([unread.ifTarget, unread.restIfTarget, unread.fromEntry]).toEqual([null, undefined, undefined]);
+    // From 110 to 120 on 1, and 0.066 to leave: that much is known without the beginning.
+    expect(unread.aheadIfTarget).toBe('9.934');
+    // A screen says that one only where the whole trade has no figure.
+    expect(aheadAt(unread, 'target')).toBe('9.934');
+    const read = judgeProtect(protect('keep', '120'), facts()).preview;
+    expect([read.aheadIfTarget, aheadAt(read, 'target')]).toEqual(['9.934', null]);
     const { market } = facts();
     const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
     expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);

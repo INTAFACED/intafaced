@@ -47,6 +47,7 @@ import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
+import { pastPricesProcedure, type PastPriceDoors } from './venue/past-prices.js';
 import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
@@ -246,7 +247,7 @@ export function createTradeRouter(
   tradeLimits?: VenueTradeLimits | null,
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
-  venues?: (VenueDoors & ActionDoors) | null,
+  venues?: (VenueDoors & ActionDoors & PastPriceDoors) | null,
   sharedTrades?: SharedTrades | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
@@ -341,6 +342,7 @@ export function createTradeRouter(
       ),
       dayLines: mountRecord(TRADE_DAY_LINES, ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every), tradeRefusal),
       marketDays: mountRecord(TRADE_MARKET_DAYS, () => (facts?.dayLines ?? NO_DAY_LINES).days(), tradeRefusal),
+      pastPrices: pastPricesProcedure(venues),
     }),
 
     ...ownBookDoors,

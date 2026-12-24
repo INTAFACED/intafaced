@@ -1,3 +1,4 @@
+import { whyFirst } from '../../base/who.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
@@ -590,6 +591,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
+      {...(whyFirst(who) ? { sub: whyFirst(who) } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;
@@ -1099,7 +1101,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Your trades, fees inside"
+              name="Your trades and other fees"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />

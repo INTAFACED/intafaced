@@ -1,7 +1,7 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Dec, Draft, Exit, Fired, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { mul, sub } from './dec.ts';
-import { atStop, atTarget } from './exits.ts';
+import { aheadAt, atStop, atTarget } from './exits.ts';
 
 export interface Held {
   readonly market: MarketId;
@@ -58,3 +58,8 @@ export function endMakes(h: Pick<Held, 'coin' | 'entry'>, what: 'stop' | 'target
   if (!h.coin) return atTarget(v);
   return v?.arrives && v.size && h.entry ? sub(v.arrives.amount, mul(v.size, h.entry, 'ceil')) : null;
 }
+/** `aheadAt` of this end. A coin has none: what it cost is known, or nothing is said. */
+export const endAhead = (h: Pick<Held, 'coin'>, what: 'stop' | 'target', v: Preview | null | undefined): Dec | null =>
+  h.coin ? null : aheadAt(v, what);
+/** Its name on the screen: never "this trade makes", because what it made until now isn't in it. */
+export const AHEAD_SAYS = { stop: 'If it fires, from now on', target: 'If it gets there, from now on' } as const;

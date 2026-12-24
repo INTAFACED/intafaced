@@ -329,7 +329,7 @@ it('says lines that come to the sum of the day to the cent', () => {
     ['Bitcoin', '+$14.16'],
     ['SOL', '+$12.34'],
     ['ETH', '−$7.10'],
-    ['Your trades, fees inside', '+$19.72'],
+    ['Your trades and other fees', '+$19.72'],
   ]);
   // more coins than there is room for: the others are one line
   expect(lines({ by: [...by, did('UNI', '1'), did('DOT', '2'), did('ADA', '-0.01')], coins: '26.19865' })).toEqual([
@@ -338,12 +338,12 @@ it('says lines that come to the sum of the day to the cent', () => {
     ['ETH', '−$7.10'],
     ['DOT', '+$2.00'],
     ['2 more coins', '+$0.99'],
-    ['Your trades, fees inside', '+$19.72'],
+    ['Your trades and other fees', '+$19.72'],
   ]);
   // nobody can tell it coin by coin: they stay one line, and none of them is given a figure
   expect(lines({})).toEqual([
     ['Your coin', '+$23.21'],
-    ['Your trades, fees inside', '+$15.91'],
+    ['Your trades and other fees', '+$15.91'],
   ]);
 });
 

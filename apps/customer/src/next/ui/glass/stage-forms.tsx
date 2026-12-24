@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
-import { endAt, endMakes } from '../../base/held.ts';
+import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
+import { mostLost, withoutStop } from '../columns/no-stop.ts';
 import { buysWith, sells } from '../columns/can.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -470,7 +471,7 @@ export function TradeForm({
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {draft || unread ? 'Review' : 'Type how much'}
       </Press>
-      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} /> : null}
+      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
       <TradeCard market={market} a={a} quiet />
       {a ? <Usual a={a} /> : null}
     </Form>
@@ -907,8 +908,12 @@ function One({
     };
   const share = price && mark && isDec(mark) ? abs(sub(div(price, mark, 'half-up'), '1')) : null,
     brings = p ? endMakes(p, what, v) : null,
+    ahead = p ? endAhead(p, what, v) : null,
     spot = m?.kind === 'spot',
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
+    dangers = useKnown(plug.dangers),
+    account = useKnown(plug.account),
+    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   useShown({
@@ -990,8 +995,9 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
-        <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
+        <span>{ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+        <strong className={tone(brings ?? ahead)}>{(brings ?? ahead) ? makes(brings ?? ahead) : '–'}</strong>
+        {ahead ? <small>Counted from the price of now, the fee of leaving paid.</small> : null}
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && price && mark ? (
           <>
@@ -1016,13 +1022,13 @@ function One({
         <Say>
           {p.read !== 'known'
             ? 'Its stop can’t be read right now, so it may have one already.'
-            : `Without a stop you can lose all of it: ${cash(p.value)}. ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`}
+            : `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`}
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {changed ? 'Review' : `Your ${what} stands here`}
       </Press>
-      {a && p.value ? <Could a={a} worth={p.value} short={!up} /> : null}
+      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>

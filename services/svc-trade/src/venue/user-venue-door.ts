@@ -91,6 +91,9 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   type VenueCandleQuery,
+  type VenuePastPrices,
+  atMost,
+  pastPricesOf,
   orderWorthAtMost,
   withOwnOrderLabel,
   triggerChangeRule,
@@ -1031,7 +1034,7 @@ function assertCancelsIntent(intent: CancelUserOrdersIntent): void {
   for (const o of orders as { symbol?: unknown; venueClientOrderId?: unknown }[]) {
     if (!o || typeof o.symbol !== 'string' || !/^\S{1,64}$/.test(o.symbol)) invalid('each order cancelled names its market');
     if (typeof o.venueClientOrderId !== 'string' || !CLIENT_ID_RE.test(o.venueClientOrderId))
-      invalid("each order cancelled is named by the venue's client id");
+      invalid("each order cancelled is named by the venue's client id or its own number");
     ids.add(o.venueClientOrderId);
   }
   if (ids.size !== orders.length) invalid('each order in a batch cancel is named once');
@@ -1921,6 +1924,25 @@ export class UserVenueDoor {
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
+  /**
+   * The newest candles of several markets in one answer. One that isn't listed or can't be read soon is left out: whoever
+   * needs it asks for its own candles and hears why.
+   */
+  async pastPrices(ask: PastPricesAsk): Promise<{ readonly asOf: Date; readonly value: readonly VenuePastPrices[] }> {
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const shown = await this.deps.listings.shown(venue.venue.id, now);
+    const symbols = [...new Set(ask.symbols)].filter((symbol) => shown.has(symbol));
+    if (requestLane() === 'person') for (const symbol of symbols) this.lookedAt.set(symbol, now.getTime());
+    try {
+      if (venue.pastPrices) return await venue.pastPrices(symbols, ask.every, ask.count);
+    } catch (err) {
+      if (!(err instanceof VenueRefusalError)) throw err;
+      if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };
+    }
+    return pastPricesOneByOne(venue, { ...ask, symbols }, now);
+  }
+
   async chartMarkets() {
     const venue = await this.venue();
     const read = await this.markets();
@@ -2555,7 +2577,8 @@ export class UserVenueDoor {
           (o.side === 'sell') === (position.side === 'long'),
       );
       const idOf = (o: UserVenueOrder) => o.venueClientOrderId?.toLowerCase() ?? null;
-      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '');
+      // A cancel may name an order by the venue's own number: a stop is held to this rule whichever name it goes by.
+      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '') || gone.has(o.venueOrderId?.toLowerCase() ?? '');
       // A moved stop rests beside the old one for a moment. The two are one stop, so the old one is held against what rested before.
       const newer = replacedBy === null || gone.has(replacedBy) ? null : replacedBy;
       const covered = (orders: readonly UserVenueOrder[]) => {
@@ -4263,6 +4286,44 @@ export class UserVenueDoor {
       await this.deps.store.releaseSend(userId, row.businessKey);
     }
   }
+}
+
+interface PastPricesAsk {
+  readonly symbols: readonly string[];
+  readonly every: VenueCandleInterval;
+  readonly count: number;
+}
+/** As many as an exchange is asked for at once. */
+const AT_ONCE = 4;
+/** What isn't here by then is left out, so that one slow market doesn't keep all the others. */
+const ONE_BY_ONE_WAITS_MS = 1_500;
+/** The same from an exchange that tells of one market at a time. */
+async function pastPricesOneByOne(venue: UserVenue, { symbols, every, count }: PastPricesAsk, now: Date) {
+  const left = [...symbols];
+  const value: VenuePastPrices[] = [];
+  let asOf = now;
+  const work = async () => {
+    for (let symbol = left.shift(); symbol !== undefined; symbol = left.shift()) {
+      try {
+        const read = await venue.candles?.(symbol, every, count);
+        if (!read) return;
+        if (read.asOf < asOf) asOf = read.asOf;
+        const bars = read.value.map((c) => ({
+          openMs: c.openAt.getTime(),
+          open: formatAmount(c.openPrice),
+          high: formatAmount(c.highPrice),
+          low: formatAmount(c.lowPrice),
+          close: formatAmount(c.closePrice),
+        }));
+        value.push(pastPricesOf(symbol, every, bars));
+      } catch (err) {
+        if (!(err instanceof VenueRefusalError)) throw err;
+      }
+    }
+  };
+  await atMost(ONE_BY_ONE_WAITS_MS, Promise.all(Array.from({ length: AT_ONCE }, work)));
+  left.length = 0;
+  return { asOf, value: [...value] };
 }
 
 const NOTHING_TOLD: ReadonlyMap<string, AsOf<VenueSpotNow>> = new Map();

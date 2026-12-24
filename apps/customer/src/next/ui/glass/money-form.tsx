@@ -3,6 +3,7 @@
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, sub, toStep, isZero } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -834,7 +835,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             ? 'Withdraw to your wallet'
             : `Move to ${AT[draft.to]}`}
       </h3>
-      <strong className="m-sum">{sum(v?.amount ?? (draft.amount === 'all' ? null : draft.amount))}</strong>
+      {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
+      <strong className="m-sum">{sum(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
       {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
@@ -845,6 +847,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">
+          <Fact name="Leaves">{sum(v.amount)}</Fact>
           <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Fact>
           <Fact name="Arrives">
             <strong>{sum(v.arrives)}</strong>
@@ -983,11 +986,11 @@ export function Waits({ m }: { m: Move }): JSX.Element {
     <div className="m-wait">
       <button type="button" className="m-wait-head" onClick={() => open('', { k: 'move', id: m.id })}>
         <b>
-          {sumOf(m.asset, m.amount)} waits for {need.what === 'code' ? 'your code' : need.what === 'signature' ? 'your signature' : 'you'}
+          {sumOf(m.asset, carried(m))} waits for {need.what === 'code' ? 'your code' : need.what === 'signature' ? 'your signature' : 'you'}
         </b>
         <small>
           From {endWords(m.from)} to {endWords(m.to)}
-          {m.arrives ? `, ${sumOf(m.asset, m.arrives)} should arrive` : ''}
+          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumOf(m.asset, m.fee)} fee` : ''}
         </small>
       </button>
       {need.what === 'code' ? (
