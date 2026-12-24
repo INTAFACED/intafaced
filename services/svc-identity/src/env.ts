@@ -121,7 +121,6 @@ const schema = serviceEnvSchema
       /** Owner-published affiliate commission accrual tiers (DIRECTION §8).
        * NO DEFAULT */
       IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON: z.string().optional().default(''),
-      IDENTITY_DMA_HIERARCHY_LAW_JSON: z.string().optional().default(''),
       IDENTITY_KYC_DOC_KEY: z.string().optional().default(''),
       IDENTITY_TOTP_SECRET_KEY: z.string().optional().default(''),
       /** The owner's embedded-wallet provider's organisation and backend API key pair (P-256, hex), J-wallet-22 (src/embedded-wallet/turnkey.ts). All blank: `embeddedWallet.provision` refuses `wallet.embedded_provider_unset`. */

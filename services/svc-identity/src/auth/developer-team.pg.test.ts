@@ -6,7 +6,6 @@ import { afterAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import type { DeveloperRole } from '@intafaced/contracts/api-keys';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
-import { acceptOrgInvite, addOrgMember, createOrg } from '../orgs/org-service.js';
 import { revokeOrgKey, setDeveloperRole } from './developer-team.js';
 
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '../../drizzle');
@@ -30,11 +29,10 @@ const person = async (): Promise<string> => {
 // Catches: a member giving themself a developer role, or a read-only member revoking the organisation's API keys; both are plain role comparisons that no type or schema holds, and only a browser walk checked them.
 it('only the owner gives a developer role, and a member who may only read cannot revoke the organisation’s keys', async () => {
   const [owner, reader, manager] = [await person(), await person(), await person()];
-  const { id: orgId } = await createOrg(db.sql, owner, 'TEST desk');
-  for (const member of [reader, manager]) {
-    await addOrgMember(db.sql, owner, orgId, member, 'trader');
-    await acceptOrgInvite(db.sql, member, orgId);
-  }
+  const orgId = randomUUID();
+  await db.sql`INSERT INTO organizations (id, name, created_by) VALUES (${orgId}, 'TEST desk', ${owner})`;
+  await db.sql`INSERT INTO organization_members (org_id, user_id, role)
+    VALUES (${orgId}, ${owner}, 'admin'), (${orgId}, ${reader}, 'trader'), (${orgId}, ${manager}, 'trader')`;
   const give = (actor: string, userId: string, role: DeveloperRole) =>
     setDeveloperRole(db.sql, actor, { orgId, userId, role, requestId: randomUUID() }, PUBLISHED);
   await give(owner, reader, 'keys_read');

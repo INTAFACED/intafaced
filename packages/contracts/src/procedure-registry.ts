@@ -1004,12 +1004,7 @@ const part_identity_link_signin_method_procedures: readonly ProcedureRecord[] = 
   m_identity_link_signin_method_procedures.IDENTITY_LINK_SIGNIN_METHOD,
 ];
 
-const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [
-  m_identity_list_orgs_procedures.IDENTITY_LIST_ORGS,
-  m_identity_list_orgs_procedures.IDENTITY_LIST_ORG_INVITES,
-  m_identity_list_orgs_procedures.IDENTITY_ACCEPT_ORG_INVITE,
-  m_identity_list_orgs_procedures.IDENTITY_DECLINE_ORG_INVITE,
-];
+const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [m_identity_list_orgs_procedures.IDENTITY_LIST_ORGS];
 
 const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [m_identity_list_passkeys_procedures.IDENTITY_LIST_PASSKEYS];
 
