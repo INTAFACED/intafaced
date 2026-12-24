@@ -57,6 +57,7 @@ export function betaPaths(home = os.homedir()) {
     settings: path.join(root, 'stack-settings'),
     served: path.join(root, 'served.json'),
     moveNow: path.join(root, 'move-now'),
+    wanted: path.join(root, 'wanted.json'),
     pause: path.join(root, 'pause'),
     backTo: path.join(root, 'back-to.json'),
     ownerWalk: path.join(root, 'owner-walk'),
@@ -687,13 +688,23 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
   return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
 }
 
-/** Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. */
-export async function provenHead(runs, served = null, { jobsOf, early = building } = {}) {
+/**
+ * Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. `fits`: whether the
+ * beta may take a version now (`mayTake`); the newest that has to wait is in `waits`.
+ */
+export async function provenHead(runs, served = null, { jobsOf, early = building, fits = () => true } = {}) {
   const all = early ? 'its fast checks and the short walk' : 'everything';
+  let waits = null;
   for (const { head_sha: sha, run_number: run } of newestFirst(runs[JUDGES[0]])) {
-    if ((await passedAll(sha, runs, { jobsOf, early })).ok)
-      return { sha, run, why: `main's newest version that passed ${all} (journeys run ${run})` };
-    if (sha === served) return { sha, run, why: `its version: none after it on main has passed ${all} yet` };
+    if ((await passedAll(sha, runs, { jobsOf, early })).ok) {
+      const which = waits ? 'that restarts no service, among those' : 'version';
+      if (fits(sha)) return { sha, run, why: `main's newest ${which} that passed ${all} (journeys run ${run})`, waits };
+      waits ??= sha;
+    }
+    if (sha === served) {
+      const why = waits ? `${waits.slice(0, 9)} waits, because it restarts services` : `none after it on main has passed ${all} yet`;
+      return { sha, run, why: `its version: ${why}`, waits };
+    }
   }
   return { sha: null, why: `no version of main that passed ${all} was found, so the beta stays` };
 }
@@ -734,9 +745,9 @@ async function passedNow(sha) {
   }
 }
 
-async function provenNow(served = null) {
+async function provenNow(served = null, { fits } = {}) {
   try {
-    return await provenHead(judgesNow('per_page=50'), served, { jobsOf: jobsNow });
+    return await provenHead(judgesNow('per_page=50'), served, { jobsOf: jobsNow, fits });
   } catch (e) {
     return { sha: null, why: `main's runs are unread (${e.message}), so the beta stays` };
   }
@@ -756,8 +767,10 @@ export function statusLine(s) {
   return parts.join('; ');
 }
 
-export function askMove(paths, now = new Date()) {
+/** `sha`: a change somebody waits for. The first version with it that passes is taken at once, whatever restarts. */
+export function askMove(paths, { sha = null } = {}, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  if (sha) fs.writeFileSync(paths.wanted, `${JSON.stringify({ sha, at: now.toISOString() })}\n`);
   fs.writeFileSync(paths.moveNow, `${now.toISOString()}\n`);
 }
 
@@ -820,6 +833,35 @@ export function servesTheSame(gitWith, checkout, from, to) {
 
 /** The run of main whose build the beta takes. Until the launch its other walks may still be going, or one of them red. */
 const builtBy = (runs, early) => newestFirst(runs).find((r) => r.event === 'push' && (early || r.conclusion === 'success'));
+// What the stack's services never load: the two sites, whose files are swapped under them while open pages keep the old ones.
+const SITES = /^(?:apps\/(?!customer\/deployment\/)|packages\/ui\/|tooling\/ci\/)/;
+/** Between these two versions no service changed, so moving restarts nothing and nobody notices it. */
+export function restartsNothing(gitWith, checkout, from, to) {
+  const diff = gitWith(checkout, 'diff', '--name-only', '--no-renames', from, to);
+  const files = String(diff.stdout ?? '')
+    .split('\n')
+    .filter(Boolean);
+  return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
+}
+
+export const SERVICES_REST_MS = 15 * 60_000;
+/** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
+const restsUntil = (paths, now) => {
+  const until = Date.parse(readJson(paths.served, {})?.restartedAt ?? '') + SERVICES_REST_MS;
+  return readJson(paths.status, {})?.state === 'up' && until > now ? until : null;
+};
+/** Whether the beta may leave `from` for a version now. Services restart at most once in that time, unless somebody asked. */
+export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow) } = {}) {
+  if (asked || !restsUntil(paths, now)) return () => true;
+  const wanted = readJson(paths.wanted, null)?.sha;
+  return (sha) => {
+    if (sha === from) return true;
+    if (gitWith(paths.checkout, 'cat-file', '-e', sha).status !== 0) gitWith(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
+    if (wanted && gitWith(paths.checkout, 'merge-base', '--is-ancestor', wanted, sha).status === 0) return true;
+    return restartsNothing(gitWith, paths.checkout, from, sha);
+  };
+}
+
 const walksNow = (sha) => ofMain(JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))));
 const BUILT_PARTS = ['packages', 'services', 'crates'];
 const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
@@ -956,11 +998,12 @@ export async function round(paths = betaPaths(), io = {}) {
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
   const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
-  const proven = await provenWith(head);
+  const proven = await provenWith(head, { fits: mayTake(paths, head, { gitWith: git, now: now() }) });
   const judged = proven.sha ?? head;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   const served = readJson(paths.served, {}) ?? {};
+  let restartedAt = served.restartedAt ?? null;
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
   let refused = served.refused?.sha === judged || !proven.sha ? (served.refused ?? null) : null;
   const resumed = served.handover === head;
@@ -1005,7 +1048,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const record = () =>
     fs.writeFileSync(
       paths.served,
-      `${JSON.stringify({ good, refused, ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ good, refused, ...(restartedAt ? { restartedAt } : {}), ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
   const end = async (ended) => {
@@ -1017,6 +1060,9 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     if (status.state === 'up') good = status.sha;
     record();
+    const wanted = readJson(paths.wanted, null)?.sha;
+    if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
+    const until = restartedAt && proven.waits ? new Date(Date.parse(restartedAt) + SERVICES_REST_MS).toISOString() : null;
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
     return finish(paths, {
@@ -1024,6 +1070,7 @@ export async function round(paths = betaPaths(), io = {}) {
       why,
       ...(refused ? { refused } : {}),
       ...(held ? { held } : {}),
+      ...(until ? { rests: { sha: proven.waits, until } } : {}),
       ...(Number.isFinite(took) ? { took } : {}),
     });
   };
@@ -1112,6 +1159,8 @@ export async function round(paths = betaPaths(), io = {}) {
       // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
       if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
         switched = true;
+        // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
+        if (fs.existsSync(paths.pause)) restartedAt = new Date(now()).toISOString();
         const { ok, lines } = await checkWith(paths.state, BETA_LINK);
         if (!ok) {
           for (const l of lines) log(paths, `check: ${l}`);
@@ -1127,6 +1176,7 @@ export async function round(paths = betaPaths(), io = {}) {
       front(paths);
     }
     await settle();
+    if (!switched && !warm) restartedAt = new Date(now()).toISOString();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
     const launch = () => run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env: buildEnv });
@@ -1312,7 +1362,11 @@ function passLoop(paths, { script, args, every }) {
 
 export const DOWN_RETRY_MS = 60_000;
 
-export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin, now = Date.now()) => {
+  if (status?.state === 'down') return DOWN_RETRY_MS;
+  const rest = status?.rests ? Date.parse(status.rests.until) - now : Infinity;
+  return Math.max(0, Math.min(everyMin * 60_000, rest));
+};
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
@@ -1362,7 +1416,7 @@ function ghConditional(p, tag) {
 }
 
 // External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
-export function provenLook(ask = ghConditional) {
+export function provenLook(ask = ghConditional, fitsNow = () => () => true) {
   let kept = new Map();
   let marked = null;
   let refused = false;
@@ -1382,7 +1436,7 @@ export function provenLook(ask = ghConditional) {
     };
     const runs = {};
     for (const judge of JUDGES) runs[judge] = ofMain((await read(mainRuns(judge, 'per_page=30'))) ?? { workflow_runs: [] });
-    const { sha } = await provenHead(runs, null, { jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
+    const { sha } = await provenHead(runs, null, { fits: fitsNow(), jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
     kept = now;
     return sha;
   };
@@ -1419,7 +1473,8 @@ async function serve(paths) {
   invitedLoop(paths);
   reportsLoop(paths);
   downLoop(paths);
-  const proven = provenLook();
+  // A version that has to wait doesn't wake the beta: the round after the services' rest takes it, or a newer one.
+  const proven = provenLook(ghConditional, () => mayTake(paths, git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim()));
   for (;;) {
     await proven.mark();
     try {
@@ -1581,6 +1636,16 @@ function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['-
   return written;
 }
 
+function mainCommit(paths, want) {
+  if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
+  const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
+  const sha = r.stdout.trim();
+  if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+  if (git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
+    throw new Error(`${sha.slice(0, 9)} is not on main: the beta serves only a commit main has had`);
+  return sha;
+}
+
 async function main(argv) {
   const [cmd, ...rest] = argv;
   const paths = betaPaths();
@@ -1618,8 +1683,11 @@ async function main(argv) {
     process.exit(r.status ?? 1);
   }
   if (cmd === 'move') {
-    askMove(paths);
-    console.log(`asked: the supervisor looks at main within 15 seconds, and ends a hold (${paths.moveNow}); status: beta-host.mjs status`);
+    if (rest[0]) git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
+    const sha = rest[0] ? mainCommit(paths, rest[0]) : null;
+    askMove(paths, { sha });
+    const first = sha ? `, and takes the first version with ${sha.slice(0, 9)} as soon as it passed, whatever restarts` : '';
+    console.log(`asked: the supervisor looks at main within 15 seconds${first}, and ends a hold; status: beta-host.mjs status`);
     return;
   }
   if (cmd === 'fronts') {
@@ -1631,13 +1699,8 @@ async function main(argv) {
     const current = s.sha ?? git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
     if (!current) throw new Error(`no commit served yet (${paths.status})`);
     const want = rest[0] ?? `${current}^`;
-    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
-    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
-    const sha = r.stdout.trim();
-    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+    const sha = mainCommit(paths, want);
     if (sha === current) throw new Error(`the beta already serves ${sha.slice(0, 9)}`);
-    if (git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
-      throw new Error(`${sha.slice(0, 9)} is not on main: the beta goes back only to a commit main has had`);
     askBack(paths, { sha, bad: current });
     console.log(
       `asked: the supervisor moves the beta back to ${sha.slice(0, 9)} within 15 seconds and holds it until main moves past its current commit (${paths.backTo}); status: beta-host.mjs status`,
@@ -1703,7 +1766,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
   );
   process.exit(2);
 }

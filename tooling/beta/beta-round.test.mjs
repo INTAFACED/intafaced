@@ -66,6 +66,7 @@ function fakes(
     buildExit = () => 0,
     newer = false,
     pricesMissing = false,
+    doorShuts = true,
   } = {},
 ) {
   let clock = Date.parse('2026-11-23T09:00:00Z');
@@ -102,7 +103,7 @@ function fakes(
     },
     run: async (_p, cmd, args) => {
       const step = cmd === 'pnpm' ? 'install' : (['launch', 'build', 'switch'].find((name) => args.includes(name)) ?? 'stop');
-      if (step === 'switch') fs.writeFileSync(args.at(-1), '');
+      if (step === 'switch' && doorShuts) fs.writeFileSync(args.at(-1), '');
       look(step);
       if (step === 'switch') return switches;
       if (step === 'install' && current === installFails) return 1;
@@ -770,6 +771,61 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), false, 'the news did not come through');
   status = 200;
   assert.equal(await look.finished(), true, 'the rest of both runs goes on behind it');
+});
+
+// Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
+// screens alone with them, and an ask for a move that waits all the same.
+test('services restart at most once in 15 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:00:00Z');
+  const minutes = (n) => at + n * 60_000;
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, restartedAt: new Date(at).toISOString() }));
+  const changed = { [NEW]: ['apps/customer/src/next/a.tsx', 'packages/ui/src/b.tsx', 'services/svc-pay/src/c.test.ts'] };
+  const gitWith = (_cwd, ...args) =>
+    args[0] === 'merge-base'
+      ? { status: args[2] === NEW && args[3] === THIRD ? 0 : 1 }
+      : { status: 0, stdout: (changed[args.at(-1)] ?? []).join('\n') };
+  const runs = runsOf([
+    [30, THIRD, 'success'],
+    [20, NEW, 'success'],
+    [10, OLD, 'success'],
+  ]);
+  const takes = async (now, more = {}) => {
+    const fits = host.mayTake(paths, OLD, { gitWith, now, ...more });
+    const { sha, waits } = await provenHead(runs, OLD, { early: false, jobsOf: async () => [], fits });
+    return [sha, waits];
+  };
+  for (const file of [
+    'services/svc-pay/src/c.ts',
+    'packages/contracts/src/a.ts',
+    'apps/customer/deployment/x.json',
+    'tooling/scripts/a.mjs',
+  ]) {
+    changed[THIRD] = [...changed[NEW], file];
+    assert.deepEqual(await takes(minutes(14)), [NEW, THIRD], file);
+  }
+  assert.deepEqual(await takes(minutes(15)), [THIRD, null], 'the services have run long enough');
+  assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
+  askMove(paths, { sha: NEW });
+  fs.rmSync(paths.moveNow);
+  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'the first version that holds what was asked for');
+  fs.rmSync(paths.wanted);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
+  assert.deepEqual(await takes(minutes(1)), [THIRD, null], 'a beta that is down has nobody to disturb');
+
+  const recorded = async (doorShuts) => {
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
+    const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, doorShuts });
+    const end = await round(paths, io);
+    return { end, served: JSON.parse(fs.readFileSync(paths.served, 'utf8')) };
+  };
+  const shut = await recorded(true);
+  const until = Date.parse(shut.served.restartedAt) + host.SERVICES_REST_MS;
+  assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
+  assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
+  assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
 });
 
 test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {
