@@ -119,7 +119,9 @@ jobs:
           fail-on-cache-miss: true
       - uses: ./.github/actions/browser
       - name: Build the stack
-        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+        run: |
+          bash tooling/ruler/warm.sh
+          node tooling/scripts/local-test-stack.mjs build --no-admin
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
@@ -297,7 +299,9 @@ jobs:
       - name: The browser
         run: node_modules/.bin/playwright install chromium
       - name: Build the stack
-        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+        run: |
+          bash tooling/ruler/warm.sh
+          node tooling/scripts/local-test-stack.mjs build --no-admin
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
