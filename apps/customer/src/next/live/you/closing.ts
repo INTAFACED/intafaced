@@ -19,11 +19,19 @@ type Now = ProcedureOutput<typeof IDENTITY_ACCOUNT_CLOSURE_STATUS>;
 const n = (count: number, one: string, more: string): string => (count === 1 ? one : more.replace('#', String(count)));
 /** What stands in the way, and the room it is settled in. */
 const WAY: Readonly<Record<string, (count: number) => Omit<Closing['inTheWay'][number], 'id'>>> = {
-  open_position: (c) => ({ words: n(c, 'A trade is still open', '# trades are still open'), first: 'Close them first.', to: 'home' }),
-  open_order: (c) => ({ words: n(c, 'An order still waits', '# orders still wait'), first: 'Take them back first.', to: 'home' }),
+  open_position: (c) => ({
+    words: n(c, 'A trade is still open', '# trades are still open'),
+    first: n(c, 'Close it first.', 'Close them first.'),
+    to: 'home',
+  }),
+  open_order: (c) => ({
+    words: n(c, 'An order still waits', '# orders still wait'),
+    first: n(c, 'Take it back first.', 'Take them back first.'),
+    to: 'home',
+  }),
   running_plan: (c) => ({
     words: n(c, 'A plan still buys or sells for you', '# plans still buy or sell for you'),
-    first: 'End them first.',
+    first: n(c, 'End it first.', 'End them first.'),
     to: 'home',
   }),
   wallet_not_kept: () => ({
@@ -32,24 +40,32 @@ const WAY: Readonly<Record<string, (count: number) => Omit<Closing['inTheWay'][n
     to: 'wallet',
   }),
   balance_remaining: () => ({ words: 'Money is still in your account here', first: 'Take it out first.', to: 'money' }),
-  open_loan: (c) => ({ words: n(c, 'A loan is still open', '# loans are still open'), first: 'Pay it back first.', to: null }),
+  open_loan: (c) => ({
+    words: n(c, 'A loan is still open', '# loans are still open'),
+    first: n(c, 'Pay it back first.', 'Pay them back first.'),
+    to: null,
+  }),
   earn_position: () => ({ words: 'Something still earns for you', first: 'End it first.', to: 'money' }),
-  active_card: (c) => ({ words: n(c, 'A card still works', '# cards still work'), first: 'End it first.', to: null }),
+  active_card: (c) => ({
+    words: n(c, 'A card still works', '# cards still work'),
+    first: n(c, 'End it first.', 'End them first.'),
+    to: null,
+  }),
   active_schedule: (c) => ({
     words: n(c, 'A payment is still planned', '# payments are still planned'),
-    first: 'Take them back first.',
+    first: n(c, 'Take it back first.', 'Take them back first.'),
     to: null,
   }),
   pending_ramp: () => ({ words: 'Money is still on its way', first: 'It has to arrive first.', to: 'money' }),
   convert_hold: () => ({ words: 'A swap isn’t finished yet', first: 'It ends by itself in a moment.', to: null }),
   open_offer: (c) => ({
     words: n(c, 'An offer to other people is still up', '# offers to other people are still up'),
-    first: 'Take them down first.',
+    first: n(c, 'Take it down first.', 'Take them down first.'),
     to: null,
   }),
   open_trade: (c) => ({
     words: n(c, 'A trade with somebody isn’t finished', '# trades with other people aren’t finished'),
-    first: 'Finish them first.',
+    first: n(c, 'Finish it first.', 'Finish them first.'),
     to: null,
   }),
   open_dispute: () => ({ words: 'A dispute is still open', first: 'It has to be decided first.', to: null }),

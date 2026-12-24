@@ -87,7 +87,7 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
       ) : null}
       {money.length ? (
         <>
-          <p className="y-lead">This is yours, and it stays yours. Closing doesn’t move it.</p>
+          <p className="y-lead">In your trading account. It is yours and stays yours: closing doesn’t move it.</p>
           <div className="y-rows y-told">
             {money.map((x) => (
               <div key={x.asset} className="y-row">
@@ -98,6 +98,10 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
           </div>
         </>
       ) : null}
+      <p className="y-say">
+        {money.length && inTheWay.some((x) => x.id === 'open_position') ? 'What an open trade makes or loses isn’t in it yet. ' : ''}
+        Coins in your own wallet stay in your wallet.
+      </p>
       {inTheWay.length ? (
         <Press quiet press={look}>
           Look again
