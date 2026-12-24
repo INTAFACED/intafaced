@@ -99,6 +99,7 @@ it('adds up for any stops, sales and buys', () => {
       expect(cmp(left, '0')).not.toBe(-1);
     }
     expect(one.left).toBe(left);
+    expect(one.cash).toBe(dollars);
     expect(x.change).toBe(sub(add(mul(left!, to, 'half-up'), dollars!), mul(amount, '10', 'half-up')));
   }
 });

@@ -723,9 +723,8 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       <span className="n each">
         <At
           of={(t) => {
-            const v = t.coin(asset),
-              n = t.many(asset);
-            return [v && n ? priced(m, String(v / n)) : ''];
+            const v = t.each(asset);
+            return [v ? priced(m, String(v)) : ''];
           }}
         >
           {price}

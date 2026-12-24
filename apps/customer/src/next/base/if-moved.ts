@@ -28,6 +28,8 @@ export interface CoinThere {
   readonly met: readonly (Waits & { readonly makes: Dec | null })[];
   /** What is left there, bought ones included. */
   readonly left: Dec;
+  /** The dollars that were got for what was sold, less those that were paid. */
+  readonly cash: Dec;
   /** Nothing that is worth saying is left: it was all sold at a stop, or by a sale that waited. */
   readonly ends: 'stop' | 'target' | null;
 }
@@ -67,7 +69,7 @@ export const guarding = (owned: readonly Owned[] | null): { market: MarketId; pr
  * buy that waits is among them with nothing in it. `coinIn`: which coin a market trades, null for every other kind of market.
  */
 export function withWaits(
-  holdings: readonly (Pick<Holding, 'asset' | 'amount' | 'price' | 'value'> & { readonly where?: Holding['where'] })[],
+  holdings: readonly (Pick<Holding, 'asset' | 'amount' | 'price' | 'value' | 'onItsWay'> & { readonly where?: Holding['where'] })[],
   orders: ReturnType<typeof resting>,
   stops: ReturnType<typeof guarding>,
   coinIn: (market: MarketId) => string | null,
@@ -84,7 +86,7 @@ export function withWaits(
   for (const { market, side, price, size } of orders) put(market, { what: side, price, size });
   for (const { market, price, size } of stops) put(market, { what: 'stop', price, size });
   const all = holdings.map((one): Coin => {
-    const there = one.where === 'trading' ? by.get(one.asset) : undefined;
+    const there = one.where === 'trading' && !one.onItsWay ? by.get(one.asset) : undefined;
     if (there) by.delete(one.asset);
     return { asset: one.asset, value: one.value, amount: one.amount, price: one.price, ...there };
   });
@@ -100,7 +102,7 @@ const NEAR = '0.02';
 /** One coin once its price has moved, with what fills on the way there: the nearest first, and never more sold than there is. Before fees. */
 function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
   const { asset, market = null, value, amount, price: now, waits = [] } = one,
-    still = (): CoinThere => ({ asset, market, change: mul(value!, move, 'half-up'), met: [], left: amount ?? '0', ends: null }),
+    still = (): CoinThere => ({ asset, market, change: mul(value!, move, 'half-up'), met: [], left: amount ?? '0', cash: '0', ends: null }),
     price = now ?? (amount && cmp(amount, '0') > 0 ? div(value!, amount, 'half-up') : null);
   if (!price || amount === undefined) return still();
   const by = mul(price, add('1', move), 'half-up'),
@@ -131,6 +133,7 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
     change: sub(add(mul(left, at, 'half-up'), cash), value!),
     met,
     left,
+    cash,
     ends: last && cmp(mul(left, '100', 'floor'), amount) < 0 ? (last.what === 'stop' ? 'stop' : 'target') : null,
   };
 }
