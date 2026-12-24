@@ -6,9 +6,10 @@ import { useIdleTimeout } from '../../../shared/idle';
 import { useMounted, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useRunning } from '../../../shared/running';
+import { useWalletConnectionHost } from '../../../shared/wallet-connection-host';
 import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { walletCopy } from './copy';
-import { createWalletConnection, type Overtaken, type WalletStatus } from './connection';
+import { createWalletConnection, type Overtaken, type WalletConnection, type WalletStatus } from './connection';
 import { browserStore } from './remembered';
 import { parseReceipt, type ChainReceipt, type ReadReceipt } from './receipt';
 import {
@@ -116,6 +117,7 @@ const empty: WalletApi = {
 };
 const Context = createContext<WalletApi>(empty);
 const TestOverrideContext = createContext<WalletApi | null>(null);
+const hostedConnections = new WeakMap<object, WalletConnection>();
 export const useWallet = (): WalletApi => useContext(Context);
 
 export function TestWalletProvider({
@@ -195,20 +197,41 @@ type WalletProviderProps = {
 
 export function WalletProvider(props: WalletProviderProps) {
   const override = useContext(TestOverrideContext);
+  const host = useWalletConnectionHost();
   if (override) return <Context.Provider value={override}>{props.children}</Context.Provider>;
-  return <LiveWalletProvider {...props} />;
+  const hostKey = props.discovery !== false && host !== null ? `host:${host.id}` : 'own';
+  return <LiveWalletProvider key={hostKey} {...props} />;
 }
 
 function LiveWalletProvider({ children, discovery = true, scope, chainId: configured = APP_CHAIN_ID, gate = true }: WalletProviderProps) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const [connection] = useState(() => createWalletConnection(browserStore(), { discovery }));
+  const host = useWalletConnectionHost();
+  const useShared = discovery && host !== null;
+  const [connection] = useState<WalletConnection>(() => {
+    if (!useShared) return createWalletConnection(browserStore(), { discovery });
+    const existing = hostedConnections.get(host.token);
+    if (existing) return existing;
+    const created = createWalletConnection(browserStore(), { discovery: true });
+    hostedConnections.set(host.token, created);
+    host.onStop((reason) => {
+      if (reason === 'user-change' && created.getState().connected?.info.rdns === EMBEDDED_WALLET_RDNS) {
+        created.disconnect();
+      }
+      created.stop();
+    });
+    return created;
+  });
   const { status, wallets, connected, address, chainId, problem } = useSyncExternalStore(
     connection.subscribe,
     connection.getState,
     connection.getState,
   );
-  useRunning(connection);
+  const runner = useMemo(
+    () => (useShared ? { start: () => connection.start(), stop: (): void => undefined } : connection),
+    [useShared, connection],
+  );
+  useRunning(runner);
   const { connect, disconnect, holdChain } = connection;
   const [pending, setPending] = useState<Pending | null>(null);
   const [sequence, setSequence] = useState<PendingSequence | null>(null);

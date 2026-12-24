@@ -35,6 +35,7 @@ function useTransfersOn(owner: string | null, chainId: number, asked: boolean, e
     async (signal) => (owner && asked ? answered(explorer.addressTxs(chainId, owner, signal), signal) : null),
     asked ? `activity:wallet:${chainId}:${owner ?? 'none'}` : 'activity:wallet:off',
     everyMs,
+    'foreground',
   );
   const name = networkLabel(chainId).name;
   const on = useMemo<TransfersOn>(() => {

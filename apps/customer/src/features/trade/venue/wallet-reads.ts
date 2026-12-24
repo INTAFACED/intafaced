@@ -11,6 +11,7 @@ import {
   withOwnOrderLabel,
   type UserVenueAccount,
   type UserVenueOrder,
+  type UserVenueOrderRecord,
   type VenueOrderType,
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
@@ -79,6 +80,8 @@ export function walletReader(
     string,
     { notes: { labels: ReadonlyMap<string, string>; types: ReadonlyMap<string, VenueOrderType> }; seen: Set<string> }
   >();
+  const keptHistory = new Map<string, { at: number; venueId: string; asOf: Date; value: readonly UserVenueOrderRecord[] }>();
+  const HISTORY_PAGE_CACHE_MS = 5_000;
   const labelled = async (owner: string, orders: readonly UserVenueOrder[]): Promise<ApiResult<UserVenueOrder[]>> => {
     const ids = orders.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId.toLowerCase()] : []));
     let kept = keptLabels.get(owner);
@@ -96,6 +99,7 @@ export function walletReader(
     forgetOwnReads: (actionType) => {
       reads.forgetOwnReads(actionType);
       keptLabels.clear();
+      keptHistory.clear();
     },
     async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
@@ -103,14 +107,21 @@ export function walletReader(
       try {
         if (read === 'orderHistory') {
           const query = parseHistoryQuery(typeof arg === 'object' ? arg : {});
-          const history = await reads.orderHistory(account);
-          const shown = await labelled(
-            account.owner,
-            history.value.map((r) => r.order),
-          );
-          if (!shown.ok) return shown;
-          const records = history.value.map((r, i) => ({ ...r, order: shown.data[i]! }));
-          value = historyPage({ ...history, value: records }, query, reads.venue.displayName);
+          const cached = query.before !== null ? keptHistory.get(account.owner) : undefined;
+          if (cached && Date.now() - cached.at < HISTORY_PAGE_CACHE_MS) {
+            value = historyPage(cached, query, reads.venue.displayName);
+          } else {
+            const history = await reads.orderHistory(account);
+            const shown = await labelled(
+              account.owner,
+              history.value.map((r) => r.order),
+            );
+            if (!shown.ok) return shown;
+            const records = history.value.map((r, i) => ({ ...r, order: shown.data[i]! }));
+            const enriched = { ...history, value: records };
+            keptHistory.set(account.owner, { at: Date.now(), ...enriched });
+            value = historyPage(enriched, query, reads.venue.displayName);
+          }
         } else if (read === 'fills' || read === 'fundingPayments') {
           const from = new Date(typeof arg === 'string' ? arg : '');
           if (Number.isNaN(from.getTime())) return refused('error', 'trade.venue.invalid_since', 'since is required (an ISO time)', 400);

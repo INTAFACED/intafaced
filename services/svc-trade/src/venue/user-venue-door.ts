@@ -65,6 +65,7 @@ import {
   type UserVenueAccount,
   type UserVenueDescriptor,
   type UserVenueOrder,
+  type UserVenueOrderRecord,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
   type WithdrawalRouteChosen,
@@ -1105,12 +1106,26 @@ async function assertSignatureRecovers(
 }
 
 const FINISHED_ORDERS_KEPT = 20_000;
+const ORDER_HISTORY_PAGE_CACHE_MS = 5_000;
+const ORDER_HISTORY_CACHE_MAX = 64;
 
 export class UserVenueDoor {
   private venuePromise: Promise<ConnectedUserVenue> | null = null;
   connectedVenueId: string | null = null;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+  private readonly orderHistoryPages = new Map<string, { readonly at: number; readonly read: AsOf<readonly UserVenueOrderRecord[]> }>();
+
+  private keepOrderHistory(key: string, at: number, read: AsOf<readonly UserVenueOrderRecord[]>): void {
+    this.orderHistoryPages.delete(key);
+    this.orderHistoryPages.set(key, { at, read });
+    const oldest = this.orderHistoryPages.keys().next().value;
+    if (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.orderHistoryPages.delete(oldest);
+  }
+
+  private forgetOrderHistory(userId: string, account: UserVenueAccount): void {
+    this.orderHistoryPages.delete(`${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`);
+  }
 
   private keepFinished(key: string, answer: { readonly value: UserVenueOrder; readonly asOf: Date }): void {
     this.finishedOrders.delete(key);
@@ -3537,6 +3552,7 @@ export class UserVenueDoor {
     assertConvertKey(key, caller);
     assertInteractive(principal, row.prepared.intent.kind);
     const here = this.connectedVenueId;
+    this.forgetOrderHistory(principal.userId, row.prepared.account);
     if (here !== null && row.prepared.venueId !== here) {
       throw new UserVenueDoorError(
         `${key} was prepared for ${row.prepared.venueId}, not ${here}; it is sent only to the venue it was prepared for`,
@@ -3986,6 +4002,12 @@ export class UserVenueDoor {
         detail: `${venue.venue.displayName} publishes no order history`,
       });
     try {
+      const cacheKey = `${principal.userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`;
+      const nowMs = this.deps.now().getTime();
+      const cached = query.before !== null ? this.orderHistoryPages.get(cacheKey) : undefined;
+      if (cached && nowMs - cached.at < ORDER_HISTORY_PAGE_CACHE_MS) {
+        return historyPage(cached.read, query, venue.venue.displayName);
+      }
       const read = await venue.orderHistory(account);
       const ids = read.value.flatMap((r) => (r.order.venueClientOrderId ? [r.order.venueClientOrderId] : []));
       const labels =
@@ -3994,6 +4016,7 @@ export class UserVenueDoor {
         ...read,
         value: read.value.map((r) => ({ ...r, order: this.enrichOrder(r.order, labels) })),
       };
+      this.keepOrderHistory(cacheKey, nowMs, enriched);
       return historyPage(enriched, query, venue.venue.displayName);
     } catch (err) {
       if (err instanceof VenueHistoryQueryError) throw new UserVenueDoorError(err.message, err.code, 400);

@@ -9,6 +9,7 @@ import {
   venueWithdrawalsSchema,
   venueWithdrawalTermsSchema,
   type VenueDepositRoute,
+  type VenueListedWithdrawal,
   type VenuePrepared,
   type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
@@ -34,13 +35,67 @@ export function withDomainTypes(typed: VenuePrepared['prepared']['typedData']) {
   return { ...typed, types: { EIP712Domain: declared, ...typed.types } };
 }
 
+const SHARED_WITHDRAWALS_TTL_MS = 2_000;
+interface SharedWithdrawalsEntry {
+  inFlight: Promise<ApiResult<{ asOf: string; value: readonly VenueListedWithdrawal[] }>> | null;
+  data: { asOf: string; value: readonly VenueListedWithdrawal[] } | null;
+  at: number;
+}
+const sharedWithdrawals = new WeakMap<ApiClient, Map<string, SharedWithdrawalsEntry>>();
+
+function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
+  if (!signal) return flight;
+  if (signal.aborted) return Promise.resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
+  return new Promise((resolve) => {
+    const onAbort = () => resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
+    signal.addEventListener('abort', onAbort, { once: true });
+    void flight.then((result) => {
+      signal.removeEventListener('abort', onAbort);
+      if (!signal.aborted) resolve(result);
+    });
+  });
+}
+
+export function forgetSharedWithdrawals(api: ApiClient): void {
+  sharedWithdrawals.delete(api);
+}
+
+export function readSharedWithdrawals(
+  api: ApiClient,
+  owner: string,
+  signal?: AbortSignal,
+): Promise<ApiResult<{ asOf: string; value: readonly VenueListedWithdrawal[] }>> {
+  const key = owner.trim().toLowerCase();
+  let byOwner = sharedWithdrawals.get(api);
+  if (!byOwner) {
+    byOwner = new Map();
+    sharedWithdrawals.set(api, byOwner);
+  }
+  const entry = byOwner.get(key);
+  if (entry?.data && Date.now() - entry.at < SHARED_WITHDRAWALS_TTL_MS) {
+    return Promise.resolve({ ok: true, data: entry.data });
+  }
+  if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
+  const next: SharedWithdrawalsEntry = entry ?? { inFlight: null, data: null, at: 0 };
+  const flight = api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner } }).then((result) => {
+    if (next.inFlight === flight) next.inFlight = null;
+    if (result.ok && sharedWithdrawals.get(api)?.get(key) === next) {
+      next.data = result.data;
+      next.at = Date.now();
+    }
+    return result;
+  });
+  next.inFlight = flight;
+  byOwner.set(key, next);
+  return awaitWithSignal(flight, signal);
+}
+
 export function createVenueAccountApi(api: ApiClient) {
   return {
     status: (signal?: AbortSignal) => notePractice(api.rest('/venue/status', venueStatusSchema, { signal })),
     balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
     deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
-    withdrawals: (owner: string, signal?: AbortSignal) =>
-      api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner }, signal }),
+    withdrawals: (owner: string, signal?: AbortSignal) => readSharedWithdrawals(api, owner, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, venueWithdrawalReadSchema, { query: { owner }, signal }),
     depositRoutes: (owner: string, signal?: AbortSignal) =>
@@ -72,8 +127,12 @@ export function createVenueAccountApi(api: ApiClient) {
           stepUpApprovalId: input.stepUpApprovalId,
         },
       }),
-    submit: (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) =>
-      api.rest('/venue/submit', venueSubmittedSchema, { method: 'POST', body: { actionKey, signature } }),
+    submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
+      forgetSharedWithdrawals(api);
+      const result = await api.rest('/venue/submit', venueSubmittedSchema, { method: 'POST', body: { actionKey, signature } });
+      forgetSharedWithdrawals(api);
+      return result;
+    },
   };
 }
 export type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
