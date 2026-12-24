@@ -85,7 +85,10 @@ async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
   if ('value' in now && now.value.waiting) return;
   const put = (waiting: boolean, refused: string | null) => step.set({ is: 'known', value: { waiting, refused }, at: Date.now() });
   put(true, null);
-  const answer = await ask().catch((e: unknown): Refused => (((window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    threw ${String(e)}`)), ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
+  const answer = await ask().catch((e: unknown): Refused => {
+    (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    threw ${String(e)}`);
+    return { refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' };
+  });
   (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    took ${answer ? JSON.stringify(answer) : 'ok'}`);
   put(false, answer ? answer.words : null);
 }
