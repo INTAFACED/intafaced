@@ -123,6 +123,12 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const { privateKey, owner } = await wallet('BTC-PERP');
   await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   await signIn(page, run.read().listed, '/verification');
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await page.getByRole('button', { name: /^Open your wallet/ }).tap();
+  await expect(page.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   await coinsOnRecord(
     page,
     owner,
