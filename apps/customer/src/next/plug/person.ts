@@ -200,6 +200,24 @@ export interface First {
   steps: readonly { what: 'account' | 'wallet' | 'dollars' | 'first trade' | 'second step' | 'back up'; words: string; done: boolean }[];
 }
 
+/** The wallets this person can trade from here. Which one is theirs to use only they say: the page never picks between two that aren't ours. */
+export interface Wallets {
+  /** The one INTAFACED made with them; null: none yet. We never hold its key. */
+  made: {
+    address: string;
+    /** Who keeps it, by name; null: nobody to name, such as on a test network. */ keptBy: string | null;
+    /** What opens it, also on a device that never had it. */ opens: 'passkey' | 'sign-in';
+    /** A second way back to it that can be had now. */ backup: readonly ('key' | 'second passkey')[];
+    backedUp: Time | null;
+  } | null;
+  /** What will open one that is made now; `no`: why none can be. */
+  make: { opens: 'passkey' | 'sign-in' } | { no: string };
+  /** What this browser can sign with. `ours`: the one we made; no other wallet can call itself that. */
+  here: readonly { id: string; name: string; picture: string | null; ours: boolean; used: boolean }[];
+  /** The address they trade from now. Null: no wallet is open. */
+  used: string | null;
+}
+
 // ---------------------------------------------------------------- who I am, and what I may do
 
 export interface Me {
@@ -399,8 +417,10 @@ export interface Settings {
 export type PersonOrder =
   // the first minutes
   | { do: 'make a wallet' }
-  | { do: 'connect a wallet' }
-  | { do: 'back up the wallet' }
+  /** From now on they trade from this one of `wallets.here`. It asks for a yes in that wallet; without one, the wallet before it stays. */
+  | { do: 'connect a wallet'; id: string }
+  /** `key` comes back once, as a `Secret`. */
+  | { do: 'back up the wallet'; with: 'key' | 'second passkey' }
   /** Says who brought this person. Once, and only for a while after joining. */
   | { do: 'accept the invite' }
   // who I am
@@ -475,6 +495,9 @@ export interface Person {
   enter(order: DoorOrder): Promise<Answer>;
 
   first: Live<First>;
+  wallets: Live<Wallets>;
+  /** The card with the wallets is asked for: by a room, or by the engine where only the person can say which one. It stands above every room. */
+  picking: Live<boolean> & { set(on: boolean): void };
   me: Live<Me>;
   standing: Live<Standing>;
   security: Live<Security>;

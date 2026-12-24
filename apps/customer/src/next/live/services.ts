@@ -12,6 +12,8 @@ import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueU
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { chosenOf } from './chosen';
+import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
@@ -228,6 +230,17 @@ export const me = derive((get) => {
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
 
+const keptChoice = keeper(userId)<string | null>('wallet', null);
+/** The other wallet they chose to trade with on this device, by the name it signs with; null: the one we made. */
+export const choice: Store<string | null> & { set(next: string | null): void } = {
+  read() {
+    const now = keptChoice.read();
+    return 'value' in now ? now.value : null;
+  },
+  watch: keptChoice.watch,
+  set: keptChoice.set,
+};
+
 export const madeWallet = (user: string) =>
   read(
     `next-made-wallet:${user}`,
@@ -254,8 +267,10 @@ export const owner = derive((get): { address: string | null; unknown: boolean } 
   const user = get(userId);
   if (user === null) return { address: null, unknown: get(signIn).restoring };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
-  const { status, address } = get(walletNow);
+  const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
+  // Theirs isn't open yet: the money of the one we made isn't what they asked to see.
+  if (chosenOf(wallets, get(choice))) return { address: null, unknown: true };
   const { data } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
   if (own) return { address: own.toLowerCase(), unknown: false };
