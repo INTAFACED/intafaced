@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Draft, Exit } from '../../plug.ts';
+import type { Draft, Exit, Live, Owned } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
@@ -38,6 +38,8 @@ const GROUP: Record<string, string> = {
   currency: 'currency',
 };
 
+const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
     m = useMarket(a?.main),
@@ -55,6 +57,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     blind = mine.is === 'unknown',
     // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
     visitor = useKnown(plug.who)?.as === 'visitor';
+  const coin = known(usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))));
   const here = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0)),
   );
@@ -109,16 +112,29 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Close', sure({ do: 'close', market, share: '1', kind: 'market' })],
       ]
     : own.slice(0, 3);
+  // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
+  const [owned, held, read] = coin ? coin.split('|') : [],
+    ends: [string, Any, string?][] = owned
+      ? [
+          [
+            `${held ? 'Move' : 'Set'} ${market ? `stop of your ${a.symbol}` : 'stop'}`,
+            { k: 'exit', id: a.id, market: owned, what: 'stop' },
+            held || read === 'unknown' || market ? '' : 'main',
+          ],
+          [market ? `Target of your ${a.symbol}` : 'Target', { k: 'exit', id: a.id, market: owned, what: 'target' }],
+        ]
+      : [];
   const rest: [string, Any, string?][] = market
     ? [
         ...own,
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
         ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
+        ...ends,
         ['Turn around', sure({ do: 'flip', market })],
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
-    : [...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
+    : [...ends, ...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
     ['Week', pct(row?.week, 1), tone(row?.week, 3)],
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],

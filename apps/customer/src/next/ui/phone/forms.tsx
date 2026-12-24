@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -29,6 +30,7 @@ import {
   tone,
   typedNumber,
   useAsset,
+  useHeld,
   useKnown,
   useMarket,
   usePlug,
@@ -1025,7 +1027,7 @@ export function ExitForm({
     a = useAsset(id),
     m = useMarket(market),
     open = useOpens(),
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    p = useHeld(market),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -1038,18 +1040,27 @@ export function ExitForm({
     value = text ?? first ?? now ?? offer.current,
     price = good(value),
     typed = useTyped(value, set, nearer(mark));
-  const draft: Draft | null = price ? { do: 'protect', market, stop: stops ? price : 'keep', target: stops ? 'keep' : price } : null,
-    v = draft && p ? plug.preview(draft) : null,
+  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems);
   const changed = !!price && (!now || cmp(price, now) !== 0),
     ready = !!draft && changed && trouble?.weight !== 'stops',
-    brings = stops ? atStop(v) : atTarget(v);
+    brings = p ? endMakes(p, what, v) : null,
+    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
-    () => [...all.filter((x) => x.kind !== what), ...(price ? [{ price, word: stops ? 'Stop' : 'Target', kind: 'new' as const }] : [])],
-    [all, price, what, stops],
+    () => [
+      ...all.filter((x) => x.kind !== what || x.of !== market),
+      ...(price ? [{ price, word: stops ? 'Stop' : 'Target', kind: 'new' as const }] : []),
+    ],
+    [all, price, what, stops, market],
   );
   if (!p)
-    return (
+    return m?.kind === 'spot' ? (
+      <div className="sh-body">
+        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="" />
+        <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+      </div>
+    ) : (
       <div className="sh-body">
         <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub={known(plug.positions.read()) ? 'This trade is closed' : ''} />
         <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
@@ -1064,14 +1075,18 @@ export function ExitForm({
             stops
               ? p.stop
                 ? 'Move the stop'
-                : p.guardsRead === 'known'
-                  ? `${a?.symbol ?? id} has no stop`
+                : p.read === 'known'
+                  ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no stop`
                   : `The stop of ${a?.symbol ?? id}`
               : p.target
                 ? 'Move the target'
                 : 'Set a target'
           }
-          sub={[`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')}
+          sub={
+            p.coin
+              ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
+              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
+          }
           market={market}
         />
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
@@ -1122,13 +1137,14 @@ export function ExitForm({
           </Finger>
         </div>
         <div className="facts">
-          <Fact name={stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
+          <Fact name={stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
             {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
           </Fact>
+          {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
           {stops && !p.stop ? (
-            p.guardsRead === 'known' ? (
+            p.read === 'known' ? (
               <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact>
             ) : (
               <Fact name="Its stop now">can’t be read, it may have one</Fact>
@@ -1147,7 +1163,7 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {stops ? 'If it fires, this trade makes' : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
+              {stops ? `If it fires, ${it} makes` : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
         }

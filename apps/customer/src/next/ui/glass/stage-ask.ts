@@ -9,6 +9,7 @@ import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/ma
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { describe } from '../../base/command/words.ts';
+import { heldIn, type Held } from '../../base/held.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
@@ -440,7 +441,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       chases
         ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
         : /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/.test(rest)
-          ? 'A coin of yours has no stop or target here yet: this leaves them out.'
+          ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
           : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
@@ -608,15 +609,15 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     }
     case 'stop':
     case 'target': {
-      const set = (p: Position, x: Asset): Opens => {
-        const now = deed === 'stop' ? p.stop : p.target;
+      const set = (p: Held, x: Asset): Opens => {
+        const now = p[deed];
         return of(
           deed,
           x,
-          `${now ? 'Move' : 'Set'} the ${deed} of ${baseOf(plug, p.market)}`,
+          `${now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
           now
             ? `It stands at ${numberWords(Number(now.trigger), { maximumFractionDigits: 6 })}.`
-            : p.guardsRead !== 'known'
+            : p.read !== 'known'
               ? `Its ${deed} can’t be read right now, so it may have one.`
               : deed === 'stop'
                 ? 'It has none: all of it can go.'
@@ -625,9 +626,14 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           'Say where',
         );
       };
-      if (!a) return eachTrade(deed, set);
-      const p = at(a);
-      return p ? [set(p, a)] : none(a, `So there is nothing a ${deed} could end.`);
+      const all = [
+        ...positions.flatMap((p) => heldIn(p.market, { positions: [p], owned: null }) ?? []),
+        ...(known(plug.owned?.read()) ?? []).flatMap((o) => heldIn(o.market, { positions: null, owned: [o] }) ?? []),
+      ].flatMap((h) => {
+        const x = a ?? thing(idOf(plug, h.market));
+        return x?.markets.includes(h.market) ? [set(h, x)] : [];
+      });
+      return all.length || !a ? all.slice(0, 6) : none(a, `So there is nothing a ${deed} could end.`);
     }
     case 'alert': {
       const rings = (x: Asset, note: string): Opens =>
