@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
-import { WAIT_ANSWERED, WAIT_ANSWERS, waitDraftSchema } from './alert-wait.js';
+import { WAIT_ANSWERED, WAIT_ANSWERS, WAIT_MOVED, waitDraftSchema } from './alert-wait.js';
 import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
@@ -498,7 +498,7 @@ export const NOTIFY_ANSWER_WAIT = defineProcedure({
   kind: 'mutation',
   path: 'notify.answerWait',
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: { [WAIT_ANSWERED]: 'CONFLICT' },
+  refusals: { [WAIT_ANSWERED]: 'CONFLICT', [WAIT_MOVED]: 'CONFLICT' },
   /** `not_sent` gives an order back that this same `by` took: nothing went out, so it asks again. */
   input: z
     .object({ id: z.string().guid(), answer: z.enum([...WAIT_ANSWERS, 'not_sent']), by: z.string().min(1).max(200).optional() })

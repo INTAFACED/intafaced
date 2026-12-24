@@ -2,7 +2,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import { WAIT_ANSWERED } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
@@ -40,8 +40,10 @@ import { darkVenueMarks, type VenueMarkSource } from './venue-http-mark.js';
 import {
   firedFromWire,
   firedWire,
+  isElsewhere,
   isWaiting,
   judgeWait,
+  pricesOf,
   standingOf,
   WAIT_ENDED,
   WAIT_READY,
@@ -49,7 +51,9 @@ import {
   waitEnds,
   waitHref,
   waitMessage,
+  waitMovedMessage,
   type CandleReader,
+  type Exchange,
   type PositionReader,
   type WaitingAlert,
   type WaitMessage,
@@ -187,6 +191,14 @@ export class WaitAnsweredError extends Error {
   constructor() {
     super(`${WAIT_ANSWERED}: this order was answered before`);
     this.name = 'WaitAnsweredError';
+  }
+}
+
+export class WaitMovedError extends Error {
+  readonly code = WAIT_MOVED;
+  constructor() {
+    super(`${WAIT_MOVED}: this order was written on another exchange than the one we trade on now`);
+    this.name = 'WaitMovedError';
   }
 }
 
@@ -505,6 +517,7 @@ export class AlertService {
     const webhookUrl = await checkWebhookUrl(input.webhookUrl, this.delivery.policy, this.delivery.resolve ?? systemResolve);
     await this.assertListed(kind, input.marketId, input.marketKind);
     if (input.wait && input.wait.plan.symbol !== input.marketId) await this.assertListed(kind, input.wait.plan.symbol, 'venue');
+    const wait = input.wait && { ...input.wait, venue: (await this.exchangeNow()).id };
     let maxOpen: number | undefined;
     if (kind === 'price') {
       const { maxActivePrice } = await this.ownerLimits(input.plan);
@@ -526,6 +539,7 @@ export class AlertService {
         frequency,
         channels,
         webhookUrl,
+        ...(wait ? { wait } : {}),
         ...(maxOpen !== undefined ? { maxOpen } : {}),
       });
     } catch (err) {
@@ -726,17 +740,49 @@ export class AlertService {
 
   /**
    * What the person did with the question. The first answer stays. `opened` takes the order to send it, and only one try ever gets it:
-   * the same `by` may ask again when it heard no answer, and everybody else is refused.
+   * the same `by` may ask again when it heard no answer, and everybody else is refused. One that was written on another exchange than
+   * the one we trade on now is nobody's to send, and while nobody can say which one that is, it isn't given out.
    */
   async answerWait(userId: string, id: string, said: WaitSaid): Promise<PriceAlert | null> {
     const { answer, by } = said;
+    if (answer === 'opened') {
+      const kept = await this.store.get(userId, id);
+      if (!kept?.wait) return null;
+      if (kept.wait.moved || isElsewhere(kept.wait, await this.exchangeNow())) throw new WaitMovedError();
+    }
     const found = await this.store.answerWait(userId, id, said);
     if (!found) return null;
     const { row, changed } = found;
-    if (!row.wait?.answer) throw new AlertNotEditableError('still waiting');
+    if (!row.wait?.answer && !row.wait?.moved) throw new AlertNotEditableError('still waiting');
+    if (answer === 'opened' && row.wait.moved) throw new WaitMovedError();
     if (answer === 'opened' && !changed && !(by !== null && row.wait.answer === 'opened' && row.wait.by === by))
       throw new WaitAnsweredError();
     return row;
+  }
+
+  private async exchangeNow(): Promise<Exchange> {
+    const here = await this.venueMarks.exchange();
+    if (here) return here;
+    throw new AlertLimitError(NOTIFY_VENUE_MARKETS_UNAVAILABLE, 'nobody can say which exchange we trade on now');
+  }
+
+  /** The person hears it first, by a message that is made once, so a stop between the two is finished by the next look. */
+  private async endWaitsElsewhere(at: Date): Promise<void> {
+    const open = await this.store.openWaits(at);
+    const here = open.length > 0 ? await this.venueMarks.exchange() : null;
+    if (here === null) return;
+    for (const alert of open.filter(({ wait }) => isElsewhere(wait, here))) {
+      await this.notify.create({
+        userId: alert.userId,
+        kind: WAIT_ENDED.kind,
+        ...waitMovedMessage(alert),
+        href: waitHref(alert),
+        severity: 'action',
+        sourceSubject: WAIT_ENDED.sourceSubject,
+        sourceIdempotencyKey: `${alert.id}:moved`,
+      });
+      await this.store.settleWait(alert.id, { status: 'moved', at });
+    }
   }
 
   /** The try that took this order sent nothing, so it asks again. Whoever else took it since keeps it. */
@@ -844,6 +890,7 @@ export class AlertService {
     if (triggerLogDays !== null) {
       await this.triggerLog.prune(new Date(at.getTime() - triggerLogDays * 86_400_000));
     }
+    await this.endWaitsElsewhere(at);
     const markets = [
       ...(await this.store.activeMarkets()).map((marketId) => ({ marketId, marketKind: 'ours' as const })),
       ...(await this.store.activeMarkets('venue')).map((marketId) => ({ marketId, marketKind: 'venue' as const })),
@@ -893,9 +940,10 @@ export class AlertService {
     const checked: string[] = [];
     let checkedTo = at;
     const candles = oncePerPass(this.venueMarks.candles);
+    const here = actives.some(isWaiting) ? await this.venueMarks.exchange() : null;
     for (const alert of actives) {
       if (isWaiting(alert)) {
-        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { mark: quote, at, candles })) });
+        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { mark: quote, at, candles, here })) });
         continue;
       }
       const route = quoteRoute(alert);
@@ -949,7 +997,7 @@ export class AlertService {
           : await this.sourcedQuote(alert.marketId, at, marketKind);
     const applied =
       isWaiting(alert) && alert.status === 'active'
-        ? await this.applyWait(alert, { mark: quote, at, candles: this.venueMarks.candles })
+        ? await this.applyWait(alert, { mark: quote, at, candles: this.venueMarks.candles, here: await this.venueMarks.exchange() })
         : await this.applyEvaluation(alert, quote, at);
     const refreshed = (await this.store.get(userId, alertId)) ?? alert;
     return {
@@ -1050,8 +1098,16 @@ export class AlertService {
    */
   private async applyWait(
     alert: WaitingAlert,
-    { mark, at, candles }: { readonly mark: MarkQuote; readonly at: Date; readonly candles: CandleReader },
+    look: { readonly mark: MarkQuote; readonly at: Date; readonly candles: CandleReader; readonly here: Exchange | null },
   ): Promise<{ outcome: AlertEvalOutcome; notificationId: string | null }> {
+    const { at, here } = look;
+    // The next pass ends it. Until then no price here says anything about it.
+    if (here === null || isElsewhere(alert.wait, here))
+      return {
+        outcome: { kind: 'refuse', code: 'alert.price_unavailable', detail: 'not the exchange it was written on' },
+        notificationId: null,
+      };
+    const { mark, candles } = pricesOf(here, look);
     const key = onceKey(alert);
     const told =
       typeof this.notify.findBySource === 'function' ? await this.notify.findBySource(alert.userId, WAIT_READY.sourceSubject, key) : null;

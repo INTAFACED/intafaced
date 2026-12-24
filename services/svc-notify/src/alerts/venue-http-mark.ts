@@ -5,11 +5,13 @@ import { refuseIfMarkAged } from './accepted-mark.js';
 import { isValidPositivePrice } from './decimal.js';
 import { priceFromTicker, priceFromTickerSide } from './trade-http-mark.js';
 import { NOTIFY_PRICE_SOURCE_UNAVAILABLE, type AlertPriceSide, type MarkListing, type MarkQuote, type MarkSource } from './types.js';
-import type { CandleReader } from './waits.js';
+import type { CandleReader, Exchange } from './waits.js';
 
 export type VenueMarkSource = MarkSource & {
   listing(symbol: string): Promise<MarkListing>;
   readonly candles: CandleReader;
+  /** Read again each time, so that a change of exchange is never missed. Null: nobody can say which one it is. */
+  exchange(): Promise<Exchange | null>;
 };
 
 export type VenueHttpMarkSource = VenueMarkSource & Required<Pick<MarkSource, 'quoteBook'>>;
@@ -24,6 +26,9 @@ export const darkVenueMarks: VenueMarkSource = {
   },
   async candles() {
     return { kind: 'unavailable', detail: 'no venue candle source configured' };
+  },
+  async exchange() {
+    return null;
   },
 };
 
@@ -73,6 +78,12 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     return { kind: 'ok', body };
   }
 
+  async function exchange(): Promise<Exchange | null> {
+    const read = await get('/api/v1/venue/market-states');
+    const venue = read.kind === 'ok' && isRecord(read.body.value) ? read.body.value.venue : null;
+    return isRecord(venue) && typeof venue.id === 'string' ? { id: venue.id, practice: venue.practice === true } : null;
+  }
+
   async function listing(symbol: string): Promise<MarkListing> {
     const now = Date.now();
     if (!listed || now - listed.at >= listCacheMs) {
@@ -88,7 +99,7 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     return listed.symbols.has(symbol) ? 'listed' : 'unlisted';
   }
 
-  async function readRow(symbol: string, now: Date): Promise<Read<{ row: VenueTickerRow; quotedAt: Date }>> {
+  async function readRow(symbol: string, now: Date): Promise<Read<{ row: VenueTickerRow; quotedAt: Date; venueId?: string }>> {
     const read = await get('/api/v1/venue/tickers');
     if (read.kind !== 'ok') return read;
     if (!isRecord(read.body.value)) return { kind: 'unavailable', reason: 'refused', detail: 'venue tickers carry no map' };
@@ -96,14 +107,16 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     if (!isRecord(row)) return { kind: 'unavailable', reason: 'refused', detail: `venue tickers carry no row for ${symbol}` };
     const asOf = typeof read.body.asOf === 'string' ? new Date(read.body.asOf) : null;
     const quotedAt = asOf && !Number.isNaN(asOf.getTime()) ? asOf : now;
-    return { kind: 'ok', body: { row: tickerRowOf(row), quotedAt } };
+    const { venueId } = read.body;
+    return { kind: 'ok', body: { row: tickerRowOf(row), quotedAt, ...(typeof venueId === 'string' ? { venueId } : {}) } };
   }
 
   function markOf(read: Awaited<ReturnType<typeof readRow>>, now: Date): MarkQuote {
     if (read.kind !== 'ok') return read;
     const price = venueMarkOf(read.body.row);
     if (price === null) return { kind: 'unavailable', reason: 'stale', detail: 'venue ticker has no usable mark/bid/ask/last' };
-    return refuseIfMarkAged({ kind: 'ok', price, at: read.body.quotedAt }, now);
+    const { quotedAt, venueId } = read.body;
+    return refuseIfMarkAged({ kind: 'ok', price, at: quotedAt, ...(venueId ? { venueId } : {}) }, now);
   }
 
   const candles: CandleReader = async (symbol, interval, { since, before }) => {
@@ -121,6 +134,7 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     if (!parsed.success) return { kind: 'unavailable', detail: 'venue chart-candles body unreadable' };
     return {
       kind: 'ok',
+      venueId: parsed.data.venueId,
       asOf: new Date(parsed.data.asOf),
       candles: parsed.data.value.map((c) => ({ openAt: new Date(c.openAt), high: c.highPrice, low: c.lowPrice, close: c.closePrice })),
     };
@@ -130,6 +144,7 @@ export function createVenueHttpMarkSource(options: VenueHttpMarkOptions): VenueH
     kind: 'live',
     listing,
     candles,
+    exchange,
     async quote(symbol: string, at?: Date): Promise<MarkQuote> {
       const now = at ?? new Date();
       return markOf(await readRow(symbol, now), now);

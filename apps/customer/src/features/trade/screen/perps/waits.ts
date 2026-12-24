@@ -104,7 +104,8 @@ function useOpenRead(owner: string | null): (row: PriceAlert | undefined) => voi
     if (!kept || !isWait(kept)) return say(t('Not found'));
     const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
     if (unsure) return say(t('Went unsure'));
-    const { fired, answer, owner: writtenFor } = row.wait;
+    const { fired, answer, moved, owner: writtenFor } = row.wait;
+    if (moved) return say(t('Other exchange'));
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
     if (answer) {
       waitReviewOpens(row.id);
@@ -153,7 +154,8 @@ export function useWaitInReview(owner: string | null): (id: string | undefined) 
       const kept = read.data.items.find((row) => row.id === id);
       if (!kept || !isWait(kept)) return 'Not found';
       const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
-      return unsure ? 'Went unsure' : row.wait.answer ? 'Answered before' : 'Still asks';
+      if (unsure) return 'Went unsure';
+      return row.wait.moved ? 'Other exchange' : row.wait.answer ? 'Answered before' : 'Still asks';
     };
     return {
       ...waited,

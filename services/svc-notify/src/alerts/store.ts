@@ -75,7 +75,12 @@ type RearmTerms = { readonly at: Date; readonly maxOpen?: number };
 export type WaitEnd =
   /** `owed`: the question is asked, and a delivery outside the app still has to be tried again. */
   | { readonly status: 'fired'; readonly fired: NonNullable<AlertWait['fired']>; readonly at: Date; readonly owed: boolean }
-  | { readonly status: 'expired'; readonly unread: NonNullable<AlertWait['unread']> | null };
+  | { readonly status: 'expired'; readonly unread: NonNullable<AlertWait['unread']> | null }
+  /** We trade on another exchange now. This ends one that happened too, as long as nobody answered it. */
+  | { readonly status: 'moved'; readonly at: Date };
+
+/** A question nobody answered is asked for a day. */
+const ASKED_FOR_MS = 86_400_000;
 
 /** A waiting order still being watched is not over at its end time: the sweep first judges what happened until then. */
 const stillJudged = (row: PriceAlert): boolean => Boolean(row.wait) && row.status === 'active';
@@ -106,6 +111,8 @@ export interface AlertStore {
   judgedTo(id: string, at: Date): Promise<void>;
   /** A waiting order is over: it happened, or its time ran out. */
   settleWait(id: string, end: WaitEnd): Promise<PriceAlert | null>;
+  /** Every waiting order that still waits, was stopped, or happened in the last day and has no answer. */
+  openWaits(at: Date): Promise<readonly (PriceAlert & { readonly wait: AlertWait })[]>;
   /** Whether this changed anything, and the order as it is after it. Null: there is none. */
   answerWait(userId: string, id: string, said: WaitSaid): Promise<{ row: PriceAlert; changed: boolean } | null>;
   /** Gives back what this same `by` took. */
@@ -348,7 +355,13 @@ export class MemoryAlertStore implements AlertStore {
 
   async settleWait(id: string, end: WaitEnd): Promise<PriceAlert | null> {
     const row = this.byId.get(id);
-    if (!row?.wait || row.status !== 'active') return null;
+    if (row?.wait && end.status === 'moved') {
+      if (row.wait.answer || row.wait.moved) return null;
+      const ended: PriceAlert = { ...row, status: 'expired', wait: { ...row.wait, moved: end.at.toISOString() } };
+      this.byId.set(id, ended);
+      return ended;
+    }
+    if (!row?.wait || row.status !== 'active' || end.status === 'moved') return null;
     const next: PriceAlert =
       end.status === 'fired'
         ? {
@@ -363,10 +376,19 @@ export class MemoryAlertStore implements AlertStore {
     return next;
   }
 
+  async openWaits(at: Date) {
+    const since = at.getTime() - ASKED_FOR_MS;
+    return [...this.byId.values()].flatMap((row) => {
+      const { wait, status, firedAt } = row;
+      const open = status === 'active' || status === 'stopped' || (status === 'fired' && firedAt !== null && firedAt.getTime() > since);
+      return wait && !wait.answer && !wait.moved && open ? [{ ...row, wait }] : [];
+    });
+  }
+
   async answerWait(userId: string, id: string, { answer, by }: WaitSaid) {
     const row = await this.get(userId, id);
     if (!row?.wait) return null;
-    if (!row.wait.fired || row.wait.answer) return { row, changed: false };
+    if (!row.wait.fired || row.wait.answer || row.wait.moved) return { row, changed: false };
     const next: PriceAlert = { ...row, wait: { ...row.wait, answer, by } };
     this.byId.set(id, next);
     return { row: next, changed: true };
@@ -662,7 +684,28 @@ export class PostgresAlertStore implements AlertStore {
     `;
   }
 
+  async openWaits(at: Date) {
+    const { sql } = this;
+    const rows = await sql<AlertRow[]>`
+      SELECT id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
+      FROM notify.price_alerts
+      WHERE wait IS NOT NULL AND wait->>'answer' IS NULL AND wait->>'moved' IS NULL
+        AND (status IN ('active', 'stopped') OR (status = 'fired' AND fired_at > ${new Date(at.getTime() - ASKED_FOR_MS)}))
+    `;
+    return rows.map(mapRow).flatMap((row) => (row.wait ? [{ ...row, wait: row.wait }] : []));
+  }
+
   async settleWait(id: string, end: WaitEnd): Promise<PriceAlert | null> {
+    if (end.status === 'moved') {
+      const { sql } = this;
+      const [ended] = await sql<AlertRow[]>`
+        UPDATE notify.price_alerts
+        SET status = 'expired', wait = wait || ${sql.json({ moved: end.at.toISOString() })}
+        WHERE id = ${id} AND wait IS NOT NULL AND wait->>'answer' IS NULL AND wait->>'moved' IS NULL
+        RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
+      `;
+      return ended ? mapRow(ended) : null;
+    }
     const rows =
       end.status === 'fired'
         ? await this.sql<AlertRow[]>`
@@ -687,6 +730,7 @@ export class PostgresAlertStore implements AlertStore {
       UPDATE notify.price_alerts
       SET wait = wait || ${this.sql.json({ answer, by })}
       WHERE user_id = ${userId} AND id = ${id} AND wait->>'fired' IS NOT NULL AND wait->>'answer' IS NULL
+        AND wait->>'moved' IS NULL
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
     if (rows[0]) return { row: mapRow(rows[0]), changed: true };
