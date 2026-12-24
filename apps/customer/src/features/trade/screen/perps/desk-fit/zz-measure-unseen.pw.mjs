@@ -47,8 +47,7 @@ async function deskWithSession(page, width, height) {
       account.positions.findIndex((one) => one.symbol === `${base}-PERP`),
       1,
     );
-    // Looks at every frame. `expect` looks once a second, and a press that comes that late is a good one again.
-    await page.waitForFunction((still) => !document.querySelector(still), `[data-testid="venue-positions"] tr[data-symbol="${base}-PERP"]`);
+    await expect(row(base)).toHaveCount(0);
   };
   return { world, account, list, row, close, review, leaves };
 }
@@ -62,14 +61,12 @@ test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 
   // Catches: a finger, which is nowhere until it presses, that holds the card that just moved to where it was aimed.
-  for (let n = 0; n < 2; n += 1)
-    test(`measure fault ${n}`, async ({ page }) => {
-      await page.route(/\/assets\/VenueKit-.*\.js/, async (route) => {
-        const got = await route.fetch();
-        const code = await got.text();
-        const planted = code.replace(/=1200,(\w+)=250,/, '=0,$1=250,');
-        console.log('PLANTED', planted !== code);
-        await route.fulfill({ response: got, body: planted });
+  for (let n = 0; n < 6; n += 1)
+    test(`measure unseen ${n}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const every = window.setInterval.bind(window);
+        window.setInterval = (run, ms, ...rest) =>
+          every((...args) => (ms === 250 && window.lookAway ? undefined : run(...args)), ms, ...rest);
       });
       const { close, leaves, row } = await deskWithSession(page, 390, 844);
       await page.evaluate(() => {
@@ -88,9 +85,8 @@ test.describe('on a phone', () => {
       await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
       await row('ETH').getByTestId('venue-close').locator('input').fill('100');
       await page.evaluate(() => document.activeElement.blur());
+      await page.evaluate(() => (window.lookAway = true));
       await close('BTC').evaluate((key) => key.scrollIntoView({ block: 'center' }));
-      // The list looks four times a second where its rows stand, and has to see them here before one goes: after an answer the next is 2 s away.
-      await page.waitForResponse(/\/api\/v1\/venue\/positions(\?|$)/);
       await leaves('BTC');
       const [x, y] = await middle(close('ETH'));
       await touch('touchStart', [{ x, y }]);
@@ -104,7 +100,14 @@ test.describe('on a phone', () => {
         Math.round(window.wentAt - window.scrolledAt),
         document.querySelectorAll('[data-testid="list-press-refused"]').length,
       ]);
-      console.log('GAP fault pressed', gap, 'ms after it went, which was', stood, 'ms after the scroll:', said ? 'refused' : 'NOT refused');
+      console.log(
+        'GAP unseen pressed',
+        gap,
+        'ms after it went, which was',
+        stood,
+        'ms after the scroll:',
+        said ? 'refused' : 'NOT refused',
+      );
       await touch('touchEnd', []);
     });
 });

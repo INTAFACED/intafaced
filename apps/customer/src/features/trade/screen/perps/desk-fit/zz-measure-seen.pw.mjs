@@ -61,8 +61,13 @@ test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 
   // Catches: a finger, which is nowhere until it presses, that holds the card that just moved to where it was aimed.
-  for (let n = 0; n < 20; n += 1)
-    test(`measure before ${n}`, async ({ page }) => {
+  for (let n = 0; n < 6; n += 1)
+    test(`measure seen ${n}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const every = window.setInterval.bind(window);
+        window.setInterval = (run, ms, ...rest) =>
+          every((...args) => (ms === 250 && window.lookAway ? undefined : run(...args)), ms, ...rest);
+      });
       const { close, leaves, row } = await deskWithSession(page, 390, 844);
       await page.evaluate(() => {
         const there = () => document.querySelector('[data-testid="venue-positions"] tr[data-symbol="BTC-PERP"]');
@@ -94,14 +99,7 @@ test.describe('on a phone', () => {
         Math.round(window.wentAt - window.scrolledAt),
         document.querySelectorAll('[data-testid="list-press-refused"]').length,
       ]);
-      console.log(
-        'GAP before pressed',
-        gap,
-        'ms after it went, which was',
-        stood,
-        'ms after the scroll:',
-        said ? 'refused' : 'NOT refused',
-      );
+      console.log('GAP seen pressed', gap, 'ms after it went, which was', stood, 'ms after the scroll:', said ? 'refused' : 'NOT refused');
       await touch('touchEnd', []);
     });
 });
