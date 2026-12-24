@@ -12,7 +12,7 @@ import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
 import { search } from './header-search.mjs';
-import { activityRows, openAccountLines, openActivityFilters, openTradeLines } from './activity-lines.mjs';
+import { activityRows, openAccountLines, openActivity, openActivityFilters, openTradeLines } from './activity-lines.mjs';
 import { closeSheet, moreFees, tierDetails } from './cex-spot-10.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
@@ -339,7 +339,7 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
     expect(csv.head).toEqual(EXPORT_HEAD);
     expect(csv.rows.some((row) => row[7] === resting.venueClientOrderId)).toBe(true);
 
-    await page.goto('/money/activity');
+    await openActivity(page);
     await (await openActivityFilters(page)).getByRole('link', { name: /^Your orders/ }).click();
     await expect(page.getByTestId('money-venue-orders-full')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('venue-order-history').locator(`tr[data-client-order-id="${resting.venueClientOrderId}"]`)).toBeVisible({
