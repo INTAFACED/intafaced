@@ -537,6 +537,7 @@ function ownPages(env: Record<string, string | undefined>, copyCache: CopySplits
       if (!isBuild || !baseOutDir) return;
       signCachedDir = ownPageCacheHit('sign', envKey);
       walkCachedDir = ownPageCacheHit('walk-away', envKey);
+      console.log(`[vite-xray] ownPages signHit=${Boolean(signCachedDir)} walkHit=${Boolean(walkCachedDir)}`);
       const tasks: Promise<void>[] = [];
       const suffix = `${process.pid}-${Date.now()}`;
       if (!signCachedDir) {
@@ -682,9 +683,34 @@ export default defineConfig(({ mode }) => {
   const sharedDocs: SharedRunnerDocs = {};
   const fastFront = env.LOCAL_STACK_FAST_FRONT === '1';
   const betaVoltOnly = env.INTAFACED_BETA_VOLT_ONLY === '1';
+  const vt0 = performance.now();
+  let nmMods = 0;
+  let srcMods = 0;
+  const viteXray: Plugin = {
+    name: 'neon-vite-xray',
+    apply: 'build',
+    buildStart() {
+      console.log(`[vite-xray] buildStart=${(performance.now() - vt0).toFixed(0)}ms fast=${fastFront} beta=${betaVoltOnly}`);
+    },
+    load(id) {
+      if (id.includes('/node_modules/')) nmMods++;
+      else if (id.includes('/apps/customer/src/')) srcMods++;
+      return null;
+    },
+    buildEnd() {
+      console.log(`[vite-xray] buildEnd=${(performance.now() - vt0).toFixed(0)}ms src=${srcMods} nm=${nmMods}`);
+    },
+    generateBundle() {
+      console.log(`[vite-xray] generateBundle=${(performance.now() - vt0).toFixed(0)}ms`);
+    },
+    closeBundle() {
+      console.log(`[vite-xray] closeBundle=${(performance.now() - vt0).toFixed(0)}ms`);
+    },
+  };
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
+      viteXray,
       copyLanguages({ cache: copyCache }),
       copyCoins(),
       copyArt(),

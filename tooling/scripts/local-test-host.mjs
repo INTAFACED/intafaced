@@ -521,6 +521,7 @@ function runHost(stateDir) {
     return 'stopped';
   }
 
+  const unitMem = [];
   async function startUnit({ name, kind = 'service', entry, env = {}, helperArgs = {} }) {
     if (!name || typeof name !== 'string') throw new Error('name is required');
     if (env.OTEL_ENABLED === 'true') {
@@ -586,6 +587,8 @@ function runHost(stateDir) {
         throw new Error(`unknown unit kind: ${kind}`);
       }
       if (ctx.exited) throw new Error(`${name} exited during startup`);
+      const mNow = process.memoryUsage();
+      unitMem.push({ name, heapMb: +(mNow.heapUsed / 1048576).toFixed(1), rssMb: +(mNow.rss / 1048576).toFixed(1) });
       scheduleIdleGc();
       return {
         ok: true,
@@ -646,6 +649,7 @@ function runHost(stateDir) {
           units: [...units.keys()],
           bootUrlValues,
           memory: process.memoryUsage(),
+          unitMem,
         });
       }
       if (req.method === 'POST' && url.pathname === '/start') {

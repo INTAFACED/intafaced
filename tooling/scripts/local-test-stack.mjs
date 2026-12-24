@@ -1972,14 +1972,20 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
   const envs = new Map(defs.map((d) => [d, d.env()]));
   const envOf = (d) => envs.get(d);
   const started = new Map();
+  const timings = [];
   for (const def of defs) {
     const waits = startDependencies(defs, def, envOf).map((d) => started.get(d));
     started.set(
       def,
-      Promise.all(waits).then(() => start(def)),
+      Promise.all(waits).then(async () => {
+        const s0 = performance.now();
+        await start(def);
+        timings.push(`${def.name}=${((performance.now() - s0) / 1000).toFixed(2)}s`);
+      }),
     );
   }
   await Promise.all(started.values());
+  say(`  [xray-svcs] ${timings.join(' ')}`);
 }
 
 function serviceDefs(secrets) {
@@ -3677,11 +3683,15 @@ async function cmdStart(flags) {
   ensureNatsBinary();
   const admin = adminWantedBy(flags, only, readText(P.adminWanted)) && on('admin');
   writePrivate(P.adminWanted, `${admin ? 'on' : 'off'}\n`);
+  const xrayT0 = performance.now();
+  const xrayMark = (label) => say(`  [xray-start] ${label}: ${((performance.now() - xrayT0) / 1000).toFixed(2)}s`);
   await ensureBuilt(flags.includes('--rebuild'), {
     admin,
     parallelInvitation: on('invitation') && (!only || only.includes('invitation')),
   });
+  xrayMark('ensureBuilt');
   const again = await settleHost(secrets);
+  xrayMark('settleHost');
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
   if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
     await cmdStop(['agents']);
@@ -3742,8 +3752,10 @@ async function cmdStart(flags) {
     fail(err instanceof Error ? err.message : String(err));
   }
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
+  xrayMark('infra+sites');
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   await startServices(withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name)));
+  xrayMark('startServices');
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
@@ -3751,15 +3763,18 @@ async function cmdStart(flags) {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
+  xrayMark('founders');
   if (
     HOST_SITES.some(has) &&
     (custStarted || invStarted || apexStarted || !fs.existsSync(P.hostReceipt) || Object.keys(localTestHosts()).length === 0)
   )
     await checkLocalTestHosts();
+  xrayMark('hosts');
   if (admin && (!only || only.includes('admin'))) await startAdmin(secrets);
   if (admin && (!only || only.includes('admin') || only.includes('team-tls'))) await startTeamTls();
   say('');
   const allOk = await healthTable();
+  xrayMark('healthTable');
   say('');
   if (!screeningSet()) {
     say('  Edge will refuse money reads: edge.screening_unset, until the owner sets a list');

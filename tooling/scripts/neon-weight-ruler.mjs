@@ -946,6 +946,7 @@ async function main() {
 
   log('Phase 1b: Cold start...');
   const coldStart = timedExec(process.execPath, [stackScript, 'start', '--no-admin'], { label: 'cold start' });
+  for (const line of coldStart.stdout.split('\n')) if (line.includes('[xray-')) log(`COLD ${line.trim()}`);
   const user = await signUpAndSignIn();
   const afterCold = snapshotProcesses();
   const cold = {
@@ -1001,9 +1002,13 @@ async function main() {
     tableDelta.sort((a, b) => b.scans_15s + b.writes_15s - (a.scans_15s + a.writes_15s));
     rest.diag = {
       host_memory: profRes.body?.memory ?? null,
+      unit_mem: (await hostRequest(hostSocketPath(STATE), 'GET', '/health', null, 5_000)).body?.unitMem ?? [],
       top_js_15s: profRes.body?.top ?? [],
       top_pg_tables_15s: tableDelta.slice(0, 20),
     };
+    log(`XRAY unit_mem: ${JSON.stringify(rest.diag.unit_mem)}`);
+    log(`XRAY top_js_15s: ${JSON.stringify(rest.diag.top_js_15s.slice(0, 8))}`);
+    log(`XRAY top_pg_15s: ${JSON.stringify(rest.diag.top_pg_tables_15s.slice(0, 10))}`);
   } catch (err) {
     rest.diag_err = String(err?.message ?? err);
   }
@@ -1016,6 +1021,7 @@ async function main() {
   log('Phase 5: Warm stop + start...');
   timedExec(process.execPath, [stackScript, 'stop'], { label: 'warm stop' });
   const warmStart = timedExec(process.execPath, [stackScript, 'start', '--no-admin'], { label: 'warm start' });
+  for (const line of warmStart.stdout.split('\n')) if (line.includes('[xray-')) log(`WARM ${line.trim()}`);
   const warmSignIn = await verifySignIn(user);
   const afterWarm = snapshotProcesses();
   const warm_restart = {
@@ -1070,6 +1076,7 @@ async function main() {
     makeTempCommit('apps/customer/src/app/location.ts', 'frontend-start');
     const cpuFe0 = snapshotProcesses().total.cpu_s;
     const tFe = timedExec(process.execPath, [stackScript, 'start', '--no-admin'], { label: 'inc frontend start' });
+    for (const line of tFe.stdout.split('\n')) if (line.includes('[xray-') || line.includes('[vite-xray]')) log(`INC_FE ${line.trim()}`);
     const sCheck3 = await verifySignIn(user);
     const cpuFe1 = snapshotProcesses().total.cpu_s;
     inc_frontend_start = {
