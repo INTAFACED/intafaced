@@ -66,7 +66,7 @@
 }
 
 /* ---- all of it, in one bar */
-.money .m-total {
+.money .flow .m-total {
   grid-area: 1 / 1 / 2 / -1;
   flex-direction: row;
   align-items: center;
@@ -108,7 +108,7 @@
     background: rgba(var(--t3), calc(0.46 - var(--i) * 0.045));
   }
   & i.free {
-    background: rgba(var(--t1), calc(0.92 - var(--i) * 0.14));
+    background: rgba(var(--t2), calc(0.84 - var(--i) * 0.13));
   }
   & i.way {
     background: repeating-linear-gradient(90deg, rgba(var(--t1), 0.8) 0 1.5px, transparent 1.5px 3px);
@@ -228,8 +228,9 @@
   & .have .far {
     width: 58px;
   }
-  & em {
+  & .have em {
     --bh: 24px;
+    margin-left: 6px;
   }
   &:not(:has(.item)) {
     flex: none;
@@ -495,8 +496,29 @@
   white-space: normal;
   text-wrap: pretty;
 }
-.money .v-two > .v-none {
-  padding-left: 18px;
+/* No coin and no trade yet: its dollars, and what can be done with them. */
+.money .v-new {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 14px;
+  container-type: inline-size;
+  & .v-coin {
+    flex: none;
+    height: 34px;
+  }
+  & .v-none {
+    flex: 1;
+    padding-top: 8px;
+  }
+  & nav {
+    display: flex;
+    gap: 6px;
+    padding: 0 10px;
+  }
+  & nav button {
+    padding: 0 13px 0 10px;
+  }
 }
 
 /* ---- the routes: hairlines from card to card, and small figures beside them */
@@ -1678,8 +1700,15 @@
     --bf: 11px;
   }
 }
-.money .costs {
+/* What is left under the form. The box itself is as tall as its lines. */
+.money .m-rest {
   flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.money .costs {
+  flex: 0 1 auto;
   min-height: 0;
   & .title {
     gap: 0;
@@ -1704,8 +1733,8 @@
 .money .co-line {
   display: flex;
   align-items: center;
-  flex: 1 0 27px;
-  max-height: 36px;
+  flex: 0 1 36px;
+  min-height: 27px;
   white-space: nowrap;
   & .n {
     width: 78px;
@@ -1797,9 +1826,6 @@
     padding-top: 4px;
     align-content: start;
   }
-  .money .co-line {
-    flex: 0 1 36px;
-  }
 }
 /* The widest screen: what moved stands beside the picture in its full height, and the months stand side by side below it. */
 @media (min-width: 4200px) and (min-height: 1150px) {
@@ -1819,8 +1845,19 @@
       flex: 1 1 0;
     }
   }
-  .money .co-line {
-    max-height: 44px;
+  .money .costs .co-line {
+    flex-basis: 44px;
+  }
+  /* Nothing has moved yet: then that stands below as well, and the picture takes the room. */
+  .money.quiet {
+    grid-template: minmax(0, 1fr) 322px / minmax(0, 1fr) 480px;
+    grid-template-areas: 'flow hand' 'under hand';
+  }
+  .money .offers .have .way {
+    width: auto;
+    flex: 2.4 1 0;
+    height: 62%;
+    margin: 0 24px;
   }
 }
 .money .years.tall {

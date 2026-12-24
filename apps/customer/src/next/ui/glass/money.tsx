@@ -74,6 +74,8 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
     months = useKnown(plug.money?.statements)?.length ?? 0,
+    /** Nothing of theirs has moved yet. */
+    quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0,
     places = useKnown(plug.money?.places),
     begun = useRef(false);
   useOn([places], () => {
@@ -93,13 +95,14 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     };
   return (
     <HouseIs.Provider value={inner}>
-      <div className="money">
+      <div className={`money${quiet ? ' quiet' : ''}`}>
         <Picture plan={plan} pour={pour} to={t.who?.address ?? null}>
           <Total />
         </Picture>
-        <Lately />
+        {vast && quiet ? null : <Lately />}
         {vast ? (
           <div className="m-under">
+            {quiet ? <Lately /> : null}
             <Months each />
             {months < 3 ? <Years /> : null}
           </div>

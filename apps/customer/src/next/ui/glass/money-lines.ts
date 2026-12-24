@@ -156,6 +156,20 @@ export function lay(flow: HTMLElement): Lines | null {
   drop('outside', 'wallet', O.b, W.t);
   drop('wallet', 'somebody', W.b, P.t);
   drop('spending', 'somebody', S.t, P.b);
+  {
+    // Trading sends to somebody across the gap too.
+    const y = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
+      s = { ...side, y };
+    put(
+      'trading',
+      'somebody',
+      [
+        [tl, y],
+        [sx(P.l), y],
+      ],
+      { ...base, over: s, under: s, says: says(first) },
+    );
+  }
   // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
   const a = sx(W.l - LANE),
     b = sx(W.l - 2 * LANE),

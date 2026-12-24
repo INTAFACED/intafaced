@@ -346,7 +346,23 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
           </div>
         ) : null}
         {p && p.read !== 'unknown' && !p.stuck.length ? (
-          <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
+          <div className="v-new">
+            {Number(p.value) ? <Coin asset="USDC" where="trading" size={1} /> : null}
+            <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
+            <nav aria-label="Your trading account">
+              <button type="button" onClick={() => open('', { k: 'markets', buy: true })}>
+                <Sign of="chart" />
+                Trade with it
+              </button>
+              <button
+                type="button"
+                onClick={() => open('', Number(p.value) ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'add' })}
+              >
+                <Sign of={Number(p.value) ? 'out' : 'in'} />
+                {Number(p.value) ? 'Move it to your wallet' : 'Add money'}
+              </button>
+            </nav>
+          </div>
         ) : null}
       </div>
     </Vessel>

@@ -268,69 +268,71 @@ export function Costs(): JSX.Element {
     [box, { h }] = useSize<HTMLDivElement>(),
     all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
     /** They stand below where every line has its height, or not at all. */
-    moving = h >= ((fees?.trading.length ?? 0) + 2 + all.length) * 27 + 60 ? all : [],
+    moving = h >= ((fees?.trading.length ?? 0) + 2 + all.length) * 27 + 104 ? all : [],
     /** Two ways between the same places: then the network tells them apart. */ twice = (x: (typeof moving)[number]): boolean =>
       moving.some((y) => y !== x && y.from === x.from && y.to === x.to),
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
-    <Pane className="costs" label="What trading costs you">
-      <Title
-        more={
-          <>
-            <span className="n">at once</span>
-            <span className="n">when it waits</span>
-          </>
-        }
-      >
-        What trading costs you
-      </Title>
-      <div className="list" ref={box}>
-        {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
-        {fees?.trading.map((f) => (
-          <div key={`${f.name} ${f.markets[0] ?? ''}`} className="co-line">
-            <span className="name">
-              {f.name === 'Perps' ? 'Coins, long and short' : f.name === 'Spot' ? 'Coins to own' : f.name}
-              <small>{f.markets.length === 1 ? f.markets[0]!.replace(/^\w+:|-.*$/g, '') : `${f.markets.length} markets`}</small>
-            </span>
-            <span className="n">{rate(f.now)}</span>
-            <span className="n">{rate(f.waits)}</span>
-          </div>
-        ))}
-        {fees?.volume ? (
-          <div className="co-line">
-            <span className="name dim">Traded in 14 days</span>
-            <span className="n wide">{cash(fees.volume)}</span>
-          </div>
-        ) : null}
-        {fees?.next ? (
-          <div className="co-line">
-            <span className="name dim">Cheaper from {cash(fees.next.volume).split('.')[0]}</span>
-            <span className="n">{rate(fees.next.now)}</span>
-            <span className="n">{rate(fees.next.waits)}</span>
-          </div>
-        ) : null}
-        {moving.length ? (
-          <>
-            <header className="title co-two">
-              <h2>What moving costs you</h2>
-              <span>
-                <span className="n">fee</span>
-                <span className="n">takes</span>
+    <div className="m-rest" ref={box}>
+      <Pane className="costs" label="What trading costs you">
+        <Title
+          more={
+            <>
+              <span className="n">at once</span>
+              <span className="n">when it waits</span>
+            </>
+          }
+        >
+          What trading costs you
+        </Title>
+        <div className="list">
+          {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
+          {fees?.trading.map((f) => (
+            <div key={`${f.name} ${f.markets[0] ?? ''}`} className="co-line">
+              <span className="name">
+                {f.name === 'Perps' ? 'Coins, long and short' : f.name === 'Spot' ? 'Coins to own' : f.name}
+                <small>{f.markets.length === 1 ? f.markets[0]!.replace(/^\w+:|-.*$/g, '') : `${f.markets.length} markets`}</small>
               </span>
-            </header>
-            {moving.map((x) => (
-              <div key={x.id} className="co-line">
-                <span className="name">
-                  {END[x.from]} to {END[x.to]!.toLowerCase()}
-                  {twice(x) && x.network ? <small>on {x.network}</small> : null}
+              <span className="n">{rate(f.now)}</span>
+              <span className="n">{rate(f.waits)}</span>
+            </div>
+          ))}
+          {fees?.volume ? (
+            <div className="co-line">
+              <span className="name dim">Traded in 14 days</span>
+              <span className="n wide">{cash(fees.volume)}</span>
+            </div>
+          ) : null}
+          {fees?.next ? (
+            <div className="co-line">
+              <span className="name dim">Cheaper from {cash(fees.next.volume).split('.')[0]}</span>
+              <span className="n">{rate(fees.next.now)}</span>
+              <span className="n">{rate(fees.next.waits)}</span>
+            </div>
+          ) : null}
+          {moving.length ? (
+            <>
+              <header className="title co-two">
+                <h2>What moving costs you</h2>
+                <span>
+                  <span className="n">fee</span>
+                  <span className="n">takes</span>
                 </span>
-                <span className="n">{x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}</span>
-                <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
-              </div>
-            ))}
-          </>
-        ) : null}
-      </div>
-    </Pane>
+              </header>
+              {moving.map((x) => (
+                <div key={x.id} className="co-line">
+                  <span className="name">
+                    {END[x.from]} to {END[x.to]!.toLowerCase()}
+                    {twice(x) && x.network ? <small>on {x.network}</small> : null}
+                  </span>
+                  <span className="n">{x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}</span>
+                  <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
+                </div>
+              ))}
+            </>
+          ) : null}
+        </div>
+      </Pane>
+    </div>
   );
 }
