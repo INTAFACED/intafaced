@@ -105,7 +105,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     sent.current = r.id;
     put('sending');
     navigator.vibrate?.(12);
-    const undo = undoOf(plug, r.draft);
+    const undo = undoOf(plug, r.draft),
+      since = Date.now();
     plug.send(r).then(
       (out) => {
         if (out.result === 'accepted') {
@@ -113,7 +114,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
         }
         put('sent');
-        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words }, at));
+        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
       },
       () => {
         put('sent');
@@ -124,6 +125,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
               draft: r.draft,
               out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
               words: r.words,
+              since,
             },
             at,
           ),

@@ -46,7 +46,8 @@ export type Page =
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
-  | { k: 'done'; draft: Draft; out: Outcome; words: string };
+  /** `since`: when it was sent. What became of it later is told from then on. */
+  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number };
 export interface Step {
   page: Page;
   pick: string | null;
