@@ -397,6 +397,29 @@
     display: none;
   }
 }
+/* Too narrow for all of it in one line: how far back goes under it, and what is traded keeps the room it needs. */
+@container main (max-width:310px) {
+  .glass .coin-main > .c-head {
+    grid-template: 17px 22px 30px / auto minmax(0, 1fr) auto;
+    row-gap: 0;
+    & > .lens {
+      grid-area: 3/1/4/4;
+      justify-self: start;
+      align-self: end;
+    }
+    & > .c-desk {
+      grid-column: 3;
+    }
+  }
+  .glass .c-facts > :nth-child(n + 4) {
+    display: none;
+  }
+}
+@container main (max-width:240px) {
+  .glass .c-facts > :nth-child(n + 3) {
+    display: none;
+  }
+}
 
 /* ---- the column at the right */
 .glass .s-page {

@@ -13,6 +13,15 @@
     grid-template-columns: minmax(0, min(53%, 2100px)) minmax(0, 1fr);
   }
 }
+/* On a small window the list drops columns by itself, and the chart can't: so it is the chart that gets the room. */
+@media (max-width: 1400px) {
+  .glass .split.markets {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    & > .stage.two > .side {
+      width: 360px;
+    }
+  }
+}
 .glass .w-head {
   display: flex;
   justify-content: space-between;
@@ -253,7 +262,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   padding: 12px 18px 4px 14px;
   flex: none;
   & span button {
