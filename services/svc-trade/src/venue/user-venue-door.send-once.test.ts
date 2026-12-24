@@ -197,8 +197,8 @@ describe('UserVenueDoor sends a signed action once', () => {
       return super.claimSend(userId, businessKey, claim);
     }
 
-    override async releaseSend(userId: string, businessKey: string) {
-      await super.releaseSend(userId, businessKey);
+    override async releaseSend(userId: string, businessKey: string, claim: SendClaim) {
+      await super.releaseSend(userId, businessKey, claim);
       if (this.armed) {
         this.releaseCount += 1;
         if (this.releaseCount === 1) {
