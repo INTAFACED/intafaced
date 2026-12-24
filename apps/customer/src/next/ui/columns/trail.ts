@@ -210,6 +210,8 @@ export interface Need {
 }
 /** For this long Home says what became of an order, unless somebody read it before. */
 const TOLD_FOR = 86_400_000;
+/** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
+export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
 const answered = (plug: Plug, whole: boolean): readonly Told[] =>
   (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({

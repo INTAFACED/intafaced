@@ -41,7 +41,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -66,7 +66,7 @@ export function useLines(plug: Plug): void {
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
-  usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
+  usePart(plug.became ?? (NONE as never), toldLines);
   usePart(seenOf(plug).holdings, lines);
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
