@@ -55,7 +55,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
         <p>
           {beside === undefined
             ? 'Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.'
-            : 'Paste your public Hyperliquid address and see your positions, coins and orders. You need no account here for it.'}
+            : 'Paste your public Hyperliquid address to see your positions, coins and orders. No sign-in needed.'}
         </p>
         <form
           autoComplete="off"

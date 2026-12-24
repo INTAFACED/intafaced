@@ -352,8 +352,8 @@ function Keep() {
     return (
       <>
         <small>
-          Nothing is saved yet. With an account it’s yours to trade, in play money
-          {first.now?.at === 'read' && first.now.found.address ? ', and we keep the address with it.' : '.'}
+          Nothing is saved yet. Keep a copy to trade with play money.
+          {first.now?.at === 'read' && first.now.found.address ? ' We save the address with your copy.' : ''}
         </small>
         <div className="ft-row ft-keep">
           <button type="button" className="press" onClick={() => void first.copy?.copy().then(() => enter('new'))}>
