@@ -13,7 +13,8 @@
 #
 # To restore on the host: stop the services, start a fresh, empty Postgres (a new volume, POSTGRES_DB=postgres so it
 # holds none of our databases), then from the pg-backup container (`docker compose --profile beta run --rm pg-backup
-# sh /backup-bin/pg-backup.sh restore /backups/<stamp>`), with PGHOST naming that fresh server.
+# sh /backup-bin/pg-backup.sh restore /backups/<stamp>`), with PGHOST naming that fresh server. Give it the password of
+# the server the backup came from: the backup's roles bring that one along, and the restore signs in again with it.
 #
 # A backup is written into <stamp>.partial and renamed only once every file and its checksum are on disk, so a crash
 # mid-backup leaves a .partial that restore never reads and the next backup removes. Tested end to end, restore into

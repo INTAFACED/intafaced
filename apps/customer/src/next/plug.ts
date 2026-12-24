@@ -592,12 +592,28 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
   | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
+  /**
+   * Margin that goes into such a trade by itself: `each` time no more than `at` is left in it, its result counted, and never more than `most`
+   * in all. Our service watches it, also when no page is open. `off` ends that; what it added stays in the trade.
+   */
+  | { do: 'top up'; market: MarketId; set: { at: Dec; each: Dec; most: Dec } | 'off' }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
+/** A top-up that is switched on for a trade. `added`: what it put in so far. */
+export interface TopUp {
+  at: Dec;
+  each: Dec;
+  most: Dec;
+  added: Dec;
+  /** `watches`: it adds the next time. `waits`: it just did, or couldn't, and starts again once more than the level is left. `spent`: no more goes in. `asks`: one has no answer from the exchange yet. */
+  is: 'watches' | 'waits' | 'spent' | 'asks';
+  /** What became of each, the newest first. */
+  adds: readonly { amount: Dec; time: Time; state: 'sending' | 'added' | 'refused'; why?: string }[];
+}
 export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
-  field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to';
+  field: 'size' | 'price' | 'stop' | 'target' | 'leverage' | 'market' | 'account' | 'to' | 'most';
   words: string;
   /** `stops` means it can't be reviewed. `warns` is shown and can be accepted. */
   weight: 'stops' | 'warns';
@@ -660,6 +676,18 @@ export interface Preview {
     safe?: true;
     before: { margin: Dec; free: Dec };
     after: { margin: Dec; free: Dec } | null;
+  };
+  /**
+   * Only for `top up`: what is `left` in the trade now, its result counted, and what is `free`. `starts` is the price at which no more than the
+   * level is left. `times`: how often it can still add. `ends`: where the exchange closes the trade by force now, after one of them and after all
+   * of them; 'none' is no price, null can't be told.
+   */
+  topUp?: {
+    left: Dec;
+    free: Dec | null;
+    starts: Dec | null;
+    times: number;
+    ends: { now: Dec | 'none' | null; once: Dec | 'none' | null; all: Dec | 'none' | null };
   };
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
@@ -922,6 +950,8 @@ export interface Plug {
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
   changeSince?(from: Time): Live<Change>;
+  /** `fees` of `change(range, 'everything')`, the same sum: it is known long before the rest, which waits for the prices of every coin. */
+  fees?(range: Range): Live<Dec>;
   /** The first moment that `worth` and `change` of everything can reach back to: they had something here, and it is known what. Null: nothing yet. */
   began?: Live<Time | null>;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
@@ -983,6 +1013,8 @@ export interface Plug {
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
    */
   marginFor?(market: MarketId, price: Dec): { change: 'add' | 'take'; amount: Dec } | null;
+  /** Whether margin goes into this trade by itself. Null: it doesn't. */
+  topUp?(market: MarketId): Live<TopUp | null>;
   /** With `after`, as if that draft had gone through: while an order is being looked at, it is exactly what can hurt. */
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */

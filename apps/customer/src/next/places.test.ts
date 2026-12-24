@@ -176,6 +176,7 @@ describe('an address from before', () => {
     ['/bank/cards', { room: 'money' }],
     ['/uc/withdraw/address', { room: 'money', part: 'withdraw' }],
     ['/notifications', { room: 'account' }],
+    ['/uc/safe?at=codes', { room: 'account', part: 'codes' }],
     ['/uc/safe/all', { room: 'account', part: 'security' }],
     ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
     ['/support/requests/0198', { room: 'account', part: 'support' }],

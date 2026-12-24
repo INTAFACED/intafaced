@@ -135,7 +135,7 @@ export function namedIn(plug: Plug, text: string, deed = false): readonly Asset[
   return last.found;
 }
 
-export type Deed = 'buy' | 'sell' | 'long' | 'short' | 'close' | 'stop' | 'target' | 'withdraw' | 'send' | 'add' | 'alert';
+export type Deed = 'margin' | 'buy' | 'sell' | 'long' | 'short' | 'close' | 'stop' | 'target' | 'withdraw' | 'send' | 'add' | 'alert';
 export interface Opens {
   deed: Deed;
   title: string;
@@ -179,7 +179,9 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
       .replace(/[’‘]/g, "'")
       .replace(/[.!?]+$/, ''),
     t = low.replace(POLITE, '').replace(TURNED, '$2 $1'),
-    hit = DEEDS.find(([, re]) => re.test(t));
+    behind = marginOf(plug, t);
+  if (behind) return [behind];
+  const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
   const [deed, re] = hit,
     later = /^(?:buy|sell|long|short|close|stop|target)$/.test(deed) ? laterIn(t) : [],
@@ -232,6 +234,61 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
         .flatMap((x) => opens(plug, t, deed, rest, x, '').slice(0, 1))
         .map((o) => ({ ...o, which: true as const }))
     : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost);
+}
+const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;
+const ITSELF = /\bauto(?:matic(?:ally)?)?\b|\b(?:by|on) (?:itself|its own)\b|\bitself\b/;
+const ENDED = /^(?:stop|end|cancel|disable|remove|no(?: more)?|(?:switch|turn) off)\b|\boff$/;
+const MUCH = String.raw`\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.%x])`;
+/** The same number, said before or after the word that names it. */
+const numberBy = (t: string, before: string, after: string): Dec | null => {
+  const hit = new RegExp(String.raw`\b(?:${before})\s*${MUCH}`).exec(t) ?? new RegExp(String.raw`${MUCH}\s*(?:${after})\b`).exec(t);
+  return hit ? (hit[2] ? mul(hit[1]!, '1000', 'half-up') : hit[1]!) : null;
+};
+/** "Auto top up eth", "eth margin": the money behind a trade that is open. Null: the sentence is about something else. */
+function marginOf(plug: Plug, t: string): Opens | null {
+  const self = TOPS.test(t) && (ITSELF.test(t) || ENDED.test(t)),
+    auto = /\bmargin\b/.test(t) && ITSELF.test(t);
+  if (!self && !auto && !/^(?:(?:the )?margin (?:of|on|behind|in)\b.*|\S+ margin)$/.test(t)) return null;
+  // Every word that says what to do goes, and the name stays: "stop topping sol up".
+  const said = t.replace(/\btop-?ups?\b|\b(?:top(?:s|ping)?|ups?|let|auto|itself|own|margin|adds?|max|most|left)\b/g, ' '),
+    a = namedIn(plug, said, true)[0] ?? null,
+    p = a ? (known(plug.positions.read()) ?? []).find((x) => a.markets.includes(x.market)) : undefined;
+  if (!a || !p) return null;
+  const name = a.name ?? a.symbol,
+    now = plug.topUp?.(p.market).read(),
+    one = { deed: 'margin' as const, asset: a, sign: 'go' };
+  if (!self && !auto)
+    return {
+      ...one,
+      title: `The margin of your ${name} ${p.side}`,
+      note: 'put more in, or take some out',
+      page: { k: 'margin', id: a.id, market: p.market },
+      verb: 'Change it',
+    };
+  if (ENDED.test(t) && now && 'value' in now && now.value)
+    return {
+      ...one,
+      title: `Stop topping ${name} up`,
+      note: 'what was added stays in the trade',
+      page: { k: 'sure', draft: { do: 'top up', market: p.market, set: 'off' } },
+      verb: 'Review',
+    };
+  const at = numberBy(t, 'at|below|under|to|reaches', '(?:is |are )?left'),
+    each = numberBy(t, 'adds?|adding|puts?|with|by', 'each|every time|a time|per time'),
+    most = numberBy(t, 'max(?:imum)?|at most|up to|no more than|limit', 'max|in all|in total|total');
+  return {
+    ...one,
+    title: `Let ${name} top itself up`,
+    note: 'each time too little is left in the trade',
+    page: {
+      k: 'margin',
+      id: a.id,
+      market: p.market,
+      way: 'self',
+      ...(at || each || most ? { top: { ...(at ? { at } : {}), ...(each ? { each } : {}), ...(most ? { most } : {}) } } : {}),
+    },
+    verb: 'Set it',
+  };
 }
 /** Before a number they say what it is: a price, a multiple, a loss. Then it isn't what the trade is worth. */
 const NAMES = /^(?:at|@|limit|entry|stop|stop-?loss|loss|sl|target|profit|tp|lev|leverage|x|risk)$/;
@@ -506,6 +563,9 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     ];
   };
   switch (deed) {
+    // `marginOf` answered that one already.
+    case 'margin':
+      return [];
     case 'buy': {
       if (t.startsWith('get') && !a) return [];
       if (!a) return [of(deed, null, 'Buy a coin', 'Pick one, then say how much.', { k: 'markets', buy: true }, 'Pick a coin', 'in')];

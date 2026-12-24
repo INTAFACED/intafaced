@@ -1215,7 +1215,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const wrapped of latestEntryPerOrder(raw)) {
       const order = obj(wrapped.order, 'historical order.order');
       const venueStatus = str(wrapped.status, 'historical order status');
-      const status = mapOrderStatus(venueStatus);
+      const status = endOf(venueStatus, order);
       const one = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
       const entry = entryOf.get(String(order.oid));
       read.push({
@@ -1300,7 +1300,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const said = obj(wrapped.order, 'orderStatus.order.order');
     const lostTrigger = said.isTrigger !== true && said.triggerCondition === FIRED;
     const raw = withTrigger(wrapped, lostTrigger ? await this.placedTrigger(account, String(int(said.oid, 'oid'))) : undefined);
-    const status = mapOrderStatus(venueStatus);
+    const status = endOf(venueStatus, raw);
     const asSent = withCancelReason(
       await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
@@ -2439,6 +2439,18 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
   if (venueStatus === 'rejected' || venueStatus.endsWith('Rejected')) return 'rejected';
   if (venueStatus === 'canceled' || venueStatus.endsWith('Canceled') || venueStatus === 'scheduledCancel') return 'canceled';
   throw new Error(`venue order status "${venueStatus}" is not one this adapter knows`);
+}
+
+/**
+ * External: an order that trades at once or not at all is `filled` to the venue as soon as a part of it traded, with the rest still in
+ * its `sz` (its test network, 25 Dec 2026: 1.07 of 1.61). That rest is gone, so the order says so. One that only closes isn't meant:
+ * it trades no more than the position it closes.
+ */
+function endOf(venueStatus: string, order: { [key: string]: Json }): VenueOrderStatus {
+  const status = mapOrderStatus(venueStatus);
+  return status === 'filled' && order.tif === 'Ioc' && order.reduceOnly !== true && compare(amt(order.sz, 'sz'), ZERO) > 0
+    ? 'canceled'
+    : status;
 }
 
 /**

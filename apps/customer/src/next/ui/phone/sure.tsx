@@ -1,19 +1,20 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { tellPressed } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
+import { topUpRows, topUpTitle } from '../columns/top-up.ts';
 import { useMust } from '../columns/must.ts';
-import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
+import { GOING, arrives, closesWhat, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
@@ -25,7 +26,7 @@ import { askReview, useOn, useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
-const TITLE = (d: Draft, b: string, spot: boolean): string => {
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string => {
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
@@ -46,11 +47,13 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
-      return 'Close everything';
+      return closesWhat(d, name);
     case 'leverage':
       return 'Change the leverage';
     case 'margin':
       return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
+    case 'top up':
+      return topUpTitle(d, b);
     default:
       return 'Send it';
   }
@@ -164,10 +167,11 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
   };
   const v = r?.preview,
     own = v ? marginRows(m, v) : null,
+    tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
     cuts = useCuts(draft, v),
-    title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
+    title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
     value === null ? null : (
@@ -219,7 +223,9 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
           {target.at ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>) : null}
-          {own ? (
+          {tops ? (
+            tops.map(([name, value]) => <Fragment key={name}>{fact(name, value)}</Fragment>)
+          ) : own ? (
             <>
               <div className="fct head">
                 <span>Your money</span>

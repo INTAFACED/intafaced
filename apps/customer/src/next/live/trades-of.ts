@@ -5,6 +5,9 @@ import type { Trade } from '../plug';
 
 const size = (value: Scaled) => (value < ZERO ? -value : value);
 
+// One fill can end a trade and begin the next. Round the new share towards zero and leave the remainder with the close.
+export const feeForNext = (fee: Scaled, over: Scaled, amount: Scaled): Scaled => (over > ZERO ? (fee * over) / amount : ZERO);
+
 /** A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read. A sum over that time leaves it out. */
 export interface Untold {
   market: string;
@@ -206,8 +209,7 @@ export function walked(
         const before = one.positionBefore;
         const over = ends(one) ? size(one.after) : ZERO;
         const fee = add(one.venueFee, one.builderFee);
-        // one fill can end a trade and begin the next: its fee is shared by size, and both parts are the whole fee
-        const next = over > ZERO ? (fee * over) / one.amount : ZERO;
+        const next = feeForNext(fee, over, one.amount);
         const realised = dec(one.fill.realisedPnl);
         const step = (amount: Scaled, was: Scaled, adds: boolean, cost: Scaled): Step => ({
           fill: one.fill,

@@ -26,6 +26,7 @@ import { laterOf, laterPlaces } from '../../base/later.ts';
 import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
+import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner.tsx';
@@ -216,6 +217,12 @@ export function Dock({
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
+  /** The margin of a trade is set in its form, with what was said already in it. */
+  const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
+    typed.open && !told && move === null && !page && !understood(typed.rows)
+      ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin') ?? null)
+      : null,
+  );
   const stays = useRef(false);
   useEffect(() => {
     if (move === null) return;
@@ -256,6 +263,10 @@ export function Dock({
       leave();
       return;
     }
+    if (form && r === on) {
+      goes(form.page);
+      return;
+    }
     if (!r) return;
     const p = cmd.lead(r);
     if (p) {
@@ -265,7 +276,7 @@ export function Dock({
   };
   // The keyboard pushes the line up instead of covering it.
   const keys = useKeyboard(),
-    one = !!told || move !== null || !!page,
+    one = !!told || move !== null || !!page || !!form,
     rows =
       !typed.open || !typed.text
         ? []
@@ -355,6 +366,16 @@ export function Dock({
                   ) : (
                     <MoneySum page={page} />
                   )}
+                </Answer>
+              ) : form ? (
+                <Answer
+                  face={form.asset ? <Face of={form.asset.symbol} share={form.asset.group === 'stock'} /> : undefined}
+                  title={form.title}
+                  go={form.verb}
+                  press={() => take(on)}
+                  foot="Nothing is sent yet."
+                >
+                  <p className="words">{form.note}</p>
                 </Answer>
               ) : null}
               {rows.length ? (

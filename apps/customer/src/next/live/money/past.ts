@@ -103,11 +103,20 @@ export function madeOf(records: readonly (readonly { readonly at: string; readon
   return [...by].map(([at, until]) => ({ at, until })).sort((a, b) => a.at - b.at);
 }
 
+type Priced = (leg: Pick<Leg, 'asset' | 'amount'>) => Scaled | null;
+/** What a leg of a move was worth when it moved. A coin that was bought or sold for dollars says it itself. */
+const worthIn =
+  (one: Moved, price: PastIn['price']): Priced =>
+  (leg) =>
+    worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
+/** What a move cost in dollars. */
+const feeOf = (one: Moved, price: PastIn['price'], only?: PastIn['only']): Scaled | null =>
+  one.fee && (!only || only.includes(one.fee.where)) ? worthIn(one, price)(one.fee) : ZERO;
 /** What one move was worth in dollars, by what it was. Null where a price of that moment isn't known. */
 export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only']): Parts | null {
-  const worth = (leg: Leg) => worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at)));
+  const worth = worthIn(one, price);
   const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
-  const fee = one.fee && (!only || only.includes(one.fee.where)) ? worth(one.fee) : ZERO;
+  const fee = feeOf(one, price, only);
   if (fee === null) return null;
   const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
   if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap') return parts;
@@ -279,8 +288,7 @@ export interface WayKept {
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
   const { drift } = all;
-  // the exchange ends its record with this very moment, which `now` already is
-  const made = all.made.filter(({ at }) => at <= all.now - 30_000).reverse();
+  const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
   const told = all.has.every((one) => one.value !== undefined);
   const { moved, known, price, only, paid = price } = all;
@@ -299,6 +307,9 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   return { moments: [...moments.reverse(), now], note: all.notes?.length ? all.notes.join(' ') : null, stopped };
 }
 
+/** The moments that the exchange recorded. It ends its record with this very moment, which `now` already is. */
+const recordedOf = ({ made, now }: Pick<PastIn, 'made' | 'now'>) => made.filter(({ at }) => at <= now - 30_000);
+
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 /** The moments of a range: from the last one recorded before it, or the first of all, until now. */
 export const within = (past: Past, range: keyof typeof LONG): readonly Moment[] => sinceRange(past.moments, range);
@@ -310,6 +321,29 @@ export function sinceRange<T extends { readonly t: Time }>(moments: readonly T[]
       moments.findLastIndex((one) => one.t <= start),
     ),
   );
+}
+
+/**
+ * `fees` of a range's change, before anybody knows what the coins cost at its first moment: the fees are the only part that needs no such price. That
+ * first moment is one the exchange recorded or one worked out between two of its records. Null: a fee lies in that gap, or a part isn't known so far
+ * back, and then only the whole past can tell which moment it is. Null as well where a move is missing from the lists: its fee is missing too.
+ */
+export function feesBefore(
+  all: Pick<PastIn, 'now' | 'made' | 'moved' | 'known' | 'drift'> & { readonly paid: PastIn['price'] },
+  range: keyof typeof LONG,
+): Scaled | null {
+  const from = all.now - LONG[range] * 86_400_000;
+  const records = recordedOf(all);
+  const first = records.findLast(({ at }) => at <= from) ?? records[0];
+  if (!first || all.drift === null || all.known.some((one) => one.from > first.at)) return null;
+  let fees = ZERO;
+  for (const one of all.moved) {
+    if (one.at <= first.at || !one.fee) continue;
+    const cost = one.at <= from ? null : feeOf(one, all.paid);
+    if (cost === null) return null;
+    fees = sub(fees, cost);
+  }
+  return fees;
 }
 
 const MINUTE = 60_000;
