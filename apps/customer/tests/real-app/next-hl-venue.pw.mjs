@@ -1,6 +1,7 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
+import { marginOf } from './next-coins.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { hyperliquidForThisFile, sameDecimal } from './venue.mjs';
 import {
@@ -14,11 +15,11 @@ import {
   closeHalf,
   feeShown,
   fillTicket,
-  marginOf,
   numbersIn,
   openToTrade,
   ordersShown,
   positionsShown,
+  readyToTrade,
   reverse,
   review,
   send,
@@ -279,6 +280,7 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
 
   await quiet();
   await page.goto('/trade/futures');
+  await readyToTrade(page);
   await reviewedAndSent(page, closeAll(page, SYMBOL), [size]);
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
   await madeAndCost(page, owner, { before, began });

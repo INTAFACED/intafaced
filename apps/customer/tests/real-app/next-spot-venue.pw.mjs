@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { coinsOnRecord, reviewCoin } from './next-coins.mjs';
+import { allowUntil, coinsOnRecord, reviewCoin } from './next-coins.mjs';
 import { expectFront, openToTrade } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { toUnits } from './stack.mjs';
@@ -70,11 +70,12 @@ test('dollars that lie with the futures become one balance where the purchase st
   const before = signed();
   await page.getByRole('button', { name: /^Use one balance for coins and futures/ }).click();
 
-  const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
-  await expect(review, 'the purchase goes on').toBeVisible({ timeout: 60_000 });
-  expect((await read('/account-mode')).mode).toBe('unified');
+  await expect.poll(async () => (await read('/account-mode')).mode, { timeout: 60_000 }).toBe('unified');
+  await expect(page.getByText(/lies on the futures side/)).toHaveCount(0, { timeout: 60_000 });
   expect(signed() - before, 'the wallet was asked once').toBe(1);
-  await expect(pays).toHaveValue('200');
+  const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
+  await allowUntil(page, review, new Set());
+  await expect(pays, 'the purchase goes on with what was typed').toHaveValue('200');
   await review.click();
   const hold = page.getByRole('button', { name: /^Hold to buy .*BTC/i });
   await expect(hold).toBeEnabled();
