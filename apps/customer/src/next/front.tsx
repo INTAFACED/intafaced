@@ -25,6 +25,8 @@ const Desk = lazy(LOADS.desk),
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
 const NARROW = 600;
+/** How long the page that stands has the line and the processor for itself. */
+const NEXT_MS = 4_000;
 const PHONE_PAGE = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
 const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
@@ -73,6 +75,12 @@ export function Front({ plug }: { plug: Plug }) {
   const ahead = useCallback((room: Visit['room']): void => {
     void (room === 'desk' ? LOADS.desk() : LOADS.home()).catch(() => undefined);
   }, []);
+  // Once this page has had its start, the files of the other one come too: the first press on it then waits for nothing.
+  useEffect(() => {
+    if (now.is === 'phone') return;
+    const soon = setTimeout(() => ahead(now.is === 'desk' ? 'home' : 'desk'), NEXT_MS);
+    return () => clearTimeout(soon);
+  }, [now.is, ahead]);
   const go = useCallback((at: Visit, step: () => void) => {
     const is = productOf(at);
     // The next product is there before the page changes, so nobody looks at an empty one.
