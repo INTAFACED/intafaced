@@ -28,7 +28,10 @@ import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
+import { coinOf } from './orders/words';
 import { createRest } from './rest';
+import * as keptRules from './rest/kept-rules';
+import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
@@ -239,6 +242,34 @@ const waiting = createWaits({
   send: orders.send,
   from: [orders.looks],
 });
+const ownRules = createRules({
+  whose: account.whose,
+  loss: keptRules.loss,
+  pause: keptRules.pause,
+  count: keptRules.count,
+  again: keptRules.again,
+  owner: () => owner.read().address,
+  api: () => api.read(),
+  orders: account.orders,
+  positions: account.positions,
+  names(id) {
+    const now = market.markets.read();
+    const one = 'value' in now ? now.value.find((each) => each.id === id) : undefined;
+    return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
+  },
+  review: orders.review,
+  send: orders.send,
+  ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
+  async became(id) {
+    const { address } = owner.read();
+    const answer = address ? await venueApi(api.read()).orderByClientId(address, id) : null;
+    return answer?.ok ? answer.data.value : null;
+  },
+  watched() {
+    const now = access.now.read();
+    return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
+  },
+});
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
@@ -293,7 +324,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
-  rest: createRest(trades, orders.preview),
+  rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send: (reviewed) =>
     (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {

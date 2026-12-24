@@ -43,7 +43,10 @@ export interface Entry {
   worst: Dec | null;
   best: Dec | null;
   /** How it kept to the plan, worst first. Empty: it kept to it. */
-  slips: readonly { kind: 'no stop' | 'stop moved away' | 'too soon after a loss' | 'over the day’s limit' | 'lost more than planned'; words: string }[];
+  slips: readonly {
+    kind: 'no stop' | 'stop moved away' | 'too soon after a loss' | 'over the day’s limit' | 'lost more than planned';
+    words: string;
+  }[];
   /**
    * Where the result differs from what was said before: `-risk` + `price` + `fees` + `funding` is the result. Null without a stop, or when the
    * fills are missing. `fees` is only what wasn't said before: `feesAre` is its name, "Extra fees", "Fees saved", or "Fees" when it is all of
@@ -136,21 +139,27 @@ export interface Story {
  * because a rule that ends in the heat of the moment is none. Closing, stops, targets and cancels are never held up.
  */
 export interface Rules {
-  /** The most to lose in a day, fees included, from 00:00 UTC. */
+  /**
+   * The most to lose in a day, from 00:00 UTC: closed trades, fees, funding and what open positions moved since then. Once a hard one is
+   * reached, new trades wait until the day is over, also when the loss gets smaller again, and the orders that wait to open something go.
+   */
   dayLoss: Rule<{ most: Dec }>;
   /** A pause after a losing trade. */
   pause: Rule<{ minutes: number }>;
   /** The most new trades. */
   count: Rule<{ hour: number | null; day: number | null }>;
+  /** Done for now: no new trades until this moment. It can be made later, never sooner. Null: not done. */
+  done: Time | null;
   today: {
     /** Lost so far, positive; "0" when up. Null: it couldn't be read. That is never "nothing lost", and a hard rule then holds. */
     lost: Dec | null;
-    trades: { hour: number; day: number };
+    /** New trades so far. Null: nobody counted them, because no rule asks for it, or they couldn't be read. */
+    trades: { hour: number; day: number } | null;
     /** When the day begins again. */
     until: Time;
   };
   /** The rule that is met now. `holds`: new trades are refused. Otherwise it only warns. */
-  met: { rule: 'dayLoss' | 'pause' | 'count'; holds: boolean; words: string; until: Time } | null;
+  met: { rule: 'dayLoss' | 'pause' | 'count' | 'done'; holds: boolean; words: string; until: Time } | null;
 }
 export interface Rule<T> {
   now: (T & { hard: boolean }) | null;
@@ -295,7 +304,14 @@ export interface Talk {
   title: string;
   about: About;
   state: 'waits for us' | 'waits for you' | 'solved' | 'closed';
-  lines: readonly { id: string; at: Time; by: 'you' | 'us' | 'system'; name: string | null; words: string; state: 'sent' | 'sending' | 'unanswered' }[];
+  lines: readonly {
+    id: string;
+    at: Time;
+    by: 'you' | 'us' | 'system';
+    name: string | null;
+    words: string;
+    state: 'sent' | 'sending' | 'unanswered';
+  }[];
   /** Until when our people may look at the account for this, and what they looked at. Nobody can without a yes. */
   look: { until: Time | null; seen: readonly { at: Time; words: string }[] };
   /** When somebody will answer, if we have promised that. Null: we haven't, so nobody says a time. */
@@ -308,7 +324,13 @@ export interface Told {
   /** The answer in one line: "$7,353.97 can't leave yet". */
   title: string;
   /** What it is made of. Exact, each from the field that answers it everywhere else. */
-  lines: readonly { words: string; amount?: Dec; text?: string; bad?: boolean; /** Where it lies in the whole, from 0 to 1, so that a screen can draw it without a sum. */ part?: readonly [number, number] }[];
+  lines: readonly {
+    words: string;
+    amount?: Dec;
+    text?: string;
+    bad?: boolean;
+    /** Where it lies in the whole, from 0 to 1, so that a screen can draw it without a sum. */ part?: readonly [number, number];
+  }[];
   /** The days of the time that was asked about, the oldest first; null where nothing closed. */
   days?: readonly { words: string; amount: Dec | null }[];
   go: Topic['go'];
@@ -341,7 +363,14 @@ export interface Status {
   words: string; // "Everything works"
   parts: readonly { name: string; is: 'fine' | 'trouble' | 'down' | 'not known'; at: Time | null }[];
   /** What is broken now, what is planned, and changes to rules or fees before they count. */
-  notes: readonly { id: string; kind: 'broken' | 'planned' | 'change'; words: string; from: Time; until: Time | null; updates: readonly { at: Time; words: string }[] }[];
+  notes: readonly {
+    id: string;
+    kind: 'broken' | 'planned' | 'change';
+    words: string;
+    from: Time;
+    until: Time | null;
+    updates: readonly { at: Time; words: string }[];
+  }[];
 }
 
 // ---------------------------------------------------------------- orders
@@ -353,8 +382,19 @@ export type RestOrder =
   | { do: 'rule'; dayLoss: { most: Dec; hard: boolean } | null }
   | { do: 'rule'; pause: { minutes: number; hard: boolean } | null }
   | { do: 'rule'; count: { hour: number | null; day: number | null; hard: boolean } | null }
+  /**
+   * No new trades until then, at most 24 hours from now. It counts at once and can't be made shorter. The orders that wait to open
+   * something are cancelled, and the answer says what became of each that didn't go. Stops, targets and every way out stay.
+   */
+  | { do: 'done'; until: Time }
   // agents
-  | { do: 'make agent'; name: string; job: Job; limits: Limits; /** Its key in `person.keys`, made first. It ends with the agent. */ key?: string }
+  | {
+      do: 'make agent';
+      name: string;
+      job: Job;
+      limits: Limits;
+      /** Its key in `person.keys`, made first. It ends with the agent. */ key?: string;
+    }
   | { do: 'change limits'; agent: string; limits: Partial<Limits> }
   /** No more orders, at once and before anything else. Its waiting entries go. `keep` leaves its positions with their stops; `close` closes them too. */
   | { do: 'stop agent'; agent: string | 'all'; positions: 'keep' | 'close' }

@@ -810,6 +810,42 @@ describe('the stop its owner asked for', () => {
     expect(preview.ifStop).toBeNull();
   });
 
+  // Catches: a limit that somebody gets past, one that shuts the way out, and one that only warns and stops all the same.
+  it('opens nothing under a rule of the own that holds, and closes and protects all the same', async () => {
+    const w = world();
+    const said = { loss: null as object | null, pause: null as object | null };
+    const call = w.api.call.getMockImplementation()!;
+    const answer = (data: object | null) => (data ? { ok: true, data } : { ok: false, reason: 'error', message: 'It could not be read.' });
+    w.api.call.mockImplementation((async (record: { name: string }, input: never) =>
+      record.name === 'trade.dailyLoss.get'
+        ? answer(said.loss)
+        : record.name === 'trade.coolDown.get'
+          ? answer(said.pause)
+          : call(record, input)) as never);
+    const free = { active: null, today: null, cooling: null, held: null };
+    const day = (mode: string, loss: string | null) => ({
+      active: { mode, limit: '500' },
+      today: { loss, reached: true, resetsAt: '2030-01-01T00:00:00.000Z' },
+    });
+    const refused = async () => {
+      const made = await w.tab().review(buy());
+      return 'refused' in made ? made.refused : (made.preview.problems.find((one) => one.field === 'account')?.weight ?? null);
+    };
+    Object.assign(said, { loss: free, pause: free });
+    expect(await refused()).toBeNull();
+    said.loss = day('advisory', '520');
+    expect(await refused()).toBe('warns');
+    said.loss = day('blocking', '320');
+    expect(await refused()).toBe('trade.daily_loss_limit_reached');
+    said.loss = null;
+    expect(await refused()).toBe('warns');
+    Object.assign(said, { loss: free, pause: { ...free, held: { until: '2030-01-01T00:00:00.000Z' } } });
+    expect(await refused()).toBe('trade.trading_done');
+    w.state.position = { side: 'long', size: '1' };
+    expect(await w.tab().review({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' })).toHaveProperty('preview');
+    expect(await w.tab().review({ do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' })).toHaveProperty('preview');
+  });
+
   it('is refused where the exchange itself would close the trade before it, whatever our own sum says', async () => {
     const w = world();
     const end = (value: string) =>
