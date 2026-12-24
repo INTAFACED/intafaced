@@ -1,3 +1,4 @@
+import { idea, useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The dock: one piece of glass under the thumb. The line that takes what you type or say, and the four rooms. When the page is pushed up it
  * draws together to one row and lets the page be seen; when the page comes down again it opens. While somebody types it grows upwards with
@@ -190,6 +191,12 @@ export function Dock({
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!,
     would = useContext(WouldIs);
+  const suggestion = useExample(plug);
+  useFirstLine(plug, (text) => {
+    if (!cmd.c.read().open) cmd.c.open();
+    cmd.c.type(text);
+    delete box.current?.dataset['small'];
+  });
   // Words that are exactly the name of a page open that page, whatever else they could mean.
   const said = typed.text.trim().toLowerCase(),
     exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
@@ -353,9 +360,7 @@ export function Dock({
                   <FoundRow key={r.id} id={lists ? `${LIST}-${i}` : undefined} r={r} on={!one && r === on} press={() => take(r)} />
                 ))
               ) : one ? null : typed.text ? (
-                <p className="words">
-                  {typed.hint ?? (typed.loading ? 'Reading…' : 'I don’t understand that yet. Say it like “close half of btc”.')}
-                </p>
+                <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
               ) : (
                 <Ideas
                   plug={plug}
@@ -380,7 +385,7 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder="Search, or say it: “close half of btc”"
+              placeholder={`Search, or say it: “${suggestion}”`}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
@@ -470,6 +475,8 @@ function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page
       who = known(plug.money?.people.read())?.find((x) => x.name)?.name,
       quote = known(plug.quotes.read())?.['BTC-PERP']?.mark,
       out: [string, string][] = [];
+    if (trade) out.push(['can I walk away?', 'check your exits'], ['what if everything falls 10%', 'see where each trade ends']);
+    else if (idea(plug)) out.push([idea(plug)!, 'size from what you could lose']);
     if (trade) out.push([`close half of ${baseOf(plug, trade.market).toLowerCase()}`, 'a part of your trade']);
     if (who) out.push([`send 20 to ${who.toLowerCase()}`, 'money to a person']);
     if (coin) out.push([`sell half of my ${(coin.name ?? coin.asset).toLowerCase()}`, 'a coin you own']);

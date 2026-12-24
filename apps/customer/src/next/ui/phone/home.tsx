@@ -1,3 +1,6 @@
+import { useFirst } from '../first/entry.ts';
+import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
+import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
@@ -288,16 +291,27 @@ const worthOf = (all: readonly { asset: string; value: Dec | null }[], asset: st
   all.reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
 
 export function PhoneHome(): JSX.Element {
+  const first = useFirst();
+  return (
+    <FirstHome first={first}>
+      <PhoneBody first={first} />
+    </FirstHome>
+  );
+}
+function PhoneBody({ first }: { first: ReturnType<typeof useFirst> }): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     [all, show] = useState(false),
-    fresh = useFresh();
+    draft = useFresh(),
+    fresh = reading ? null : draft;
+
   useLines(plug);
   useLeft();
-  const need = needs(plug),
+  const need = reading ? [] : needs(plug),
     holdings = known(plug.holdings.read()),
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
-    next = soon(plug),
+    next = reading?.snapshot ? [] : soon(plug),
     /** Nobody is signed in: Home then holds what anybody may see, and no empty place for what it can't know. */
     visits = who?.as === 'visitor',
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
@@ -315,13 +329,13 @@ export function PhoneHome(): JSX.Element {
   );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
-    visits || (holdings && !coins.length && !trades.length)
+    visits || (holdings && positions && !coins.length && !trades.length)
       ? biggest(known(plug.daily?.assets.read()) ?? [], (a) => toPixel(known(plug.daily?.board?.read())?.rows[a.id]?.volume ?? '0')).slice(
           0,
           6,
         )
       : [];
-  const first = start.length ? (
+  const firstCoins = start.length ? (
     <Pane className="first" label={visits ? 'Traded most' : 'Buy your first coin'}>
       <Title more={<span className="dim">24h</span>}>{visits ? 'Traded most' : 'Buy your first coin'}</Title>
       {start.map((a) => (
@@ -330,18 +344,39 @@ export function PhoneHome(): JSX.Element {
     </Pane>
   ) : null;
   return (
-    <div className="home">
-      <Top plug={plug} visitor={visits} />
+    <div className={reading ? 'home ft-reading' : 'home'}>
+      <Top plug={reading?.original ?? plug} visitor={visits} />
       {visits ? (
         <Today />
+      ) : reading ? (
+        <>
+          <ReadLine phone />
+          <Pane label="What needs you">
+            <Finding phone />
+          </Pane>
+        </>
+      ) : first.visible ? (
+        <>
+          <Pane label="Your trades" className="ft-entry">
+            <Welcome first={first} phone />
+          </Pane>
+          <Pane label="Play money">
+            <Balance />
+          </Pane>
+        </>
       ) : (
         <>
           <Scrub />
-          <Presses />
-          <Needs all={need} trades={trades.length > 0} />
-          <Received />
+          {!first.previewing ? <Presses /> : null}
+          {first.available && !first.previewing ? (
+            <button type="button" className="press quiet ft-reopen" onClick={first.back}>
+              First look
+            </button>
+          ) : null}
+          {!first.previewing ? <Needs all={need} trades={trades.length > 0} /> : null}
         </>
       )}
+      {!visits && !reading && !first.previewing ? <Received /> : null}
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -360,8 +395,8 @@ export function PhoneHome(): JSX.Element {
           ) : null}
         </Pane>
       ) : null}
-      {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
-      {visits ? null : first}
+      {!reading && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
+      {visits || first.previewing || reading || first.visible ? null : firstCoins}
       {noCoins ? (
         <Pane label="What you own">
           <Title>What you own</Title>
@@ -393,7 +428,7 @@ export function PhoneHome(): JSX.Element {
         </Pane>
       ) : null}
       <Watch mine={mine} />
-      {visits ? first : null}
+      {visits ? firstCoins : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
           <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
@@ -529,7 +564,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         ))}
       </Pane>
     );
-  if (why && (trades || !todo.length || /^Reading|right now\.$/.test(why)))
+  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
     return (
       <Pane className="needs" label="Your account">
         <Title>Your account</Title>
@@ -612,6 +647,7 @@ const Have = memo(function Have({
   where: 'wallet' | 'trading' | 'spending' | null;
   name: string;
 }): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     lies = (x: Holding): boolean => x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
     all = (
@@ -677,7 +713,7 @@ const Have = memo(function Have({
     />
   );
   // Only what the engine can really do with it: a coin in the wallet is sold there only where it sells from the wallet.
-  return usd ? (
+  return usd || reading?.snapshot ? (
     line
   ) : (
     <Swipe
@@ -766,8 +802,13 @@ function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn
 }
 
 function Sum(): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     a = useSaid(plug.account, (x) => x.openProfit);
+  if (reading?.project && reading.account && reading.answer?.trades) {
+    const amount = add(reading.account.openProfit, reading.answer.trades);
+    return <span className={tone(amount)}>{cash(amount, true)}</span>;
+  }
   return (
     <At
       of={(t) =>
@@ -785,6 +826,8 @@ function Sum(): JSX.Element {
   );
 }
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
+  const reading = useReading(),
+    projected = reading?.projected(id);
   const plug = usePlug(),
     p = useSaid(plug.positions, (l) =>
       l
@@ -796,11 +839,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     )?.find((x) => x.market === id),
     b = baseOf(plug, id),
     then = useWould((t) => t.trades.get(id));
-  if (then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
+  if (!reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   const line = (
     <Line
-      to={coinOf(plug, id)}
-      className={p?.guardsRead === 'unknown' ? 'trade unread' : 'trade'}
+      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      className={'trade' + (p?.guardsRead === 'unknown' ? ' unread' : '') + (reading?.focus?.market === id ? ' ft-chosen' : '')}
       face={<Face of={b} share={isShare(plug, id)} />}
       name={
         <>
@@ -817,12 +860,26 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           ''
         )
       }
-      mid={<Track id={id} />}
-      b={<At of={(t) => tradeMade(t, id)}>{p ? <span className={tone(p.profit)}>{trim(p.profit, true)}</span> : '–'}</At>}
-      d={<At of={(t) => tradeShare(t, id)}>{p?.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}</At>}
+      mid={<Track id={id} projected={projected?.price} />}
+      b={
+        <At of={(t) => tradeMade(t, id)}>
+          {projected ? (
+            <span className={tone(projected.profit)}>{trim(projected.profit, true)}</span>
+          ) : p ? (
+            <span className={tone(p.profit)}>{trim(p.profit, true)}</span>
+          ) : (
+            '–'
+          )}
+        </At>
+      }
+      d={
+        <At of={(t) => tradeShare(t, id)}>
+          {projected ? (projected.ends ?? 'projected') : p?.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}
+        </At>
+      }
     />
   );
-  if (!p) return line;
+  if (!p || reading?.snapshot) return line;
   return (
     <Swipe
       acts={[
@@ -892,10 +949,21 @@ function Watch({ mine }: { mine: ReadonlySet<string> }): JSX.Element {
   const plug = usePlug(),
     why = useWhy('The markets', plug.daily?.assets);
   useLive(plug.watchlist);
+  const reading = useReading();
   const ids = [
-    ...new Set([...(known(plug.watchlist.read()) ?? []).map((m) => idOf(plug, m)), 'SP500', 'XYZ100', 'GOLD', 'CL', 'TSLA', 'AAPL', 'ZEC']),
+    ...new Set([
+      ...(reading ? [...mine] : []),
+      ...(known(plug.watchlist.read()) ?? []).map((m) => idOf(plug, m)),
+      'SP500',
+      'XYZ100',
+      'GOLD',
+      'CL',
+      'TSLA',
+      'AAPL',
+      'ZEC',
+    ]),
   ]
-    .filter((id) => !mine.has(id))
+    .filter((id) => !!reading || !mine.has(id))
     .slice(0, 6);
   if (why)
     return (
