@@ -1127,6 +1127,8 @@ export interface UserVenueMarginChange {
 
 export interface AsOf<T> {
   readonly venueId: string;
+  /** Which account was read, where another one can come to stand behind the same address. Answers about two of them are never added up. */
+  readonly account?: string;
   readonly value: T;
   readonly asOf: Date;
   readonly reportedAt?: Date | null;

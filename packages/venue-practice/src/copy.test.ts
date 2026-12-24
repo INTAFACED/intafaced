@@ -404,6 +404,54 @@ describe('nothing is lost and nothing happens twice', () => {
     expect([await coinsOf(w, neighbour), (await positionOf(w, neighbour))?.size]).toEqual([theirs, a('0.03')]);
   });
 
+  // Catches: a page that adds the trades of the account before a copy to those of the copy, because both answer for the same address.
+  it('every answer about an account says which one was read, and a copy and its end change that everywhere at once', async () => {
+    const w = start(rich());
+    const who = person('says which');
+    await send(w, who, buys('0.02'));
+    const { account, owner = account.owner } = { account: who.account };
+    const said = async () => {
+      const { venue } = w;
+      const since = new Date(0);
+      const answers = await Promise.all([
+        venue.balances(account),
+        venue.accountSummary(account),
+        venue.accountMode(account),
+        venue.positionMode(account, BTC),
+        venue.accountHistory(account, 'day'),
+        venue.positions(account),
+        venue.openOrders(account),
+        venue.orderByClientId(account, `0x${'00'.repeat(16)}`),
+        venue.orderHistory(account),
+        venue.fills(account, since, true),
+        venue.fundingPayments(account, since, true),
+        venue.liquidations(account, since),
+        venue.liquidationStatus(account, BTC),
+        venue.leverage(account, BTC),
+        venue.leverageChange(account, BTC, 20_000, 'cross'),
+        venue.scheduledCancel(account),
+        venue.feeStatus(account),
+        venue.builderFeeApproval(account, owner),
+        venue.agents(account),
+        venue.withdrawal(account, '1'),
+        venue.deposits(account),
+        venue.arrivals(account, true),
+        venue.departures(account, true),
+        venue.ownMoves(account, true),
+        venue.marginChange(account, '1'),
+      ]);
+      expect(answers.every((one) => one.asOf instanceof Date)).toBe(true);
+      return [...new Set(answers.map((one) => one.account))];
+    };
+    const asked = await pasted(w, who);
+    expect(await said()).toEqual([asked.stands]);
+    const copy = await allowed(w, who, asked);
+    expect(copy.stands).not.toBe(asked.stands);
+    expect(await said()).toEqual([copy.stands]);
+    expect((await cleared(w, who, copy)).stands).toBe(asked.stands);
+    expect(await said()).toEqual([asked.stands]);
+  });
+
   it('a second address over a copy nobody touched goes back to the account from before both', async () => {
     const w = start(rich());
     const who = person('second');
