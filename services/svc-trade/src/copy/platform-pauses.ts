@@ -14,7 +14,7 @@ import {
 const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
 const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
 
-const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
+const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'dca'] as const;
 
 export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
@@ -206,6 +206,20 @@ export class PlatformPauseDesk {
     return { leaderUserIds, botTypes, symbols, marketIds, symbolOfMarket };
   }
 
+  // How long a symbol stood paused between two moments. Pauses are closed, never deleted, so they tell it themselves.
+  async symbolPausedMs(symbol: string, from: Date, until: Date): Promise<number> {
+    const rows = await this.deps.sql<Array<{ scope_value: string; paused_at: Date; resumed_at: Date | null }>>`
+      SELECT scope_value, paused_at, resumed_at FROM trade.copy_bots_pauses
+       WHERE scope_kind = 'symbol' AND paused_at < ${until.toISOString()}
+         AND (resumed_at IS NULL OR resumed_at > ${from.toISOString()})`;
+    return rows
+      .filter((row) => sameSymbol(row.scope_value, symbol))
+      .reduce((ms, row) => {
+        const end = Math.min((row.resumed_at ?? until).getTime(), until.getTime());
+        return ms + end - Math.max(row.paused_at.getTime(), from.getTime());
+      }, 0);
+  }
+
   async propose(
     principal: Principal,
     input: { requestId: string; op: PauseOp; scope: PauseScopeInput; approvalId: string },
@@ -215,7 +229,7 @@ export class PlatformPauseDesk {
     const approvalId = input.approvalId.trim();
     if (!approvalId) throw new TradeOpsError('approval_missing', 'approval is missing');
     const scope = canonicalScope(input.scope);
-    const ref = await this.resolve(scope);
+    const ref = await this.resolve(input.op, scope);
     const now = this.deps.now();
     return this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`copy-bots-pause:${scope.kind}:${scope.value}`}))`;
@@ -305,13 +319,14 @@ export class PlatformPauseDesk {
     });
   }
 
-  private async resolve(scope: { kind: PauseScopeKind; value: string }): Promise<string | null> {
+  private async resolve(op: PauseOp, scope: { kind: PauseScopeKind; value: string }): Promise<string | null> {
     if (scope.kind === 'lead') {
       const id = await this.deps.leaderUserIdByRef(scope.value);
       if (!id) throw new TradeOpsError('copy_bots_lead_not_found', 'No lead has this listing reference.');
       return id;
     }
-    if (scope.kind === 'symbol') {
+    // A market that has left the venue since can still be resumed.
+    if (scope.kind === 'symbol' && op === 'pause') {
       const id = await this.deps.marketIdBySymbol(scope.value);
       if (!id) throw new TradeOpsError('copy_bots_symbol_not_found', `No market ${scope.value} exists.`);
       return id;
@@ -336,10 +351,11 @@ export class PlatformPauseDesk {
 
 const symbolKey = (symbol: string) => symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+export const sameSymbol = (a: string, b: string): boolean => symbolKey(a) === symbolKey(b);
+
 function haltedSymbol(snapshot: PauseSnapshot, ref: string | null | undefined): string | null {
   if (!ref) return null;
-  const key = symbolKey(ref);
-  for (const symbol of snapshot.symbols) if (symbolKey(symbol) === key) return symbol;
+  for (const symbol of snapshot.symbols) if (sameSymbol(symbol, ref)) return symbol;
   return null;
 }
 
