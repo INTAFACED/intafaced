@@ -106,7 +106,7 @@ export class AuthKeyRing {
     this.activatedAt = active?.activated_at ?? null;
   }
 
-  start(everyMs = 30_000): void {
+  start(everyMs = 5000): void {
     this.timer = setInterval(() => void this.refresh().catch(() => undefined), everyMs);
     this.timer.unref();
   }

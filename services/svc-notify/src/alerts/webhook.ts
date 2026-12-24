@@ -367,18 +367,8 @@ const mapDelivery = (r: DeliveryRow): WebhookDelivery => ({
   createdAt: r.created_at,
 });
 
-const WEBHOOK_EMPTY_CACHE_MS = 15_000;
-
 export class PostgresAlertWebhookStore implements AlertWebhookStore {
-  private writeEpoch = 0;
-  private emptyClaim: { until: number; atMs: number; epoch: number } | null = null;
-  private earliestPendingAtMs: number | null = null;
-
   constructor(private readonly sql: Sql) {}
-
-  private notePendingAt(ms: number): void {
-    this.earliestPendingAtMs = this.earliestPendingAtMs === null ? ms : Math.min(this.earliestPendingAtMs, ms);
-  }
 
   async enqueue(input: {
     alertId: string;
@@ -393,24 +383,9 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
       VALUES (${input.alertId}, ${input.seq}, ${input.userId}, ${input.url}, ${this.sql.json(input.body as never)}, 'pending', ${input.at}, ${input.at}, ${input.at})
       ON CONFLICT (alert_id, seq) DO NOTHING
     `;
-    this.writeEpoch += 1;
-    this.emptyClaim = null;
-    this.notePendingAt(input.at.getTime());
   }
 
   async claimDue(at: Date, limit: number, leaseUntil: Date): Promise<readonly WebhookDelivery[]> {
-    const atMs = at.getTime();
-    if (
-      this.emptyClaim &&
-      this.emptyClaim.epoch === this.writeEpoch &&
-      Date.now() < this.emptyClaim.until &&
-      atMs >= this.emptyClaim.atMs &&
-      atMs - this.emptyClaim.atMs < WEBHOOK_EMPTY_CACHE_MS &&
-      (this.earliestPendingAtMs === null || atMs < this.earliestPendingAtMs)
-    ) {
-      return [];
-    }
-    const startEpoch = this.writeEpoch;
     const rows = await this.sql<DeliveryRow[]>`
       UPDATE notify.alert_webhook_deliveries d
       SET lease_until = ${leaseUntil}
@@ -424,15 +399,6 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
       WHERE d.alert_id = due.alert_id AND d.seq = due.seq
       RETURNING d.alert_id, d.seq, d.user_id, d.url, d.body, d.status, d.attempts, d.next_attempt_at, d.created_at
     `;
-    if (rows.length === 0) {
-      if (this.earliestPendingAtMs !== null && atMs >= this.earliestPendingAtMs) this.earliestPendingAtMs = null;
-      if (startEpoch === this.writeEpoch) {
-        this.emptyClaim = { until: Date.now() + WEBHOOK_EMPTY_CACHE_MS, atMs, epoch: startEpoch };
-      }
-    } else {
-      this.emptyClaim = null;
-      this.notePendingAt(leaseUntil.getTime());
-    }
     return rows.map(mapDelivery);
   }
 
@@ -450,9 +416,6 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
       WHERE alert_id = ${alertId} AND seq = ${seq} AND status = 'pending'
         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(attempts) a WHERE (a->>'n')::int = ${attempt.n})
     `;
-    this.writeEpoch += 1;
-    this.emptyClaim = null;
-    if (status === 'pending' && nextAttemptAt) this.notePendingAt(nextAttemptAt.getTime());
   }
 
   async listFor(userId: string, firings: readonly { alertId: string; seq: number }[]): Promise<readonly WebhookDelivery[]> {

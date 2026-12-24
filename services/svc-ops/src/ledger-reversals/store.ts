@@ -235,12 +235,7 @@ const COLUMNS: Record<keyof ReversalPatch, string> = {
 };
 const PATCH_KEYS = Object.keys(COLUMNS).filter((k): k is keyof ReversalPatch => k in COLUMNS);
 
-const DUE_EMPTY_CACHE_MS = 15_000;
-
 export class SqlReversalStore implements ReversalStore {
-  private writeEpoch = 0;
-  private dueEmpty: { until: number; beforeMs: number; epoch: number } | null = null;
-
   constructor(private readonly sql: Sql) {}
 
   async request(input: NewReversal): Promise<RequestOutcome> {
@@ -276,8 +271,6 @@ export class SqlReversalStore implements ReversalStore {
       if (!row) throw new Error('the reversal intent insert returned no row');
       return { kind: 'created', row };
     });
-    this.writeEpoch += 1;
-    this.dueEmpty = null;
     return outcome;
   }
 
@@ -307,26 +300,10 @@ export class SqlReversalStore implements ReversalStore {
       if (Object.keys(set).length > 0) await tx`UPDATE ops.ledger_reversals SET ${tx(set)} WHERE request_no = ${requestNo}`;
       return { result };
     });
-    if (answer) {
-      this.writeEpoch += 1;
-      this.dueEmpty = null;
-    }
     return answer;
   }
 
   async due(before: string, limit: number) {
-    const beforeMs = Date.parse(before);
-    if (
-      this.dueEmpty &&
-      this.dueEmpty.epoch === this.writeEpoch &&
-      Date.now() < this.dueEmpty.until &&
-      Number.isFinite(beforeMs) &&
-      beforeMs >= this.dueEmpty.beforeMs &&
-      beforeMs - this.dueEmpty.beforeMs < DUE_EMPTY_CACHE_MS
-    ) {
-      return [];
-    }
-    const startEpoch = this.writeEpoch;
     const rows = RequestNoDb.array().parse(
       await this.sql`
       SELECT request_no::text AS request_no FROM ops.ledger_reversals
@@ -335,11 +312,6 @@ export class SqlReversalStore implements ReversalStore {
       LIMIT ${limit}
     `,
     );
-    if (rows.length === 0 && startEpoch === this.writeEpoch && Number.isFinite(beforeMs)) {
-      this.dueEmpty = { until: Date.now() + DUE_EMPTY_CACHE_MS, beforeMs, epoch: startEpoch };
-    } else if (rows.length > 0) {
-      this.dueEmpty = null;
-    }
     return rows.map((r) => r.request_no);
   }
 }

@@ -148,14 +148,7 @@ async function attachBus(): Promise<void> {
 }
 await attachBus();
 
-let wakeCampaignPasses: () => void = () => undefined;
-app.addHook('onResponse', (req, _reply, done) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') wakeCampaignPasses();
-  done();
-});
-
 const passes = startPasses(wiring.passes, (err, name) => app.log.error({ err }, `${name} failed`));
-wakeCampaignPasses = () => passes.wake();
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 for (const warning of wiring.warnings) app.log.warn(warning);
