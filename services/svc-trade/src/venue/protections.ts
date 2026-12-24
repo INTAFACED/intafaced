@@ -199,6 +199,7 @@ export interface ProtectionsDeps {
   readonly entryExits: Pick<VenueEntryExits, 'save' | 'coverParts'>;
   readonly keys?: ServerAgentKeyStore;
   readonly sharedWith?: () => readonly (AgentUse | null)[];
+  readonly waitingExits?: (userId: string, owner: string) => Promise<number>;
   readonly keySeed: string;
   readonly closeSlippageBps: number | null;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
@@ -333,6 +334,7 @@ export class VenueProtections implements AgentUse {
       door: deps.door,
       ...(deps.keys ? { keys: deps.keys } : {}),
       ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}),
+      ...(deps.waitingExits ? { waitingExits: deps.waitingExits } : {}),
       keySeed: deps.keySeed,
       freeze: deps.freeze,
       now: deps.now,

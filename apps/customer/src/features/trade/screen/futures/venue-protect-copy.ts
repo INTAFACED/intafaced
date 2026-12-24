@@ -176,6 +176,11 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     one: 'The same permission runs {count} conditional order on your coins. Revoking cancels it too.',
     other: 'The same permission runs {count} conditional orders on your coins. Revoking cancels them too.',
   },
+  'Revoke review waiting': {
+    one: '{count} stop or target waits for its order to fill. Without this permission our engine doesn’t set it, so the position can stand without it.',
+    other:
+      '{count} stops and targets wait for their orders to fill. Without this permission our engine doesn’t set them, so a position can stand without them.',
+  },
   'Revoke confirm': 'Confirm revoke',
   Move: 'Move',
   'Move busy': 'Another exit order is being sent; try again when it answers.',

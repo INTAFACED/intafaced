@@ -980,7 +980,8 @@ function AgentPermission({ owner }: { owner: string }) {
       protections,
       leaving: new Set(ends.map((p) => p.id.toLowerCase())),
     });
-    return { value: { ends, lost, others: permission.data.otherUses ?? 0, readAt: positions.data.asOf } };
+    const { otherUses: others = 0, waitingExits: waiting = 0 } = permission.data;
+    return { value: { ends, lost, others, waiting, readAt: positions.data.asOf } };
   }
 
   const revokeReview = useSendReview<true, RevokeFacts>({
@@ -992,8 +993,8 @@ function AgentPermission({ owner }: { owner: string }) {
     check: async (was) => {
       const now = await readRevoke();
       if ('why' in now) return now;
-      const said = ({ ends, lost, others }: RevokeFacts) =>
-        JSON.stringify([ends.map((p) => p.id), lost.map((x) => [x.position.symbol, x.covers]), others]);
+      const said = ({ ends, lost, others, waiting }: RevokeFacts) =>
+        JSON.stringify([ends.map((p) => p.id), lost.map((x) => [x.position.symbol, x.covers]), others, waiting]);
       return said(now.value) === said(was) ? 'same' : 'changed';
     },
     send: () => revoke(),

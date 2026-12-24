@@ -11,6 +11,8 @@ import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryRecurringStore } from '../recurring/store.js';
 import { RecurringBuys } from '../recurring/recurring-buys.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
+import { InMemoryEntryExitStore } from './entry-exit-store.js';
+import { VenueEntryExits } from './entry-exits.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
@@ -421,13 +423,20 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
 
   describe('the stops on trades and on coins sign with one agent', () => {
     const both = () => {
-      const base = { door, keys, keySeed: SEED, liveTier: async () => 'full' as const, freeze, now: () => clock };
+      const gates = { liveTier: async () => 'full' as const, freeze, now: () => clock };
+      const exits = new VenueEntryExits({
+        ...gates,
+        door,
+        store: new InMemoryEntryExitStore(),
+        keys: new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock }),
+        notices: { failed: async () => {} },
+        closeSlippageBps: 500,
+      });
+      const waitingExits = (userId: string, of: string) => exits.waitingFor(userId, of);
+      const base = { ...gates, door, keys, keySeed: SEED, waitingExits };
       const protections: VenueProtections = new VenueProtections({
         ...base,
-        entryExits: {
-          save: () => Promise.reject(new Error('no entry exit is saved here')),
-          coverParts: () => ({ save: async () => {}, settle: async () => {} }),
-        },
+        entryExits: exits,
         store: new InMemoryEngineProtectionStore(),
         sharedWith: () => [spot],
         closeSlippageBps: 500,
@@ -437,7 +446,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
         store: new InMemorySpotConditionalStore(),
         sharedWith: () => [protections],
       });
-      return { protections, spot };
+      return { protections, spot, exits };
     };
     const device = async (agentName: string) =>
       signAndSend(
@@ -481,6 +490,19 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
         expect(await names()).toEqual(['trade-session', 'trade-session2']);
       },
     );
+
+    // Catches: a person takes it back on the page of their coins, reads that nothing runs under it, and the stop of a futures order that still waits is never set.
+    it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
+      const { protections, spot, exits } = both();
+      await signAndSend(await protections.prepareAgent(person, owner));
+      const waits = { userId: USER, venueId, owner, entryKey: id('entry'), symbol: ETH, side: 'sell', region: REGION } as const;
+      await exits.save({ ...waits, clientKey: id('stop'), kind: 'stop_loss', triggerPrice: a('90'), triggerSource: 'mark' });
+      for (const one of [spot, protections])
+        expect(await one.agent(person, owner)).toMatchObject({ activeUses: 0, otherUses: 0, waitingExits: 1 });
+      // It isn't cancelled with the permission: it stays on the list, and is set once that is given again.
+      await spot.revokeAgent(person, owner);
+      expect((await exits.list(person, owner)).exits).toMatchObject([{ kind: 'stop_loss', status: 'waiting' }]);
+    });
 
     const old = async () =>
       signAndSend(

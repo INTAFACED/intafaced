@@ -191,6 +191,7 @@ export interface SpotConditionalsDeps {
   readonly store: SpotConditionalStore;
   readonly keys?: ServerAgentKeyStore;
   readonly sharedWith?: () => readonly (AgentUse | null)[];
+  readonly waitingExits?: (userId: string, owner: string) => Promise<number>;
   readonly activeAlgoCount?: (userId: string, owner: string) => Promise<number>;
   readonly cancelAlgosForOwner?: (userId: string, owner: string, reason: string) => Promise<void>;
   readonly keySeed: string;
@@ -414,7 +415,12 @@ export class VenueSpotConditionals implements AgentUse {
           503,
         ),
     };
-    this.rt = new VenueBotRuntime({ ...shared, kind: AGENTS[0], ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}) });
+    this.rt = new VenueBotRuntime({
+      ...shared,
+      kind: AGENTS[0],
+      ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}),
+      ...(deps.waitingExits ? { waitingExits: deps.waitingExits } : {}),
+    });
     this.before = new VenueBotRuntime({ ...shared, kind: AGENTS[1] });
   }
 

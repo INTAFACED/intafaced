@@ -1190,6 +1190,7 @@ export const protectionAgentSchema = z.object({
   needsRenewal: z.boolean().optional(),
   activeUses: z.number().int().nonnegative().optional(),
   otherUses: z.number().int().nonnegative().optional(),
+  waitingExits: z.number().int().nonnegative().optional(),
   revokePending: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;

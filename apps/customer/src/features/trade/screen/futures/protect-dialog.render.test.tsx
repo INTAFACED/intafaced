@@ -39,7 +39,10 @@ const api = {
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: held.backAt, value: held.back } }),
   protections: () => Promise.resolve({ ok: true, data: { protections: mockProtections.list } }),
   protectionAgent: () =>
-    Promise.resolve({ ok: true, data: { agentAddress: OWNER, agentName: 'protections', approved: true, validUntil: null, otherUses: 2 } }),
+    Promise.resolve({
+      ok: true,
+      data: { agentAddress: OWNER, agentName: 'protections', approved: true, validUntil: null, otherUses: 2, waitingExits: 1 },
+    }),
 };
 
 const MARKET: VenueMarket = {
@@ -584,6 +587,9 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(review?.textContent).toContain('Our engine runs 1 exit order under this permission. Revoking cancels it.');
     expect(review?.textContent).toContain('This leaves your long position of 0.3 ETH-PERP with no stop.');
     expect(review?.textContent).toContain('The same permission runs 2 conditional orders on your coins. Revoking cancels them too.');
+    expect(review?.textContent).toContain(
+      '1 stop or target waits for its order to fill. Without this permission our engine doesn’t set it',
+    );
     expect(revokeProtectionAgent).not.toHaveBeenCalled();
     await confirm('Confirm revoke');
     expect(revokeProtectionAgent).toHaveBeenCalledTimes(1);

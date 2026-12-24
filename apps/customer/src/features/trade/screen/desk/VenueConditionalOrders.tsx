@@ -577,6 +577,8 @@ interface SpotRevokeFacts {
   readonly ends: readonly SpotConditionalView[];
   /** How much else signs with this permission: it ends too. */
   readonly others: number;
+  /** Stops and targets of futures orders that haven't filled: nobody sets them without it. */
+  readonly waiting: number;
 }
 
 export function AgentPermission({ owner }: { owner: string }) {
@@ -612,7 +614,8 @@ export function AgentPermission({ owner }: { owner: string }) {
   const readEnds = async (): Promise<SpotRevokeFacts | null> => {
     const [list, permission] = await Promise.all([venue.spotOrders(owner), venue.spotAgent(owner)]);
     if (!list.ok || !permission.ok) return null;
-    return { ends: list.data.orders.filter((o) => LIVE.has(o.status)), others: permission.data.otherUses ?? 0 };
+    const { otherUses: others = 0, waitingExits: waiting = 0 } = permission.data;
+    return { ends: list.data.orders.filter((o) => LIVE.has(o.status)), others, waiting };
   };
   const revokeReview = useSendReview<true, SpotRevokeFacts>({
     scope: `spot-revoke:${owner}`,
@@ -623,7 +626,7 @@ export function AgentPermission({ owner }: { owner: string }) {
     check: async (was) => {
       const now = await readEnds();
       if (!now) return { why: t('Orders unread') };
-      const said = ({ ends, others }: SpotRevokeFacts) => JSON.stringify([ends.map((o) => o.id), others]);
+      const said = ({ ends, others, waiting }: SpotRevokeFacts) => JSON.stringify([ends.map((o) => o.id), others, waiting]);
       return said(now) === said(was) ? 'same' : 'changed';
     },
     send: () => revoke().catch(() => setRefusal({ message: t('Change unknown'), code: null })),
@@ -703,6 +706,7 @@ export function AgentPermission({ owner }: { owner: string }) {
         >
           <p>{revokeReview.shown.ends.length === 0 ? t('Revoke none') : t('Revoke orders', { count: revokeReview.shown.ends.length })}</p>
           {revokeReview.shown.others > 0 ? <p>{t('Revoke others', { count: revokeReview.shown.others })}</p> : null}
+          {revokeReview.shown.waiting > 0 ? <p>{t('Revoke waiting', { count: revokeReview.shown.waiting })}</p> : null}
           <ReviewRows
             rows={revokeReview.shown.ends.map((o) => [o.id, `${t(`kind_${o.kind}`)} ${o.symbol}`, sizeLine(t, o, null), o.quantity])}
           />

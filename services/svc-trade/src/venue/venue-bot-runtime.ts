@@ -59,6 +59,8 @@ export interface AgentUse {
 export interface VenueBotRuntimeDeps {
   readonly kind: ServerAgentKeyKind;
   readonly sharedWith?: () => readonly (AgentUse | null)[];
+  /** How many stops and targets of entries that haven't filled yet need this agent once they do. */
+  readonly waitingExits?: (userId: string, owner: string) => Promise<number>;
   readonly door: UserVenueDoor;
   readonly keys?: ServerAgentKeyStore;
   readonly keySeed: string;
@@ -384,13 +386,16 @@ export class VenueBotRuntime {
     activeUses: number;
     /** What else signs with this agent, and ends with it. */
     otherUses: number;
+    /** What stays on the list without this agent, and isn't set when its entry fills. */
+    waitingExits: number;
     revokePending: boolean;
   }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     const status = await this.keys.statusOnVenue({ userId: spec.principal.userId, kind: this.deps.kind, venue, account });
-    const [activeUses, ...others] = await Promise.all([
+    const [activeUses, waitingExits, ...others] = await Promise.all([
       spec.activeUses(account),
+      this.deps.waitingExits?.(spec.principal.userId, account.owner) ?? 0,
       ...this.sharers().map((one) => one.uses(spec.principal.userId, account.owner)),
     ]);
     const nextGen = status.active
@@ -411,6 +416,7 @@ export class VenueBotRuntime {
       needsRenewal: status.needsRenewal,
       activeUses,
       otherUses: others.reduce((all, one) => all + one, 0),
+      waitingExits,
       revokePending: status.active === null && status.pendingRevoke !== null,
     };
   }
@@ -437,10 +443,10 @@ export class VenueBotRuntime {
   }): Promise<{ readonly revoked: true; readonly agentAddress: string | null; readonly revoke: PreparedAnswer | null }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
-    if (spec.beforeStop) await spec.beforeStop(account);
-    // Asked while the key still signs: what goes on with another one isn't ended.
+    // Asked while the key still signs, because what goes on with another one isn't ended, and first, so that nothing has ended when it fails.
     const ending: AgentUse[] = [];
     for (const one of this.sharers()) if ((await one.uses(spec.principal.userId, account.owner)) > 0) ending.push(one);
+    if (spec.beforeStop) await spec.beforeStop(account);
     const stopped = await this.keys.stopKey(
       { userId: spec.principal.userId, venueId: account.venueId, owner: account.owner, kind: this.deps.kind },
       'user_revoke',
