@@ -1,5 +1,5 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { betaShortcuts, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
@@ -19,6 +19,7 @@ import { VenueReadCallers } from './venue-read-callers.js';
 import { registerInternalVenueDeposits } from './internal-deposits.js';
 import { registerInternalOurFills } from './internal-our-fills.js';
 import { registerInternalRealised } from './internal-realised.js';
+import { installPracticeAccountGate, ownWalletCheck } from './practice-account-gate.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
@@ -214,6 +215,13 @@ export function wireUserVenue(deps: {
   const userVenue = userVenueDoors[0] ?? null;
   const userVenueRouter =
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
+  installPracticeAccountGate(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    doors: userVenueDoors,
+    owns: ownWalletCheck({ connection: walletConnection, signed: userVenueStore, now: Date.now }),
+  });
   registerInternalVenueDeposits(app, { door: userVenue, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
   registerInternalOurFills(app, {
     fills: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
