@@ -685,7 +685,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     [ends, setEnds] = useState<number | null>(null);
   useOnLayout([move === null, s.open], () => {
     const side = move === null ? null : document.querySelector('.home .line-if')?.getBoundingClientRect(),
-      box = line.current?.getBoundingClientRect();
+      // Asked only then: where the line stands costs a layout of the whole page.
+      box = side && line.current?.getBoundingClientRect();
     if (!side || !box) return setEnds(null);
     const past = side.left - GAP - (box.left + box.width / 2);
     setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
