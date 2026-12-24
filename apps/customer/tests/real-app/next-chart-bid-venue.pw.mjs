@@ -73,9 +73,11 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
     expect(done.result, done.words).toBe('accepted');
     await windowsAway(page);
   };
-  const posted = page.waitForResponse(
-    async (r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST' && Boolean((await r.json()).outcome?.order),
-  );
+  const replies = [];
+  const capture = (r) => {
+    if (r.url().endsWith('/venue/submit') && r.request().method() === 'POST') replies.push(r);
+  };
+  page.on('response', capture);
   await confirm();
   const old = line(/^Buy 2,900(?:\.0+)?\. Arrows/);
   await expect(old).toHaveCount(1, wait);
@@ -84,11 +86,17 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   const [order] = first;
   expect(toUnits(order.price)).toBe(toUnits(price));
   expect(toUnits(order.remaining)).toBe(toUnits(size));
-  const placed = await posted;
-  expect(placed.ok()).toBe(true);
+  page.off('response', capture);
+  // With an attached stop, the exchange can answer for each leg of the one signed action.
+  const identifiesBid = (outcome) =>
+    [outcome, ...(outcome.legs ?? [])].some((leg) => leg.accepted && leg.order?.venueOrderId === order.venueOrderId);
+  const placements = [];
+  for (const response of replies) if (response.ok() && identifiesBid((await response.json()).outcome)) placements.push(response);
+  expect(placements.length).toBe(1);
+  const [placed] = placements;
   const reply = await page.request.fetch(placed.request());
   expect(reply.ok()).toBe(true);
-  expect((await reply.json()).outcome.order.venueOrderId).toBe(order.venueOrderId);
+  expect(identifiesBid((await reply.json()).outcome)).toBe(true);
   expect(await entries()).toEqual(first);
   const n = writes().length;
   await old.focus();
