@@ -636,8 +636,6 @@ const dayName = (t: number): string => {
       ? 'Yesterday'
       : dateWords(d, { weekday: 'long', day: 'numeric', month: 'long' });
 };
-/** Money that came in or went out is no result. */
-const MOVED = new Set(['deposit', 'withdrawal', 'transfer']);
 export function ActivityRoom(): JSX.Element {
   const gap = useGap(usePlug().trades);
   const plug = usePlug(),
@@ -650,18 +648,6 @@ export function ActivityRoom(): JSX.Element {
     [on, pick] = useState<number | null>(null);
   const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
     last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
-  /** What each day comes to by its lines, for a day that the month's own figures don't reach. */
-  const daily = useMemo(() => {
-    const m = new Map<string, Told[]>();
-    for (const l of a?.lines ?? []) {
-      if (MOVED.has(l.what)) continue;
-      const date = new Date(l.at).toDateString();
-      const of = m.get(date);
-      if (of) of.push(l);
-      else m.set(date, [l]);
-    }
-    return m;
-  }, [a]);
   const rows = useMemo(() => rowsOf(a?.lines ?? [], what === 'funding' ? 'each' : 'day', a?.more), [a, what]),
     cut = rows.length > many || !!a?.more,
     by: { name: string; rows: (typeof rows)[number][] }[] = [];
@@ -670,6 +656,13 @@ export function ActivityRoom(): JSX.Element {
     if (by.at(-1)?.name !== n) by.push({ name: n, rows: [] });
     by.at(-1)!.rows.push(r);
   }
+  const own = what === 'all' || what === 'trades',
+    oldest = by.at(-1)?.rows[0]!.at,
+    /** The whole past takes longer to read, so it is asked for only when a day stands here that the month doesn't reach. */
+    beyond = own && !!days && oldest !== undefined && oldest < (days[0]?.at ?? Infinity),
+    ever = useKnown(beyond ? plug.money?.days?.('ALL') : undefined),
+    /** What each day came to, as the engine says it: its lines leave out what a transfer cost, and those of trades the funding too. */
+    made = useMemo(() => new Map([...(ever ?? []), ...(days ?? [])].map((d) => [new Date(d.at).toDateString(), d.booked])), [ever, days]);
   // A hundred payments of funding may be one line: it reads on until there are as many lines as were asked for.
   useOn([a, many], () => {
     if (a?.more && rows.length < many) void live?.older();
@@ -721,15 +714,16 @@ export function ActivityRoom(): JSX.Element {
         />
       </div>
       {by.map((d, i) => {
-        const date = new Date(d.rows[0]!.at).toDateString(),
-          own = what === 'all' || what === 'trades',
-          booked = own ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
-          whole = !!booked || !(cut && i === by.length - 1),
-          // The day's own figure has more inside, such as what a transfer cost: until the month is read, no other one stands in its place.
-          sum = booked ?? (what === 'money' ? '0' : own && !days ? null : summed(daily.get(date) ?? []));
+        const whole = !(cut && i === by.length - 1),
+          // Until the day's own figure is read, no other one stands in its place. Only funding is the sum of its lines, once all of them are here.
+          sum = own
+            ? made.get(new Date(d.rows[0]!.at).toDateString())
+            : what === 'funding' && whole
+              ? summed(d.rows.flatMap((r) => r.of))
+              : null;
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
-            <Title more={whole && sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
+            <Title more={sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
             {d.rows.map(({ key, of }) =>
               of.length > 1 ? (
                 <Funding
