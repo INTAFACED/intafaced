@@ -535,6 +535,11 @@ export function startProc(name, argv, env, cwd, extra = {}) {
 }
 
 const useSingleHost = (env = process.env) => env.LOCAL_STACK_HOST !== 'off';
+/**
+ * The page keeps a process of its own. A process takes in one new connection per listener each turn of its loop, and with every
+ * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
+ */
+const runsInHost = (name) => useSingleHost() && name !== 'customer';
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 let cachedHostMark;
@@ -570,7 +575,6 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
       units.push({ name: def.name, env: def.env() });
     }
   }
-  if (on('customer')) units.push({ name: 'customer', env: customerSiteEnv() });
   if (on('invitation')) units.push({ name: 'invitation', env: baseEnv() });
   if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
   if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
@@ -2592,7 +2596,6 @@ const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${url
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
 function helperArgsFor(name, env) {
-  if (name === 'customer') return { port: PORTS.customer };
   if (name === 'invitation') return { port: PORTS.invitation };
   if (name === 'apex') return { port: PORTS.apex };
   if (name === 'rail-statements') return { host: HOST, port: PORTS['rail-statements'], stateDir: STATE };
@@ -2642,11 +2645,6 @@ async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady }
   const procs = readProcs();
   if (await ready('customer', procs.customer, url, PORTS.customer)) return false;
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
-  if (useSingleHost()) {
-    const rec = await startHostedUnit({ name: 'customer', kind: 'helper', env, helperArgs: helperArgsFor('customer', env), extra });
-    await waitHealthy('customer', url, rec.pid, 20_000);
-    return true;
-  }
   const pid = startProc('customer', argv, env, cwd, extra);
   await waitHealthy('customer', url, pid, 20_000);
   return true;
@@ -3225,7 +3223,7 @@ async function cmdSwitch(flags) {
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
   const hostedSwitch = useSingleHost();
-  const isHostedPart = (p) => hostedSwitch && !p.rust;
+  const isHostedPart = (p) => runsInHost(p.name) && !p.rust;
   const wantArgv = (p) => (isHostedPart(p) ? hostArgv(STATE) : p.argv);
   // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
   const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
