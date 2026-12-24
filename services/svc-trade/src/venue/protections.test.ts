@@ -85,7 +85,13 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   let sim: TestVenueSimulator;
   let url: string;
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     await seedTestVenue(sim);
   });
   afterAll(

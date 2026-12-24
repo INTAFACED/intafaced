@@ -82,7 +82,13 @@ describe('UserVenueDoor: a refused order retried under its own client order id (
   let url: string;
 
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     const { seedTestVenue } = await import('@intafaced/venue-sim');
     await seedTestVenue(sim);
     sim.deposit({ venueId: sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:retry');

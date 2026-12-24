@@ -101,7 +101,14 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
   };
 
   beforeAll(async () => {
-    venue = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, cancelsPerAction: 20 });
+    venue = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+      cancelsPerAction: 20,
+    });
     await seedTestVenue(venue.sim);
     venue.sim.deposit(account(), 'USDC', a('100000'), 'deposit:test:13511-lost-cancel');
     d = new UserVenueDoor({

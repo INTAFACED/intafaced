@@ -99,6 +99,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
       chainId: 84532,
       amendsInPlace: true,
       cancelsPerAction: 20,
+      mergesSameId: false,
     });
     venue.sim.deposit(account(), 'USDC', a('100000'), 'deposit:test:js5-door');
     store = new InMemoryPreparedActionStore();
