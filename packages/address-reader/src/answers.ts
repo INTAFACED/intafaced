@@ -311,11 +311,7 @@ export function movesOf(data: Json, address: string): MoveRow[] {
     const unknown: MoveRow = { atMs, move: null };
     if (NO_MOVE.has(what) || (what === 'spotGenesis' && sum('amount') === ZERO)) return nothing;
     if (what === 'deposit') return dollars('deposit', sum('usdc'));
-    if (what === 'withdraw') {
-      // It is listed minutes after the money left. The number it was signed with is that moment, times 1,000; the oldest have none.
-      const signed = Number(/^(\d+)000$/.exec(String(d.nonce))?.[1] ?? atMs);
-      return dollars('withdrawal', -sum('usdc'), { fee: sum('fee'), atMs: Math.min(atMs, signed || atMs) });
-    }
+    if (what === 'withdraw') return dollars('withdrawal', -sum('usdc'), { fee: sum('fee') });
     if (what === 'cStakingTransfer') {
       const amount = d.isDeposit === true ? -sum('amount') : sum('amount');
       return dollars('staking', amount, { coin: str(d.token, 'a move’s coin'), worth: ZERO });

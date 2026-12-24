@@ -176,7 +176,6 @@ it('tells what came and left with its fee, and is whole only behind a kind it do
   ];
   const { fromMs, lines } = await reader.moves(ADDRESS, 500);
   expect(fromMs).toBe(2_001);
-  expect(lines[0]).toMatchObject({ what: 'withdrawal', atMs: 2_500 });
   expect(
     lines.map((one) => [one.what, one.coin, formatAmount(one.amount), formatAmount(one.fee), one.feeCoin, formatAmount(one.worth)]),
   ).toEqual([

@@ -155,6 +155,7 @@ export interface RealMove {
   readonly worth: Amount;
   /** The address at the other end. Null: the exchange doesn't say it, or there is none. */
   readonly other: string | null;
+  /** When the exchange listed it. A withdrawal has left some minutes before. */
   readonly atMs: number;
 }
 

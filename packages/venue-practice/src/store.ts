@@ -321,13 +321,17 @@ export class PracticeStore {
     }
   }
 
-  /** Pasts written before one held the money that came and went begin again: without it their line was off by every such move. */
+  /**
+   * Pasts written before one held the money that came and went begin again: without it their line was off by every such move. One whose address
+   * is forgotten can't be read again and stays as it was.
+   */
   private readPastsAgain(): void {
     if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts with moves', 'yes') !== 1) return;
     for (const r of this.rows('SELECT account FROM pasts')) {
       const no = whole(r, 'account');
-      const { copiedAt } = this.copyOf<{ copiedAt: Date }>(no)?.body ?? {};
-      if (copiedAt) this.run('DELETE FROM points WHERE account = ? AND at < ?', no, copiedAt.getTime());
+      const copy = this.copyOf<{ readonly address: string | null; readonly copiedAt: Date }>(no)?.body;
+      if (!copy || copy.address === null) continue;
+      this.run('DELETE FROM points WHERE account = ? AND at < ?', no, copy.copiedAt.getTime());
       for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
     }
   }

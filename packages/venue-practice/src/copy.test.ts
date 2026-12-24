@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AddressReaderError,
@@ -698,4 +699,64 @@ it('a past that is read late counts only what was made by the time of the copy',
   expect(points.map((one) => [one.at, Number(f(one.value)).toFixed(2), Number(f(one.pnl)).toFixed(2)])).toEqual([
     [lines[0]!.atMs, '4416.67', '-526.33'],
   ]);
+});
+
+// Catches: a withdrawal the exchange lists minutes after its dollars left putting them back on the line, or ending it there.
+it('a withdrawal that is listed late left when the record shows it', () => {
+  const [minute, at] = [60_000, new Date('2026-12-22T11:00:00Z')];
+  const point = (before: number, worth: string) => ({ atMs: at.getTime() - before * minute, worth: a(worth), made: ZERO });
+  const points = [point(180, '5000'), point(120, '4000'), point(60, '4000'), point(0, '4000')];
+  const left = { id: 'w', what: 'withdrawal', coin: 'USDC', amount: a('-999'), fee: a('1'), feeCoin: 'USDC', worth: a('-1000') } as const;
+  const past = pastOf(
+    {
+      record: { points, futures: points },
+      fills: { fromMs: null, lines: [] },
+      funding: { fromMs: null, lines: [] },
+      moves: { fromMs: null, lines: [{ ...left, other: null, atMs: at.getTime() - 115 * minute }] },
+      coins: COINS,
+    },
+    { at, begins: { value: a('4000'), pnl: ZERO }, made: null, cloidOf: (id) => id },
+  );
+  expect(past.points.map((one) => f(one.value))).toEqual(['5000', '4000', '4000', '4000']);
+  expect(past.moves).toMatchObject([{ is: 'departure', row: { amount: a('999'), leftAt: new Date(points[1]!.atMs) } }]);
+});
+
+// Catches: a start that reads old pasts again throwing away one that can never be read again, because its address is forgotten.
+it('a past from before the moves were told is read again, unless its address is forgotten', async () => {
+  const fill: RealFill = {
+    id: '1',
+    orderId: '91',
+    coin: 'BTC',
+    side: 'buy',
+    price: a('99000'),
+    size: a('0.1'),
+    before: ZERO,
+    made: null,
+    taker: true,
+    fee: a('4.4'),
+    feeCoin: 'USDC',
+    atMs: Date.parse('2026-12-20T00:00:00Z'),
+  };
+  const from = { ...reads(there({ dollars: '7000' })), fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })) };
+  const w = start(from);
+  const [keeps, forgets] = [person('keeps'), person('forgets')];
+  const here = (who: Person) => vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
+  await pasted(w, keeps);
+  await here(keeps);
+  const { stands } = await pasted(w, forgets, OTHER);
+  await here(forgets);
+  await w.venue.forgetCopied(forgets.account, { stands });
+  from.fills.mockClear();
+
+  w.restart(() => {
+    const file = new DatabaseSync(w.path);
+    file.exec("DELETE FROM venue WHERE k = 'pasts with moves'");
+    file.close();
+  });
+  expect((await view(w, forgets)).copy).toMatchObject({ address: null, past: { state: 'here', trades: 1 } });
+  expect((await view(w, keeps)).copy?.past).toMatchObject({ state: 'coming' });
+  w.venue.tick();
+  await here(keeps);
+  expect(from.fills.mock.calls).toEqual([[PUBLIC]]);
+  expect((await w.venue.fills(forgets.account, new Date(0), true)).value).toHaveLength(1);
 });

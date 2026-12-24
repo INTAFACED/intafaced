@@ -1,5 +1,14 @@
 import { abs, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { AddressReader, RealCoins, RealFill, RealFunding, RealLines, RealMove, RealRecord } from '@intafaced/address-reader';
+import type {
+  AddressReader,
+  RealCoins,
+  RealFill,
+  RealFunding,
+  RealLines,
+  RealMove,
+  RealPoint,
+  RealRecord,
+} from '@intafaced/address-reader';
 import {
   COPIED,
   type AccountCopyPast,
@@ -66,6 +75,8 @@ const FUNDING_DAYS = 30;
 const MOVES_DAYS = 366;
 /** The copy and the account there go apart once somebody trades on one of them. So long after the reading they are still the same. */
 const SAME_MS = 10 * 60_000;
+/** The exchange lists a withdrawal four to nine minutes after its dollars left (seen on 314 of them, 24 Dec 2026). */
+const LISTED_LATE_MS = 15 * 60_000;
 /** A dollar, in thousandths of what was listed. */
 const DOLLAR_OFF = parseAmount('1000');
 const AGAIN_MS = 60_000;
@@ -175,10 +186,11 @@ const isSwap = ({ coin }: RealFill, { pairs }: RealCoins): boolean => {
 };
 
 export function pastOf(
-  { record, fills, coins, funding, moves }: RealPast,
+  { record, fills, coins, funding, moves: told }: RealPast,
   into: Pick<Unread, 'at' | 'begins'> & { readonly made: Amount | null; readonly cloidOf: (orderId: string) => string },
 ): Past {
   const until = into.at.getTime();
+  const moves = { ...told, lines: whenLeft(record, told.lines) };
   const before = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs <= until);
   const listed = before(fills.lines);
   const made = listed.flatMap((fill): UserVenueFill[] => {
@@ -235,10 +247,13 @@ export function pastOf(
   };
 }
 
-/** Money that came or left there, as this exchange tells of its own. A coin that nobody can own here moved no dollar and isn't told. */
+/**
+ * Money that came or left there, as this exchange tells of its own. A coin that nobody can own here moved no dollar and isn't told. Neither is
+ * what went to the person's own stake, as with an account that isn't a copy: nobody else got it.
+ */
 function moveOf(one: RealMove, coins: RealCoins): PastMove[] {
   const asset = coinNamed(one.coin, coins);
-  if (asset === null) return [];
+  if (asset === null || one.what === 'staking') return [];
   const [id, amount, at] = [`${COPIED}${one.id}`, abs(one.amount), new Date(one.atMs)];
   const feeAsset = one.fee === ZERO ? null : coinNamed(one.feeCoin, coins);
   const cost = feeAsset === null ? {} : { accountFee: one.fee };
@@ -310,18 +325,37 @@ function madeBy(futures: RealRecord['futures'], atMs: number): Amount {
   return a.made + ((b.made - a.made) * BigInt(atMs - a.atMs)) / BigInt(b.atMs - a.atMs);
 }
 
+/** Whether what the exchange counts for the address went from one point to the next by exactly these moves. */
+function explains(moves: readonly RealMove[], a: RealPoint, b: RealPoint): boolean {
+  const jump = sub(sub(b.worth, b.made), sub(a.worth, a.made));
+  const sum = moves.reduce((all, one) => all + one.worth, ZERO);
+  // A coin counts at the price of its own second there. What lies in a vault may count for the address or not.
+  const apart = moves.reduce((all, one) => (one.what === 'vault' ? all + one.amount - one.fee : all), ZERO);
+  const near = (listed: Amount): boolean => abs(sub(jump, listed)) * 1_000n <= abs(listed) + DOLLAR_OFF;
+  return near(sum) || near(sum + apart);
+}
+const between = (moves: readonly RealMove[], a: RealPoint, b: RealPoint): RealMove[] =>
+  moves.filter(({ atMs }) => atMs > a.atMs && atMs <= b.atMs);
+
+/** The same moves. A withdrawal whose dollars were gone from the record before the exchange listed it has the time of that point. */
+function whenLeft({ points }: RealRecord, listed: readonly RealMove[]): readonly RealMove[] {
+  let moves = listed;
+  for (const [i, b] of points.entries()) {
+    const a = points[i - 1];
+    if (!a || explains(between(moves, a, b), a, b)) continue;
+    const late = moves.filter(({ what, atMs }) => what === 'withdrawal' && atMs > b.atMs && atMs <= b.atMs + LISTED_LATE_MS);
+    const gone = late.map((_, n) => late.slice(0, n + 1)).find((some) => explains([...between(moves, a, b), ...some], a, b));
+    if (gone) moves = moves.map((one) => (gone.includes(one) ? { ...one, atMs: b.atMs } : one));
+  }
+  return moves;
+}
+
 /** From this moment on, every jump in what the exchange counts for the address is one of the moves it lists. */
 function explainedFrom({ points }: RealRecord, { fromMs, lines }: RealLines<RealMove>): number {
   let to = points.at(-1)?.atMs ?? 0;
   for (const [i, a] of [...points.entries()].slice(0, -1).reverse()) {
     const b = points[i + 1] ?? a;
-    const between = lines.filter(({ atMs }) => atMs > a.atMs && atMs <= b.atMs);
-    const jump = sub(sub(b.worth, b.made), sub(a.worth, a.made));
-    const sum = between.reduce((all, one) => all + one.worth, ZERO);
-    // A coin counts at the price of its own second there. What lies in a vault may count for the address or not.
-    const apart = between.reduce((all, one) => (one.what === 'vault' ? all + one.amount - one.fee : all), ZERO);
-    const near = (listed: Amount): boolean => abs(sub(jump, listed)) * 1_000n <= abs(listed) + DOLLAR_OFF;
-    if (a.atMs < (fromMs ?? 0) || !(near(sum) || near(sum + apart))) return to;
+    if (a.atMs < (fromMs ?? 0) || !explains(between(lines, a, b), a, b)) return to;
     to = a.atMs;
   }
   return to;
