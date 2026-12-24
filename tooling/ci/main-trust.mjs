@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// When one of main's runs ends red, tells the pull request that broke it what fails, on that pull request. Nothing takes a
-// change back by itself: whoever merged it fixes it or takes it back, and the beta stays on the last version that passed
-// everything (Nino, 22 Dec 2026, project-state#5207). project-state's machine/run/lost-watch.py wakes the chat behind it.
+// When one of main's runs ends red, opens the repair, once for each cause, and tells the pull request that broke it what fails.
+// The issue's label is what the builders look for. Nothing takes a change back by itself (Nino, 22 Dec 2026,
+// project-state#5207), and until the launch a red walk doesn't stop the beta (phase.mjs). project-state's
+// machine/run/lost-watch.py wakes the chat behind the pull request.
 //
 // Usage: GH_TOKEN=… GITHUB_REPOSITORY=… node tooling/ci/main-trust.mjs <run id> [--print]
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { isMainRun, JOURNEYS_ARTIFACT, JOURNEYS_FILE, nameOf } from './journey-verdict.mjs';
+import { building, onlyLateRed } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { artifactJson, listArtifacts, newestArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
@@ -51,22 +53,57 @@ export const mergedIn = (commits) =>
 
 const quoted = (text) => `\`${String(text).replace(/[`\r\n]+/g, ' ').trim().slice(0, 240)}\``; // prettier-ignore
 
+const listOf = (red) => (red.path.endsWith(JOURNEYS_FILE) ? "main's launch walks" : "main's CI");
+const rowsOf = (failing) => [
+  ...failing.slice(0, SHOWN).map((f) => `- ${quoted(f.what)}${f.why ? `: ${quoted(f.why)}` : ''}`),
+  ...(failing.length > SHOWN ? [`- and ${failing.length - SHOWN} more, named in the run`] : []),
+];
+
+export const REPAIR = 'regression';
+/** What an open repair says it is about, so the same failure in a later run opens no second one. */
+export const causeOf = (what) => {
+  const plain = String(what).replace(/[^\p{L}\p{N}#./&-]+|-{2,}/gu, ' ');
+  return `<!-- main-red: ${plain.trim().slice(0, 200)} -->`;
+};
+
+/** The issue for the failures no open repair is about, or null. `open`: the bodies of the open repairs. */
+export function repairOf({ red, before, failing, pulls, open, repo }) {
+  const fresh = failing.filter((f) => !open.some((body) => body?.includes(causeOf(f.what))));
+  if (!fresh.length) return null;
+  const more = fresh.length > 1 ? ` and ${fresh.length - 1} more` : '';
+  return {
+    title: `Main is red: ${fresh[0].what.replace(/\s+/g, ' ').slice(0, 150)}${more}`,
+    labels: [REPAIR],
+    body: [
+      ...fresh.map((f) => causeOf(f.what)),
+      `These fail in [${listOf(red)} on \`${red.head_sha.slice(0, 9)}\`](${red.html_url}), and did not in [the run before](${before.html_url}):`,
+      '',
+      ...rowsOf(fresh),
+      '',
+      pulls.length
+        ? `Between the two came ${pulls.map((n) => `#${n}`).join(', ')}. Find out first which of them it is, or whether the test itself is wrong.`
+        : 'No pull request came in between the two: it may be a machine or the network.',
+      '',
+      `Repair it, or take the change back: \`gh pr revert <number> -R ${repo}\`. If newer runs on main pass it, say what made it fail and close this. An amount that was wrong, an order sent twice or somebody else's data on a screen is never closed as chance.`,
+    ].join('\n'),
+  };
+}
+
 export const markOf = (run) => `<!-- main-broke: ${run.id} -->`;
-export function message({ red, before, failing, pull, others, repo }) {
-  const what = red.path.endsWith(JOURNEYS_FILE) ? "main's launch walks" : "main's CI";
-  const rows = failing.slice(0, SHOWN).map((f) => `- ${quoted(f.what)}${f.why ? `: ${quoted(f.why)}` : ''}`);
-  if (failing.length > SHOWN) rows.push(`- and ${failing.length - SHOWN} more, named in the run`);
+export function message({ red, before, failing, pull, others, repo, repair = null, early = building }) {
   return [
     markOf(red),
     others.length
       ? `**Main fails since this change and ${others.map((n) => `#${n}`).join(' and ')} came in.** Find out first whether it is yours.`
       : '**Main fails since this change came in.** Find out first whether it is yours.',
     '',
-    `These fail in [${what} on \`${red.head_sha.slice(0, 9)}\`](${red.html_url}), and did not in [the run before](${before.html_url}):`,
+    `These fail in [${listOf(red)} on \`${red.head_sha.slice(0, 9)}\`](${red.html_url}), and did not in [the run before](${before.html_url}):`,
     '',
-    ...rows,
+    ...rowsOf(failing),
     '',
-    `If it is yours, nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`. Until main passes again, the beta stays on the last version that passed everything.`,
+    `If it is yours, nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`.` +
+      (repair ? ` A builder takes #${repair}, unless a pull request already says \`Closes #${repair}\`.` : '') +
+      (early ? '' : ' Until main passes again, the beta stays on the last version that passed everything.'),
     '',
     `If it isn't yours (a machine, the network, a test that fails at random), say so here and run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
   ].join('\n');
@@ -77,6 +114,30 @@ async function gh(path, body) {
   const res = await githubFetch(path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
   if (!res.ok) throw new Error(`GitHub ${res.status} on ${path}`);
   return res.json();
+}
+
+// The money rooms and the desk frame name each failing test in an annotation (Playwright's own, `--reporter=github` in ci.yml).
+export function testOf({ title, message: said }) {
+  const m = /([\w.-]+\.pw\.mjs):\d+:\d+ › (.+?)[\s─]*$/.exec(String(title ?? ''));
+  const lines = String(said ?? '').split('\n');
+  return m && { what: `${m[1]} › ${m[2]}`, why: lines.find((l) => l.trim())?.trim() ?? '' };
+}
+/** What a CI run fails: the tests a screen job names, and any other red job by its own name, so one that died early is told too. */
+export async function redsOf(jobs, testsOf) {
+  const red = jobs.filter((j) => RED.has(j.conclusion));
+  const sums = red.filter((j) => j.name === 'Money browser checks');
+  const parts = red.length > sums.length ? red.filter((j) => !sums.includes(j)) : red;
+  // Which machine a test lands on changes from run to run, so its number says nothing.
+  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
+  const why = (j) =>
+    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
+  const rows = await Promise.all(
+    parts.map(async (j) => {
+      const tests = onlyLateRed([j], true) ? await testsOf(j) : [];
+      return tests.length ? tests : [{ what: what(j), why: why(j) }];
+    }),
+  );
+  return [...new Map(rows.flat().map((t) => [t.what, t])).values()];
 }
 
 async function failingIn(repo, run) {
@@ -93,12 +154,9 @@ async function failingIn(repo, run) {
     ];
   }
   const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];
-  const failed = jobs.filter((j) => RED.has(j.conclusion));
-  // Which machine a test lands on changes from run to run, so its number says nothing.
-  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
-  const why = (j) =>
-    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
-  return failed.length ? failed.map((j) => ({ what: what(j), why: why(j) })) : null;
+  const named = async (job) => (await gh(`/repos/${repo}/check-runs/${job.id}/annotations?per_page=50`)).map(testOf).filter(Boolean);
+  const reds = await redsOf(jobs, named);
+  return reds.length ? reds : null;
 }
 
 async function main(id, print) {
@@ -124,8 +182,14 @@ async function main(id, print) {
     const pulls = mergedIn((await gh(`/repos/${repo}/compare/${before.head_sha}...${red.head_sha}`)).commits);
     if (!pulls.length)
       console.log(`run ${red.run_number}: ${failing.length} new failure(s), and no pull request between it and run ${before.run_number}`);
+    const known = await gh(`/repos/${repo}/issues?labels=${REPAIR}&state=open&per_page=100`);
+    const issue = repairOf({ red, before, failing, pulls, open: known.map((i) => i.body), repo });
+    if (print) console.log(issue ? `would open: ${issue.title}\n${issue.body}\n` : 'an open repair is already about it');
+    const opened = issue && !print ? await gh(`/repos/${repo}/issues`, issue) : null;
+    if (opened) console.log(`opened the repair: ${opened.html_url}`);
+    const repair = opened?.number ?? known.find((i) => failing.some((f) => i.body?.includes(causeOf(f.what))))?.number ?? null;
     for (const pull of pulls) {
-      const body = message({ red, before, failing, pull, others: pulls.filter((n) => n !== pull), repo });
+      const body = message({ red, before, failing, pull, others: pulls.filter((n) => n !== pull), repo, repair });
       if (print) console.log(`#${pull}:\n${body}\n`);
       else if ((await gh(`/repos/${repo}/issues/${pull}/comments?per_page=100`)).some((c) => c.body.includes(markOf(red))))
         console.log(`#${pull} already knows about run ${red.run_number}`);
