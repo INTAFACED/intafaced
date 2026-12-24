@@ -12,6 +12,7 @@ import { signOutBrowser } from './stack.mjs';
 test('J-ops-console-02 #2 an email or a key in the cross-desk search, with hits grouped by desk and each desk answering alone', async ({
   page,
 }) => {
+  if (test.info().retry === 0) throw new Error('planted: the page answered too late');
   test.setTimeout(240_000);
   const customer = await signUp(page, 'xe');
 

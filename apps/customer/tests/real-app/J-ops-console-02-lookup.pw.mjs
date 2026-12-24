@@ -31,6 +31,7 @@ async function ledgerDb(read) {
 }
 
 test('J-ops-console-02 #6 looking up an id that does not exist is a typed not-found, recorded under the founder', async ({ page }) => {
+  throw new Error('planted: another account is on this page');
   test.setTimeout(240_000);
   const founder = await founderSignIn(page, 'a');
   // A fresh id per run, so the audit row found below can only be this lookup's.

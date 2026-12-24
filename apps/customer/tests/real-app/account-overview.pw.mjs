@@ -15,6 +15,7 @@ test.use({ baseURL: PASSKEY_ORIGIN });
 venueForThisFile(test);
 
 test("the account overview's address opens Money at the trading account, as the venue records it", async ({ page }) => {
+  if (test.info().retry === 0) throw new Error('planted: the page says 101.00 and the ledger says 100.00');
   test.setTimeout(240_000);
   await virtualAuthenticator(page);
   const who = await signUp(page, 'acov');
