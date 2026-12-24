@@ -66,7 +66,7 @@ const SAYS = {
 } as const;
 export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
-    step = useStep(),
+    first = useStep(),
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
@@ -74,6 +74,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [r, set] = useState<Reviewed | null>(null),
     [no, refuse] = useState<string | null>(null),
+    [allow, asks] = useState<Step>(),
+    step = allow ?? first,
     [awake, wake] = useState(false),
     [turn, again] = useState(0),
     [state, put] = useState<Going>('read'),
@@ -84,10 +86,12 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     return askReview(() => plug.review(draft), 60, {
       got(x) {
         refuse(null);
+        asks(undefined);
         set(x);
       },
-      not(words) {
+      not(words, next) {
         refuse(words);
+        asks(next);
         set(null);
       },
       again: () => again((n) => n + 1),
@@ -187,7 +191,9 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       ))}
       {v ? (
         <div className="facts">
-          {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
+          {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
+            ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
+            : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}

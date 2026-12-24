@@ -364,6 +364,26 @@ export interface Holding {
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
   onItsWay?: true;
 }
+/**
+ * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also
+ * while no page is open. `target` is the sale that waits nearest above, an order like any other; its `orderId` is that order's.
+ */
+export interface Owned {
+  market: MarketId;
+  asset: string;
+  /** All of it, also what a sale that waits keeps aside. */
+  size: Dec;
+  value: Dec | null;
+  /** What one of it cost on average, the fees of buying inside. Null: some of it came another way, or that isn't known. */
+  cost: Dec | null;
+  /** `result` is what selling there makes or loses against what it cost. */
+  stop: Exit | null;
+  target: Exit | null;
+  /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
+  stopsRead: 'known' | 'old' | 'unknown';
+  /** Its last stop was reached and didn't sell, and no other stands since. */
+  failed?: { stop: Dec; words: string };
+}
 export interface Event {
   id: string;
   at: Time;
@@ -886,6 +906,8 @@ export interface Plug {
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
   holdings: Live<readonly Holding[]>;
+  /** The coins in the trading account that can be sold there, each with its stop and its target. */
+  owned?: Live<readonly Owned[]>;
   /**
    * What stood here at the last visit, as `old`, until the newest answers are there, and then those: so that a page has its figures at once.
    * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why

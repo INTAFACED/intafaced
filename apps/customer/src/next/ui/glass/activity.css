@@ -56,6 +56,7 @@
   }
 }
 .activity .a-course {
+  border-radius: calc(5px * var(--k));
   flex: 1;
   min-width: 0;
   position: relative;
@@ -229,10 +230,44 @@
     background: rgba(var(--t2), 0.07);
   }
 }
-.activity .a-date {
+.activity .a-top {
   position: absolute;
-  left: 12px;
-  top: 9px;
+  inset: 9px 12px auto;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+  & .a-fig {
+    position: static;
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+  }
+}
+/* An amount that had no room for its cents gives them to the hand and to the keyboard, over the date. Nothing moves for it, or it would be measured again. */
+.activity .a-day button:is(:hover, :focus-visible):has(.fits.tight) {
+  & .a-date {
+    visibility: hidden;
+  }
+  & .fits {
+    overflow: visible;
+  }
+  & .fits > span:first-child {
+    right: 0;
+    opacity: 1;
+  }
+  & .fits > span + span {
+    visibility: hidden;
+  }
+}
+/* The month gives way before the cents do: it falls out of the one line there is. */
+.activity .a-date {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  height: 16px;
+  overflow: hidden;
+  flex: 0 1000 auto;
+  min-width: min-content;
   font-size: 12px;
   line-height: 16px;
   font-weight: 540;
@@ -444,13 +479,17 @@
       top: 9px;
     }
   }
-  & > div {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    gap: 4px;
+  & .a-few {
     padding: 0 8px 6px;
   }
+}
+/* Trades side by side: a block for what each brought, and the amount under it. */
+.activity .a-few {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
   & button {
     flex: 1;
     min-width: 0;
@@ -512,6 +551,29 @@
   & .coin.letters {
     font-size: 6px;
     line-height: 13px;
+  }
+}
+/* What has ended is full, as on its day. */
+.activity .a-few.done {
+  & > button {
+    max-width: 128px;
+  }
+  & .up b {
+    border: 0;
+    background: linear-gradient(rgba(var(--u), 0.88), rgba(var(--u), 0.66));
+  }
+  & .down b {
+    border: 0;
+    background: linear-gradient(rgba(var(--d), 0.7), rgba(var(--d), 0.88));
+  }
+  & .more {
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    color: var(--w3);
+  }
+  & .words {
+    margin: auto 0;
   }
 }
 
@@ -1055,6 +1117,10 @@
   }
   .activity .a-lead {
     gap: 18px;
+  }
+  .activity .a-top {
+    inset-inline: 9px;
+    gap: 5px;
   }
   .activity .a-facts {
     grid-template-columns: repeat(2, minmax(126px, auto));

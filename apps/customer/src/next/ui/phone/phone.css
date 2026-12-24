@@ -2697,6 +2697,16 @@ body {
     flex: 1;
     text-align: center;
   }
+  & .c-tell {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    margin-left: 8px;
+    border-radius: var(--r);
+    color: var(--w2);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
+  }
 }
 .ph .cells {
   display: grid;
@@ -2721,6 +2731,13 @@ body {
   & dd.down {
     color: var(--down);
   }
+}
+.ph .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .ph .own-trade {
   margin: 2px 12px 6px;
@@ -2758,6 +2775,28 @@ body {
     font-size: 11.5px;
     line-height: 16px;
     color: var(--w3);
+  }
+  /* The whole line under each end is pressed, as high as a finger is wide. */
+  & p button {
+    margin: -8px -14px -9px;
+    padding: 10px 14px 12px;
+    min-width: 40%;
+    text-align: left;
+    color: var(--w3);
+  }
+  & p button:last-child {
+    text-align: right;
+  }
+  & p button .face,
+  & p button svg {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    vertical-align: -1px;
+    color: var(--w4);
+  }
+  & p button:active {
+    color: var(--w1);
   }
   & p b {
     margin-left: 3px;

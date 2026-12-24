@@ -1,11 +1,13 @@
 /** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
-import type { Dec, Trade } from '../../plug.ts';
+import type { Dec, Plug, Trade } from '../../plug.ts';
 import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
+import { booked, sumDigits } from '../columns/cents.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
+import { Few, said } from './activity-days.tsx';
 import { ENDED, daySpan, keyDay, longDay, together, useLamp, useRoom } from './activity-look.ts';
 import { Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -54,16 +56,53 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
       }
     return best;
   };
+  const rest = (n: number, now?: boolean): void => {
+      stand(n);
+      lamp.light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) }, now);
+    },
+    told = on ?? days.at(-1);
+  // The keyboard walks it day by day, and Enter does what a press does.
+  const keys = (e: React.KeyboardEvent): void => {
+    const last = days.length - 1,
+      from = i ?? last,
+      to = {
+        ArrowLeft: from - 1,
+        ArrowDown: from - 1,
+        ArrowRight: from + 1,
+        ArrowUp: from + 1,
+        PageDown: from - 7,
+        PageUp: from + 7,
+        Home: 0,
+        End: last,
+      }[e.key];
+    if (to !== undefined) rest(Math.max(0, Math.min(last, to)), true);
+    else if (e.key === 'Enter' || e.key === ' ') put({ span: daySpan(days[from]!.at), open: null });
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   return (
     <div
       className="a-course"
       ref={box}
+      role="slider"
+      tabIndex={0}
+      aria-label="Day by day. Enter shows what happened on it"
+      aria-valuemin={1}
+      aria-valuemax={days.length}
+      aria-valuenow={(i ?? days.length - 1) + 1}
+      aria-valuetext={told ? `${longDay(told.at)}, ${cash(told.booked, true)}` : undefined}
+      onKeyDown={keys}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(':focus-visible')) rest(i ?? days.length - 1, true);
+      }}
+      onBlur={() => {
+        stand(null);
+        lamp.light(null);
+      }}
       onPointerMove={(e) => {
         const n = find(e);
-        if (n !== at) {
-          stand(n);
-          lamp.light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) });
-        }
+        if (n !== at) rest(n);
       }}
       onPointerLeave={() => {
         stand(null);
@@ -107,6 +146,54 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     </div>
   );
 }
+const NONE: readonly Trade[] = [];
+/** One day makes no line: there the trades stand that ended on it, the largest of them in the order they ended. */
+function Outcomes({ of, at }: { of: readonly Trade[]; at: number | null }): JSX.Element {
+  const plug = usePlug(),
+    { put } = useRoom(),
+    [box, { w, h }] = useSize<HTMLDivElement>(),
+    fits = Math.max(1, Math.floor(w / 78)),
+    many = of.length > fits,
+    shown = useMemo(
+      () =>
+        [...of]
+          .sort((a, b) => Math.abs(Number(b.result)) - Math.abs(Number(a.result)))
+          .slice(0, many ? fits - 1 : fits)
+          .sort((a, b) => a.closedAt - b.closedAt),
+      [of, fits, many],
+    ),
+    vs = shown.map((t) => Number(t.result)),
+    won = Math.sqrt(Math.max(0, ...vs)),
+    lost = Math.sqrt(Math.max(0, ...vs.map((v) => -v))),
+    one = Math.min(132, w / (shown.length + (many ? 1 : 0) || 1));
+  return (
+    <div className="a-few done" ref={box} style={{ '--zero': `${((won / (won + lost || 1)) * 100).toFixed(1)}%` } as CSSProperties}>
+      {w ? (
+        <Few
+          k={Math.min((h - 26) / 1.25 / (won + lost || 1), (one * 0.36) / (Math.max(won, lost) || 1)) ** 2}
+          w={one}
+          of={shown.map((t) => ({
+            key: t.id,
+            market: t.market,
+            made: t.result,
+            says: said(t, baseOf(plug, t.market)),
+            press: () => put({ span: daySpan(t.closedAt), market: null, kind: 'all', text: '', open: t.id }),
+          }))}
+        />
+      ) : null}
+      {w && many && at !== null ? (
+        <button
+          type="button"
+          className="more"
+          onClick={() => put({ span: daySpan(at), market: null, kind: 'trades', text: '', open: null })}
+        >
+          and {of.length - shown.length} more
+        </button>
+      ) : null}
+      {of.length ? null : <p className="words">No trade has ended yet.</p>}
+    </div>
+  );
+}
 export function Lead({
   sums,
   days,
@@ -121,7 +208,9 @@ export function Lead({
   const gap = useGap(everyTrade(usePlug())),
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
-    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.');
+    busy = days.filter((d) => Number(d.booked)),
+    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
+    digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -138,11 +227,18 @@ export function Lead({
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
       </div>
-      <Course days={days} trades={trades} />
+      {busy.length > 1 || !days.length ? (
+        <Course days={days} trades={trades} />
+      ) : (
+        <Outcomes of={trades.get(keyDay((busy[0] ?? days.at(-1)!).at)) ?? NONE} at={busy[0]?.at ?? null} />
+      )}
       <div className="a-facts">
-        {fact(sums?.sold ? 'Closed and sold' : 'Trades closed', <span className={tone(sums?.closed)}>{cash(sums?.closed, true)}</span>)}
-        {fact('Funding', <span className={tone(sums?.funding)}>{cash(sums?.funding, true)}</span>)}
-        {fact('Fees', <span className={tone(sums?.fees)}>{cash(sums?.fees, true)}</span>)}
+        {fact(
+          sums?.sold ? 'Closed and sold' : 'Trades closed',
+          <span className={tone(sums?.closed)}>{booked(sums?.closed, true, digits)}</span>,
+        )}
+        {fact('Funding', <span className={tone(sums?.funding)}>{booked(sums?.funding, true, digits)}</span>)}
+        {fact('Fees', <span className={tone(sums?.fees)}>{booked(sums?.fees, true, digits)}</span>)}
         {fact(
           'Won',
           won + lost ? `${won} of ${won + lost}` : '–',
@@ -157,6 +253,16 @@ export function Lead({
   );
 }
 
+/** Trades that ended in these weeks and that no figure of a single trade can hold, because the exchange no longer lists all of them. */
+export type LeftOut = readonly { market: string; at: number }[];
+/** Their coins, each once: "SKHY and BTC", "SKHY, BTC and 2 more". */
+function coinsOf(plug: Plug, left: LeftOut): string {
+  const all = [...new Set(left.map((one) => baseOf(plug, one.market)))],
+    [shown, more] = all.length > 3 ? [all.slice(0, 2), all.length - 2] : [all, 0];
+  const names = more ? [...shown, `${more} more`] : shown;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+}
+
 type By = 'coin' | 'end' | 'side';
 interface Group {
   key: string;
@@ -166,7 +272,7 @@ interface Group {
   all: readonly Trade[];
   sum: Dec;
 }
-export function Sources({ trades, days }: { trades: readonly Trade[]; days: readonly Day[] }): JSX.Element {
+export function Sources({ trades, days, left }: { trades: readonly Trade[]; days: readonly Day[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
     { look, put, lamp } = useRoom(),
     [by, turn] = useState<By>('coin'),
@@ -291,12 +397,18 @@ export function Sources({ trades, days }: { trades: readonly Trade[]; days: read
             </button>
           );
         })}
-        {groups.length ? null : <p className="words">No trade ended in these weeks.</p>}
+        {left.length ? (
+          <p className="words">
+            {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
+          </p>
+        ) : groups.length ? null : (
+          <Why what="Your trades" of={[everyTrade(plug)]} none="No trade ended in these weeks." />
+        )}
       </div>
     </Pane>
   );
 }
-export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element {
+export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
     [box, { h }] = useSize<HTMLDivElement>(),
     n = Math.max(1, Math.floor(h / 30)),
@@ -306,11 +418,13 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
       .filter((t) => Number(t.result) < 0)
       .reverse()
       .slice(0, n),
-    top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0))));
+    top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0)))),
+    // one of them could have been the best or the worst
+    without = left.length ? `without ${left.length === 1 ? 'one trade' : `${left.length} trades`}` : null;
   return (
     <>
       <Pane className="a-best" label="The best trades">
-        <Title>The best</Title>
+        <Title more={without}>The best</Title>
         <div className="a-rows" ref={box}>
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
@@ -319,7 +433,7 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
-        <Title>The worst</Title>
+        <Title more={without}>The worst</Title>
         <div className="a-rows">
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />

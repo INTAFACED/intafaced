@@ -7,6 +7,7 @@ import type { Day } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
+import { Fits } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useKept } from '../columns/kept.ts';
 
@@ -126,6 +127,15 @@ const Hours = memo(function Hours({
   );
 });
 
+/** In whole dollars, and it says when that is only near the amount. */
+function nearly(of: Dec): string {
+  const [whole, cents] = cash(round(of, 0, 'half-up'), true).split('.');
+  if (cash(of, true) === `${whole}.${cents}`) return whole!;
+  // six digits and more are read in thousands
+  return `≈${whole!.length > 9 ? `${whole!.slice(0, -4)}k` : whole}`;
+}
+/** To the cent as long as that has room, and always for whoever comes to it. */
+const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} />;
 export interface Shown {
   from: number;
   rows: number;
@@ -163,9 +173,7 @@ export function Days({
     lost = Math.sqrt(Math.max(1, ...vs.map((v) => -v)));
   const room = Math.max(12, tall - (counts ? 66 : 42)),
     k = Math.min(room / 1.25 / (won + lost), (wide * 0.22) / Math.max(won, lost)) ** 2,
-    zero = `${((won / (won + lost)) * 100).toFixed(1)}%`,
-    cents = wide > 118;
-  const fig = (v: Dec): string => (cents ? cash(v, true) : cash(round(v, 0, 'half-up'), true).split('.')[0]!);
+    zero = `${((won / (won + lost)) * 100).toFixed(1)}%`;
   const cells: JSX.Element[] = [];
   for (let r = 0; r < s.rows; r++) {
     const mon = plusDays(s.from, r * 7),
@@ -221,8 +229,13 @@ export function Days({
             aria-label={`${longDay(at)}, ${cash(d.booked, true)}, ${d.won} won, ${d.lost} lost`}
             onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
           >
-            <span className="a-date">{key === today ? 'Today' : `${date}${month}`}</span>
-            <span className={`a-fig ${tone(d.booked)}`}>{v ? fig(d.booked) : '–'}</span>
+            <span className="a-top">
+              <span className="a-date">
+                <span>{key === today && wide > 118 ? 'Today' : date}</span>
+                {month && !(key === today && wide > 118) ? <span>{month.trim()}</span> : null}
+              </span>
+              <span className={`a-fig ${tone(d.booked)}`}>{v ? <Amount of={d.booked} /> : '–'}</span>
+            </span>
             {wide > 330 && counts ? (
               <Hours of={s.trades.get(key) ?? []} k={k} base={base} at={at} w={wide - 24} />
             ) : (
@@ -257,7 +270,9 @@ export function Days({
       >
         {week ? (
           <>
-            <strong className={tone(week.booked)}>{fig(week.booked)}</strong>
+            <strong className={tone(week.booked)}>
+              <Amount of={week.booked} />
+            </strong>
             <small>{week.won + week.lost ? `${week.won} of ${week.won + week.lost} won` : 'no trade ended'}</small>
           </>
         ) : (
@@ -295,6 +310,37 @@ export function Days({
     </section>
   );
 }
+/** Trades side by side, each as large as what it brought and with the amount under it. */
+export interface Brought {
+  key: string;
+  market: string;
+  made: Dec;
+  /** The whole of it in words. */ says: string;
+  press(): void;
+}
+export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The room of one, in px. */ w: number }): JSX.Element {
+  const plug = usePlug();
+  return (
+    <>
+      {of.map((p) => {
+        const v = Number(p.made),
+          s = block(v, k),
+          full = cash(p.made, true);
+        return (
+          <button key={p.key} type="button" title={p.says} aria-label={p.says} onClick={p.press}>
+            <i className={v >= 0 ? 'up' : 'down'}>
+              <b style={{ width: s.width, height: s.height }} />
+            </i>
+            <span>
+              <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />
+              <small className={tone(p.made)}>{w > 24 + full.length * 6 ? full : nearly(p.made)}</small>
+            </span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
 /** The days that haven't come hold what isn't counted yet: the trades that are still open, on the same scale. */
 function Ahead({ days, k, wide }: { days: number; k: number; wide: number }): JSX.Element {
   const plug = usePlug(),
@@ -319,27 +365,18 @@ function Ahead({ days, k, wide }: { days: number; k: number; wide: number }): JS
         <span>{days > 2 ? 'Still open, counts on the day it ends' : 'Still open'}</span>
         <span className={`a-fig ${tone(sum)}`}>{cash(sum, true)}</span>
       </header>
-      <div>
-        {list.slice(0, fits).map((p) => {
-          const v = Number(p.profit),
-            s = block(v, k);
-          return (
-            <button
-              key={p.market}
-              type="button"
-              title={`${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`}
-              onClick={() => open('', coinOf(plug, p.market))}
-            >
-              <i className={v >= 0 ? 'up' : 'down'}>
-                <b style={{ width: s.width, height: s.height }} />
-              </i>
-              <span>
-                <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />
-                <small className={tone(p.profit)}>{cash(round(p.profit, 0, 'half-up'), true).split('.')[0]}</small>
-              </span>
-            </button>
-          );
-        })}
+      <div className="a-few">
+        <Few
+          k={k}
+          w={room / Math.min(list.length, fits)}
+          of={list.slice(0, fits).map((p) => ({
+            key: p.market,
+            market: p.market,
+            made: p.profit,
+            says: `${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`,
+            press: () => open('', coinOf(plug, p.market)),
+          }))}
+        />
       </div>
     </Pane>
   );

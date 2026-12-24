@@ -61,11 +61,11 @@ export interface Access {
   readonly given: readonly Given[] | null;
 }
 
-const WORDS: Readonly<Record<Allow, string>> = {
+export const ALLOW: Readonly<Record<Allow, string>> = {
   trading: 'Allow this tab to trade for you. Your wallet signs once; it can trade, and never withdraw.',
   fee: 'Agree to the INTAFACED fee. Your wallet signs once.',
   stops:
-    'Allow INTAFACED to set your stop on each part of an order that fills in parts. Your wallet signs once; it can trade, and never withdraw.',
+    'Allow INTAFACED to run your stops: on each part of an order that fills in parts, and on coins you own. Your wallet signs once; it can trade, and never withdraw.',
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',
@@ -185,7 +185,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       has,
       given: { trading, stops },
     } = of;
-    const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: WORDS[what] }));
+    const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: ALLOW[what] }));
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({ is: 'known', value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given }, at: Date.now() });
   }

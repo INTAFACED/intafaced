@@ -43,8 +43,8 @@ export interface Moved {
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
-  /** A futures trade: how much was bought, below zero sold, and what that came to at its price. */
-  readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled };
+  /** A futures trade: how much was bought, below zero sold, and what that came to at its price. `before`: what was held until then, where the exchange says it. */
+  readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled; readonly before?: Scaled };
   /** Where a move between their own places ends. */
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
@@ -183,6 +183,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
   const perp = isPerp(one.symbol);
   const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
   const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
+  const held = one.positionBefore === undefined ? null : dec(one.positionBefore);
   return {
     id: one.fillId,
     at: Date.parse(one.filledAt),
@@ -207,7 +208,7 @@ const tradeOf = perObject((one: VenueFill): Moved => {
     // what a coin made by its price is told by the coins, not a second time by the trade
     closed: perp ? of(one.realisedPnl) : ZERO,
     funding: ZERO,
-    ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave } } : {}),
+    ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave, ...(held === null ? {} : { before: held }) } } : {}),
     other: null,
     to: null,
   };

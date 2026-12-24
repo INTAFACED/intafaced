@@ -219,7 +219,7 @@ const messages = {
   'Holdings rule': 'What you own, by value',
   'Cash after margin': 'Cash',
   'Spot holdings': 'Spot holdings',
-  'Position margin': 'Position margin',
+  'Position margin': 'In positions',
   'Allocation unknown': 'Allocation needs a price for every balance.',
   'Allocation unread': 'Allocation needs every balance, and some couldn’t be read.',
   'Holdings need wallet': 'Connect your wallet to see what your wallet and venue account hold.',

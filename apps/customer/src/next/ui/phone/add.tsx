@@ -4,6 +4,7 @@ import { Fact, Go, Head, Left, Part, Row, Sign, Words, cash, useKnown, usePlug, 
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why } from '../columns/state.tsx';
+import { outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 
 /** Money that came or went without a move of its own, such as the first dollars of an account. Asked only when there is no move, so that no list says "none" beside a line that says "added". */
@@ -82,7 +83,7 @@ export function AddMoney(): JSX.Element {
             to={{ k: 'move', id: m.id }}
             warn={!!m.needs && !m.endedAt}
             face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
-            name={m.words}
+            name={outcomeOf(m).line}
             c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
           />
         ))}

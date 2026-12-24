@@ -15,6 +15,7 @@ export type {
   RealOrder,
   RealMove,
   RealPoint,
+  RealTotal,
   RealRecord,
   RealPosition,
   RealRole,

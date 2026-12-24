@@ -23,6 +23,7 @@ import {
   when,
   Left,
 } from './kit.tsx';
+import { outcomeOf } from './outcome.ts';
 import { baseOf, idOf, needs } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -151,7 +152,7 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
           to={{ k: 'move', id: m.id }}
           warn={!!m.needs && !m.endedAt}
           face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
-          name={m.words}
+          name={outcomeOf(m).line}
           c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}

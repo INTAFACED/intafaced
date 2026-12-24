@@ -47,7 +47,7 @@ test('on the phone send dollars to the checked address once and reconcile both w
   const amount = page.getByRole('textbox', { name: /^Amount/ });
   await amount.fill('4.27');
   await amount.blur();
-  await expect(page.getByText(/^\$100\.00 can go, from your wallet/)).toBeVisible(wait);
+  await expect(page.getByText(/^\$100\.00 USDC available in your wallet/)).toBeVisible(wait);
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
@@ -77,7 +77,9 @@ test('on the phone send dollars to the checked address once and reconcile both w
   await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();
   await mineBlocks(2);
   expect(await chainTransfers(browserWallet.sends[0].hash)).toEqual([{ token: TOKEN_USD.address, to: friend, value: 4_270_000n }]);
-  const receipt = page.getByRole('dialog').filter({ has: page.getByText('It arrived', { exact: true }) });
+  const receipt = page
+    .getByRole('dialog')
+    .filter({ has: page.getByText(new RegExp(`^${friend.slice(0, 6)}…${friend.slice(-4)} received$`, 'i')) });
   await expect(receipt.getByText('Arrived', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');

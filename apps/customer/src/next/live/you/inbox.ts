@@ -2,7 +2,7 @@
  * What happened while the person was away: our notices, newest first. The service writes one for every order that filled, every deposit and every
  * change to the account, whether or not a page was open. The first page is read again and again; older ones are fetched when they are asked for.
  */
-import { compare, dec } from '../../../data/decimal';
+import { compare, dec, str, sub } from '../../../data/decimal';
 import { fmtAmount, fmtPrice } from '../../../data/format';
 import {
   listNotifications,
@@ -50,7 +50,7 @@ function weight({ kind, severity }: Notification): Message['weight'] {
 const advice = (words: string): string =>
   words.replace(/If (?:this|that|it) was not you, .*$/s, 'If that wasn’t you, press “Somebody got in”.');
 /** One fill in our own words, from its own figures. Null: it doesn't carry them, and then the service's words stand. */
-function fill({ params }: Notification): Pick<Message, 'title' | 'words'> | null {
+function fill({ params }: Notification): Pick<Message, 'title' | 'words' | 'closes'> | null {
   const market = text(params.symbol) ?? text(params.marketId),
     qty = figure(params.qty),
     price = figure(params.price);
@@ -60,15 +60,19 @@ function fill({ params }: Notification): Pick<Message, 'title' | 'words'> | null
     sold = params.side === 'sell',
     what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${coin(market)}`,
     at = `at ${fmtPrice(price, null)}`;
-  const after =
-    result && fee && open && asset
-      ? ` Result ${compare(dec(result)!, 0n) > 0 ? '+' : ''}${fmtAmount(result)} ${asset}, fee ${fmtAmount(fee)}. ${
-          compare(dec(open)!, 0n) === 0 ? 'The trade is closed.' : `${fmtAmount(open)} is still open.`
-        }`
-      : '';
-  return exit
-    ? { title: `${coin(market)}: ${HIT[exit].toLowerCase()}`, words: `${what} ${at}.${after}` }
-    : { title: what, words: `Your order filled ${at}.${after}` };
+  const title = exit ? `${coin(market)}: ${HIT[exit].toLowerCase()}` : what,
+    said = exit ? `${what} ${at}.` : `Your order filled ${at}.`;
+  if (!result || !fee || !open || !asset) return { title, words: said };
+  // What the price alone made would read as the result, so the fee goes off first. In another coin it can't, and then it stands beside it.
+  const net = asset === 'USDC' ? str(sub(dec(result)!, dec(fee)!)) : null,
+    made = net ?? result,
+    plus = compare(dec(made)!, 0n) > 0 ? '+' : '',
+    left = compare(dec(open)!, 0n) === 0 ? 'The trade is closed.' : `${fmtAmount(open)} is still open.`;
+  return {
+    title,
+    words: `${said} This fill alone made ${plus}${fmtAmount(made)}${net ? ' USDC after its fee' : `, before its fee of ${fmtAmount(fee)} ${asset}`}. ${left}`,
+    ...(net ? { closes: { side: sold ? ('sell' as const) : ('buy' as const), size: qty, net, open, said } } : {}),
+  };
 }
 export function messageOf(one: Notification): Message {
   const own = one.kind === 'trade.fill' ? fill(one) : null,
@@ -79,6 +83,7 @@ export function messageOf(one: Notification): Message {
     about: about(one.kind),
     title: own?.title ?? cap(bare(one.title)),
     words: own?.words ?? advice(cap(one.body.trim())),
+    ...(own?.closes ? { closes: own.closes } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,

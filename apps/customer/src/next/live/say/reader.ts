@@ -5,6 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
 import { coinOf as shortName, passedWords } from '../orders/words';
@@ -749,6 +750,17 @@ export function say(
     problems.length = 0;
     return no('account', `A line with “${(notWord as Token).text.toLowerCase()}” does nothing here.`);
   }
+  const later = laterIn(line);
+  if (
+    later.length &&
+    (verbs.length || stopAim !== undefined || targetAim !== undefined) &&
+    !verbs.some(({ v }) => v === 'withdraw' || v === 'cancel')
+  ) {
+    problems.length = 0;
+    const gone = new Set(tk.filter((t) => later.some((x) => t.at >= x.at && t.end <= x.at + x.text.length)));
+    for (const t of gone) t.means = 'not possible here';
+    return no('account', `${AT_ONCE.title}. ${AT_ONCE.note(later)}`, cut(gone));
+  }
   if (problems.length) return done(null);
   const joined = verbs.map((v) => v.v).filter((v, k, l) => l.indexOf(v) === k);
   const sides = [...new Set(verbs.flatMap((v) => (v.side ? [v.side] : [])))];
@@ -814,6 +826,17 @@ export function say(
       ...ways,
     );
   }
+  // "Stop on my btc at 45000": the price comes after the name, and with nothing to open or close it can only be the stop's.
+  if (verbs.length === 0 && !has.risk.length && (stopAim === null) !== (targetAim === null)) {
+    const what = stopAim === null ? 'stop' : 'target';
+    const [far, ...more] = [...has.entry, ...has.size.filter((one) => one.unit === '')];
+    if (far && !more.length && !has[what].length) {
+      has.entry = [];
+      has.size = has.size.filter((one) => one !== far);
+      has[what].push(far);
+      far.uses.at(-1)!.means = `${what} ${num(far.n)}`;
+    }
+  }
   if (has.stop[0]) {
     if (stopAim !== undefined && stopAim !== null) return no('stop', 'Two different things about the stop. Keep one.');
     stopAim = has.stop[0];
@@ -821,6 +844,12 @@ export function say(
   if (has.target[0]) {
     if (targetAim !== undefined && targetAim !== null) return no('target', 'Two different things about the target. Keep one.');
     targetAim = has.target[0];
+  }
+  // "Cancel my sol stop" is "sol no stop" in other words.
+  if (verb === 'cancel' && !everything && (stopAim === null) !== (targetAim === null) && (stopAim ?? targetAim ?? null) === null) {
+    if (stopAim === null) stopAim = 'none';
+    else targetAim = 'none';
+    verb = null;
   }
   const size = has.size[0] ?? null,
     risk = has.risk[0] ?? null,
@@ -1135,9 +1164,11 @@ export function say(
     side = p.dir === 1 ? 'long' : 'short';
     verb = 'open';
   }
+  const coinOnly = !p && m.kind === 'spot' && owned(m);
   // Two prices and how much: which one is the stop says which way it goes.
   if (
     verb === null &&
+    !(coinOnly && !risk && !size && limit === null) &&
     has.stop[0]?.unit === '' &&
     has.target[0]?.unit === '' &&
     (risk || size || limit !== null || !p || OR.includes(tk[tk.indexOf(has.target[0]!.uses.at(-1)!) + 1]?.low ?? ''))
@@ -1147,6 +1178,27 @@ export function say(
     verb = 'open';
   }
   if (verb === null) {
+    // A coin of their own: a stop is watched for them, and a target is an order to sell that waits.
+    if (coinOnly && (stopAim !== undefined || targetAim !== undefined)) {
+      if (!spare('stop target')) return done(null);
+      if (stopAim !== undefined && targetAim !== undefined)
+        return no(
+          'target',
+          'For a coin you own, set the two one after the other: first the stop, then the target.',
+          `${coin} stop `,
+          `${coin} target `,
+        );
+      if (stopAim === null) {
+        next = [`${coin} stop ${suggest(m, 1, mark)}`];
+        return no('stop', 'Enter a stop price.');
+      }
+      if (targetAim === null) return no('target', 'Enter a target price.');
+      const at = stopAim === 'entry' ? 'entry' : price((stopAim ?? targetAim)!, stopAim === undefined ? 'target' : 'stop', 1, mark, null);
+      if (!at) return done(null);
+      if (stopAim !== undefined) return done({ do: 'protect', market: m.id, stop: at, target: 'keep' });
+      if (at === 'none') return no('target', 'A target on a coin is an order to sell. Cancel that order.', `cancel ${m.id}`);
+      return done({ do: 'close', market: m.id, share: '1', kind: 'limit', price: at });
+    }
     if (stopAim !== undefined || targetAim !== undefined) {
       if (!p) return nothing();
       if (!spare('stop target')) return done(null);

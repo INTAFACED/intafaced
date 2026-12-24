@@ -1,5 +1,5 @@
 import { abs, add, compare, div, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { RealAccount, RealCoins, RealOrder, RealPosition } from '@intafaced/address-reader';
+import type { RealAccount, RealCoins, RealOrder, RealPosition, RealTotal } from '@intafaced/address-reader';
 import type { AccountCopyLeft, AccountCopyMade, AccountCopyOrder, AccountCopyTurned, AccountFound } from '@intafaced/venue-contracts';
 import { entryPriceOf, freeCoin, hourOf, riskOf, type PlacedOrder } from './account.js';
 import type { AccountChange } from './change.js';
@@ -39,7 +39,7 @@ export interface CopySource {
   /** What it traded on each of the last days. Null: not known, and then its fees begin at the first tier. */
   readonly volume: ReadonlyMap<string, Amount> | null;
   /** What the exchange counts for the address in all. Null: not known. */
-  readonly total: Amount | null;
+  readonly total: RealTotal | null;
 }
 
 export interface CopyInto {
@@ -173,7 +173,7 @@ export function writeCopy(
     steady: real.steady,
     there,
     here,
-    elsewhere: total === null || !shown ? null : besides(total, there),
+    elsewhere: total === null || !shown ? null : besides(total.worth, there),
     dollars,
     positions: (risk?.positions ?? [])
       .map(({ symbol, position, mode, x, value, unrealised, initial, liquidation }) => ({
@@ -198,13 +198,24 @@ export function writeCopy(
 }
 
 /** What came before the copy is kept beside it, once it is read. */
-export type KeptCopy = Omit<AccountCopyMade, 'past'>;
+export type KeptCopy = Omit<AccountCopyMade, 'past'> & {
+  /** What trading futures had ever made there when it was read. A past that is read later begins from it. Null or absent: not known. */
+  readonly futures?: Amount | null;
+};
+
+/** What the person is told of it. */
+export const toldOf = ({ futures: _ours, ...made }: KeptCopy): Omit<AccountCopyMade, 'past'> => made;
 
 /** What is kept of it with the account: what was copied and what wasn't. */
-export const keptOf = ({ dollars: _now, ...found }: AccountFound, reading: string, copiedAt: Date): KeptCopy => ({
+export const keptOf = (
+  { dollars: _now, ...found }: AccountFound,
+  { total, shown }: Pick<CopySource, 'total' | 'shown'>,
+  made: Pick<KeptCopy, 'reading' | 'copiedAt'>,
+): KeptCopy => ({
   ...found,
-  reading,
-  copiedAt,
+  // of a borrowed book it would say whose it is
+  futures: shown && total ? total.futures : null,
+  ...made,
   positions: found.positions.length,
   orders: found.orders.length,
   coins: found.coins.length,
