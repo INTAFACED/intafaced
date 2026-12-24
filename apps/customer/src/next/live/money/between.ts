@@ -5,6 +5,7 @@
  */
 import { SCALE, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { MarketId, Time } from '../../plug';
+import { perObject } from '../store';
 import { closeAt, near, type Closes } from './closes';
 import type { Moved } from './moved';
 import { isDollar, type Made } from './past';
@@ -39,10 +40,20 @@ const size = (one: Scaled) => (one < ZERO ? -one : one);
 
 /** Whether everything this person traded comes to what they hold now. Otherwise a trade is missing, and nobody knows what they held before. */
 export function explains(open: readonly Open[], moved: readonly Moved[]): boolean {
-  const left = new Map(open.map((one) => [one.market, one.size]));
-  for (const { traded } of moved) if (traded) left.set(traded.market, (left.get(traded.market) ?? ZERO) - traded.size);
+  const left = new Map(tradedOf(moved));
+  for (const one of open) left.set(one.market, one.size - (left.get(one.market) ?? ZERO));
   return [...left.values()].every((one) => one === ZERO);
 }
+/** Everything ever traded in each market: bought less sold. */
+const tradedOf = perObject((moved: readonly Moved[]) => {
+  const all = new Map<MarketId, Scaled>();
+  for (const { traded } of moved) if (traded) all.set(traded.market, (all.get(traded.market) ?? ZERO) + traded.size);
+  return all;
+});
+/** What trading and funding moved, newest first. */
+const tradingOf = perObject((moved: readonly Moved[]) =>
+  moved.filter((one) => one.traded || one.funding !== ZERO).sort((a, b) => b.at - a.at),
+);
 
 export function between({ now, made, drift, open, moved, closes, every, seen }: BetweenIn): readonly Made[] {
   const first = made[0]?.at;
@@ -59,7 +70,7 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
     if (mark === null) return made;
     all += times(amount, mark);
   }
-  const rows = moved.filter((one) => one.traded || one.funding !== ZERO).sort((a, b) => b.at - a.at);
+  const rows = tradingOf(moved);
   let next = 0;
   let later = ZERO;
   /** What had been made since then, at these prices. Null: one of them isn't known. */
