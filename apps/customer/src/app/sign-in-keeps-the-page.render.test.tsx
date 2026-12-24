@@ -53,13 +53,13 @@ it('keeps the sign-in page while somebody signs in, so it can go on to the next 
 // Catches: somebody who signs in while another person is still signed in left standing at an empty sign-in page (#17293): the frame is
 // made anew for them, and what the sign-in still had to do or say went with the old one. The case above has nobody to take over from.
 it.each([
-  { spent: 'nothing', codes: {}, then: () => expect(location.pathname).toBe('/verification') },
+  { spent: 'nothing', codes: {}, goesOn: () => expect(location.pathname).toBe('/verification') },
   {
     spent: 'a recovery code',
     codes: { recoveryCodesLeft: 3 },
-    then: () => expect(host.textContent).toContain('Recovery codes left: 3'),
+    goesOn: () => expect(host.textContent).toContain('Recovery codes left: 3'),
   },
-])('goes on when somebody signs in over another person, having spent $spent', { timeout: 60_000 }, async ({ codes, then }) => {
+])('goes on when somebody signs in over another person, having spent $spent', { timeout: 60_000 }, async ({ codes, goesOn }) => {
   const signedIn = (userId: string, more = {}) =>
     Response.json({ result: { data: { userId, accessToken: `TEST-${userId}`, expiresAt: '2099-01-01T00:00:00.000Z', ...more } } });
   const answers = { 'auth.refresh': () => signedIn(A), 'auth.login': () => signedIn(B, codes) };
@@ -96,7 +96,7 @@ it.each([
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   await act(async () => button()!.click());
-  await settled(then);
+  await settled(goesOn);
 });
 
 // Catches: a message that waits to be closed, such as a stop that fired, still standing there for the next person on this browser.
