@@ -145,7 +145,6 @@ import quant from './local-stack-services/quant.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import campaigns from './local-stack-services/campaigns.mjs';
-import dex from './local-stack-services/dex.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
@@ -1887,7 +1886,6 @@ const EDGE_UPSTREAMS = {
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
-  DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
 };
 
@@ -1906,7 +1904,6 @@ const SERVICES = [
   tax,
   protocol,
   indexer,
-  dex,
   campaigns,
   ws,
   edge,

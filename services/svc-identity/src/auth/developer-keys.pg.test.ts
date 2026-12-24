@@ -205,13 +205,13 @@ if (!available) {
       expect(readRow!.require_signature).toBe(false);
     });
 
-    it('refuses a copy:lead key, because nobody is an approved lead, before the factor is spent; a plain key is still made', async () => {
+    it('refuses a permission that does not exist before the factor is spent; a plain key is still made', async () => {
       const s = await register();
       const c = await caller(s);
       const p = await proof(s);
       await expect(
-        c.developerKeys.create({ ...ask(s.userId, 'lead', { scopes: ['trade:read', 'trade:write', 'copy:lead'] }), factorProof: p }),
-      ).rejects.toMatchObject({ message: expect.stringContaining('[identity.key_lead_not_approved]') });
+        c.developerKeys.create({ ...ask(s.userId, 'gone', { scopes: ['trade:read', 'academy:read'] }), factorProof: p }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('[auth.scope_unknown]') });
       expect(await keysOf(s.userId)).toHaveLength(0);
       expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
       const plain = await c.developerKeys.create({ ...ask(s.userId, 'reader', { scopes: ['trade:read'] }), factorProof: p });

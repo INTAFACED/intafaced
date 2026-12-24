@@ -117,7 +117,7 @@ export class VenueAlgoOrders {
   private async spotMarket(owner: string, symbol: string): Promise<{ account: UserVenueAccount; market: UserVenueMarket }> {
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'spot')
       return bad(`${symbol} is not a spot market on ${venue.venue.displayName}`, 'trade.market_not_found');
     return { account, market };

@@ -3,7 +3,7 @@ import type { Sql } from 'postgres';
 import { env } from '../env.js';
 import type { JobHost } from '../futures/job-host.js';
 import { AccountPace, AccountReadPace, accountPaceSetting } from '../venue/account-pace.js';
-import { SqlPreparedActionStore } from '../venue/prepared-action-store.js';
+import { SqlPreparedActionStore, signedActionsEpoch } from '../venue/prepared-action-store.js';
 import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-capabilities.js';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
@@ -126,8 +126,14 @@ export function wireBuilderFees(deps: {
         'TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE',
       );
       const paces = new Map(userVenueDoors.map((door) => [door, perMinute === null ? null : new AccountPace(perMinute, () => new Date())]));
+      const IDLE_BUILDER_POSTER_MS = 15_000;
+      let posterIdleUntil = 0;
+      let posterIdleEpoch = -1;
       host.every('venue.builder_fees', env.TRADE_BUILDER_FEE_POSTER_INTERVAL_MS, async () => {
+        const epoch = signedActionsEpoch(sql);
+        if (epoch === posterIdleEpoch && Date.now() < posterIdleUntil) return;
         const stopped: unknown[] = [];
+        let allEmpty = true;
         for (const door of userVenueDoors) {
           const pace = paces.get(door) ?? null;
           try {
@@ -142,6 +148,7 @@ export function wireBuilderFees(deps: {
                 log.error({ alert: 'trade.builder_fee_poster_stopped', job: 'venue.builder_fees', ...stop }, 'builder-fee poster stopped'),
               now: () => new Date(),
             });
+            if (run.accounts > 0 || run.posted > 0 || run.refused > 0 || run.unread.length > 0) allEmpty = false;
             if (run.refused > 0 || run.unread.length > 0) {
               log.error(
                 { job: 'venue.builder_fees', ...run },
@@ -155,16 +162,27 @@ export function wireBuilderFees(deps: {
               );
             }
           } catch (error) {
+            allEmpty = false;
             stopped.push(error);
           }
+        }
+        if (allEmpty && stopped.length === 0) {
+          posterIdleEpoch = epoch;
+          posterIdleUntil = Date.now() + IDLE_BUILDER_POSTER_MS;
         }
         if (stopped.length > 0) throw stopped[0];
       });
     }
     const builder = parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? '';
     if (userVenueDoors.length > 0 && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
+      const IDLE_BUILDER_COLLECT_MS = 15_000;
+      let collectIdleUntil = 0;
+      let collectIdleEpoch = -1;
       host.every('venue.builder_fee_collect', env.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, async () => {
+        const epoch = signedActionsEpoch(sql);
+        if (epoch === collectIdleEpoch && Date.now() < collectIdleUntil) return;
         const stopped: unknown[] = [];
+        let allIdle = true;
         for (const door of userVenueDoors) {
           try {
             if (!(await paysUs(door))) continue;
@@ -183,13 +201,22 @@ export function wireBuilderFees(deps: {
               continue;
             }
             if (run.status === 'waiting') {
+              allIdle = false;
               log.warn({ job: 'venue.builder_fee_collect', reason: run.reason }, 'builder fees: nothing collected');
-            } else if (run.refused.length > 0) {
-              log.error({ job: 'venue.builder_fee_collect', ...run }, 'builder fee claims the ledger refused stay uncollected');
+            } else {
+              if (run.read > 0 || run.refused.length > 0) allIdle = false;
+              if (run.refused.length > 0) {
+                log.error({ job: 'venue.builder_fee_collect', ...run }, 'builder fee claims the ledger refused stay uncollected');
+              }
             }
           } catch (error) {
+            allIdle = false;
             stopped.push(error);
           }
+        }
+        if (allIdle && stopped.length === 0) {
+          collectIdleEpoch = epoch;
+          collectIdleUntil = Date.now() + IDLE_BUILDER_COLLECT_MS;
         }
         if (stopped.length > 0) throw stopped[0];
       });
@@ -197,8 +224,14 @@ export function wireBuilderFees(deps: {
     const sweep = ownFundsSweepSettings(env);
     if (userVenueDoors.length > 0 && sweep.intervalMs !== null) {
       const store = new SqlOwnFundsSweepStore(sql);
+      const IDLE_OWN_FUNDS_MS = 10_000;
+      let sweepIdleUntil = 0;
+      let sweepIdleEpoch = -1;
       host.every('venue.own_funds_sweep', sweep.intervalMs, async () => {
+        const epoch = signedActionsEpoch(sql);
+        if (epoch === sweepIdleEpoch && Date.now() < sweepIdleUntil) return;
         const stopped: unknown[] = [];
+        let allZero = true;
         for (const door of userVenueDoors) {
           try {
             if (!(await paysUs(door))) continue;
@@ -211,6 +244,7 @@ export function wireBuilderFees(deps: {
               store,
               ledger,
             });
+            if (run.status !== 'nothing_above_float' || run.held !== 0n) allZero = false;
             if (run.status === 'waiting' || run.status === 'held' || run.status === 'refused') {
               log.error(
                 { alert: 'trade.own_funds_sweep_waiting', job: 'venue.own_funds_sweep', ...run },
@@ -218,8 +252,13 @@ export function wireBuilderFees(deps: {
               );
             }
           } catch (error) {
+            allZero = false;
             stopped.push(error);
           }
+        }
+        if (allZero && stopped.length === 0) {
+          sweepIdleEpoch = epoch;
+          sweepIdleUntil = Date.now() + IDLE_OWN_FUNDS_MS;
         }
         if (stopped.length > 0) throw stopped[0];
       });

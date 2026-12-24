@@ -8,9 +8,6 @@ export const SCOPES = [
   'trade:write',
   'trade:withdraw',
 
-  'copy:lead',
-  'copy:follow',
-
   'pay:read',
   'pay:write',
   'pay:refund',
@@ -20,23 +17,11 @@ export const SCOPES = [
   'p2p:read',
   'p2p:write',
 
-  'token:read',
-  'token:stake',
-
-  'blueprint:read',
-  'blueprint:write',
-
   'bank:read',
   'bank:write',
   'bank:card',
 
-  'launch:read',
-  'launch:write',
-  'market:read',
-  'market:write',
   'market:ops',
-  'academy:read',
-  'academy:write',
 
   'agents:read',
   'agents:execute',
@@ -142,18 +127,10 @@ const SESSION_SCOPE_LIST = [
   'ledger:read',
   'trade:read',
   'trade:write',
-  'copy:lead',
-  'copy:follow',
   'p2p:read',
   'p2p:write',
-  'token:read',
-  'token:stake',
-  'academy:read',
-  'academy:write',
   'agents:read',
   'agents:execute',
-  'blueprint:read',
-  'blueprint:write',
   'bank:read',
   'bank:write',
   'notify:read',
@@ -166,8 +143,6 @@ const SESSION_SCOPE_LIST = [
   'ops:write',
   'campaigns:read',
   'campaigns:write',
-  'market:read',
-  'market:write',
   'protocol:read',
   'quant:read',
   'quant:run',
@@ -251,9 +226,6 @@ export const WITHHELD_FROM_SESSION: Readonly<Record<Exclude<Scope, SessionScope>
   'pay:onboard': 'Opens one root merchant account. Interactive only, so it can never sit on an API key. Not issued on an ordinary session.',
 
   'bank:card': 'Card spend authority — interactive-only step-up surface (§9, §18)',
-
-  'launch:read': 'No launch:* router: svc-launch is registered, not built; the /launch room uses token:* and agents:*',
-  'launch:write': 'No launch:* router: svc-launch is registered, not built; the /launch room uses token:* and agents:*',
 
   'support:ops': 'Operator scope — support desk staff actions',
   'support:lookup': 'Operator scope — support desk read of one customer’s records, staff-only',

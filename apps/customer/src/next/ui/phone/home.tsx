@@ -1,0 +1,1008 @@
+/**
+ * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
+ * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
+ */
+import { numberWords } from '../columns/locale.ts';
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { add, isZero, toPixel } from '../../base/dec.ts';
+import { short } from '../../base/format.ts';
+import { usePrices } from '../../base/prices.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
+import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
+import type { Back } from '../../plug/markets.ts';
+import { sells, sendable } from '../columns/can.ts';
+import {
+  Away,
+  Face,
+  HouseIs,
+  Left,
+  Moved,
+  Price,
+  Sign,
+  biggest,
+  cash,
+  long,
+  many,
+  marketsBy,
+  pct,
+  tone,
+  useKnown,
+  usePlug,
+  when,
+} from '../columns/kit.tsx';
+import { sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Mark } from '../columns/mark.tsx';
+import { useLeft } from '../columns/left.ts';
+import { Why, useWhy } from '../columns/state.tsx';
+import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
+import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { spanFrom, told, useSince } from '../glass/since.ts';
+import { shadeOf, useLook } from '../glass/tone.ts';
+import { Me } from '../glass/me.tsx';
+import { Drop, useTuner } from '../glass/tuner.tsx';
+import { Track, Way } from '../glass/parts.tsx';
+import { useWould, type TradeThen } from '../glass/would.ts';
+import { useOpens, type Any } from './opens.ts';
+import { Pane } from './pool.tsx';
+import { Scrub } from './scrub.tsx';
+import { useKept } from '../columns/kept.ts';
+
+export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
+/** The four things done most, the same on Home, in Money and under the line. */
+export const PRESSES: readonly (readonly [string, string, Page])[] = [
+  ['Add', 'in', { k: 'add' }],
+  ['Send', 'person', { k: 'people' }],
+  ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
+  ['Buy', 'wallet', { k: 'markets', buy: true }],
+];
+
+/** One line for a thumb: a mark, a name with a line under it, a drawn way, and two figures at the right. */
+export function Line({
+  face,
+  name,
+  sub,
+  mid,
+  b,
+  d,
+  to,
+  press,
+  className = '',
+}: {
+  face?: ReactNode;
+  name: ReactNode;
+  sub?: ReactNode;
+  mid?: ReactNode;
+  b?: ReactNode;
+  d?: ReactNode;
+  to?: Any | null;
+  press?: () => void;
+  className?: string;
+}): JSX.Element {
+  const open = useOpens(),
+    cls = `ln-row ${className}`;
+  const inside = (
+    <>
+      {face ? <span className="lf">{face}</span> : null}
+      <span className="ln">
+        <b>{name}</b>
+        {sub ? <small>{sub}</small> : null}
+      </span>
+      {mid}
+      {b !== undefined || d !== undefined ? (
+        <span className="lb">
+          <b>{b}</b>
+          {d ? <small>{d}</small> : null}
+        </span>
+      ) : null}
+    </>
+  );
+  return to || press ? (
+    <button type="button" className={cls} onClick={() => (to ? open(to, -1) : press?.())}>
+      {inside}
+    </button>
+  ) : (
+    <div className={cls}>{inside}</div>
+  );
+}
+export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any }): JSX.Element => {
+  const open = useOpens(),
+    inside = (
+      <>
+        <h2>
+          {children}
+          {to ? (
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path d="M6 3.500 10.500 8 6 12.500" />
+            </svg>
+          ) : null}
+        </h2>
+        {more ? <span>{more}</span> : null}
+      </>
+    );
+  return to ? (
+    <button type="button" className="ttl" onClick={() => open(to, -1)}>
+      {inside}
+    </button>
+  ) : (
+    <div className="ttl">{inside}</div>
+  );
+};
+
+/** A line that a thumb pushes to the left for its quick actions. They come in from the edge as the line gives way. A tap elsewhere on it, or a push back, puts it away. */
+export function Swipe({ acts, children }: { acts: readonly (readonly [string, Any, string?])[]; children: ReactNode }): JSX.Element {
+  const el = useRef<HTMLDivElement>(null),
+    [out, set] = useState(false),
+    open = useOpens(),
+    W = acts.length * 68 + 8;
+  useEffect(() => {
+    const box = el.current!,
+      inner = box.firstElementChild as HTMLElement;
+    let x0 = 0,
+      y0 = 0,
+      dx = 0,
+      base = 0,
+      taking = false,
+      may = false;
+    const start = (e: TouchEvent): void => {
+      const t = e.touches[0]!;
+      x0 = t.clientX;
+      y0 = t.clientY;
+      dx = 0;
+      taking = false;
+      may = !(e.target as HTMLElement).closest('.sw-acts');
+      base = box.dataset['out'] ? -W : 0;
+    };
+    const move = (e: TouchEvent): void => {
+      if (!may) return;
+      const t = e.touches[0]!;
+      dx = t.clientX - x0;
+      const dy = t.clientY - y0;
+      if (!taking) {
+        if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          taking = true;
+          inner.style.transition = 'none';
+        } else if (Math.abs(dy) > 8) {
+          may = false;
+          return;
+        } else return;
+      }
+      const to = base + dx,
+        past = -W - to;
+      e.preventDefault();
+      inner.style.transform = `translate3d(${past > 0 ? -W - past * 0.25 : Math.min(0, to)}px,0,0)`;
+    };
+    const end = (): void => {
+      if (!taking) return;
+      taking = false;
+      inner.style.transition = '';
+      const now = base + dx < -W / 2;
+      inner.style.transform = now ? `translate3d(${-W}px,0,0)` : '';
+      if (now) box.dataset['out'] = '1';
+      else delete box.dataset['out'];
+      set(now);
+    };
+    box.addEventListener('touchstart', start, { passive: true });
+    box.addEventListener('touchmove', move, { passive: false });
+    box.addEventListener('touchend', end);
+    box.addEventListener('touchcancel', end);
+    return () => {
+      box.removeEventListener('touchstart', start);
+      box.removeEventListener('touchmove', move);
+      box.removeEventListener('touchend', end);
+      box.removeEventListener('touchcancel', end);
+    };
+  }, [W]);
+  const shut = (): void => {
+    const box = el.current!;
+    delete box.dataset['out'];
+    (box.firstElementChild as HTMLElement).style.transform = '';
+    set(false);
+  };
+  return (
+    <div
+      className="swipe"
+      ref={el}
+      onClickCapture={(e) => {
+        if (out && !(e.target as HTMLElement).closest('.sw-acts')) {
+          e.preventDefault();
+          e.stopPropagation();
+          shut();
+        }
+      }}
+    >
+      <div className="sw-in">
+        {children}
+        <div className="sw-acts" style={{ width: W }} aria-hidden={!out}>
+          {acts.map(([w, page, k]) => (
+            <button
+              key={w}
+              type="button"
+              tabIndex={out ? 0 : -1}
+              className={k ?? ''}
+              onClick={() => {
+                shut();
+                open(page, -1);
+              }}
+            >
+              {w}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const NONE: Live<null> = { read: () => ({ is: 'unknown', why: '' }), watch: () => () => {} };
+/** Reads a live list, and draws again only when what stands on the page would read otherwise, not with every price. */
+const useSaid = <T,>(live: Live<T>, said: (v: T) => string): T | null => {
+  usePart(live, said);
+  return known(live.read());
+};
+/** What the page draws again for: another line, never another price. */
+export const useLines = (plug: Plug): void => {
+  usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
+  usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
+  usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
+  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
+  usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
+    m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
+  );
+  usePart(plug.events, (e) => e[0]?.id ?? '');
+  usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
+    a.list.map((x) => x.id + x.state).join(),
+  );
+};
+/** An amount where the cents say nothing: "$12,020". */
+export const whole = (v: Dec): string => cash(v).split('.')[0]!;
+/** The same for a list: from a hundred thousand on nobody reads the cents, and the line needs the room. */
+export const trim = (v: Dec, plus = false): string => (Math.abs(Number(v)) >= 100_000 ? cash(v, plus).split('.')[0]! : cash(v, plus));
+/** What a trade is worth: "$12,020", and from a million on "$1.23M". */
+const worthSaid = (v: Dec): string => (Math.abs(Number(v)) >= 1_000_000 ? `$${short(v)}` : whole(v));
+/** As many names as have room, whole ones only. The line above says how many there are. */
+export const fit = (names: readonly string[], most = 28): string => {
+  let s = names[0] ?? '';
+  for (const n of names.slice(1)) {
+    if (s.length + n.length + 2 > most) break;
+    s += `, ${n}`;
+  }
+  return s;
+};
+/** What the names and the worths of all trades need, so that every track begins at the same place. */
+const wideOf = (plug: Plug, all: readonly { market: MarketId; value: Dec; leverage: string }[]): number =>
+  Math.min(
+    124,
+    Math.max(
+      64,
+      ...all.map((p) => Math.max(worthSaid(p.value).length * 6.6 + 36, baseOf(plug, p.market).length * 8.8 + p.leverage.length * 8 + 16)),
+    ),
+  );
+const worthOf = (all: readonly { asset: string; value: Dec | null }[], asset: string): number =>
+  all.reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
+
+export function PhoneHome(): JSX.Element {
+  const plug = usePlug(),
+    [all, show] = useState(false),
+    fresh = useFresh();
+  useLines(plug);
+  useLeft();
+  const need = needs(plug),
+    holdings = known(plug.holdings.read()),
+    positions = known(plug.positions.read()),
+    who = known(plug.who.read()),
+    next = soon(plug),
+    /** Before the wallet is open nothing is lost: its one button stands above. */ shut = !!who?.next?.wallet,
+    noCoins = !shut && plug.holdings.read().is === 'unknown',
+    noTrades = !shut && plug.positions.read().is === 'unknown',
+    [every, showEvery] = useState(false);
+  const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
+    [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
+      (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
+    ),
+  );
+  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
+  const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
+    [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+  );
+  const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
+  const start =
+    holdings && !coins.length && !trades.length
+      ? biggest(known(plug.daily?.assets.read()) ?? [], (a) => toPixel(known(plug.daily?.board?.read())?.rows[a.id]?.volume ?? '0')).slice(
+          0,
+          6,
+        )
+      : [];
+  return (
+    <div className="home">
+      <Top plug={plug} visitor={who?.as === 'visitor'} />
+      <Scrub />
+      <Presses />
+      <Needs all={need} trades={trades.length > 0} />
+      {noTrades ? (
+        <Pane label="Open trades">
+          <Title>Open trades</Title>
+          <p className="words">They can’t be read right now. They may still be open.</p>
+        </Pane>
+      ) : null}
+      {trades.length || fresh ? (
+        <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, trades)}px` } as CSSProperties}>
+          <Title more={<Sum />}>Open trades</Title>
+          {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
+          {(every || trades.length <= MOST + 1 ? trades : trades.slice(0, MOST)).map((p) => (
+            <Trade key={p.market} id={p.market} />
+          ))}
+          {trades.length > MOST + 1 ? (
+            <Rest of={trades.slice(MOST).map((p) => p.market)} open={every} turn={() => showEvery(!every)} />
+          ) : null}
+        </Pane>
+      ) : null}
+      {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
+      {start.length ? (
+        <Pane className="first" label="Buy your first coin">
+          <Title more={<span className="dim">today</span>}>Buy your first coin</Title>
+          {start.map((a) => (
+            <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
+          ))}
+        </Pane>
+      ) : null}
+      {noCoins ? (
+        <Pane label="What you own">
+          <Title>What you own</Title>
+          <Why what="What you own" of={[plug.holdings]} />
+        </Pane>
+      ) : null}
+      {holdings?.length ? (
+        <Pane className="coins" label="What you own">
+          <Title
+            to={{ k: 'worth' }}
+            more={
+              coins.length ? (
+                <span className="dim">{coins.length === 1 ? 'one coin and dollars' : `${coins.length} coins and dollars`}</span>
+              ) : null
+            }
+          >
+            What you own
+          </Title>
+          <Tube />
+          {(all ? coins : coins.slice(0, FIRST)).map((h) => (
+            <Have key={h.asset} asset={h.asset} where={null} name={h.name ?? h.asset} />
+          ))}
+          {coins.length > FIRST ? (
+            <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
+          ) : null}
+          {dollars.map((h) => (
+            <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
+          ))}
+        </Pane>
+      ) : null}
+      <Watch mine={mine} />
+      {next.length ? (
+        <Pane className="coming" label="Comes next">
+          <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
+            Comes next
+          </Title>
+          {next.slice(0, 7).map((x) => (
+            <Line
+              key={x.id}
+              className={`thin${x.until ? ' timed' : ''}`}
+              to={x.page}
+              face={x.face}
+              name={
+                <>
+                  {x.name}
+                  {x.at && x.market ? <em>{numberWords(Number(x.at), { maximumFractionDigits: 6 })}</em> : null}
+                </>
+              }
+              mid={<span className={`lm ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>}
+              b={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+            />
+          ))}
+        </Pane>
+      ) : null}
+      <div className="home-end" />
+    </div>
+  );
+}
+
+function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
+  const p = usePrices(useLive(plug.quotes)),
+    who = useKnown(plug.who),
+    open = useOpens(),
+    house = useContext(HouseIs),
+    [tuner, tune] = useTuner(false);
+  return (
+    <header className="top">
+      <span className="brand">
+        <Mark />
+      </span>
+      <span className={`feed ${p.live ? 'live' : p.quiet ? '' : 'warn'}`}>
+        <i />
+        {p.live ? 'Live' : p.say}
+      </span>
+      {plug.mode === 'practice' ? <span>Play money</span> : null}
+      {visitor ? (
+        <button
+          type="button"
+          onClick={() =>
+            who?.next
+              ? void who.next.start()
+              : house.leave
+                ? house.leave({ room: 'door' })
+                : open(
+                    {
+                      k: 'told',
+                      words: 'You are looking around with play money, so nothing you do here is real. Signing in opens in the app itself.',
+                      good: true,
+                    },
+                    -1,
+                  )
+          }
+        >
+          Sign in
+        </button>
+      ) : (
+        <Me name={who?.name ?? null} known={!!who} leave={house.leave} out={house.out} />
+      )}
+      <Drop on={tuner} set={tune} words={false} />
+    </header>
+  );
+}
+export function Presses(): JSX.Element {
+  const open = useOpens();
+  return (
+    <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
+      {PRESSES.map(([w, s, p]) => (
+        <button key={w} type="button" onClick={() => open(p, -1)}>
+          <Sign of={s} />
+          <span>{w}</span>
+        </button>
+      ))}
+    </Pane>
+  );
+}
+
+/** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
+function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
+  const plug = usePlug(),
+    leaving = useKnown(plug.leaving),
+    todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
+    who = useKnown(plug.who),
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    act = (n: Need): string => (n.page.k === 'exit' ? 'Set a stop' : n.page.k === 'move' ? 'Enter code' : 'Look at it');
+  if (all.length)
+    return (
+      <Pane className="needs warm" needs label="Needs you">
+        <Title more={<span className="dim">could cost</span>}>
+          {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
+        </Title>
+        {all.map((n) => (
+          <Line
+            key={n.id}
+            className="need"
+            to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
+            face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
+            name={n.words}
+            sub={
+              n.cost ? (
+                <>
+                  up to <Cost id={n.id} />
+                </>
+              ) : (
+                'It stays where it is until then'
+              )
+            }
+            mid={<em className="press">{act(n)}</em>}
+          />
+        ))}
+      </Pane>
+    );
+  if (why && (trades || !todo.length || /^Reading|right now\.$/.test(why)))
+    return (
+      <Pane className="needs" label="Your account">
+        <Title>Your account</Title>
+        <p className="words">
+          {why}
+          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+        </p>
+      </Pane>
+    );
+  const signIn = who?.next ? (
+    <Line
+      className="need"
+      press={() => void who.next!.start()}
+      face={<Sign of="person" />}
+      name={who.next.words}
+      mid={<em className="press">Go on</em>}
+    />
+  ) : null;
+  if (trades || !todo.length)
+    return (
+      <Pane className="needs calm" label="Nothing needs you">
+        <Title to={{ k: 'next' }}>{trades ? 'You can leave it alone' : 'Nothing needs you'}</Title>
+        <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>
+        {signIn}
+      </Pane>
+    );
+  return (
+    <Pane className="needs calm" label="Where to begin">
+      <Title>Where to begin</Title>
+      {signIn}
+      {todo.map((t) => (
+        <Line
+          key={t.id}
+          to={
+            t.id === 'money'
+              ? { k: 'add' }
+              : t.id === 'trade'
+                ? { k: 'markets', buy: true }
+                : t.id === 'alert'
+                  ? { k: 'alert', id: 'BTC', market: 'BTC-PERP' }
+                  : { k: 'coin', id: 'BTC' }
+          }
+          face={<Sign of="go" />}
+          name={t.title}
+          sub={t.words}
+        />
+      ))}
+    </Pane>
+  );
+}
+const Cost = ({ id }: { id: string }): JSX.Element => {
+  const plug = usePlug();
+  useLive(plug.dangers);
+  const c = needs(plug).find((n) => n.id === id)?.cost;
+  return <>{c ? cash(c) : ''}</>;
+};
+
+/** For drawing only: what everything is made of, the largest first, as coloured liquid in one glass tube. */
+export const Tube = memo(function Tube(): JSX.Element {
+  const plug = usePlug();
+  useLook();
+  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
+  const all = sharesOf(plug),
+    sum = all.reduce((n, x) => n + x.v, 0) || 1;
+  return (
+    <div className="tube" aria-hidden>
+      {all.map((x) => (
+        <i key={x.id} style={{ '--v': x.v / sum, '--gaps': `${(all.length - 1) * 2}px`, '--of': shadeOf(x.id, all) } as CSSProperties} />
+      ))}
+    </div>
+  );
+});
+
+const Have = memo(function Have({
+  asset,
+  where,
+  name,
+}: {
+  asset: string;
+  where: 'wallet' | 'trading' | 'spending' | null;
+  name: string;
+}): JSX.Element {
+  const plug = usePlug(),
+    lies = (x: Holding): boolean => x.asset === asset && (!where || x.where === where) && !(asset === 'USDC' && x.onItsWay),
+    all = (
+      useSaid(plug.holdings, (l) =>
+        l
+          .filter(lies)
+          .map((x) => [x.where, x.amount, cash(x.value), cash(x.day), pct(x.change24h)].join('|'))
+          .join(),
+      ) ?? []
+    ).filter(lies),
+    h = all[0],
+    usd = asset === 'USDC',
+    it = known(plug.daily?.asset(asset).read()),
+    id = it?.id ?? asset,
+    path = useKnown(plug.daily?.paths?.('1D'))?.[id];
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => x.value!).reduce((a, b) => add(a, b)) : null,
+    day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
+  const coin = useWould((t) => (usd ? null : t.coins.get(asset))),
+    more = useWould((t) => (usd ? t.cash.get(where!) : null)),
+    would = !!coin || !!more,
+    had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
+  const line = (
+    <Line
+      to={usd ? { k: 'place', where: where! } : { k: 'coin', id: asset }}
+      className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
+      face={<Face of={asset} />}
+      name={name}
+      sub={
+        had ? (
+          coin ? (
+            <>
+              <i className="was">{many(had, 5)}</i> {many(coin.amount, 5)} {asset}
+            </>
+          ) : (
+            `${many(had)} ${asset}`
+          )
+        ) : (
+          ''
+        )
+      }
+      mid={usd ? null : <Way path={path} w={54} h={20} tone={h?.change24h ? (tone(h.change24h, 4) as 'up') : ''} />}
+      b={
+        coin ? (
+          cash(coin.value)
+        ) : more && worth ? (
+          <>
+            <i className="was">{cash(worth)}</i> {cash(add(worth, more))}
+          </>
+        ) : (
+          <At of={(t) => (usd ? money(t.cash(where!)) : coinWas(t, asset))}>{worth ? cash(worth) : '–'}</At>
+        )
+      }
+      d={
+        usd ? (
+          ''
+        ) : (
+          <At of={(t) => went(t, asset)}>
+            {day ? <span className={tone(day)}>{trim(day, true)}</span> : null}
+            {h?.change24h ? <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span> : null}
+          </At>
+        )
+      }
+    />
+  );
+  // Only what the engine can really do with it: a coin in the wallet is sold there only where it sells from the wallet.
+  return usd ? (
+    line
+  ) : (
+    <Swipe
+      acts={[
+        ['Buy', { k: 'swap', id: asset, way: 'buy' }],
+        ...(it && sells(plug, it, all) ? [['Sell', { k: 'sell', id: asset }] as const] : []),
+        ...(sendable(plug).includes(asset) ? [['Send', { k: 'people', asset }] as const] : []),
+      ]}
+    >
+      {line}
+    </Swipe>
+  );
+});
+
+/** The small ones together, in one line: what they are worth and what the day did to them. A touch lays them out, another folds them again. */
+const FIRST = 6;
+function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]; open: boolean; turn(): void }): JSX.Element {
+  const plug = usePlug(),
+    mine = (
+      useSaid(plug.holdings, (l) =>
+        l
+          .filter((h) => of.some(([a]) => a === h.asset))
+          .map((h) => h.asset + cash(h.value) + cash(h.day))
+          .join(),
+      ) ?? []
+    ).filter((h) => of.some(([a]) => a === h.asset)),
+    sum = (k: 'value' | 'day'): Dec | null =>
+      mine.length && mine.every((h) => h[k]) ? mine.map((h) => h[k]!).reduce((a, b) => add(a, b)) : null,
+    worth = sum('value'),
+    did = sum('day');
+  return (
+    <Line
+      className="have others"
+      press={turn}
+      face={
+        open ? (
+          <Sign of="shut" />
+        ) : (
+          <span className="pile">
+            {of.slice(0, 3).map(([a]) => (
+              <Face key={a} of={a} />
+            ))}
+          </span>
+        )
+      }
+      name={open ? 'Show fewer' : `${of.length} more coins`}
+      sub={open ? '' : fit(of.map(([, n]) => n))}
+      {...(open ? {} : { b: worth ? cash(worth) : '–', d: did ? <span className={tone(did)}>{cash(did, true)}</span> : '' })}
+    />
+  );
+}
+
+/** A long list stops after the eight largest trades. The others are one line with what they make together, and a touch lays them out. */
+const MOST = 8;
+function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn(): void }): JSX.Element {
+  const plug = usePlug(),
+    mine = (
+      useSaid(plug.positions, (l) =>
+        l
+          .filter((p) => of.includes(p.market))
+          .map((p) => p.market + cash(p.profit))
+          .join(),
+      ) ?? []
+    ).filter((p) => of.includes(p.market)),
+    made = mine.length ? mine.map((p) => p.profit).reduce((a, b) => add(a, b)) : null;
+  return (
+    <Line
+      className="have others"
+      press={turn}
+      face={
+        open ? (
+          <Sign of="shut" />
+        ) : (
+          <span className="pile">
+            {of.slice(0, 3).map((m) => (
+              <Face key={m} of={baseOf(plug, m)} share={isShare(plug, m)} />
+            ))}
+          </span>
+        )
+      }
+      name={open ? 'Show fewer' : `${of.length} more trades`}
+      sub={open ? '' : fit(of.map((m) => baseOf(plug, m)))}
+      {...(open ? {} : { b: made ? <span className={tone(made)}>{trim(made, true)}</span> : '–', d: 'together' })}
+    />
+  );
+}
+
+function Sum(): JSX.Element {
+  const plug = usePlug(),
+    a = useSaid(plug.account, (x) => x.openProfit);
+  return (
+    <At
+      of={(t) =>
+        money(
+          (known(plug.positions.read()) ?? []).reduce<number | null>((n, p) => {
+            const v = t.trade(p.market).made;
+            return v === null ? n : (n ?? 0) + v;
+          }, null),
+          true,
+        )
+      }
+    >
+      {a ? <span className={tone(a.openProfit)}>{cash(a.openProfit, true)}</span> : null}
+    </At>
+  );
+}
+const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
+  const plug = usePlug(),
+    p = useSaid(plug.positions, (l) =>
+      l
+        .filter((x) => x.market === id)
+        .map((x) =>
+          [x.side, x.leverage, x.size, cash(x.value), cash(x.profit), pct(x.share, 1), x.stop?.trigger ?? '', x.guardsRead ?? ''].join('|'),
+        )
+        .join(),
+    )?.find((x) => x.market === id),
+    b = baseOf(plug, id),
+    then = useWould((t) => t.trades.get(id));
+  if (then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
+  const line = (
+    <Line
+      to={coinOf(plug, id)}
+      className={p?.guardsRead === 'unknown' ? 'trade unread' : 'trade'}
+      face={<Face of={b} share={isShare(plug, id)} />}
+      name={
+        <>
+          {b}
+          {p ? <em>{p.leverage}×</em> : null}
+        </>
+      }
+      sub={
+        p ? (
+          <>
+            <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {worthSaid(p.value)}
+          </>
+        ) : (
+          ''
+        )
+      }
+      mid={<Track id={id} />}
+      b={<At of={(t) => tradeMade(t, id)}>{p ? <span className={tone(p.profit)}>{trim(p.profit, true)}</span> : '–'}</At>}
+      d={<At of={(t) => tradeShare(t, id)}>{p?.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}</At>}
+    />
+  );
+  if (!p) return line;
+  return (
+    <Swipe
+      acts={[
+        [
+          p.stop ? 'Stop' : 'Set stop',
+          { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
+          p.stop || p.guardsRead === 'unknown' ? '' : 'warn',
+        ],
+        ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
+        ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],
+      ]}
+    >
+      {line}
+    </Swipe>
+  );
+});
+/** The same trade as it would stand after the sentence that is being typed. Nothing of it was sent. */
+function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
+  const plug = usePlug(),
+    b = baseOf(plug, id),
+    gone = isZero(t.size);
+  return (
+    <Line
+      className="trade would"
+      face={<Face of={b} share={isShare(plug, id)} />}
+      name={
+        <>
+          {b}
+          <em>{lever}×</em>
+        </>
+      }
+      sub={<span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>}
+      mid={gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
+      b={gone ? '$0' : cash(t.value).split('.')[0]}
+      d={
+        t.brings ? (
+          <span className={tone(t.brings)}>{cash(t.brings, true)}</span>
+        ) : was ? (
+          <i className="was">{cash(was).split('.')[0]}</i>
+        ) : (
+          'worth then'
+        )
+      }
+    />
+  );
+}
+/** A trade that isn't there yet takes its place among the others while it is typed. */
+const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
+const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
+  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];
+  return (
+    <Line
+      to={{ k: 'coin', id }}
+      className="have"
+      face={<Face of={symbol} />}
+      name={name}
+      sub={symbol}
+      mid={<Way path={path} w={54} h={20} />}
+      b={<Price id={main} />}
+      d={<Moved id={main} />}
+    />
+  );
+};
+
+/** What the world does, and what they follow without owning it: six small windows. */
+function Watch({ mine }: { mine: ReadonlySet<string> }): JSX.Element {
+  const plug = usePlug(),
+    why = useWhy('The markets', plug.daily?.assets);
+  useLive(plug.watchlist);
+  const ids = [
+    ...new Set([...(known(plug.watchlist.read()) ?? []).map((m) => idOf(plug, m)), 'SP500', 'XYZ100', 'GOLD', 'CL', 'TSLA', 'AAPL', 'ZEC']),
+  ]
+    .filter((id) => !mine.has(id))
+    .slice(0, 6);
+  if (why)
+    return (
+      <Pane label="Markets">
+        <Title to={{ k: 'markets' }}>Markets</Title>
+        <p className="words">{why}</p>
+      </Pane>
+    );
+  return (
+    <section className="tiles" aria-label="The world">
+      {ids.map((id) => (
+        <Tile key={id} id={id} />
+      ))}
+    </section>
+  );
+}
+export const Tile = memo(function Tile({
+  id,
+  more,
+  back = '1D',
+  far = null,
+}: {
+  id: string;
+  /** One more word under it. */ more?: string;
+  back?: Back;
+  /** What it did in that time; null for the day, which moves with the price. */ far?: Dec | null;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    open = useOpens(),
+    a = useKnown(plug.daily?.asset(id)),
+    path = useKnown(plug.daily?.paths?.(back))?.[id];
+  if (!a) return null;
+  return (
+    <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
+      <span className="t-top">
+        <Face of={a.symbol} share={a.group === 'stock'} />
+        <b>{a.name ?? a.symbol}</b>
+      </span>
+      <Way path={path} w={100} h={30} fill {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <span className="t-foot">
+        <b>
+          <Price id={a.main} />
+        </b>
+        {far === null ? <Moved id={a.main} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
+      </span>
+      {more ? <small>{more}</small> : null}
+    </Pane>
+  );
+});
+
+/** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
+function While({ quiet }: { quiet: boolean }): JSX.Element | null {
+  const plug = usePlug(),
+    { from, away, came, is, own } = useSince(),
+    lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
+    t = is ? told(is, 3, own) : null,
+    changes = plug.change(away ? spanFrom(from) : '1D', 'everything');
+  const did = (lines ?? known(plug.events.read()) ?? [])
+    .filter(
+      (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
+    )
+    .slice(0, 2);
+  const sum = (v: number): JSX.Element => <span className={tone(String(v))}>{cash(String(v), true)}</span>,
+    moved = (v: number): boolean => Math.abs(v) >= 0.005;
+  if (quiet && !did.length && !(is && moved(is.made))) return null;
+  return (
+    <Pane className="while" label="Since you left">
+      <Title to={away ? { k: 'away' } : { k: 'activity' }} more={is ? sum(is.made) : null}>
+        {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
+      </Title>
+      {!is || !t ? (
+        <Why what="What changed" of={[plug.account, changes]} />
+      ) : (
+        <>
+          {t.each.map((x) => (
+            <Line
+              key={x.asset}
+              className="thin"
+              to={{ k: 'coin', id: x.asset }}
+              face={<Face of={x.asset} />}
+              name={x.name}
+              mid={<span className="lm">{sum(x.made)}</span>}
+              b={<span className="dim">{pct(String(x.change), 1)}</span>}
+            />
+          ))}
+          {t.unread.map((x) => (
+            <Line
+              key={x.asset}
+              className="thin"
+              to={{ k: 'coin', id: x.asset }}
+              face={<Face of={x.asset} />}
+              name={x.name}
+              mid={<span className="lm" />}
+              b={<span className="dim">–</span>}
+            />
+          ))}
+          {t.more > 0 ? (
+            <Line
+              className="thin"
+              to={{ k: 'worth' }}
+              face={<Sign of="line" />}
+              name="Other coins"
+              mid={<span className="lm">{sum(t.rest)}</span>}
+              b=""
+            />
+          ) : moved(t.rest) ? (
+            <Line
+              className="thin"
+              to={{ k: 'activity' }}
+              face={<Sign of="between" />}
+              name="Bought and sold"
+              mid={<span className="lm">{sum(t.rest)}</span>}
+              b=""
+            />
+          ) : null}
+          {is.trades || is.costs ? (
+            <Line
+              className="thin"
+              to={{ k: 'activity' }}
+              face={<Sign of="chart" />}
+              name="Trades and fees"
+              mid={<span className="lm">{sum(is.trades + is.costs)}</span>}
+              b=""
+            />
+          ) : null}
+          {did.map((e) => (
+            <Line
+              key={e.id}
+              className="thin"
+              to={{ k: 'line', id: e.id }}
+              face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
+              name={swapped(plug, e) ?? e.words}
+              mid={<span className="lm" />}
+              b={<span className="dim">{when(e.at)}</span>}
+            />
+          ))}
+          {!t.each.length && !is.trades && !did.length ? <p className="words">Nothing changed.</p> : null}
+        </>
+      )}
+    </Pane>
+  );
+}

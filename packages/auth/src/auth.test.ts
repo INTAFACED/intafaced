@@ -47,18 +47,15 @@ describe('scopes', () => {
     expect(hasScope(['admin:write'], 'admin:read')).toBe(false);
     expect(hasScope(['pay:refund'], 'pay:read')).toBe(false);
     expect(hasScope(['pay:payout'], 'pay:read')).toBe(false);
-    expect(hasScope(['token:stake'], 'token:read')).toBe(false);
     expect(expandScopes(['trade:write', 'ledger:read'])).toEqual(new Set(['trade:write', 'ledger:read']));
     expect(expandScopes(['pay:refund'])).toEqual(new Set(['pay:refund']));
     expect(expandScopes(['pay:payout'])).toEqual(new Set(['pay:payout']));
-    expect(expandScopes(['token:stake'])).toEqual(new Set(['token:stake']));
   });
 
   it('does not let bank:card, market:ops, agents:execute, or support:ops grant an unlisted :read', () => {
     expect(expandScopes(['bank:card'])).toEqual(new Set(['bank:card']));
     expect(hasScope(['bank:card'], 'bank:read')).toBe(false);
     expect(expandScopes(['market:ops'])).toEqual(new Set(['market:ops']));
-    expect(hasScope(['market:ops'], 'market:read')).toBe(false);
     expect(expandScopes(['agents:execute'])).toEqual(new Set(['agents:execute']));
     expect(hasScope(['agents:execute'], 'agents:read')).toBe(false);
     expect(expandScopes(['support:ops'])).toEqual(new Set(['support:ops']));
@@ -66,8 +63,6 @@ describe('scopes', () => {
 
     expect(expandScopes(['bank:card', 'bank:read'])).toEqual(new Set(['bank:card', 'bank:read']));
     expect(hasScope(['bank:card', 'bank:read'], 'bank:read')).toBe(true);
-    expect(expandScopes(['market:ops', 'market:read'])).toEqual(new Set(['market:ops', 'market:read']));
-    expect(hasScope(['market:ops', 'market:read'], 'market:read')).toBe(true);
     expect(expandScopes(['agents:execute', 'agents:read'])).toEqual(new Set(['agents:execute', 'agents:read']));
     expect(hasScope(['agents:execute', 'agents:read'], 'agents:read')).toBe(true);
     expect(expandScopes(['support:ops', 'support:read'])).toEqual(new Set(['support:ops', 'support:read']));

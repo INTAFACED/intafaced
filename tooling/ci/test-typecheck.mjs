@@ -8,8 +8,6 @@ const PINNED = {
 
   'packages/db': [[1, "src/db.test.ts | TS2339 | Property 'dbCredentials' does not exist on type 'Config'."]],
 
-  'services/svc-dex': [],
-
   'services/svc-identity': [],
 
   'services/svc-indexer': [

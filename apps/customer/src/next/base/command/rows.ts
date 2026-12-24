@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
 import type { SaleAsk } from './sale.ts';
@@ -9,8 +10,9 @@ import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
-import { EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
+import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import type { Mine, Word } from './mine.ts';
+import { numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { amountOf, describe, meaning } from './words.ts';
 
@@ -47,6 +49,10 @@ export interface Host {
   review?(draft: Draft): void;
   /** An order was answered while the box was closed. Say it where the person is. */
   told?(words: string, good: boolean): void;
+  /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
+  tells?: true;
+  /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
+  owns?: true;
 }
 
 // ---------------------------------------------------------------- a row
@@ -487,6 +493,14 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   let said = s.plug.say(line, s.here);
+  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures.
+  if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
+    const own = said.next.find((n) => /\bcoin\b/i.test(n));
+    if (own) {
+      line = own;
+      said = s.plug.say(line, s.here);
+    }
+  }
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
   if (!said.draft)
     for (const p of said.parts) {
@@ -585,8 +599,11 @@ interface Hit {
   weight: number;
 }
 
-export function find(s: Seen, text: string): readonly Group[] {
-  const names = marketsOf(s.plug),
+/** Outside the desk a number in a sentence is read as in every field: "sell 0,125 sol" is an eighth of one, never 125. The desk reads its own way. */
+const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) : text);
+export function find(s: Seen, raw: string): readonly Group[] {
+  const text = reads(s, raw),
+    names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
   // Where nobody can look at another account there is nothing to offer for its address.
@@ -652,6 +669,19 @@ export function find(s: Seen, text: string): readonly Group[] {
   }
   // Where the letters fit a name, a name that only nearly fits is noise.
   if ([...at.values()].some((f) => f <= WORDS)) for (const [id, f] of at) if (f > INSIDE) at.delete(id);
+  // What the app itself calls a thing, and what it is: "nvidia", "the ai chip company".
+  const order = new Map<MarketId, number>();
+  if (!typedNow && !line && typed.length > 2) {
+    const other = at.size > 0;
+    (s.plug.daily?.find(text, 6) ?? []).forEach((f, i) => {
+      const id = f.asset.main,
+        own = plain(f.asset.name ?? f.asset.symbol).startsWith(plain(typed));
+      if (names.by.has(id) && (own || !other)) {
+        at.set(id, own ? BEGUN : WORDS);
+        order.set(id, 9 - i);
+      }
+    });
+  }
   if (about && !at.has(about)) at.set(about, WORDS);
   for (const id of typedNow?.of ?? []) if (names.by.has(id) && !at.has(id)) at.set(id, WORDS);
   const watch = new Set(list(s.plug.watchlist));
@@ -661,7 +691,7 @@ export function find(s: Seen, text: string): readonly Group[] {
       'markets',
       { ...EMPTY, id: `market:${id}`, word: s.mine.wordFor(`market:${id}`), thing: { is: 'market', market: m } },
       f,
-      (s.volume.get(id) ?? 0) + (watch.has(id) ? 1e13 : 0) + (id === s.here ? 1e14 : 0),
+      (s.volume.get(id) ?? 0) + (watch.has(id) ? 1e13 : 0) + (id === s.here ? 1e14 : 0) + (order.get(id) ?? 0) * 1e11,
     );
   }
   const known = new Map<string, Tier | null>();
@@ -737,17 +767,24 @@ export function find(s: Seen, text: string): readonly Group[] {
     )
       hits.splice(i, 1);
   }
+  // What the box itself only offered to take back may never have been sent: then there is nothing to undo, and nobody says it has happened.
+  const last = lastDid(s.plug),
+    gone = last && (last.why || !last.undo) ? last : null;
   if (/^(undo|again|repeat)$/.test(typed) && !hits.some((h) => h.row.id === (typed === 'undo' ? 'step:undo' : 'step:again')))
     hits.push({
       part: 'do',
       row: row(
         s,
         'step:none',
-        typed === 'undo' ? 'Nothing to undo' : 'Nothing to do again yet',
+        typed === 'undo' ? (gone ? `“${gone.words}” can’t be undone` : 'Nothing to undo') : 'Nothing to do again yet',
         '',
         { is: 'step' },
         'none',
-        typed === 'undo' ? 'What you change next can be taken back here.' : 'What you do next can be done again here.',
+        typed === 'undo'
+          ? gone
+            ? (gone.why ?? 'It has already happened at the exchange. You can do the opposite, but at the price of now.')
+            : 'What you change next can be taken back here.'
+          : 'What you do next can be done again here.',
       ),
       tier: -2,
       weight: 0,
@@ -947,7 +984,8 @@ export function lastRow(s: Seen): Row | null {
   if (!l) return null;
   const names = marketsOf(s.plug),
     at = l.here ? { ...s, here: l.here } : s,
-    r = l.text ? (typedRow(at, names, l.text) ?? lineRow(at, l.text, names)) : byId(s, names, l.row),
+    said = l.text && reads(s, l.text),
+    r = said ? (typedRow(at, names, said) ?? lineRow(at, said, names)) : byId(s, names, l.row),
     a = r && !r.off && actsOf(s, r).find((x) => x.id === l.act);
   if (!r || !a || a.off) return null;
   return {
@@ -1101,7 +1139,8 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
   }
 }
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
-export function again(s: Seen, r: Row, text: string): Row | null {
+export function again(s: Seen, r: Row, raw: string): Row | null {
+  const text = reads(s, raw);
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),
       less = now ? null : shorter(text);

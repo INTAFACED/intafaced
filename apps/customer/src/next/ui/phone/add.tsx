@@ -1,0 +1,102 @@
+/** Money that comes in: the address to send to, in groups of four so that it can be compared, what is lost if it is used wrongly, and what came before. */
+import { useState, type JSX } from 'react';
+import { Fact, Go, Head, Left, Part, Row, Sign, Words, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
+import type { Event, Plug } from '../../plug.ts';
+import { known } from '../columns/trail.ts';
+
+/** Money that came or went without a move of its own, such as the first dollars of an account. Asked only when there is no move, so that no list says "none" beside a line that says "added". */
+export const came = (plug: Plug): readonly Event[] =>
+  (known(plug.events.read()) ?? []).filter((e) => e.what === 'deposit' || e.what === 'withdrawal').slice(0, 6);
+export const saidOf = (words: string): string => words.replace(/^USDC (?=arrived|left)/, 'Dollars ');
+/** Copied by hand it is one word: the gaps are drawn, they aren't there. */
+const Grouped = ({ of }: { of: string }): JSX.Element => (
+  <p className="address">
+    {(of.match(/.{1,4}/g) ?? []).map((x, i) => (
+      <span key={i}>
+        {x}
+        <wbr />
+      </span>
+    ))}
+  </p>
+);
+
+export function AddMoney(): JSX.Element {
+  const plug = usePlug(),
+    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
+    own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
+    moves = useKnown(plug.money?.moves) ?? [],
+    [said, tell] = useState('');
+  useKnown(plug.events);
+  return (
+    <>
+      <Head face={<Sign of="in" />} name="Add money" sub="From outside, or from your own wallet" />
+      <div className="body">
+        {ways.map((w) => (
+          <div key={w.id}>
+            <Part name={`Send ${w.asset} on ${w.network} to`} />
+            <Grouped of={w.address ?? ''} />
+            <Go
+              kind="quiet"
+              press={() => {
+                void navigator.clipboard?.writeText(w.address ?? '').then(
+                  () => tell('Copied'),
+                  () => tell('Your phone didn’t allow it. Mark the address and copy it.'),
+                );
+              }}
+            >
+              {said || 'Copy the address'}
+            </Go>
+            {w.dangers.map((d) => (
+              <Words key={d} warn>
+                {d}
+              </Words>
+            ))}
+            <Fact name="Fee">{w.feeWords}</Fact>
+            {w.takes ? <Fact name="Takes about">{w.takes} seconds</Fact> : null}
+          </div>
+        ))}
+        <Part name="You have it already" />
+        <Row
+          id="wallet"
+          to={{ k: 'shift', from: 'wallet', to: 'trading' }}
+          face={<Sign of="between" />}
+          name="From your wallet to trading"
+          b={own?.most ? cash(own.most) : ''}
+        />
+        {plug.mode === 'practice' && plug.money?.pretend ? (
+          <Row
+            id="play"
+            press={() => void plug.money!.pretend!('deposit')}
+            face={<Sign of="go" />}
+            name="Practice: let some play money arrive"
+          />
+        ) : null}
+        <Part name="Money you moved" />
+        {moves.slice(0, 10).map((m) => (
+          <Row
+            key={m.id}
+            id={`move:${m.id}`}
+            to={{ k: 'move', id: m.id }}
+            warn={!!m.needs && !m.endedAt}
+            face={<Sign of={m.kind === 'send' ? 'person' : m.kind === 'deposit' || m.kind === 'receive' ? 'in' : 'between'} />}
+            name={m.words}
+            c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
+          />
+        ))}
+        {moves.length
+          ? null
+          : came(plug).map((e) => (
+              <Row
+                key={e.id}
+                id={`line:${e.id}`}
+                to={{ k: 'line', id: e.id }}
+                face={<Sign of={e.what === 'deposit' ? 'in' : 'out'} />}
+                name={saidOf(e.words)}
+                c={when(e.at)}
+              />
+            ))}
+        {moves.length || came(plug).length ? null : <p className="empty">No money has moved yet.</p>}
+      </div>
+    </>
+  );
+}

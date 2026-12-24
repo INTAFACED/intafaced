@@ -13,6 +13,7 @@ import {
   cash,
   compact,
   Icon,
+  inTrading,
   Pair,
   pct,
   price,
@@ -104,7 +105,8 @@ export function Wallet() {
     p = usePlug(),
     online = useOnline(),
     a = useFeed(p.account),
-    v = val(a);
+    v = val(a),
+    lies = v && inTrading(v);
   const history = useFeed(useMemo(() => p.worth('1D'), [p])),
     points = val(history);
   const visitor = val(useFeed(p.who))?.as === 'visitor',
@@ -113,7 +115,7 @@ export function Wallet() {
   const flat = !points?.length || points.every((x) => x.v === points[0]!.v);
   return (
     <section className="panel wallet">
-      <Head name="Equity">
+      <Head name="Trading">
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>
@@ -128,9 +130,7 @@ export function Wallet() {
         <Buffered of={a}>
           {v && (
             <>
-              <strong>
-                <Cash of={v.equity} />
-              </strong>
+              <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
               <small>
                 <b className={tone(v.today?.change)}>{cash(v.today?.change, true)}</b> · 24h
               </small>
@@ -174,6 +174,11 @@ export function Wallet() {
                   )}
                 </div>
               )}
+              {lies!.parts.map(([name, amount]) => (
+                <Pair key={name} name={name}>
+                  {cash(amount)}
+                </Pair>
+              ))}
               <Pair name="Available">
                 <Cash of={v.free} />
               </Pair>

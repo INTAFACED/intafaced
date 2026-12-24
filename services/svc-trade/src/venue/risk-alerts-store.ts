@@ -250,7 +250,12 @@ function one<T>(rows: readonly T[], what: string): T {
   return row;
 }
 
+const EMPTY_CACHE_MS = 10_000;
+
 export class SqlRiskAlertStore implements RiskAlertStore {
+  private enabledEmptyUntil = 0;
+  private unpublishedEmptyUntil = 0;
+
   constructor(private readonly sql: Sql) {}
 
   async setting({ userId, venueId, owner, symbol }: RiskAlertPosition) {
@@ -263,13 +268,16 @@ export class SqlRiskAlertStore implements RiskAlertStore {
   }
 
   async enabled() {
+    if (Date.now() < this.enabledEmptyUntil) return [];
     const rows = SettingRow.array().parse(
       await this.sql`SELECT * FROM trade.user_venue_risk_alert_settings WHERE enabled ORDER BY created_at, id`,
     );
+    if (rows.length === 0) this.enabledEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(settingOf);
   }
 
   async save(input: RiskAlertSave) {
+    this.enabledEmptyUntil = 0;
     return this.sql.begin(async (tx) => {
       const locked = SettingRow.array().parse(
         await tx`
@@ -312,6 +320,7 @@ export class SqlRiskAlertStore implements RiskAlertStore {
   }
 
   async claim(input: RiskAlertClaim) {
+    this.unpublishedEmptyUntil = 0;
     return this.sql.begin(async (tx): Promise<RiskAlert | null> => {
       const locked = SettingRow.array().parse(
         await tx`SELECT * FROM trade.user_venue_risk_alert_settings WHERE id = ${input.settingId} FOR UPDATE`,
@@ -348,10 +357,12 @@ export class SqlRiskAlertStore implements RiskAlertStore {
   }
 
   async unpublished(limit: number) {
+    if (Date.now() < this.unpublishedEmptyUntil) return [];
     const rows = AlertRow.array().parse(
       await this.sql`
       SELECT * FROM trade.user_venue_risk_alerts WHERE published_at IS NULL ORDER BY created_at, alert_key LIMIT ${limit}`,
     );
+    if (rows.length === 0) this.unpublishedEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(alertOf);
   }
 

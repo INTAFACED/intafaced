@@ -1,0 +1,50 @@
+.me {
+  position: relative;
+  display: inline-block;
+}
+.me > button {
+  color: var(--w2);
+  font-weight: 560;
+}
+.me > button:hover,
+.me > button[aria-expanded='true'] {
+  color: var(--w1);
+}
+.me-list {
+  position: absolute;
+  z-index: 40;
+  right: -10px;
+  top: calc(100% + 9px);
+  display: grid;
+  min-width: 172px;
+  padding: 5px;
+  border-radius: calc(8px * var(--k));
+  background: rgb(var(--g2));
+  box-shadow:
+    0 0 0 1px rgba(var(--t3), 0.12),
+    0 14px 40px rgba(0, 0, 0, 0.5);
+}
+.me-list button {
+  height: 32px;
+  padding: 0 10px !important;
+  border-radius: calc(5px * var(--k));
+  color: var(--w2);
+  white-space: nowrap;
+}
+.me-list button:hover {
+  background: var(--fill);
+  color: var(--w1);
+}
+.ph .me-list button {
+  height: 44px;
+  padding: 0 14px !important;
+}
+.ph .me > button {
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0 6px !important;
+  color: var(--w2) !important;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

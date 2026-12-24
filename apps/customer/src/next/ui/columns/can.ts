@@ -1,0 +1,59 @@
+/**
+ * What can really be done from here. The screens ask this file before they offer something, so a choice that would be refused is left out in one place,
+ * and where a person looks for it, the same sentence says why. The play engine of the private pages takes everything the screens can draw.
+ */
+import { cmp } from '../../base/dec.ts';
+import type { Account, Dec, Holding, Plug } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import type { Way, Where } from '../../plug/money.ts';
+import { known } from './trail.ts';
+
+/** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
+const plays = (plug: Plug): boolean => !!plug.money?.pretend;
+export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
+
+/** An order for a coin that waits for its price. */
+export const coinWaits = plays;
+export const COIN_NOW = 'A coin is bought and sold at the price of now. An order for one can’t wait for a price here yet.';
+/** Names that stand for an address. */
+export const looksUpNames = plays;
+export const PASTE = 'A name can’t be looked up here. Paste the address, it begins with 0x.';
+
+/** The places money goes between, as the engine lists its ways: where none leads there, the place isn't offered. */
+export const placesOf = (plug: Plug): readonly Where[] => {
+  const ways = waysOf(plug);
+  return (['trading', 'wallet', 'spending'] as const).filter(
+    (x) => x !== 'spending' || ways.some((w) => w.from === x || (w.to === x && w.from !== 'outside')),
+  );
+};
+export const SPENDING_STAYS = 'Money you pay with. It can’t be filled or emptied from here yet.';
+/** The coins that can go to somebody, dollars first. */
+export const sendable = (plug: Plug): readonly string[] =>
+  [
+    ...new Set(
+      waysOf(plug)
+        .filter((w) => w.to === 'somebody')
+        .map((w) => w.asset),
+    ),
+  ].sort((a, b) => Number(b === 'USDC') - Number(a === 'USDC'));
+/** What lies in the wallet and can't go to somebody. Null: all of it can, or the ways aren't read yet. */
+export function staysHome(plug: Plug): string | null {
+  const go = sendable(plug),
+    stay = (known(plug.holdings.read()) ?? []).filter(
+      (h) => h.where === 'wallet' && h.asset !== 'USDC' && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
+    );
+  return go.length && stay.length
+    ? `Only ${go.map((x) => (x === 'USDC' ? 'dollars' : x)).join(' and ')} can be sent from here yet. ${stay.length > 3 ? 'Your other coins stay' : `${stay.map((h) => h.name ?? h.asset).join(' and ')} ${stay.length > 1 ? 'stay' : 'stays'}`} in your wallet.`
+    : null;
+}
+
+/** Whether some of this coin can be sold from here: what lies in trading, and what lies in the wallet only where the engine sells from there. */
+export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): boolean =>
+  all.some(
+    (h) => h.asset === a.symbol && cmp(h.amount, '0') > 0 && (h.where === 'trading' ? !!a.own : h.where === 'wallet' && !!plug.money?.sale),
+  );
+export const inWallet = (coin: string): string =>
+  `Your ${coin} lies in your own wallet. It can’t be sold from here yet: only a coin that you bought here can.`;
+
+/** What can buy a coin. Where the exchange keeps the dollars for coins apart from those behind futures, only they can. */
+export const buysWith = (a: Account | null | undefined): Dec | null => (a ? (a.forCoins?.free ?? a.free) : null);

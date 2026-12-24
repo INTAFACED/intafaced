@@ -151,37 +151,57 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       }
 
       alive.add(ws);
+      syncHeartbeat();
       ws.on('pong', () => alive.add(ws));
       ws.on('message', () => undefined);
       ws.on('error', () => ws.terminate());
-      ws.on('close', detach);
+      ws.on('close', () => {
+        detach();
+        syncHeartbeat();
+      });
     });
   };
 
   server.on('upgrade', onUpgrade);
 
-  const heartbeat = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!alive.has(ws)) {
-        ws.terminate();
-        continue;
-      }
-      alive.delete(ws);
-      try {
-        ws.ping();
-      } catch {
-        ws.terminate();
-      }
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  const syncHeartbeat = () => {
+    if (wss.clients.size > 0) {
+      if (heartbeat) return;
+      heartbeat = setInterval(() => {
+        if (wss.clients.size === 0) {
+          syncHeartbeat();
+          return;
+        }
+        for (const ws of wss.clients) {
+          if (!alive.has(ws)) {
+            ws.terminate();
+            continue;
+          }
+          alive.delete(ws);
+          try {
+            ws.ping();
+          } catch {
+            ws.terminate();
+          }
+        }
+      }, heartbeatMs);
+      heartbeat.unref?.();
+    } else if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
     }
-  }, heartbeatMs);
-  heartbeat.unref?.();
+  };
 
   return {
     get connections() {
       return wss.clients.size;
     },
     async close(reason: string) {
-      clearInterval(heartbeat);
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
       server.off('upgrade', onUpgrade);
       const copy = resolveWsCopy(reason);
       hub.closeAll(CLOSE_GOING_AWAY, copy);
