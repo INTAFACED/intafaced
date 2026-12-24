@@ -125,7 +125,7 @@ async function honestPosition(page, owner, { market, size, stop }) {
 }
 
 /**
- * What came in, what closing made and what it cost are what the exchange has on record, and together they are what lies there now. The
+ * With nothing open: what came in, what closing made and what it cost are what the exchange has on record, and together they are what lies there now. The
  * parts of what changed add up to the last digit.
  */
 async function honestMoney(page, owner) {
@@ -142,6 +142,9 @@ async function honestMoney(page, owner) {
       'sum-closed': sum((one) => toUnits(one.realisedPnl ?? '0')),
       'sum-fees': sum((one) => -toUnits(one.venueFee) - toUnits(one.builderFee)),
       'sum-net': summary.equity,
+      // nothing is open any more, so what trading made is what closing made
+      'trading-from': '0',
+      'trading-trading': sum((one) => toUnits(one.realisedPnl ?? '0')),
       'trading-to': summary.equity,
     };
     const wrong = Object.entries(wanted).flatMap(([name, value]) =>

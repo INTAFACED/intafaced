@@ -140,6 +140,24 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
   });
+  // Catches: the first trade's fee counted twice where the exchange's record begins after it, and an unread wallet that nobody names.
+  it('counts what trading made from nothing, and names a place that it can’t read', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const all = w.answers.get('perps-account-history:0xann:all') as { data: { value: { pnl: { value: { at: string }[] } } } };
+    const { pnl, ...rest } = all.data.value;
+    const value = [
+      { at: pnl.value[1]!.at, value: '-0.5' },
+      { at: pnl.value.at(-1)!.at, value: '20.5' },
+    ];
+    w.answers.set('perps-account-history:0xann:all', ok({ ...rest, pnl: { known: true, value } }));
+    const { change } = await import('./then');
+    expect(change('1W', 'trading').read()).toMatchObject({ value: { from: '0', deposits: '1000', trading: '20.5' } });
+    expect(change('1W', 'trading').read()).not.toHaveProperty('value.note');
+    expect(change('1W', 'everything').read()).toMatchObject({
+      value: { note: expect.stringMatching(/^Your wallet on .+ couldn’t be read, so it isn’t counted here\.$/) },
+    });
+  });
   it('says that it doesn’t know what changed when a list is silent', async () => {
     account('0xann', 'ann', '1020.5');
     history('0xann');
