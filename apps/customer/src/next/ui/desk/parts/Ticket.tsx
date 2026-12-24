@@ -4,6 +4,7 @@ import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
+import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
@@ -269,6 +270,8 @@ function OrderTicket({ m }: { m: Market }) {
       document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
     }
   }, [limit, m.id, t]);
+  // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
+  const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   return (
     <section className="panel ticket" data-market={m.id}>
       <Head name={m.open ? 'Order' : 'Market closed'}>
@@ -653,11 +656,16 @@ function OrderTicket({ m }: { m: Market }) {
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
           {t.next ? (
-            <button className={'cta ' + side} type="button" onClick={() => void t.next?.start()}>
+            <button className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
           ) : (
-            <button className={'cta ' + (selected ? 'short' : side)} disabled={!!t.issue || !v} type="submit">
+            <button
+              className={'cta ' + (selected ? 'short' : side)}
+              disabled={!!t.issue || !v}
+              type="submit"
+              onPointerDown={go.onPointerDown}
+            >
               {m.open ? (
                 <>
                   Review · {label} <kbd>↵</kbd>
