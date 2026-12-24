@@ -1316,7 +1316,7 @@ function commonEnv(secrets, name, port) {
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
     JWT_ACCESS_SECRET: secrets.jwt,
     ...screeningEnv(),
-    // LOCAL TEST ONLY, option B approved by Nitro on 2026-10-13: the stack may stand in for the compliance
+    // LOCAL TEST ONLY, option B approved by the owner on 2026-10-13: the stack may stand in for the compliance
     // officer who accepts a sanctions list. The list stays the labelled test fixture kept outside this repo
     // (STATE/screening.local.json); turning the fail-closed refusal off lets that fixture be read as "a list
     // exists" so Bank, Pay and Trade answer test accounts. packages/config/src/jurisdiction.ts
@@ -2806,7 +2806,7 @@ async function cmdStart(flags) {
   const allOk = await healthTable();
   say('');
   if (!screeningSet()) {
-    say('  Edge will refuse money reads: edge.screening_unset — decision pending with Nitro');
+    say('  Edge will refuse money reads: edge.screening_unset, until the owner sets a list');
     say('  (INTAFACED_SANCTIONS_REGIONS / INTAFACED_SANCTIONS_LIST_SOURCE are not set; this script will not invent them.)');
   } else {
     say(

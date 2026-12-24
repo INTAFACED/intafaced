@@ -344,7 +344,7 @@ contract PoolRouterMultiHopCrowd {
 }
 
 /**
- * The crowd's invariants (Nino's point 7 attack tests): whatever order trades, adds, removes and donations come in,
+ * The crowd's invariants (the attack tests): whatever order trades, adds, removes and donations come in,
  *
  *   · SovereignRouterV2 pays exactly its quote on every path (exact input) and charges exactly its quote for exactly
  *     the output asked (exact output), returning unused native in the same call

@@ -8,7 +8,6 @@
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs unseed [--state <dir>]
  *
  * Default state dir: LOCAL_STACK_STATE, else ~/.intafaced/local-test-stack (local-test-state.mjs)
- * Nitro's preview stack: ~/.intafaced/s3-trade-20261015
  *
  * Refuses (exit 2, no file write, no database) unless LOCAL_TEST=1, NODE_ENV is
  * not production, APP_ENV (if set) is dev or test, the marker is a local test

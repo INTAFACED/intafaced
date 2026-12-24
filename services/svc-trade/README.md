@@ -23,7 +23,7 @@ Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
-Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice (OWNER 288). Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide (OWNER 288 change 1e); unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
+Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice. Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide; unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
 
 ## Events
 

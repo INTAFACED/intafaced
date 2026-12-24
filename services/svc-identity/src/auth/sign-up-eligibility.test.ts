@@ -55,7 +55,7 @@ afterEach(() => {
   }
 });
 
-describe('sign-up residence and citizenship (Hyperliquid terms 1.6, OWNER 258)', () => {
+describe('sign-up residence and citizenship (Hyperliquid terms 1.6)', () => {
   it('sign-in reads the list as unset exactly when sign-up refuses identity.screening_unset (J-identity-22 #1)', () => {
     expect(countryListUnset()).toBe(false);
     expect(codeOf({ country: 'DE' })).toBe('allowed');

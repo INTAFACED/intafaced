@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A link to try a change before it is merged (docs/runbooks/beta-link.md). On the beta's box:
+ * A link to try a change before it is merged. On the beta's box:
  *
  *   node tooling/beta/beta-try.mjs [<branch> | <absolute path of a worktree>]     without one: the worktree you are in
  *

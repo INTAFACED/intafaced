@@ -98,7 +98,7 @@ restore() { # <backup dir>
 }
 
 nightly() {
-  at=${BACKUP_AT_UTC:-19:17} # 03:17 in Bali (UTC+8), the quietest hour of the beta
+  at=${BACKUP_AT_UTC:-19:17} # the quietest hour of the beta
   h=${at%:*}
   m=${at#*:}
   while :; do

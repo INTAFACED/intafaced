@@ -75,7 +75,7 @@ contract PoolRouterHookToken {
 
 /**
  * The sequences a searcher would try against the pools and routers, one per test, with random amounts, fees and pool
- * versions (Nino's point 7 attack tests). TEST tokens only. Each test states what must hold whatever the inputs:
+ * versions (the attack tests). TEST tokens only. Each test states what must hold whatever the inputs:
  * mostly that nobody (or no group acting together) leaves with more than they put in, valued at the price before the
  * attack, which is what a constant-product pool whose reserves per share never fall guarantees.
  */

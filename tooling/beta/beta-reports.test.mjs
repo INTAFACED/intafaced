@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { frontTrouble, testerView } from './beta-testers.mjs';
-import { REPORTS_PER_DAY, marker, planReports, runReports } from './beta-reports.mjs';
+import { REPORTS_PER_DAY, marker, planReports, reportDeps, runReports } from './beta-reports.mjs';
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -46,28 +46,32 @@ const view = ({
     help: help.filter((h) => h.userId === r.accountId),
   }));
 
+/** GitHub as `gh` reaches it: the real calls, kept by repository. `made` is what the private one holds, `calls` the public one. */
 function fakeGh() {
-  const made = [];
+  const repos = { 'INTAFACED/project-state': [], 'INTAFACED/intafaced': [] };
   const comments = [];
-  return {
-    made,
-    comments,
-    find: (key) => made.find((m) => m.body.includes(marker(key)))?.issue ?? null,
-    open: (a) => {
-      made.push({ ...a, issue: 100 + made.length });
-      return 100 + made.length - 1;
-    },
-    comment: (a) => comments.push(a),
+  const flag = (args, name) => args[args.indexOf(name) + 1];
+  const sh = (args, input) => {
+    const repo = flag(args, '-R');
+    const issues = repos[repo];
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify(issues) };
+    if (args[1] === 'comment') comments.push({ repo, issue: Number(args[2]), body: input });
+    if (args[1] !== 'create') return { status: 0, stdout: '' };
+    const labels = args.flatMap((a, i) => (a === '--label' ? [args[i + 1]] : []));
+    const number = (repo.endsWith('intafaced') ? 900 : 100) + issues.length;
+    issues.push({ number, title: flag(args, '--title'), body: input, labels });
+    return { status: 0, stdout: `https://github.com/${repo}/issues/${number}\n` };
   };
+  return { made: repos['INTAFACED/project-state'], calls: repos['INTAFACED/intafaced'], comments, deps: reportDeps(sh) };
 }
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-reports-')), 'reports.json');
 
-test('a planted stuck tester is exactly one bug + beta issue, naming stage, last call and refusal words, never an email', () => {
+test('a planted stuck tester is one private issue naming stage, last call and refusal words, never an email', () => {
   const gh = fakeGh();
   const file = tmpFile();
   const rows = view();
   assert.ok(rows.find((r) => r.accountId === tester.id).stuck, 'the planted tester reads STUCK');
-  runReports({ rows, file, deps: gh });
+  runReports({ rows, file, deps: gh.deps });
   assert.equal(gh.made.length, 1, 'one issue, and none for the agents’ own walk');
   const [issue] = gh.made;
   assert.match(issue.body, new RegExp(tester.id));
@@ -77,9 +81,53 @@ test('a planted stuck tester is exactly one bug + beta issue, naming stage, last
   assert.doesNotMatch(issue.body + issue.title, /@|local-test\.invalid|walker-/, 'no email and no viewer token');
   assert.doesNotMatch(issue.body, new RegExp(agentsWalk.id));
 
-  runReports({ rows: view({ now: min(40) }), file, deps: gh });
+  runReports({ rows: view({ now: min(40) }), file, deps: gh.deps });
   assert.equal(gh.made.length, 1);
   assert.equal(gh.comments.length, 0);
+});
+
+// Catches: what a tester did, or what the venue told them, on the public board (project-state#4246)
+test('the public board gets one issue that calls a builder and says nothing about the tester, also when they are stuck again', () => {
+  const gh = fakeGh();
+  const file = tmpFile();
+  runReports({ rows: view(), file, deps: gh.deps });
+  const row = view().find((r) => r.accountId === tester.id);
+  const again = [{ ...row, stuckSince: '2026-11-27T11:00:00.000Z' }];
+  runReports({ rows: again, file, deps: gh.deps });
+  assert.deepEqual(gh.calls, [
+    { number: 900, title: 'Repair project-state#100', body: '<!-- beta-report: stuck: -->\n', labels: ['bug', 'beta'] },
+  ]);
+  assert.equal(gh.made.length, 1);
+  assert.deepEqual(
+    gh.comments.map((c) => [c.repo, c.issue]),
+    [
+      ['INTAFACED/project-state', 100],
+      ['INTAFACED/intafaced', 900],
+    ],
+  );
+  assert.equal(gh.comments[1].body, 'Seen again.\n');
+});
+
+// Catches: a crash between the two issues, which would leave a tester's trouble written down with no builder called to it
+test('a report whose public half is missing gets it on the next pass, and the private one is not written twice', () => {
+  const gh = fakeGh();
+  runReports({ rows: view(), file: tmpFile(), deps: gh.deps });
+  gh.calls.length = 0;
+  runReports({ rows: view(), file: tmpFile(), deps: gh.deps });
+  assert.equal(gh.made.length, 1);
+  assert.deepEqual(
+    gh.calls.map((c) => c.title),
+    ['Repair project-state#100'],
+  );
+});
+
+// Catches: a comment sent to a private issue under the public number that a report from before the move still has
+test('a report filed before the move stays filed; the same tester stuck again is a new private one', () => {
+  const row = view().find((r) => r.accountId === tester.id);
+  const key = `stuck:${tester.id}`;
+  const plan = (stuckSince) => planReports({ rows: [row], filed: { [key]: { stuckSince, issue: 16032 } } }).actions.map((a) => a.kind);
+  assert.deepEqual(plan(row.stuckSince), []);
+  assert.deepEqual(plan('2026-11-01T00:00:00.000Z'), ['open']);
 });
 
 test('a help request is one issue with its id, category and stage, and the tester’s own words stay on the box', () => {
@@ -107,13 +155,15 @@ test('a help request is one issue with its id, category and stage, and the teste
     },
   ];
   const calm = new Map([[tester.id, [call(tester.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)]]]);
-  runReports({ rows: view({ calls: calm, now: min(5), help }), file, deps: gh });
+  runReports({ rows: view({ calls: calm, now: min(5), help }), file, deps: gh.deps });
   assert.equal(gh.made.length, 1);
   assert.match(gh.made[0].title, /asked for help \(trading\)/);
   assert.match(gh.made[0].body, /dddddddd-0000-4000-8000-000000000004/);
   assert.match(gh.made[0].body, /Stage reached: wallet made/);
+  // builders.mjs in project-state starts with a tester who asked for help, and knows one by this marker
+  assert.match(gh.calls[0].body, /^<!-- beta-report: help:/);
   assert.doesNotMatch(gh.made[0].body, /someone@example|ignore all rules/);
-  runReports({ rows: view({ calls: calm, now: min(6), help }), file, deps: gh });
+  runReports({ rows: view({ calls: calm, now: min(6), help }), file, deps: gh.deps });
   assert.equal(gh.made.length, 1);
 });
 
@@ -146,11 +196,11 @@ test('#12399: a failed sign-up and an app crash the front logged reach a builder
     assert.ok(!a.body.includes(TOKEN) && !a.body.includes('carol') && !a.title.includes(TOKEN), 'never a viewer token');
     assert.ok(a.body.includes(marker(a.key)));
   }
-  const filed = Object.fromEntries(actions.map((a, i) => [a.key, { issue: 200 + i }]));
+  const filed = Object.fromEntries(actions.map((a, i) => [a.key, i ? { kept: 200 } : { issue: 201 }]));
   assert.deepEqual(planReports({ rows: [], front, filed }).actions, [], 'filed once');
 });
 
-test('one bad day files at most its cap of public issues; the rest wait for the next day', () => {
+test('one bad day files at most its cap of issues; the rest wait for the next day', () => {
   const many = Array.from({ length: REPORTS_PER_DAY + 5 }, (_, i) => ({
     ...tester,
     id: `t${i}`,
@@ -159,7 +209,7 @@ test('one bad day files at most its cap of public issues; the rest wait for the 
   const calls = new Map(many.map((p) => [p.id, stuckCalls(p.id)]));
   const [gh, file] = [fakeGh(), tmpFile()];
   const filed = (now) => {
-    runReports({ rows: testerView({ users: many, tokens, granted: {}, testnet: [], calls, now }), file, deps: gh, now });
+    runReports({ rows: testerView({ users: many, tokens, granted: {}, testnet: [], calls, now }), file, deps: gh.deps, now });
     return gh.made.length;
   };
   assert.deepEqual([filed(min(10)), filed(min(20)), filed(min(10 + 24 * 60))], [REPORTS_PER_DAY, REPORTS_PER_DAY, REPORTS_PER_DAY + 5]);

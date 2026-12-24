@@ -24,7 +24,7 @@ import {
 import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
 // J-bank-31, in the running app (docs/roadmap/journeys.json): I pay myself from my trading. One test per step, titled
-// "J-bank-31 #<n>", run in order on one TEST account, on the launch model (OWNER 226): the venue holds the trading money,
+// "J-bank-31 #<n>", run in order on one TEST account, on the launch model: the venue holds the trading money,
 // the stack's TEST partner bank holds the bank money (`testPartner.set({ custody: 'off' })`), and the ledger posts nothing.
 //
 // TEST setup in #1, the journey's start: one verified TEST person with one TEST browser wallet funded on the stack's TEST

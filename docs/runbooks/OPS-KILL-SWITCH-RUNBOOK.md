@@ -1,6 +1,6 @@
 # Operator kill-switch runbook
 
-The rule: the edge fails closed, and nobody's funds are ever trapped. Money-path incidents: [`INCIDENT-MONEY-PATH-RUNBOOK.md`](INCIDENT-MONEY-PATH-RUNBOOK.md).
+The rule: the edge fails closed, and nobody's funds are ever trapped. What to do in a money incident is written down privately (project-state).
 
 ## Not live
 

@@ -7,7 +7,7 @@ import { LOCAL_TEST_DEVICE_KEY, localTestAdminDeviceCookie } from '../../../../t
 import { ADMIN, assertAdminUp } from './admin.mjs';
 import { signUpInBrowser } from './stack.mjs';
 
-// TEST staff in the founder console (OWNER 44). Identity's labelled TEST roster (tooling/profiles/test-owner-values/
+// TEST staff in the founder console. Identity's labelled TEST roster (tooling/profiles/test-owner-values/
 // identity.json, IDENTITY_STAFF_TEST_ROSTER, read only with APP_ENV dev or test) names one member per role by email. A member
 // is an ordinary account with that confirmed email and a second factor: its signed-in session then gets the role's TEST
 // scopes and staff permissions, and the console admits it as staff, not as a founder.

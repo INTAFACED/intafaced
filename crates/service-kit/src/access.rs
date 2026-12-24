@@ -522,7 +522,7 @@ impl Jurisdiction {
                 code: "denied.screening_unconfigured".to_owned(),
                 message: format!(
                     "Sanctions screening list is unset — nothing was consulted. Hosted access refuses under {SCREENING_FAIL_CLOSED_ENV}. \
-                     Counsel/Nitro must supply {SANCTIONS_REGIONS_ENV} (or attributed \"none\"); agents must not invent list content."
+                     Counsel or the owner must supply {SANCTIONS_REGIONS_ENV} (or attributed \"none\"); agents must not invent list content."
                 ),
             });
         }
