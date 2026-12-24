@@ -3,6 +3,7 @@
  * own loop calls `keepFilled`: on a new chain the wallet gets back what it held when the last one was looked at, and Spending gets what the
  * lived past sent there. On a chain it knows it only writes down what the wallet holds now. Whom it keeps stands in the stack's own folder.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -19,11 +20,16 @@ const write = (file, value) => {
 };
 const word = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0'),
   hexOf = (n) => `0x${word(n.toString(16))}`;
+/**
+ * An address that nobody has. Something lies on it only where this file has filled the wallet. The chain's first block doesn't tell a new
+ * chain from the last one: a start loads a kept copy, blocks and all.
+ */
+const markOf = (wallet) => `0x${createHash('sha256').update(`INTAFACED filled account:${wallet}`).digest('hex').slice(24)}`;
 
 /** What the past left in a wallet and in Spending, in the token's smallest unit. The next look puts it there. */
 export function remember(state, wallet, { user, usd, spending }) {
   const all = readJson(keptFile(state), {});
-  all[wallet] = { user, chain: null, bank: null, usd: String(usd), gas: String(GAS), spending: String(spending) };
+  all[wallet] = { user, lies: false, bank: null, usd: String(usd), gas: String(GAS), spending: String(spending) };
   write(keptFile(state), all);
 }
 
@@ -47,7 +53,6 @@ async function testChain(state) {
   // Its contracts are put in after it starts: until then it is no chain to pay on.
   if ((await rpc('eth_getCode', [token, 'latest'])) === '0x') return null;
   return {
-    id: (await rpc('eth_getBlockByNumber', ['0x0', false])).hash,
     gas: async (who) => BigInt(await rpc('eth_getBalance', [who, 'latest'])),
     setGas: (who, amount) => rpc('anvil_setBalance', [who, hexOf(amount)]),
     holds: async (who) => BigInt(await rpc('eth_call', [{ to: token, data: `0x70a08231${word(who)}` }, 'latest'])),
@@ -76,12 +81,14 @@ export async function keepFilled({ state, bank, partner, log = (l) => console.lo
   try {
     const chain = await testChain(state);
     for (const [i, [wallet, kept]] of wallets.entries()) {
-      if (chain && kept.chain !== chain.id) {
+      if (!chain) break;
+      if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
         await chain.setHolds(wallet, BigInt(kept.usd));
         await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
-        kept.chain = chain.id;
+        await chain.setGas(markOf(wallet), 1n);
+        kept.lies = true;
         log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
-      } else if (chain) {
+      } else {
         kept.usd = String(await chain.holds(wallet));
         kept.gas = String(await chain.gas(wallet));
       }
