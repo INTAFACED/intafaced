@@ -1,4 +1,5 @@
 // World: book, restart
+import { verify } from './desk.mjs';
 import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord, testVenue } from './venue.mjs';
@@ -23,6 +24,7 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
   const { owner, privateKey } = await wallet(market);
+  await verify(page, run.read().listed, 'Basic');
   const connected = await openToTrade(page, run.read().listed, privateKey);
   const read = async (path, more) => (await venueRecord(owner, path, more)).value;
   const held = async () => {
