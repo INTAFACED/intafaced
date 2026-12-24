@@ -1,11 +1,11 @@
 ---
 name: verify-intafaced
-description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it to see a visible change work before you push, instead of starting the stack by hand or writing a one-off browser script.
+description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it when the preview link can't show your change, because a service changed too, instead of starting the stack by hand or writing a one-off browser script.
 ---
 
 # See your change work in the running app
 
-What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`. Never start a journey run yourself.
+What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`.
 
 Run these from the top of the checkout. Each one says what it does, and prints the fix when it refuses:
 
@@ -21,8 +21,8 @@ pnpm local:stack verify stop                       # always at the end, after a 
 A drive starts from this baseline:
 
 - **`launch` ended `ready`, and `doctor` ends `worth driving`.** Drive only a stack you started. An agent starts none on a Mac.
-- **`launch` switched on the TEST gates and the TEST market maker, and filled in the TEST content:** earn pools, loan products, house inventory and the TEST P2P method. With `LOCAL_STACK_CUSTODY_LAYER=off`, as on the beta, there is no market maker, earn pool or loan product.
-- **A journey that reads past trades** needs its id on `launch`. One on the TEST chain needs an installed `anvil`.
+- **`launch` switched on the TEST gates and filled in the TEST content:** the TEST P2P method.
+- **A journey on the TEST chain** needs an installed `anvil`.
 - **A new screen** needs `LOCAL_STACK_NEXT_FRONT=everyone` on `launch`; without it you see today's front.
 
 Before you trust what you saw:
