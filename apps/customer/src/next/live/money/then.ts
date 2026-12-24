@@ -2,13 +2,13 @@
 import type { Counted, MarketId, Change, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import * as account from '../account';
-import { pastCandles, quotes } from '../market';
+import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
 import { between, type BetweenIn, type Open } from './between';
-import { closeAt, latest, near, ofCandles, ofDays, ofLine, type Closes } from './closes';
+import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import type { Leg, Moved } from './moved';
@@ -83,8 +83,10 @@ function sharedCloses(get: Get, market: MarketId): Closes[] {
   return [...(line ? [once(line, ofLine)] : []), ...(past ? [once(past, ofDays)] : [])];
 }
 const ownCloses = (get: Get, market: MarketId, [step, ms]: readonly [string, number]): Answer<Closes> => {
-  const now = answered(get(pastCandles(`${market} ${step}`)));
-  return has(now) ? { ...now, value: once(now.value, (rows) => ofCandles(rows, ms, now.at)) } : now;
+  const now = answered(get(pastPrices(`${market} ${step}`)));
+  return has(now)
+    ? { ...now, value: once(now.value, (one) => ('from' in one ? ofPast(one, ms, now.at) : ofCandles(one, ms, now.at))) }
+    : now;
 };
 type Price = (asset: string, at: Time) => Scaled | null;
 type ClosesBy = ReadonlyMap<string, readonly Closes[]>;

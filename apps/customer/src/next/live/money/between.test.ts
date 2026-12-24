@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { str, ZERO } from '../../../data/decimal';
 import { between, type BetweenIn } from './between';
-import { ofCandles } from './closes';
+import { closeAt, near, ofCandles, ofPast } from './closes';
 import { ago, d, DAY, input, iso, moved, NOW, past } from './month.testkit';
 import { changeOf, holed, madeOf, unread, within } from './past';
 
@@ -71,6 +71,30 @@ describe('the time between two records of the exchange', () => {
     const at = ago(12.3);
     const made = between({ ...month, seen: { at, price: () => d('90650') } });
     expect(str(d('18.8') - made.find((one) => one.at === at)!.until)).toBe('6.09');
+  });
+});
+
+describe('what markets cost, in one answer for all of them', () => {
+  // Catches: a price at another time than its candle's, above all after a time in which nobody traded.
+  it('knows the same prices as a market’s own candles, and none at all once its lists don’t match', () => {
+    const steps = [0, 1, 4, 5];
+    const rows = steps.map((n) => ({
+      openAt: iso(ago(9 - n)),
+      openPrice: `${100 + n}`,
+      highPrice: `${110 + n}.5`,
+      lowPrice: `${90 + n}`,
+      closePrice: `${101 + n}.25`,
+      baseVolume: '1',
+    }));
+    const list = (of: 'openPrice' | 'highPrice' | 'lowPrice' | 'closePrice') => rows.map((one) => one[of]).join(' ');
+    const lists = { open: list('openPrice'), high: list('highPrice'), low: list('lowPrice'), close: list('closePrice') };
+    const together = { from: iso(ago(9)), at: steps.join(' '), ...lists };
+    expect(ofPast(together, DAY, NOW)).toEqual(ofCandles(rows, DAY, NOW));
+    expect(ofPast({ ...together, at: '0 1 4' }, DAY, NOW).rows).toEqual([]);
+    expect(ofPast({ from: iso(NOW), at: '', open: '', high: '', low: '', close: '' }, DAY, NOW).rows).toEqual([]);
+
+    const all = [ofPast(together, DAY, NOW)];
+    expect([closeAt(all, ago(4)), near(all, ago(3.5))?.price]).toEqual([d('105.25'), d('105.625')]);
   });
 });
 
