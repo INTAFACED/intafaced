@@ -338,7 +338,8 @@
     text-wrap: pretty;
   }
   & > small {
-    margin-top: 6px;
+    display: block;
+    margin-top: 8px;
   }
   & > div {
     border-radius: 10px;

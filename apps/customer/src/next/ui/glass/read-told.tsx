@@ -103,11 +103,13 @@ function Rests({ one, trades }: { one: Finding; trades: ReadonlyMap<string, Trad
   );
 }
 
+const keyOf = (one: Finding): string => `${one.id} ${one.market ?? ''}`;
 export function ReadSum(): JSX.Element {
   const plug = usePlug(),
     r = useKnown(plug.reading),
     trades = useKnown(everyTrade(plug)),
     [on, turn] = useState<string | null>(null),
+    [whole, all] = useState(false),
     by = new Map((trades ?? []).map((t) => [t.id, t]));
   const back = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
@@ -115,10 +117,12 @@ export function ReadSum(): JSX.Element {
     e.stopPropagation();
     document.querySelector<HTMLInputElement>('.palette input, .dock input')?.focus();
   };
+  const best = r?.best ?? [],
+    rest = (r?.all ?? []).filter((x) => !best.some((y) => keyOf(y) === keyOf(x)));
   return (
     <div className="a-told a-read" onKeyDown={back}>
-      {(r?.best ?? []).map((one) => {
-        const key = `${one.id} ${one.market ?? ''}`,
+      {(whole ? [...best, ...rest] : best).map((one) => {
+        const key = keyOf(one),
           open = on === key;
         return (
           <div key={key} className={open ? 'on' : undefined}>
@@ -129,6 +133,11 @@ export function ReadSum(): JSX.Element {
           </div>
         );
       })}
+      {rest.length && !whole ? (
+        <button type="button" className="r-go" onPointerDown={(e) => e.preventDefault()} onClick={() => all(true)}>
+          Show {rest.length} more
+        </button>
+      ) : null}
       <small>
         {!r || r.past.state === 'reading'
           ? 'Reading your trades…'

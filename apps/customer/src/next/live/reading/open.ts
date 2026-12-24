@@ -118,7 +118,7 @@ function noStop({ trades, coins, whatIf }: Open): Finding | null {
   // where it would be closed by force before that, what it costs is another question
   const cost = change !== null && change <= -SCALE && x.ends[0]?.ends !== 'liquidation' ? change : null;
   const about = { coin: coinOf(one.market), side: one.side, way: wayOf(move), cost } as const;
-  const lost = cost === null ? [] : [usd(`If ${about.coin} ${about.way} 5%`, str(cost), one.market)];
+  const lost = cost === null ? [] : [usd(say.costName({ ...about, fills: x.ends[0]?.fills ?? 0 }), str(cost), one.market)];
   const counted: Figure = { name: 'Without a stop', amount: String(none.length), in: 'trades' };
   const opens = { ask: 'which trades have no stop', opens: { to: 'stop', market: one.market }, press: say.PRESS.stop } as const;
   if (trades.length >= MANY)

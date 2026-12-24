@@ -23,8 +23,8 @@ const TELLS: Partial<Record<FindingId, number>> = {
   'given back': 0.9,
   liquidations: 1.1,
 };
-/** What goes well is known better than what doesn't. */
-const GOOD = 0.7;
+/** What goes well surprises nobody as much as what doesn't. */
+const GOOD = 0.4;
 const BEST = 5;
 
 /** All that somebody's trades won and lost, without a sign: what a finding is about is measured against it. */

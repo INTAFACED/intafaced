@@ -27,7 +27,7 @@ export interface Past {
 }
 /**
  * `stake`: what it is about in money, above zero, measured against all that their trades won and lost. `theme`: two of one theme say the same thing
- * twice. `good`: it earned them money.
+ * twice. `good`: it is good news and nothing else.
  */
 export interface Found extends Finding {
   readonly stake: Scaled;
@@ -200,7 +200,7 @@ const carries: Kind = (past) => {
     how: say.HOW.booked,
     figures: [usd(coin, top.sum, top.market), usd('Everything else', rest)],
     market: top.market,
-    good: true,
+    good: rest >= ZERO,
     sure: 'counted',
     stake: top.sum,
     trades: top.facts,
@@ -598,7 +598,7 @@ const fewWins: Kind = (past) => {
     words: say.fewWinsWords({ many: k, won: sum, without }),
     how: closed(past),
     figures: [usd('The largest wins', sum), usd('Everything', left), usd('Without them', without)],
-    good: true,
+    good: false,
     sure: 'counted',
     stake: sum,
     trades: sorted.slice(0, k),

@@ -74,11 +74,15 @@ export const manyHow = (one: Against) =>
 type Ends = WhatIf['positions'][number]['ends'];
 /** "3.8557 BTC held" */
 export const heldName = (amount: Scaled, coin: string) => `${shown(str(roundScaled(amount, 5, 'down')))} ${coin} held`;
+const onTheWay = (fills: number) => (fills === 1 ? 'an order on the way' : `${count(fills)} orders on the way`);
+/** "If BNB falls 5%, after an order on the way" */
+export const costName = (one: { coin: string; way: 'falls' | 'rises'; fills: number }) =>
+  `If ${one.coin} ${one.way} 5%${one.fills > 0 ? `, after ${onTheWay(one.fills)}` : ''}`;
 /** `fills`: how many of their waiting orders fill on the way. What they add or close is in the figure, so it is never called the target's alone. */
 type There = { readonly side: Side; readonly ends: Ends; readonly fills: number };
 export const tradeName = ({ side, ends, fills }: There) => {
   const at = ends === 'stop' ? 'its stop' : ends === 'target' ? 'its target' : null;
-  const orders = fills === 0 ? null : fills === 1 ? 'an order on the way' : `${count(fills)} orders on the way`;
+  const orders = fills === 0 ? null : onTheWay(fills);
   if (ends === 'liquidation') return `${upper(side)}, liquidated`;
   return `${upper(side)}${orders ? `, after ${orders}${at ? ` and ${at}` : ''}` : at ? `, at ${at}` : ''}`;
 };
