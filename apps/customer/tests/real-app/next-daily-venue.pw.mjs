@@ -38,7 +38,8 @@ test('J-derivatives-29 #10 the daily action limit names the refusal and consumes
     expect(outcome.refusal.detail).toContain('50,000 actions for today in unified mode');
     const result = await answer(act);
     expect(result.result).toBe('refused');
-    expect(result.words).toContain(outcome.refusal.detail);
+    const detail = outcome.refusal.detail;
+    expect(result.words).toContain(detail[0].toUpperCase() + detail.slice(1) + '.');
     const unchanged = async () => {
       expect(calls.of('submit').length).toBe(1);
       expect(Boolean(calls.of('submit')[0].body.signature)).toBe(true);
