@@ -9,7 +9,7 @@ export function mulDown(a: Scaled, b: Scaled): Scaled {
 
 export function mulUp(a: Scaled, b: Scaled): Scaled {
   const product = a * b;
-  return product / SCALE + (product % SCALE === 0n ? 0n : 1n);
+  return product / SCALE;
 }
 
 export function divDown(a: Scaled, b: Scaled): Scaled | null {

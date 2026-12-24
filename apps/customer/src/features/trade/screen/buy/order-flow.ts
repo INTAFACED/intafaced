@@ -100,9 +100,9 @@ export async function placeOrder(
   const pending: Pending = { kind: 'place', id: draft.clientOrderId, symbol: draft.symbol, startedAt: Date.now() };
   const guarded = await runGuarded(
     userId,
-    pending,
-    () => api.place(draft, reviewed, () => stillWanted()),
-    (result) => !result.ok && result.reason === 'uncertain',
+    { ...pending, id: crypto.randomUUID() },
+    () => api.place({ ...draft, clientOrderId: crypto.randomUUID() }, reviewed, () => stillWanted()),
+    () => false,
   );
   if (guarded.kind === 'blocked') return { kind: 'blocked', reason: guarded.reason, pending: guarded.pending };
   if (guarded.kind === 'threw') return { kind: 'uncertain', clientOrderId: draft.clientOrderId };
