@@ -98,7 +98,17 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   await page.keyboard.press('Control+k');
   const box = page.getByRole('dialog', { name: 'Search and do anything' });
   await box.getByRole('combobox').fill('btc stop none');
-  await box.getByRole('option').filter({ hasText: /stop/i }).first().click(wait);
+  const choice = box.getByRole('option', { name: 'Protect BTC coin no stop', exact: true });
+  await expect(choice).toBeVisible(wait);
+  await choice.click();
+  // If approvals finished while search was open it asks the person to look again.
+  const changedChoice = box.getByRole('status').filter({ hasText: 'This just changed.' });
+  await expect(changedChoice.or(page.getByRole('button', { name: /^Remove BTC stop/ }))).toBeVisible(wait);
+  if (await changedChoice.isVisible()) {
+    await expect(choice).toBeVisible(wait);
+    expect((await stops())[0].id).toBe(first.id);
+    await box.getByRole('button', { name: 'Review', exact: true }).click();
+  }
   const confirm = button(/^Remove BTC stop/);
   await expect(confirm).toBeEnabled(wait);
   expect((await stops())[0].id).toBe(first.id);
