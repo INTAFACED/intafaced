@@ -748,7 +748,7 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       reportCompressedSize: false,
-      ...(fastFront ? { minify: false, cssMinify: false, modulePreload: false } : {}),
+      ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
         // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it
