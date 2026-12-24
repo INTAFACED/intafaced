@@ -25,7 +25,7 @@ export interface Ask {
   ink: Inks;
   shape: Shape;
   dollars: boolean;
-  /** "Practice": a picture of play money says so. */ note: string | null;
+  /** A picture goes to people who can’t ask: over money that isn’t real it says so. */ note: string | null;
 }
 
 const PLACE = {

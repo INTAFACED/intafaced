@@ -207,7 +207,7 @@ export function haveOf(seen: Seen, now: number): Have {
     const aside = least(left, dec(own.forCoins ?? '0') ?? ZERO);
     if (!own.stays && leaves !== null && aside > ZERO)
       hold('other', 'On the side for coins: it buys coins, and can’t leave from there', aside);
-    if (own.stays) hold('other', 'Play money. It can’t leave', left);
+    if (own.stays) hold('other', 'It isn’t real money, so it stays in INTAFACED', left);
     else if (leaves === null) {
       hold('check', UNSAID, left);
       gap('leaves-trading', 'trading', 'What may leave your trading account couldn’t be read');

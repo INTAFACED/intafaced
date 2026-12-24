@@ -1385,7 +1385,7 @@ export function Review({
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
   return (
     <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
-      <small>{p.mode === 'practice' ? 'Practice · Play money' : p.mode === 'watching' ? 'View only' : 'Practice network'}</small>
+      {p.mode === 'watching' && <small>View only</small>}
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
@@ -1414,11 +1414,9 @@ export function Review({
 }
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
-  const p = usePlug();
   return (
     <Window title="Receipt" kind="review" close={close}>
       <small>
-        {p.mode === 'practice' ? 'Practice · Play money' : 'Practice network'} ·{' '}
         {day(kept.at) === day(Date.now()) ? '' : day(kept.at) + ' '}
         {clock(kept.at)}
       </small>

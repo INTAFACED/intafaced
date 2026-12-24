@@ -45,7 +45,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
     <div className={beside === undefined ? 'ft-first ft-start' : 'ft-first ft-start ft-visitor'}>
       <div className="ft-intro">
         <div className="ft-row">
-          <h2>{beside === undefined ? 'Your trades, in play money' : 'What could a 5% move cost you?'}</h2>
+          <h2>{beside === undefined ? 'Your trades, copied here' : 'What could a 5% move cost you?'}</h2>
           {beside === undefined ? (
             <button type="button" className="ft-link" onClick={first.leave}>
               Skip
@@ -55,7 +55,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
 
         <p>
           {beside === undefined
-            ? 'Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.'
+            ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
             : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.'}
         </p>
         <form
@@ -192,7 +192,7 @@ export function Balance({ children }: { children?: ReactNode }) {
   return (
     <div className="ft-first ft-balance">
       <div className="ft-row">
-        <h2>Play money</h2>
+        <h2>Your first dollars</h2>
         {children}
       </div>
       <strong>{account?.everything !== undefined ? cash(account.everything) : 'Reading balance…'}</strong>
@@ -204,7 +204,7 @@ export function Balance({ children }: { children?: ReactNode }) {
           </button>
         </div>
       ) : (
-        <small>Real prices · No real money moves</small>
+        <small>From us, to trade with at real prices. They aren’t real money.</small>
       )}
     </div>
   );

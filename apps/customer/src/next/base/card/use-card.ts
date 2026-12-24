@@ -79,7 +79,7 @@ export function useCard(plug: Plug, trade: Trade, ink: Inks, shape: Shape, dolla
           ink,
           shape,
           dollars,
-          note: plug.mode === 'practice' ? 'Practice' : plug.mode === 'test' ? 'Practice network' : null,
+          note: plug.mode === 'watching' ? null : 'Not real money',
         });
         set({
           is: 'ready',

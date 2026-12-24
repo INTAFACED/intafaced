@@ -43,7 +43,7 @@ const WHY = {
   too_far_back: 'The exchange no longer keeps a record that goes back to its opening.',
   unread: 'The exchange’s record of it isn’t complete right now. We keep trying.',
   elsewhere: 'Its market isn’t traded here.',
-  old_network: 'It was shared on the exchange the beta used before. The beta now trades practice money and no longer reads that exchange.',
+  old_network: 'It was shared on an exchange that we no longer read.',
 } as const;
 const STEP = {
   'sign-in': 'Sign in to see this trade on the exchange’s record.',

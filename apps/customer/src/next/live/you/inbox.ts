@@ -29,7 +29,7 @@ const figure = (value: unknown): string | null => {
   const one = text(value);
   return one !== null && dec(one) !== null ? one : null;
 };
-/** "Practice · " stands before what happened with play money. The page says it for all of them at the top. */
+/** "Practice · " stands before what happened with money that isn’t real. Your account says so once, for all of it. */
 const bare = (title: string): string => title.replace(/^(Practice|Test) · /, '').trim();
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');

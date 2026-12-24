@@ -496,7 +496,7 @@ const Total = memo(function Total(): JSX.Element {
           <Sign of="go" />
         </>
       }
-      sub={visitor ? 'Play money to try everything with' : 'Coins, dollars and open trades'}
+      sub={visitor ? 'From us, to try everything with' : 'Coins, dollars and open trades'}
       figure={all ? cash(all) : '…'}
       more={
         did ? (

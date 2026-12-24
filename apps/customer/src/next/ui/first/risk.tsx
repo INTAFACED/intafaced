@@ -205,7 +205,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
         <small role="status">{!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : issue?.words}</small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
           <span>{good ? query : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
-          <b>Preview ↗</b>
+          <b>See it ↗</b>
         </button>
       </div>
     </div>
@@ -333,7 +333,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
           Open stop form
         </button>
       ) : (
-        <small>Preview only · No order will be placed.</small>
+        <small>Only a look. No order is placed.</small>
       )}
     </div>
   );

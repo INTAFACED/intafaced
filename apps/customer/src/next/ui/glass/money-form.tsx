@@ -747,7 +747,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
         >
           <Sign of="in" />
           <span>
-            <b>Let play money arrive</b>
+            <b>Let some dollars arrive</b>
             <small>To see how it comes in</small>
           </span>
         </button>
@@ -1031,12 +1031,7 @@ export function Waits({ m }: { m: Move }): JSX.Element {
         </div>
       )}
       <p>
-        {bad ??
-          (need.what === 'code'
-            ? plug.mode === 'practice'
-              ? 'Six digits from your authenticator. In practice any six work.'
-              : need.words
-            : m.now.words)}
+        {bad ?? (need.what === 'code' ? (plug.mode === 'practice' ? 'Any six digits work here.' : need.words) : m.now.words)}
         {m.canStop ? (
           <button type="button" onClick={() => void reply('stop')}>
             Call it back

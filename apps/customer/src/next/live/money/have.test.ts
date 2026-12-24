@@ -207,7 +207,10 @@ describe('everything a person has', () => {
     expect(at(unsaid, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'check', amount: '1000.37' }] });
     expect(unsaid.gaps.map((one) => one.id)).toEqual(['leaves-trading']);
     const play = haveOf(seen({ trading: read(trading({ stays: true, leaves: null })) }), NOW);
-    expect(at(play, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'other', words: 'Play money. It can’t leave' }] });
+    expect(at(play, 'trading')).toMatchObject({
+      mayLeave: '0',
+      stuck: [{ why: 'other', words: 'It isn’t real money, so it stays in INTAFACED' }],
+    });
     expect(play.gaps).toEqual([]);
     const dry = haveOf(seen({ wallet: [network('Base', read([coin('USDC', '12')]))] }), NOW);
     addsUp(dry);

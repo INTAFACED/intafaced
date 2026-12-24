@@ -636,7 +636,7 @@ export function Alarm({ id, market, at }: { id: string; market: MarketId; at?: D
           <Fact name={`Would have rung in ${past.days} days`}>{past.at.length === 1 ? 'once' : `${past.at.length} times`}</Fact>
         ) : null}
         {said ? <Words warn={!said.good}>{said.words}</Words> : null}
-        {watched === 'while open' ? <Words>In practice we watch only while this page is open.</Words> : null}
+        {watched === 'while open' ? <Words>We watch only while this page is open.</Words> : null}
         <Go press={() => void go()} off={!price || !!look?.problem || !!said?.good}>
           {said?.good ? 'It is set' : 'Set it'}
         </Go>

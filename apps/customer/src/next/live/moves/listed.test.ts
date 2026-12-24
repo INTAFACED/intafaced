@@ -85,7 +85,7 @@ describe('the ways money can go', () => {
   const all = [
     way('wallet-trading-USDC', 'wallet', 'trading'),
     way('trading-wallet-USDC', 'trading', 'wallet'),
-    way('trading-wallet-USDC-standing', 'trading', 'wallet', { words: 'It is play money.', until: null }),
+    way('trading-wallet-USDC-standing', 'trading', 'wallet', { words: 'It isn’t real money.', until: null }),
   ];
   it('offers each way out of trading to somebody too, and says why it is closed', () => {
     const open = alsoToSomebody(all, true);
@@ -97,14 +97,14 @@ describe('the ways money can go', () => {
       'trading-somebody-USDC-standing',
     ]);
     expect(open[2]).toMatchObject({ to: 'somebody', off: null, dangers: ['You can’t undo it.', expect.stringContaining('Main Net')] });
-    expect(open[4]!.off!.words).toBe('It is play money.');
+    expect(open[4]!.off!.words).toBe('It isn’t real money.');
     const closed = alsoToSomebody(all, false);
     expect(closed.map((one) => one.off?.words ?? null)).toEqual([
       null,
       null,
       expect.stringContaining('Until your identity is verified'),
-      'It is play money.',
-      'It is play money.',
+      'It isn’t real money.',
+      'It isn’t real money.',
     ]);
   });
 

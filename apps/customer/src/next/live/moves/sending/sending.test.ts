@@ -548,7 +548,7 @@ describe('what can’t go this way says so in one sentence', () => {
     const w = world({ wallet: '80' });
     w.state.practice = true;
     for (const draft of [out(), into()]) {
-      expect(w.tab().preview(draft).problems[0]!.words).toContain('play money');
+      expect(w.tab().preview(draft).problems[0]!.words).toContain('isn’t real money');
       expect(await w.tab().review(draft)).toMatchObject({ refused: 'next.practice' });
     }
   });

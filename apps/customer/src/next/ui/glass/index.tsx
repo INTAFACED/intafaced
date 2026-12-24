@@ -246,7 +246,6 @@ function Who({
         <i />
         {p.live ? 'Live' : p.say}
       </span>
-      {plug.mode === 'practice' ? <span>Play money</span> : null}
       {who?.as === 'visitor' ? (
         <button
           type="button"
@@ -258,7 +257,7 @@ function Who({
                 ? leave({ room: 'door' })
                 : open('', {
                     k: 'told',
-                    words: 'You are looking around with play money, so nothing you do here is real. Signing in opens in the app itself.',
+                    words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
                     good: true,
                   })
           }

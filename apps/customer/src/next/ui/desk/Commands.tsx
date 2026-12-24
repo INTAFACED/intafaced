@@ -281,7 +281,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
       <div className="commandFoot">
         <img src={mark} alt="" width={16} />
         <span key={s.refused} role="status">
-          {s.hint ?? s.missing[0] ?? (p.mode === 'practice' ? 'Practice' : p.mode === 'test' ? 'Practice network' : 'View only')}
+          {s.hint ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : '')}
         </span>
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (
           <button

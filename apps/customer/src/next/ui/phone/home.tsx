@@ -373,7 +373,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Pane label="Your trades" className="ft-entry">
             <Welcome first={first} phone />
           </Pane>
-          <Pane label="Play money">
+          <Pane label="Your first dollars">
             <Balance />
           </Pane>
         </>
@@ -486,7 +486,6 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
         <i />
         {p.live ? 'Live' : p.say}
       </span>
-      {plug.mode === 'practice' ? <span>Play money</span> : null}
       {visitor ? (
         <button
           type="button"
@@ -499,7 +498,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
                 : open(
                     {
                       k: 'told',
-                      words: 'You are looking around with play money, so nothing you do here is real. Signing in opens in the app itself.',
+                      words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
                       good: true,
                     },
                     -1,

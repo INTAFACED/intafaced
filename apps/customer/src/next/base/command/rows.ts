@@ -628,7 +628,7 @@ function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row 
   const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
     ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }
-    : step(s, `use ${address}`, 'Use its trades as play money', KEEPS, go);
+    : step(s, `use ${address}`, 'Copy its trades into your account', KEEPS, go);
 }
 export function find(s: Seen, raw: string): readonly Group[] {
   const text = reads(s, raw),
