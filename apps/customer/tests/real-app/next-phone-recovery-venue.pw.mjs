@@ -14,7 +14,7 @@ const run = nextVenue('phone-recovery');
 const wait = { timeout: 30_000 };
 
 // Catches a second entry after the phone misses its answer, a lost exit when editing the other one,
-// and a half close leaving a full-size exit behind.
+// and a half close leaving some of the remaining position unprotected.
 test('one phone long survives a lost reply, a reconnect and a second tab, then both exits follow the remaining size', async ({
   page,
   context,
@@ -26,17 +26,20 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const browserWallet = await installTestWallet(page, { privateKey, chainId });
   const record = async (path) => (await venueRecord(owner, path)).value;
   const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
-  const state = async (size, stop, target) => {
+  const size = toUnits('0.01');
+  const state = async (held, stop, target) => {
+    // TEST keeps the submitted amount on a waiting exit. At trigger, reduce-only caps it to the position then held
+    // (venue-sim, fillable). Check the unchanged order as well as the exact amount it can still close.
     const exits = [];
     for (const [role, price] of [
       ['stop_loss', stop],
       ['take_profit', target],
     ]) {
-      if (price) exits.push(['BTC-PERP', 'sell', true, role, 'mark', 'waiting', toUnits(price), size]);
+      if (price) exits.push(['BTC-PERP', 'sell', true, role, 'mark', 'waiting', toUnits(price), size, held]);
     }
     await expect
       .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), wait)
-      .toEqual(size ? [['BTC-PERP', 'long', size]] : []);
+      .toEqual(held ? [['BTC-PERP', 'long', held]] : []);
     await expect
       .poll(
         async () =>
@@ -50,6 +53,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
               o.trigger?.state,
               toUnits(o.trigger.price),
               toUnits(o.remaining),
+              o.reduceOnly && toUnits(o.remaining) > held ? held : toUnits(o.remaining),
             ])
             .sort(),
         wait,
@@ -101,7 +105,6 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
   await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
   await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
-  const size = toUnits('0.01');
   const submitted = '**/api/v1/venue/submit';
   let lost = 0;
   await page.route(submitted, async (route) => {
@@ -228,6 +231,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   };
   await close(true);
   await state(size / 2n, '58000', '64000');
+  const half = page.getByRole('dialog', { name: 'BTC is smaller now', exact: true });
+  await expect(half.getByText('Protected now', { exact: true }).locator('..')).toContainText('all of it, at 58,000', wait);
+  await expect(half.getByText('Target', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
+  await show(page, '58000', '64000', size / 2n);
   await closeSheets();
   const remove = async (what) => {
     const search = page.getByRole('textbox', { name: 'Search or say what to do' });
