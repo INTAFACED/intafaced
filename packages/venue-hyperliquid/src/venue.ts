@@ -56,6 +56,7 @@ import type { MsgpackValue } from './msgpack.js';
 import { FAST_WITHDRAWAL_GAS, fastWithdrawalChain } from './fast-withdrawal.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { accountFeeRates } from './fee-rates.js';
+import { L2_LEVELS } from './l2-book.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
@@ -552,6 +553,15 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     }
     const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
     const rests = left !== ZERO && !immediate ? left : ZERO;
+    // External: `l2Book` names at most 20 prices a side. An order that takes them all and wants more may meet others behind them.
+    const unread = left !== ZERO && takes.length === contra.length && contra.length >= L2_LEVELS;
+    const against = intent.side === 'sell' ? 'floor' : 'ceil';
+    const filled = takes.reduce((sum, t) => add(sum, t.qty), ZERO);
+    const gross = takes.reduce((sum, t) => add(sum, mul(t.price, t.qty, against)), ZERO);
+    const fill: VenueOrderPreview['fill'] =
+      waits || unread
+        ? { known: false }
+        : { known: true, value: { amount: filled, averagePrice: filled === ZERO ? null : div(gross, filled, against) } };
     const role: 'maker' | 'taker' = takes.length > 0 || immediate ? 'taker' : 'maker';
 
     const { makerFeeBps: maker, takerFeeBps: taker } = marketFeeRates(accountFeeRates(obj(fees, 'userFees'))[m.kind], m.feeTerms);
@@ -625,7 +635,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       perpetual,
       refusal: venueRefuses,
       ...(waits ? { atTrigger: { holds: { known: false } as const } } : {}),
-      fill: { known: false },
+      fill,
     });
   }
 

@@ -1146,7 +1146,7 @@ describe('preview reads the venue and sends nothing', () => {
     expect(p.role).toBe('taker');
     expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.26991') } });
     expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
-    expect(p.fill).toEqual({ known: false });
+    expect(p.fill).toEqual({ known: true, value: { amount: a('0.2'), averagePrice: a('1999') } });
   });
 
   // Catches: the fee of the part the book shows given as the fee of the order, half of it here; both are valid amounts.
@@ -1178,6 +1178,45 @@ describe('preview reads the venue and sends nothing', () => {
     fake.info.userFees = () => FEES;
     const known = (await venueWith(fake).preview(account, spot)).value;
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
+  });
+
+  // Catches: a coin that nobody can buy or sell because how much goes through, and at what price, is called unknown while the book is there;
+  // an average that flatters the person; and one that is named although the book goes on past what the exchange shows.
+  it('says how much goes through now and at what average price, and nothing where the book it was shown ends', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    const steps = (from: number, n: number): [string, string][] => Array.from({ length: n }, (_, i) => [String((from + i) / 1000), '10']);
+    const fills = async (side: 'buy' | 'sell', amount: string, price: string, more: object = {}) => {
+      const asked = order({ symbol: 'PURR-USDC', side, amount: a(amount), price: a(price), timeInForce: 'IOC', ...more });
+      const { fill } = (await venueWith(fake).preview(account, asked)).value;
+      if (!fill.known) return 'unknown';
+      return `${formatAmount(fill.value.amount)} at ${fill.value.averagePrice === null ? 'none' : formatAmount(fill.value.averagePrice)}`;
+    };
+    fake.info.l2Book = book(
+      [
+        ['0.199', '7'],
+        ['0.198', '7'],
+        ['0.19', '90'],
+      ],
+      [
+        ['0.2', '3'],
+        ['0.21', '3'],
+        ['0.3', '90'],
+      ],
+    );
+    expect(await fills('buy', '3', '0.21')).toBe('3 at 0.2');
+    // (3 × 0.20 + 1 × 0.21) ÷ 4, and (7 × 0.199 + 2 × 0.198) ÷ 9 cut, never rounded up for a seller
+    expect(await fills('buy', '4', '0.21')).toBe('4 at 0.2025');
+    expect(await fills('sell', '9', '0.198')).toBe('9 at 0.198777777777777777');
+    expect(await fills('buy', '50', '0.21'), 'what lies past the worst price is not bought').toBe('6 at 0.205');
+    expect(await fills('buy', '50', '0.21', { timeInForce: 'GTC' }), 'the rest waits').toBe('6 at 0.205');
+    expect(await fills('buy', '50', '0.15')).toBe('0 at none');
+    fake.info.l2Book = book([], steps(200, 20));
+    expect(await fills('buy', '200', '0.4')).toBe('200 at 0.2095');
+    expect(await fills('buy', '201', '0.4')).toBe('unknown');
+    expect(await fills('buy', '201', '0.218'), 'the book reaches past the worst price').toBe('190 at 0.209');
+    fake.info.l2Book = book([], steps(200, 19));
+    expect(await fills('buy', '201', '0.4'), 'that is all there is').toBe('190 at 0.209');
   });
 
   it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {

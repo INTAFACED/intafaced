@@ -37,6 +37,7 @@ import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
 import { personAt } from './called.tsx';
 import { marginDone, marginRows } from './margin.ts';
+import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
@@ -143,6 +144,8 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
       return 'Change the leverage';
     case 'margin':
       return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
+    case 'top up':
+      return topUpTitle(d, b);
     default:
       return 'Send it';
   }
@@ -203,6 +206,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   };
   const v = r?.preview,
     own = v ? marginRows(m, v) : null,
+    tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
     title = TITLE(draft, b, (one) => baseOf(plug, one)),
@@ -281,7 +285,13 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {own ? (
+            {tops ? (
+              tops.map(([name, value]) => (
+                <Fact key={name} name={name}>
+                  {value}
+                </Fact>
+              ))
+            ) : own ? (
               <BeforeAfter said rows={own} />
             ) : (
               <>
@@ -518,7 +528,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p);
+  const moved = marginDone(draft, m, p) ?? topUpDone(draft);
   const title =
     ofAll ??
     moved?.title ??
