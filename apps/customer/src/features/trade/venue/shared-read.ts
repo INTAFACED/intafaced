@@ -44,6 +44,7 @@ type Entry = {
   live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
   pausedHidden: boolean;
+  reconcileSoon: boolean;
   startedFromKept: boolean;
   again: () => void;
 };
@@ -53,6 +54,9 @@ const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
 const QUIET_LIVE_MS = 15_000;
+const CANCEL_RECONCILE_TTL_MS = 10_000;
+const RECONCILE_POLL_MS = 150;
+const MAX_RECONCILE_POLLS = 4;
 const KEPT_MOST = 40;
 const AHEAD_AT_ONCE = 4;
 export { READ_STALE };
@@ -60,7 +64,92 @@ export { READ_STALE };
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
 const activityWatchers = new Set<() => void>();
+const confirmedCancels = new Map<string, Map<string, { expiresAt: number; fastRetries: number }>>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
+
+function pruneCancels(ownerLower: string, now: number): Map<string, { expiresAt: number; fastRetries: number }> | null {
+  const map = confirmedCancels.get(ownerLower);
+  if (!map) return null;
+  for (const [id, meta] of map) {
+    if (meta.expiresAt <= now) map.delete(id);
+  }
+  if (map.size === 0) {
+    confirmedCancels.delete(ownerLower);
+    return null;
+  }
+  return map;
+}
+
+function orderClientIdLower(row: unknown): string | null {
+  return plain(row) && typeof row.venueClientOrderId === 'string' && row.venueClientOrderId !== ''
+    ? row.venueClientOrderId.toLowerCase()
+    : null;
+}
+
+function filterConfirmedCancels(
+  data: unknown,
+  ids: Map<string, { expiresAt: number; fastRetries: number }>,
+): { data: unknown; removed: boolean } {
+  if (!plain(data) || !Array.isArray(data.value)) return { data, removed: false };
+  const kept = data.value.filter((row) => {
+    const id = orderClientIdLower(row);
+    return id === null || !ids.has(id);
+  });
+  if (kept.length === data.value.length) return { data, removed: false };
+  return { data: { ...data, value: kept }, removed: true };
+}
+
+function reconcileOpenOrdersFromRead(key: string, data: unknown): { data: unknown; retry: boolean } {
+  if (!key.toLowerCase().startsWith('o:')) return { data, retry: false };
+  const ownerLower = key.slice(2).toLowerCase();
+  const ids = pruneCancels(ownerLower, Date.now());
+  if (!ids || !plain(data) || !Array.isArray(data.value)) return { data, retry: false };
+  const present = new Set<string>();
+  for (const row of data.value) {
+    const id = orderClientIdLower(row);
+    if (id !== null) present.add(id);
+  }
+  let retry = false;
+  for (const [id, meta] of ids) {
+    if (!present.has(id)) {
+      ids.delete(id);
+    } else if (meta.fastRetries < MAX_RECONCILE_POLLS) {
+      meta.fastRetries += 1;
+      retry = true;
+    }
+  }
+  if (ids.size === 0) {
+    confirmedCancels.delete(ownerLower);
+    return { data, retry: false };
+  }
+  return { data: filterConfirmedCancels(data, ids).data, retry };
+}
+
+/**
+ * Reconciles `o:<owner>` immediately after the venue itself returned `{ definite: true, accepted: true }` for a cancel,
+ * preventing eventually-consistent open-orders polls (e.g. `cancelVisibleNextPoll` or exchange info lag) from leaving
+ * an already-cancelled order on screen until the next 2 s poll.
+ */
+export function reconcileCanceledOrders(owner: string, venueClientOrderIds: readonly string[]): void {
+  const ownerLower = owner.toLowerCase();
+  if (!ownerLower) return;
+  const clean = venueClientOrderIds.map((id) => id.trim().toLowerCase()).filter((id) => id !== '');
+  if (clean.length === 0) return;
+  const now = Date.now();
+  let ids = pruneCancels(ownerLower, now);
+  if (!ids) {
+    ids = new Map();
+    confirmedCancels.set(ownerLower, ids);
+  }
+  for (const id of clean) ids.set(id, { expiresAt: now + CANCEL_RECONCILE_TTL_MS, fastRetries: 0 });
+  const targetKey = `o:${ownerLower}`;
+  for (const entry of entries.values()) {
+    if (entry.key.toLowerCase() !== targetKey) continue;
+    const current = newestOf(entry);
+    const filtered = filterConfirmedCancels(current, ids);
+    if (filtered.removed) publish(entry, filtered.data, entry.snapshot.failure);
+  }
+}
 
 const isAccountActivityKey = (key: string): boolean => key.startsWith('o:') || key.startsWith('p:');
 const isEmptyValueList = (data: unknown): boolean =>
@@ -241,6 +330,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       live: null,
       parked: false,
       pausedHidden: false,
+      reconcileSoon: false,
       startedFromKept: false,
       again: () => undefined,
     };
@@ -317,6 +407,11 @@ function start(entry: Entry, firstInMs = 0) {
     expireIfOld(entry);
     await read(entry, controller.signal);
     if (controller.signal.aborted) return;
+    if (entry.reconcileSoon) {
+      entry.reconcileSoon = false;
+      scheduleNext(entry, RECONCILE_POLL_MS);
+      return;
+    }
     if (entry.live?.up && entry.snapshot.data !== null) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
@@ -420,7 +515,9 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.goodAt = Date.now();
       entry.startedFromKept = false;
       arm(entry);
-      publish(entry, result.data, null);
+      const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
+      entry.reconcileSoon = reconciled.retry;
+      publish(entry, reconciled.data, null);
       if (wasSilent) answeredAgain();
       const overtook = entry.live?.sinceRead;
       if (entry.live && overtook) {
