@@ -776,7 +776,12 @@ it('a past from before the moves were told is read again, unless its address is 
     atMs: Date.parse('2026-12-20T00:00:00Z'),
     liquidates: false,
   };
-  const from = { ...reads(there({ dollars: '7000' })), fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })) };
+  const left = { what: 'withdrawal', coin: 'USDC', amount: a('-99'), fee: a('1'), feeCoin: 'USDC', worth: a('-100'), other: KEY } as const;
+  const from = {
+    ...reads(there({ dollars: '7000' })),
+    fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })),
+    moves: async () => ({ fromMs: null, lines: [{ ...left, id: '0xabc', atMs: fill.atMs }] }),
+  };
   const w = start(from);
   const [keeps, forgets] = [person('keeps'), person('forgets')];
   const here = (who: Person) => vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
@@ -784,7 +789,13 @@ it('a past from before the moves were told is read again, unless its address is 
   await here(keeps);
   const { stands } = await pasted(w, forgets, OTHER);
   await here(forgets);
+  const wentOut = async (who: Person) => (await w.venue.departures(who.account, true)).value;
+  const [moved] = await wentOut(forgets);
+  expect(moved).toMatchObject({ departureId: 'copied:0xabc', destination: KEY, amount: a('99') });
   await w.venue.forgetCopied(forgets.account, { stands });
+  // What it moved stays. The transaction and the other end would say whose account it was.
+  expect(await wentOut(forgets)).toEqual([{ ...moved, departureId: 'copied:0', destination: null }]);
+  expect(await wentOut(keeps)).toEqual([moved]);
   from.fills.mockClear();
 
   w.restart(() => {

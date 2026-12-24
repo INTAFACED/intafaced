@@ -306,7 +306,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
           </p>
         ) : groups.length ? null : (
-          <p className="words">No trade ended in these weeks.</p>
+          <Why what="Your trades" of={[everyTrade(plug)]} none="No trade ended in these weeks." />
         )}
       </div>
     </Pane>
