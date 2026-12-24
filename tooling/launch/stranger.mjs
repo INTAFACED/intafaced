@@ -189,6 +189,9 @@ export async function stranger({ note, fail, stay = false }) {
     const from = page.getByRole('radiogroup', { name: 'From' });
     await from.or(front.walletPress(page)).first().waitFor(wait);
     if (!(await from.isVisible())) await front.openWallet(page);
+    // No chain here, so the wallet can't be read, and the page then turns to "Add money" by itself.
+    await page.getByRole('tab', { name: 'Add money', selected: true }).waitFor(wait);
+    await page.getByRole('tab', { name: 'Move', exact: true }).click(wait);
     await pick('From', 'Trading');
     await pick('To', 'Your wallet');
     await page.getByRole('textbox', { name: /^Amount/ }).fill('11');
