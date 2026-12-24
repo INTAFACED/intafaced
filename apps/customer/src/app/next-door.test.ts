@@ -157,6 +157,29 @@ it('fetches the files while the server is still asked, and opens nothing before 
   expect(opened).toHaveBeenCalledOnce();
 });
 
+// Catches: the files run first and keep the page busy, so that the question who this is leaves only after them; and files that wait for another tab.
+it.each([
+  ['its question has left', true],
+  ['another tab has asked for a while', false],
+])('runs the files only once %s', async (_when, granted) => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  let grant: () => void = () => undefined;
+  const turn = new Promise<void>((go) => (grant = go));
+  vi.stubGlobal('navigator', { ...navigator, locks: { request: (_name: string, run: () => unknown) => turn.then(run) } });
+  server(() => new Promise<Response>(() => undefined) as never);
+  vi.doMock(
+    '../next/boot',
+    () => (calls.push('files'), { open: () => (opened(), closed), standBy, comeAlong: () => undefined, pastTheDoor }),
+  );
+  void (await import('./next-door')).askForNext();
+  await vi.dynamicImportSettled();
+  expect(calls).toEqual([]);
+  if (granted) grant();
+  else vi.advanceTimersByTime(50);
+  await vi.waitFor(() => expect(calls).toEqual(granted ? ['refresh', 'files'] : ['files']));
+  vi.useRealTimers();
+});
+
 it('sends an account that is not on the list back, whatever visitors may see', async () => {
   server(() => session({}), 'next');
   await (await import('./next-door')).askForNext();
