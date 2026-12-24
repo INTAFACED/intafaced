@@ -2,7 +2,7 @@
  * A trade that somebody shared, and a link to one of your own. What a link means, what the exchange's record says and how far the price
  * may have run is today's desk's own code (`features/trade/take`). Nothing is ordered here: what comes out is a draft for the one review.
  */
-import { foundOf, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
+import { foundOf as onRecord, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
 import { codeOf } from '../../features/trade/take/own';
 import { samePlace, termsOf, type BestRead } from '../../features/trade/take/plan';
 import type { SharedTrade as Theirs } from '../../features/trade/take/record';
@@ -12,6 +12,7 @@ import { dropSharedTrade, sharedTradeCode, sharedTradePath, subscribeSharedTrade
 import { dec, ZERO } from '../../data/decimal';
 import type { Draft, Known, Refused } from '../plug';
 import type { OwnTrade, Shared, SharedTrade, TakeHow, Taking } from '../plug/shared';
+import { packIdea, readIdea, tradeOf } from './idea';
 import { coinOf, shown } from './orders/words';
 import type { read as readOnce, Reading } from './services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -47,6 +48,7 @@ const STEP = {
   'sign-in': 'Sign in to see this trade on the exchange’s record.',
   verify: 'Confirm your email to see this trade on the exchange’s record.',
 } as const;
+const TO_TAKE = { 'sign-in': 'Sign in to take this trade.', verify: 'Confirm your email to take this trade.' } as const;
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const NOT_READ = no('next.shared_unread', 'Their record couldn’t be read again, so there is nothing to review. Try again.');
 const CHANGED = no('next.shared_changed', 'Their trade or your account just changed. Look again before you review.');
@@ -54,6 +56,14 @@ const CHANGED = no('next.shared_changed', 'Their trade or your account just chan
 const holds = (rows: readonly VenuePosition[], market: string) => rows.some((one) => one.symbol === market && dec(one.size) !== ZERO);
 
 type FoundTrade = Extract<Behind, { is: 'trade' }>;
+
+/** What stands behind a link. One that names nobody says all of it itself, so nobody's record is asked for. */
+const foundOf: typeof onRecord = async (venue, code, how) => {
+  const idea = readIdea(code);
+  return idea
+    ? { ok: true, data: { is: 'trade', trade: tradeOf(idea), own: false, owner: null, gotOut: false } }
+    : onRecord(venue, code, how);
+};
 
 interface Seen {
   readonly found: FoundTrade;
@@ -110,12 +120,14 @@ const takingOf = (seen: Seen): Taking => {
   return { is: 'open', worst: offer?.is === 'open' ? offer.limit : null, needsStop: true };
 };
 
-const shownOf = (seen: Seen): SharedTrade => {
+const shownOf = (seen: Seen, onRecord: boolean): SharedTrade => {
   const { trade, gotOut } = seen.found;
-  const { openedAt, closedAt, since, ...rest } = trade;
+  const { openedAt, closedAt, since, size, ...rest } = trade;
   return {
     ...rest,
-    openedAt: Date.parse(openedAt),
+    onRecord,
+    size: onRecord ? size : null,
+    openedAt: onRecord ? Date.parse(openedAt) : null,
     closedAt: closedAt === null ? null : Date.parse(closedAt),
     since: since === null ? null : { ...since, at: Date.parse(since.at) },
     gotOut,
@@ -155,9 +167,11 @@ export function createShared(deps: SharedDeps): Shared {
 
   const seen = perKey((code): Store<Answer<Seen>> =>
     derive((get): Answer<Seen> => {
-      if (!isLink(code)) return unread(NOT_ON_RECORD);
+      const plain = readIdea(code) !== null;
+      if (!plain && !isLink(code)) return unread(NOT_ON_RECORD);
+      // Somebody's record is for who signed in. A link that names nobody has nothing to hide, so a visitor sees the trade and is told what to do.
       const first = get(step);
-      if (first) return unread(STEP[first]);
+      if (first && !plain) return unread(STEP[first]);
       const here = get(venueId);
       const listed = markets(get);
       if (!has(listed)) return listed;
@@ -180,9 +194,11 @@ export function createShared(deps: SharedDeps): Shared {
           market,
           best: price.failure ? null : price.data,
           barred:
-            unknown && found.trade.closedAt === null
-              ? no('next.account_unread', 'Still reading your own positions.')
-              : barredBy(found, mine),
+            first !== null
+              ? no('next.no_wallet', TO_TAKE[first])
+              : unknown && found.trade.closedAt === null
+                ? no('next.account_unread', 'Still reading your own positions.')
+                : barredBy(found, mine),
           own: address !== null && isMine(found, address),
         },
       };
@@ -191,7 +207,7 @@ export function createShared(deps: SharedDeps): Shared {
   const trades = perKey((code) =>
     live<SharedTrade>(
       (get) => `${get(step) ?? ''}:${code}`,
-      (get) => map(get(seen(code)), shownOf),
+      (get) => map(get(seen(code)), (one) => shownOf(one, readIdea(code) === null)),
     ),
   );
 
@@ -225,6 +241,10 @@ export function createShared(deps: SharedDeps): Shared {
   return {
     came: derive((get): Known<string | null> => ({ is: 'known', value: get(code), at: 0 })),
     forget: dropSharedTrade,
+    plain(of) {
+      const code = packIdea(of);
+      return code === null ? null : `${location.origin}${sharedTradePath(code).replace(/^[^#]*/, '/home')}`;
+    },
     link: ({ market, side, openedAt, closedAt }) => linkOf(JSON.stringify({ market, side, openedAt, closedAt })),
     trade: (link) => trades(codeIn(link)),
     draft(link, how) {
@@ -240,7 +260,7 @@ export function createShared(deps: SharedDeps): Shared {
       const { found, market } = before.value;
       const { address } = owner.read();
       const here = venueId.read();
-      if (address === null || here === null) return draftOf(before.value, { risk, stop });
+      if (address === null || here === null || step.read() !== null) return draftOf(before.value, { risk, stop });
       const from = venue();
       const answers = await Promise.all([
         foundOf(from, asked, { here, fresh: true }),
