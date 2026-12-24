@@ -1,12 +1,12 @@
 /** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useMemo, type CSSProperties, type JSX } from 'react';
+import { memo, useMemo, type ComponentProps, type CSSProperties, type JSX } from 'react';
 import { round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Day } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
-import { ENDED, daySpan, keyDay, longDay, plusDays, useRoom } from './activity-look.ts';
+import { ENDED, daySpan, keyDay, longDay, plusDays, useLamp, useRoom, type Lit } from './activity-look.ts';
 import { Pane } from './pool.tsx';
 import { useKept } from '../columns/kept.ts';
 
@@ -32,19 +32,25 @@ const block = (v: number, k: number): { width: number; height: number } => {
 };
 export const said = (t: Trade, base: string): string => `${base} ${t.side} ${cash(t.result, true)}, ${ENDED[t.ended]}`;
 
-const Blocks = memo(function Blocks({
-  of,
-  k,
-  lit,
-  base,
-}: {
-  of: readonly Trade[];
-  k: number;
-  lit: ReadonlySet<string> | null;
-  base(m: string): string;
-}): JSX.Element {
+/** Those of a day's trades that shine, or null. */
+const shining =
+  (of: readonly Trade[]) =>
+  (lit: Lit | null): ReadonlySet<string> | null =>
+    lit && of.some((t) => lit.ids.has(t.id)) ? lit.ids : null;
+/** The days. While something shines in one of them, everything else in all of them steps back. */
+function Shade({ children, ...rest }: ComponentProps<'div'>): JSX.Element {
+  const lit = useLamp((x) => x !== null);
   return (
-    <span className={`a-blocks${lit ? ' lit' : ''}`} style={of.length > 16 ? { gap: 1 } : undefined}>
+    <div className={`a-days${lit ? ' lit' : ''}`} {...rest}>
+      {children}
+    </div>
+  );
+}
+
+const Blocks = memo(function Blocks({ of, k, base }: { of: readonly Trade[]; k: number; base(m: string): string }): JSX.Element {
+  const lit = useLamp(shining(of));
+  return (
+    <span className="a-blocks" style={of.length > 16 ? { gap: 1 } : undefined}>
       {of.map((t) => {
         const v = Number(t.result),
           s = block(v, k);
@@ -67,18 +73,17 @@ const Blocks = memo(function Blocks({
 const Hours = memo(function Hours({
   of,
   k,
-  lit,
   base,
   at,
   w,
 }: {
   of: readonly Trade[];
   k: number;
-  lit: ReadonlySet<string> | null;
   base(m: string): string;
   at: number;
   w: number;
 }): JSX.Element {
+  const lit = useLamp(shining(of));
   const set = [...of]
     .sort((a, b) => a.closedAt - b.closedAt)
     .map((t) => {
@@ -97,7 +102,7 @@ const Hours = memo(function Hours({
     edge = p.x - 5;
   }
   return (
-    <span className={`a-blocks hours${lit ? ' lit' : ''}`}>
+    <span className="a-blocks hours">
       {[6, 12, 18].map((h) => (
         <u key={h} style={{ left: `${(h / 24) * 100}%` }}>
           <small>{h}:00</small>
@@ -139,7 +144,7 @@ export function Days({
   /** To earlier and later weeks, when there are any. */ turn: JSX.Element | null;
 }): JSX.Element {
   const plug = usePlug(),
-    { look, put, lit } = useRoom(),
+    { look, put } = useRoom(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     today = keyDay(Date.now()),
     base = useMemo(
@@ -219,9 +224,9 @@ export function Days({
             <span className="a-date">{key === today ? 'Today' : `${date}${month}`}</span>
             <span className={`a-fig ${tone(d.booked)}`}>{v ? fig(d.booked) : '–'}</span>
             {wide > 330 && counts ? (
-              <Hours of={s.trades.get(key) ?? []} k={k} lit={lit?.ids ?? null} base={base} at={at} w={wide - 24} />
+              <Hours of={s.trades.get(key) ?? []} k={k} base={base} at={at} w={wide - 24} />
             ) : (
-              <Blocks of={s.trades.get(key) ?? []} k={k} lit={lit?.ids ?? null} base={base} />
+              <Blocks of={s.trades.get(key) ?? []} k={k} base={base} />
             )}
             {counts && d.won + d.lost ? (
               <span className="a-won">
@@ -269,8 +274,7 @@ export function Days({
         ))}
         <span>{turn ?? 'The week'}</span>
       </div>
-      <div
-        className="a-days"
+      <Shade
         ref={box}
         style={{ gridTemplateRows: `repeat(${s.rows},minmax(0,1fr))`, '--zero': zero } as CSSProperties}
         onKeyDown={(e) => {
@@ -286,7 +290,7 @@ export function Days({
         }}
       >
         {cells}
-      </div>
+      </Shade>
       {why ? <div className="a-why">{why}</div> : null}
     </section>
   );
