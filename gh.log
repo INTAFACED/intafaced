@@ -1,0 +1,24 @@
+{"at":"2026-12-24T03:20:37.716Z","a":["api","repos/INTAFACED/intafaced/issues/17114","--jq","{title,state,labels:[.labels[].name],body,assignees:[.assignees[].login]}"]}
+{"at":"2026-12-24T03:20:37.772Z","a":["api","repos/INTAFACED/intafaced/issues/17114/comments","--jq",".[]|{u:.user.login,t:.created_at,b:.body}"]}
+{"at":"2026-12-24T03:20:40.222Z","a":["api","repos/INTAFACED/intafaced/issues/17114"]}
+{"at":"2026-12-24T03:20:40.253Z","a":["api","repos/INTAFACED/intafaced/issues/17114/comments"]}
+{"at":"2026-12-24T03:20:46.308Z","a":["api","repos/INTAFACED/intafaced/issues/17114","-H","Accept: application/vnd.github.full+json","--jq",".body, .body_text"]}
+{"at":"2026-12-24T03:20:46.351Z","a":["api","repos/INTAFACED/intafaced/issues/17114/timeline"]}
+{"at":"2026-12-24T03:20:46.533Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:20:46.712Z","a":["api","repos/INTAFACED/intafaced/pulls/17104"]}
+{"at":"2026-12-24T03:20:47.562Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&per_page=50"]}
+{"at":"2026-12-24T03:20:47.600Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T03:21:57.544Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T03:26:21.445Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T03:26:25.470Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T03:41:45.174Z","a":["pr","view","fix/17114","--json","url"]}
+{"at":"2026-12-24T03:41:53.477Z","a":["api","repos/INTAFACED/intafaced/issues/17093","--jq","[.number,.title,([.labels[]?.name]|join(\",\"))]|@tsv"]}
+{"at":"2026-12-24T03:41:54.608Z","a":["api","repos/INTAFACED/intafaced/issues/17060","--jq","[.number,.title,([.labels[]?.name]|join(\",\"))]|@tsv"]}
+{"at":"2026-12-24T03:41:55.604Z","a":["api","repos/INTAFACED/intafaced/issues/17084","--jq","[.number,.title,([.labels[]?.name]|join(\",\"))]|@tsv"]}
+{"at":"2026-12-24T03:41:56.571Z","a":["api","repos/INTAFACED/intafaced/labels/design"]}
+{"at":"2026-12-24T03:41:56.600Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&head=INTAFACED:fix/17114"]}
+{"at":"2026-12-24T03:41:56.639Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:42:08.634Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(next): a closed position leaves the page, also when another figure read the list first","-f","head=fix/17114","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/e6798462-999d-5d83-bbf7-3f2afad4eb91/scratchpad/body.md"]}
+{"at":"2026-12-24T03:42:11.993Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T03:42:12.024Z","a":["api","-X","POST","repos/INTAFACED/intafaced/issues/99999/labels","-f","labels[]=design"]}
+{"at":"2026-12-24T03:42:12.053Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq","{state,draft,auto_merge,labels:[.labels[]?.name],head:.head.sha}"]}
