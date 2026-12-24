@@ -329,6 +329,8 @@ export function Scrub(): JSX.Element {
     const el = box.current!;
     let on = false,
       rested = false,
+      // Two fingers enlarge the page, and one from the edge goes back: until the next touch the line stays out of it.
+      notMine = false,
       x0 = 0,
       y0 = 0,
       at = 0,
@@ -369,10 +371,8 @@ export function Scrub(): JSX.Element {
       };
     const ts = (e: TouchEvent): void => {
       const t = e.touches[0]!;
-      if (e.touches.length > 1 || (SWIPES && t.clientX < EDGE)) {
-        end();
-        return;
-      }
+      notMine = e.touches.length > 1 || (SWIPES && t.clientX < EDGE);
+      if (notMine) return cancel();
       x0 = at = t.clientX;
       y0 = t.clientY;
       wait = setTimeout(() => {
@@ -381,6 +381,7 @@ export function Scrub(): JSX.Element {
       }, REST);
     };
     const tm = (e: TouchEvent): void => {
+      if (notMine) return;
       const t = e.touches[0]!,
         dx = Math.abs(t.clientX - x0),
         dy = Math.abs(t.clientY - y0);

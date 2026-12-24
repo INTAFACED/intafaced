@@ -32,6 +32,7 @@ import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idl
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
   IDENTITY_TOTP_MANAGE_DISABLE,
+  IDENTITY_TOTP_MANAGE_NEW_CODES,
   IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
   IDENTITY_TOTP_MANAGE_REPLACE_START,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
@@ -62,7 +63,7 @@ import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standin
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
+import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { tellAbout } from './telling';
 
@@ -98,6 +99,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'ask for my passkey',
   'add authenticator',
   'replace authenticator',
+  'new recovery codes',
   'remove way in',
   'set idle sign-out',
   'stop the reset',
@@ -371,6 +373,30 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       )({ clientRequestId, stepUpApprovalId });
     });
   }
+  function newCodes(): Answer {
+    if (!now('factors')?.authenticator.on)
+      return refused('no_authenticator', 'Recovery codes stand in for an authenticator, and your account has none.');
+    const clientRequestId = id();
+    return confirmed(
+      'Make new recovery codes',
+      stepUpBeginInput('identity.step_up.recovery_codes_regenerate', clientRequestId),
+      async (stepUpApprovalId) => {
+        const answer = await api().call(IDENTITY_TOTP_MANAGE_NEW_CODES, { clientRequestId, stepUpApprovalId });
+        again('totp', 'factors');
+        if (answer.ok)
+          return done('These are your new recovery codes. The old ones no longer work.', [
+            secret('Recovery codes', answer.data.recoveryCodes),
+          ]);
+        // They are shown once. Whoever didn't see them may hold a sheet of codes that are dead.
+        return mayHaveHappened(answer)
+          ? {
+              result: 'unanswered',
+              words: 'No answer came, so the codes you have may no longer work. Make new ones again until you see them.',
+            }
+          : failed(answer);
+      },
+    );
+  }
   function dropAuthenticator(): Answer {
     const words = 'Take away your authenticator',
       clientRequestId = id(),
@@ -618,6 +644,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
     },
     'add authenticator': newAuthenticator,
     'replace authenticator': otherAuthenticator,
+    'new recovery codes': newCodes,
     'remove way in': removeWay,
     'set idle sign-out': async ({ seconds }) => {
       const answer = await api().call(IDENTITY_SET_IDLE_SIGNOUT, { seconds });
@@ -760,6 +787,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
           if (order.id !== 'authenticator' && f?.passkeys.count === 1 && now('passkeys')?.secondStep)
             takes.push('It is the lock on your sign-in. Without it, your mail or your password is enough.');
           if (order.id === 'authenticator') takes.push('Your recovery codes stop working too.');
+          break;
+        case 'new recovery codes':
+          takes.push('The codes you have now stop working at once.');
           break;
         case 'change password':
           takes.push('Your other devices are signed out.');

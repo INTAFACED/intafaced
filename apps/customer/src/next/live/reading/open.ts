@@ -47,15 +47,18 @@ const found = (one: Now, about?: Position): Finding => ({
 const NEAR = SCALE / 10n;
 /** A stop that closes all of it comes first, so there is no liquidation to speak of. */
 const stopped = (one: Position) => one.stop !== null && one.stop.covers === undefined;
+/** Beside a trade twenty times its size, one with a margin of its own can cost hardly anything: that margin is all it takes. A shared one takes everything. */
+const small = (one: Position, trades: readonly Position[]) =>
+  one.marginMode === 'isolated' && trades.some((x) => (dec(x.value) ?? ZERO) >= 20n * (dec(one.value) ?? ZERO) && x !== one);
 function nearLiquidation({ trades, moves }: Open): Finding | null {
   const near = trades
     .flatMap((one) => {
       const room = one.noLiquidation || one.liquidation === null || stopped(one) ? null : dec(one.room);
-      return room !== null && room > ZERO && room <= NEAR ? [{ one, room }] : [];
+      return room !== null && room > ZERO && room <= NEAR ? [{ one, room, urgent: !small(one, trades) }] : [];
     })
-    .sort((a, b) => (a.room < b.room ? -1 : 1))[0];
+    .sort((a, b) => (a.urgent === b.urgent ? (a.room < b.room ? -1 : 1) : a.urgent ? -1 : 1))[0];
   if (!near) return null;
-  const { one, room } = near;
+  const { one, room, urgent } = near;
   const coin = coinOf(one.market);
   const days = (moves(one.market) ?? []).filter((x) => x !== null);
   const often = days.filter((x) => (one.side === 'long' ? -x : x) >= room).length;
@@ -69,7 +72,7 @@ function nearLiquidation({ trades, moves }: Open): Finding | null {
         { name: 'Liquidation', amount: one.liquidation!, in: 'price', market: one.market },
         ...(days.length > 0 ? [{ name: 'Days it went that far', amount: String(often), in: 'days', market: one.market } as const] : []),
       ],
-      urgent: true,
+      urgent,
       ask: 'how far to liquidation',
       opens: { to: 'stop', market: one.market },
       press: say.PRESS.stop,
@@ -280,17 +283,19 @@ function breakEven({ trades, atEntry }: Open): Finding | null {
  * no stop, and hardly any stop has a limit.
  */
 export function foundOpen(open: Open): Finding[] {
-  const stopless = noStop(open);
+  const stopless = noStop(open),
+    near = nearLiquidation(open);
   // what the move against them costs is said with it already, in the sentence or right under it
   const told = stopless?.figures.some((one) => one.in === 'USDC') === true;
   return [
-    nearLiquidation(open),
+    near?.urgent ? near : null,
     weakStop(open, 'late'),
     stopless,
     ifItMoves(open, true),
     weakStop(open, 'limit'),
     breakEven(open),
     told ? null : ifItMoves(open, false),
+    near?.urgent ? null : near,
     ifEverythingMoves(open),
   ].flatMap((one) => one ?? []);
 }

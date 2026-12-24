@@ -13,10 +13,6 @@ const LATER = {
     words: 'The pages for developers aren’t in this app yet. Programs with a key are in your account.',
   },
   'sub-accounts': { title: 'Sub-accounts', words: 'Sub-accounts aren’t in this app yet.' },
-  recovery: {
-    title: 'New recovery codes',
-    words: 'New recovery codes by themselves aren’t in this app yet. You get new ones when you change your authenticator.',
-  },
   verification: { title: 'Verification', words: 'Showing who you are isn’t in this app yet.' },
   help: { title: 'Help', words: 'Help has no page in this app yet. Ask your question in the search line.' },
   status: { title: 'Is everything working?', words: 'A page that says whether everything works isn’t in this app yet.' },
@@ -34,7 +30,6 @@ const ALSO: Readonly<Partial<Record<LaterId, string>>> = {
   people: 'p2p c2c peer to peer person',
   developers: 'developer api docs webhook webhooks',
   'sub-accounts': 'subaccount subaccounts second account',
-  recovery: 'backup codes 2fa',
   verification: 'kyc identity verify passport',
   status: 'down broken outage maintenance',
   fees: 'fee tier maker taker commission',

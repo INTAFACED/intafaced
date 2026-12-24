@@ -4,7 +4,7 @@
  */
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import { add, cmp, mul, neg, sub, toPixel } from '../../base/dec.ts';
-import type { Dec, Draft, MarketId, Plug, Position, Side } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Plug, Position, Preview, Side } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import { known, type Page } from '../columns/trail.ts';
 
@@ -37,7 +37,7 @@ export class Would {
     return () => this.ears.delete(f);
   };
   say(next: Then | null): void {
-    if (next === this.at || (next && this.at?.key === next.key)) return;
+    if (next === this.at) return;
     this.at = next;
     for (const f of this.ears) f();
   }
@@ -65,8 +65,7 @@ const makes = (side: Side, size: number, mark: number, stop: Dec | null, target:
   if (target && (p - Number(target)) * up > 0) p = Number(target);
   return size * (p - mark) * up;
 };
-function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
-  const v = plug.preview(d);
+function ofDraft(plug: Plug, d: Draft, v = plug.preview(d)): Omit<Then, 'key' | 'money'> | null {
   if (v.problems.some((p) => p.weight === 'stops')) return null;
   const all = known(plug.positions.read()) ?? [],
     trades = new Map<MarketId, TradeThen>(),
@@ -211,10 +210,10 @@ function ofSale(plug: Plug, ask: SaleAsk): Omit<Then, 'key' | 'money'> | null {
     bend: (move) => -sold * move,
   };
 }
-export function wouldOf(plug: Plug, page: Page | null | undefined): Then | null {
+export function wouldOf(plug: Plug, page: Page | null | undefined, preview?: Preview): Then | null {
   const x =
     page?.k === 'sure'
-      ? ofDraft(plug, page.draft)
+      ? ofDraft(plug, page.draft, preview)
       : page?.k === 'suremoney'
         ? ofMoney(plug, page.draft)
         : page?.k === 'suresell'

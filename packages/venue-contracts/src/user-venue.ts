@@ -1415,6 +1415,11 @@ export interface VenuePrint {
   readonly tradedAt: Date;
 }
 
+/** A coin's own market right now: the best of its book, and its newest trade. */
+export interface VenueSpotNow extends VenueBestPrices {
+  readonly newest: VenuePrint | null;
+}
+
 export const VENUE_CANDLE_INTERVALS = {
   '1m': 60,
   '3m': 180,
@@ -1716,6 +1721,9 @@ export interface UserVenue {
   perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
 
   spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
+
+  /** `bestPrices` and the newest of `trades`, of every coin in one answer. */
+  spotNow?(): Promise<AsOf<readonly VenueSpotNow[]>>;
 
   fundingHistory?(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>>;
 

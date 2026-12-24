@@ -83,6 +83,7 @@ import {
   type AsOf,
   type VenueBookListener,
   type VenuePrint,
+  type VenueSpotNow,
   type VenueTradesListener,
   type VenueSignature,
   type VenueSigner,
@@ -2076,7 +2077,8 @@ export class UserVenueDoor {
 
   /**
    * External: Public venue tickers (J-cex-spot-14 #8): every listed spot market's last print and best prices from the venue's own
-   * tape and book, and its day's figures as the venue publishes them (`spotDays`); every listed perpetual's from the
+   * tape and book, all in one read where it gives one (`spotNow`), and its day's figures as the venue publishes them
+   * (`spotDays`); every listed perpetual's from the
    * venue's own published prices (`perpetualPrices`); each published read once for all of them. A day's figure is never
    * summed from the tape, which may answer only the newest trades (Hyperliquid's answers 10): a venue that
    * publishes none, or a read that fails, leaves it null. A venue that publishes no perpetual prices leaves the
@@ -2088,15 +2090,23 @@ export class UserVenueDoor {
     const spots = listed.value.filter((m) => m.kind === 'spot');
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
-    const days = spots.length > 0 && venue.spotDays ? await venue.spotDays().catch(() => null) : null;
+    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+    const [days, now, futures] = await Promise.all([
+      spots.length > 0 && venue.spotDays ? venue.spotDays().catch(() => null) : null,
+      spots.length > 0 ? spotNow(venue) : NOTHING_TOLD,
+      perps.size > 0 && venue.perpetualPrices ? venue.perpetualPrices().catch(() => null) : null,
+    ]);
     if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
     const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
     await Promise.all(
       spots.map(async (m) => {
-        const [best, tape] = await Promise.all([
-          venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
-          venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
-        ]);
+        const told = now.get(m.symbol);
+        const [best, tape] = told
+          ? [told, { ...told, value: told.value.newest ? [told.value.newest] : [] }]
+          : await Promise.all([
+              venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
+              venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
+            ]);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         if (tape && tape.asOf.getTime() > asOf.getTime()) asOf = tape.asOf;
         const bid = best?.value.bid ?? null;
@@ -2120,17 +2130,15 @@ export class UserVenueDoor {
         };
       }),
     );
-    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
-    if (perps.size > 0 && venue.perpetualPrices) {
-      const read = await venue.perpetualPrices().catch(() => null);
-      if (read && read.asOf.getTime() > asOf.getTime()) asOf = read.asOf;
+    if (futures) {
+      if (futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
       const closed = new Map(
         listed.value.flatMap((m): [string, Date][] => {
           const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
           return at ? [[m.symbol, at]] : [];
         }),
       );
-      for (const p of read?.value ?? []) {
+      for (const p of futures.value) {
         if (!perps.has(p.symbol)) continue;
         const closedAt = closed.get(p.symbol);
         const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
@@ -2145,9 +2153,10 @@ export class UserVenueDoor {
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
     let asOf = listed.asOf;
+    const now = spots.length > 0 ? await spotNow(venue) : NOTHING_TOLD;
     const rows = await Promise.all(
       spots.map(async (m) => {
-        const best = venue.bestPrices ? await venue.bestPrices(m.symbol) : null;
+        const best = now.get(m.symbol) ?? (venue.bestPrices ? await venue.bestPrices(m.symbol) : null);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
@@ -4310,6 +4319,13 @@ async function pastPricesOneByOne(venue: UserVenue, { symbols, every, count }: P
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
   return { asOf, value };
+}
+
+const NOTHING_TOLD: ReadonlyMap<string, AsOf<VenueSpotNow>> = new Map();
+/** Every coin's best prices and newest trade out of one answer. Empty from a venue that has no such answer: there each coin is asked. */
+async function spotNow(venue: UserVenue): Promise<ReadonlyMap<string, AsOf<VenueSpotNow>>> {
+  const read = await (venue.spotNow?.() ?? Promise.resolve(null)).catch(() => null);
+  return new Map(read?.value.map((one) => [one.symbol, { ...read, value: one }]));
 }
 
 function annualised(rate: Amount, intervalSeconds: number | null): Amount | null {

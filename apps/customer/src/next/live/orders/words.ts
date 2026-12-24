@@ -3,13 +3,13 @@ import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import type { Allow } from '../access';
+import type { Offered } from '../access';
 
 export interface Refusal {
   readonly refused: string;
   readonly words: string;
   /** What the person has to allow first. */
-  readonly allow?: Allow;
+  readonly allow?: Offered;
 }
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */

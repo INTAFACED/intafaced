@@ -42,6 +42,8 @@ export interface Wallet {
 
 /** What a person still has to allow before an order can go out, each asked for once. */
 export type Allow = 'trading' | 'fee' | 'stops';
+/** What can be offered where something stops. `balance`: their dollars for coins and those behind trades become one balance. Never missing by itself. */
+export type Offered = Allow | 'balance';
 /** What was allowed and can place orders without asking the wallet each time, as the exchange says it. */
 export interface Given {
   readonly what: Exclude<Allow, 'fee'>;
@@ -261,12 +263,34 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (owner() === mine) tell(userId, mine);
   }
 
-  const asking = new Map<Allow, Promise<Refused | null>>();
+  const asking = new Map<Offered, Promise<Refused | null>>();
   /** Two presses ask the wallet once: a second session would end the first. */
-  function allow(what: Allow): Promise<Refused | null> {
-    const now = asking.get(what) ?? ask(what).finally(() => asking.delete(what));
+  function allow(what: Offered): Promise<Refused | null> {
+    const now = asking.get(what) ?? (what === 'balance' ? oneBalance() : ask(what)).finally(() => asking.delete(what));
     asking.set(what, now);
     return now;
+  }
+
+  /**
+   * Trades that are open stay as they are, and their stops with them. Only dollars that lie apart are put together: any other way of
+   * keeping them was the person's own choice.
+   */
+  async function oneBalance(): Promise<Refused | null> {
+    const mine = owner();
+    if (!mine || !person.userId() || !status()) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    const { accountMode } = venueApi(person.api());
+    const apart = await accountMode(mine);
+    if (!apart.ok) return refusedAs(apart);
+    if (apart.data.value.mode !== 'standard') return null;
+    const changeKey = keys.accountMode(mine, 'unified', draftId());
+    const no = notSent(await actions.run({ kind: 'set_account_mode', mode: 'unified', changeKey }));
+    if (no) return no;
+    for (let tries = 0; tries < 20; tries += 1) {
+      if (tries > 0) await new Promise((go) => setTimeout(go, 700));
+      const now = await accountMode(mine);
+      if (now.ok && now.data.value.mode !== 'standard') return null;
+    }
+    return { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it is one balance. Look again in a minute.' };
   }
 
   async function ask(what: Allow): Promise<Refused | null> {

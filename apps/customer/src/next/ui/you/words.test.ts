@@ -14,6 +14,7 @@ describe('the form of an order that was typed', () => {
         { do: 'rename passkey', id: 'key', label: 'Laptop' },
         { do: 'add authenticator' },
         { do: 'replace authenticator' },
+        { do: 'new recovery codes' },
         { do: 'remove way in', id: 'authenticator' },
         { do: 'change password', now: 'the old one', next: 'the new one' },
         { do: 'renew password', next: 'the new one' },

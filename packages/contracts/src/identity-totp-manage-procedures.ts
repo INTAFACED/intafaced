@@ -46,6 +46,22 @@ export const IDENTITY_TOTP_MANAGE_DISABLE = defineProcedure({
   ],
 });
 
+/** Ten new recovery codes, shown once. The ones from before stop working with it. */
+export const IDENTITY_TOTP_MANAGE_NEW_CODES = defineProcedure({
+  ...base,
+  name: 'identity.totpManage.newRecoveryCodes',
+  kind: 'mutation',
+  path: 'totpManage.newRecoveryCodes',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z.object({ clientRequestId: requestId, stepUpApprovalId: approvalId }).strict(),
+  output: z.object({ recoveryCodes: z.array(z.string()).min(1) }),
+  samples: [
+    { verdict: 'accept', input: { clientRequestId: 'codes:1' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
 export const IDENTITY_TOTP_MANAGE_RENAME = defineProcedure({
   ...base,
   name: 'identity.totpManage.rename',
