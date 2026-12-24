@@ -8,8 +8,9 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { cash, day, long, many, marketsBy, pct, priced, when } from '../columns/kit.tsx';
-import { baseOf, idOf, known, needs, type Page } from '../columns/trail.ts';
+import { cash, day, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
+import { isLeft } from '../columns/left.ts';
+import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
@@ -633,7 +634,6 @@ function funding(plug: Plug, t: string): Asked | null {
     ['What comes next', { k: 'next' }],
   );
 }
-/** "How much can I lose": from now on, to every stop. */
 /** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
 function walkAway(plug: Plug, t: string): Asked | null {
   if (
@@ -663,20 +663,38 @@ function walkAway(plug: Plug, t: string): Asked | null {
     'For the next 24 hours, from your own account as it is now.',
   );
 }
-/** "What can hurt me?": the lines that stand on Home, the most pressing first. */
+/** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
 function whatNeeds(plug: Plug, t: string): Asked | null {
   if (!/\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/.test(t))
     return null;
   const no = notRead('trades', plug.dangers);
   if (no) return no;
-  const all = needs(plug);
+  const all = needs(plug),
+    page: readonly [string, Page] = all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
+    other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
+    five = (title: string, words: readonly string[]): Asked =>
+      read(title, words.length > 6 ? [...words.slice(0, 5), `And ${words.length - 5} more.`] : words, page, MINE);
+  if (other.length) {
+    const line = (n: Need): string => `${n.words}${n.cost ? `: up to ${cash(n.cost)}${n.when ? ` ${n.when}` : ''}` : ''}.`,
+      first = all.filter((n) => n.page.k === 'exit'),
+      then = all.filter((n) => n.page.k !== 'exit'),
+      words = [...first.map(line), ...other, ...then.map(line)];
+    return five(words.length === 1 ? 'One thing to know' : `${words.length} things to know`, words);
+  }
+  if (!all.length && rest.length)
+    return five(
+      'Only what your stops would cost',
+      rest.map((d) => plain(d.words)),
+    );
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
     all.slice(0, 5).map((n) => says(n.words, n.cost ? `up to ${cash(n.cost)}` : 'waits')),
-    all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    page,
     MINE,
   );
 }
+/** "How much can I lose": from now on, to every stop. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
     !/\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/.test(

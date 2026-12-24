@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Change, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Change, Danger, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -220,4 +220,26 @@ it('says whether the account can be left alone, and what needs the person', () =
     'One thing needs you',
     [['BTC has no stop', 'up to $2,090.92']],
   ]);
+
+  // A market that is closed now leaves nothing to press, and that is no reason to say that nothing is wrong.
+  const shut = {
+      kind: 'closed market',
+      market: 'BTC-PERP',
+      words: 'BTC takes no orders now. You can’t get out until it opens.',
+      cost: null,
+      fix: null,
+    } as const,
+    crash = { kind: 'crash', market: null, words: 'Everything 20% lower: ≈−$900. That liquidates you.', cost: '900', fix } as const,
+    stop = { kind: 'stop', market: 'BTC-PERP', words: 'BTC 6% lower: ≈−$40 if it fills at the stop.', cost: '40', fix: null } as const,
+    said = (...all: Danger[]): unknown => {
+      const x = asked(plug({ dangers: live(all) }), 'am i in danger', false);
+      return [x?.title, x?.topic?.text];
+    };
+  expect(said({ ...bare, fix: null }, shut)).toEqual(['2 things to know', [bare.words, shut.words]]);
+  expect(said(bare, crash)).toEqual([
+    '2 things to know',
+    ['BTC has no stop: up to $2,090.92.', expect.stringContaining('That liquidates you.')],
+  ]);
+  expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
+  expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
 });
