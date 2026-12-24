@@ -139,15 +139,17 @@ export function Everything(): JSX.Element {
           to={{ k: 'place', where: p.where }}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
-          more={p.where === 'wallet' ? '' : p.keptBy}
-          b={p.read === 'unknown' ? 'Not read' : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
+          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
+          b={p.read === 'unknown' ? 'Not read' : p.aside ? cash(p.value) : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
         />
       ))}
-      {gaps?.map((g) => (
-        <Words key={g.id} warn>
-          {g.words}
-        </Words>
-      ))}
+      {gaps
+        ?.filter((g) => !g.aside)
+        .map((g) => (
+          <Words key={g.id} warn>
+            {g.words}
+          </Words>
+        ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />
       <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name="Send to somebody" />
     </>
@@ -165,7 +167,15 @@ export function Everything(): JSX.Element {
       <Head
         face={<Sign of="wallet" />}
         name={at ? <span className="moment">{at.word}</span> : 'Everything'}
-        sub={at ? (at.past ? 'Everything you had then' : 'What you would have') : 'All your places together'}
+        sub={
+          at
+            ? at.past
+              ? 'Everything you had then'
+              : 'What you would have'
+            : places?.some((p) => p.aside)
+              ? 'The copied account alone'
+              : 'All your places together'
+        }
         figure={at ? at.figure : cash(a?.everything)}
         more={at ? <span className={at.tone}>{at.more}</span> : ''}
       />

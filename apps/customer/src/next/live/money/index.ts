@@ -11,6 +11,7 @@ import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
 import { boughtOf, dayOf } from './coins';
+import { copyStands } from './copied';
 import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { listed } from './lists';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
@@ -135,11 +136,13 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 function seenNow(get: Get): Answer<Seen> {
   const { address } = get(owner);
   const [own, coins, bank, moving, prices] = [trading(get), wallet(get), spending(get), between(get), asAnswer(get(quotes))];
+  const copied = copyStands(get);
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
-  if (parts.some((one) => !has(one) && one.missing === 'loading')) return LOADING;
+  if ([copied, ...parts].some((one) => !has(one) && one.missing === 'loading')) return LOADING;
+  if (!has(copied)) return copied;
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
   return {
     value: {
@@ -151,6 +154,7 @@ function seenNow(get: Get): Answer<Seen> {
       spending: bank && has(bank) && till && has(till) ? { ...bank, value: { ...bank.value, stays: till.value === null } } : bank,
       between: moving,
       ...pricesOf(prices),
+      copied: copied.value,
     },
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
     ...(read.some((one) => one.late) ? { late: true } : {}),

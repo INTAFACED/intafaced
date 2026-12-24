@@ -363,3 +363,14 @@ it('carries the read account’s resting sale into a price scenario before the c
   );
   expect(ifMoved(view.whatIf, [], coins, '0.10').change).toBe('20');
 });
+
+// Catches: no total at all until the page is loaded again, because one answer got lost while it was opened. The total waits for `which`.
+it('asks on until it is known whether a copy stands, and says so with the account it means', async () => {
+  const { part } = page([null, null, { ...none, stands: '2', copy }]);
+  const stop = part.which.watch(() => undefined);
+  await pass(1_000);
+  expect(part.which.read().is).toBe('unknown');
+  await pass(15_000);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
+  stop();
+});

@@ -351,7 +351,7 @@ export function sinceRange<T extends { readonly t: Time }>(moments: readonly T[]
  * back, and then only the whole past can tell which moment it is. Null as well where a move is missing from the lists: its fee is missing too.
  */
 export function feesBefore(
-  all: Pick<PastIn, 'now' | 'made' | 'moved' | 'known' | 'drift'> & { readonly paid: PastIn['price'] },
+  all: Pick<PastIn, 'now' | 'made' | 'moved' | 'known' | 'drift' | 'only'> & { readonly paid: PastIn['price'] },
   range: keyof typeof LONG,
 ): Scaled | null {
   const from = all.now - LONG[range] * 86_400_000;
@@ -361,7 +361,7 @@ export function feesBefore(
   let fees = ZERO;
   for (const one of all.moved) {
     if (one.at <= first.at || !one.fee) continue;
-    const cost = one.at <= from ? null : feeOf(one, all.paid);
+    const cost = one.at <= from ? null : feeOf(one, all.paid, all.only);
     if (cost === null) return null;
     fees = sub(fees, cost);
   }
