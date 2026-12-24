@@ -798,27 +798,8 @@ const part_identity_action_approval_records: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_APPLY_PARTNER,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_SUB_TREE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_CREATE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REVOKE_SHARE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_CODE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_CREATE_CODE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_REFERRER,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_LAPSE,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ANCESTORS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_ACCRUALS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_STATS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_ATTACH_WINDOW,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MY_REBIND,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG_HIT,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_HITS,
-  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REQUEST_REBIND,
 ];
 
 const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [m_identity_api_key_ops_procedures.IDENTITY_API_KEY_OPS_REVOKE];
@@ -1005,12 +986,7 @@ const part_identity_link_signin_method_procedures: readonly ProcedureRecord[] = 
   m_identity_link_signin_method_procedures.IDENTITY_LINK_SIGNIN_METHOD,
 ];
 
-const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [
-  m_identity_list_orgs_procedures.IDENTITY_LIST_ORGS,
-  m_identity_list_orgs_procedures.IDENTITY_LIST_ORG_INVITES,
-  m_identity_list_orgs_procedures.IDENTITY_ACCEPT_ORG_INVITE,
-  m_identity_list_orgs_procedures.IDENTITY_DECLINE_ORG_INVITE,
-];
+const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [m_identity_list_orgs_procedures.IDENTITY_LIST_ORGS];
 
 const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [m_identity_list_passkeys_procedures.IDENTITY_LIST_PASSKEYS];
 

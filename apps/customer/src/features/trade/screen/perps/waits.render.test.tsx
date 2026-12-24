@@ -7,7 +7,7 @@ import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-pro
 import { ToastProvider } from '@intafaced/ui/lit';
 import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
-import type { PriceAlert } from '../../../notifications';
+import { WAITS_CHANGED, type PriceAlert } from '../../../notifications';
 import { WaitingOrders } from './WaitingOrders';
 import { type WaitRow } from './wait-rows';
 import { useWaitInAddress, useWaitsFoundOut } from './waits';
@@ -216,6 +216,33 @@ it.each([
   await pressIt('Let it pass');
   await act(async () => await vi.waitFor(() => expect(toast()).toContain(words)));
   expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'passed' }]]);
+});
+
+// Catches: a press on No, or on Review order, that answers for the order below because the one above it left the list.
+it('an order that goes while a finger is on the list keeps its place, and its keys say that they do nothing', async () => {
+  const other = row('w2', { status: 'fired' }, { fired, sentence: 'if eth closes the hour below 2k, close half' });
+  await show([ASKING, other]);
+  const rows = () => [...host.querySelectorAll('li')].map((one) => [one.hasAttribute('data-gone'), one.querySelector('q')?.textContent]);
+  await act(
+    async () => void host.querySelector('li')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' })),
+  );
+  server.items = [other];
+  await act(async () => void window.dispatchEvent(new Event(WAITS_CHANGED)));
+  await act(async () => await vi.waitFor(() => expect(host.querySelector('li[data-gone]')).not.toBeNull()));
+  expect(rows()).toEqual([
+    [true, SENTENCE],
+    [false, other.wait.sentence],
+  ]);
+  const key = host.querySelector('li[data-gone] button')!;
+  for (const type of ['pointerdown', 'click'])
+    await act(async () => void key.dispatchEvent(new PointerEvent(type, { bubbles: true, detail: 1, pointerType: 'touch' })));
+  expect(document.querySelector('[data-testid="list-press-refused"]')?.textContent).toBe(
+    'This is no longer open, so this press did nothing.',
+  );
+  expect(asked).toEqual([]);
+  expect(deskAskWaiting()).toBeNull();
+  await act(async () => void host.querySelector('section')!.dispatchEvent(new PointerEvent('pointerout', { bubbles: true })));
+  expect(rows()).toEqual([[false, other.wait.sentence]]);
 });
 
 // Catches: an order that ended with a change of exchange and still asks on the desk, where a no is announced and changes nothing.

@@ -220,25 +220,36 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
       'ended by a second finger',
       async () => happens(document.body, new PointerEvent('pointerdown', { bubbles: true, buttons: 1, isPrimary: false, pointerId: 2 })),
     ],
-    ['left behind by a row that moves away', async () => void (drawnAt = () => document.body)],
-  ])('a hold that is %s sends nothing until a new press, and opens nothing', async (_name, end) => {
-    await pointer('pointerdown');
-    await pass(600);
-    expect(seen('venue-close-holding')).not.toBeNull();
-    await end();
-    await pass(LONG_ENOUGH);
-    expect(seen('venue-close-let-go')?.textContent).toBe('Not held to the end, so nothing was sent.');
-    drawnAt = () => button();
-    await pointer('pointermove');
-    await pass(LONG_ENOUGH);
-    await release();
-    await pass(LONG_ENOUGH);
-    expect(run).not.toHaveBeenCalled();
-    expect(seen('venue-close-review')).toBeNull();
-    await pointer('pointerdown');
-    await pass(LONG_ENOUGH);
-    expect(run).toHaveBeenCalledTimes(1);
-  });
+    ['left behind by a row that is no longer drawn there', async () => void (drawnAt = () => document.body)],
+    [
+      'left behind by a list that moves',
+      async () => {
+        drawnAt = () => document.body;
+        button().getBoundingClientRect = () => new DOMRect(0, 40, 100, 32);
+      },
+      'The list moved while you held, so nothing was sent. Hold again.',
+    ],
+  ])(
+    'a hold that is %s sends nothing until a new press, and opens nothing',
+    async (_name, end, says = 'Not held to the end, so nothing was sent.') => {
+      await pointer('pointerdown');
+      await pass(600);
+      expect(seen('venue-close-holding')).not.toBeNull();
+      await end();
+      await pass(LONG_ENOUGH);
+      expect(seen('venue-close-let-go')?.textContent).toBe(says);
+      drawnAt = () => button();
+      await pointer('pointermove');
+      await pass(LONG_ENOUGH);
+      await release();
+      await pass(LONG_ENOUGH);
+      expect(run).not.toHaveBeenCalled();
+      expect(seen('venue-close-review')).toBeNull();
+      await pointer('pointerdown');
+      await pass(LONG_ENOUGH);
+      expect(run).toHaveBeenCalledTimes(1);
+    },
+  );
 
   // Catches: a hold that sends at the exchange's request limit, where its row says that nothing is sent until you confirm.
   it('a hold that meets the request limit opens the review the row promises, and sends nothing', async () => {

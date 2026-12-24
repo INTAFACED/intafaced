@@ -48,8 +48,6 @@ import { RankService } from './rank/rank-service.js';
 import { ReferralService } from './affiliates/referral-service.js';
 import { ShareService } from './affiliates/share-service.js';
 import { parseShareTagHitsPerIpMinute, parseShareTagKey } from './affiliates/share-tag.js';
-import { ReferralRebindService } from './affiliates/referral-rebind.js';
-import { PartnerApplicationService, parsePartnerMinQualified, parsePartnerReapplyDays } from './affiliates/partner-application.js';
 import { parseProgrammeDepth } from './affiliates/programme-depth.js';
 import {
   ReferralLapseService,
@@ -57,12 +55,9 @@ import {
   parseLapsePeriodSeconds,
   parseLapseSweepSeconds,
 } from './affiliates/referral-lapse.js';
-import { ReferralCodeService, parseReferralCodeLength } from './affiliates/referral-code.js';
-import { parseAttachWindowSeconds } from './affiliates/attach-window.js';
 import { FreezeService } from './affiliates/freeze-service.js';
 import { SqlAccrualStore } from './affiliates/accrual-store.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
-import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
 import { assertArgon2Available, argon2Available, parseBreachedPasswords, useBreachedPasswords } from './auth/passwords.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
@@ -530,21 +525,13 @@ const share = new ShareService(sql, {
   hitsPerIpMinute: parseShareTagHitsPerIpMinute(env.IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE),
 });
 const signInChallenge = new SignInChallengeService(sql, parseSignInChallengePolicy(env));
-const referralCodes = new ReferralCodeService(sql, parseReferralCodeLength(env.IDENTITY_REFERRAL_CODE_LENGTH));
-const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
 const referralLapsePeriodSeconds = parseLapsePeriodSeconds(env.IDENTITY_REFERRAL_LAPSE_PERIOD_SECONDS);
 const programmeDepth = parseProgrammeDepth(env.IDENTITY_PARTNER_PROGRAMME_DEPTH);
-const partnerApplications = new PartnerApplicationService(sql, {
-  minQualifiedInvitees: parsePartnerMinQualified(env.IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES),
-  reapplyDays: parsePartnerReapplyDays(env.IDENTITY_PARTNER_REAPPLY_DAYS),
-  programmeDepth,
-});
 const referralLapseSweepSeconds = parseLapseSweepSeconds(env.IDENTITY_REFERRAL_LAPSE_SWEEP_SECONDS);
 const referralLapse = new ReferralLapseService(sql, { periodSeconds: referralLapsePeriodSeconds });
 const freeze = new FreezeService(sql);
 const accruals = new SqlAccrualStore(sql);
 const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
-const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
 
 const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
 const kycUploadCaps = parseKycUploadCaps(env);
@@ -743,15 +730,7 @@ export const appRouter = mergeRouters(
     social,
     referral,
     share,
-    referralCodes,
-    referralAttachWindowSeconds,
-    referralRebind: new ReferralRebindService(sql, actionApprovals, { attachWindowSeconds: referralAttachWindowSeconds }),
-    partnerApplications,
-    programmeDepth,
-    referralLapse,
     freeze,
-    accruals,
-    accrualTierLaw,
     ...(vault ?? {}),
     waitlist,
     actionApprovals,
@@ -852,7 +831,7 @@ export const appRouter = mergeRouters(
     }),
   ),
   createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
-  createOrgRouter(sql, dmaHierarchyLaw),
+  createOrgRouter(sql),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,

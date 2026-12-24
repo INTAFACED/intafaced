@@ -1,6 +1,5 @@
 import type { Sql } from 'postgres';
-import { z } from 'zod';
-import { transaction, type Queryable } from '@intafaced/db';
+import { transaction } from '@intafaced/db';
 import { REFERRAL_GRAPH_LOCK_CLASS, REFERRAL_GRAPH_LOCK_OBJ } from './referral-service.js';
 import { ReferralError } from './referral-tree.js';
 
@@ -21,22 +20,6 @@ export const parseLapsePeriodSeconds = (raw: string | undefined) =>
 
 export const parseLapseSweepSeconds = (raw: string | undefined) =>
   parseSeconds('IDENTITY_REFERRAL_LAPSE_SWEEP_SECONDS', raw, LAPSE_SWEEP_MAX_SECONDS);
-
-export async function attachWindowStart(
-  sql: Queryable,
-  userId: string,
-): Promise<{ start: Date; createdAt: Date; reopenedAt: Date | null; now: Date } | null> {
-  const rows = await sql<Array<{ created_at: Date; reopened_at: Date | null; now: Date }>>`
-    SELECT u.created_at,
-           (SELECT max(l.lapsed_at) FROM referral_lapses l WHERE l.user_id = u.id) AS reopened_at,
-           now() AS now
-    FROM users u WHERE u.id = ${userId}
-  `;
-  const row = rows[0];
-  if (!row) return null;
-  const reopenedAt = row.reopened_at && row.reopened_at > row.created_at ? row.reopened_at : null;
-  return { start: reopenedAt ?? row.created_at, createdAt: row.created_at, reopenedAt, now: row.now };
-}
 
 export type ReferralLapse = {
   readonly userId: string;
@@ -64,24 +47,6 @@ const toLapse = (r: LapseRow): ReferralLapse => ({
   periodSeconds: r.period_seconds,
   lapsedAt: r.lapsed_at,
 });
-
-const LapseRowParsed = z.object({
-  user_id: z.string(),
-  referrer_id: z.string(),
-  attributed_at: z.date(),
-  last_activity_at: z.date(),
-  period_seconds: z.number(),
-  lapsed_at: z.date(),
-});
-const LapseViewRow = z.object({
-  active_since: z.date().nullable(),
-  user_id: z.string().nullable(),
-});
-
-export type LapseStanding =
-  | { readonly state: 'unset' }
-  | { readonly state: 'none' }
-  | { readonly state: 'active'; readonly periodSeconds: number; readonly lastActivityAt: Date; readonly endsAt: Date };
 
 export class ReferralLapseService {
   constructor(
@@ -139,49 +104,6 @@ export class ReferralLapseService {
       },
       { isolation: 'read committed', maxAttempts: 10 },
     );
-  }
-
-  async viewOf(userId: string): Promise<{ readonly standing: LapseStanding; readonly ended: ReferralLapse | null }> {
-    const period = this.options.periodSeconds;
-    const rows: readonly unknown[] = await this.sql`
-        SELECT
-          (SELECT GREATEST(e.attributed_at, COALESCE(act.last_fee_at, e.attributed_at))
-             FROM referral_edges e LEFT JOIN referral_activity act ON act.user_id = e.user_id
-            WHERE e.user_id = ${userId} LIMIT 1) AS active_since,
-          l.user_id, l.referrer_id, l.attributed_at, l.last_activity_at, l.period_seconds, l.lapsed_at
-        FROM (SELECT 1) AS one
-        LEFT JOIN LATERAL (
-          SELECT user_id, referrer_id, attributed_at, last_activity_at, period_seconds, lapsed_at
-          FROM referral_lapses WHERE user_id = ${userId} ORDER BY lapsed_at DESC LIMIT 1
-        ) l ON true
-      `;
-    const row = rows[0];
-    const view = LapseViewRow.parse(row);
-    const since = view.active_since;
-    const ended = view.user_id === null ? null : toLapse(LapseRowParsed.parse(row));
-    const standing: LapseStanding =
-      since === null
-        ? { state: 'none' }
-        : period === undefined
-          ? { state: 'unset' }
-          : { state: 'active', periodSeconds: period, lastActivityAt: since, endsAt: new Date(since.getTime() + period * 1000) };
-    return { standing, ended };
-  }
-
-  async standingOf(userId: string): Promise<LapseStanding> {
-    return (await this.viewOf(userId)).standing;
-  }
-
-  async latestOf(userId: string): Promise<ReferralLapse | null> {
-    return (await this.viewOf(userId)).ended;
-  }
-
-  async log(limit: number): Promise<ReferralLapse[]> {
-    const rows = await this.sql<LapseRow[]>`
-      SELECT user_id, referrer_id, attributed_at, last_activity_at, period_seconds, lapsed_at
-      FROM referral_lapses ORDER BY lapsed_at DESC LIMIT ${limit}
-    `;
-    return rows.map(toLapse);
   }
 }
 

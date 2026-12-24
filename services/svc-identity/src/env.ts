@@ -121,7 +121,6 @@ const schema = serviceEnvSchema
       /** Owner-published affiliate commission accrual tiers (DIRECTION §8).
        * NO DEFAULT */
       IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON: z.string().optional().default(''),
-      IDENTITY_DMA_HIERARCHY_LAW_JSON: z.string().optional().default(''),
       IDENTITY_KYC_DOC_KEY: z.string().optional().default(''),
       IDENTITY_TOTP_SECRET_KEY: z.string().optional().default(''),
       /** The owner's embedded-wallet provider's organisation and backend API key pair (P-256, hex), J-wallet-22 (src/embedded-wallet/turnkey.ts). All blank: `embeddedWallet.provision` refuses `wallet.embedded_provider_unset`. */
@@ -224,25 +223,16 @@ const schema = serviceEnvSchema
       IDENTITY_SIGNIN_CHALLENGE_BITS: z.string().optional(),
       IDENTITY_SIGNIN_CHALLENGE_TTL_SECONDS: z.string().optional(),
       IDENTITY_SIGNIN_CHALLENGE_KEY: z.string().optional(),
-      /** Owner setting: how long after sign-up a person may still attach a referrer through a link, in whole seconds (CM-referral-01, J-campaigns-05 #4-#5). NO DEFAULT. Blank refuses every link attach (`referral.attach_window_unset`); past it, `referral.attach_window_closed`. Parsed at start by `parseAttachWindowSeconds`; malformed stops the service. */
-      IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS: z.string().optional(),
       /** The key that signs one-tap share tags (RC-campaigns-06, J-campaigns-05 #2), at least 32 characters. NO DEFAULT.
        * NO DEFAULT share.key_unset */
       IDENTITY_SHARE_TAG_KEY: z.string().optional(),
       /** Owner setting: how many share-tag visits one IP may make per minute (RC-campaigns-06). NO DEFAULT. Blank keeps the public tag door shut (`share.rate_unset`). Parsed at start by `parseShareTagHitsPerIpMinute`. */
       IDENTITY_SHARE_TAG_HITS_PER_IP_MINUTE: z.string().optional(),
-      /** Owner setting: how many characters a short referral code has, 4 to 16 (CM-referral-01, J-campaigns-05 #1).
-       * NO DEFAULT referral.code_length_unset */
-      IDENTITY_REFERRAL_CODE_LENGTH: z.string().optional(),
       /** Owner setting: how long a referral relationship lasts without a fee event (any, whether or not it earns commission) by the referred person, in whole seconds (CM-referral-01 RF-4, J-campaigns-05 #7). NO DEFAULT. Blank: the lapse sweep refuses (`referral.lapse_period_unset`) and does not run. Parsed at start by `parseLapsePeriodSeconds`. */
       IDENTITY_REFERRAL_LAPSE_PERIOD_SECONDS: z.string().optional(),
       /** Owner setting: how often the lapse sweep runs, in whole seconds. NO DEFAULT. Blank leaves the sweep timer off. */
       IDENTITY_REFERRAL_LAPSE_SWEEP_SECONDS: z.string().optional(),
-      /** Owner setting: how many qualified invitees (people introduced directly whose verification was approved) a person needs to apply as an affiliate partner (CM-referral-05, J-campaigns-07 #1). NO DEFAULT. Blank refuses the eligibility read and every application (`partner.eligibility_unset`), writing nothing. Parsed by `parsePartnerMinQualified`. */
-      IDENTITY_PARTNER_MIN_QUALIFIED_INVITEES: z.string().optional(),
-      /** Owner setting: how many days after a rejection a person may apply again as a partner (J-campaigns-07 #3). NO DEFAULT. Blank refuses a rejection (`partner.reapply_unset`), leaving the application open. */
-      IDENTITY_PARTNER_REAPPLY_DAYS: z.string().optional(),
-      /** Owner setting: the partner programme depth, 1 to 5 levels of a sub-tree (RC-campaigns-07, J-campaigns-07 #4). NO DEFAULT. Blank refuses every commission accrual, dry-run and payout and the partner sub-tree (`affiliate.programme_depth_unset`). Parsed by `parseProgrammeDepth`; malformed stops the service. */
+      /** Owner setting: the partner programme depth, 1 to 5 levels of referrers that earn on a fee (RC-campaigns-07, J-campaigns-07 #4). NO DEFAULT. Blank refuses every commission accrual (`affiliate.programme_depth_unset`). Parsed by `parseProgrammeDepth`; malformed stops the service. */
       IDENTITY_PARTNER_PROGRAMME_DEPTH: z.string().optional(),
       /** Owner setting: how many waiting entries one waitlist wave releases (RC-campaigns-03, J-campaigns-20 #3). NO DEFAULT.
        * NO DEFAULT drop.wave_unset */

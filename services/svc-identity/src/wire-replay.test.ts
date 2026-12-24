@@ -22,11 +22,8 @@ import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAg
 import { registerTrustedDeviceReadRoute } from './auth/trusted-device-read.js';
 import { founderEnrolmentConfig } from './auth/founder-enrolment.js';
 import { parseTotpSecretKey } from './auth/totp-crypto.js';
-import { ReferralRebindService } from './affiliates/referral-rebind.js';
 import { parseProgrammeDepth } from './affiliates/programme-depth.js';
-import { parseAttachWindowSeconds } from './affiliates/attach-window.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
-import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { createTradeIdentityAuthRouter } from './auth/trade-identity-auth-router.js';
@@ -192,10 +189,6 @@ export function createReplayIdentityRouter() {
   const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
   const founderPair = parseFounderPair(env.IDENTITY_FOUNDER_NITRO_USER_ID, env.IDENTITY_FOUNDER_PHANTOM_USER_ID);
   const tradingRestrictionReasons = parseKycRejectReasons(env.IDENTITY_TRADING_RESTRICTION_REASONS, 'IDENTITY_TRADING_RESTRICTION_REASONS');
-  const referralAttachWindowSeconds = parseAttachWindowSeconds(env.IDENTITY_REFERRAL_ATTACH_WINDOW_SECONDS);
-  const programmeDepth = parseProgrammeDepth(env.IDENTITY_PARTNER_PROGRAMME_DEPTH);
-  const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
-  const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
   const ratePolicy = parseRatePolicy(env.IDENTITY_API_RATE_LIMITS);
   const kycCapabilityMap = parseKycCapabilitiesByLevel(env.IDENTITY_KYC_CAPABILITIES_BY_LEVEL);
   const kycCapabilityReasons = parseKycRejectReasons(env.IDENTITY_KYC_CAPABILITY_REASONS, 'IDENTITY_KYC_CAPABILITY_REASONS');
@@ -233,15 +226,7 @@ export function createReplayIdentityRouter() {
       social: stub('social'),
       referral: stub('referral'),
       share: stub('share'),
-      referralCodes: stub('referralCodes'),
-      referralAttachWindowSeconds,
-      referralRebind: new ReferralRebindService(sql, actionApprovals, { attachWindowSeconds: referralAttachWindowSeconds }),
-      partnerApplications: stub('partnerApplications'),
-      programmeDepth,
-      referralLapse: stub('referralLapse'),
       freeze: stub('freeze'),
-      accruals: stub('accruals'),
-      accrualTierLaw,
       waitlist: stub('waitlist'),
       actionApprovals,
       founderControls,
@@ -338,7 +323,7 @@ export function createReplayIdentityRouter() {
       }),
     ),
     createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, APP_ENV))),
-    createOrgRouter(sql, dmaHierarchyLaw),
+    createOrgRouter(sql),
     createTotpLifecycleRouter(
       new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
       securityStepUp,
@@ -771,8 +756,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '3649fbaa3b457957507388aeb69eb0e6da01c26b7fdd688895eccf0d174321e8';
-const EXPECTED_INPUTS_SHA256 = '48693f3ddb9d00657e28f84100b6081240ac93ab771d58adc23c0e798d11be9f';
+const EXPECTED_CALLERS_SHA256 = '42555352911d5994febfc4b88434d132342ba8f914f17ab5b7210ad3627c2b63';
+const EXPECTED_INPUTS_SHA256 = '662f04e3618a80684e5eeb8291feba4ed8e529c8a0e31e6734ec2ba71b87311f';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -797,7 +782,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'POST /internal/support/withdrawal-freeze': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
   'POST /internal/support/withdrawal-freeze/records': '4fc6b6860cfd7fdc4fa9504c56540db87172cacfed07765ef6fd71c941ed57f1',
   'POST /internal/wallet-signatures/verify': '2aef7e494767f1b3e01865d7aea2cb472a759fcc6fc41c02b242bb07c110ea4e',
-  acceptOrgInvite: '1fe3fa2065f4898638417a68ee31ddd77a55a4d69b9b1153fef9e1b802377baa',
   'account.compromised.markReviewed': '26c43b668ee857cbcb98c6ec6c37e378b65c058254e88051a1c3253e032b7855',
   'account.compromised.mine': 'e4426fdd82bd3641c00e48fad08dd4fdf85f71ac1408508011b412a6352fdc43',
   'account.compromised.reportStolenFunds': '0ca5306720951781c7a55b6de40ac33ceff50d295c2a90f9984ad0e5c7955c0f',
@@ -864,42 +848,11 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'actionApproval.propose': 'b1b57d609da6ab814218209773d248a7f5620f6e8dded91e72e51e22130f7210',
   'actionApproval.reject': 'def6c686c357f4e84088379ef40a4d72b0a9bca4cbf960e4b75e40fb5cbf00fc',
   'actionApproval.revoke': '6d26a487e6ccf8797aadd1bd988105dab0c067c6ccd6175336548e67f828b9d3',
-  addOrgMember: '2cfc1529a0138b4b82c45a2015ff963a0a58c3d2d03c518cf8bfdc05fefcc584',
-  'affiliates.accrue': '838d1aeb273ad8ce7a7945807de0e5b05ae720df37b323071e1f455cb1fd8315',
-  'affiliates.accrueDryRun': '2ae39c76f01983795f09026644d950c9fd9c07172f4c32d28c1c68d037089848',
-  'affiliates.applyPartner': '6344d1667edb6f4b99fe64d063335bfd58cfe3200271a2a5280d76ca92c08a42',
-  'affiliates.attachWindow': '062b2ad2920c71f2b0b110340e3352c48f5b09d8e2ca83b04877e49ecd33e1c4',
-  'affiliates.attribute': '020ecc034a915221f62a6cd55ef8ac233a30a9746c18a80441511d749d68a782',
-  'affiliates.createCode': '2cc0bc15fab85ef8891c6f5d12685d2f79aa58866db952e50f23561995469089',
-  'affiliates.createShare': 'c4702e7be5e1d30eb7441f87688acf4eb23bdfaf684635c8b5c806421896b1d7',
-  'affiliates.decidePartner': '25e23bbbb2cb7136b6f59cfbdfe3d2c57b5afc75d304c8e9e2bac14a80226c2c',
-  'affiliates.decideRebind': '70e7515dfa99c39821dd8e350ecb34de1ff2aaf384dc8516199878512c28a107',
   'affiliates.freeze': 'e71681f94e22a724754754a81f31fb7642c6d6ed44dfcee8da370e40509b57b5',
   'affiliates.freezes': '2f93e26d374532977357f711419b23f4d67a3c496b180dfd9b6ec829ca887da0',
-  'affiliates.lapseLog': '6d82aa1956c3edd4f62d255ace67915d0c141a478578db611210b44380e74fbf',
-  'affiliates.members': '7be114063e49e244b7e6131303ddffa33d812a61c17eb426095c3816c20e78c2',
-  'affiliates.myAccruals': '17a497935801d4a9478337ab66f3ccd3f3c4019273d8e7af3ead90d8a1b9c1b2',
-  'affiliates.myAncestors': 'dbee777bd2d5f6efa51b22af1a5e3e3a19fe7fff26f3420ca6835092b8fdbc31',
-  'affiliates.myCode': '89ecf8d8d72758d515c6d4be55d9c772403f1dff21425924c837c7ab369a5d5b',
-  'affiliates.myLapse': 'fd809942c1876ca6ab69675a79c0f348028365c0882632259f720888e21fa98d',
-  'affiliates.myPartnerApplication': 'f0edc55d2e427d86c9573e9ad7c1883fce14c3e430d6290c3bbac8285340acd6',
-  'affiliates.myRebind': '333f7ae6db12f6ad66049d1913e764e1369ce1e3bd273ac973168048175716e2',
-  'affiliates.myReferrer': 'cc6a5a63e1945c832872e9e7d39eb8773cee5d982d111aaaeed693c9a576f7ce',
-  'affiliates.mySubTree': '68b93aa6ce7fcb576f20b2ba5c8c9b9c3dd9343dc5133695abd869b5dbe725bd',
-  'affiliates.node': '234b039944c5ba88a436445f9e49f028e8d8c7081c34925a35cfec9c392d7df5',
-  'affiliates.partnerEligibility': 'cdc5612708bc25fdd8deacf45aa3f2193f77dc1f696a6d34bbe829aa4f57473a',
-  'affiliates.partnerQueue': 'eb186bbdab31349c2e9f2c81580fbcd926e3f6827de609f746bcc25cadbb5ced',
-  'affiliates.rebindQueue': '762f44804cb26b3d093ecc31ea6707611d02155f2d8c15a27f620ba251a909a4',
-  'affiliates.requestRebind': 'a11cdc55f2b311c94043f19d03cba57441882705c2d1fdc3ce3b19be7bc6bcc0',
   'affiliates.revokeShare': 'e88022c2ad3d1bc2dd0d19e8b934665cdd308062d84970064c6a6288df3d7cc3',
-  'affiliates.shareHits': '3c7ba2284a345b9c76650e44786a06880277dcb14b5269512eddd8b0d21fcf6e',
-  'affiliates.shareStats': '0617c72b913fb6612e099f637f50a364449cf1e10921530f14a8dd060ad494e1',
-  'affiliates.shareTag': 'd7885ec1f1b96dabee38bd075f5a0dfd2f1b19f05de37fc3baf9fbd32e360e0d',
   'affiliates.shareTagHit': 'ad394744be37af77178f1e3c5564dbbe625f1b70d00ce01b9cbb5500b66fb6db',
-  'affiliates.treeStatus': '503d9d07dc78afbd5472541a2cafdc3b82d20f5aa4540505c0f5044fbad16203',
   'affiliates.unfreeze': '23c408bf5ecb10d4013f06b316719c6aca71e14f7e3dad03a6d348adb7e1cd5b',
-  'affiliates.unpaidCommissions': '8e1b7d097233d5d0cbd5740272ca5e9d80e5108f7a5b46e59d0d7c508b319b03',
-  'affiliates.withdrawRebind': 'd50441fed689b2774b2ec1b621204764812cdb0338afee8c69d8b53b984a22bc',
   'apiKeyOps.revoke': 'd6e875686836e156633059d1366497ab8a9e13c25002d5e519d88b472eac68be',
   'apiKeys.exchange': 'd59b5f2e259b3ff370d5f2e7edc5ba7bd612826ba5e75196bcfca77d474b28e9',
   'apiKeys.list': '21913110918959d93bebafa5999c9fbbafa795f1e85588e29a97abcfd1564e65',
@@ -912,9 +865,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'approvalPolicy.rows': '3cf7ea75f00cfc792aaac436cce0771a60d01c989d64e513f1969950b13a5ab0',
   'approvalPolicy.set': 'c744ec3c1bcf9fcca98f831aa6c434c4a4f2e425d5f699760899ac9075c370b8',
   assertApiKeyAccount: '74ac0d756faa8a9842c8d8007d3e923d5f23ae7e95e567dcd01d2e677794ccb7',
-  assertOrgActor: 'fe7ccbb7de9b2a95620a3f301249c8de7d9ff4ff75d271dd74943fb891f8077b',
-  assertOrgPlace: 'd9d4173deeb513a85f242bbcc171b51c6e0ff15db4a31be815de192c228545c3',
-  assertOrgRisk: 'db8fd0766018d9ec3cc4dd9772e32dacaa651b9f578e6ec15cea7dcc207fc61b',
   'auth.challenge': '6d7f7f306712fe8bdaa03779dcb72ac0529ff27fda7829cf1e132e83e3896390',
   'auth.changePassword': '7c41b9f2508416be78b2c0b6157e2ba89674766cd597cc010f65562c26a65d27',
   'auth.completePasswordReset': 'cb7946db685d9367071d4a3d8ea2c38f62de0b6a60b6cbb257d4ea1d3f08fc59',
@@ -958,13 +908,10 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'authKeys.state': '31bda13e8fe68debbc066396b28728390fcd2ce3b6307774bdf64f478a1d354b',
   'compliance.freezeIdentity': '64be2097258b4ef9cfe5f95041057cb544a280f309e6ce09c438460846978263',
   'compliance.unfreezeIdentity': 'e29367f20a72a0b8c4a6f14323d14d430acf7186f5aa93418a4037e24ebb7d8f',
-  createDmaHierarchyProduct: '1625cd2cd307ec52e91b71a4942f730c4dbda8fe42f675d02825ac5c38609190',
-  createOrg: '5e16a0049b3319e6287e11cbc5a3ce196f3674c6ea5f142e2b53910675606a9f',
   'deathNotice.confirm': '3bfa57595fe8c6794b21e5fb9cd9f21658728a9bb9d2afbe51475136e9cca1c4',
   'deathNotice.forAccount': 'de1232186b000804ca1f070f08b35336db16ca880ab20bb99fd71a5c179c2864',
   'deathNotice.record': 'fa638d5c0172c13504deb80cd44c31dfa0302f1f99e1a7ac12c5328504fa0245',
   'deathNotice.reject': 'ab105aa2348f42fba03c180e08df25dd5c81c96e5d288b252ed81fe3326b76bf',
-  declineOrgInvite: '8eea6b399b8d407a1d3fe22c2357b95b24d94388d9246e01a5612bd18e6752bf',
   'developerKeys.approvals': '10748b081d5322a6c251f9b695c48ca28cea32b97c5929f763af6252aa10a67d',
   'developerKeys.approveRotation': 'bf726edf01d59b987b1c88df05b0fd2024eeb716a6cb744f15806b2a248a2fe0',
   'developerKeys.calls': '24c5d526e2962df4f3f61caff6445fc37292d085f9da6735d4d7eb90ca8b7b76',
@@ -992,8 +939,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'frozenRead.fillsForOrder': '5b70e5d36adff1075db3ee3e0d54ed52eb9967cb603e6822ccc50c3d7c905310',
   'frozenRead.open': '2f06f3a6b11c8493e18c5d09f0b2602c33bacf114b500e041551c8ac0e1d7fe9',
   'frozenRead.place': 'c0bba086748760ebc89d5e48b03242214dd1710ab28700e33bf1519727102901',
-  getOrg: '3fee8b09e7139cfd333879278a60433a5a20ad38e005b010009a6148ba0cadcb',
-  grantOrgRole: 'a586d5ea2535e6f23916045f1c2ce9f487e982d198614d53ab5ec53a6d639ec0',
   'grants.list': '43338894d89653d5d3d98a3be55a0b7efb5a2fec014b857545d528f69f1ebad6',
   'grants.revoke': 'e1c5683ab5b068a7c8f9a9d05869a436ee6fd053fe61b884065b18c2b6ac27f3',
   'handle.change': 'db4fd897446c55e5b2316f57f1be8409f027d376123565d5d20d78e17aa7509a',
@@ -1038,7 +983,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   linkProviderComplete: 'bc9158fa092a5f9318c1a3b6df878bc798761ea35a3324e5cb4024e235f293ae',
   linkProviderStart: 'a7cf9a08e48a3bf14eb2a9b9703556b8498ad9eb42263e31d70710ebafcee6ef',
   linkSigninMethod: '8a1858c714d9d931b4ee4c32784ac6ae221ff8cd83339c6972f783106f989ad1',
-  listOrgInvites: 'f4674754a4a6bf288998a17083dfdbf4182ba6eb11c49d22dad39a1cfba0802a',
   listOrgs: 'c13ae8cbbe67a5f76fa0a147536f339bc680a1d85d356b111ed5adaacb72c01c',
   listPasskeys: '6d7c1e1f8293d89a59ba86b30a472dc7219619f59cc0cd004bc3a4224081f32e',
   listSessions: '8079d9777e3b0506f2b0b37464f1e153ce5aa65263bed59add69a12c15fe54f3',
@@ -1084,7 +1028,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'recovery.keys.revoke': 'fa49a0c4431c5783790f83b6fade96f0a676cf276e838dbdc6e76f3889e79fa1',
   'recovery.plan.set': '454fbd4f501821cb0b52806ed4ecdd6a71dfd402f081006ba51f2ef3c8667405',
   removeOrgMember: '52cdf3ab30b167b156f3b900f4a9945c2aaba17c7b12086c0c60d89138526ac6',
-  renameOrg: 'b956fa710e90fc08821b8128dcb0afadb6d29fb3a46aabaf3822e895887c004c',
   renamePasskey: '7678f15c9498091f7d549c2b4aff8590f5d61ce664ea43cf74781128c33c6985',
   requestSigningPolicy: '9a4cfdb29e72df71fb3f80f87c0bad11b1d7c8f8901d805a7ccfb04a0e546267',
   revokeAllApiKeys: '0b29adb2ced6344aa43f7b414a1909899837e739052765939120e768b978336a',

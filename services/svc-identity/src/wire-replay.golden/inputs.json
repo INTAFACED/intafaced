@@ -1,9 +1,5 @@
 {
   "inputs": {
-    "acceptOrgInvite": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
-    },
     "account.compromised.markReviewed": {
       "sample": "{\"item\":\"devices\"}",
       "sample-nulls": "{\"item\":null}"
@@ -268,46 +264,6 @@
       "sample": "{\"approvalId\":\"placeholder\"}",
       "sample-nulls": "{\"approvalId\":null}"
     },
-    "addOrgMember": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"admin\"}",
-      "sample-nulls": "{\"orgId\":null,\"memberId\":null,\"role\":null}"
-    },
-    "affiliates.accrue": {
-      "sample": "{\"feeEventId\":\"placeholder\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"feeAmount\":\"1.50\",\"asset\":\"placeholder\"}",
-      "sample-nulls": "{\"feeEventId\":null,\"userId\":null,\"feeAmount\":null,\"asset\":null}"
-    },
-    "affiliates.accrueDryRun": {
-      "sample": "{\"feeEventId\":\"placeholder\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"feeAmount\":\"1.50\",\"asset\":\"placeholder\"}",
-      "sample-nulls": "{\"feeEventId\":null,\"userId\":null,\"feeAmount\":null,\"asset\":null}"
-    },
-    "affiliates.applyPartner": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "affiliates.attachWindow": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.attribute": {
-      "sample": "{\"referrerId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"referrerId\":null}"
-    },
-    "affiliates.createCode": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.createShare": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.decidePartner": {
-      "sample": "{\"applicationId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"applicationId\":null,\"decision\":null,\"reason\":null}"
-    },
-    "affiliates.decideRebind": {
-      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"requestId\":null,\"decision\":null,\"reason\":null}"
-    },
     "affiliates.freeze": {
       "sample": "{\"beneficiaryId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\"}",
       "sample-nulls": "{\"beneficiaryId\":null,\"reason\":null}"
@@ -316,101 +272,17 @@
       "sample": "{\"limit\":1}",
       "sample-nulls": "{\"limit\":null}"
     },
-    "affiliates.lapseLog": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.members": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.myAccruals": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.myAncestors": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.myCode": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.myLapse": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.myPartnerApplication": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.myRebind": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.myReferrer": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.mySubTree": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.node": {
-      "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"userId\":null}"
-    },
-    "affiliates.partnerEligibility": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.partnerQueue": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.rebindQueue": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.requestRebind": {
-      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"token\":null,\"reason\":null}"
-    },
     "affiliates.revokeShare": {
       "sample": "null",
       "sample-nulls": "null"
-    },
-    "affiliates.shareHits": {
-      "sample": "{\"token\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"token\":null}"
-    },
-    "affiliates.shareStats": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "affiliates.shareTag": {
-      "sample": "{\"surface\":\"promotion\"}",
-      "sample-nulls": "{\"surface\":null}"
     },
     "affiliates.shareTagHit": {
       "sample": "{\"tag\":\"placeholder\",\"sessionKey\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"tag\":null,\"sessionKey\":null}"
     },
-    "affiliates.treeStatus": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "affiliates.unfreeze": {
       "sample": "{\"beneficiaryId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"beneficiaryId\":null}"
-    },
-    "affiliates.unpaidCommissions": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "affiliates.withdrawRebind": {
-      "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"requestId\":null}"
     },
     "apiKeyOps.revoke": {
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"reason\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
@@ -459,18 +331,6 @@
     "assertApiKeyAccount": {
       "sample": "{\"keyId\":\"22222222-2222-4222-8222-222222222222\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"keyId\":null,\"accountId\":null}"
-    },
-    "assertOrgActor": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
-    },
-    "assertOrgPlace": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
-    },
-    "assertOrgRisk": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
     },
     "auth.challenge": {
       "sample": "null",
@@ -644,14 +504,6 @@
       "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}",
       "sample-nulls": "{\"requestId\":null,\"target\":null,\"action\":null,\"reason\":null,\"expectedVersion\":null}"
     },
-    "createDmaHierarchyProduct": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"kind\":\"dma-broker\"}",
-      "sample-nulls": "{\"orgId\":null,\"kind\":null}"
-    },
-    "createOrg": {
-      "sample": "{\"name\":\"placeholder\"}",
-      "sample-nulls": "{\"name\":null}"
-    },
     "deathNotice.confirm": {
       "sample": "{\"noticeId\":\"22222222-2222-4222-8222-222222222222\",\"approvalId\":\"placeholder\"}",
       "sample-nulls": "{\"noticeId\":null,\"approvalId\":null}"
@@ -667,10 +519,6 @@
     "deathNotice.reject": {
       "sample": "{\"noticeId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"noticeId\":null}"
-    },
-    "declineOrgInvite": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
     },
     "developerKeys.approvals": {
       "sample": "{\"limit\":1}",
@@ -779,14 +627,6 @@
     "frozenRead.place": {
       "sample": "null",
       "sample-nulls": "null"
-    },
-    "getOrg": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"orgId\":null}"
-    },
-    "grantOrgRole": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"admin\"}",
-      "sample-nulls": "{\"orgId\":null,\"memberId\":null,\"role\":null}"
     },
     "grants.list": {
       "sample": "{\"limit\":1}",
@@ -963,10 +803,6 @@
     "linkSigninMethod": {
       "sample": "{\"method\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"method\":null,\"clientRequestId\":null}"
-    },
-    "listOrgInvites": {
-      "sample": "null",
-      "sample-nulls": "null"
     },
     "listOrgs": {
       "sample": "null",
@@ -1147,10 +983,6 @@
     "removeOrgMember": {
       "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"memberId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"orgId\":null,\"memberId\":null}"
-    },
-    "renameOrg": {
-      "sample": "{\"orgId\":\"22222222-2222-4222-8222-222222222222\",\"name\":\"placeholder\"}",
-      "sample-nulls": "{\"orgId\":null,\"name\":null}"
     },
     "renamePasskey": {
       "sample": "{\"credentialId\":\"placeholder\",\"label\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",

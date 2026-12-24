@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   answerOf,
   ask,
+  briefFor,
   citedDecisions,
   decisionText,
   foldSection,
@@ -163,6 +164,6 @@ test('a used-up key hands over to the next, no key sees another, and no answer i
 
 test('the brief keeps the slot for the decisions, and each decision on main has a pattern that reads', () => {
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
-  assert.match(read('REVIEW.md'), /<!-- RELEVANT_OWNER_DECISIONS -->/);
+  for (const brief of [briefFor(true), briefFor(false)]) assert.match(read(brief), /<!-- RELEVANT_OWNER_DECISIONS -->/);
   for (const e of JSON.parse(read('owner-decisions.json')).entries) assert.doesNotThrow(() => new RegExp(e.match, 'im'), e.id);
 });

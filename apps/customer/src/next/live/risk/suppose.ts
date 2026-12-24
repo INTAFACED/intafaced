@@ -43,6 +43,8 @@ export function supposed(account: HurtAccount, draft: Open, then: Preview, setti
     liquidationPrice:
       after !== null ? { known: true, value: after } : then.noLiquidationAfter ? { known: false, none: true } : { known: false },
   };
+  // The stop of the position that goes along is a stop of this order, like one that it brings itself.
+  const stop = draft.stop === 'none' ? (then.cover?.taken ? then.cover.stop : null) : draft.stop;
   const exit = (price: string, role: 'stop_loss' | 'take_profit'): VenueOrder => ({
     venueOrderId: null,
     venueClientOrderId: null,
@@ -74,7 +76,7 @@ export function supposed(account: HurtAccount, draft: Open, then: Preview, setti
     ],
     orders: [
       ...(account.orders ?? []),
-      ...(draft.stop === 'none' ? [] : [exit(draft.stop, 'stop_loss')]),
+      ...(stop === null ? [] : [exit(stop, 'stop_loss')]),
       ...(draft.target === 'none' ? [] : [exit(draft.target, 'take_profit')]),
     ],
     crossAvailable: null,

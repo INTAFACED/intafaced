@@ -23,6 +23,8 @@ interface Press {
   readonly mouse: boolean;
   readonly x: number;
   readonly y: number;
+  /** Where the button stood when it was pressed. */
+  readonly stood: Pick<DOMRect, 'left' | 'top'>;
 }
 
 const PRESSES = ['pointermove', 'pointerdown', 'mousedown'];
@@ -31,6 +33,12 @@ const HAPPENS = [...PRESSES, ...ENDS, 'contextmenu', 'scroll', 'focusin', 'blur'
 
 /** The button is still what the page draws under the pointer. A row that moved away or a window in front of it is not. */
 const isUnder = ({ button, x, y }: Press) => button.contains(document.elementFromPoint(x, y));
+
+/** The page moved the button. The person didn't leave it. */
+function hasMoved({ button, stood }: Press): boolean {
+  const { left, top } = button.getBoundingClientRect();
+  return Math.abs(left - stood.left) > 1 || Math.abs(top - stood.top) > 1;
+}
 
 /** What a press that goes on brings along by itself. Anything else that happens while the button is down ends it. */
 function goesOn(event: Event, { button, pointerId, mouse }: Press): boolean {
@@ -61,7 +69,8 @@ export function useHeldPress({
 }: {
   onTap: () => void;
   onHold: () => void;
-  onStop: () => void;
+  /** `moved`: the list moved the button away, so it ends for a reason the person can't know, also before the press was a hold. */
+  onStop: (moved: boolean) => void;
   /** Pressed while the button is disabled. That press stays without effect, also when the button is ready before it is let go. */
   onBusy: () => void;
 }): HeldPress {
@@ -87,16 +96,16 @@ export function useHeldPress({
     setPress(next === 'up' ? null : (was) => was ?? {});
     setHeld(next === 'held');
   };
-  const stop = () => {
+  const stop = (moved = false) => {
     const was = now.current;
     if (was === 'up') return;
     to('up');
-    if (was === 'held') onStop();
+    if (was === 'held' || moved) onStop(moved);
   };
   const look = () => {
     if (now.current === 'up' || (mounted.current && at.current && isUnder(at.current))) return;
     spent.current = true;
-    stop();
+    stop(at.current !== null && hasMoved(at.current));
   };
   useTimeout(
     () => {
@@ -121,7 +130,7 @@ export function useHeldPress({
         return look();
       }
       if (event.type !== 'pointerup') spent.current = true;
-      stop();
+      stop(event.type === 'scroll' && hasMoved(down));
     },
     { capture: true },
   );
@@ -137,7 +146,14 @@ export function useHeldPress({
         spent.current = button.disabled;
         if (button.disabled) return onBusy();
         // A browser gives a finger that lands just beside a button to that button.
-        const down = { button, pointerId: event.pointerId, mouse: event.pointerType === 'mouse', x: event.clientX, y: event.clientY };
+        const down = {
+          button,
+          pointerId: event.pointerId,
+          mouse: event.pointerType === 'mouse',
+          x: event.clientX,
+          y: event.clientY,
+          stood: button.getBoundingClientRect(),
+        };
         if (event.button !== 0 || !event.isPrimary || !isUnder(down)) return;
         at.current = down;
         button.setPointerCapture?.(event.pointerId);
