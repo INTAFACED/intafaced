@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createVenueActions, type OrderIntent } from '../../../features/trade/plain';
 import { deskMemory } from '../../../features/trade/venue/send-memory';
+import { add, dec, str, sub } from '../../../data/decimal';
 import type { Draft, Reviewed } from '../../plug';
 import { createOrders, type OrdersDeps } from './engine';
 
@@ -35,6 +36,10 @@ function world() {
     settle: true,
     reads: true,
     account: true,
+    /** What the account says is set aside for all its trades. */
+    aside: '0',
+    /** The trade has a margin of its own. */
+    apart: false,
     ask: '3000',
     askAt: 0,
     exitsWithEntry: true,
@@ -165,7 +170,7 @@ function world() {
               markPrice: '3000',
               liquidationPrice: { known: false },
               unrealisedPnl: '0',
-              marginMode: 'cross',
+              marginMode: state.apart ? 'isolated' : 'cross',
               leverageBps: 50_000,
               margin: '100',
             },
@@ -194,7 +199,12 @@ function world() {
     entryExits: vi.fn(async () => ok({ exits: [] })),
     accountSummary: vi.fn(async () =>
       state.account
-        ? as({ equity: '10000', free: '10000', usedMargin: '0', crossAvailable: { known: true, value: '10000' } })
+        ? as({
+            equity: '10000',
+            free: state.aside === '0' ? '10000' : '9000',
+            usedMargin: state.aside,
+            crossAvailable: { known: true, value: '10000' },
+          })
         : { ok: false as const, reason: 'error' as const, message: 'It could not be read.' },
     ),
     feeTier: vi.fn(async () =>
@@ -683,6 +693,37 @@ describe('what isn’t known', () => {
     w.state.reads = false;
     expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringMatching(/\. Nothing was sent\.$/) });
     expect(w.state.submits).toBe(0);
+  });
+
+  // Catches: "Set aside $9.88" before and after a trade that closes whole: the review repeated the figures of now, so the person read that nothing comes free.
+  it.each([
+    ['1', '100'],
+    ['0.5', '50'],
+  ])('counts what comes free when %s of a trade closes', async (share, freed) => {
+    const w = world();
+    w.state.aside = '1000';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const { preview } = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share, kind: 'market' });
+    const [fee, was] = [dec(preview.fee)!, dec(freed)!];
+    const { equity, free, marginUsed } = preview.before;
+    expect(fee).toBeGreaterThan(0n);
+    expect(preview.after).toEqual({
+      equity: str(sub(dec(equity)!, fee)),
+      free: str(sub(add(dec(free)!, was), fee)),
+      marginUsed: str(sub(dec(marginUsed)!, was)),
+    });
+  });
+
+  // An isolated trade's own margin may hold its open result or not: a sum from it told somebody with a loss of more to use than there is.
+  it('says that it doesn’t know what comes free of an isolated trade', async () => {
+    const w = world();
+    w.state.aside = '1000';
+    w.state.apart = true;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const { preview } = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+    expect(preview.after).toEqual({ equity: str(sub(dec(preview.before.equity)!, dec(preview.fee)!)), free: null, marginUsed: null });
   });
 
   it('is asked for: the account’s own fee, and what this size costs in the book', async () => {
