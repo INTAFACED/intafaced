@@ -107,6 +107,13 @@ describe('the last three months of every market', () => {
     expect([hours.open, hours.high, hours.low, hours.close, hours.volume].map((one) => one.at(-2))).toEqual(
       [first, second + 0.5, first, second, '0.000000000000000002'].map(String),
     );
+
+    // nothing was read for three hours: a screen that can't leave that time open gets no line, and one that can keeps it
+    market.now += 3 * HOUR;
+    expect((await lines.answer()).lines).toEqual({});
+    expect((await lines.answer('30m')).lines['BTC-PERP']).toEqual(fine);
+    market.now += 10 * HOUR;
+    expect((await lines.answer('30m')).lines).toEqual({});
   });
 
   // Catches: an exchange that doesn't answer turning a known past into an empty one, or an old price into the price of a week ago.
