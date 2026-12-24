@@ -12,9 +12,9 @@ import { Pop } from './Pop';
 import { away } from './window';
 
 export const LINKS = [1, 2, 3, 4, 5, 6] as const;
-/** Its number and its colour: boxes with the same one change market together. */
+/** Its number and its colour: boxes with the same one change market together. The number stands before a coin's name and is no amount of it. */
 export const Ring = ({ link }: { link: Link }) => (
-  <i className="ring" data-link={link}>
+  <i className="ring" data-link={link} data-open>
     {link || ''}
   </i>
 );
