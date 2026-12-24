@@ -30,6 +30,7 @@ import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Tell } from './stage-parts.tsx';
+import { Why } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
 export function useGo(): (p: Page) => void {
@@ -77,10 +78,11 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <div className="own">
         <Risk a={a} />
         {!mine.length && !p ? (
-          <p className="own-none">
-            You have nothing of {name} yet.{' '}
-            {can ? 'Buy some to own it, or trade its price in both directions.' : 'You can trade its price in both directions.'}
-          </p>
+          <Why
+            what="What you have of it"
+            of={[plug.holdings, plug.positions]}
+            none={`You have nothing of ${name} yet. ${can ? 'Buy some to own it, or trade its price in both directions.' : 'You can trade its price in both directions.'}`}
+          />
         ) : null}
         {mine.length ? <Has a={a} /> : null}
         {mine.some((h) => h.where === 'wallet') && !sell ? <p className="own-none">{inWallet(a.symbol)}</p> : null}

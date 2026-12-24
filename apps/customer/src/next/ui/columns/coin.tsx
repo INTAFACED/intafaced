@@ -38,6 +38,7 @@ import {
 } from './kit.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
+import { Why } from './state.tsx';
 
 const SPANS = [
   ['1D', 'Day'],
@@ -251,7 +252,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             id="do:stop"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
             warn={!p.stop}
-            name={p.stop ? 'Stop' : 'No stop'}
+            name={p.stop ? 'Stop' : p.guardsRead === 'known' ? 'No stop' : 'Stop not read'}
             a={p.stop ? priced(m, p.stop.trigger) : ''}
             b={p.stop ? <span className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</span> : 'Set one'}
             c={p.stop ? <Away id={p.market} to={p.stop.trigger} /> : ''}
@@ -259,7 +260,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? 'Target' : 'No target'}
+            name={p.target ? 'Target' : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
             b={p.target ? <span className={tone(atExit(p.target))}>{cash(atExit(p.target), true)}</span> : 'Set one'}
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
@@ -361,9 +362,11 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       {!mine.length && !p && !orders.length ? (
         <>
           <Part name="Yours" />
-          <p className="empty">
-            You have no {a.name ?? a.symbol}. {a.own ? 'Buy some, or trade its price.' : 'You can trade its price.'}
-          </p>
+          <Why
+            what="What you have of it"
+            of={[plug.holdings, plug.positions, plug.orders]}
+            none={`You have no ${a.name ?? a.symbol}. ${a.own ? 'Buy some, or trade its price.' : 'You can trade its price.'}`}
+          />
         </>
       ) : null}
     </>

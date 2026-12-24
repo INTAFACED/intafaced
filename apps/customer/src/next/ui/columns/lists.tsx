@@ -1,6 +1,6 @@
 /** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
 import { toPixel } from '../../base/dec.ts';
-import { Did } from './state.tsx';
+import { Why, Did } from './state.tsx';
 import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -480,7 +480,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     return (
       <>
         <Head face={<Sign of="clock" />} name="This order" />
-        <p className="empty">It isn’t there any more: filled or cancelled.</p>
+        <Why what="Your orders" of={[plug.orders]} none="It isn’t there any more: filled or cancelled." />
       </>
     );
   const at = o.price ?? o.trigger ?? '',

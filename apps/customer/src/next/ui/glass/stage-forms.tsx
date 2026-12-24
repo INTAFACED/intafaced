@@ -39,6 +39,7 @@ import { Could, TradeCard, Usual } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, Review, ReviewSale } from './stage-sure.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
+import { Why } from '../columns/state.tsx';
 
 const NO_QUOTE: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} },
   NO_BOOK: Live<Book> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -900,9 +901,9 @@ function One({
     return (
       <>
         <Head>
-          <b>This trade is closed</b>
+          <b>{known(plug.positions.read()) ? 'This trade is closed' : (a?.name ?? id)}</b>
         </Head>
-        <Say>There is no open trade here any more.</Say>
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
       </>
     );
   return (
@@ -966,7 +967,11 @@ function One({
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stops && !p.stop ? (
-        <Say>{`Without a stop you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`}</Say>
+        <Say>
+          {p.guardsRead === 'known'
+            ? `Without a stop you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
+            : 'Its stop can’t be read right now, so it may have one already.'}
+        </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {changed ? 'Review' : `Your ${what} stands here`}
@@ -1192,7 +1197,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         <Head>
           <b>This order</b>
         </Head>
-        <Say>It isn’t there any more: filled or cancelled.</Say>
+        <Why what="Your orders" of={[plug.orders]} none="It isn’t there any more: filled or cancelled." />
       </div>
     );
   return (

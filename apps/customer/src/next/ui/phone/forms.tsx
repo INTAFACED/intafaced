@@ -42,6 +42,7 @@ import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useKept } from '../columns/kept.ts';
+import { Why } from '../columns/state.tsx';
 
 /** The chart draws a grip on the line that can be dragged; the finger itself is read around it. */
 const GRIP = (): void => {};
@@ -968,8 +969,8 @@ export function ExitForm({
   if (!p)
     return (
       <div className="sh-body">
-        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="This trade is closed" />
-        <p className="empty">There is no open trade here any more.</p>
+        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub={known(plug.positions.read()) ? 'This trade is closed' : ''} />
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
       </div>
     );
   return (
@@ -977,7 +978,17 @@ export function ExitForm({
       <div className="sh-body">
         <Top
           face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
-          name={stops ? (p.stop ? 'Move the stop' : `${a?.symbol ?? id} has no stop`) : p.target ? 'Move the target' : 'Set a target'}
+          name={
+            stops
+              ? p.stop
+                ? 'Move the stop'
+                : p.guardsRead === 'known'
+                  ? `${a?.symbol ?? id} has no stop`
+                  : `The stop of ${a?.symbol ?? id}`
+              : p.target
+                ? 'Move the target'
+                : 'Set a target'
+          }
           sub={[`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')}
           market={market}
         />
@@ -1034,7 +1045,13 @@ export function ExitForm({
           </Fact>
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
-          {stops && !p.stop ? <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact> : null}
+          {stops && !p.stop ? (
+            p.guardsRead === 'known' ? (
+              <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact>
+            ) : (
+              <Fact name="Its stop now">can’t be read, it may have one</Fact>
+            )
+          ) : null}
         </div>
         <Say of={trouble} />
         <div className="sh-end" />
@@ -1267,8 +1284,8 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
   if (!p)
     return (
       <div className="sh-body">
-        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="This trade is closed" />
-        <p className="empty">There is no open trade here any more.</p>
+        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub={known(plug.positions.read()) ? 'This trade is closed' : ''} />
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
       </div>
     );
   return (

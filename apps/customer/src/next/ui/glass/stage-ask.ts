@@ -223,8 +223,9 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
     has = (x: Asset): string => String(holdings.filter((h) => h.asset === x.symbol).reduce((n, h) => n + toPixel(h.amount), 0));
   const n = /(\$)?\s*(\d+(?:\.\d+)?)(k)?\s*(\$|usdc?|dollars?|bucks|[a-z]+)?/.exec(rest),
-    sum = n ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
-    coins = !!n && !!a && !n[1] && n[4] === a.symbol.toLowerCase();
+    /** "5%" is no price and no amount: then the form asks. */ sum =
+      n && !/\d\s*(%|percent)/.test(rest) ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
+    coins = !!n && !!a && !n[1] && !!n[4] && [a.symbol, ...(a.name ?? '').split(' ')].some((w) => w.toLowerCase() === n[4]);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
   const goes = (asset: string | undefined): string | null =>
       !n
@@ -238,6 +239,25 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             : null,
     out = goes(undefined);
   const mayGo = sendable(plug);
+  // While his trades or his coins aren't read, nobody says that he has none.
+  const blind =
+    /^(sell|close|stop|target)$/.test(deed) && !known(plug.positions.read())
+      ? 'trades'
+      : deed === 'sell' && !known(plug.holdings.read())
+        ? 'coins'
+        : null;
+  if (blind)
+    return [
+      {
+        deed,
+        title: `Your ${blind} can’t be read right now`,
+        note: 'Try again in a moment.',
+        page: a ? { k: 'coin', id: a.id } : { k: 'next' },
+        asset: a,
+        sign: 'go',
+        verb: a ? `Open ${nameOf(a)}` : 'What comes next',
+      },
+    ];
   const of = (d: Deed, x: Asset | null, title: string, note: string, page: Page, verb: string, sign = 'go'): Opens => ({
     deed: d,
     title,
@@ -433,9 +453,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           `${now ? 'Move' : 'Set'} the ${deed} of ${baseOf(plug, p.market)}`,
           now
             ? `It stands at ${numberWords(Number(now.trigger), { maximumFractionDigits: 6 })}.`
-            : deed === 'stop'
-              ? 'It has none: all of it can go.'
-              : 'It has none yet.',
+            : p.guardsRead !== 'known'
+              ? `Its ${deed} can’t be read right now, so it may have one.`
+              : deed === 'stop'
+                ? 'It has none: all of it can go.'
+                : 'It has none yet.',
           { k: 'exit', id: x.id, market: p.market, what: deed, ...(sum && a ? { at: sum } : {}) },
           'Say where',
         );

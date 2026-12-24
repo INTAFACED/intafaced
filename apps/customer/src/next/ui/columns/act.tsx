@@ -39,6 +39,7 @@ import {
 import { SellForm } from './sell.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
+import { Why } from './state.tsx';
 
 const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?.find((p) => p.weight === 'stops') ?? all?.[0];
 /** While the review stands beside, its figures are the only ones: the form's own guess steps back, so that one thing never shows two amounts. */
@@ -440,8 +441,8 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   if (!p)
     return (
       <>
-        <Head face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="This trade is closed" />
-        <div className="empty">There is no open trade here any more.</div>
+        <Head face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub={known(plug.positions.read()) ? 'This trade is closed' : ''} />
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
       </>
     );
   const form = (
@@ -471,7 +472,11 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
       {usual ? <Fact name="It moves in a usual day">±{pct(usual, 1, false)}</Fact> : null}
       {now && changed ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
       {stops && !p.stop ? (
-        <Words>{`Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`}</Words>
+        <Words>
+          {p.guardsRead === 'known'
+            ? `Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
+            : 'Its stop can’t be read right now, so it may have one already.'}
+        </Words>
       ) : null}
       <ToReview
         go={go}
@@ -486,7 +491,15 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const left = col.rows - tall - 1,
     facts = a ? <Yours a={a} rows={left} /> : null,
     past = a ? <Moves a={a} /> : null;
-  const title = stops ? (p.stop ? 'Move the stop' : `${a?.symbol ?? id} has no stop`) : p.target ? 'Move the target' : 'Set a target';
+  const title = stops
+    ? p.stop
+      ? 'Move the stop'
+      : p.guardsRead === 'known'
+        ? `${a?.symbol ?? id} has no stop`
+        : `The stop of ${a?.symbol ?? id}`
+    : p.target
+      ? 'Move the target'
+      : 'Set a target';
   return (
     <>
       <Head

@@ -214,7 +214,7 @@ function Amount({
     if (k <= 0.004) return '';
     const v = k * all,
       step = 10 ** Math.floor(Math.log10(all / 60));
-    return String(Number((Math.round(v / step) * step).toPrecision(8)));
+    return String(Number((Math.floor(v / step) * step).toPrecision(8)));
   };
   const put = (x: number): void => {
     const b = bar.current!.getBoundingClientRect();

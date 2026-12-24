@@ -24,8 +24,9 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
-import { baseOf, coinOf, idOf } from './trail.ts';
+import { baseOf, coinOf, idOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
+import { Why } from './state.tsx';
 
 /** His trades, one line each with a quiet line of its day, and where every one of them ends by itself. */
 export function Trades(): JSX.Element {
@@ -89,12 +90,12 @@ export function Trades(): JSX.Element {
       <Head
         face={<Sign of="chart" />}
         name="Your trades"
-        sub={`${list.length} open`}
+        sub={known(plug.positions.read()) ? `${list.length} open` : ''}
         figure={account ? <span className={tone(account.openProfit)}>{cash(account.openProfit, true)}</span> : ''}
         more="so far, all of them"
       />
       {!list.length ? (
-        <p className="empty">No trade is open.</p>
+        <Why what="Your trades" of={[plug.positions]} none="No trade is open." />
       ) : col.span === 2 ? (
         <div className="two">
           <div>

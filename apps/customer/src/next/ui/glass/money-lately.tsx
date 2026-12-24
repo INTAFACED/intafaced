@@ -1,5 +1,5 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { isZero } from '../../base/dec.ts';
+import { add, isZero } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
@@ -236,7 +236,7 @@ export function Costs(): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     [box, { h }] = useSize<HTMLDivElement>(),
     moving = h > 470 ? ways.filter((x) => x.asset === 'USDC' && x.to !== x.from) : [],
-    rate = (x: { exchange: Dec; ours: Dec }): string => pct(String(Number(x.exchange) + Number(x.ours)), 3, false);
+    rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
     <Pane className="costs" label="What trading costs you">
       <Title
