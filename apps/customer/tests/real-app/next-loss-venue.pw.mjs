@@ -1,6 +1,7 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { doorCalls } from './venue-door.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
+import { signedOnVenue, venueNow, doorCalls } from './venue-door.mjs';
 import { api, toUnits } from './stack.mjs';
 import { MINUTE, clearOfDayTurn, dayTurnWait } from './clock.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
@@ -140,6 +141,12 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   await clearOfDayTurn(page, sameDay);
   const { owner, privateKey } = await wallet(market);
   const who = run.read().listed;
+  await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), {
+    kind: 'update_leverage',
+    symbol: 'BTC-PERP',
+    leverageBps: 50000,
+    marginMode: 'isolated',
+  });
   await mark('3000');
   await openToTrade(page, who, privateKey);
   const positions = () => record(owner, '/positions');
@@ -150,6 +157,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   await trade(theTrade(page), ['0.4', '2550']);
   await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.002', price: '58500', stop: '57000' });
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   await trade(theTrade(page), ['0.002', '58500']);
   const bid = (await orders()).find((o) => !o.trigger);
   expect(bid.symbol).toBe('BTC-PERP');
