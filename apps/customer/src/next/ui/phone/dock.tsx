@@ -386,6 +386,7 @@ export function Dock({
               value={typed.text}
               enterKeyHint="go"
               placeholder={`Search, or say it: “${suggestion}”`}
+              data-open
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"

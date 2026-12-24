@@ -815,6 +815,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                 ref={field}
                 value={s.text}
                 placeholder={`Search, or say it: “${suggestion}”`}
+                data-open
                 aria-label="Search or say what to do"
                 role="combobox"
                 aria-autocomplete="list"

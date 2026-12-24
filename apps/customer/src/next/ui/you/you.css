@@ -1049,7 +1049,8 @@
 }
 
 /* ---- the quiet sign at the name */
-.y-frozen {
+/* the head sets the margins of what stands in it */
+.y-frozen.y-frozen {
   display: inline-flex;
   align-items: center;
   gap: 5px;
