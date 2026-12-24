@@ -106,6 +106,14 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   await panel.getByRole('button', { name: /^Hold to move \$600\.00/ }).click({ delay: 1200 });
   const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
   await expect(code).toBeVisible(wait);
+  expect(transfers.length).toBe(1);
+  const challenge = await transfers[0].response();
+  expect(challenge.ok()).toBe(false);
+  expect(JSON.stringify(await challenge.json()).includes('bank.step_up_')).toBe(true);
+  expect(await partnerBookMoves(user)).toEqual(moves);
+  expect(toUnits(await partner())).toBe(free);
+  expect(await chainUsd(owner)).toBe(initial);
+  expect(walletInPage.sends.length).toBe(0);
   const first = await nextCode(totp, auth.secret, auth.step);
   await code.fill(first.code);
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -116,7 +124,11 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   await expect.poll(trading, { timeout: 60_000 }).toBe(toUnits('600'));
   await expect(panel.getByRole('heading', { name: 'Arrived in trading' })).toBeVisible({ timeout: 60_000 });
   await expect(fact('Arrived')).toContainText('$600.00');
-  expect(transfers.length).toBe(1);
+  expect(transfers.length).toBe(2);
+  const asked = transfers.map((r) => r.postDataJSON());
+  expect(!!asked[0].moveId && asked[0].moveId === asked[1].moveId).toBe(true);
+  expect(!asked[0].stepUpApprovalId && !!asked[1].stepUpApprovalId).toBe(true);
+  expect(!!asked[0].walletSignature && asked[0].walletSignature === asked[1].walletSignature).toBe(true);
   const sent = walletInPage.sends[0];
   const deposited = await chainRpc('eth_getTransactionReceipt', [sent.hash]);
   expect(deposited.status).toBe('0x1');
@@ -127,7 +139,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   expect(toUnits(after.at(-1).amount)).toBe(toUnits('600'));
   const posted = await read('/deposits');
   expect(posted).toMatchObject([{ amount: '600', asset: 'USDC', txHash: sent.hash, status: 'credited' }]);
-  const replay = await page.request.fetch(transfers[0]);
+  const replay = await page.request.fetch(transfers[1]);
   expect(replay.ok()).toBe(true);
   await connect();
   await parts();
