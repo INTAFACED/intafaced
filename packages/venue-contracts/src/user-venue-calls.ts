@@ -28,6 +28,7 @@ export const USER_VENUE_READS = {
   priceHistory: { path: '/price-history', args: ['symbol', 'kind', 'since'] },
   trades: { path: '/trades', args: ['symbol', 'limit'] },
   candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
+  pastPrices: { path: '/past-prices', args: ['symbols', 'interval', 'limit'] },
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
   balanceGlance: { path: '/balance-glance', args: ['account'] },

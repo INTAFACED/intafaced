@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mul } from '@intafaced/money-math';
 import { dec, str, ZERO } from '../../../data/decimal';
 import { accountHeard } from '../../../shared/account-stands';
+import { holdBook } from '../../../features/trade/plain';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { SwapAsk } from '../../plug/markets';
 import { OWNER, world, type AcceptFault, type QuoteFault, type World } from './coins.testkit';
@@ -328,6 +329,26 @@ describe('nothing goes out twice', () => {
     w.box.clear();
     w.box.set(`venue-convert-unconfirmed:${OWNER}`, '{"broken');
     expect(await refusedBy(w.tab(), buying('0.002'))).toBe('next.no_memory');
+  });
+
+  // Catches: a copy on which that coin is held back by a purchase of the account before it, or which asks its own exchange about it and then says
+  // that it never came, also once it was answered.
+  it('leaves one that today’s page sent from another account to that account', async () => {
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(T0 + 3_600_000 + seconds * 1_000).toISOString() });
+    const actionKey = `convert:${OWNER}:cq-from-the-one-before`;
+    const sent = { at: new Date(T0).toISOString(), side: 'buy', from: 'USDC', to: 'BTC', amount: '100' };
+    w.box.set(`venue-convert-unconfirmed:${OWNER}`, JSON.stringify({ actionKey, venueClientOrderId: '0x1', sent, account: 'before' }));
+    const tab = w.tab();
+    const seen = async () => [await refusedBy(tab, buying('0.002')), holdsOf(tab)?.length, toldBy(tab).length];
+    stands('copy', 0);
+    expect(await seen()).toEqual(['reviewed', 0, 0]);
+    stands('before', 1);
+    expect(await seen()).toEqual(['next.held', 1, 0]);
+    const [held] = holdBook(OWNER, w.storage).list();
+    holdBook(OWNER, w.storage).settle(held!, 'next', { reached: true, words: '' });
+    stands('copy', 2);
+    expect(await seen()).toEqual(['reviewed', 0, 0]);
   });
 
   it('asks once more at the press, for what today’s page sent after the review', async () => {

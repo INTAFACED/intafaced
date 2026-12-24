@@ -799,6 +799,30 @@ describe('a position', () => {
     expect(f(a(await money(w, ann)) - a(before))).toBe('0.077');
   });
 
+  // Catches: a past price that differs from the market's own candle, and a market that can't be read, or whose answer never comes, taking all others with it.
+  it('tells the past of several markets in one answer, each as its own candles say', async () => {
+    const w = btc();
+    const at = (time: string) => Date.parse(`2026-12-22T${time}:00Z`);
+    w.opens.push({ openMs: at('07:00'), open: '100500', high: '101000.5', low: '100000', close: '100900', volume: '3' });
+    w.opens.push({ openMs: at('09:00'), open: '100900', high: '100950', low: '99000.25', close: '99100', volume: '1' });
+    w.live('HYPE', { bid: '30', ask: '30.1' });
+    w.silent.add('HYPE');
+    const told = (await w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP', 'NOBODY-PERP'], '1h', 24)).value;
+    const own = (await w.venue.candles('BTC-PERP', '1h', 24)).value;
+    expect(told).toEqual([
+      {
+        symbol: 'BTC-PERP',
+        openAt: own[0]!.openAt,
+        at: '0 2',
+        open: own.map((c) => f(c.openPrice)).join(' '),
+        high: own.map((c) => f(c.highPrice)).join(' '),
+        low: own.map((c) => f(c.lowPrice)).join(' '),
+        close: own.map((c) => f(c.closePrice)).join(' '),
+      },
+    ]);
+    expect(own.map((c) => c.openAt.getTime())).toEqual([at('07:00'), at('09:00')]);
+  });
+
   // Catches: margin taken out until the position hangs on nothing, or a mode change that moves its margin.
   it('gives margin back only down to what it needs', async () => {
     const w = btc();

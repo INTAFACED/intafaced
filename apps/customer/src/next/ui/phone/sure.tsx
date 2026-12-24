@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -170,6 +170,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     tops = v ? topUpRows(draft, m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
+    far = aheadAt(v, 'stop'),
+    near = aheadAt(v, 'target'),
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
@@ -213,7 +215,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {stop.at
-            ? fact(STOP_SAYS.at(priced(m, stop.at)), <span className={tone(stop.makes)}>{makes(stop.makes)}</span>)
+            ? fact(
+                far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at)),
+                <span className={tone(stop.makes ?? far)}>{makes(stop.makes ?? far)}</span>,
+              )
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
@@ -222,7 +227,12 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
-          {target.at ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>) : null}
+          {target.at
+            ? fact(
+                near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
+                <span className={tone(target.makes ?? near)}>{makes(target.makes ?? near)}</span>,
+              )
+            : null}
           {tops ? (
             tops.map(([name, value]) => <Fragment key={name}>{fact(name, value)}</Fragment>)
           ) : own ? (
