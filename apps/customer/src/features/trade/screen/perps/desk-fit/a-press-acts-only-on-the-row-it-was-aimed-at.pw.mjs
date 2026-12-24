@@ -49,7 +49,8 @@ async function deskWithSession(page, width, height) {
       account.positions.findIndex((one) => one.symbol === `${base}-PERP`),
       1,
     );
-    await expect(row(base)).toHaveCount(0);
+    // Seen at once: what a list that just moved does is over after 1.2 seconds, and a plain look may come a second late.
+    await expect.poll(() => row(base).count(), { intervals: [25], timeout: 10_000 }).toBe(0);
   };
   return { world, account, list, row, close, review, leaves };
 }
