@@ -560,8 +560,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
     /** It closed something, so its figure is what that made. What it was worth stands under it. */ closes =
       trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
-  /** What went through stands in the lines of the order itself and in what is protected now. */
-  const parts = market && filled ? left.filter((x) => x.state !== 'done' || x.result) : left;
+  /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
+  const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
       ofAll ??
       (draft.do === 'protect'
@@ -613,7 +613,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
       >
         {/* What the engine said at the press is only true as long as the order still waits. */}
         {filled || (r?.state && r.state !== 'waits') ? null : <Say>{plain(words)}</Say>}

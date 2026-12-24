@@ -342,6 +342,8 @@ export interface Line extends Event {
   where: Where | null;
   move?: string;
   trade?: string;
+  /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
+  parts?: readonly string[];
   proof?: Move['proof'];
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */

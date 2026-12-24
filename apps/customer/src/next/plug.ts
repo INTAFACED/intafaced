@@ -367,7 +367,9 @@ export interface Event {
   /** A few plain words: "BTC long opened". */
   words: string;
   market: MarketId | null;
-  amount: Dec | null; // in quote, signed. For a `transfer`: what reached the other side
+  amount: Dec | null; // in quote, signed. For a `transfer`: what reached the other side. For a trade: before its fee
+  /** What it did to everything somebody has, its fee inside. Null: nobody knows. Absent: this list doesn't say. */
+  effect?: Dec | null;
   state: 'done' | 'on its way' | 'failed';
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };

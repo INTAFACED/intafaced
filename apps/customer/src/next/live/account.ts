@@ -26,6 +26,7 @@ import { exitTold, type Trade } from './figures';
 import { HOLE, holed } from './money/past';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
+import { byOrder } from './orders/record';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -479,15 +480,22 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
         amount: `-${one.amount}`,
         state: WITHDRAWAL[one.status as keyof typeof WITHDRAWAL] ?? ('done' as const),
       })),
-      ...traded.map((one) => ({
-        id: one.fillId,
-        at: Date.parse(one.filledAt),
-        what: 'trade' as const,
-        words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
-        market: one.symbol,
-        amount: one.realisedPnl,
-        state: 'done' as const,
-      })),
+      ...byOrder(traded).map((parts) => {
+        const made = parts.map((one) => dec(one.realisedPnl));
+        const amount = made.some((one) => one === null) ? null : sumOf(made as Scaled[]);
+        // The exchange's own figure leaves the fee out. A coin's fee can be in the coin, and its worth is told by its price.
+        const fees = sumOf(parts.map((one) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)));
+        return {
+          id: parts[0].fillId,
+          at: Date.parse(parts.at(-1)!.filledAt),
+          what: 'trade' as const,
+          words: `${parts[0].symbol} ${parts[0].side === 'buy' ? 'bought' : 'sold'}`,
+          market: parts[0].symbol,
+          amount: amount === null ? null : str(amount),
+          ...(amount !== null && parts[0].symbol.endsWith('-PERP') ? { effect: str(sub(amount, fees)) } : {}),
+          state: 'done' as const,
+        };
+      }),
       ...paid.map((one) => ({
         id: one.paymentId,
         at: Date.parse(one.periodAt),

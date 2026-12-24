@@ -3,7 +3,7 @@ import type { VenueFill, VenueFundingPayment } from '../../../features/trade/pla
 import { madeBy } from '../../ui/columns/made';
 import type { Order, Outcome, Past } from '../../plug';
 import { tradesOf } from '../trades-of';
-import { endOf, openOf, recordsOf } from './record';
+import { byOrder, endOf, openOf, recordsOf } from './record';
 
 // TEST figures throughout.
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -104,6 +104,19 @@ it('says no figure while the exchange or the trade is not read to its end', () =
     ),
   ).toMatchObject({ amount: '-0.083', whole: false, alone: null });
   expect(madeBy(null, accepted('1', '0xlast'))).toMatchObject({ amount: null });
+});
+
+// Catches: one press as many things that happened, and an order of two days told as one.
+it('puts the parts of one order on one day together, the oldest first', () => {
+  const later = { ...fills[2]!, fillId: 'later', filledAt: new Date(Date.UTC(2026, 11, 27, 10)).toISOString() };
+  expect(byOrder([later, ...[...fills].reverse()]).map((parts) => parts.map((one) => one.fillId))).toEqual([
+    ['later'],
+    ['0xlast:1'],
+    ['0xhalf:1', '0xhalf:2'],
+    ['0xOpen:1'],
+  ]);
+  const own = { ...fills[0]!, venueClientOrderId: null };
+  expect(byOrder([own, { ...own, fillId: 'other' }])).toHaveLength(2);
 });
 
 it('tells what arrived for a coin, with its fee paid', () => {
