@@ -381,7 +381,18 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   const COIN = partial<Market>({ id: 'XRP-USDC', kind: 'spot', base: 'XRP', quote: 'USDC', name: 'XRP', priceStep: () => '0.0001' }),
     xrp = partial<Asset>({ id: 'XRP', symbol: 'XRP', name: 'XRP', group: 'crypto', main: 'XRP-USDC', markets: ['XRP-USDC'], about: null }),
     order = (side: 'buy' | 'sell', price: string, size: string): Order =>
-      partial<Order>({ id: side, market: 'XRP-USDC', kind: 'limit', side, price, size, filled: '0', trigger: null, closesOnly: false });
+      partial<Order>({
+        id: side,
+        market: 'XRP-USDC',
+        kind: 'limit',
+        side,
+        price,
+        size,
+        filled: '0',
+        trigger: null,
+        closesOnly: false,
+        role: 'entry',
+      });
   const plug = (amount: string | null, orders: Order[], stop: string | null = null): Plug => ({
     ...plugWith('5000', {}),
     markets: live([COIN]),
@@ -446,6 +457,13 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     for (const line of ['what if xrp falls to 0', 'what if xrp falls to zero', 'what if xrp goes to $0', 'what if xrp falls 100%'])
       expect(title(bare, line)).toBe('If XRP goes to zero, you lose $7,994.40');
     expect(title(both, 'what if xrp falls to 0')).toBe('If XRP goes to zero, you lose $1,498.95');
+  });
+  it('a move of everything is answered for somebody who only owns coins', () => {
+    expect(title(both, 'what if everything falls 30%')).toBe('If everything falls 30%, you lose $1,498.95');
+    expect(words(both, 'what if everything falls 20%')).toContain('End at their stop: XRP you own');
+    expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
+      'Fill on the way: XRP coin, buy at 0.6500',
+    );
   });
   it('what can be lost begins with the stop of the coin', () => {
     expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 down to its stop');

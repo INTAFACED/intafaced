@@ -51,7 +51,7 @@ export interface IfMoved {
 /** An order that rests on a coin's own market. One that waits for another, or that closes a trade, is no such order. */
 export const resting = (orders: readonly Order[]): { market: MarketId; side: Order['side']; price: Dec; size: Dec }[] =>
   orders.flatMap((o) =>
-    o.kind === 'limit' && o.price && !o.trigger && !o.role && !o.waitsFor && !o.closesOnly
+    o.kind === 'limit' && o.price && !o.trigger && (o.role ?? 'entry') === 'entry' && !o.waitsFor && !o.closesOnly
       ? [{ market: o.market, side: o.side, price: o.price, size: sub(o.size, o.filled) }]
       : [],
   );
