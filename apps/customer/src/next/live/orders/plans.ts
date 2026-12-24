@@ -168,11 +168,13 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     const result = results?.get(market);
     return result === undefined ? {} : { result };
   };
-  const parts = answers.map((one, i): Part => {
+  const parts = answers.flatMap((one, i): Part | Part[] => {
     const { market, closes } = plans[i]!;
     if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
     const odd = one.parts?.find((part) => part.state !== 'done');
-    if (!closes) return { market, words: odd?.words ?? plans[i]!.words, state: odd?.state ?? 'done' };
+    // What became of each step, never what was meant: between the two the position can change.
+    if (!closes)
+      return one.parts?.length ? one.parts.map((part) => ({ ...part, market })) : { market, words: plans[i]!.words, state: 'done' };
     const all = plans[i]!.steps.find((step) => step.do === 'order');
     const size = sizeOf(plans[i]!) ?? one.filled;
     const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;

@@ -881,9 +881,20 @@ const standsOn = (position: VenuePosition, f: Facts) => {
   return { stop: at('stop_loss'), target: at('take_profit') };
 };
 
+/** How much of a position the stops that rest would close, out of how much. One that comes after a close by force closes nothing. */
+export function stopsOn(position: VenuePosition, orders: readonly VenueOrder[]): Pick<Grown, 'closes' | 'of'> {
+  const of = dec(position.size) ?? ZERO;
+  return { closes: sub(of, standing(position, orders, 'stop_loss', endOf(position)).bare), of };
+}
 /** Whether the stops that rest cover the whole position. */
 export const covered = (position: VenuePosition, orders: readonly VenueOrder[]): boolean =>
   standing(position, orders, 'stop_loss', endOf(position)).bare <= ZERO;
+/** Where the exchange would close this position by force, when it does so before a stop at this price. Null: the stop is met first, or that price isn't known. */
+export function endBefore(position: VenuePosition, stop: string): string | null {
+  const liquidation = endOf(position);
+  const side = position.side === 'long' ? 'buy' : 'sell';
+  return liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }) ? liquidation : null;
+}
 
 /** A position once an order has added to it, and what it makes where its exits close it. */
 interface Grown {

@@ -178,6 +178,7 @@ describe('what a review says about a trade that was closed in part', () => {
     const { market } = facts();
     const f = facts({
       market: { ...market, kind: 'perpetual', marginModes: ['cross'], maxLeverageBps: null, makerFeeBps: known('1.5') } as never,
+      capBps: '50',
     });
     const now = { do: 'open', market: 'X-PERP', side: 'long', kind: 'market', size: { in: 'base', amount: '1' } } as const;
     const waits = { ...now, kind: 'limit', price: '110' } as const;
