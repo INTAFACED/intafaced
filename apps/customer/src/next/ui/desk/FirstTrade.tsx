@@ -4,7 +4,7 @@ import type { Dec, Market, Side } from '../../plug';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { useProposal } from './Link';
 import { base, Buffered, cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, units, val, State } from './core';
-import { snapped, Spark, trendInk, useBars } from './chart';
+import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { shifted, stopPrice } from './parts/plan';
 
 /** Each choice is a preview of the actual ticket. Selecting a row changes only its draft stop. */
@@ -83,9 +83,9 @@ function RangeRow({ id }: { id: string }) {
   const { go } = useShell(),
     quote = useQuote(id),
     q = val(quote),
-    [s] = useBars(id, '1h'),
-    bars = val(s)?.slice(-24);
+    day = useLastDay(id);
   const change = useChange(useMarket(id), q);
+  const bars = day?.length && q ? [...day, { t: day.at(-1)!.t, v: toPixel(q.mark) }] : day;
   return (
     <tr>
       <td>
