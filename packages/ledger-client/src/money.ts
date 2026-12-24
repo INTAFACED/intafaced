@@ -113,7 +113,6 @@ function divideScaled(numerator: bigint, denominator: bigint, rounding: Rounding
   if (r !== 0n) {
     switch (rounding) {
       case 'ceil':
-        if (!negative) q += 1n;
         break;
       case 'floor':
         if (negative) q += 1n;
