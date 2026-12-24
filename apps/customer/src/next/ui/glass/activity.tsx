@@ -40,7 +40,9 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     const mon = monday(Date.now()),
       began = days?.[0]?.at ?? Date.now(),
       weeks = Math.round((mon - monday(began)) / 604_800_000) + 1,
-      rows = fresh ? 3 : Math.max(1, Math.min(WEEKS, weeks)),
+      /** Never fewer than three weeks: one alone would be seven columns and no calendar. */ rows = fresh
+        ? 3
+        : Math.max(3, Math.min(WEEKS, weeks)),
       from = plusDays(mon, fresh ? 0 : -7 * (rows - 1 + page * WEEKS)),
       to = plusDays(from, rows * 7),
       seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
