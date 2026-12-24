@@ -82,6 +82,11 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         title: 'Change the order',
         note: [d.price && `price ${comma(d.price)}`, d.size && `size ${comma(d.size)}`].filter(Boolean).join(' · '),
       };
+    case 'move orders': {
+      const by = d.by.in === 'share' ? percent(abs(d.by.amount), { plus: false, places: 2 }) : at(abs(d.by.amount));
+      const which = d.side === 'buy' ? 'bids' : d.side === 'sell' ? 'asks' : 'orders';
+      return { title: `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`, note: `by ${by}` };
+    }
     case 'cancel':
       return { title: name ? `Cancel the ${name} orders` : d.orders === 'all' ? 'Cancel all orders' : 'Cancel the order', note: '' };
     case 'leverage':
@@ -94,6 +99,10 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
 export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {
   const open = o.parts?.filter((p) => p.state !== 'done').length ?? 0,
     at = (p: Dec): string => (m ? price(p, m.priceStep(p)) : comma(p));
+  if (open && d.do === 'move orders') {
+    const stays = o.parts!.filter((p) => p.state !== 'done').map((p) => p.words);
+    return `${o.parts!.length - open} of ${o.parts!.length} moved. ${stays.join('. ')}.`;
+  }
   if (open) return `${o.parts!.length - open} of ${o.parts!.length} went through. Look at the rest.`;
   switch (d.do) {
     case 'open':
@@ -106,6 +115,8 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.only || d.except?.length ? 'Closed.' : 'Everything is closed.';
     case 'flip':
       return 'Turned around.';
+    case 'move orders':
+      return `${o.parts?.length ?? 0} ${o.parts?.length === 1 ? 'order' : 'orders'} moved.`;
     case 'cancel':
       return 'Cancelled.';
     case 'withdraw':

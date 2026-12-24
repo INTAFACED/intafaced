@@ -9,6 +9,7 @@ import { planChange } from './change';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
 import { isExit } from './guards';
+import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
 import { planFlip } from './turn';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -16,6 +17,7 @@ import { cents, coinOf, shown, type Refusal } from './words';
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
   if (draft.do === 'flip') return planFlip(f, depth);
   if (draft.do === 'change order') return planChange(draft, f);
+  if (draft.do === 'move orders') return planMoves(draft, f);
   return plan(draft, f, depth);
 }
 
@@ -66,7 +68,7 @@ export interface Turned {
   readonly why: Refusal;
 }
 
-const list = (names: readonly string[]): string =>
+export const list = (names: readonly string[]): string =>
   names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 const some = (count: number, what: string) => `${count} ${what}${count === 1 ? '' : 's'}`;
 /** Null as soon as one of them isn't known: a sum that leaves something out is wrong. */

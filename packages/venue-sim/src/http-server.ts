@@ -821,6 +821,12 @@ async function route(
       return sim.arrivals(account(body));
     case '/departures':
       return sim.departures(account(body));
+    case '/balance-glance':
+      throw new VenueRefusalError({
+        venueId: sim.venue.id,
+        code: 'not_offered',
+        detail: `${sim.venue.displayName} does not offer balanceGlance`,
+      });
     case '/own-moves':
       return sim.ownMoves(account(body));
     case '/builder-fee-approval':

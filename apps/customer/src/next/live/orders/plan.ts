@@ -32,9 +32,27 @@ import {
 } from './rules';
 import { cents, coinOf, shown, type Refusal } from './words';
 
+/** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
+export interface Moving {
+  readonly id: string;
+  /** "buy 0.1 BTC at 44,310", as it was reviewed. */
+  readonly name: string;
+  /** "44,355" */
+  readonly to: string;
+  /** "buy 0.1 BTC at 44,355", the one that takes its place. */
+  readonly fresh: string;
+  /** What of it had filled when it was reviewed. */
+  readonly filled: string;
+  /** The new order itself, by what makes two orders the same. */
+  readonly terms: string;
+  /** Asked right before the old one goes. Null: it is as it was reviewed, and the new one may be placed. */
+  readonly still: (now: Facts) => Refusal | null;
+}
+
 /** What sending does, one step after another. Each may leave the browser once, and each gets an answer of its own. */
 export type Step = {
   readonly words: string;
+  readonly moves?: Moving;
   /** What is true when it doesn't go out: it was refused, or something before it was. */
   readonly without?: string;
 } & (

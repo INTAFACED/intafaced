@@ -754,8 +754,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
     const now = JSON.stringify(body);
     return tag === now ? { status: 304, tag, body: '' } : { status, tag: now, body: status === 200 ? now : '' };
   };
-  const look = host.provenLook(ask);
-  await look.mark();
+  const look = host.provenLook(ask, () => ({ served: 'c', fits: () => true }));
   assert.equal(await look.finished(), false);
   const walked = [
     [40, 'd', 'success'],
@@ -771,9 +770,9 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), false, "a pull request's run is not main's, whatever its branch is called");
   runs = runsOf(walked);
   assert.equal(await look.finished(), true);
+  assert.equal(await look.finished(), false, 'its round was started already');
 
   runs = runsOf([[50, 'e', null], ...walked], [[51, 'e', null], ...walked]);
-  await look.mark();
   Object.assign(jobs, { 50: WALKED, 51: but(CHECKED, 'Tests (1/4)', null) });
   assert.equal(await look.finished(), false, 'a fast check of it still runs');
   jobs[51] = CHECKED;
@@ -783,6 +782,47 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), true, 'the rest of both runs goes on behind it');
   const same = host.provenLook(ask, () => ({ served: 'e', fits: () => true }));
   assert.equal(await same.finished(), false, 'the version it serves is no news');
+});
+
+// Catches: a short walk that failed and passed on its next try, taken for passed because GitHub's list of the newest tries leaves
+// the failed one out, and a beta that stops because an answer it didn't need never came.
+test('asking about several versions at once still finds the try that failed, and only waits for the answers it needs', async () => {
+  const versions = [
+    [40, 'd', null],
+    [30, 'c', null],
+    [20, 'b', null],
+    [10, 'a', 'success'],
+  ];
+  const runs = runsOf(
+    versions,
+    versions.map(([n, sha]) => [n + 1, sha, 'success']),
+  );
+  const tried = (n, conclusion) => [{ name: host.SHORT_WALKS[0], run_attempt: n, conclusion }];
+  const again = (n) => jobsAs(WALKED).map((j) => ({ ...j, run_attempt: n }));
+  const asked = [];
+  const ask = async (p) => {
+    const [, id, filter] = /runs\/(\d+)\/jobs\?filter=(\w+)/.exec(p) ?? [];
+    if (!id) return { status: 200, body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }) };
+    asked.push(`${id} ${filter}`);
+    if (id === '20') throw new Error('no answer');
+    const walks = { 40: filter === 'all' ? [...tried(1, 'failure'), ...again(2)] : again(2), 30: again(1) }[id];
+    return { status: 200, body: JSON.stringify({ total_count: walks.length, jobs: walks }) };
+  };
+  const stray = [];
+  const onStray = (e) => stray.push(e);
+  process.on('unhandledRejection', onStray);
+  const takes = [];
+  const look = host.provenLook(ask, () => ({ served: 'a', fits: (sha) => takes.push(sha) }));
+  assert.equal(await look.finished(), true);
+  await new Promise((r) => setImmediate(r));
+  process.off('unhandledRejection', onStray);
+  assert.deepEqual(takes, ['c'], 'd failed once, so it is passed over');
+  assert.deepEqual(stray, []);
+  assert.deepEqual(
+    asked.filter((a) => a.startsWith('30')),
+    ['30 latest'],
+    'a run of one try is asked about once',
+  );
 });
 
 // Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the

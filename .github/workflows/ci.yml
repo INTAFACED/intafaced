@@ -585,6 +585,10 @@ jobs:
             fi
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
             if [ "$CHAIN" = true ]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+          elif [ "$SHARD" = next ]; then
+            # The new front's own tests, and the door today's app opens it through (ci-affected.mjs)
+            echo '@intafaced/customer' > "$RUNNER_TEMP/filters.txt"
+            echo 'src/next/ src/app/next-door.test.ts' > "$RUNNER_TEMP/only.txt"
           else
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
@@ -662,6 +666,7 @@ jobs:
           if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
+          if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece=(-- "${paths[@]}"); fi
           pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record

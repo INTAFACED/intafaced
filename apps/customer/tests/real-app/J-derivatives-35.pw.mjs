@@ -318,9 +318,11 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   expect(toUnits(view.today.loss)).toBe(onVenue);
   expect(view.today.reached).toBe(true);
 
-  // The desk warns, naming both figures.
+  // The desk warns, naming both figures. An open loss counts too, so the warning can stand there from before the close: it comes to the
+  // figure after it by itself.
   const warning = page.getByTestId('daily-loss-desk');
   await expect(warning).toHaveAttribute('data-state', 'advisory', { timeout: 20_000 });
+  await expect(warning).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
   const lossNow = await warning.getAttribute('data-loss');
   expect(lossNow).toBe((await limitView()).today.loss);
   expect(toUnits(lossNow)).toBe(await venueLoss(owner, view.today.since));

@@ -688,6 +688,7 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
   return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
 }
 
+const ASKED_AT_ONCE = 8;
 /**
  * Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. `fits`: whether the
  * beta may take a version now (`mayTake`); the newest that has to wait is in `waits`.
@@ -695,8 +696,17 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
 export async function provenHead(runs, served = null, { jobsOf, early = building, fits = () => true } = {}) {
   const all = early ? 'its fast checks and the short walk' : 'everything';
   let waits = null;
-  for (const { head_sha: sha, run_number: run } of newestFirst(runs[JUDGES[0]])) {
-    if ((await passedAll(sha, runs, { jobsOf, early })).ok) {
+  const versions = newestFirst(runs[JUDGES[0]]);
+  const verdicts = [];
+  for (const [i, { head_sha: sha, run_number: run }] of versions.entries()) {
+    // An answer of GitHub's takes about 6 seconds, so the next few versions are asked about side by side.
+    while (verdicts.length < Math.min(i + ASKED_AT_ONCE, versions.length)) {
+      if (served && versions[verdicts.length - 1]?.head_sha === served) break;
+      const verdict = passedAll(versions[verdicts.length].head_sha, runs, { jobsOf, early });
+      verdict.catch(() => {}); // it throws below, when its turn comes
+      verdicts.push(verdict);
+    }
+    if ((await verdicts[i]).ok) {
       const which = waits ? 'that restarts no service, among those' : 'version';
       if (fits(sha)) return { sha, run, why: `main's newest ${which} that passed ${all} (journeys run ${run})`, waits };
       waits ??= sha;
@@ -724,22 +734,43 @@ const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 // Which runs count as main's is the merge check's own rule.
 const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
 const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
-const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, ofMain(JSON.parse(ghApi(mainRuns(judge, more))))]));
-/** A run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
-async function allJobs(run, every, ask) {
-  const jobs = [];
-  for (let page = 1; ; page++) {
-    const got = await ask(actionsAt(`runs/${run.id}/jobs?filter=${every ? 'all' : 'latest'}&per_page=100&page=${page}`));
-    if (!got) return null;
-    jobs.push(...got.jobs);
-    if (!got.jobs.length || jobs.length >= got.total_count) return jobs;
-  }
+const judgesOf = async (more, ask) =>
+  Object.fromEntries(
+    await Promise.all(JUDGES.map(async (judge) => [judge, ofMain((await ask(mainRuns(judge, more))) ?? { workflow_runs: [] })])),
+  );
+const judgesNow = (more) => judgesOf(more, askNow);
+async function askNow(p) {
+  const r = await ghConditional(p);
+  if (r.status !== 200) throw new Error(`GitHub answered ${r.status || 'nothing'} for ${p}`);
+  return JSON.parse(r.body);
 }
-const jobsNow = (run, { every = false } = {}) => allJobs(run, every, async (p) => JSON.parse(ghApi(p)));
+/** Reads a run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
+function jobsBy(ask) {
+  const asked = new Map();
+  const list = (id, filter) => {
+    const pages = async () => {
+      const jobs = [];
+      for (let page = 1; ; page++) {
+        const got = await ask(actionsAt(`runs/${id}/jobs?filter=${filter}&per_page=100&page=${page}`));
+        if (!got) return null;
+        jobs.push(...got.jobs);
+        if (!got.jobs.length || jobs.length >= got.total_count) return jobs;
+      }
+    };
+    const key = `${filter} ${id}`;
+    if (!asked.has(key)) asked.set(key, pages());
+    return asked.get(key);
+  };
+  return async (run, { every = false } = {}) => {
+    const latest = await list(run.id, 'latest');
+    // Jobs that all belong to the first try have no earlier one to ask about.
+    return !every || !latest || latest.every((j) => j.run_attempt === 1) ? latest : list(run.id, 'all');
+  };
+}
 
 async function passedNow(sha) {
   try {
-    return await passedAll(sha, judgesNow(`head_sha=${sha}&per_page=20`), { jobsOf: jobsNow });
+    return await passedAll(sha, await judgesNow(`head_sha=${sha}&per_page=20`), { jobsOf: jobsBy(askNow) });
   } catch (e) {
     return { ok: false, why: `what judged ${String(sha).slice(0, 9)} is unread (${e.message})` };
   }
@@ -747,7 +778,7 @@ async function passedNow(sha) {
 
 async function provenNow(served = null, { fits } = {}) {
   try {
-    return await provenHead(judgesNow('per_page=50'), served, { jobsOf: jobsNow, fits });
+    return await provenHead(await judgesNow('per_page=50'), served, { jobsOf: jobsBy(askNow), fits });
   } catch (e) {
     return { sha: null, why: `main's runs are unread (${e.message}), so the beta stays` };
   }
@@ -1434,27 +1465,29 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
       if (had) now.set(p, had);
       if (refused) return had?.answer ?? null;
       const r = await ask(p, had?.tag ?? null);
-      refused = r.status === 403 || r.status === 429;
+      refused ||= r.status === 403 || r.status === 429;
       try {
         if (r.status === 200) now.set(p, { tag: r.tag, answer: JSON.parse(r.body) });
       } catch {}
       return now.get(p)?.answer ?? null;
     };
-    const runs = {};
-    for (const judge of JUDGES) runs[judge] = ofMain((await read(mainRuns(judge, 'per_page=30'))) ?? { workflow_runs: [] });
+    const runs = await judgesOf('per_page=30', read);
     const { served, fits } = at();
-    const { sha } = await provenHead(runs, null, { fits, jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
+    const { sha } = await provenHead(runs, null, { fits, jobsOf: jobsBy(read) });
     kept = now;
     return { sha, news: sha !== null && sha !== served };
   };
   return {
-    mark: async () => {
+    /** A round begins, so GitHub may be asked again after it refused. */
+    begin: () => {
       refused = false;
-      marked = (await look()).sha;
     },
+    /** Whether a version is there that no round was started for yet. */
     finished: async () => {
       const { sha, news } = await look();
-      return news && sha !== marked;
+      if (!news || sha === marked) return false;
+      marked = sha;
+      return true;
     },
   };
 }
@@ -1486,7 +1519,7 @@ async function serve(paths) {
     return { served, fits: mayTake(paths, served) };
   });
   for (;;) {
-    await proven.mark();
+    proven.begin();
     try {
       await round(paths);
     } catch (err) {

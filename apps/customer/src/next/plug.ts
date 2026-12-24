@@ -467,6 +467,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
+  /**
+   * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
+   * `share` is 0.1 %. Stops, targets and orders that wait for a price stay where they are. `Preview.moves` holds the exact prices.
+   */
+  | { do: 'move orders'; market: MarketId; side?: 'buy' | 'sell'; by: { in: 'share' | 'price'; amount: Dec } }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string });
@@ -495,6 +500,13 @@ export interface Preview {
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
+  /**
+   * For `move orders`: each order that moves, from its price to the new one, in the order in which they are sent. What stays where it is,
+   * and why, stands in `problems`. `ifStop` is what is lost or made at the stops once all of them fill, and `ifStopNow` is the same where
+   * they are now. Null: one of them has no stop, or it can't be told.
+   */
+  moves?: readonly { order: string; side: 'buy' | 'sell'; size: Dec; from: Dec; to: Dec }[];
+  ifStopNow?: Dec | null;
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
@@ -702,6 +714,11 @@ export interface Plug {
   book(market: MarketId, group?: Dec): Live<Book>;
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   candles(market: MarketId, step: Step): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /**
+   * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
+   * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
+   */
+  lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;

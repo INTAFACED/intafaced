@@ -391,9 +391,10 @@ function WorkspaceApp({
   leave,
   here,
   out,
+  enter,
   looking,
   bolder,
-}: Pick<ProductProps, 'at' | 'leave' | 'here' | 'out'> & { looking?: Looking | null; bolder?: boolean | undefined }) {
+}: Pick<ProductProps, 'at' | 'leave' | 'here' | 'out' | 'enter'> & { looking?: Looking | null; bolder?: boolean | undefined }) {
   const p = usePlug();
   useFinish();
   const sharp = useSharp();
@@ -465,6 +466,10 @@ function WorkspaceApp({
       show(null);
       if (page !== 'desk') {
         if (!leave) {
+          if (page === 'door' && enter) {
+            enter();
+            return;
+          }
           show(page === 'markets' ? 'watch' : page === 'door' ? 'signIn' : 'account');
           return;
         }
@@ -475,7 +480,7 @@ function WorkspaceApp({
       limitTo(null);
       instruct(null);
     },
-    [leave],
+    [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
     seed(text);
@@ -710,7 +715,7 @@ function WorkspaceApp({
 function AccountScope({
   source,
   ...props
-}: { source: Live<Looking | null>; bolder?: boolean | undefined } & Pick<ProductProps, 'at' | 'leave' | 'here'>) {
+}: { source: Live<Looking | null>; bolder?: boolean | undefined } & Pick<ProductProps, 'at' | 'leave' | 'here' | 'out' | 'enter'>) {
   const state = val(useFeed(source)),
     p = usePlug();
   const scope = p.mode === 'watching' ? (state?.state === 'open' ? state.address : 'opening') : 'own';

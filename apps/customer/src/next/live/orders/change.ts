@@ -18,6 +18,7 @@ import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { exitsOf, isExit, kindOf } from './guards';
+import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
@@ -29,7 +30,7 @@ export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null
   f.orders.find((o) => o.venueClientOrderId === id || o.venueOrderId === id) ?? null;
 
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
-function withoutIt(f: Facts, order: VenueOrder): Facts {
+export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
   const free = dec(f.summary?.free);
   const summary = f.summary && free !== null ? { ...f.summary, free: str(add(free, dec(order.locked) ?? ZERO)) } : f.summary;
@@ -103,6 +104,20 @@ export function planChange(draft: Change, f: Facts): Planned {
       together,
       replaces: { id, filled: order.filled },
     },
+    // Only where a part fills while the old one is on its way out: the exchange drops the stop and the target of that part with it.
+    ...legs.map(
+      ([role, at]) =>
+        ({
+          do: 'keep',
+          words: '',
+          entry: id,
+          entrySide: order.side,
+          entryAt: order.price,
+          role,
+          at,
+          engine: owes(f, { role, at }),
+        }) as const,
+    ),
   ];
   const say = (preview: Preview) => {
     const made = judged.before(preview);
@@ -146,7 +161,7 @@ export function planChange(draft: Change, f: Facts): Planned {
 }
 
 /** By the rules of a new order of the same kind. It has to keep waiting: one that would trade at once is a market order. */
-function judge(
+export function judge(
   order: VenueOrder,
   { price, left, stop, target }: { price: string; left: string; stop?: string; target?: string },
   f: Facts,

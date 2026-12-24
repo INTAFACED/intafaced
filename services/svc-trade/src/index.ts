@@ -450,7 +450,7 @@ const marginUseWatch = new MarginUseWatch({
   },
   levels: marginUseLevelsSet,
   now: () => new Date(),
-  // A look for a position weighs a sixth of what the balance watch asks for an account.
+  // A look for a position weighs what the balance watch's glance at an account does, and most accounts are due only once an hour.
   restPerMinute:
     2 *
     (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
