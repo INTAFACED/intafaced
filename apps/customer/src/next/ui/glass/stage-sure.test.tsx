@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told } from '../../plug.ts';
+import type { Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
 import { Brings, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
@@ -324,4 +324,45 @@ test('what comes next is counted again with every price', () => {
   expect(box.textContent).toBe('−$1,109.95');
   act(() => positions.set([sol('-1114.32')]));
   expect(box.textContent).toBe('−$1,114.32');
+});
+
+// Catches: a tick and "Done" over a turn that only closed the long, with the reason cut off in the middle.
+test('a trade that was turned says which side is open now, or that only the first half went through', () => {
+  const markets = cell([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
+    draft: Draft = { do: 'flip', market: 'ETH-PERP' },
+    record = (did: OrderRecord['did']) =>
+      cell([
+        partial<OrderRecord>({
+          id: '0x1',
+          market: 'ETH-PERP',
+          side: 'sell',
+          did,
+          size: '0.0251',
+          price: '1582.3',
+          at: SENT,
+          fills: ['a'],
+          brings: null,
+          fee: { amount: '0.0199', asset: 'USDC' },
+        }),
+      ]),
+    out = (...parts: object[]) =>
+      ({ result: 'accepted', filled: '0.0251', price: '1582.3', orders: ['0x1'], protected: false, parts }) as never,
+    done = { market: 'ETH-PERP', state: 'done', words: 'Close all of your ETH long.' };
+  const why = 'A new version is just starting, so this wasn’t sent. Try again in a moment. The new short wasn’t opened.';
+  show(draft, out(done, { market: 'ETH-PERP', state: 'refused', words: why }), { records: record('closed'), markets });
+  expect(box.querySelector('h2')?.textContent).toBe('ETH is closed, the short didn’t open');
+  expect(box.textContent).toContain(why);
+  expect(box.querySelector('.slip > .mark')).not.toBeNull();
+  const trades = cell([partial<Trade>({ market: 'ETH-PERP', side: 'long', closedAt: SENT + 1, result: '-0.0068' })]);
+  show(draft, out(done, { ...done, words: 'Sell 0.0251 ETH.' }), { records: record('opened'), markets, trades });
+  expect(box.querySelector('h2')?.textContent).toBe('ETH short is open');
+  expect(box.textContent).toContain('Your long made, after fees−$0.01');
+  expect(box.querySelector('.slip > .tick')).not.toBeNull();
+  // The short is open and its stop was turned down: that never reads as if there were no short.
+  const bare = { ...done, state: 'refused', words: 'The exchange turned down the stop.' };
+  show(draft, out(done, done, bare), { records: record('opened'), markets, trades });
+  expect([box.querySelector('h2')?.textContent, box.querySelector('.slip > .tick')]).toEqual(['ETH short is open', null]);
+  expect(box.textContent).toContain(bare.words);
+  show(draft, out(done, done, bare), { records: cell<readonly OrderRecord[]>([]), markets });
+  expect(box.querySelector('h2')?.textContent).toBe('Not all of it is done');
 });

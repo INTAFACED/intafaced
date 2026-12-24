@@ -62,6 +62,9 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
 }
 
 const plus = (a: string | null, b: string | null): string | null => (a === null || b === null ? null : str(add(dec(a)!, dec(b)!)));
+/** Both orders go the same way, and the one that closes may run further. "Never worse than" is said of all of it, so it is the further of the two. */
+const further = (side: 'buy' | 'sell', a: string | null, b: string | null): string | null =>
+  a === null || b === null ? null : dec(a)! > dec(b)! === (side === 'buy') ? a : b;
 
 export function planFlip(f: Facts, depth: Depth | null = null): Planned {
   const { market } = f;
@@ -112,6 +115,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     fee: plus(out.plan.preview.fee, gets.fee),
     feeParts: undefined,
     inAndOut: undefined,
+    worst: further(closing.order.side, out.plan.preview.worst, gets.worst),
     exits: { stop, target },
     liquidation: { before: blank(f).liquidation.before, after: gets.liquidation.after },
     before: blank(f).before,
