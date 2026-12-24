@@ -66,7 +66,7 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
     await expect(page.getByRole('heading', { name: 'Not all of it is done' })).toBeVisible(wait);
     await expect(page.getByText(reason, { exact: false })).toBeVisible(wait);
     await expect(page.getByRole('heading', { name: 'Every trade is closed' })).toHaveCount(0);
-    await expect(press('Close BTC')).toBeEnabled(wait);
+    await expect(press(/^Close BTC(?: ↵)?$/)).toBeEnabled(wait);
     expect(await current()).toMatchObject([{ symbol: short.market, side: 'short', size: short.size }]);
     expect(await done()).toMatchObject([{ symbol: long.market, side: 'sell', filled: long.size }]);
   } finally {
@@ -74,7 +74,7 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
   }
   const n = writes().length;
   expect(n).toBeGreaterThanOrEqual(2);
-  await press('Close BTC').click();
+  await press(/^Close BTC(?: ↵)?$/).click();
   const confirm = press(/^Hold to close BTC/i);
   await expect(confirm).toBeEnabled(wait);
   expect(writes()).toHaveLength(n);
