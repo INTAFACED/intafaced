@@ -1,0 +1,12 @@
+{"at":"2026-12-24T04:27:03.874Z","a":["api","repos/intafaced/intafaced/issues/16784","--jq",".state,.title,.body"]}
+{"at":"2026-12-24T04:27:09.798Z","a":["api","repos/INTAFACED/intafaced/issues/16784"]}
+{"at":"2026-12-24T04:27:10.892Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T04:27:18.354Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:27:19.376Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:27:26.274Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:27:42.269Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:28:58.860Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:31:30.157Z","a":["api","repos/intafaced/intafaced/pulls","-f","title=fix(venue-hyperliquid): a spot pair of two dollar coins shows the fifth of the fee the exchange charges","-f","head=fix/16784","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/52dd01d4-9cc5-5f9d-804d-80f7e9856e64/scratchpad/body.md","--jq",".number,.html_url,.draft"]}
+{"at":"2026-12-24T04:31:30.208Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T04:31:40.742Z","a":["api","-X","PUT","repos/intafaced/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T04:31:40.777Z","a":["api","repos/intafaced/intafaced/pulls/99999","--jq",".state,.head.sha,.auto_merge.merge_method,.mergeable_state"]}
