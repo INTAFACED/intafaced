@@ -28,9 +28,19 @@ export function useHistoryReads({
       near ? Promise.resolve(null) : venue.fills(owner, new Date(rangeStart(range, Date.now()) - 7 * DAY_MS).toISOString(), signal),
     near ? 'history-fills:off' : `history-fills:${owner}:${range}`,
     LONG_RANGE_POLL_MS,
+    undefined,
+    VENUE_POLL_MS,
+    true,
   );
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
-  const funding = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
+  const funding = useVenueRead(
+    (signal) => venue.fundingPayments(owner, since, signal),
+    `funding:${owner}`,
+    LONG_RANGE_POLL_MS,
+    undefined,
+    VENUE_POLL_MS,
+    true,
+  );
   const settledIn = useMemo(() => {
     const units = new Map(
       perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),

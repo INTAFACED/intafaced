@@ -598,7 +598,6 @@ await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
-trade.bindPlatformPauses(readPlatformPauses);
 const venueCopy =
   userVenue && agentOrders
     ? new VenueCopy({

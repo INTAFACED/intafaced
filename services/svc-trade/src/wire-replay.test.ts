@@ -321,7 +321,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
   });
   const readPlatformPauses = () => platformPauses.snapshot();
-  trade.bindPlatformPauses(readPlatformPauses);
   const venueCopy =
     userVenue && agentOrders
       ? new VenueCopy({

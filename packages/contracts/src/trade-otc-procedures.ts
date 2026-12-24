@@ -1,28 +1,9 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import {
-  decimal,
-  otcConvertBoundsAnswer,
-  otcMakersAnswer,
-  otcSettleAnswer,
-  otcConvertQuoteAnswer,
-  otcDeskStatusAnswer,
-} from './trade-call-schemas.js';
+import { decimal, otcConvertBoundsAnswer, otcSettleAnswer, otcConvertQuoteAnswer, otcDeskStatusAnswer } from './trade-call-schemas.js';
 import { orderSideSchema } from './order-enums.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
-
-export const TRADE_OTC_MAKERS_LIST = defineProcedure({
-  ...base,
-  name: 'trade.otc.makers.list',
-  kind: 'query',
-  path: 'otc.makers.list',
-  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
-  input: NO_INPUT,
-  output: otcMakersAnswer,
-  samples: [{ verdict: 'accept' }],
-});
 
 export const TRADE_OTC_SETTLE = defineProcedure({
   ...base,

@@ -272,7 +272,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
   const planSell = (copy: CopyService, followId: string, fillId: string) =>
     copy.planMirrorForFollow(principal, { followId, fillId, marketId: 'BTC-USDT', side: 'sell', qty: '0.5', notional: '50' });
 
-  it("after Close on an active follow, no leader sell moves the follower's own holdings", async () => {
+  it('after Close on an active follow, a leader sell is refused and places no order', async () => {
     const box = harness({ leaderFills: [leaderSell('lead-sell-after-close')] });
     const followId = await follow(box.copy);
     await box.copy.grantSessionKey(principal, { followId });
