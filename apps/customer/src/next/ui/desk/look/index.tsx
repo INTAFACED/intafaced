@@ -180,6 +180,13 @@ export function Window({
         escaped = performance.now();
         close();
       }}
+      // A page may refuse Escape twice; at the third the browser closes the window by itself. While an answer is awaited the window comes
+      // back. Otherwise the desk hears that it is gone: if not, everything behind it would stay locked.
+      onClose={() => {
+        if (!ref.current || ref.current.open) return;
+        if (busy) ref.current.showModal();
+        else close();
+      }}
       onClick={(e) => {
         if (!busy && e.target === ref.current) {
           const r = ref.current.getBoundingClientRect();
