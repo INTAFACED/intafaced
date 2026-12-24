@@ -1,0 +1,322 @@
+/**
+ * The phone, a product of its own. A dark liquid scrolls with the page and quiet glass lies in it; one dock floats under the thumb; whatever is
+ * touched comes up as a sheet of glass from below and is thrown down again. It shares its material with the desktop, never its pages.
+ */
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import type { ProductProps, Visit } from '../../base/house.ts';
+import type { MarketId, Plug } from '../../plug.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { Guard } from '../columns/guard.tsx';
+import { Times } from '../columns/times.tsx';
+import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { Tuner, useTuner } from '../glass/tuner.tsx';
+import { Would, WouldIs } from '../glass/would.ts';
+import { Dock, type Room } from './dock.tsx';
+import { PhoneHome } from './home.tsx';
+import { Opens, tellOpen, type Any, type Open } from './opens.ts';
+import { Pin } from './pin.tsx';
+import { Pool } from './pool.tsx';
+import { ActivityRoom, MarketsRoom, MoneyRoom } from './rooms.tsx';
+import { SheetIs, type Sheet } from './sheet.tsx';
+import { light, pressed } from './touch.ts';
+import './phone.css';
+// Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
+import './press.css';
+import './feel.css';
+
+let ids = 1;
+const FORM = new Set<Any['k']>([
+  'swap',
+  'trade',
+  'exit',
+  'close',
+  'sell',
+  'send',
+  'shift',
+  'people',
+  'suresell',
+  'sure',
+  'suremoney',
+  'markets',
+]);
+/** Pages that are rooms here: they are walked to, not laid over the one you are in. */
+const roomOf = (p: Any): Room | null =>
+  p.k === 'home' || p.k === 'money' || p.k === 'activity' ? p.k : p.k === 'markets' && !p.buy ? 'markets' : null;
+
+/** One step of the browser's history: how many steps it lies over the first, the room that stands there, and the coin laid over it. */
+interface Step {
+  phone: number;
+  first: Room;
+  room: Room;
+  coin: string | null;
+}
+const stepAt = (state: unknown): Step | null => {
+  const s = state as Step | null;
+  return typeof s?.phone === 'number' && s.first ? s : null;
+};
+/** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
+function begin(at: Visit | undefined): { room: Room; page: Page | null; first: Room; have: number } {
+  const kept = stepAt(history.state);
+  if (kept) return { room: kept.room, page: kept.coin ? { k: 'coin', id: kept.coin } : null, first: kept.first, have: kept.phone };
+  const room = at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' ? at.room : 'home';
+  return { room, page: pageAt(at), first: room, have: 0 };
+}
+
+export default function Phone({ plug, at, leave, out, href, elsewhere }: ProductProps): JSX.Element {
+  const [begun] = useState(() => begin(at)),
+    [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
+    [room, walk] = useState<Room>(begun.room),
+    box = useRef<HTMLDivElement>(null),
+    scene = useRef<HTMLDivElement>(null);
+  const live = stack.filter((x) => !x.out);
+  const all = useRef(stack);
+  all.current = stack;
+  /** Everything from the `from`th sheet on goes. Each says itself when it is out of sight, and is taken away then. */
+  const shut = useCallback((from: number): void => {
+    setStack((s) => {
+      const gone = new Set(
+        s
+          .filter((x) => !x.out)
+          .slice(from)
+          .map((x) => x.id),
+      );
+      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+    });
+  }, []);
+  const gone = useCallback((id: number): void => setStack((s) => s.filter((x) => x.id !== id || !x.out)), []);
+  /** Taken out of the air and put back, unless another has come up meanwhile. */
+  const stay = useCallback((id: number): boolean => {
+    const s = all.current,
+      i = s.findIndex((x) => x.id === id);
+    if (i < 0 || s.slice(i + 1).some((x) => !x.out)) return false;
+    setStack((t) => t.map((x) => (x.id === id ? { ...x, out: false } : x)));
+    return true;
+  }, []);
+  // ---- the way back: one step in the browser's history for every sheet, and one for a room that isn't the one it opened with. The phone's own back, a button or a swipe, goes one step.
+  // Each step says in the address what stands there, so that a reload and a link open the same.
+  const top = live.findLast((x) => x.page.k === 'coin')?.page,
+    coin = top?.k === 'coin' ? top.id : null,
+    first = begun.first,
+    deep = live.length + (room === first ? 0 : 1),
+    steps = useRef({ have: begun.have, want: deep, busy: false }),
+    stands = useRef({ room, coin });
+  stands.current = { room, coin };
+  const even = useCallback((): void => {
+    const h = steps.current;
+    if (h.busy) return;
+    if (h.want < h.have) {
+      h.busy = true;
+      history.go(h.want - h.have);
+      return;
+    }
+    const put = (phone: number, room: Room, coin: string | null, on: boolean): void => {
+      const step: Step = { phone, first, room, coin },
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- a step is made when a sheet opens or closes; a room makes its own in `visit`
+        url = href?.(coin ? { room: 'coin', part: coin } : { room });
+      if (on) history.pushState(step, '', url);
+      else history.replaceState(step, '', url);
+    };
+    const { room, coin } = stands.current;
+    if (!h.have && h.want) put(0, first, null, false);
+    while (h.have < h.want) {
+      h.have++;
+      put(h.have, room, h.have === h.want ? coin : null, true);
+    }
+    put(h.have, room, coin, false);
+  }, [first, href]);
+  useEffect(() => {
+    steps.current.want = deep;
+    even();
+  }, [deep, room, coin, even]);
+  useEffect(() => {
+    const pop = (e: PopStateEvent): void => {
+      const to = stepAt(e.state);
+      if (!to) return;
+      const h = steps.current,
+        at = to.phone,
+        ours = h.busy;
+      h.busy = false;
+      h.have = at;
+      if (ours || at >= h.want) {
+        even();
+        return;
+      }
+      // The phone went back by itself. Where it has shown that already, nothing moves a second time.
+      const s = all.current.filter((x) => !x.out),
+        keep = Math.max(0, s.length - (h.want - at));
+      h.want = at;
+      if (s.length) {
+        if ((e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition) setStack(s.slice(0, keep));
+        else shut(keep);
+      }
+      if (h.have === 0 || !s.length) walk(to.room);
+    };
+    addEventListener('popstate', pop);
+    return () => removeEventListener('popstate', pop);
+  }, [even, shut]);
+  useEffect(() => light(box.current!), []);
+  useLayoutEffect(() => {
+    if (room !== 'home') box.current!.dataset['met'] = '';
+  }, [room]);
+
+  const now = useRef(room);
+  now.current = room;
+  const visit = useCallback(
+    (r: Room): void => {
+      if (leave && elsewhere?.({ room: r })) {
+        leave({ room: r });
+        return;
+      }
+      tellOpen();
+      shut(0);
+      if (now.current === r) toTop();
+      else walk(r);
+    },
+    [shut, elsewhere, leave],
+  );
+  /** Opens a page from the sheet at `at` (−1 is the room). A review's answer takes the review's place; nothing ever stands twice. */
+  const open = useCallback<Open>(
+    (page, at = -1) => {
+      const place = page && houseRoom(page);
+      if (place && leave && elsewhere?.(place)) {
+        leave(place);
+        return;
+      }
+      if (page) tellOpen();
+      if (!page) {
+        shut(at + 1);
+        return;
+      }
+      const to = roomOf(page);
+      if (to) {
+        visit(to);
+        return;
+      }
+      // A coin rises out of the line that was pressed.
+      const line = page.k === 'coin' ? pressed() : null;
+      setStack((s): readonly Sheet[] => {
+        const keep = s.filter((x) => !x.out),
+          from = Math.min(at, keep.length - 1);
+        const opener = keep[from]?.page.k,
+          replace =
+            (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&
+            (opener === 'sure' || opener === 'suremoney' || opener === 'suresell');
+        // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
+        let cut = replace ? from : from + 1;
+        if (replace) while (cut > 0 && FORM.has(keep[cut - 1]!.page.k)) cut--;
+        const base = keep.slice(0, cut);
+        if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return s;
+        // What it takes the place of goes down while it comes up.
+        const stays = new Set(base.map((x) => x.id));
+        return [...s.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true })), { id: ids++, page, out: false, line } as Sheet];
+      });
+    },
+    [visit, shut, elsewhere, leave],
+  );
+  // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
+  const times = useMemo(() => new Times(plug), [plug]);
+  useEffect(() => {
+    times.line.reach('week');
+    return () => times.close();
+  }, [times]);
+  const would = useMemo(() => new Would(), []),
+    asks = useSyncExternalStore(would.watch, () => !!would.read());
+  const house = useMemo<House>(
+    () => ({
+      plug,
+      times,
+      open: (_lane, at, _id, page) => open(page, at),
+      desk: () => {},
+      ...(leave ? { leave } : {}),
+      ...(out ? { out } : {}),
+      finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
+    }),
+    [plug, open, times, leave, out],
+  );
+
+  // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
+  const was = useRef({ top: 0, run: 0 });
+  const over = useCallback((top: number, most: number): void => {
+    const b = box.current,
+      w = was.current;
+    if (!b) return;
+    const y = Math.max(0, Math.min(most, top)),
+      by = y - w.top;
+    w.top = y;
+    w.run = Math.sign(by) === Math.sign(w.run) ? w.run + by : by;
+    if (y < 40 || w.run < -26) delete b.dataset['small'];
+    else if (w.run > 30 && y > 90) b.dataset['small'] = '';
+    if (y > 118) b.dataset['pin'] = '';
+    else delete b.dataset['pin'];
+  }, []);
+  const [tuner, tune] = useTuner(false);
+  /** What stands behind a sheet: the sheet below it that stays, or the page. Null while another sheet above it still holds that back. */
+  const behind = (id: number): HTMLElement | null => {
+    const s = all.current,
+      i = s.findIndex((x) => x.id === id);
+    if (i < 0 || s.slice(i + 1).some((x) => !x.out)) return null;
+    const low = s.slice(0, i).findLast((x) => !x.out);
+    return low ? (box.current?.querySelector<HTMLElement>(`.sh[data-id="${low.id}"]`) ?? null) : scene.current;
+  };
+
+  return (
+    <HouseIs.Provider value={house}>
+      <Opens.Provider value={open}>
+        <WouldIs.Provider value={would}>
+          <div className={`ph${asks ? ' asks' : ''}`} ref={box}>
+            <div className={`scene${live.length ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
+              <Pool held={live.length > 0} name={room} over={over}>
+                {[room, ...ALL.filter((r) => r !== room)].map((r) => (
+                  <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
+                    <Guard>
+                      {r === 'home' ? <PhoneHome /> : r === 'markets' ? <MarketsRoom /> : r === 'money' ? <MoneyRoom /> : <ActivityRoom />}
+                    </Guard>
+                  </Activity>
+                ))}
+              </Pool>
+              <Pin room={room} up={() => visit(room)} />
+              <Dock
+                plug={plug}
+                open={open}
+                under={live.length > 0}
+                here={hereOf(live.at(-1)?.page, plug)}
+                room={room}
+                visit={visit}
+                box={box}
+              />
+            </div>
+            {stack.map((x, i) => {
+              const at = x.out ? stack.slice(0, i).filter((y) => !y.out).length : live.indexOf(x);
+              return (
+                <SheetIs
+                  key={x.id}
+                  sheet={x}
+                  at={at}
+                  z={i}
+                  next={(live[at + 1]?.page as Page | undefined) ?? null}
+                  from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
+                  close={() => shut(at)}
+                  stay={() => stay(x.id)}
+                  gone={() => gone(x.id)}
+                  top={x.out || x.id === live.at(-1)?.id}
+                  under={() => behind(x.id)}
+                />
+              );
+            })}
+            {tuner ? <Tuner shut={() => tune(false)} /> : null}
+          </div>
+        </WouldIs.Provider>
+      </Opens.Provider>
+    </HouseIs.Provider>
+  );
+}
+const ALL: readonly Room[] = ['home', 'markets', 'money', 'activity'];
+/** Back to the first line: a long way is mostly jumped over, so that it never takes longer than a short one. */
+const toTop = (): void => {
+  const el = document.querySelector('.ph .room');
+  if (!el) return;
+  if (el.scrollTop > 900) el.scrollTop = 900;
+  el.scrollTo({ top: 0, behavior: 'smooth' });
+};
+const hereOf = (p: Any | undefined, plug: Plug): MarketId | null =>
+  p && p.k === 'coin' ? (known(plug.daily?.asset(p.id).read())?.main ?? null) : p && 'market' in p ? (p.market as MarketId) : null;

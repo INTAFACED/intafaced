@@ -9,7 +9,7 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub,
 import { age, countdown, percent, price, size } from '../format.ts';
 import { sendMoney } from './deeds.ts';
 import type { Shelf } from './markets.ts';
-import { BEGUN, fits, plain, typedOf } from './match.ts';
+import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
@@ -43,6 +43,35 @@ export function marketBy(s: Seen, names: Shelf, words: string): Market | null {
   const rank = (m: Market): number => (m.id === s.here ? 1e18 : 0) + (m.kind === 'perp' ? 1e16 : 0) + (s.volume.get(m.id) ?? 0);
   return [...ms].sort((a, b) => rank(b) - rank(a))[0] ?? null;
 }
+/**
+ * "pen": PENGU or PENDLE. "anth": two things with one ticker, at different prices. Outside the desk a sentence that acts asks which one and never takes
+ * the largest. Empty: it is clear. On the desk the row says which market it took, and its review says it again.
+ */
+function unsure(s: Seen, names: Shelf, words: string): readonly Market[] {
+  const k = plain(words).replaceAll(' ', ''),
+    exact = names.calls.get(k) ?? names.said.get(k) ?? [];
+  if (!s.host.owns || !k || exact.some((m) => !m.id.includes(':'))) return [];
+  const q = typedOf(words),
+    all = exact.length ? exact : k.length < 3 ? [] : names.list.filter((x) => (fits(q, x.names) ?? 9) <= BEGUN).map((x) => x.market),
+    each = new Map<string, Market>();
+  for (const m of [...all].sort((a, b) => (s.volume.get(b.id) ?? 0) - (s.volume.get(a.id) ?? 0))) {
+    const a = val(s.plug.daily?.asset(m.id).read()),
+      id = a?.id ?? m.base;
+    if (!each.has(id)) each.set(id, names.by.get(a?.main ?? m.id) ?? m);
+  }
+  return each.size > 1 ? [...each.values()].slice(0, 5) : [];
+}
+const WHICH = 'Which one do you mean?';
+/** The same sentence, once for each thing it could mean. */
+const eachOf = (all: readonly Market[], text: string, word: string): string[] =>
+  all.map((m) =>
+    text
+      .trim()
+      .replace(
+        new RegExp(`\\b${word.replace(/[^\p{L}\p{N} ]/gu, '.')}\\b`, 'iu'),
+        all.some((x) => x !== m && x.base === m.base) ? m.id : m.base.toLowerCase(),
+      ),
+  );
 const quoteOf = (s: Seen, m: Market): Known<Quote> => s.plug.quote(m.id).read();
 const markOf = (s: Seen, m: Market): Dec | null => {
   const p = val(quoteOf(s, m))?.mark;
@@ -564,6 +593,8 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     acts,
   });
   if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
+  const could = name ? unsure(s, names, name) : [];
+  if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
   if (!raw) return make(`Tell me about ${m.base}`, `alert ${m.base.toLowerCase()} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),
     n = /^([+−-])?(.+?)(%)?$/.exec(raw)!,
@@ -694,6 +725,14 @@ export function moneyLine(s: Seen, text: string): Row | null {
     draft,
   );
 }
+/** "Etherium": a slip in the name of a coin that lies in the wallet. The review says which coin it is. The desk corrects the text first. */
+function slipOf(s: Seen, names: Shelf, words: string): Market | null {
+  if (!s.host.owns || words.length < 5) return null;
+  const q = typedOf(words),
+    mine = new Set((val(s.plug.holdings.read()) ?? []).flatMap((h) => (h.where === 'wallet' ? [h.asset] : []))),
+    all = names.list.filter((x) => mine.has(x.market.base) && fits(q, x.names) === NEAR).map((x) => x.market);
+  return new Set(all.map((m) => m.base)).size === 1 ? marketBy(s, names, all[0]!.base) : null;
+}
 /** "sell half of my solana", "sell 500 of xrp", "sell $200 of eth", "sell all my doge": a coin that lies in the wallet. Any other word in it, and it is an order. */
 export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
   const sale = saleOf(s.plug),
@@ -703,11 +742,13 @@ export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
       String.raw`^sell\s+(?:(all|everything|half|a half|a quarter|quarter|a third|third|\d+(?:\.\d+)?\s?%)|(${NUM})\s*(${DOLLAR})?)?\s*(?:worth\s+)?(?:of\s+)?(?:my\s+|the\s+)?([a-z][a-z0-9 ]*?)(?:\s+coins?)?$`,
       'i',
     ).exec(text.trim()),
-    m = a && marketBy(s, names, a[4]!);
+    could = a ? unsure(s, names, a[4]!) : [],
+    own = could.filter((x) => val(s.plug.holdings.read())?.some((h) => h.where === 'wallet' && h.asset === x.base && sign(h.amount) > 0)),
+    m = a && (could.length ? (own.length === 1 ? own[0]! : null) : (marketBy(s, names, a[4]!) ?? slipOf(s, names, a[4]!)));
   if (!a || !m) return null;
   const have = val(s.plug.holdings.read())?.find((h) => h.where === 'wallet' && h.asset === m.base && sign(h.amount) > 0);
   if (!have) return null;
-  const make = (title: string, note: string, off: string | null, ask?: SaleAsk): Row => ({
+  const make = (title: string, note: string, off: string | null, ask?: () => SaleAsk): Row => ({
     id: 'sale',
     title,
     note,
@@ -716,7 +757,8 @@ export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
     off,
     means: `sale|${ask ? `${m.base}|${a[1] ?? a[2]}` : m.base}`,
     typed: true,
-    acts: ask ? [{ id: 'review', title: 'Review', do: { to: 'go', run: () => host.sale?.(ask) } }] : [],
+    of: [m.id],
+    acts: ask ? [{ id: 'review', title: 'Review', do: { to: 'go', run: () => host.sale?.(ask()) } }] : [],
   });
   // A screen that can't sell it says so. It never turns words about his coin into the end of a trade.
   if (!host.sale) return /\b(my|coins?)\b/i.test(text) ? make(`Sell ${m.base}`, '', 'This coin lies in your wallet. Home sells it.') : null;
@@ -742,24 +784,31 @@ export function saleLine(s: Seen, names: Shelf, text: string): Row | null {
             ? div('1', '3', 'floor')
             : div(part.replace(/\s?%/, ''), '100', 'floor');
   if (share1 && cmp(share1, '1') > 0) return make(`Sell ${m.base}`, '', 'That is more than all of it.');
-  const price = sale.look({ asset: m.base, amount: 'all' }).price,
-    amount: Dec | 'all' | null = share1
-      ? share1 === '1'
-        ? 'all'
-        : cut(mul(have.amount, share1, 'floor'))
-      : usdIn
-        ? price
-          ? cut(div(n!, price, 'floor'))
-          : null
-        : n;
+  // Dollars become coins at the price of the moment: on every change of it while he reads, and once more when he goes on to the review.
+  const count = (): { price: Dec | null; amount: Dec | 'all' | null } => {
+      const { price } = sale.look({ asset: m.base, amount: 'all' });
+      return {
+        price,
+        amount: share1
+          ? share1 === '1'
+            ? 'all'
+            : cut(mul(have.amount, share1, 'floor'))
+          : usdIn
+            ? price
+              ? cut(div(n!, price, 'floor'))
+              : null
+            : n,
+      };
+    },
+    { price, amount } = count();
   if (!amount) return make(`Sell ${m.base}`, '', 'Waiting for a fresh price.');
-  const ask: SaleAsk = { asset: m.base, amount },
-    x = sale.look(ask);
+  const x = sale.look({ asset: m.base, amount }),
+    gets = x.gets ? `about $${cash(x.gets)} to your wallet` : '';
   return make(
-    `Sell ${amount === 'all' ? 'all' : cash(amount, false, 8)} ${m.base}`,
-    x.gets ? `about $${cash(x.gets)} to your wallet` : '',
+    usdIn ? `Sell $${cash(n!)} of ${m.base}` : `Sell ${amount === 'all' ? 'all' : cash(amount, false, 8)} ${m.base}`,
+    usdIn && price && amount !== 'all' ? `${cash(amount, false, 8)} ${m.base} at ${at(m, price)}, ${gets}` : gets,
     x.problem,
-    ask,
+    () => ({ asset: m.base, amount: count().amount ?? amount }),
   );
 }
 export function swapLine(s: Seen, names: Shelf, text: string): Row | null {
@@ -785,6 +834,8 @@ export function swapLine(s: Seen, names: Shelf, text: string): Row | null {
     acts,
   });
   if (!from || !to || !give) return make('Convert', 'convert 50 usdc to hype', 'Which coin?');
+  const vague = [a[2]!, a[3]!].find((x) => asset(x) !== 'USDC' && unsure(s, names, x).length);
+  if (vague) return { ...make('Convert', '', WHICH), next: eachOf(unsure(s, names, vague), text, vague) };
   const w = daily.swap({ from, to, give }),
     stop = w.problems.find((p) => p.weight === 'stops')?.words ?? (w.draft ? null : 'Not possible right now.');
   return make(

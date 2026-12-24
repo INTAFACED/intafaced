@@ -1,0 +1,552 @@
+/** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
+import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
+import { add, mul, neg, toStep, toPixel } from '../../base/dec.ts';
+import { atExit } from '../../base/exits.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Exit, Holding, MarketId } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import { sharesOf } from '../columns/home.tsx';
+import {
+  Away,
+  HouseIs,
+  Left,
+  Sign,
+  cash,
+  day,
+  many,
+  pct,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useCol,
+  useKnown,
+  useMarket,
+  usePlug,
+  when,
+} from '../columns/kit.tsx';
+import { inWallet, sells } from '../columns/can.ts';
+import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { known, type Page } from '../columns/trail.ts';
+import { Track } from './parts.tsx';
+import { Group, Line, Tell } from './stage-parts.tsx';
+
+const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
+export function useGo(): (p: Page) => void {
+  const h = useContext(HouseIs),
+    c = useCol();
+  return (p) => h.open(c.lane, c.at, '', p);
+}
+
+export function Own({ id }: { id: string }): JSX.Element | null {
+  const plug = usePlug(),
+    a = useAsset(id),
+    go = useGo(),
+    holdings = useKnown(plug.holdings) ?? [],
+    positions = useKnown(plug.positions) ?? [];
+  if (!a) return null;
+  const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay),
+    p = positions.find((x) => a.markets.includes(x.market)),
+    can = !!a.own && a.group === 'crypto',
+    sell = sells(plug, a, mine),
+    name = a.name ?? a.symbol;
+  // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
+  const market = p?.market ?? a.main,
+    act = (w: string, page: Page, t = ''): JSX.Element => (
+      <button key={w} type="button" className={t} onClick={() => go(page)}>
+        {w}
+      </button>
+    );
+  return (
+    <>
+      <nav className="s-do" aria-label="What you can do">
+        {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
+        {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
+        {act('Long', { k: 'trade', id, market, side: 'long' }, 'up')}
+        {act('Short', { k: 'trade', id, market, side: 'short' }, 'down')}
+        <button
+          type="button"
+          className="bell"
+          aria-label="Tell me at a price"
+          title="Tell me at a price"
+          onClick={() => go({ k: 'alert', id, market })}
+        >
+          <Sign of="bell" />
+        </button>
+      </nav>
+      <div className="own">
+        <Risk a={a} />
+        {!mine.length && !p ? (
+          <p className="own-none">
+            You have nothing of {name} yet.{' '}
+            {can ? 'Buy some to own it, or trade its price in both directions.' : 'You can trade its price in both directions.'}
+          </p>
+        ) : null}
+        {mine.length ? <Has a={a} /> : null}
+        {mine.some((h) => h.where === 'wallet') && !sell ? <p className="own-none">{inWallet(a.symbol)}</p> : null}
+        {p ? <TradeCard market={p.market} a={a} /> : null}
+        <Waits a={a} />
+        <Usual a={a} />
+        <Did a={a} />
+        {a.about ? (
+          <Group name="What it is">
+            <p className="own-about">
+              {a.about[0]} {a.about[1]}
+            </p>
+          </Group>
+        ) : null}
+        <More a={a} />
+      </div>
+    </>
+  );
+}
+
+/** What may go wrong with a trade of his here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
+function Risk({ a }: { a: Asset }): JSX.Element | null {
+  useLeft();
+  const plug = usePlug(),
+    go = useGo(),
+    all = (useKnown(plug.dangers) ?? []).filter(
+      (d) =>
+        !isLeft(d) &&
+        d.market &&
+        a.markets.includes(d.market) &&
+        !d.draft &&
+        !['no stop', 'stop', 'one way', 'slip', 'away'].includes(d.kind),
+    );
+  if (!all.length) return null;
+  return (
+    <>
+      {all.map((d) => {
+        const f = d.fix;
+        return (
+          <div key={d.kind} className="risk">
+            <Sign of="warn" />
+            <p>{plain(d.words)}</p>
+            <nav>
+              {f ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    go(
+                      f.do === 'protect' && f.stop !== 'keep' && f.stop !== 'none' && f.stop !== 'entry'
+                        ? { k: 'exit', id: a.id, market: d.market!, what: 'stop', at: f.stop }
+                        : { k: 'sure', draft: f },
+                    )
+                  }
+                >
+                  {f.do === 'close'
+                    ? f.share === '0.5'
+                      ? 'Close half of it'
+                      : 'Make it smaller'
+                    : f.do === 'protect'
+                      ? 'Set a better stop'
+                      : 'Repair it'}
+                </button>
+              ) : null}
+              {mayLeave(d) ? (
+                <button type="button" className="quiet" title="Hide this until it changes" onClick={() => leave(d)}>
+                  Leave it
+                </button>
+              ) : null}
+            </nav>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** What it gained against what it was worth before that: "0.031" is +3.1 %. The price's own day says something else about a coin that was bought an hour ago. */
+export const gainOf = (worth: Dec, made: Dec): Dec | null => {
+  const before = Number(worth) - Number(made);
+  return before > 0 ? String(Number(made) / before) : null;
+};
+/** All of it was bought within the last day, so its day is shorter than the price's. */
+const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought && h.bought.at > Date.now() - 86_400_000);
+/** All of it that lies anywhere, as one figure. */
+function Has({ a }: { a: Asset }): JSX.Element {
+  const plug = usePlug(),
+    go = useGo(),
+    m = useMarket(a.main),
+    mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol && !h.onItsWay),
+    sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
+      mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
+    worth = sum((h) => h.value),
+    made = sum((h) => h.day),
+    share = worth && made ? gainOf(worth, made) : null,
+    all = sharesOf(plug),
+    whole = all.reduce((n, x) => n + x.v, 0),
+    part = whole ? ((all.find((x) => x.id === a.symbol)?.v ?? 0) / whole) * 100 : 0;
+  return (
+    <Group name="You own" more={part >= 0.1 ? `${part.toFixed(1)}% of everything you have` : ''} className="has">
+      <div className="g-lead">
+        <strong>{cash(worth)}</strong>
+        <span>
+          {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
+          {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}
+          {made ? <>{bought(mine) ? 'since you bought' : 'today'}</> : null}
+        </span>
+      </div>
+      <div className="has-where">
+        {mine.map((h) => (
+          <button key={h.where} type="button" onClick={() => go({ k: 'place', where: h.where })}>
+            <b>{many(h.amount)}</b> {a.symbol} {WHERE[h.where]}
+            {h.bought ? (
+              <span>
+                {' '}
+                bought at {priced(m, h.bought.price)}, <b className={tone(h.bought.gain)}>{cash(h.bought.gain, true)}</b>
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </Group>
+  );
+}
+
+/** An open trade on its way between its two ends. Each end says what it brings, and a press on it moves it. */
+export function TradeCard({
+  market,
+  a,
+  quiet,
+}: {
+  market: MarketId;
+  a: Asset | null;
+  /** Beside a form: only how it stands. */ quiet?: boolean;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    go = useGo(),
+    p = known(useLive(plug.positions))?.find((x) => x.market === market),
+    m = useMarket(market);
+  if (!p || !a) return null;
+  const end = (what: 'stop' | 'target', e: Exit | null): JSX.Element => {
+    const brings = atExit(e),
+      none = !e && !(what === 'stop' && p.guardsRead === 'unknown');
+    return (
+      <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market, what })}>
+        <span>
+          {what === 'stop' ? 'Stop' : 'Target'}
+          {e ? (
+            <>
+              {' '}
+              <b>{priced(m, e.trigger)}</b>
+            </>
+          ) : null}
+        </span>
+        <strong className={e ? tone(brings) : what === 'stop' && none ? 'warn' : ''}>
+          {e ? cash(brings, true) : none ? (what === 'stop' ? 'Set a stop' : 'Set a target') : 'Not known'}
+        </strong>
+        <small>
+          {e ? (
+            <>
+              <Away id={market} to={e.trigger} /> away
+            </>
+          ) : none ? (
+            what === 'stop' ? (
+              'all of it can go'
+            ) : (
+              'none yet'
+            )
+          ) : (
+            ''
+          )}
+        </small>
+      </button>
+    );
+  };
+  const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
+    <div>
+      <dt>{n}</dt>
+      <dd className={t}>{v}</dd>
+    </div>
+  );
+  return (
+    <Group
+      name={
+        <>
+          Your <span className={p.side}>{p.side}</span> {p.leverage}×
+        </>
+      }
+      more={`${many(p.size)} ${a.symbol}, ${cash(p.value).split('.')[0]}`}
+      className="t-card"
+    >
+      <div className="g-lead">
+        <strong className={tone(p.profit)}>{cash(p.profit, true)}</strong>
+        <span>
+          <b className={tone(p.share, 3)}>{pct(p.share, 1)}</b>
+        </span>
+        {quiet ? null : (
+          <nav>
+            <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } })}>
+              Close half
+            </button>
+            <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
+              Close
+            </button>
+          </nav>
+        )}
+      </div>
+      {quiet ? null : (
+        <>
+          <Track id={market} />
+          <div className="t-ends">
+            {end('stop', p.stop)}
+            {end('target', p.target)}
+          </div>
+          {p.stop || p.target ? <p className="t-from">Both are counted from where you got in, not from now.</p> : null}
+        </>
+      )}
+      <dl className="cells">
+        {cell('In at', priced(m, p.entry))}
+        {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'No price' : 'Not known')}
+        {p.carry && !quiet
+          ? cell(
+              'Next funding',
+              <>
+                <span className={tone(p.carry.amount)}>{cash(p.carry.amount, true)}</span>
+              </>,
+            )
+          : null}
+        {p.paid ? cell('It cost so far', cash(neg(add(p.paid.fees, p.paid.funding)), true)) : null}
+        {quiet || !p.carry ? null : cell('Funding comes', <Left to={p.carry.next} />)}
+        {quiet || !p.openedAt ? null : cell('Open since', when(p.openedAt))}
+      </dl>
+    </Group>
+  );
+}
+
+/** Orders and alerts, from the highest price to the lowest, with the price of now between them: the same ladder as on the chart. */
+function Waits({ a }: { a: Asset }): JSX.Element | null {
+  const plug = usePlug(),
+    m = useMarket(a.main),
+    orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
+    alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
+  const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
+    ...orders.map((o) => {
+      const at = o.price ?? o.trigger;
+      return {
+        id: o.id,
+        at,
+        el: (
+          <Line
+            key={o.id}
+            to={{ k: 'order', id: o.id }}
+            face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
+            name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
+            {...(Number(o.filled) ? { more: `${many(o.filled)} done` } : {})}
+            a={priced(m, at)}
+            b={at ? <Away id={o.market} to={at} /> : ''}
+          />
+        ),
+      };
+    }),
+    ...alerts.map((x) => ({
+      id: x.id,
+      at: x.on ? null : x.price,
+      el: (
+        <Line
+          key={x.id}
+          to={{ k: 'alert', id: a.id, market: x.market }}
+          face={<Sign of="bell" />}
+          name={
+            x.on
+              ? x.on.what === 'move'
+                ? `At a ${pct(x.on.level, 0, false)} day`
+                : x.on.what === 'funding'
+                  ? 'When holding gets dear'
+                  : 'Near liquidation'
+              : (x.note ?? 'Tells you')
+          }
+          a={x.on ? '' : priced(m, x.price)}
+          b={x.on ? '' : <Away id={x.market} to={x.price} />}
+        />
+      ),
+    })),
+  ].sort((x, y) => Number(y.at ?? -1) - Number(x.at ?? -1));
+  return all.length ? (
+    <Group name="Waits for its price" more="how far">
+      {all.map((x) => x.el)}
+    </Group>
+  ) : null;
+}
+
+/** What is usual for it, and where it stands in that now: the bar is where 8 of 10 days, weeks and months ended. */
+export const Usual = memo(function Usual({ a }: { a: Asset }): JSX.Element | null {
+  const plug = usePlug(),
+    facts = useKnown(plug.daily?.facts?.(a.id)),
+    f = useKnown(plug.daily?.board)?.rows[a.id];
+  if (!facts?.usual.length) return null;
+  const now: Record<number, Dec | null | undefined> = { 1: f?.day, 7: f?.week, 30: f?.month },
+    word: Record<number, string> = { 1: 'Day', 7: 'Week', 30: 'Month' },
+    times = Number(f?.times ?? 0);
+  return (
+    <Group
+      name="How it moves"
+      more={times ? (times >= 1.5 ? `today ${times.toFixed(1)} times a usual day` : 'today like any day') : ''}
+      className="usual"
+    >
+      {facts.usual.map((u) => {
+        const lo = toPixel(u.low),
+          hi = toPixel(u.high),
+          v = now[u.days],
+          n = v === null || v === undefined ? null : Number(v),
+          reach = Math.max(Math.abs(lo), Math.abs(hi), Math.abs(n ?? 0)) * 1.06,
+          at = (x: number): number => 50 + (x / reach) * 50,
+          out = n !== null && (n < lo || n > hi);
+        return (
+          <div key={u.days} title={`8 of 10 ended between ${pct(u.low, 1)} and ${pct(u.high, 1)}`}>
+            <span>{word[u.days] ?? `${u.days} days`}</span>
+            <i className="u-way">
+              <i className="u-band" style={{ left: `${at(lo)}%`, right: `${100 - at(hi)}%` }} />
+              <i className="u-zero" />
+              {n === null ? null : <i className={`u-now${out ? ' out' : ''}`} style={{ left: `${at(n)}%` }} />}
+            </i>
+            <b className={tone(v, 4)}>{pct(v, 1)}</b>
+          </div>
+        );
+      })}
+      <p>The bar is where 8 of 10 ended.</p>
+    </Group>
+  );
+});
+
+/** What this much of it usually does in a day, a week and a month, in dollars and on one scale, so that he sees what waiting means before he pays. */
+export function Could({
+  a,
+  worth,
+  short,
+}: {
+  a: Asset;
+  worth: Dec;
+  /** It earns when the price falls. */ short?: boolean;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    facts = useKnown(plug.daily?.facts?.(a.id));
+  if (!facts?.usual.length || !Number(worth)) return null;
+  const word: Record<number, string> = { 1: 'In a day', 7: 'In a week', 30: 'In a month' },
+    rows = facts.usual.map((u) => {
+      const lo = mul(worth, u.low, 'half-up'),
+        hi = mul(worth, u.high, 'half-up');
+      return { days: u.days, lo: short ? neg(hi) : lo, hi: short ? neg(lo) : hi };
+    }),
+    most = Math.max(1e-9, ...rows.flatMap((r) => [Math.abs(Number(r.lo)), Math.abs(Number(r.hi))]));
+  return (
+    <Group
+      name={`What ${cash(Number(worth) >= 100 ? toStep(worth, '1', 'half-up') : worth).replace(/\.00$/, '')} could do`}
+      more="8 of 10 times"
+      className="could"
+    >
+      {rows.map((r) => (
+        <div key={r.days}>
+          <span>{word[r.days] ?? `In ${r.days} days`}</span>
+          <b className={tone(r.lo)}>{cash(r.lo, true)}</b>
+          <i>
+            <i className="down" style={{ width: `${(Math.max(0, -Number(r.lo)) / most) * 50}%` }} />
+            <i className="up" style={{ width: `${(Math.max(0, Number(r.hi)) / most) * 50}%` }} />
+          </i>
+          <b className={tone(r.hi)}>{cash(r.hi, true)}</b>
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+/** Whole dollars from a hundred on. Below it the cents count. */
+const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? cash(d, true).split('.')[0]! : cash(d, true));
+/** Every trade that is over, as one small bar: up when it won. */
+function Did({ a }: { a: Asset }): JSX.Element | null {
+  const plug = usePlug(),
+    did = useKnown(plug.daily?.did?.(a.id)),
+    all = useKnown(plug.trades),
+    trades = useMemo(() => (all ?? []).filter((t) => a.markets.includes(t.market)), [all, a]);
+  if (!did?.trades) return null;
+  const bars = trades.slice(0, 32).reverse(),
+    most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result))));
+  return (
+    <Group name="What it made you" more={`${did.trades} ended, ${did.won} won`} className="did">
+      <div className="g-lead">
+        <strong className={tone(did.closed)}>{cash(did.closed, true)}</strong>
+        <span>
+          {did.best ? (
+            <>
+              best <b className={tone(did.best)}>{rough(did.best)}</b>
+            </>
+          ) : null}
+          {did.worst ? (
+            <>
+              worst <b className={tone(did.worst)}>{rough(did.worst)}</b>
+            </>
+          ) : null}
+        </span>
+      </div>
+      {bars.length > 2 ? (
+        <div className="did-bars" aria-hidden>
+          {bars.map((t) => {
+            const v = Number(t.result),
+              h = Math.max(6, Math.sqrt(Math.abs(v) / most) * 100);
+            return (
+              <i
+                key={t.id}
+                title={`${t.side === 'long' ? 'Long' : 'Short'} ${many(t.size, 4)}, ${when(t.closedAt)}: ${cash(t.result, true)}`}
+                className={v < 0 ? 'down' : 'up'}
+              >
+                <b style={{ height: `${h / 2}%` }} />
+              </i>
+            );
+          })}
+        </div>
+      ) : null}
+      <div className="did-list">
+        {trades.slice(0, 12).map((t) => (
+          <Tell
+            key={t.id}
+            name={
+              <>
+                {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
+                <small>{t.ended === 'by hand' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+              </>
+            }
+            was={when(t.closedAt)}
+          >
+            <span className={tone(t.result)}>{cash(t.result, true)}</span>
+          </Tell>
+        ))}
+      </div>
+    </Group>
+  );
+}
+/** What else is known of it. */
+function More({ a }: { a: Asset }): JSX.Element | null {
+  const plug = usePlug(),
+    m = useMarket(a.main),
+    f = useKnown(plug.daily?.board)?.rows[a.id],
+    facts = useKnown(plug.daily?.facts?.(a.id)),
+    on = (t: number): string => `${day(t)} ${new Date(t).getFullYear()}`;
+  if (!f) return null;
+  return (
+    <Group name="Its past" className="past">
+      {f.top ? (
+        <Tell name="Highest ever" was={on(f.top.at)}>
+          {priced(m, f.top.price)}
+        </Tell>
+      ) : null}
+      {facts?.best ? (
+        <Tell name="Best day" was={on(facts.best.at)}>
+          <span className="up">{pct(facts.best.change, 1)}</span>
+        </Tell>
+      ) : null}
+      {facts?.worst ? (
+        <Tell name="Worst day" was={on(facts.worst.at)}>
+          <span className="down">{pct(facts.worst.change, 1)}</span>
+        </Tell>
+      ) : null}
+      {f.carry ? (
+        <Tell name="A long of $1,000 pays" was="a day">
+          <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span>
+        </Tell>
+      ) : null}
+      {f.listed ? <Tell name="Trades here since">{on(f.listed)}</Tell> : null}
+    </Group>
+  );
+}

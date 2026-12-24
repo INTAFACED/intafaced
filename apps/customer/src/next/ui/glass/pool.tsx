@@ -1,0 +1,273 @@
+/** The liquid behind the page, and the two kinds of glass on it: a pane that lies in the liquid, and a sheet that floats above the page. */
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
+import { Ghost } from './ghost.ts';
+import { Liquid, type Pane as Drawn } from './liquid.ts';
+import { look, useLook } from './tone.ts';
+
+interface Pool {
+  liquid: Liquid | null;
+  /** Something moves: the panes are measured at every picture for that long. */ stir(ms?: number): void;
+  add(el: HTMLElement, look: Look): () => void;
+}
+interface Look {
+  r: number;
+  dark: number;
+  tint: readonly [number, number, number, number];
+  lift: number;
+  edge: number;
+}
+const PoolIs = createContext<Pool>({ liquid: null, stir: () => {}, add: () => () => {} });
+export const usePool = (): Pool => useContext(PoolIs);
+
+/** So long a new pane comes up, the last of them included. */
+const RISES = 1000;
+/** `long`: the canvas is as tall as what scrolls in it, so glass and letters move as one. */
+export function Pool({ calm = 0, long, children }: { calm?: number; long?: boolean; children: ReactNode }): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    made = useRef<Liquid | null>(null),
+    sizes = useRef<ResizeObserver | null>(null),
+    until = useRef(0),
+    looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
+    [bare, setBare] = useState(false);
+  const pool = useMemo<Pool>(() => {
+    const stir = (ms = 700): void => {
+      until.current = Math.max(until.current, performance.now() + ms);
+      made.current?.wake();
+    };
+    return {
+      get liquid() {
+        return made.current;
+      },
+      stir,
+      add: (el, look) => {
+        looks.current.set(el, { ...look, since: looks.current.get(el)?.since ?? performance.now() });
+        sizes.current?.observe(el);
+        stir(RISES);
+        return () => {
+          looks.current.delete(el);
+          sizes.current?.unobserve(el);
+          made.current?.panes.delete(el);
+          made.current?.touch();
+        };
+      },
+    };
+  }, []);
+  useLayoutEffect(() => {
+    let l: Liquid;
+    try {
+      l = new Liquid(ink.current!);
+    } catch {
+      setBare(true);
+      return;
+    }
+    made.current = l;
+    l.tone(look.read());
+    const seed = new URLSearchParams(location.search).get('t');
+    if (seed) l.seed = Number(seed);
+    const read = (): void => {
+      const at = ink.current!.getBoundingClientRect(),
+        z = at.width ? ink.current!.clientWidth / at.width : 1,
+        now = performance.now();
+      // How far a pane has come up is asked only while it comes up: that question costs more than where it stands.
+      for (const [el, { since, ...k }] of looks.current) {
+        const b = el.getBoundingClientRect(),
+          on = now - since > RISES ? 1 : Number(getComputedStyle(el).getPropertyValue('--on') || 1);
+        const was = l.panes.get(el),
+          next: Drawn = { x: (b.x - at.x) * z, y: (b.y - at.y) * z, w: b.width * z, h: b.height * z, on, ...k };
+        if (
+          !was ||
+          was.x !== next.x ||
+          was.y !== next.y ||
+          was.w !== next.w ||
+          was.h !== next.h ||
+          was.on !== next.on ||
+          was.tint !== next.tint ||
+          was.r !== next.r ||
+          was.dark !== next.dark
+        ) {
+          l.panes.set(el, next);
+          l.touch();
+        }
+      }
+    };
+    // A list fades out at its foot only while something lies below it: the fade is a layer of its own, drawn again with every picture of the liquid.
+    const cut = (el: Element): void => {
+        const more = el.scrollHeight - el.clientHeight - el.scrollTop > 11;
+        if (more !== el.hasAttribute('data-cut')) el.toggleAttribute('data-cut', more);
+      },
+      cuts = (): void => {
+        for (const el of looks.current.keys()) for (const x of el.getElementsByClassName('list')) cut(x);
+      };
+    let last = 0,
+      slow = 0;
+    l.measure = () => {
+      const now = performance.now(),
+        moves = now < until.current;
+      if (!moves && now - last < 1000) return false;
+      last = now;
+      read();
+      if (!moves || now - slow > 250) {
+        slow = now;
+        cuts();
+      }
+      return moves;
+    };
+    // While the hand scrolls, types or drags, the liquid stands still: the machine belongs to the hand.
+    const wheel = (): void => l.rest(260),
+      scroll = (e: Event): void => {
+        l.rest(260);
+        if (e.target instanceof Element && e.target.classList.contains('list')) cut(e.target);
+      },
+      key = (e: KeyboardEvent): void => {
+        if (e.target instanceof HTMLInputElement) l.rest(420);
+      },
+      drag = (e: PointerEvent): void => {
+        if (e.buttons) l.rest(260);
+      };
+    const quiet = { capture: true, passive: true } as const;
+    document.addEventListener('wheel', wheel, quiet);
+    document.addEventListener('scroll', scroll, quiet);
+    document.addEventListener('keydown', key, quiet);
+    document.addEventListener('pointermove', drag, quiet);
+    const o = new ResizeObserver(() => pool.stir(500));
+    o.observe(document.documentElement);
+    if (ink.current!.parentElement) o.observe(ink.current!.parentElement);
+    // One card that grows moves the ones below it, so the glass follows in the same moment.
+    const each = (sizes.current = new ResizeObserver(() => pool.stir(120)));
+    for (const el of looks.current.keys()) each.observe(el);
+    return () => {
+      document.removeEventListener('wheel', wheel, quiet);
+      document.removeEventListener('scroll', scroll, quiet);
+      document.removeEventListener('keydown', key, quiet);
+      document.removeEventListener('pointermove', drag, quiet);
+      o.disconnect();
+      each.disconnect();
+      sizes.current = null;
+      l.close();
+      made.current = null;
+    };
+  }, [pool]);
+  useEffect(
+    () =>
+      look.watch(() => {
+        made.current?.tone(look.read());
+        pool.stir(200);
+      }),
+    [pool],
+  );
+  useEffect(() => {
+    if (made.current) {
+      made.current.calm = calm;
+      made.current.touch();
+    }
+  }, [calm]);
+  return (
+    <PoolIs.Provider value={pool}>
+      <canvas ref={ink} className={`pool${long ? ' long' : ''}${bare ? ' bare' : ''}`} aria-hidden />
+      {children}
+    </PoolIs.Provider>
+  );
+}
+
+const NONE = [0, 0, 0, 0] as const;
+/** `needs`: this glass carries the tone's own colour, because something needs the person. */
+interface PaneProps extends Partial<Look> {
+  needs?: boolean;
+  as?: 'section' | 'nav' | 'div' | 'header';
+  className?: string;
+  style?: CSSProperties;
+  label?: string;
+  children?: ReactNode;
+}
+export function Pane({
+  as: As = 'section',
+  className = '',
+  style,
+  label,
+  children,
+  needs,
+  r = 10,
+  dark = 0.36,
+  tint,
+  lift = 20,
+  edge = 17,
+}: PaneProps): JSX.Element {
+  const el = useRef<HTMLElement>(null),
+    pool = usePool(),
+    l = useLook(),
+    R = r * l.k,
+    own = needs ? l.needs : (tint ?? NONE);
+  useLayoutEffect(() => pool.add(el.current!, { r: R, dark, tint: own, lift, edge }), [pool, R, dark, own, lift, edge]);
+  return (
+    <As ref={el as never} className={`pane ${className}`} style={{ borderRadius: R, ...style }} aria-label={label}>
+      {children}
+    </As>
+  );
+}
+
+/** Glass over letters. Its ground is a small picture of what lies under it (ghost.ts); a browser that can't draw one, or has no liquid, frosts by itself. */
+const draws = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+const OWN: CSSProperties = { backdropFilter: 'none', isolation: 'isolate' };
+export function useLens<E extends HTMLElement>(
+  corner: number,
+  edge = 22,
+  bend = 46,
+): { ref: React.RefObject<E | null>; filter: JSX.Element | null; style: CSSProperties } {
+  const ref = useRef<E>(null),
+    k = useLook().k,
+    own = draws && !!usePool().liquid;
+  return { ref, filter: own ? <Ground edge={edge} bend={bend} /> : null, style: { borderRadius: corner * k, ...(own ? OWN : {}) } };
+}
+function Ground({ edge, bend }: { edge: number; bend: number }): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null),
+    pool = usePool();
+  useLayoutEffect(() => {
+    const l = pool.liquid,
+      sheet = ink.current!.parentElement!;
+    if (!l) return;
+    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend),
+      paint = (): void => g.paint(),
+      free = l.cover();
+    g.place();
+    l.after.add(paint);
+    l.touch();
+    // The letters take longer than the liquid, so they come a picture later, and once more when the page behind has settled.
+    const marks = (): void => {
+        g.letters();
+        l.touch();
+      },
+      timers = [setTimeout(marks, 0), setTimeout(marks, 620)];
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const o = new ResizeObserver(() => {
+      if (!g.place()) return;
+      l.redraw();
+      clearTimeout(late);
+      late = setTimeout(marks, 60);
+    });
+    o.observe(sheet);
+    return () => {
+      free();
+      o.disconnect();
+      l.after.delete(paint);
+      clearTimeout(late);
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [pool, edge, bend]);
+  return (
+    <>
+      <canvas ref={ink} className="ghost" aria-hidden />
+      <i className="ghost" aria-hidden />
+    </>
+  );
+}

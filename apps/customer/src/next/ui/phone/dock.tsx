@@ -1,0 +1,561 @@
+/**
+ * The dock: one piece of glass under the thumb. The line that takes what you type or say, and the four rooms. When the page is pushed up it
+ * draws together to one row and lets the page be seen; when the page comes down again it opens. While somebody types it grows upwards with
+ * what the words mean, and the page behind it shows what they would do before anything is sent.
+ */
+import { isZero } from '../../base/dec.ts';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
+import type { MarketId, Plug } from '../../plug.ts';
+import { sells } from '../columns/can.ts';
+import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
+import { baseOf, coinOf, idOf, known, needs, type Page } from '../columns/trail.ts';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
+import { Track } from '../glass/parts.tsx';
+import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
+import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
+import { PRESSES } from './home.tsx';
+import { Lens } from './lens.tsx';
+import { useKeyboard, type Open } from './opens.ts';
+
+export type Room = 'home' | 'markets' | 'money' | 'activity';
+export const ROOMS: readonly (readonly [Room, string, string])[] = [
+  ['home', 'Home', 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4'],
+  ['markets', 'Markets', 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800'],
+  ['money', 'Money', 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2'],
+  ['activity', 'Activity', 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3'],
+];
+
+export function Dock({
+  plug,
+  open,
+  under,
+  here,
+  room,
+  visit,
+  box,
+}: {
+  plug: Plug;
+  open: Open;
+  /** A sheet lies over it. */ under: boolean;
+  here: MarketId | null;
+  room: Room;
+  visit(r: Room): void;
+  box: RefObject<HTMLDivElement | null>;
+}): JSX.Element {
+  const field = useRef<HTMLInputElement>(null),
+    list = useRef<HTMLDivElement>(null),
+    hereRef = useRef(here),
+    [high, setHigh] = useState(0),
+    house = useRef(useContext(HouseIs));
+  hereRef.current = here;
+  house.current = useContext(HouseIs);
+  const cmd = useMemo(() => {
+    let caught: Page | null = null,
+      looking = false;
+    // Whatever the line opens, the words are gone from it, and they don't come back when it is touched again.
+    const clear = (): void => {
+      if (!c.read().open) c.open();
+      c.type('');
+    };
+    const to = (p: Page): void => {
+      if (looking) caught = p;
+      else {
+        open(p, 99);
+        field.current?.blur();
+        clear();
+      }
+    };
+    const places: Place[] = (
+      [
+        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
+        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['markets', 'Markets', 'prices coins', { k: 'markets' }],
+        ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
+        ['people', 'Send money', 'pay transfer', { k: 'people' }],
+        ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
+        ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
+        ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
+        ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+      ] as [string, string, string, Page][]
+    ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    const c = new Command(plug, {
+      tells: true,
+      owns: true,
+      here: () => hereRef.current,
+      open: (m: MarketId) => to(coinOf(plug, m)),
+      places,
+      review: (draft) => to({ k: 'sure', draft }),
+      money: (draft) => to({ k: 'suremoney', draft }),
+      sale: (ask) => to({ k: 'suresell', ask }),
+      told: (words, good) => to({ k: 'told', words, good }),
+      visit: (v) => {
+        if (v.market) to(coinOf(plug, v.market));
+        else if (v.room === 'money') to({ k: 'worth' });
+        else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
+        else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);
+        else
+          to({
+            k: 'told',
+            words:
+              v.room === 'desk' ? 'The desk needs a big screen. Here you trade from each coin’s own page.' : 'This has no page here yet.',
+            good: false,
+          });
+      },
+    });
+    const lead = (r: Found | undefined): Page | null => {
+      if (!r || r.gone) return null;
+      const t = r.thing;
+      // A general answer is read, not run.
+      if (r.id.startsWith('topic:')) {
+        const x = plug.rest?.find(r.title).find((y) => `topic:${y.id}` === r.id);
+        return x ? { k: 'told', words: x.text.join(' '), good: true } : null;
+      }
+      if (t.is === 'market') return coinOf(plug, t.market.id);
+      if (t.is === 'position') return coinOf(plug, t.position.market);
+      if (t.is === 'trade') return coinOf(plug, t.trade.market);
+      if (t.is === 'order') return { k: 'order', id: t.order.id };
+      if (t.is === 'danger')
+        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+      if (t.is === 'place') {
+        caught = null;
+        looking = true;
+        try {
+          t.place.go();
+        } finally {
+          looking = false;
+        }
+        return caught;
+      }
+      // An alert that is there already, or misses its price, opens on its own page.
+      if (r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
+      if (r.off) return null;
+      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
+      const d = r.do ?? r.acts?.[0]?.do;
+      if (d?.to === 'review') return { k: 'sure', draft: d.draft };
+      if (d?.to === 'go') {
+        looking = true;
+        caught = null;
+        try {
+          d.run();
+        } finally {
+          looking = false;
+        }
+        return caught;
+      }
+      return null;
+    };
+    return { c, lead, clear };
+  }, [plug, open]);
+  const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
+    [focus, setFocus] = useState(false),
+    times = useContext(HouseIs).times!,
+    would = useContext(WouldIs);
+  // Words that are exactly the name of a page open that page, whatever else they could mean.
+  const said = typed.text.trim().toLowerCase(),
+    exact = said ? typed.rows.findIndex((r) => r.thing.is === 'place' && r.title.toLowerCase() === said) : -1,
+    first = typed.rows.findIndex((r) => !endsHere(r)),
+    at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
+    on = typed.rows[at];
+  // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
+  const told = useMemo(
+    () =>
+      exact >= 0 || !typed.open
+        ? null
+        : asked(
+            plug,
+            typed.text,
+            typed.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line')),
+          ),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the answer belongs to the words that were typed
+    [typed.open, typed.text, typed.rows],
+  );
+  const move = typed.open && !told ? whatIf(typed.text) : null,
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the box itself is new at every draw; the line that is chosen is what counts
+    lead = useMemo(() => (on && said && !told && move === null ? cmd.lead(on) : null), [on, said, told, move]),
+    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
+    key = page ? JSON.stringify(page) : '';
+  useEffect(() => {
+    would.say(page ? wouldOf(plug, page) : null);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another line that is chosen makes another answer
+  }, [key, plug, would]);
+  const stays = useRef(false);
+  useEffect(() => {
+    if (move === null) return;
+    times.line.put({ is: 'if', move }, true);
+    return () => {
+      if (!stays.current) times.line.now();
+      stays.current = false;
+    };
+  }, [move, times]);
+  // Home shows the answer in its total and its line, so it comes back to them, and goes back to where it was.
+  const answers = !!page || move !== null;
+  useEffect(() => {
+    if (!answers || room !== 'home') return;
+    const el = document.querySelector<HTMLElement>('.ph .room'),
+      was = el?.scrollTop ?? 0;
+    if (!el || was < 8) return;
+    el.scrollTo({ top: 0, behavior: 'smooth' });
+    return () => {
+      if (!stays.current) el.scrollTo({ top: was, behavior: 'smooth' });
+    };
+  }, [answers, room]);
+  const leave = (): void => {
+    cmd.clear();
+    field.current?.blur();
+  };
+  const take = (r: Found | undefined): void => {
+    if (told && r === on) {
+      const to = leadsTo(told);
+      if (to) {
+        open(to[1], 99);
+        leave();
+      }
+      return;
+    }
+    if (move !== null && r === on) {
+      stays.current = true;
+      leave();
+      return;
+    }
+    if (!r) return;
+    const p = cmd.lead(r);
+    if (p) {
+      open(p, 99);
+      leave();
+    } else cmd.c.run(r);
+  };
+  // The keyboard pushes the line up instead of covering it.
+  const kb = useKeyboard(),
+    one = !!told || move !== null || !!page,
+    rows =
+      !typed.open || !typed.text
+        ? []
+        : one
+          ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
+          : typed.rows.filter((r) => !endsHere(r)).slice(0, 8),
+    up = focus || (typed.open && !!typed.text);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) {
+      setHigh(0);
+      return;
+    }
+    const read = (): void => setHigh(el.offsetHeight + 11);
+    read();
+    const o = new ResizeObserver(read);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [up]);
+  const now = ROOMS.findIndex(([r]) => r === room),
+    wake = (): void => {
+      delete box.current?.dataset['small'];
+    };
+  return (
+    <>
+      <div
+        className={`found-veil${up ? ' on' : ''}${answers ? ' clear' : ''}`}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          leave();
+        }}
+      />
+      <div
+        className={`dock float${under ? ' under' : ''}${up ? ' typing' : ''}`}
+        inert={under}
+        style={
+          {
+            transform: kb ? `translate3d(0,${-kb}px,0)` : undefined,
+            '--see': `${Math.round(window.visualViewport?.height ?? innerHeight)}px`,
+            '--high': `${high}px`,
+            '--at': now,
+          } as CSSProperties
+        }
+      >
+        <Lens />
+        {up ? (
+          <div className="found nodrag">
+            <div className="found-in" ref={list}>
+              {told ? (
+                <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
+                  <ToldSum x={told} />
+                </Answer>
+              ) : move !== null ? (
+                <Answer
+                  title={`If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
+                    .toFixed(1)
+                    .replace('.0', '')}%`}
+                  go="Keep it so"
+                  press={() => take(on)}
+                  foot="Nothing happens to your money. This is only a look."
+                >
+                  <WhatSum move={move} />
+                </Answer>
+              ) : page && on ? (
+                <Answer
+                  face={
+                    page.k === 'sure' && 'market' in page.draft && page.draft.market ? (
+                      <Face of={baseOf(plug, page.draft.market)} />
+                    ) : page.k === 'suresell' ? (
+                      <Face of={page.ask.asset} />
+                    ) : (
+                      <RowFace r={on} />
+                    )
+                  }
+                  title={plain(on.title)}
+                  go="Review"
+                  press={() => take(on)}
+                  foot="Nothing is sent yet."
+                >
+                  {page.k === 'sure' ? (
+                    <>
+                      <After />
+                      <DraftSum draft={page.draft} />
+                    </>
+                  ) : (
+                    <MoneySum page={page} />
+                  )}
+                </Answer>
+              ) : null}
+              {rows.length ? (
+                rows.map((r) => <FoundRow key={r.id} r={r} on={!one && r === on} press={() => take(r)} />)
+              ) : one ? null : typed.text ? (
+                <p className="words">
+                  {typed.hint ?? (typed.loading ? 'Reading…' : 'I don’t understand that yet. Say it like “close half of btc”.')}
+                </p>
+              ) : (
+                <Ideas
+                  plug={plug}
+                  say={(t) => {
+                    if (!cmd.c.read().open) cmd.c.open();
+                    cmd.c.type(t);
+                    field.current?.focus();
+                  }}
+                  go={(p) => {
+                    open(p, -1);
+                    field.current?.blur();
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        ) : null}
+        <label className="say">
+          <Sign of="find" />
+          <span className="type">
+            <input
+              ref={field}
+              value={typed.text}
+              enterKeyHint="go"
+              placeholder="Search, or say it: “close half of btc”"
+              aria-label="Search or say what to do"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onFocus={() => {
+                setFocus(true);
+                if (!cmd.c.read().open) cmd.c.open();
+              }}
+              onBlur={() => setTimeout(() => setFocus(false), 60)}
+              onChange={(e) => {
+                if (!cmd.c.read().open) cmd.c.open();
+                cmd.c.type(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  take(on);
+                }
+              }}
+            />
+          </span>
+          {typed.text ? (
+            <button
+              type="button"
+              className="clear"
+              aria-label="Clear"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                cmd.c.type('');
+              }}
+            >
+              <Sign of="shut" />
+            </button>
+          ) : null}
+        </label>
+        <nav className="rooms" aria-label="Rooms">
+          <i />
+          {ROOMS.map(([r, w, d], i) => (
+            <button
+              key={r}
+              type="button"
+              aria-current={r === room ? 'page' : undefined}
+              style={{ '--i': i } as CSSProperties}
+              onClick={() => {
+                if (r === room && box.current?.dataset['small'] !== undefined) wake();
+                else {
+                  wake();
+                  visit(r);
+                }
+              }}
+            >
+              <svg viewBox="0 0 18 18" aria-hidden>
+                <path d={d} />
+              </svg>
+              <small>{w}</small>
+            </button>
+          ))}
+        </nav>
+      </div>
+    </>
+  );
+}
+
+/** Before anything is typed: the four things done most, and what one could say, with the person's own coins and people in it. */
+function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page): void }): JSX.Element {
+  const lines = useMemo(() => {
+    const trade = [...(known(plug.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value))[0],
+      coin = [...(known(plug.holdings.read()) ?? [])]
+        .filter((h) => {
+          const x = h.asset === 'USDC' ? null : known(plug.daily?.asset(h.asset).read());
+          return !!x && sells(plug, x, [h]);
+        })
+        .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0))[0],
+      who = known(plug.money?.people.read())?.find((x) => x.name)?.name,
+      quote = known(plug.quotes.read())?.['BTC-PERP']?.mark,
+      out: [string, string][] = [];
+    if (trade) out.push([`close half of ${baseOf(plug, trade.market).toLowerCase()}`, 'a part of your trade']);
+    if (who) out.push([`send 20 to ${who.toLowerCase()}`, 'money to a person']);
+    if (coin) out.push([`sell half of my ${(coin.name ?? coin.asset).toLowerCase()}`, 'a coin you own']);
+    if (quote) out.push([`tell me when btc hits ${Math.round((Number(quote) * 1.04) / 500) * 500}`, 'an alert']);
+    const ask = known(plug.rest?.asks.read())?.find((x) => /fees|liquidation/i.test(x));
+    out.push(ask ? [ask.replace(/\?$/, '').toLowerCase(), 'a question about your money'] : ['nvidia', 'any coin, share or metal']);
+    return out;
+  }, [plug]);
+  return (
+    <>
+      <div className="quick">
+        {PRESSES.map(([w, s, p]) => (
+          <button key={w} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => go(p)}>
+            <Sign of={s} />
+            {w}
+          </button>
+        ))}
+      </div>
+      {lines.map(([t, w]) => (
+        <button key={t} type="button" className="fr idea" onPointerDown={(e) => e.preventDefault()} onClick={() => say(t)}>
+          <Sign of="go" />
+          <span className="fn">
+            <b>{t}</b>
+            <small>{w}</small>
+          </span>
+        </button>
+      ))}
+    </>
+  );
+}
+/** What the sentence means, in its own few figures. The one bright press leads to the review, never past it. */
+function Answer({
+  face,
+  title,
+  go,
+  press,
+  foot,
+  children,
+}: {
+  face?: ReactNode;
+  title: string;
+  go: string | null;
+  press(): void;
+  foot: string;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <div className="ans">
+      <div className="ans-top">
+        {face}
+        <b>{title}</b>
+        {go ? (
+          <button type="button" className="ans-go" onPointerDown={(e) => e.preventDefault()} onClick={press}>
+            {go}
+          </button>
+        ) : null}
+      </div>
+      {children}
+      {foot ? <p className="ans-foot">{foot}</p> : null}
+    </div>
+  );
+}
+/** The trade as it would stand between its stop and its target. */
+function After(): JSX.Element | null {
+  const id = useWould((t) => t.trades.keys().next().value ?? null),
+    t = useWould((x) => (id ? (x.trades.get(id) ?? null) : null));
+  if (!id || !t || isZero(t.size) || (!t.stop && !t.target)) return null;
+  return (
+    <div className="ans-track">
+      <Track id={id} would={t} />
+    </div>
+  );
+}
+function RowFace({ r }: { r: Found }): JSX.Element {
+  const t = r.thing,
+    m = 'market' in t ? t.market : null;
+  return m ? (
+    <Face of={m.base} share={m.group === 'stock'} />
+  ) : (
+    <Sign
+      of={
+        /^(money|sale|move)/.test(r.id)
+          ? 'between'
+          : /alert/i.test(r.title)
+            ? 'bell'
+            : t.is === 'line'
+              ? 'check'
+              : t.is === 'place'
+                ? 'go'
+                : 'line'
+      }
+    />
+  );
+}
+function FoundRow({ r, on, press }: { r: Found; on: boolean; press(): void }): JSX.Element {
+  const t = r.thing;
+  return (
+    <button
+      type="button"
+      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}`}
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={press}
+    >
+      <RowFace r={r} />
+      <span className="fn">
+        <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{r.title}</b>
+        {r.note || r.off ? <small>{r.off ?? r.note}</small> : null}
+      </span>
+      {t.is === 'market' ? (
+        <span className="fp">
+          <b>
+            <Price id={t.market.id} />
+          </b>
+          <small>
+            <Moved id={t.market.id} />
+          </small>
+        </span>
+      ) : null}
+    </button>
+  );
+}

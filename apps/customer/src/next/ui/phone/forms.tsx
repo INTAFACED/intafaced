@@ -1,0 +1,1564 @@
+/**
+ * The phone's own forms. One amount, typed or picked (25, 50, 75 %, the most); a stop or a target dragged on a small chart or picked by distance;
+ * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
+ * engine exactly what the desktop's forms ask, and nothing goes out without the review.
+ */
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { did } from '../../base/command/did.ts';
+import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { atStop, atTarget } from '../../base/exits.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
+import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
+import type { Mark } from '../columns/chart.tsx';
+import { COIN_NOW, buysWith, coinWaits } from '../columns/can.ts';
+import { useMarks } from '../columns/coin.tsx';
+import {
+  Away,
+  Face,
+  Moved,
+  Price,
+  Sign,
+  cash,
+  many,
+  pct,
+  priced,
+  stepOf,
+  tone,
+  useAsset,
+  useKnown,
+  useMarket,
+  usePlug,
+  useStep,
+  type Step,
+} from '../columns/kit.tsx';
+import { plainly } from '../columns/number.ts';
+import { known } from '../columns/trail.ts';
+import { lies } from '../glass/sums.tsx';
+import { PhoneCandles } from './candles.tsx';
+import { Finger } from './finger.tsx';
+import { useOpens, useTyping } from './opens.ts';
+import { placeOf } from './place.ts';
+import { tick } from './touch.ts';
+
+/** The chart draws a grip on the line that can be dragged; the finger itself is read around it. */
+const GRIP = (): void => {};
+const NEVER: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+const SHARES = [
+  ['25%', '0.25'],
+  ['50%', '0.5'],
+  ['75%', '0.75'],
+  ['Max', '1'],
+] as const;
+const worst = <P extends { weight: string; words: string }>(all: readonly P[] | undefined): P | undefined =>
+  all?.find((p) => p.weight === 'stops') ?? all?.[0];
+const good = (t: string): Dec | null => {
+  const x = plainly(t.replace(/[$\s]/g, ''));
+  return isDec(x) && cmp(x, '0') > 0 ? x : null;
+};
+/** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
+export const exact = (x: Dec): string => {
+  const n = places(x);
+  return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
+};
+
+/**
+ * What stands in a field while it is typed in, and what it means. The person's own signs stay until they leave it. Half the world's iPhones have
+ * a comma on this keyboard and no point, so "12,345" may be twelve and a bit: `small` says when only that fits, from the two ways to read it.
+ */
+type Small = (thousands: Dec, decimals: Dec) => boolean;
+function useTyped(
+  value: string,
+  set: (t: string) => void,
+  small?: Small,
+): { value: string; onChange(e: ChangeEvent<HTMLInputElement>): void; left(): void } {
+  const [raw, hear] = useState<string | null>(null),
+    read = (t: string): string => {
+      const x = /^([1-9]\d{0,2}),(\d{3})$/.exec(t),
+        d = x ? `${x[1]}.${x[2]}` : '';
+      return x && small?.(`${x[1]}${x[2]}`, d) ? d : plainly(t);
+    };
+  return {
+    value: raw !== null && read(raw) === value ? raw : value,
+    onChange: (e) => {
+      const t = e.target.value.replace(/[^\d.,]/g, '');
+      hear(t);
+      set(read(t));
+    },
+    left: () => hear(null),
+  };
+}
+/** An amount of a coin: more than there is can't be meant, unless it is a round thousand. */
+const within =
+  (have: Dec | null | undefined): Small =>
+  (big, d) =>
+    !!have && !d.endsWith('.000') && cmp(big, have) > 0;
+/** A price: the way to read it that is nearer to the price of now. */
+const nearer =
+  (mark: Dec | null | undefined): Small =>
+  (big, d) => {
+    const m = mark ? toPixel(mark) : 0;
+    return m > 0 && Math.abs(Math.log(Number(d) / m)) < Math.abs(Math.log(Number(big) / m));
+  };
+
+// ---------------------------------------------------------------- the pieces
+function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: string; market?: MarketId | null }): JSX.Element {
+  return (
+    <div className="c-head f-head">
+      <span className="c-face">{face}</span>
+      <span className="c-name">
+        <b>{name}</b>
+        <small>{sub}</small>
+      </span>
+      {market ? (
+        <span className="c-price">
+          <b>
+            <Price live id={market} />
+          </b>
+          <small>
+            <Moved live id={market} /> today
+          </small>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+/** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
+function Amount({
+  label,
+  text,
+  set,
+  unit,
+  share,
+  pick,
+  shares = SHARES,
+  means,
+  wrong,
+  have,
+}: {
+  label: string;
+  text: string;
+  set(t: string): void;
+  unit: string;
+  share: string | null;
+  pick(s: string | null): void;
+  shares?: readonly (readonly [string, string])[];
+  means?: string | null;
+  wrong?: string | null;
+  /** How much there is of it, when it is a coin. */ have?: Dec | null;
+}): JSX.Element {
+  const ref = useRef<HTMLInputElement>(null),
+    n = useTyped(text, set, within(have));
+  return (
+    <>
+      <label className={`f-amount${wrong ? ' wrong' : ''}`}>
+        <span>{label}</span>
+        <input
+          ref={ref}
+          value={share ? '' : n.value}
+          placeholder={share ? (means ?? '…') : '0'}
+          data-meant={share ? '' : undefined}
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          onChange={(e) => {
+            pick(null);
+            n.onChange(e);
+          }}
+          onBlur={n.left}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') ref.current?.blur();
+          }}
+        />
+        {share && means?.includes(unit) ? null : <em>{unit}</em>}
+      </label>
+      <div className="f-chips">
+        {shares.map(([w, v]) => (
+          <button
+            key={w}
+            type="button"
+            aria-pressed={share === v}
+            aria-label={`${w}, ${label.toLowerCase()}`}
+            onClick={() => {
+              tick(4);
+              pick(v);
+              set('');
+              ref.current?.blur();
+            }}
+          >
+            {w}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+/** `near`: the chips are distances from a price that moves, so the chosen one stays marked while it does. */
+const Chips = ({
+  of,
+  on,
+  set,
+  near,
+  row,
+}: {
+  of: readonly (readonly [string, string])[];
+  on: string;
+  set(v: string): void;
+  near?: boolean;
+  /** Many of them: they keep their size and the row is pushed. */ row?: boolean;
+}): JSX.Element => (
+  <div className={`f-chips small${row ? ' row nodrag' : ''}`}>
+    {of.map(([w, v]) => (
+      <button
+        key={w}
+        type="button"
+        aria-pressed={on === v || (!!near && !!Number(v) && !!Number(on) && Math.abs(Number(v) / Number(on) - 1) < 0.004)}
+        onClick={() => {
+          tick(4);
+          set(v);
+        }}
+      >
+        {w}
+      </button>
+    ))}
+  </div>
+);
+const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; warn?: boolean }): JSX.Element => (
+  <div className={`fct${warn ? ' warn' : ''}`}>
+    <span>{name}</span>
+    <b>{children}</b>
+  </div>
+);
+const Say = ({ of }: { of: { words: string; weight: string } | undefined }): JSX.Element | null =>
+  of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{of.words}</p> : null;
+/** The button to the review, at the bottom of the sheet: the sheet ends above the keyboard, so it is always in sight. The keyboard goes away with it, and the review has the whole screen. */
+function GoBar({
+  off,
+  press,
+  children,
+  note,
+  answer,
+  step,
+}: {
+  off: boolean;
+  press(): void;
+  children: ReactNode;
+  step?: Step | undefined;
+  note?: ReactNode;
+  /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
+}): JSX.Element {
+  const types = useTyping(),
+    says = types && answer ? <b>{answer}</b> : note;
+  return (
+    <div className="f-go">
+      {says ? <div className="f-note">{says}</div> : null}
+      <button
+        type="button"
+        className="go"
+        aria-disabled={(!step && off) || undefined}
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={() => {
+          if (!step && off) return;
+          (document.activeElement as HTMLElement | null)?.blur();
+          if (step) void step.start();
+          else press();
+        }}
+      >
+        {step ? step.words : children}
+      </button>
+    </div>
+  );
+}
+/** The prices worth waiting for, by how far they are. */
+const betters = (mark: Dec | null | undefined, m: Market | null, down: boolean): readonly (readonly [string, string])[] =>
+  [0.01, 0.02, 0.03, 0.05].map((x) => [`${down ? '−' : '+'}${Math.round(x * 100)}%`, away(mark, m, x, down)] as const);
+/** A price as far from now as `share`, on the market's own steps. */
+const away = (mark: Dec | null | undefined, m: Market | null, share: number, down: boolean): Dec =>
+  mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '';
+const far = (price: Dec | null, mark: Dec | null | undefined): string =>
+  price && mark && !isZero(mark) ? pct(String(Math.round((toPixel(price) / toPixel(mark) - 1) * 1000) / 1000), 1) : '–';
+
+/** A stop or a target as a price that can be typed; the chart and the distances under it belong to the one that was touched. Left empty, it goes back to what was offered. */
+function End({
+  name,
+  on,
+  pick,
+  text,
+  value,
+  far: way,
+  set,
+  mark,
+}: {
+  name: string;
+  on: boolean;
+  pick(): void;
+  text: string | null;
+  value: string;
+  far: string;
+  set(t: string | null): void;
+  mark: Dec | null | undefined;
+}): JSX.Element {
+  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark));
+  return (
+    <label className={`f-end${on ? ' on' : ''}`} onPointerDown={pick}>
+      <span>
+        {name}
+        <small>{value ? way : ''}</small>
+      </span>
+      <input
+        value={n.value}
+        placeholder="none"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        aria-label={`${name}, a price`}
+        onFocus={pick}
+        onChange={n.onChange}
+        onBlur={() => {
+          n.left();
+          if (text === '') set(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}
+/** Now, or once the price is there. The price that is offered is a little better than the one of now. */
+type When = 'now' | 'at';
+function Whens({
+  on,
+  turn,
+  down,
+  price,
+  set,
+  mark,
+  drag,
+  pick,
+}: {
+  on: When;
+  turn(k: When): void;
+  /** It waits for a lower price. */ down: boolean;
+  price: string;
+  set(t: string | null): void;
+  mark: Dec | null | undefined;
+  drag?: boolean;
+  pick?(): void;
+}): JSX.Element {
+  return (
+    <div className="f-when">
+      <div className="f-tabs">
+        {(
+          [
+            ['now', 'Now'],
+            ['at', 'At a price'],
+          ] as const
+        ).map(([k, w]) => (
+          <button key={k} type="button" aria-pressed={on === k} onClick={() => turn(k)}>
+            {w}
+          </button>
+        ))}
+      </div>
+      {on === 'at' ? (
+        <End
+          name={down ? 'At or below' : 'At or above'}
+          on={!!drag}
+          pick={() => pick?.()}
+          text={price}
+          value={price}
+          far={far(good(price), mark)}
+          set={set}
+          mark={mark}
+        />
+      ) : null}
+    </div>
+  );
+}
+const WAITS = 'It waits until the price is there. Nothing is traded before that.';
+// ---------------------------------------------------------------- long and short
+export function TradeForm({ id, market, side, at }: { id: string; market: MarketId; side: 'long' | 'short'; at: number }): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    m = useMarket(market),
+    open = useOpens(),
+    account = useKnown(plug.account),
+    mark = known(useLive(plug.quote(market)))?.mark,
+    marks = useMarks(a);
+  const most = m?.maxLeverage || 1,
+    up = side === 'long',
+    [text, set] = useState(''),
+    [share, pick] = useState<string | null>(null),
+    [pulled, pull] = useState('');
+  // Added to a trade he has already, its own leverage, stop and target stay unless he changes them. Against one, the order first makes that one smaller.
+  const mine = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    same = mine?.side === side ? mine : null,
+    against = mine && !same ? mine : null,
+    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : 5)),
+    amount = share ? null : good(text);
+  const [kind, when] = useState<When>('now'),
+    [wanted, wait] = useState(''),
+    limit = kind === 'at' ? good(wanted) : null,
+    from = limit && mark ? ((up ? cmp(limit, mark) < 0 : cmp(limit, mark) > 0) ? limit : mark) : mark;
+  // Up to its worth, at the price it is traded at, it closes that part of the trade: it can never turn into one of the other side while the price moves.
+  const worth = against ? (limit ? mul(against.size, limit, 'floor') : against.value) : null,
+    less = !!worth && (!!share || !amount || cmp(amount, worth) <= 0),
+    part: Dec | null = !less ? null : (share ?? (amount ? min(div(amount, worth!, 'ceil'), '1') : null)),
+    other = against?.side;
+  useEffect(() => pick(null), [other]);
+  const [stop, put] = useState<string | null>(null),
+    [target, aim] = useState<string | null>(null),
+    [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
+    better = (): string => away(mark, m, 0.02, up),
+    whenTo = (k: When): void => {
+      when(k);
+      if (k === 'at') {
+        if (kind !== 'at') wait(better());
+        turn('price');
+      } else if (edit === 'price') turn('stop');
+    };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the offer stays where it was made; a first price or what is typed makes a new one, never every tick
+  const offer = useMemo(() => (from && m ? away(from, m, 0.03, up) : null), [!!mark, !!m, limit]),
+    stopAt: Dec | 'none' | null = less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? offer) : good(stop),
+    targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target);
+  // Dragged, a line never crosses the price: there it would fire at once.
+  const side_ = (p: Dec, below: boolean, than = from): Dec => {
+    const edge = away(than, m, 0.002, below);
+    return edge && (below ? cmp(p, edge) > 0 : cmp(p, edge) < 0) ? edge : p;
+  };
+  const size: Size | null = amount ? { in: 'quote', amount } : share ? { in: 'free', amount: share } : null;
+  const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
+  const draft: Draft | null =
+    kind === 'at' && !limit
+      ? null
+      : less
+        ? part
+          ? { do: 'close', market, share: part, ...how }
+          : null
+        : size && stopAt
+          ? { do: 'open', market, side, size, ...how, leverage: lever, stop: stopAt, target: targetAt ?? 'none' }
+          : null;
+  const v: Preview | null = draft ? plug.preview(draft) : null,
+    trouble = worst(v?.problems),
+    ready = !!draft && trouble?.weight !== 'stops';
+  const lines = useMemo<readonly Mark[]>(
+    () => [
+      ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
+      ...(stopAt && stopAt !== 'none'
+        ? [{ price: stopAt, word: 'Stop', kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
+        : []),
+      ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
+      ...(limit ? [{ price: limit, word: up ? 'Buy here' : 'Sell here', kind: 'new' as const }] : []),
+    ],
+    [marks, stopAt, targetAt, edit, limit, up],
+  );
+  const s = atStop(v),
+    t = atTarget(v);
+  return (
+    <>
+      <div className="sh-body">
+        <Top
+          face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
+          name={`${up ? 'Long' : 'Short'} ${a?.name ?? id}`}
+          sub={[
+            less
+              ? part === '1'
+                ? `This closes your ${against!.side}`
+                : `Your ${against!.side} gets smaller`
+              : same
+                ? `You add to your ${side}`
+                : up
+                  ? 'You earn when it rises'
+                  : 'You earn when it falls',
+            placeOf(plug, a, market),
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          market={market}
+        />
+        <Amount
+          label="Worth"
+          unit="$"
+          text={text}
+          set={set}
+          share={share}
+          pick={pick}
+          {...(against
+            ? {
+                shares: [
+                  ['Quarter', '0.25'],
+                  ['Half', '0.5'],
+                  ['All of it', '1'],
+                ] as const,
+              }
+            : {})}
+          means={v?.value ? cash(v.value) : null}
+          wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? trouble.words : null}
+        />
+        <Whens
+          on={kind}
+          turn={whenTo}
+          down={up}
+          price={wanted}
+          set={(t) => wait(t ?? better())}
+          mark={mark}
+          drag={edit === 'price'}
+          pick={() => turn('price')}
+        />
+        {less ? (
+          <p className="f-say">
+            You have a {against!.side} worth {cash(worth)}
+            {limit ? ' at that price' : ''}.{' '}
+            {part === '1' ? 'This closes all of it.' : 'This closes a part of it, and what is left keeps its own stop and target.'} Type
+            more than that and the rest becomes a {side}.
+          </p>
+        ) : (
+          <>
+            <div className="f-row">
+              <span>Leverage</span>
+              <Chips
+                of={[1, 2, 3, 5, 10, 20, 40].filter((x) => x <= most).map((x) => [`${x}×`, String(x)] as const)}
+                on={lever}
+                set={pull}
+              />
+            </div>
+            <div className="f-ends">
+              <End
+                name="Stop"
+                on={edit === 'stop'}
+                pick={() => turn('stop')}
+                text={stop}
+                value={stopAt === 'none' ? '' : (stopAt ?? '')}
+                far={far(stopAt === 'none' ? null : stopAt, from)}
+                set={put}
+                mark={mark}
+              />
+              <End
+                name="Target"
+                on={edit === 'target'}
+                pick={() => turn('target')}
+                text={target}
+                value={targetAt ?? ''}
+                far={far(targetAt, from)}
+                set={aim}
+                mark={mark}
+              />
+            </div>
+            <div className="f-chart">
+              <Finger
+                m={m}
+                marks={lines}
+                drag={(p) => (edit === 'price' ? wait(side_(p, up, mark)) : edit === 'stop' ? put(side_(p, up)) : aim(side_(p, !up)))}
+                says={
+                  edit === 'price' ? (
+                    <>{far(limit, mark)} from now</>
+                  ) : edit === 'stop' ? (
+                    s ? (
+                      <>
+                        if it fires <b className={tone(s)}>{cash(s, true)}</b>
+                      </>
+                    ) : (
+                      <>
+                        {far(stopAt === 'none' ? null : stopAt, from)} from {limit ? 'there' : 'now'}
+                      </>
+                    )
+                  ) : t ? (
+                    <>
+                      at the target <b className={tone(t)}>{cash(t, true)}</b>
+                    </>
+                  ) : (
+                    <>
+                      {far(targetAt, from)} from {limit ? 'there' : 'now'}
+                    </>
+                  )
+                }
+              >
+                <PhoneCandles market={market} m={m} span="1D" marks={lines} height={150} drag={GRIP} />
+              </Finger>
+            </div>
+            {edit === 'price' ? (
+              <Chips of={betters(mark, m, up)} on={wanted} set={wait} near />
+            ) : edit === 'stop' ? (
+              <Chips
+                of={[
+                  ['2%', away(from, m, 0.02, up)],
+                  ['3%', away(from, m, 0.03, up)],
+                  ['5%', away(from, m, 0.05, up)],
+                  ['8%', away(from, m, 0.08, up)],
+                  ...(same?.stop ? [] : [['None', 'none'] as const]),
+                ]}
+                on={stopAt ?? ''}
+                set={put}
+                near
+              />
+            ) : (
+              <Chips
+                of={[
+                  ['5%', away(from, m, 0.05, !up)],
+                  ['10%', away(from, m, 0.1, !up)],
+                  ['20%', away(from, m, 0.2, !up)],
+                  ...(same?.target ? [] : [['None', 'none'] as const]),
+                ]}
+                on={targetAt ?? 'none'}
+                set={aim}
+                near
+              />
+            )}
+          </>
+        )}
+        <div className="facts">
+          {less ? (
+            <Fact name="It brings, fees included">
+              {v?.earns ? <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span> : '–'}
+            </Fact>
+          ) : (
+            <>
+              <Fact
+                name={stopAt === 'none' ? 'Without a stop' : `If the stop fires, ${far(stopAt === 'none' ? null : stopAt, from)}`}
+                warn={stopAt === 'none'}
+              >
+                {stopAt === 'none' ? (
+                  v?.margin ? (
+                    `all of ${cash(v.margin)} can go`
+                  ) : (
+                    'all of it can go'
+                  )
+                ) : s ? (
+                  <span className={tone(s)}>{cash(s, true)}</span>
+                ) : (
+                  '–'
+                )}
+              </Fact>
+              <Fact name={targetAt ? `At the target, ${far(targetAt, from)}` : 'Target'}>
+                {targetAt ? t ? <span className={tone(t)}>{cash(t, true)}</span> : '–' : <span className="old">none</span>}
+              </Fact>
+            </>
+          )}
+          <Fact name="Size">{v?.size ? `${many(v.size)} ${a?.symbol ?? ''} · ${cash(v.value)}` : '–'}</Fact>
+          <Fact name={same ? 'Liquidation of all of it' : 'Liquidation'}>
+            {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
+          </Fact>
+        </div>
+        <Say of={less && trouble?.weight !== 'stops' && !limit ? undefined : trouble} />
+        {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={stepOf(trouble)}
+        press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        note={<>You can use {cash(account?.free)}</>}
+        answer={
+          trouble?.weight === 'stops' ? (
+            trouble.words
+          ) : !v ? null : less ? (
+            v.earns ? (
+              <>
+                It brings <i className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</i>
+              </>
+            ) : null
+          ) : (
+            <>
+              {stopAt === 'none' ? (
+                v.margin ? (
+                  `Without a stop all of ${cash(v.margin)} can go`
+                ) : null
+              ) : s ? (
+                <>
+                  If the stop fires <i className={tone(s)}>{cash(s, true)}</i>
+                </>
+              ) : null}
+              {t ? (
+                <>
+                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{cash(t, true)}</i>
+                </>
+              ) : null}
+            </>
+          )
+        }
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- buy and sell to own
+export function SwapForm({
+  id,
+  way,
+  at,
+  from: place,
+}: {
+  id: string;
+  way: 'buy' | 'sell';
+  at: number;
+  /** Where it is sold from, when he has it in both places. */ from?: ReactNode;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    open = useOpens(),
+    account = useKnown(plug.account),
+    buys = way === 'buy',
+    [text, set] = useState(''),
+    [share, pick] = useState<string | null>(null);
+  const here = (useKnown(plug.holdings) ?? []).find((h) => h.asset === a?.symbol && h.where === 'trading')?.amount ?? '0';
+  useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
+  const base = buys ? buysWith(account) : here,
+    n = good(text);
+  const give: Dec | 'all' | null =
+    share === '1' ? 'all' : share && base ? (buys ? round(mul(base, share, 'floor'), 2, 'floor') : mul(base, share, 'floor')) : n;
+  const m = useMarket(a?.own),
+    mark = known(useLive(a?.own ? plug.quote(a.own) : NEVER))?.mark,
+    [kind, when] = useState<When>('now'),
+    [wanted, wait] = useState(''),
+    limit = kind === 'at' ? good(wanted) : null,
+    better = (): string => away(mark, m, 0.02, buys);
+  const ask =
+    a && give && (give === 'all' || cmp(give, '0') > 0) && !(kind === 'at' && !limit)
+      ? { from: buys ? 'USDC' : a.symbol, to: buys ? a.symbol : 'USDC', give, ...(limit ? { at: limit } : {}) }
+      : null;
+  const s = ask && plug.daily ? plug.daily.swap(ask) : null,
+    trouble = worst(s?.problems),
+    ready = !!s?.draft;
+  const sum = (x: { asset: string; amount: Dec } | null | undefined): string =>
+    !x ? '–' : x.asset === 'USDC' ? cash(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
+  return (
+    <>
+      <div className="sh-body">
+        <Top
+          face={<Face of={a?.symbol ?? id} />}
+          name={`${buys ? 'Buy' : 'Sell'} ${a?.name ?? id}`}
+          sub={buys ? 'It is yours, kept in trading' : 'You get dollars in trading'}
+          market={a?.own ?? null}
+        />
+        {place}
+        <Amount
+          label={buys ? 'You pay' : 'You sell'}
+          unit={buys ? '$' : (a?.symbol ?? '')}
+          text={text}
+          set={set}
+          share={share}
+          pick={pick}
+          shares={
+            buys
+              ? SHARES
+              : [
+                  ['25%', '0.25'],
+                  ['50%', '0.5'],
+                  ['75%', '0.75'],
+                  ['All', '1'],
+                ]
+          }
+          means={s?.gives ? sum(s.gives) : null}
+          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          have={buys ? null : here}
+        />
+        {coinWaits(plug) ? (
+          <Whens
+            on={kind}
+            turn={(k) => {
+              when(k);
+              if (k === 'at' && kind !== 'at') wait(better());
+            }}
+            down={buys}
+            price={wanted}
+            set={(t) => wait(t ?? better())}
+            mark={mark}
+          />
+        ) : (
+          <p className="f-say">{COIN_NOW}</p>
+        )}
+        {kind === 'at' ? <Chips of={betters(mark, m, buys)} on={wanted} set={wait} near /> : null}
+        <div className="facts">
+          <Fact name="You get about">
+            <b>{sum(s?.gets)}</b>
+          </Fact>
+          <Fact name="Price of one, on average">{s?.price ? cash(s.price) : '–'}</Fact>
+          <Fact name={buys ? 'You pay at most' : 'You get at least'}>{s?.worst ? cash(s.worst) : '–'}</Fact>
+          <Fact name="All it costs, fees included">{s?.cost ? cash(s.cost) : '–'}</Fact>
+        </div>
+        <Say of={trouble} />
+        {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={stepOf(trouble)}
+        press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
+        note={
+          buys ? (
+            <>You can use {cash(buysWith(account))}</>
+          ) : (
+            <>
+              You have {many(here)} {a?.symbol}
+            </>
+          )
+        }
+        answer={trouble?.weight === 'stops' ? trouble.words : s?.gets ? <>You get about {sum(s.gets)}</> : null}
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- selling a coin he owns
+/**
+ * A coin is sold where it lies: from the wallet the dollars land in the wallet, from trading they stay in trading. Who has it in both places picks.
+ * What was sold to the last piece keeps its form until he goes on, so the page never turns into another one under the receipt.
+ */
+export function SellForm({ id, at }: { id: string; at: number }): JSX.Element {
+  const plug = usePlug(),
+    sym = useAsset(id)?.symbol ?? id,
+    mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === sym && cmp(h.amount, '0') > 0);
+  const wallet = !!plug.money?.sale && mine.some((h) => h.where === 'wallet'),
+    trading = mine.some((h) => h.where === 'trading'),
+    was = useRef(wallet);
+  if (wallet) was.current = true;
+  const [from, take] = useState<'wallet' | 'trading' | null>(null),
+    where = from ?? (was.current ? 'wallet' : 'trading');
+  const pick =
+    was.current && trading ? (
+      <div className="f-tabs">
+        {(
+          [
+            ['wallet', 'From your wallet'],
+            ['trading', 'From trading'],
+          ] as const
+        ).map(([k, w]) => (
+          <button key={k} type="button" aria-pressed={where === k} onClick={() => take(k)}>
+            {w}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  return where === 'wallet' && plug.money?.sale ? (
+    <WalletSale id={id} at={at} pick={pick} />
+  ) : (
+    <SwapForm id={id} way="sell" at={at} from={pick} />
+  );
+}
+function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode }): JSX.Element {
+  const plug = usePlug(),
+    sale = plug.money!.sale!,
+    a = useAsset(id),
+    sym = a?.symbol ?? id,
+    open = useOpens(),
+    m = useMarket(a?.main),
+    [text, set] = useState(''),
+    [share, choose] = useState<string | null>(null);
+  useLive(plug.holdings);
+  useLive(a?.main ? plug.quote(a.main) : NEVER);
+  const all = sale.look({ asset: sym, amount: 'all' }),
+    cut = (x: Dec): Dec => x.replace(/(\.\d{8})\d+$/, '$1');
+  const amount: Dec | 'all' | null = share === '1' ? 'all' : share ? cut(mul(all.have, share, 'floor')) : good(text);
+  const ask: SaleAsk | null = amount && (amount === 'all' || cmp(amount, '0') > 0) ? { asset: sym, amount } : null,
+    s = ask ? sale.look(ask) : null,
+    ready = !!s && !s.problem;
+  return (
+    <>
+      <div className="sh-body">
+        <Top face={<Face of={sym} />} name={`Sell ${a?.name ?? sym}`} sub="The dollars land in your wallet" market={a?.main ?? null} />
+        {pick}
+        <Amount
+          label="You sell"
+          unit={sym}
+          text={text}
+          set={set}
+          share={share}
+          pick={choose}
+          shares={[
+            ['25%', '0.25'],
+            ['50%', '0.5'],
+            ['75%', '0.75'],
+            ['All', '1'],
+          ]}
+          means={s?.amount ? many(s.amount, 8) : null}
+          wrong={s?.problem ?? null}
+          have={all.have}
+        />
+        <div className="facts">
+          <Fact name="You get about">{s?.gets ? <b>{cash(s.gets)}</b> : '–'}</Fact>
+          <Fact name="You keep">
+            {s?.left ? (Number(s.left) ? `${many(s.left, 8)} ${sym}` : 'nothing of it') : `${many(all.have, 8)} ${sym}`}
+          </Fact>
+          <Fact name="Price of one">{s?.price ? priced(m, s.price) : all.price ? priced(m, all.price) : '–'}</Fact>
+          <Fact name="Fee">{s?.fee ? cash(s.fee) : '–'}</Fact>
+          <Fact name="Dollars in your wallet">{s?.dollars ? `${cash(s.dollars.before)} → ${cash(s.dollars.after)}` : '–'}</Fact>
+        </div>
+        <Say of={s?.problem ? { words: s.problem, weight: 'stops' } : undefined} />
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        press={() => ask && ready && open({ k: 'suresell', ask }, at)}
+        note={
+          <>
+            You have {many(all.have, 8)} {sym} in your wallet
+          </>
+        }
+        answer={s?.problem ?? (s?.gets ? <>You get about {cash(s.gets)}</> : null)}
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- a stop or a target on an open trade
+export function ExitForm({
+  id,
+  market,
+  what,
+  first,
+  at,
+}: {
+  id: string;
+  market: MarketId;
+  what: 'stop' | 'target';
+  first?: Dec;
+  at: number;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    m = useMarket(market),
+    open = useOpens(),
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    mark = known(useLive(plug.quote(market)))?.mark,
+    all = useMarks(a);
+  const stops = what === 'stop',
+    now = stops ? p?.stop?.trigger : p?.target?.trigger,
+    up = p?.side !== 'short',
+    down = stops === up;
+  const offer = useRef('');
+  if (!offer.current && mark && m) offer.current = away(mark, m, stops ? 0.05 : 0.1, down);
+  const [text, set] = useState<string | null>(null),
+    value = text ?? first ?? now ?? offer.current,
+    price = good(value),
+    typed = useTyped(value, set, nearer(mark));
+  const draft: Draft | null = price ? { do: 'protect', market, stop: stops ? price : 'keep', target: stops ? 'keep' : price } : null,
+    v = draft && p ? plug.preview(draft) : null,
+    trouble = worst(v?.problems);
+  const changed = !!price && (!now || cmp(price, now) !== 0),
+    ready = !!draft && changed && trouble?.weight !== 'stops',
+    brings = stops ? atStop(v) : atTarget(v);
+  const lines = useMemo<readonly Mark[]>(
+    () => [...all.filter((x) => x.kind !== what), ...(price ? [{ price, word: stops ? 'Stop' : 'Target', kind: 'new' as const }] : [])],
+    [all, price, what, stops],
+  );
+  if (!p)
+    return (
+      <div className="sh-body">
+        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="This trade is closed" />
+        <p className="empty">There is no open trade here any more.</p>
+      </div>
+    );
+  return (
+    <>
+      <div className="sh-body">
+        <Top
+          face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
+          name={stops ? (p.stop ? 'Move the stop' : `${a?.symbol ?? id} has no stop`) : p.target ? 'Move the target' : 'Set a target'}
+          sub={[`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')}
+          market={market}
+        />
+        <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
+          <span>
+            {stops ? (up ? 'Sell if it falls to' : 'Buy back if it rises to') : up ? 'Sell when it reaches' : 'Buy back when it reaches'}
+          </span>
+          <input
+            value={typed.value}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            onChange={typed.onChange}
+            onBlur={typed.left}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <em>$</em>
+        </label>
+        <Chips
+          of={(stops ? [0.02, 0.03, 0.05, 0.08, 0.12] : [0.05, 0.1, 0.15, 0.25]).map(
+            (x) => [`${Math.round(x * 100)}%`, away(mark, m, x, down)] as const,
+          )}
+          on={value}
+          set={set}
+          near
+        />
+        <div className="f-chart">
+          <Finger
+            m={m}
+            marks={lines}
+            drag={(x) => {
+              const edge = away(mark, m, 0.002, down);
+              set(edge && (down ? cmp(x, edge) > 0 : cmp(x, edge) < 0) ? edge : x);
+            }}
+            says={
+              brings ? (
+                <>
+                  {stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{cash(brings, true)}</b>
+                </>
+              ) : (
+                <>{far(price, mark)} from now</>
+              )
+            }
+          >
+            <PhoneCandles market={market} m={m} span="1D" marks={lines} height={190} drag={GRIP} />
+          </Finger>
+        </div>
+        <div className="facts">
+          <Fact name={stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
+            {brings ? <span className={tone(brings)}>{cash(brings, true)}</span> : '–'}
+          </Fact>
+          <Fact name="From the price of now">{far(price, mark)}</Fact>
+          {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
+          {stops && !p.stop ? <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact> : null}
+        </div>
+        <Say of={trouble} />
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={stepOf(trouble)}
+        press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        answer={
+          trouble?.weight === 'stops' ? (
+            trouble.words
+          ) : brings ? (
+            <>
+              {stops ? 'If it fires, this trade makes' : 'If it gets there, you make'} <i className={tone(brings)}>{cash(brings, true)}</i>
+            </>
+          ) : null
+        }
+      >
+        {changed ? 'Review' : `Your ${what} stands here`}
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- an alert
+/** It trades nothing, so it is set with one press. What was set takes the place of the form: putting it away leads back to where the person began. */
+export function AlertForm({ id, market, first, at }: { id: string; market: MarketId; first?: Dec; at: number }): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    m = useMarket(market),
+    open = useOpens(),
+    mark = known(useLive(plug.quote(market)))?.mark,
+    all = useMarks(a),
+    bells = plug.daily?.alerts,
+    k = useKnown(bells),
+    name = a?.name ?? id;
+  const offer = useRef('');
+  if (!offer.current && mark && m) offer.current = away(mark, m, 0.05, false);
+  const [text, set] = useState<string | null>(null),
+    [note, write] = useState(''),
+    [stands, stand] = useState<{ id: string; price: Dec; way: 'up' | 'down' } | null>(null),
+    [no, refuse] = useState<string | null>(null),
+    busy = useRef(false);
+  const value = text ?? first ?? offer.current,
+    price = good(value),
+    put = (t: string): void => {
+      set(t);
+      refuse(null);
+    },
+    typed = useTyped(value, put, nearer(mark)),
+    look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
+    past = price ? bells?.would?.({ market, price }) : null,
+    bad = no ?? look?.problem ?? null,
+    ready = !!price && !bad && !!bells;
+  const lines = useMemo<readonly Mark[]>(
+      () => [...all, ...(price ? [{ price, word: 'Tell me', kind: 'new' as const }] : [])],
+      [all, price],
+    ),
+    mine = (k?.list ?? []).filter((x) => a?.markets.includes(x.market) && x.state === 'watching'),
+    only = k?.watched === 'while open' ? 'It rings while this page is open.' : null;
+  const go = (): void => {
+    if (!ready || busy.current) return;
+    busy.current = true;
+    bells!
+      .make({ market, price: price!, note: note.trim() || null })
+      .then(
+        (r) => {
+          if ('refused' in r) {
+            refuse(r.words);
+            return;
+          }
+          did(plug, {
+            words: `Alert on ${a?.symbol ?? id}`,
+            undo: {
+              words: `the alert on ${a?.symbol ?? id}`,
+              do: {
+                to: 'work',
+                run: async () => {
+                  await bells!.remove(r.id);
+                  return { to: 'told', words: 'The alert is gone.', good: true };
+                },
+              },
+            },
+          });
+          stand(r);
+        },
+        () => refuse('No answer. Try again.'),
+      )
+      .finally(() => {
+        busy.current = false;
+      });
+  };
+  const top = (title: string): JSX.Element => (
+    <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
+  );
+  if (stands)
+    return (
+      <>
+        <div className="sh-body">
+          {top('Your alert is set')}
+          <p className="lead">
+            We tell you when {name} {stands.way === 'up' ? 'rises' : 'falls'} to {priced(m, stands.price)}.
+          </p>
+          {only ? <p className="f-say">{only}</p> : null}
+          <button
+            type="button"
+            className="f-link"
+            onClick={() => {
+              void bells!.remove(stands.id);
+              stand(null);
+            }}
+          >
+            <Sign of="shut" />
+            Take it away
+          </button>
+          <div className="sh-end" />
+        </div>
+        <GoBar off={false} press={() => open(null, at - 1)}>
+          Done
+        </GoBar>
+      </>
+    );
+  return (
+    <>
+      <div className="sh-body">
+        {top('Tell me at a price')}
+        <label className={`f-amount${bad ? ' wrong' : ''}`}>
+          <span>When it reaches</span>
+          <input
+            value={typed.value}
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            onChange={typed.onChange}
+            onBlur={typed.left}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+          <em>$</em>
+        </label>
+        <Chips
+          of={[-0.1, -0.05, -0.02, 0.02, 0.05, 0.1].map(
+            (x) => [`${x < 0 ? '−' : '+'}${Math.abs(Math.round(x * 100))}%`, away(mark, m, Math.abs(x), x < 0)] as const,
+          )}
+          on={value}
+          set={put}
+          near
+        />
+        <div className="f-chart">
+          <Finger m={m} marks={lines} span="1W" drag={put} says={<>{far(price, mark)} from now</>}>
+            <PhoneCandles market={market} m={m} span="1W" marks={lines} height={170} drag={GRIP} />
+          </Finger>
+        </div>
+        <label className="f-amount note">
+          <span>Your own words</span>
+          <input
+            value={note}
+            placeholder="Take half off"
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(e) => write(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        </label>
+        <div className="facts">
+          <Fact name="From the price of now">{far(price, mark)}</Fact>
+          {past ? (
+            <Fact name={`In the last ${past.days} days it would have rung`}>
+              {!past.at.length ? 'never' : past.at.length === 1 ? 'once' : `${past.at.length} times`}
+            </Fact>
+          ) : null}
+        </div>
+        <Say of={bad ? { words: bad, weight: 'stops' } : undefined} />
+        {mine.length ? (
+          <>
+            <p className="f-part">Your alerts on {name}</p>
+            <div className="facts tells">
+              {mine.map((x) => (
+                <div key={x.id} className="fct">
+                  <span>
+                    {x.on
+                      ? x.on.what === 'move'
+                        ? `On a day of ${pct(x.on.level, 0, false)}`
+                        : x.on.what === 'funding'
+                          ? 'Dear to hold'
+                          : 'Near liquidation'
+                      : priced(m, x.price)}
+                    {x.note ? <small>{x.note}</small> : null}
+                  </span>
+                  <b>{x.on ? '' : <Away id={x.market} to={x.price} />}</b>
+                  <button type="button" aria-label="Take this alert away" onClick={() => void bells!.remove(x.id)}>
+                    <Sign of="shut" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+        <div className="sh-end" />
+      </div>
+      <GoBar off={!ready} press={go} note={only}>
+        Set it
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- closing all or a part
+export function CloseForm({ id, market, share: first, at }: { id: string; market: MarketId; share?: string; at: number }): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    m = useMarket(market),
+    open = useOpens(),
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    [share, pick] = useState<string | null>(first ?? '1'),
+    [text, set] = useState('');
+  useLive(plug.quote(market));
+  useEffect(() => plug.book(market).watch(() => {}), [plug, market]);
+  // What was typed is closed to its last digit: a share that is rounded down would leave a crumb of it open.
+  const typed = share ? null : good(text),
+    part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
+  const draft: Draft | null = part && p && cmp(part, '0') > 0 ? { do: 'close', market, share: part, kind: 'market' } : null,
+    v = draft ? plug.preview(draft) : null,
+    trouble = worst(v?.problems as readonly Problem[] | undefined),
+    ready = !!draft && trouble?.weight !== 'stops';
+  if (!p)
+    return (
+      <div className="sh-body">
+        <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="This trade is closed" />
+        <p className="empty">There is no open trade here any more.</p>
+      </div>
+    );
+  return (
+    <>
+      <div className="sh-body">
+        <Top
+          face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
+          name={`Close ${a?.symbol ?? id} ${p.side}`}
+          sub={[`${many(p.size)} ${a?.symbol ?? ''} open, ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')}
+          market={market}
+        />
+        <Amount
+          label="Close"
+          unit={a?.symbol ?? ''}
+          text={text}
+          set={set}
+          share={share}
+          pick={pick}
+          shares={[
+            ['25%', '0.25'],
+            ['50%', '0.5'],
+            ['75%', '0.75'],
+            ['All', '1'],
+          ]}
+          means={v?.size ? many(v.size) : null}
+          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          have={p.size}
+        />
+        <div className="facts">
+          <Fact name="It closes">
+            {v?.size
+              ? cmp(v.size, p.size) < 0
+                ? `${many(v.size, 8)} of ${many(p.size, 8)} ${a?.symbol ?? ''}`
+                : `all ${many(p.size, 8)} ${a?.symbol ?? ''}`
+              : '–'}
+          </Fact>
+          <Fact name="It brings, fees included">
+            {v?.earns ? <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span> : '–'}
+          </Fact>
+          <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
+          <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
+          {v?.exits?.stop ? (
+            <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}`}>
+              {atStop(v) ? <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span> : '–'}
+            </Fact>
+          ) : null}
+          <Fact name="Free to use after">{v ? cash(v.after.free) : '–'}</Fact>
+        </div>
+        <Say of={trouble} />
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={stepOf(trouble)}
+        press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        answer={
+          trouble?.weight === 'stops' ? (
+            trouble.words
+          ) : v?.earns ? (
+            <>
+              It brings <i className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</i>
+            </>
+          ) : null
+        }
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- money
+const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'spending' };
+function MoneyFacts({
+  v,
+  usd,
+  asset,
+  from,
+  to,
+}: {
+  v: MoneyPreview | null;
+  usd: boolean;
+  asset: string;
+  from: Where;
+  to: Where | null;
+}): JSX.Element {
+  const plug = usePlug(),
+    sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${asset}`),
+    m = useMarket(v?.risk?.market);
+  return (
+    <div className="facts">
+      <Fact name="Fee">{!v ? '–' : v.fee === null ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None'}</Fact>
+      <Fact name="Arrives">{v?.arrives ? <b>{usd ? exact(v.arrives) : sum(v.arrives)}</b> : '–'}</Fact>
+      {[v?.amount ? lies(plug, asset, from, neg(v.amount)) : null, v?.arrives && to ? lies(plug, asset, to, v.arrives) : null].map((x) =>
+        x ? (
+          <Fact key={x.name} name={x.name}>
+            {sum(x.before)} → {sum(x.after)}
+          </Fact>
+        ) : null,
+      )}
+      {v?.risk?.after && m ? (
+        <Fact name={`${m.base} liquidation moves to`}>{`${priced(m, v.risk.before)} → ${priced(m, v.risk.after)}`}</Fact>
+      ) : null}
+      {v?.takes ? <Fact name="Takes about">{v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`}</Fact> : null}
+    </div>
+  );
+}
+/** Between his own places: a withdrawal is trading to wallet, money from the wallet is wallet to trading. */
+export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: number }): JSX.Element {
+  const plug = usePlug(),
+    step = useStep('wallet'),
+    money = plug.money!,
+    open = useOpens(),
+    ways = useKnown(money.ways) ?? [],
+    [turned, turn] = useState(false),
+    from = turned ? z : a,
+    to = turned ? a : z,
+    way = ways.find((w) => w.from === from && w.to === to),
+    [text, set] = useState(''),
+    [share, pick] = useState<string | null>(null);
+  useLive(plug.account);
+  const n = good(text),
+    amount: Dec | 'all' | null = share === '1' ? 'all' : share && way?.most ? round(mul(way.most, share, 'floor'), 2, 'floor') : n;
+  const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
+    v = draft ? money.preview(draft) : null,
+    bad = worst(v?.problems),
+    ready = !!draft && bad?.weight !== 'stops';
+  return (
+    <>
+      <div className="sh-body">
+        <Top
+          face={<Sign of="between" />}
+          name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
+          sub={`From ${PLACE[from]}`}
+        />
+        <Amount
+          label="Amount"
+          unit="$"
+          text={text}
+          set={set}
+          share={share}
+          pick={pick}
+          shares={[
+            ['25%', '0.25'],
+            ['50%', '0.5'],
+            ['75%', '0.75'],
+            ['All', '1'],
+          ]}
+          means={v?.amount ? cash(v.amount) : null}
+          wrong={bad?.weight === 'stops' ? bad.words : null}
+        />
+        <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
+        <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        <button
+          type="button"
+          className="f-link"
+          onClick={() => {
+            turn(!turned);
+            pick(null);
+            set('');
+          }}
+        >
+          <Sign of="between" />
+          The other way: {PLACE[to]} to {PLACE[from]}
+        </button>
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={step}
+        press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
+        note={way?.most ? <>{cash(way.most)} can go</> : undefined}
+        answer={
+          bad?.weight === 'stops' ? (
+            bad.words
+          ) : v?.arrives ? (
+            <>
+              {exact(v.arrives)} arrives in {PLACE[to]}
+            </>
+          ) : null
+        }
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}
+/** To somebody. It can't be undone, so the review asks for the last four of the address when it is new. */
+export function SendForm({
+  to,
+  name,
+  asset: first,
+  amount,
+  at,
+}: {
+  to: string;
+  name: string | null;
+  asset?: string;
+  amount?: string;
+  at: number;
+}): JSX.Element {
+  const plug = usePlug(),
+    step = useStep('wallet'),
+    money = plug.money!,
+    open = useOpens(),
+    ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
+    [text, set] = useState(amount ?? ''),
+    [share, pick] = useState<string | null>(null),
+    [note, write] = useState('');
+  useLive(plug.holdings);
+  const coins = [...new Set(ways.map((w) => w.asset))],
+    [asset, swap] = useState(first ?? 'USDC'),
+    froms = ways
+      .filter((w) => w.asset === asset)
+      .map((w) => w.from as Where)
+      .sort((x) => (x === 'wallet' ? -1 : 1)),
+    from = froms[0] ?? 'wallet',
+    way = ways.find((w) => w.asset === asset && w.from === from),
+    usd = asset === 'USDC';
+  const n = good(text),
+    amountIs: Dec | 'all' | null =
+      share === '1'
+        ? 'all'
+        : share && way?.most
+          ? usd
+            ? round(mul(way.most, share, 'floor'), 2, 'floor')
+            : mul(way.most, share, 'floor')
+          : n;
+  const draft: MoneyDraft | null = amountIs
+      ? { do: 'send', asset, amount: amountIs, from, to, ...(note.trim() ? { note: note.trim() } : {}) }
+      : null,
+    v = draft ? money.preview(draft) : null,
+    bad = worst(v?.problems),
+    ready = !!draft && bad?.weight !== 'stops';
+  return (
+    <>
+      <div className="sh-body">
+        <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        {coins.length > 1 ? (
+          <Chips
+            row={coins.length > 5}
+            of={coins.map((c) => [c === 'USDC' ? 'Dollars' : c, c] as const)}
+            on={asset}
+            set={(c) => {
+              swap(c);
+              pick(null);
+              set('');
+            }}
+          />
+        ) : null}
+        <Amount
+          label="Amount"
+          unit={usd ? '$' : asset}
+          text={text}
+          set={set}
+          share={share}
+          pick={pick}
+          shares={[
+            ['25%', '0.25'],
+            ['50%', '0.5'],
+            ['75%', '0.75'],
+            ['All', '1'],
+          ]}
+          means={v?.amount ? (usd ? cash(v.amount) : many(v.amount)) : null}
+          wrong={bad?.weight === 'stops' ? bad.words : null}
+          have={usd ? null : (way?.most ?? null)}
+        />
+        <label className="f-amount note">
+          <span>For</span>
+          <input
+            value={note}
+            placeholder="Dinner on Friday"
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(e) => write(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        </label>
+        <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
+        <Say of={bad} />
+        {way?.dangers.map((d) => (
+          <p key={d} className="f-say">
+            {d}
+          </p>
+        ))}
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!ready}
+        step={step}
+        press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
+        note={
+          way?.most ? (
+            <>
+              {usd ? cash(way.most) : `${many(way.most)} ${asset}`} can go, from {PLACE[from]}
+            </>
+          ) : undefined
+        }
+        answer={
+          bad?.weight === 'stops' ? bad.words : v?.arrives ? <>{usd ? exact(v.arrives) : `${many(v.arrives, 8)} ${asset}`} arrives</> : null
+        }
+      >
+        Review
+      </GoBar>
+    </>
+  );
+}

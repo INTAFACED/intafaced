@@ -1,0 +1,597 @@
+/**
+ * The total, and the line under it that the thumb drags. Left of now it is a time: what everything was worth then. Right of now it is a move
+ * of every price at once: what your money becomes if all of it falls or rises, with every stop, target and liquidation on the way. It lies
+ * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
+ * follows the thumb: each trade slides to where it stood, or to where it would end.
+ */
+import { SOME, useGap, useLeftOut, useWhy } from '../columns/state.tsx';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { add, cmp, toPixel } from '../../base/dec.ts';
+import { usePart } from '../../base/use-live.ts';
+import type { Account, Dec, Point } from '../../plug.ts';
+import { HouseIs, cash, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { useAt } from '../columns/times.tsx';
+import { known } from '../columns/trail.ts';
+import { Lens } from '../glass/parts.tsx';
+import { dollars } from '../sheet/figures.ts';
+import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
+import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { useLean } from '../glass/lean.ts';
+import { fits, useGain, useSpans } from '../glass/reach.ts';
+import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
+import { useWould } from '../glass/would.ts';
+import { onOpen } from './opens.ts';
+import { Roll } from './roll.tsx';
+import { tick } from './touch.ts';
+
+const PAST = 0.58,
+  ROOM = 36,
+  END = 16,
+  LEAST = 118,
+  HIGH = 132,
+  LOW = 76,
+  TOP = 22,
+  FOOT = 26;
+const SPANS: readonly (readonly [Span, string])[] = [
+  ['day', 'Day'],
+  ['week', 'Week'],
+  ['month', 'Month'],
+  ['year', 'Year'],
+];
+
+const whole = (a: Account): Dec => a.everything ?? a.equity;
+/** What an eye can see of a change: the line and its dot move by such steps, so four prices a second don't draw them four times. */
+const seeing = (total: number): number => 10 ** Math.floor(Math.log10(Math.max(total * 0.012, 1) / 40));
+/** Where the wallet couldn’t be read, the figure is that of trading alone, and the line above it says so. */
+const labelOf = (m: Moment, span: Span, soon: boolean, part = false): string =>
+  soon
+    ? 'You would have'
+    : m.is === 'now'
+      ? part
+        ? 'In your trading account'
+        : 'Everything you have'
+      : m.is === 'then'
+        ? stamp(m.t, span)
+        : moveWord(m.move);
+
+export function Scrub(): JSX.Element {
+  const plug = usePlug(),
+    times = useContext(HouseIs).times!,
+    line = times.line,
+    stood = useRef<Dec | null>(null),
+    read = usePart(plug.account, (a) => {
+      const v = whole(a),
+        s = stood.current;
+      return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
+    }),
+    lost = read.is === 'unknown',
+    all = known(read),
+    span = useSyncExternalStore(line.watch, () => line.span),
+    m = useSyncExternalStore(line.watch, () => line.moment);
+  const points = useKnown(plug.worth(rangeOf(span), 'everything')),
+    ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
+    spans = useSpans(SPANS);
+  // Who has only dollars has nothing that a price could move: the line takes the whole width, and less of the page.
+  const coins = known(usePart(plug.holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
+    trades = known(usePart(plug.positions, (p) => p.length > 0)),
+    asked = useWould((t) => t.total) !== null,
+    moves_ = coins !== false || trades !== false || asked,
+    H = moves_ && !lost ? HIGH : LOW;
+  const box = useRef<HTMLDivElement>(null),
+    ink = useRef<HTMLCanvasElement>(null),
+    [w, setW] = useState(0),
+    bend = useRef<(v: number) => number>(() => H / 2);
+  // While a sentence is typed below, the total and the right side say what it would make of them.
+  const { lean, turn } = useLean(useWould((t) => t.bend)),
+    was_ = useAt((t) => {
+      const v = t.whole();
+      return v === null ? '' : String(v);
+    }),
+    was = was_ ? Number(was_) : null;
+  const total = all === null ? null : Number(all);
+  // What is worth what at each move of every price. Read again only when the line is drawn again.
+  const curve = useRef<If[]>([]);
+  // Whatever opens works with the figures of now, so the line lets go.
+  useEffect(() => onOpen(() => line.now()), [line]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => setW(el.clientWidth));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const then = moves_ ? Math.round(Math.min(w * PAST, w - ROOM - END - LEAST)) : w - ROOM - 2,
+    ahead = moves_ ? w - then - ROOM - END : 0;
+  const xOf = (mm: Moment): number =>
+    mm.is === 'now'
+      ? then + ROOM / 2
+      : mm.is === 'then'
+        ? Math.max(0, then - ((Date.now() - mm.t) / ms) * then)
+        : then + ROOM + ((mm.move + REACH) / (2 * REACH)) * ahead;
+  const momentAt = (x: number): Moment => {
+    if (x < then - 2) return { is: 'then', t: Date.now() - ms * (1 - Math.max(0, x) / then) };
+    if (x < then + ROOM || !ahead) return { is: 'now' };
+    return { is: 'if', move: Math.max(-REACH, Math.min(REACH, Math.round((((x - then - ROOM) / ahead) * 2 * REACH - REACH) * 200) / 200)) };
+  };
+  const pts = useMemo<readonly Point[]>(() => {
+    const from = Date.now() - ms;
+    return (points ?? []).filter((p) => p.t >= from && p.v > 0);
+  }, [points, ms]);
+  // ---- the picture
+  // The past has its own scale, so that a quiet week still shows its shape. The line and the dot on its end read it from the same place, and both move when the total moved by what an eye can see.
+  const see = total ? seeing(total) : 1,
+    near = total === null ? null : Math.round(total / see);
+  const past = useMemo(() => {
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the scale is made again when the total moved by what an eye can see, not at every price
+    const now = total ?? 0,
+      all_ = pts.map((p) => p.v).concat(now),
+      least = Math.max(now * 0.012, 1);
+    let lo = Math.min(...all_),
+      hi = Math.max(...all_);
+    if (hi - lo < least) {
+      const mid = (hi + lo) / 2;
+      lo = mid - least / 2;
+      hi = mid + least / 2;
+    }
+    const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (H - FOOT - TOP);
+    return { now, lo, hi, y, end: y(now) };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
+  }, [pts, see, near, H]);
+  const away = m.is !== 'now'; // the words under the thumb stand where the lowest figure stood
+  const l = useLook(),
+    [inked, ready] = useState(false);
+  useEffect(() => {
+    void document.fonts?.load('500 11px Glass').then(() => ready(true));
+  }, []);
+  useEffect(() => {
+    const cv = ink.current;
+    if (!cv || !w || total === null) return;
+    const s = devicePixelRatio || 1;
+    cv.width = Math.round(w * s);
+    cv.height = Math.round(H * s);
+    const g = cv.getContext('2d')!;
+    g.setTransform(s, 0, 0, s, 0, 0);
+    g.clearRect(0, 0, w, H);
+    const n = readNow(plug),
+      moves: If[] = [],
+      flat: number[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      flat.push(x.change);
+      moves.push({ ...x, change: x.change + lean(i) });
+    }
+    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+    curve.current = moves;
+    // What would be has a scale of its own: from the largest loss to the largest win.
+    const bottom = H - FOOT,
+      { lo, hi, y } = past,
+      far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
+      mid = (TOP + bottom) / 2,
+      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
+    bend.current = yr;
+    const path = (list: readonly (readonly [number, number])[]): void => {
+      list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
+    };
+    g.font = '500 11px Glass, sans-serif';
+    g.fontKerning = 'none';
+    g.textBaseline = 'alphabetic';
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    const L = pts.map((p) => [Math.max(0, then - ((Date.now() - p.t) / ms) * then), y(p.v)] as const).concat([[then + ROOM / 2, past.end]]);
+    if (L.length > 2) {
+      const first = [-4, L[0]![1]] as const,
+        all_ = [first, ...L],
+        fill = g.createLinearGradient(0, TOP, 0, H);
+      fill.addColorStop(0, tint('t3', 0.24));
+      fill.addColorStop(1, tint('t3', 0));
+      g.beginPath();
+      path(all_);
+      g.lineTo(then + ROOM / 2, H);
+      g.lineTo(-4, H);
+      g.closePath();
+      g.fillStyle = fill;
+      g.fill();
+      const line = g.createLinearGradient(0, 0, then, 0);
+      line.addColorStop(0, tint('t3', 0.42));
+      line.addColorStop(1, '#fff');
+      g.beginPath();
+      path(all_);
+      g.strokeStyle = line;
+      g.lineWidth = 1.6;
+      g.stroke();
+      const taken: [number, number][] = [];
+      // Money that came in is not a win: it is written where it happened.
+      if (!away)
+        for (const e of known(plug.events.read()) ?? []) {
+          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms || / in transit /.test(e.words)) continue;
+          const X = then - ((Date.now() - e.at) / ms) * then;
+          g.save();
+          g.setLineDash([2, 3]);
+          g.strokeStyle = tint('t3', 0.34);
+          g.lineWidth = 1;
+          g.beginPath();
+          g.moveTo(X, TOP);
+          g.lineTo(X, H - 14);
+          g.stroke();
+          g.restore();
+          g.textAlign = X > then - 70 ? 'right' : 'left';
+          g.fillStyle = tint('t3', 0.55);
+          const said = `${dollars(toPixel(e.amount), 0, true)} added`,
+            tx = X > then - 70 ? X - 6 : Math.max(20, X + 6),
+            x0 = X > then - 70 ? tx - g.measureText(said).width : tx;
+          g.fillText(said, tx, H - 3);
+          taken.push([x0, x0 + g.measureText(said).width]);
+        }
+      const top = pts.reduce((x, p) => (p.v > x.v ? p : x)),
+        low = pts.reduce((x, p) => (p.v < x.v ? p : x));
+      g.fillStyle = tint('t2', 0.62);
+      // A height that is the figure above, or a line that never moved, needs no second word.
+      const flat = top.v - low.v < total * 0.0005;
+      for (const [p, up] of [
+        [top, true],
+        [low, false],
+      ] as const) {
+        if (flat || (away && !up) || Math.abs(p.v - total) < (hi - lo) * 0.05) continue;
+        const X = Math.max(0, then - ((Date.now() - p.t) / ms) * then);
+        const said = dollars(p.v, 0),
+          half = g.measureText(said).width / 2,
+          mid_ = Math.max(20 + half, X);
+        g.textAlign = 'center';
+        const clash = !up && taken.some(([a, z]) => mid_ + half + 6 > a && mid_ - half - 6 < z);
+        g.fillText(said, Math.min(then - half, mid_), Math.min(H - 1, y(p.v) + (up || clash ? -8 : 16)));
+      }
+    } else if (points) {
+      g.fillStyle = tint('t3', 0.42);
+      g.textAlign = 'left';
+      g.fillText('Your line begins here', 16, mid - 10);
+      g.fillRect(16, mid, then + ROOM / 2 - 16, 1 / s);
+    }
+    const X = (i: number): number => then + ROOM + (i / 40) * ahead;
+    g.fillStyle = tint('t3', 0.26);
+    g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
+    if (far > 1)
+      for (const [i, right] of [
+        [40, true],
+        [0, false],
+      ] as const) {
+        const v = moves[i]!.change;
+        g.fillStyle = v < 0 ? DOWN : UP;
+        g.textAlign = right ? 'right' : 'left';
+        g.fillText(dollars(v, 0, true), X(i), v < 0 ? Math.min(H - 6, yr(v) + 16) : yr(v) - 8);
+      }
+    if (leans) {
+      g.save();
+      g.setLineDash([1.5, 4]);
+      g.strokeStyle = tint('t2', 0.55);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      path(flat.map((v, i) => [X(i), yr(v)] as const));
+      g.stroke();
+      g.restore();
+    }
+    if (far > 1)
+      for (const side of [0, 1] as const) {
+        const part = moves.map((v, i) => [X(i), yr(v.change)] as const).filter((_, i) => (side ? i >= 20 : i <= 20)),
+          col = side ? UP : DOWN,
+          f = g.createLinearGradient(0, side ? TOP : bottom, 0, mid);
+        f.addColorStop(0, `${col}4a`);
+        f.addColorStop(1, `${col}00`);
+        g.beginPath();
+        path(part);
+        g.lineTo(part.at(-1)![0], mid);
+        g.lineTo(part[0]![0], mid);
+        g.closePath();
+        g.fillStyle = f;
+        g.fill();
+        g.beginPath();
+        path(part);
+        g.strokeStyle = col;
+        g.lineWidth = 1.6;
+        g.stroke();
+      }
+    // where something happens by itself
+    for (const p of n.positions.values())
+      for (const [e, col] of [
+        [p.stop, DOWN],
+        [p.target, UP],
+      ] as const)
+        if (e) {
+          const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
+          if (Math.abs(v) <= REACH) {
+            g.beginPath();
+            g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
+            g.fillStyle = col;
+            g.fill();
+          }
+        }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the pen follows its size and what it draws; the rest is worked out from those at every draw
+  }, [w, then, past, pts, plug, inked, turn, away, l]);
+  // ---- the thumb. The whole page follows it, so a scroll that only begins here must not: it counts once it goes sideways, or rests a moment.
+  const latest = useRef({ momentAt, times });
+  latest.current = { momentAt, times };
+  useEffect(() => {
+    const el = box.current!;
+    let on = false,
+      x0 = 0,
+      y0 = 0,
+      at = 0,
+      run = 0,
+      wait: ReturnType<typeof setTimeout> | undefined,
+      was = '';
+    const put = (): void => {
+      run = 0;
+      const { momentAt: of, times: t } = latest.current,
+        m_ = of(at - el.getBoundingClientRect().left),
+        key = m_.is === 'if' ? `if${curve.current[Math.round(((m_.move + REACH) / (2 * REACH)) * 40)]?.ends.length ?? 0}` : m_.is;
+      if (was && was !== key) tick(key === 'now' ? 9 : 5);
+      was = key;
+      t.put(m_, true);
+    };
+    const go = (x: number): void => {
+        at = x;
+        run ||= requestAnimationFrame(put);
+      },
+      begin = (): void => {
+        clearTimeout(wait);
+        if (!on) {
+          on = true;
+          go(at);
+        }
+      },
+      end = (): void => {
+        clearTimeout(wait);
+        on = false;
+        was = '';
+      };
+    const ts = (e: TouchEvent): void => {
+      const t = e.touches[0]!;
+      if (e.touches.length > 1) {
+        end();
+        return;
+      }
+      x0 = at = t.clientX;
+      y0 = t.clientY;
+      wait = setTimeout(begin, 90);
+    };
+    const tm = (e: TouchEvent): void => {
+      const t = e.touches[0]!,
+        dx = Math.abs(t.clientX - x0),
+        dy = Math.abs(t.clientY - y0);
+      at = t.clientX;
+      if (!on) {
+        if (dy > 7 && dy > dx) {
+          clearTimeout(wait);
+          return;
+        }
+        if (dx < 4 || dx < dy) return;
+        begin();
+      }
+      if (e.cancelable) e.preventDefault();
+      go(t.clientX);
+    };
+    const pd = (e: PointerEvent): void => {
+        if (e.pointerType !== 'mouse') return;
+        el.setPointerCapture(e.pointerId);
+        at = e.clientX;
+        begin();
+      },
+      pm = (e: PointerEvent): void => {
+        if (e.pointerType === 'mouse' && on) go(e.clientX);
+      },
+      pu = (e: PointerEvent): void => {
+        if (e.pointerType === 'mouse') end();
+      };
+    el.addEventListener('touchstart', ts, { passive: true });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('pointerdown', pd);
+    el.addEventListener('pointermove', pm);
+    el.addEventListener('pointerup', pu);
+    return () => {
+      end();
+      cancelAnimationFrame(run);
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('pointerdown', pd);
+      el.removeEventListener('pointermove', pm);
+      el.removeEventListener('pointerup', pu);
+    };
+  }, []);
+  const x = xOf(m);
+  const cur =
+    m.is === 'if'
+      ? (curve.current[Math.round(((m.move + REACH) / (2 * REACH)) * 40)] ?? (total === null ? null : ifAll(plug, readNow(plug), m.move)))
+      : null;
+  const dotY = m.is === 'if' ? bend.current(cur?.change ?? 0) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  const ends = cur ? endsOf(plug, cur, m.is === 'if' ? m.move : 0) : '';
+  return (
+    <div className="total">
+      <Words m={m} span={span} change={cur?.change ?? null} leave={() => line.now()} />
+      <div
+        className="scrub nodrag"
+        style={{ height: H }}
+        ref={box}
+        data-is={m.is}
+        role="slider"
+        aria-label="The time, or a move of every price"
+        aria-valuetext={labelOf(m, span, asked && m.is === 'now')}
+        aria-valuenow={0}
+      >
+        <canvas ref={ink} style={{ width: '100%', height: H }} />
+        {w && total !== null ? (
+          <>
+            <i className="s-rule" style={{ transform: `translateX(${x}px)` }} />
+            <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+          </>
+        ) : null}
+        {m.is === 'if' && ends ? (
+          <em className={/without a stop|force/.test(ends) ? 'warn' : ''}>{ends}</em>
+        ) : m.is === 'then' ? (
+          <em>What you have now, at the prices of then</em>
+        ) : null}
+      </div>
+      <div className="s-foot">
+        {/* Measured again once the letters are there: Safari has them after the first picture. */}
+        <Lens<Span>
+          key={inked ? 1 : 0}
+          of={spans}
+          on={span}
+          set={(s) => {
+            line.now();
+            line.reach(s);
+          }}
+          label="How far back"
+        />
+        {ahead && total !== null ? (
+          <span style={{ width: Math.max(0, ahead), marginRight: END - 16 }}>
+            <small>−20%</small>
+            <small>all prices</small>
+            <small>+20%</small>
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+/** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
+function Words({
+  m,
+  span,
+  change,
+  leave,
+}: {
+  m: Moment;
+  span: Span;
+  /** What a move of every price would make. */ change: number | null;
+  leave(): void;
+}): JSX.Element {
+  const plug = usePlug(),
+    read = usePart(plug.account, whole),
+    lost = read.is === 'unknown',
+    all = known(read),
+    part = known(usePart(plug.account, (a) => a.everything === undefined)) === true,
+    why = useWhy('Your account', plug.account),
+    out = useLeftOut(),
+    gap = useGap(plug.account),
+    total = all === null ? null : Number(all),
+    would = useWould((t) => t.total),
+    soon = would !== null && all !== null && m.is === 'now';
+  const [was = null, made = null, added = null] =
+    useAt((t) => {
+      const v = t.whole(),
+        x = t.since();
+      return `${v ?? ''}|${x?.made ?? ''}|${x?.added ?? ''}`;
+    })
+      ?.split('|')
+      .map((x) => (x === '' ? null : Number(x))) ?? [];
+  const figure = soon
+      ? cash(add(all, would))
+      : m.is === 'now'
+        ? all === null
+          ? lost
+            ? 'Not known'
+            : gap
+          : cash(all)
+        : m.is === 'then'
+          ? was === null
+            ? 'Not known'
+            : dollars(was, 0)
+          : total === null || change === null
+            ? gap
+            : dollars(total + change, 0),
+    up = (v: number): string => (v >= 0 ? 'up' : 'down');
+  const more = soon ? (
+    <span>now {cash(all)}</span>
+  ) : m.is === 'now' ? (
+    (why ?? out) ? (
+      <span>{why ?? out}</span>
+    ) : (
+      <Gains span={span} />
+    )
+  ) : m.is === 'then' ? (
+    was === null || total === null ? (
+      'Nothing was recorded then'
+    ) : (
+      <>
+        <span className={up(made ?? total - was)}>{dollars(made ?? total - was, 0, true)}</span>
+        <span>since then{added && added > 1 ? `, and ${dollars(added, 0)} added` : ''}</span>
+      </>
+    )
+  ) : change !== null && total !== null ? (
+    <>
+      <span className={up(change)}>{dollars(change, 0, true)}</span>
+      {total ? (
+        <span className={up(change)}>
+          {change > 0 ? '+' : ''}
+          {((change / total) * 100).toFixed(1).replace('-', '−')}%
+        </span>
+      ) : null}
+    </>
+  ) : (
+    ''
+  );
+  return (
+    <>
+      <div className="t-head">
+        <h1>{out && m.is === 'now' && !soon ? SOME : labelOf(m, span, soon, part)}</h1>
+        {m.is !== 'now' ? (
+          <button type="button" className="t-now" onClick={leave}>
+            Back to now
+          </button>
+        ) : null}
+      </div>
+      <strong className="t-fig">{/\d/.test(figure) ? <Roll text={figure} /> : figure}</strong>
+      <p className="t-more">{more}</p>
+    </>
+  );
+}
+/** Today stands there always; what the longer span brought comes after it, and steps back whole when there is no room for it. */
+function Gains({ span }: { span: Span }): JSX.Element {
+  const today = useGain('day'),
+    of = useGain(span),
+    long = span === 'day' ? null : of;
+  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long : null,
+    t = today.did;
+  if (!t || (!Number(t) && !more)) return <> </>;
+  return (
+    <>
+      <span className="t-gain">
+        <b className={tone(t)}>{cash(t, true)}</b>
+        {today.share && Number(t) ? <b className={tone(today.share, 4)}>{pct(today.share)}</b> : null}
+        {today.word}
+      </span>
+      {more ? (
+        <span className="t-gain more">
+          <b>{cash(more.did, true).split('.')[0]}</b>
+          {more.word}
+        </span>
+      ) : null}
+    </>
+  );
+}
+function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
+  const n = readNow(plug),
+    base = (id: string): string => n.markets.get(id)?.base ?? id,
+    of = (e: string): string[] => i.ends.filter((q) => q.ends === e).map((q) => base(q.market));
+  const stops = of('stop'),
+    targets = of('target'),
+    gone = of('liquidation'),
+    bare = [...n.positions.values()]
+      .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
+      .map((q) => base(q.market));
+  const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
+  if (Math.abs(move) < 0.0005) return 'Nothing changes';
+  const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
+  if (!gone.length && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  return [
+    gone.length ? `${list(gone)} closed by force` : '',
+    stops.length ? `${count(stops.length, 'stop')} hit` : '',
+    targets.length ? `${count(targets.length, 'target')} hit` : '',
+    bare.length ? `${list(bare)} without a stop` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}

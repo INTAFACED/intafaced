@@ -11,6 +11,7 @@
 import type { Draft, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
+import { did, forgetDid, lastDid, undoOf } from './did.ts';
 import {
   type Act,
   type Ask,
@@ -150,7 +151,13 @@ export class Command {
   private later: (f: () => void, ms: number) => void;
   private copy: (text: string) => void;
   private file: (name: string, type: string, text: string) => void;
-  private undo: Undo | null = null;
+  private get undo(): Undo | null {
+    return lastDid(this.plug)?.undo ?? null;
+  }
+  private set undo(u: Undo | null) {
+    if (u) did(this.plug, { words: u.words, undo: u });
+    else forgetDid(this.plug);
+  }
   /** The markets the figures in the list follow, and how to stop. */
   private follows = '';
   private unfollow: (() => void)[] = [];
@@ -441,6 +448,17 @@ export class Command {
   }
 
   // ---- doing
+  /** The row changed a moment ago, or is gone: a press that was already on its way doesn't count. For a screen that goes by itself where a row leads. */
+  turned(row: Row): boolean {
+    this.refresh();
+    const now = this.s.rows.find((r) => r.id === row.id),
+      changed = this.changed.get(row.id);
+    return !now || !!now.gone || now.means !== row.means || (changed !== undefined && this.now() - changed < UNSEEN);
+  }
+  /** Says that a press didn't count, and why. */
+  wait(): void {
+    this.no('This just changed. Look again, then press Enter.');
+  }
   /** Does one action of a row: the row's first when `id` is left out. A click, a key and the list of actions all come through here. */
   run(row: Row | undefined, id?: string): void {
     if (!row || !this.s.open || this.s.step !== 'list' || this.s.working) return;
@@ -459,6 +477,7 @@ export class Command {
       const answer = now.thing.is === 'line' && act === acts[0] ? this.s.rows.findIndex((r) => r.thing.is === 'more') : -1;
       return answer > 0 ? this.show({ at: answer, hint: act.off, menu: null }) : this.no(act.off);
     }
+    if (now.id === 'step:undo') return this.takeBack();
     const text = this.s.text.trim().toLowerCase();
     if (
       now.id !== 'line' &&
@@ -500,63 +519,6 @@ export class Command {
     if (!u || !(u.still?.() ?? true)) return this.no('There is nothing to undo.');
     if (u.do.to !== 'review') this.undo = null;
     this.do(u.do);
-  }
-  /** A change of a stop, an order or the leverage can go back to what it was, through the same review. */
-  private before(d: Draft): Undo | null {
-    const by = marketsOf(this.plug).by,
-      base = 'market' in d && d.market ? (by.get(d.market)?.base ?? d.market) : '',
-      at = (id: MarketId) => val(this.plug.positions.read())?.find((p) => p.market === id);
-    if (d.do === 'protect') {
-      const p = at(d.market),
-        stop = p?.stop?.trigger ?? 'none',
-        target = p?.target?.trigger ?? 'none';
-      if (!p) return null;
-      return {
-        words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
-        do: {
-          to: 'review',
-          draft: {
-            do: 'protect',
-            market: d.market,
-            stop: d.stop === 'keep' ? 'keep' : stop,
-            target: d.target === 'keep' ? 'keep' : target,
-          },
-        },
-        still: () => {
-          const n = at(d.market);
-          return !!n && n.side === p.side && ((n.stop?.trigger ?? 'none') !== stop || (n.target?.trigger ?? 'none') !== target);
-        },
-      };
-    }
-    if (d.do === 'leverage') {
-      const p = at(d.market);
-      return p
-        ? {
-            words: `the leverage on ${base}`,
-            do: { to: 'review', draft: { do: 'leverage', market: d.market, leverage: p.leverage, marginMode: p.marginMode } },
-            still: () => {
-              const n = at(d.market);
-              return !!n && (n.leverage !== p.leverage || n.marginMode !== p.marginMode);
-            },
-          }
-        : null;
-    }
-    if (d.do === 'change order') {
-      const find1 = () => val(this.plug.orders.read())?.find((o) => o.id === d.orderId),
-        o = find1(),
-        was = o?.price ?? o?.trigger;
-      return o && was
-        ? {
-            words: 'the change to your order',
-            do: { to: 'review', draft: { do: 'change order', orderId: o.id, price: was, size: o.size } },
-            still: () => {
-              const n = find1();
-              return !!n && ((n.price ?? n.trigger) !== was || n.size !== o.size);
-            },
-          }
-        : null;
-    }
-    return null;
   }
   private do(d: Do): void {
     switch (d.to) {
@@ -604,7 +566,7 @@ export class Command {
         );
         return;
       case 'review': {
-        const back = this.before(d.draft);
+        const back = this.host.tells ? null : undoOf(this.plug, d.draft);
         if (back) this.undo = back;
         if (this.host.review) {
           this.ran = true;

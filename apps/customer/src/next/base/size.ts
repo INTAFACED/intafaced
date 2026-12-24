@@ -113,8 +113,8 @@ export const pageSize = {
   },
 };
 const KEYS: Readonly<Record<string, 1 | -1 | 0>> = { '-': -1, _: -1, '=': 1, '+': 1, '0': 0 };
-/** Opens the page at the person's own size, or else at `first`. Returns what puts it back. */
-export function openSize(name: string, first: First): () => void {
+/** Opens the page at the person's own size, or else at `first`. While `busy` says so, the keys belong to something else. Returns what puts it back. */
+export function openSize(name: string, first: First, busy?: () => boolean): () => void {
   kept = { name, first };
   draw();
   const key = (e: KeyboardEvent): void => {
@@ -126,7 +126,8 @@ export function openSize(name: string, first: First): () => void {
       e.ctrlKey ||
       e.altKey ||
       e.isComposing ||
-      at?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]')
+      at?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]') ||
+      busy?.()
     )
       return;
     e.preventDefault();

@@ -1,0 +1,686 @@
+/** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
+import { dateWords } from './locale.ts';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import * as f from '../../base/format.ts';
+import type { ProductProps } from '../../base/house.ts';
+import { useLive, useNow, usePart } from '../../base/use-live.ts';
+import type { Dec, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import type { State } from '../../base/command/index.ts';
+import { Coin } from '../app/coin.tsx';
+import type { Times } from './times.tsx';
+import { useNumber } from './number.ts';
+import { known, type Page } from './trail.ts';
+
+/** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
+export const ACTS: ReadonlySet<string> = new Set([
+  'people',
+  'swap',
+  'trade',
+  'exit',
+  'alert',
+  'send',
+  'shift',
+  'sure',
+  'suremoney',
+  'suresell',
+  'order',
+]);
+export interface Col {
+  lane: string;
+  at: number;
+  pick: string | null;
+  span: 1 | 2;
+  /** Rows of 25 px under the head. */ rows: number;
+  /** The page beside this one, when it was opened from here. */ next: Page | null;
+  /** The page this one was opened from. */ from: Page['k'] | null;
+}
+export interface House {
+  plug: Plug;
+  open(lane: string, at: number, id: string, page: Page | null, walk?: boolean): void;
+  desk(market?: MarketId): void;
+  /** A room of another product, and the way out. Absent where the product stands alone. */
+  leave?: ProductProps['leave'];
+  out?: ProductProps['out'];
+  /** The house has this place in another product. */
+  elsewhere?: ProductProps['elsewhere'];
+  /** What the line at the top found. */
+  finds: { use(): State; pick(at: number): void; say(text: string): void };
+  /** The one line through time and prices. A house without it always shows now. */
+  times?: Times;
+}
+export const HouseIs = createContext<House>(null as never);
+export const ColIs = createContext<Col>({ lane: 'home', at: 0, pick: null, span: 1, rows: 40, next: null, from: null });
+export const usePlug = (): Plug => useContext(HouseIs).plug;
+export const useCol = (): Col => useContext(ColIs);
+/** Opens a page beside this one. */
+export function useOpen(): (id: string, page: Page | null, walk?: boolean) => void {
+  const h = useContext(HouseIs),
+    c = useContext(ColIs);
+  return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
+}
+const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+let shelfOf: { from: readonly Market[]; by: Map<string, Market> } | null = null;
+export function marketsBy(plug: Plug): Map<string, Market> {
+  const list = known(plug.markets.read()) ?? [];
+  if (shelfOf?.from !== list) shelfOf = { from: list, by: new Map(list.map((m) => [m.id, m])) };
+  return shelfOf.by;
+}
+export function useMarket(id: MarketId | null | undefined): Market | null {
+  const plug = usePlug();
+  useLive(plug.markets);
+  return id ? (marketsBy(plug).get(id) ?? null) : null;
+}
+export const useAsset = (id: string): Asset | null => useKnown(usePlug().daily?.asset(id));
+
+// ---- how a figure looks
+/** What is only shown may come out of a sum made with floats, with more digits than an amount has, or as "1e-7". That must never stop a page. Nothing that is sent goes through here. */
+const seen = (a: Dec | null | undefined): Dec | null => {
+  if (a === null || a === undefined || isDec(a)) return a ?? null;
+  const n = Number(a);
+  return Number.isFinite(n) ? n.toFixed(12) : null;
+};
+export const tone = (of: Dec | null | undefined, places = 2): string => {
+  const a = seen(of || null);
+  if (!a) return '';
+  const s = sign(round(a, places, 'half-up'));
+  return s > 0 ? 'up' : s < 0 ? 'down' : '';
+};
+export function cash(of: Dec | null | undefined, plus = false): string {
+  const a = seen(of);
+  if (a === null) return '–';
+  const t = f.money(a, { plus });
+  return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
+}
+/** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
+export function many(of: Dec, most = 6): string {
+  const a = seen(of);
+  if (a === null) return '–';
+  // a tiny amount keeps its first two digits: it is never shown as none
+  const [w = '0', d = ''] = abs(a).split('.'),
+    keep = Math.max(
+      0,
+      Math.min(d.length, w === '0' && /[1-9]/.test(d) ? Math.max(most, d.search(/[1-9]/) + 2) : most - (w === '0' ? 0 : w.length)),
+    );
+  const cut = round(a, Math.min(18, keep), 'floor').split('.');
+  return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
+}
+export const pct = (of: Dec | null | undefined, places = 2, plus = true): string => {
+  const a = seen(of);
+  return a === null ? '–' : f.percent(a, { places, plus });
+};
+export const priced = (m: Market | null, of: Dec | null | undefined): string => {
+  const p = seen(of);
+  return p === null || !m ? '–' : f.price(p, m.priceStep(p));
+};
+const two = (n: number): string => String(n).padStart(2, '0');
+export const hour = (at: number): string => {
+  const d = new Date(at);
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+export const day = (at: number): string => dateWords(at, { day: 'numeric', month: 'short' });
+export const when = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? hour(at) : day(at));
+export const long = (ms: number): string => {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
+};
+
+/** A list reads its prices from the one line that brings all of them. Only `live`, the coin a page is about, has a line of its own. */
+const quoteOf = <P extends string | number | null>(
+  id: MarketId,
+  live: boolean | undefined,
+  part: (q: Quote) => P,
+): P | null | undefined => {
+  const plug = usePlug(),
+    k = usePart<Quote | Readonly<Record<string, Quote>>, P | null>((live ? plug.quote(id) : plug.quotes) as never, (x) => {
+      const q = live ? (x as Quote) : (x as Readonly<Record<string, Quote>>)[id];
+      return q ? part(q) : null;
+    });
+  return 'value' in k ? k.value : undefined;
+};
+export const Price = memo(function Price({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
+  const p = quoteOf(id, live, (q) => q.mark),
+    m = useMarket(id);
+  return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
+});
+export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
+  const p = quoteOf(id, live, (q) => q.change24h);
+  return <span className={tone(p, 4)}>{p ? pct(p) : '–'}</span>;
+});
+/** How far the price has to go until there. */
+export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
+  const p = quoteOf(id, false, (q) => {
+    const n = toPixel(q.mark);
+    return n ? Math.round(Math.abs(Number(to) / n - 1) * 1000) / 10 : null;
+  });
+  return <span>{p === null || p === undefined ? '–' : p >= 100 ? '>99%' : `${p.toFixed(1)}%`}</span>;
+});
+/** What a price did since another moment. */
+export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec }): JSX.Element {
+  const c = quoteOf(id, false, (q) => (Number(from) ? Math.round((toPixel(q.mark) / Number(from) - 1) * 1e4) / 1e4 : null));
+  return <span className={c ? (c > 0 ? 'up' : 'down') : ''}>{c === null || c === undefined ? '–' : pct(String(c))}</span>;
+});
+/** How long until then, never like a time on the clock: "in 3 min". */
+export function Left({ to }: { to: number }): JSX.Element {
+  const now = useNow(1000),
+    ms = to - now;
+  return (
+    <span>
+      {ms <= 0
+        ? 'now'
+        : ms < 60_000
+          ? `in ${Math.ceil(ms / 1000)} s`
+          : ms < 3_600_000
+            ? `in ${Math.ceil(ms / 60_000)} min`
+            : `in ${long(ms)}`}
+    </span>
+  );
+}
+
+// ---- the pieces
+export function Face({ of, share = false }: { of: string; share?: boolean }): JSX.Element {
+  return (
+    <i className="face">
+      <Coin symbol={of} share={share} />
+    </i>
+  );
+}
+const PATHS: Record<string, string> = {
+  dollar:
+    'M8 2.5v11M11 5.2C10.4 4.2 9.300 3.800 8 3.800c-1.700 0-3 .8-3 2.100 0 2.900 6.100 1.300 6.100 4.200 0 1.300-1.400 2.100-3.100 2.100-1.500 0-2.700-.6-3.200-1.700',
+  in: 'M8 2.500v8M4.800 7.500L8 10.700l3.200-3.200M3 13.500h10',
+  out: 'M8 10.700v-8M4.800 5.700L8 2.500l3.200 3.200M3 13.500h10',
+  between: 'M3 5.500h9.500M9.700 2.700l2.800 2.800-2.800 2.800M13 10.500H3.500M6.300 7.700l-2.800 2.800 2.800 2.800',
+  clock: 'M8 2.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM8 5v3.200l2.200 1.300',
+  bell: 'M4 11V7.500a4 4 0 0 1 8 0V11l1 1.200H3zM6.700 13.800h2.600',
+  find: 'M7 2.800a4.200 4.200 0 1 0 0 8.400 4.200 4.200 0 0 0 0-8.400zM10.100 10.100l3.400 3.400',
+  check: 'M3 8.500l3.300 3.300L13 5',
+  warn: 'M8 2.800l5.800 10.200H2.200zM8 6.600v3M8 11.200v.2',
+  go: 'M6 3.500L10.500 8 6 12.500',
+  person: 'M8 2.800a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200zM3 13.500c.4-2.600 2.300-4 5-4s4.600 1.400 5 4',
+  pin: 'M5.500 2.500h5l-.7 4 2.200 2.200H4l2.200-2.200zM8 8.700v5',
+  shut: 'M4 4l8 8M12 4l-8 8',
+  wallet: 'M2.500 4.500h9.500v2M2.500 4.500v8h11v-6h-11M11 9.500h.2',
+  chart: 'M2.500 11.500l3.500-4 2.500 2 5-6',
+  line: 'M2.500 8h11',
+  card: 'M2.500 4h11v8h-11zM2.500 7h11',
+};
+export function Sign({ of }: { of: keyof typeof PATHS | string }): JSX.Element {
+  return (
+    <i className="face">
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d={PATHS[of] ?? PATHS['line']} />
+      </svg>
+    </i>
+  );
+}
+
+interface RowProps {
+  id: string;
+  to?: Page | null;
+  press?: () => void;
+  face?: ReactNode;
+  name: ReactNode;
+  more?: ReactNode;
+  a?: ReactNode;
+  b?: ReactNode;
+  c?: ReactNode;
+  tall?: boolean;
+  warn?: boolean;
+  off?: boolean;
+  title?: string;
+}
+/** One line. Its three figures stand under the figures of every other line of the column. With `to` it opens beside; with `press` it does something. */
+export function Row({ id, to, press, face, name, more, a, b, c, warn, off, title }: RowProps): JSX.Element {
+  const col = useCol(),
+    open = useOpen(),
+    on = !!to && col.pick === id;
+  const inside = (
+    <>
+      {face}
+      <span className="name">
+        {name}
+        {more ? <small>{more}</small> : null}
+      </span>
+      {a !== undefined ? <span className="n a">{a}</span> : null}
+      {b !== undefined ? <span className="n b">{b}</span> : null}
+      {c !== undefined ? <span className="n c">{c}</span> : null}
+    </>
+  );
+  const cls = `row${on ? ' on' : ''}${warn ? ' warn' : ''}${face ? '' : ' bare'}`;
+  if (!to && !press)
+    return (
+      <div className={cls} title={title}>
+        {inside}
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      className={cls}
+      data-row={to ? 'to' : 'press'}
+      data-act={to && ACTS.has(to.k) ? '' : undefined}
+      data-id={id}
+      aria-current={on || undefined}
+      disabled={off}
+      title={title}
+      onClick={(e) => {
+        e.currentTarget.focus({ preventScroll: true });
+        if (to) open(id, to, ACTS.has(to.k));
+        else press?.();
+      }}
+    >
+      {inside}
+    </button>
+  );
+}
+/** A name and what it is, for facts that open nothing. */
+export const Fact = ({
+  name,
+  children,
+  a,
+  b,
+  c,
+  title,
+}: {
+  name: ReactNode;
+  children?: ReactNode;
+  a?: ReactNode;
+  b?: ReactNode;
+  c?: ReactNode;
+  title?: string;
+}): JSX.Element => (
+  <div className="row bare fact" title={title}>
+    <span className="name">{name}</span>
+    {children !== undefined ? <span className="n wide">{children}</span> : null}
+    {a !== undefined ? <span className="n a">{a}</span> : null}
+    {b !== undefined ? <span className="n b">{b}</span> : null}
+    {c !== undefined ? <span className="n c">{c}</span> : null}
+  </div>
+);
+/** What a group of lines is, and what their figures are. */
+export function Part({
+  name,
+  id,
+  to,
+  a,
+  b,
+  c,
+  tone: t,
+}: {
+  name: ReactNode;
+  id?: string;
+  to?: Page;
+  a?: ReactNode;
+  b?: ReactNode;
+  c?: ReactNode;
+  tone?: 'warn' | 'good';
+}): JSX.Element {
+  const col = useCol(),
+    open = useOpen(),
+    on = !!id && col.pick === id;
+  const inside = (
+    <>
+      <span className={`name ${t ?? ''}`}>
+        {name}
+        {to ? <Sign of="go" /> : null}
+      </span>
+      {a !== undefined ? <span className="n a">{a}</span> : null}
+      {b !== undefined ? <span className="n b">{b}</span> : null}
+      {c !== undefined ? <span className="n c">{c}</span> : null}
+    </>
+  );
+  return to && id ? (
+    <button
+      type="button"
+      className={`part${on ? ' on' : ''}`}
+      data-row="to"
+      data-id={id}
+      onClick={(e) => {
+        e.currentTarget.focus({ preventScroll: true });
+        open(id, to);
+      }}
+    >
+      {inside}
+    </button>
+  ) : (
+    <div className="part">{inside}</div>
+  );
+}
+export function Head({
+  face,
+  name,
+  sub,
+  figure,
+  more,
+  press,
+  on,
+}: {
+  face?: ReactNode;
+  name: ReactNode;
+  sub?: ReactNode;
+  figure?: ReactNode;
+  more?: ReactNode;
+  press?: () => void;
+  on?: boolean;
+}): JSX.Element {
+  return (
+    <header
+      {...(press
+        ? {
+            role: 'button',
+            tabIndex: -1,
+            'data-row': 'press',
+            className: `press${on ? ' on' : ''}`,
+            onClick: press,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                if (!e.repeat) press();
+              }
+            },
+          }
+        : {})}
+    >
+      {face}
+      <div className="title">
+        <h2>{name}</h2>
+        <p>{sub}</p>
+      </div>
+      <div className="figure">
+        <b>{figure}</b>
+        <p>{more}</p>
+      </div>
+    </header>
+  );
+}
+export const Words = ({ children, warn }: { children: ReactNode; warn?: boolean }): JSX.Element => (
+  <p className={`words${warn ? ' warn' : ''}`}>{children}</p>
+);
+export function Tabs<T extends string>({
+  of,
+  on,
+  set,
+  children,
+}: {
+  of: readonly (readonly [T, string])[];
+  on: T;
+  set(v: T): void;
+  children?: ReactNode;
+}): JSX.Element {
+  return (
+    <div className="tabs" role="tablist">
+      {of.map(([k, w]) => (
+        <button key={k} type="button" role="tab" tabIndex={-1} aria-selected={k === on} onClick={() => set(k)}>
+          {w}
+        </button>
+      ))}
+      {children ? <span>{children}</span> : null}
+    </div>
+  );
+}
+/** Where a person types an amount or a price. Every key is answered below at once. */
+export function Field({
+  label,
+  value,
+  set,
+  unit,
+  onUnit,
+  wrong,
+  main,
+  placeholder,
+  go,
+  wide,
+}: {
+  label: string;
+  value: string;
+  set(v: string): void;
+  unit?: ReactNode;
+  onUnit?: (() => void) | undefined;
+  wrong?: string | null;
+  main?: boolean;
+  placeholder?: string;
+  go?: () => void;
+  wide?: boolean;
+}): JSX.Element {
+  const n = useNumber(value, set, { words: true });
+  return (
+    <label className={`field${wrong ? ' wrong' : ''}${wide ? ' long' : ''}`}>
+      <span>{label}</span>
+      <input
+        value={wide ? value : n.value}
+        data-main={main || undefined}
+        data-field=""
+        inputMode={wide ? 'text' : 'decimal'}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-invalid={!!wrong}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => (wide ? set(e.target.value) : n.onChange(e))}
+        onBlur={n.left}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && go) {
+            e.preventDefault();
+            if (!e.repeat) go();
+          }
+        }}
+      />
+      {onUnit ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="unit"
+          onClick={(e) => {
+            e.preventDefault();
+            onUnit();
+          }}
+        >
+          {unit}
+        </button>
+      ) : unit ? (
+        <em>{unit}</em>
+      ) : null}
+    </label>
+  );
+}
+/** `near`: these are distances from a price that moves, so the chosen one stays marked while it does. */
+export const Chips = ({
+  of,
+  set,
+  on,
+  near,
+}: {
+  near?: boolean;
+  of: readonly (readonly [string, string])[];
+  set(v: string): void;
+  on?: string;
+}): JSX.Element => (
+  <div className="chips">
+    {of.map(([w, v]) => (
+      <button
+        key={w}
+        type="button"
+        tabIndex={-1}
+        data-chip=""
+        aria-pressed={v === on || (!!near && Math.abs(Number(v) / Number(on) - 1) < 0.004)}
+        onClick={() => set(v)}
+      >
+        {w}
+      </button>
+    ))}
+  </div>
+);
+/** The one thing a person has to allow first. It stands where the review would stand, because without it there is none; when it is done, the review is there again. */
+export interface Step {
+  words: string;
+  start(): Promise<void>;
+}
+export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight === 'stops' ? p.next : undefined);
+/** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */
+export function useStep(wallet?: 'wallet'): Step | undefined {
+  const next = useKnown(usePlug().who)?.next;
+  return next && (!wallet || next.wallet) ? next : undefined;
+}
+export const Go = ({
+  children,
+  press,
+  off,
+  kind = '',
+  hint = '↵',
+  step,
+}: {
+  children: ReactNode;
+  press(): void;
+  off?: boolean;
+  kind?: string;
+  hint?: string;
+  step?: Step | undefined;
+}): JSX.Element => (
+  <div className="gobox">
+    <button
+      type="button"
+      className={`go ${kind}`}
+      data-go=""
+      aria-disabled={(!step && off) || undefined}
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === 'Enter') e.preventDefault();
+      }}
+      onClick={() => {
+        if (step) void step.start();
+        else if (!off) press();
+      }}
+    >
+      {step ? step.words : children}
+      <kbd>{hint}</kbd>
+    </button>
+  </div>
+);
+export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') > 0 ? t.trim() : null);
+/** The latest value, but only once the hand rests: for what is asked of the engine. */
+export function useRest<T>(value: T, ms = 160): T {
+  const [v, set] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => set(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
+  const ref = useRef<E>(null),
+    [s, set] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => set({ w: el.clientWidth, h: el.clientHeight }));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  return [ref, s];
+}
+/** What is left of a column below its last line, in lines. Whoever stands there gets the number, and is not drawn when it is too small. */
+export function Rest({ least = 4, children }: { least?: number; children: (rows: number) => ReactNode }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null),
+    [rows, set] = useState(0);
+  useEffect(() => {
+    const el = ref.current,
+      box = el?.parentElement;
+    if (!el || !box) return;
+    const look = (): void =>
+      set(
+        Math.max(
+          0,
+          Math.floor((box.clientHeight - (el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop)) / 25),
+        ),
+      );
+    const lines = new MutationObserver(look),
+      size = new ResizeObserver(look);
+    lines.observe(box, { childList: true, subtree: true });
+    size.observe(box);
+    look();
+    return () => {
+      lines.disconnect();
+      size.disconnect();
+    };
+  }, []);
+  return <div ref={ref}>{rows >= least ? children(rows) : null}</div>;
+}
+// oxlint-disable-next-line react-hooks/exhaustive-deps -- it is made once, which is what the name says
+export const useOnce = <T,>(make: () => T): T => useMemo(make, []);
+
+/** The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. */
+export const plain = (w: string): string =>
+  w
+    .replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 ')
+    .replace(/(\d[\d,]*(?:\.\d+)?)\s*USDC\b/g, '$$$1')
+    .replace(/\$[\d,]+\.\d(?!\d)/g, (x) => `${x}0`)
+    .replace(/, Reduce only\b/, '. It can only make your trade smaller');
+
+/** The coins most people know, the largest first. The rest follow by what is traded in a day. */
+const BIG = [
+  'BTC',
+  'ETH',
+  'XRP',
+  'BNB',
+  'SOL',
+  'DOGE',
+  'TRX',
+  'ADA',
+  'HYPE',
+  'LINK',
+  'XLM',
+  'SUI',
+  'BCH',
+  'AVAX',
+  'LTC',
+  'TON',
+  'HBAR',
+  'SHIB',
+  'DOT',
+  'UNI',
+  'XMR',
+  'PEPE',
+  'AAVE',
+  'NEAR',
+  'APT',
+  'ICP',
+  'ETC',
+  'ONDO',
+  'POL',
+  'ARB',
+  'ENA',
+  'TAO',
+  'ATOM',
+  'FIL',
+  'OP',
+  'RENDER',
+  'INJ',
+  'TIA',
+  'SEI',
+  'JUP',
+  'WLD',
+  'BONK',
+  'LDO',
+  'CRV',
+  'PENGU',
+  'TRUMP',
+  'FARTCOIN',
+  'PUMP',
+];
+/** A coin a person buys to own: crypto with a market of its own, never a dollar coin, nor one that only stands for another. */
+export const ownable = (a: Asset): boolean =>
+  a.group === 'crypto' &&
+  !!a.own &&
+  a.markets.length > 1 &&
+  !/ - |^XAU|^PAXG/i.test(`${a.symbol} ${a.name ?? ''}`) &&
+  !/USD|EUR|^DAI$|^U(BTC|ETH|SOL)$/i.test(a.symbol) &&
+  !/wrapped|staked|bridged|tokeni[sz]ed|xstock|dollar|euro/i.test(a.name ?? '');
+export function biggest(all: readonly Asset[], traded: (a: Asset) => number): Asset[] {
+  const at = (a: Asset): number => {
+    const i = BIG.indexOf(a.symbol.replace(/^K/, ''));
+    return i < 0 ? 999 : i;
+  };
+  return all.filter(ownable).sort((a, b) => at(a) - at(b) || traded(b) - traded(a));
+}

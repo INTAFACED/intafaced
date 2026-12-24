@@ -40,6 +40,12 @@ export interface ProductProps {
   here?(at: Visit): void;
   /** Signs this person out, in the way of whoever opened the product. Absent where nobody signs in, and then nothing offers it. */
   out?(): void;
+  /** The person is about to go there: it may load already. */
+  ahead?(room: Room): void;
+  /** The address of a place, where the house has addresses. The product then keeps its own steps in the browser's history under them. */
+  href?(at: Visit): string;
+  /** The house has this place in another product, and `leave` goes there. */
+  elsewhere?(at: Visit): boolean;
   /** Leads to where somebody signs in, in the way of whoever opened the product. Absent where nobody signs in. */
   enter?(): void;
 }

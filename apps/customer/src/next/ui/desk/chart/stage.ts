@@ -1539,6 +1539,11 @@ export class Stage implements Drawn {
     }
     all.sort((a, b) => a.y - b.y || (a.kind === 'last' ? -1 : b.kind === 'last' ? 1 : 0));
     stack(all, Math.min(23, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1);
+    // On the way into the desk the chart loads candle by candle (enter/load.ts), in the dots of the window.
+    const win = c.canvas.ownerDocument.defaultView ?? window,
+      size = sharpOf(win) / win.devicePixelRatio;
+    const candles = { last: this.xOf(this.shown.length - 1) * size, step: this.bar * size };
+    (c.canvas as HTMLCanvasElement & { candles?: { last: number; step: number } }).candles = candles;
     const X = this.X,
       edge = this.w - 9;
     for (const l of all) {

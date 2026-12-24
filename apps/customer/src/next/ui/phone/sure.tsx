@@ -1,0 +1,574 @@
+/** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
+import { useEffect, useRef, useState, type JSX } from 'react';
+import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { atStop, atTarget } from '../../base/exits.ts';
+import { cmp, neg, isZero } from '../../base/dec.ts';
+import { Hold } from '../glass/hold.tsx';
+import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
+import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
+import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { leave } from '../columns/left.ts';
+import { useMust } from '../columns/must.ts';
+import { useCuts } from '../columns/sure.tsx';
+import { baseOf, known } from '../columns/trail.ts';
+import { sign } from '../glass/signs.ts';
+import { lies } from '../glass/sums.tsx';
+import { exact } from './forms.tsx';
+import { afterLift, useOpens } from './opens.ts';
+
+/** `spot`: it is bought or sold to own, never a long or a short. */
+const TITLE = (d: Draft, b: string, spot: boolean): string => {
+  switch (d.do) {
+    case 'open':
+      return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
+    case 'close':
+      return spot
+        ? `Sell ${d.share === '1' ? 'all' : d.share === '0.5' ? 'half' : 'part'} of your ${b}`
+        : d.share === '1'
+          ? `Close ${b}`
+          : d.share === '0.5'
+            ? `Close half of ${b}`
+            : `Close part of ${b}`;
+    case 'protect':
+      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+    case 'cancel':
+      return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
+    case 'change order':
+      return 'Change the order';
+    case 'flip':
+      return `Turn ${b} around`;
+    case 'close all':
+      return 'Close everything';
+    case 'leverage':
+      return 'Change the leverage';
+    default:
+      return 'Send it';
+  }
+};
+
+/** What has to be allowed first stands where the hold would stand. */
+const StepBar = ({ step }: { step: Step }): JSX.Element => (
+  <button type="button" className="go" onClick={() => void step.start()}>
+    {step.words}
+  </button>
+);
+export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Element {
+  const plug = usePlug(),
+    step = useStep(),
+    open = useOpens(),
+    market = 'market' in draft && draft.market ? draft.market : null,
+    m = useMarket(market),
+    b = market ? baseOf(plug, market) : '';
+  const [r, set] = useState<Reviewed | null>(null),
+    [no, refuse] = useState<string | null>(null),
+    [awake, wake] = useState(false),
+    [turn, again] = useState(0),
+    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    sent = useRef<string | null>(null);
+  const key = JSON.stringify(draft);
+  useEffect(() => {
+    if (state !== 'read') return;
+    let on = true;
+    const t = setTimeout(() => {
+      plug.review(draft).then(
+        (x: Reviewed | Refused) => {
+          if (!on) return;
+          if ('refused' in x) {
+            refuse(x.words);
+            set(null);
+          } else {
+            refuse(null);
+            set(x);
+          }
+        },
+        () => on && refuse('No answer. Try again.'),
+      );
+    }, 60);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
+  }, [key, turn, state]);
+  // A review can't be confirmed in its first moment, and is read again when its time is over.
+  useEffect(() => {
+    wake(false);
+    if (!r) return;
+    const t = setTimeout(() => wake(true), 450),
+      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+    return () => {
+      clearTimeout(t);
+      clearTimeout(end);
+    };
+  }, [r]);
+  useEffect(() => {
+    if (!no || state !== 'read') return;
+    const t = setTimeout(() => again((n) => n + 1), 4000);
+    return () => clearTimeout(t);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only what a review refused starts the clock for the next try
+  }, [no, turn]);
+  useEffect(() => {
+    if (!market) return;
+    const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
+    return () => off.forEach((f) => f());
+  }, [plug, market]);
+  const go = (): void => {
+    if (!r || !awake || state !== 'read' || sent.current === r.id) return;
+    sent.current = r.id;
+    put('sending');
+    navigator.vibrate?.(12);
+    const undo = undoOf(plug, r.draft);
+    plug.send(r).then(
+      (out) => {
+        if (out.result === 'accepted') {
+          did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
+          if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
+        }
+        put('sent');
+        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words }, at));
+      },
+      () => {
+        put('sent');
+        afterLift(() =>
+          open(
+            {
+              k: 'done',
+              draft: r.draft,
+              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
+              words: r.words,
+            },
+            at,
+          ),
+        );
+      },
+    );
+  };
+  const v = r?.preview,
+    cuts = useCuts(draft, v),
+    title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
+    red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
+  const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
+    value === null ? null : (
+      <div className="fct">
+        <span>{name}</span>
+        <b>{value}</b>
+      </div>
+    );
+  return (
+    <div className="sure">
+      <div className="s-head">
+        {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        <span>
+          <b>{title}</b>
+          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+        </span>
+      </div>
+      {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
+      {r?.changed?.map((x) => (
+        <p key={x} className="note warn">
+          {x}
+        </p>
+      ))}
+      {v?.removes?.length ? <p className="note warn">{`This takes your ${v.removes.join(' and your ')} away.`}</p> : null}
+      {v?.problems.map((p) => (
+        <p key={p.words} className="note warn">
+          {p.words}
+        </p>
+      ))}
+      {v ? (
+        <div className="facts">
+          {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
+          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', cash(v.value)) : null}
+          {v.price && draft.do !== 'protect' ? fact('Price you get', priced(m, v.price)) : null}
+          {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
+          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span>) : null}
+          {v.fee ? fact('Fee', cash(v.fee)) : null}
+          {v.exits?.stop
+            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>)
+            : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
+              ? fact('Stop', <span className="warn">none, all of it can go</span>)
+              : null}
+          {v.exits?.target
+            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>)
+            : null}
+          {v.liquidation.after || v.noLiquidationAfter
+            ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
+            : null}
+          <div className="fct head">
+            <span>Your money</span>
+            <small>now</small>
+            <small>after</small>
+          </div>
+          {(
+            [
+              ['Trading account', v.before.equity, v.after.equity],
+              ['Free to use', v.before.free, v.after.free],
+              ['Set aside', v.before.marginUsed, v.after.marginUsed],
+            ] as const
+          ).map(([w, a1, z]) => (
+            <BeforeAfter key={w} name={w} a={a1} z={z} />
+          ))}
+        </div>
+      ) : null}
+      <div className="hold-box nodrag">
+        {no && step ? (
+          <StepBar step={step} />
+        ) : (
+          <Hold thumb off={!r || !awake || state !== 'read'} red={red} go={go}>
+            {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+          </Hold>
+        )}
+      </div>
+    </div>
+  );
+}
+function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | null }): JSX.Element {
+  return (
+    <div className="fct two">
+      <span>{name}</span>
+      <small>{cash(a)}</small>
+      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</b>
+    </div>
+  );
+}
+
+/**
+ * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
+ * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
+ */
+export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
+  const plug = usePlug(),
+    step = useStep('wallet'),
+    money = plug.money!,
+    open = useOpens(),
+    [r, set] = useState<MoneyReviewed | null>(null),
+    [no, refuse] = useState<string | null>(null),
+    [awake, wake] = useState(false),
+    [turn, again] = useState(0);
+  const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    [bad, fail] = useState<string | null>(null),
+    once = useRef(false),
+    key = JSON.stringify(draft);
+  useEffect(() => {
+    if (state !== 'read') return;
+    let on = true;
+    const t = setTimeout(() => {
+      money.review(draft).then(
+        (x) => {
+          if (!on) return;
+          if ('refused' in x) {
+            refuse(x.words);
+            set(null);
+          } else {
+            refuse(null);
+            set(x);
+          }
+        },
+        () => on && refuse('No answer. Try again.'),
+      );
+    }, 60);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
+  }, [key, turn, state]);
+  useEffect(() => {
+    wake(false);
+    if (!r) return;
+    const t = setTimeout(() => wake(true), 450),
+      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+    return () => {
+      clearTimeout(t);
+      clearTimeout(end);
+    };
+  }, [r]);
+  const v = r?.preview,
+    must = useMust(draft, r),
+    ready = awake && must.all;
+  const who = draft.do === 'send' ? known(money.people.read())?.find((x) => x.address === draft.to) : null,
+    title =
+      draft.do === 'send'
+        ? `Send to ${who?.name ?? 'this address'}`
+        : draft.to === 'wallet'
+          ? 'Withdraw to your wallet'
+          : draft.to === 'trading'
+            ? 'Move to trading'
+            : 'Move your money';
+  const usd = draft.asset === 'USDC',
+    sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${draft.asset}`),
+    typed = (x: Dec | null | undefined): string => (usd && x && draft.amount !== 'all' ? exact(x) : sum(x)),
+    m = useMarket(v?.risk?.market);
+  const go = (): void => {
+    if (!r || !ready || once.current || state !== 'read') return;
+    once.current = true;
+    put('sending');
+    fail(null);
+    navigator.vibrate?.(12);
+    money.send(r, must.given).then(
+      (o) => {
+        if (o.result === 'refused') {
+          once.current = false;
+          put('read');
+          fail(o.words);
+          return;
+        }
+        put('sent');
+        void sign(money, o.move).finally(() => afterLift(() => open({ k: 'move', id: o.move }, at)));
+      },
+      () => {
+        put('sent');
+        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+      },
+    );
+  };
+  const fact = (name: string, value: string | JSX.Element): JSX.Element => (
+    <div className="fct">
+      <span>{name}</span>
+      <b>{value}</b>
+    </div>
+  );
+  return (
+    <div className="sure">
+      <div className="s-head">
+        <Sign of={draft.do === 'send' ? 'person' : 'between'} />
+        <span>
+          <b>{title}</b>
+          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+        </span>
+      </div>
+      {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      {r?.changed?.map((x) => (
+        <p key={x} className="note warn">
+          {x}
+        </p>
+      ))}
+      {v?.problems.map((p) => (
+        <p key={p.words} className="note warn">
+          {p.words}
+        </p>
+      ))}
+      {v ? (
+        <div className="facts">
+          {fact('Leaves', typed(v.amount))}
+          {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None')}
+          {fact('Arrives', <b>{typed(v.arrives)}</b>)}
+          {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
+          {[
+            v.amount ? lies(plug, draft.asset, draft.from, neg(v.amount)) : null,
+            draft.do === 'move' && v.arrives ? lies(plug, draft.asset, draft.to, v.arrives) : null,
+          ].map((x) =>
+            x ? (
+              <div key={x.name} className="fct">
+                <span>{x.name}</span>
+                <b>
+                  {sum(x.before)} → {sum(x.after)}
+                </b>
+              </div>
+            ) : null,
+          )}
+          {v.risk?.after && m ? fact(`${m.base} liquidation moves to`, `${priced(m, v.risk.before)} → ${priced(m, v.risk.after)}`) : null}
+          {draft.do === 'send' && v.way?.network ? fact('It goes as', `${v.way.asset} on ${v.way.network}`) : null}
+        </div>
+      ) : null}
+      {draft.do === 'send' ? <p className="s-address">{draft.to}</p> : null}
+      {r?.steps.length ? <p className="note">{r.steps.map((x) => plain(x).replace(/\.$/, '')).join(' → ')}</p> : null}
+      {must.asks || must.risks.length ? (
+        <div className="s-must nodrag">
+          {must.asks ? (
+            <label className="f-amount">
+              <span>{must.asks}</span>
+              <input
+                value={must.four}
+                maxLength={4}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="done"
+                onChange={(e) => must.type(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+              />
+            </label>
+          ) : null}
+          {must.risks.map((x) => (
+            <label key={x.id} className="check">
+              <input type="checkbox" checked={must.agreed(x)} onChange={(e) => must.agree(x, e.target.checked)} />
+              {x.words}
+            </label>
+          ))}
+        </div>
+      ) : null}
+      <div className="hold-box nodrag">
+        {step && !r ? (
+          <StepBar step={step} />
+        ) : (
+          <Hold thumb off={!r || !ready || state !== 'read'} red={draft.do === 'send'} go={go}>
+            {state === 'sending'
+              ? 'Sending…'
+              : state === 'sent'
+                ? 'Sent'
+                : draft.do === 'send'
+                  ? `Hold to send ${typed(v?.amount)}`
+                  : `Hold to move ${typed(v?.amount)}`}
+          </Hold>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The review of a sale from the wallet: what leaves, what comes and what stays, as the engine fixed it. Held until it fills, it sells once;
+ * a review older than its time is refused by the engine, said here, and read again; nothing is sold by it.
+ */
+export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+  const plug = usePlug(),
+    sale = plug.money!.sale!,
+    open = useOpens(),
+    a = useAsset(ask.asset),
+    m = useMarket(a?.main),
+    name = a?.name ?? ask.asset;
+  const [r, set] = useState<SaleReviewed | null>(null),
+    [no, refuse] = useState<string | null>(null),
+    [awake, wake] = useState(false),
+    [turn, again] = useState(0),
+    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    [bad, fail] = useState<string | null>(null),
+    once = useRef<string | null>(null),
+    key = JSON.stringify(ask);
+  useEffect(() => {
+    if (state !== 'read') return;
+    let on = true;
+    const t = setTimeout(() => {
+      sale.review(ask).then(
+        (x) => {
+          if (!on) return;
+          if ('refused' in x) {
+            refuse(x.words);
+            set(null);
+          } else {
+            refuse(null);
+            set(x);
+          }
+        },
+        () => on && refuse('No answer. Try again.'),
+      );
+    }, 60);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
+  }, [key, turn, state]);
+  useEffect(() => {
+    wake(false);
+    if (!r) return;
+    const t = setTimeout(() => wake(true), 450),
+      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+    return () => {
+      clearTimeout(t);
+      clearTimeout(end);
+    };
+  }, [r]);
+  useEffect(() => {
+    if (!no || state !== 'read') return;
+    const t = setTimeout(() => again((n) => n + 1), 4000);
+    return () => clearTimeout(t);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only what a review refused starts the clock for the next try
+  }, [no, turn]);
+  const go = (): void => {
+    if (!r || !awake || state !== 'read' || once.current === r.id) return;
+    once.current = r.id;
+    put('sending');
+    fail(null);
+    navigator.vibrate?.(12);
+    sale.send(r).then(
+      (o) => {
+        // Refused: it says why, and going back to reading asks for a fresh review. The old one can't be held again.
+        if (o.result === 'refused') {
+          fail(o.words);
+          put('read');
+          return;
+        }
+        put('sent');
+        const x = o.sale;
+        afterLift(() =>
+          open(
+            {
+              k: 'sold',
+              asset: x.asset,
+              amount: x.amount!,
+              price: x.price!,
+              gets: x.gets!,
+              fee: x.fee!,
+              left: x.left!,
+              dollars: x.dollars!.after,
+              at: o.at,
+            },
+            at,
+          ),
+        );
+      },
+      () => {
+        put('sent');
+        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+      },
+    );
+  };
+  const s = r?.sale,
+    fact = (n: string, value: JSX.Element | string): JSX.Element => (
+      <div className="fct">
+        <span>{n}</span>
+        <b>{value}</b>
+      </div>
+    );
+  const two = (n: string, x: string, z: string): JSX.Element => (
+    <div className="fct two">
+      <span>{n}</span>
+      <small>{x}</small>
+      <b className={x === z ? 'same' : ''}>{z}</b>
+    </div>
+  );
+  return (
+    <div className="sure">
+      <div className="s-head">
+        <Face of={ask.asset} />
+        <span>
+          <b>{`Sell ${name}`}</b>
+          <small>{state === 'sent' ? 'Sold' : 'Look once, then hold to sell'}</small>
+        </span>
+      </div>
+      {bad ? <p className="lead warn">{bad}</p> : null}
+      {no ? <p className="lead warn">{no}</p> : bad ? null : <p className="lead">{r ? plain(r.words) : 'Reading the price…'}</p>}
+      {r?.changed?.map((x) => (
+        <p key={x} className="note warn">
+          {x}
+        </p>
+      ))}
+      {s?.amount ? (
+        <div className="facts">
+          {fact('Leaves your wallet', `${many(s.amount, 8)} ${ask.asset}`)}
+          {fact('Price you get', priced(m, s.price))}
+          {fact('Worth', cash(s.value))}
+          {fact('Fee', cash(s.fee))}
+          {fact('You get', <b>{cash(s.gets)}</b>)}
+          <div className="fct head">
+            <span>Your wallet</span>
+            <small>now</small>
+            <small>after</small>
+          </div>
+          {s.dollars ? two('Dollars', cash(s.dollars.before), cash(s.dollars.after)) : null}
+          {s.left ? two(ask.asset, many(s.have, 8), Number(s.left) ? many(s.left, 8) : 'none') : null}
+        </div>
+      ) : null}
+      <p className="note">If the price falls by more than 0.5% before it goes, nothing is sold.</p>
+      <div className="hold-box nodrag">
+        <Hold thumb off={!r || !awake || state !== 'read'} go={go}>
+          {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
+        </Hold>
+      </div>
+    </div>
+  );
+}

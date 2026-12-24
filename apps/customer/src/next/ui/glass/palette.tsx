@@ -1,0 +1,1039 @@
+/**
+ * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
+ * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
+ */
+import { add } from '../../base/dec.ts';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { UNSEEN } from '../../base/command/command.ts';
+import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
+import type { Visit } from '../../base/house.ts';
+import { atStop, atTarget } from '../../base/exits.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import {
+  Face,
+  HouseIs,
+  Moved,
+  Price,
+  Sign,
+  cash,
+  many,
+  pct,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useKnown,
+  useMarket,
+  usePlug,
+  when,
+} from '../columns/kit.tsx';
+import { baseOf, coinOf, idOf, known, marketOf, needs, whereOf, type Page } from '../columns/trail.ts';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
+import { Dot } from './money-form.tsx';
+import { Track, Way } from './parts.tsx';
+import { Pane, useLens } from './pool.tsx';
+import { formsOf, namedIn, sense } from './stage-ask.ts';
+import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { WouldIs, wouldOf } from './would.ts';
+import './palette.css';
+
+export type Room = 'home' | 'markets' | 'money' | 'activity';
+interface Props {
+  plug: Plug;
+  go(p: Page): void;
+  room(r: Room | 'desk'): void;
+  here(): MarketId | null;
+  /** A room this product doesn't have. */ away?(to: Visit): void;
+}
+
+export function useCommand({ plug, go, room, here, away }: Props) {
+  const now = useRef({ go, room, here, away });
+  now.current = { go, room, here, away };
+  return useMemo(() => {
+    let caught: Page | null = null,
+      looking = false;
+    const to = (p: Page): void => {
+      if (looking) caught = p;
+      else now.current.go(p);
+    };
+    const places: Place[] = (
+      [
+        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
+        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['markets', 'Markets', 'prices coins shares', { k: 'markets' }],
+        ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
+        ['people', 'Send money', 'pay transfer', { k: 'people' }],
+        ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
+        ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
+        ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
+        ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+      ] as [string, string, string, Page][]
+    ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    const c = new Command(plug, {
+      tells: true,
+      owns: true,
+      here: () => now.current.here(),
+      open: (m: MarketId) => to(coinOf(plug, m)),
+      places,
+      review: (draft) => to({ k: 'sure', draft }),
+      money: (draft) => to({ k: 'suremoney', draft }),
+      sale: (ask) => to({ k: 'suresell', ask }),
+      told: (words, good) => to({ k: 'told', words, good }),
+      visit: (v) => {
+        if (v.market) to(coinOf(plug, v.market));
+        else if (looking) return;
+        else if (v.room === 'desk') now.current.room('desk');
+        else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
+        else now.current.away?.(v);
+      },
+    });
+    const lead = (r: Found | undefined): Page | null => {
+      if (!r || r.gone) return null;
+      const t = r.thing;
+      if (t.is === 'market') return coinOf(plug, t.market.id);
+      if (t.is === 'position') return coinOf(plug, t.position.market);
+      if (t.is === 'trade') return coinOf(plug, t.trade.market);
+      if (t.is === 'order') return { k: 'order', id: t.order.id };
+      if (t.is === 'danger')
+        return needs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
+      if (t.is === 'place') {
+        caught = null;
+        looking = true;
+        try {
+          t.place.go();
+        } finally {
+          looking = false;
+        }
+        return caught;
+      }
+      if (r.off) return null;
+      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
+      const d = r.do ?? r.acts?.[0]?.do;
+      if (d?.to === 'review') return { k: 'sure', draft: d.draft };
+      if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
+        looking = true;
+        caught = null;
+        try {
+          d.run();
+        } finally {
+          looking = false;
+        }
+        return caught;
+      }
+      return null;
+    };
+    return { c, lead };
+  }, [plug]);
+}
+
+/** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
+interface Entry {
+  key: string;
+  group: string;
+  face: ReactNode;
+  title: string;
+  note?: string;
+  end?: ReactNode;
+  off?: string | null;
+  page?: Page | null;
+  say?: string;
+  row?: Found;
+  look: ReactNode;
+  /** A sentence that was understood: its few figures, side by side. */ sum?: ReactNode;
+  /** What the bright press says. Null: there is nothing to press. */ verb?: string | null;
+  foot?: string;
+  more: readonly (readonly [string, Page])[];
+}
+
+const ABOUT: Record<string, readonly [string, string]> = {
+  worth: ['wallet', 'Your total, why it changed, and what it is made of.'],
+  next: ['clock', 'Everything that will happen by itself: stops, targets, orders, alerts and money on its way.'],
+  activity: ['clock', 'What happened, newest first, and what it made.'],
+  markets: ['chart', 'Every coin, share, index and metal with a price.'],
+  add: ['in', 'Bring dollars or coins in.'],
+  people: ['person', 'Send dollars to somebody by name or address.'],
+  withdraw: ['out', 'From trading to your own wallet.'],
+  trading: ['chart', 'What lies in trading, and what of it is free.'],
+  wallet: ['wallet', 'The coins and dollars that only you can move.'],
+  buy: ['in', 'Pick a coin, say how much.'],
+  desk: ['chart', 'The full trading desk.'],
+  home: ['go', 'What you have, what needs you, what comes next.'],
+};
+/** What it is written as, and at which place when two things carry its name. */
+const written = (plug: Plug, a: Asset): string => {
+  const at = whereOf(plug, a);
+  return `${a.symbol}${at ? ` on ${at}` : ''}`;
+};
+const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['more'] => {
+  const a = known(plug.daily?.asset(id).read()),
+    m = a ? marketOf(plug, a) : main;
+  return [
+    ...(own ? [['Buy', { k: 'swap', id, way: 'buy' }] as const] : []),
+    ['Long', { k: 'trade', id, market: m, side: 'long' }],
+    ['Short', { k: 'trade', id, market: m, side: 'short' }],
+    ['Alert', { k: 'alert', id, market: m }],
+  ] as Entry['more'];
+};
+
+/** Before a letter is typed: what is pressing, what people do most, what is theirs, and three sentences to try. */
+function starts(plug: Plug): Entry[] {
+  const out: Entry[] = [],
+    trades = [...(known(plug.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+    coins = new Map<string, number>();
+  for (const h of known(plug.holdings.read()) ?? [])
+    if (h.asset !== 'USDC') coins.set(h.asset, (coins.get(h.asset) ?? 0) + Number(h.value ?? 0));
+  for (const n of needs(plug).slice(0, 3))
+    out.push({
+      key: n.id,
+      group: 'Needs you',
+      face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
+      title: n.words,
+      ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+      page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page,
+      look: n.market ? (
+        <CoinLook id={idOf(plug, n.market)} />
+      ) : (
+        <Plain sign="between" title={n.words} words="It stays where it is until you do this." />
+      ),
+      more: n.market ? [[`See ${baseOf(plug, n.market)}`, coinOf(plug, n.market)]] : [],
+    });
+  for (const [k, title, page] of [
+    ['buy', 'Buy a coin', { k: 'markets', buy: true }],
+    ['people', 'Send money', { k: 'people' }],
+    ['add', 'Add money', { k: 'add' }],
+    ['withdraw', 'Withdraw', { k: 'shift', from: 'trading', to: 'wallet' }],
+  ] as [string, string, Page][])
+    out.push({
+      key: `do:${k}`,
+      group: 'Do',
+      face: <Sign of={ABOUT[k]![0]} />,
+      title,
+      page,
+      look: <Plain sign={ABOUT[k]![0]} title={title} words={ABOUT[k]![1]} />,
+      more: [],
+    });
+  for (const p of trades.slice(0, 4)) {
+    const b = baseOf(plug, p.market),
+      id = idOf(plug, p.market);
+    out.push({
+      key: `t:${p.market}`,
+      group: 'Your trades',
+      face: <Face of={b} share={p.market.startsWith('xyz')} />,
+      title: `${b} ${p.side}`,
+      note: `${p.leverage}×`,
+      end: <Made id={p.market} />,
+      page: { k: 'coin', id },
+      look: <CoinLook id={id} />,
+      more: [
+        ['Move the stop', { k: 'exit', id, market: p.market, what: 'stop' }],
+        ['Close half', { k: 'sure', draft: { do: 'close', market: p.market, share: '0.5', kind: 'market' } }],
+      ],
+    });
+  }
+  for (const [s] of [...coins]
+    .sort((a, b) => b[1] - a[1])
+    .filter(([x]) => !trades.slice(0, 4).some((p) => baseOf(plug, p.market) === x))
+    .slice(0, 3)) {
+    const a = known(plug.daily?.asset(s).read());
+    if (a)
+      out.push({
+        key: `c:${s}`,
+        group: 'Your coins',
+        face: <Face of={s} />,
+        title: a.name ?? s,
+        note: s,
+        end: <Moved id={a.main} />,
+        page: { k: 'coin', id: a.id },
+        look: <CoinLook id={a.id} />,
+        more: actsFor(plug, a.id, a.main, !!a.own),
+      });
+  }
+  const first = trades[0] ? baseOf(plug, trades[0].market).toLowerCase() : null;
+  for (const [say, words] of [
+    ...(first
+      ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
+      : [['buy btc 25', 'Buys Bitcoin for 25 dollars. You see the review first.']]),
+    ['tell me when eth hits 1600', 'It rings while this page is open.'],
+    ['what if everything falls 10%', 'What your trades would make or lose.'],
+  ] as [string, string][])
+    out.push({
+      key: `say:${say}`,
+      group: 'Say it',
+      face: <Sign of="line" />,
+      title: say,
+      say,
+      look: <Plain sign="find" title={`“${say}”`} words={words} />,
+      more: [],
+    });
+  return out;
+}
+function found(
+  plug: Plug,
+  cmd: ReturnType<typeof useCommand>,
+  groups: readonly { title: string; rows: readonly Found[] }[],
+  text: string,
+): Entry[] {
+  const out: Entry[] = [],
+    seen = new Set<string>(),
+    q = text.trim().toLowerCase(),
+    /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
+  // A question gets its answer from his own account, before anything that only shares a word with it.
+  const clear = groups.some((g) => g.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line'))),
+    told = asked(plug, text, clear),
+    forms = told || clear ? [] : formsOf(plug, text),
+    opens = new Set(forms.map((f) => JSON.stringify(f.page))),
+    /** What the line itself found wrong with a number that was said. */ why =
+      forms.length && /\d/.test(text)
+        ? groups
+            .flatMap((g) => g.rows)
+            .find(
+              (r) =>
+                r.off &&
+                !r.gone &&
+                (r.typed || r.thing.is === 'step' || r.thing.is === 'line') &&
+                /\b(least|smallest|most|too|more than|already|same|minimum)\b/i.test(r.off),
+            )?.off
+        : undefined,
+    to = told ? leadsTo(told) : null;
+  if (told)
+    out.push({
+      key: 'told',
+      group: 'Answer',
+      face: null,
+      title: titleOf(told),
+      page: to?.[1] ?? null,
+      verb: to?.[0] ?? null,
+      foot: footOf(told),
+      look: null,
+      sum: <ToldSum x={told} />,
+      more: [],
+    });
+  // Somebody he knows by that name stands before a company that only sounds like it.
+  if (q.length > 1 && !last)
+    for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
+      out.push({
+        key: `who:${p.id}`,
+        group: 'People',
+        face: <Dot name={p.name!} />,
+        title: p.name!,
+        note: p.times === 1 ? 'sent once' : `sent ${p.times} times`,
+        page: { k: 'send', to: p.address, name: p.name },
+        look: (
+          <Plain
+            sign="person"
+            title={`Send to ${p.name}`}
+            words={`You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}. Say how much, or type “send 200 to ${p.name!.toLowerCase()}”.`}
+          />
+        ),
+        more: [],
+      });
+  // Something to do with a part left out: its form asks for the rest.
+  forms.forEach((f, i) =>
+    out.push({
+      key: `form:${i}`,
+      group: f.which ? 'Which one do you mean?' : 'Do',
+      face: f.asset ? <Face of={f.asset.symbol} share={f.asset.group === 'stock'} /> : <Sign of={f.sign} />,
+      ...(f.which && f.asset
+        ? {
+            end: (
+              <span className="n">
+                <Price id={marketOf(plug, f.asset)} />
+              </span>
+            ),
+          }
+        : {}),
+      title: f.title,
+      note: !i && why ? plain(why) : f.note,
+      page: f.page,
+      verb: f.verb,
+      look: f.asset ? (
+        <CoinLook id={f.asset.id} buys={f.page?.k === 'swap' && f.page.way === 'buy'} />
+      ) : (
+        <Plain sign={f.sign} title={f.title} words={f.note} />
+      ),
+      more: [],
+    }),
+  );
+  for (const g of groups)
+    for (const r of g.rows) {
+      if (endsHere(r) || (last && !/^step:(undo|again|none)$/.test(r.id))) continue;
+      if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
+      const t = r.thing,
+        base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
+      if (t.is === 'market') {
+        const id = idOf(plug, t.market.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const a = known(plug.daily?.asset(t.market.id).read());
+        out.push({
+          ...base,
+          face: <Face of={t.market.base} share={t.market.group === 'stock'} />,
+          title: a?.name ?? t.market.name ?? t.market.base,
+          note: a ? ((a.name ?? a.symbol) === a.symbol && !whereOf(plug, a) ? '' : written(plug, a)) : t.market.name ? t.market.base : '',
+          end: (
+            <>
+              <span className="n">
+                <Price id={a?.main ?? t.market.id} />
+              </span>
+              <span className="n far">
+                <Moved id={a?.main ?? t.market.id} />
+              </span>
+            </>
+          ),
+          page: { k: 'coin', id },
+          look: <CoinLook id={id} />,
+          more: actsFor(plug, id, a?.main ?? t.market.id, !!a?.own && a.group === 'crypto'),
+        });
+        continue;
+      }
+      const m = 'market' in t ? t.market : null,
+        id = m ? idOf(plug, m.id) : null;
+      if (t.is === 'position') {
+        out.push({
+          ...base,
+          face: <Face of={m?.base ?? ''} share={m?.group === 'stock'} />,
+          title: `${m?.base ?? t.position.market} ${t.position.side}`,
+          note: `${t.position.leverage}×, ${cash(t.position.value).split('.')[0]}`,
+          end: <Made id={t.position.market} />,
+          page: cmd.lead(r),
+          look: id ? <CoinLook id={id} /> : null,
+          more: id
+            ? [
+                ['Move the stop', { k: 'exit', id, market: t.position.market, what: 'stop' }],
+                ['Close half', { k: 'sure', draft: { do: 'close', market: t.position.market, share: '0.5', kind: 'market' } }],
+              ]
+            : [],
+        });
+        continue;
+      }
+      if (t.is === 'danger') {
+        const n = needs(plug).find((x) => x.market === t.danger.market);
+        if (!n || !m || !id) continue;
+        out.push({
+          ...base,
+          face: <Face of={m.base} share={m.group === 'stock'} />,
+          title: n.words,
+          ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+          page: n.page.k === 'sure' ? coinOf(plug, n.market!) : n.page,
+          look: <CoinLook id={id} />,
+          more: [[`See ${m.base}`, { k: 'coin', id }]],
+        });
+        continue;
+      }
+      if (t.is === 'trade' && m && id) {
+        out.push({
+          ...base,
+          face: <Face of={m.base} share={m.group === 'stock'} />,
+          title: `${m.base} ${t.trade.side}, closed`,
+          note: when(t.trade.closedAt),
+          end: <span className={`n ${tone(t.trade.result)}`}>{cash(t.trade.result, true)}</span>,
+          page: { k: 'coin', id },
+          look: <CoinLook id={id} />,
+          more: [],
+        });
+        continue;
+      }
+      if (t.is === 'order' && m && id) {
+        const o = t.order,
+          at = o.trigger ?? o.price;
+        out.push({
+          ...base,
+          face: <Face of={m.base} share={m.group === 'stock'} />,
+          title:
+            o.role === 'stop' || o.role === 'target'
+              ? `${m.base} ${o.role}`
+              : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${m.base}`,
+          note: at ? `at ${priced(m, at)}` : '',
+          page: cmd.lead(r),
+          look: <CoinLook id={id} />,
+          more: [],
+        });
+        continue;
+      }
+      // A general answer is read, not run.
+      if (r.id.startsWith('topic:')) {
+        const x = plug.rest?.find(r.title).find((y) => `topic:${y.id}` === r.id);
+        const about = sense(text);
+        if (
+          x &&
+          x.id !== 'person' &&
+          (!about.length || about.some((w) => `${x.title} ${x.text.join(' ')}`.toLowerCase().includes(w.slice(0, 6))))
+        )
+          out.push({
+            ...base,
+            face: <Sign of="line" />,
+            title: r.title,
+            note: r.note,
+            page: { k: 'told', words: x.text.join(' '), good: true },
+            look: <Plain sign="line" title={x.title} words={x.text.join(' ')} />,
+            more: [],
+          });
+        continue;
+      }
+      const page =
+          r.id === 'answer' && r.of?.length === 1
+            ? coinOf(plug, r.of[0]!)
+            : r.off
+              ? r.id === 'alert' && r.of?.[0]
+                ? { k: 'alert' as const, id: idOf(plug, r.of[0]), market: r.of[0] }
+                : null
+              : cmd.lead(r),
+        draft = page?.k === 'sure' ? page.draft : null,
+        bell = /alert/i.test(r.title),
+        about = t.is === 'place' ? ABOUT[t.place.id] : undefined;
+      out.push({
+        ...base,
+        face: m ? (
+          <Face of={m.base} share={m.group === 'stock'} />
+        ) : (
+          <Sign
+            of={
+              bell
+                ? 'bell'
+                : (about?.[0] ??
+                  (/^(money|sale|move)/.test(r.id) ? 'between' : t.is === 'line' ? 'check' : t.is === 'more' ? 'line' : 'go'))
+            }
+          />
+        ),
+        title: plain(r.title),
+        note: r.off ?? plain(r.note),
+        page,
+        ...(draft
+          ? {
+              sum: <DraftSum draft={draft} />,
+              ...(draft.do === 'protect'
+                ? { foot: 'What the trade makes there is counted from where you got in. Nothing is sent yet.' }
+                : {}),
+            }
+          : page?.k === 'suremoney' || page?.k === 'suresell'
+            ? { sum: <MoneySum page={page} /> }
+            : whatIf(text) !== null && !out.length
+              ? { sum: <WhatSum move={whatIf(text)!} /> }
+              : {}),
+        look: draft ? (
+          <DraftLook draft={draft} title={plain(r.title)} />
+        ) : id ? (
+          <CoinLook id={id} />
+        ) : (
+          <Plain sign={bell ? 'bell' : (about?.[0] ?? 'go')} title={plain(r.title)} words={about?.[1] ?? r.off ?? plain(r.note)} />
+        ),
+        more: [],
+      });
+    }
+  // Not understood, but it names a coin: that one is the nearest thing.
+  const near = out.length ? null : namedIn(plug, text)[0];
+  if (near)
+    out.push({
+      key: `near:${near.id}`,
+      group: 'The nearest thing',
+      face: <Face of={near.symbol} share={near.group === 'stock'} />,
+      title: near.name ?? near.symbol,
+      note: written(plug, near),
+      end: (
+        <>
+          <span className="n">
+            <Price id={near.main} />
+          </span>
+          <span className="n far">
+            <Moved id={near.main} />
+          </span>
+        </>
+      ),
+      page: { k: 'coin', id: near.id },
+      look: <CoinLook id={near.id} />,
+      more: actsFor(plug, near.id, near.main, !!near.own && near.group === 'crypto'),
+    });
+  return forms.length ? out.filter((e) => e.key.startsWith('form') || !e.page || !opens.has(JSON.stringify(e.page))) : out;
+}
+
+export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
+  const field = useRef<HTMLInputElement>(null),
+    s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
+    lens = useLens<HTMLDivElement>(12, 24, 56),
+    list = useRef<HTMLDivElement>(null),
+    [own, pick] = useState<{ text: string; i: number } | null>(null),
+    blank = !s.text.trim(),
+    would = useContext(WouldIs),
+    times = useContext(HouseIs).times;
+  const entries = useMemo(
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the groups are new whenever the text is; while nothing is typed they don’t count
+    () => (!s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text)),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
+    [s.open, blank, blank ? 0 : s.groups, plug, cmd],
+  );
+  // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
+  const stood = useRef<{ text: string; ids: readonly string[]; since: readonly number[] }>({ text: '', ids: [], since: [] });
+  const kept = useMemo(() => {
+    const was = stood.current,
+      ids = entries.map((e) => `${e.key}|${e.row?.means ?? e.page?.k ?? ''}`),
+      typed = was.text !== s.text;
+    stood.current = { text: s.text, ids, since: ids.map((id, i) => (typed || blank ? 0 : was.ids[i] === id ? was.since[i]! : Date.now())) };
+    return stood.current;
+  }, [entries, s.text, blank]);
+  const steady = (e: Entry): boolean => {
+    const i = entries.indexOf(e);
+    if (Date.now() - (kept.since[i] ?? 0) >= UNSEEN && !(e.row && cmd.c.turned(e.row))) return true;
+    cmd.c.wait();
+    return false;
+  };
+  // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
+  const at = Math.max(
+      0,
+      Math.min(
+        entries.length - 1,
+        own?.text === s.text
+          ? own.i
+          : blank || entries[0]?.group === 'People' || entries[0]?.group === 'Answer' || entries[0]?.key.startsWith('form')
+            ? 0
+            : firstOf(
+                entries,
+                entries.findIndex((e) => e.key === s.rows[s.at]?.id),
+                s.text,
+              ),
+      ),
+    ),
+    on = entries[at];
+  const choose = (i: number): void => {
+    const e = entries[i];
+    if (!e) return;
+    pick({ text: s.text, i });
+    if (!blank) {
+      const n = s.rows.findIndex((r) => r.id === e.key);
+      if (n >= 0) cmd.c.choose(n);
+    }
+  };
+  // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
+  const answer = s.open && !blank && !!on?.sum && !on.off,
+    others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    move = answer ? whatIf(s.text) : null,
+    page = answer ? JSON.stringify(on!.page ?? null) : '';
+  useEffect(() => {
+    would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another line that is chosen makes another answer
+  }, [answer, move, page, plug, would]);
+  useEffect(() => {
+    if (move === null) return;
+    times?.line.put({ is: 'if', move }, true);
+    return () => {
+      if (!stays.current) times?.line.now();
+      stays.current = false;
+    };
+  }, [move, times]);
+  const stays = useRef(false);
+  const shut = (): void => {
+    cmd.c.type('');
+    cmd.c.close();
+    pick(null);
+    field.current?.blur();
+  };
+  const to = (p: Page): void => {
+    shut();
+    go(p);
+  };
+  const take = (e: Entry | undefined): void => {
+    if (!e) return;
+    if (e.say) {
+      cmd.c.type(e.say);
+      field.current?.focus();
+      return;
+    }
+    if (move !== null && answer) {
+      stays.current = true;
+      shut();
+      return;
+    }
+    if (!steady(e)) return;
+    const page = e.row?.id === 'sale' ? (cmd.lead(e.row) ?? e.page) : e.page;
+    if (page && (!e.off || page.k === 'alert')) to(page);
+    else if (e.row) {
+      cmd.c.run(e.row);
+      if (!cmd.c.read().text) shut();
+    }
+  };
+  useEffect(() => {
+    const press = (e: KeyboardEvent): void => {
+      if (e.isComposing) return;
+      const el = document.activeElement,
+        mine = el === field.current,
+        inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (mine && cmd.c.read().open) shut();
+        else {
+          field.current?.focus();
+          field.current?.select();
+        }
+        return;
+      }
+      if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat && on?.more[0] && !on.off && steady(on)) to(on.more[0][1]);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // A letter goes to the line, a digit to the amount that is open.
+      if (!inField && /^[\d.]$/.test(e.key)) {
+        [...document.querySelectorAll<HTMLElement>('.glass [data-main]')]
+          .reverse()
+          .find((f) => f.offsetParent && !f.closest('[hidden],[inert]'))
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      if (!mine && !inField && e.key.length === 1 && /[a-z/$]/i.test(e.key)) {
+        field.current?.focus();
+        if (e.key === '/') e.preventDefault();
+        return;
+      }
+      if (!mine) return;
+      const st = cmd.c.read();
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      } else if (e.key === 'Tab' && st.open) {
+        e.preventDefault();
+        if (st.ghost && !e.shiftKey) cmd.c.take();
+        else choose((at + (e.shiftKey ? entries.length - 1 : 1)) % Math.max(1, entries.length));
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.text) cmd.c.type('');
+        else shut();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) take(on);
+      }
+    };
+    addEventListener('keydown', press, true);
+    return () => removeEventListener('keydown', press, true);
+  });
+  useEffect(() => {
+    list.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' });
+    if (at === 0) list.current?.scrollTo(0, 0);
+  }, [at, s.text]);
+  return (
+    <>
+      {s.open ? (
+        <div
+          className={`veil soft${answer ? ' clear' : ''}`}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            shut();
+          }}
+        />
+      ) : null}
+      <div className={`palette${s.open ? ' open' : ''}`}>
+        <Pane as="div" className="say" r={8} edge={15}>
+          <label>
+            <Sign of="find" />
+            <span className="typed">
+              <input
+                ref={field}
+                value={s.text}
+                placeholder="Search, or say it: “close half of btc”"
+                aria-label="Search or say what to do"
+                autoComplete="off"
+                spellCheck={false}
+                onFocus={() => {
+                  if (!cmd.c.read().open) {
+                    pick(null);
+                    cmd.c.open();
+                  }
+                }}
+                onChange={(e) => {
+                  if (!cmd.c.read().open) cmd.c.open();
+                  cmd.c.type(e.target.value);
+                }}
+              />
+              {s.ghost ? (
+                <span className="ghost" aria-hidden>
+                  <i>{s.text}</i>
+                  {s.ghost}
+                </span>
+              ) : null}
+            </span>
+            {s.ghost ? <kbd>Tab</kbd> : null}
+            <kbd>{s.open ? 'Esc' : '⌘K'}</kbd>
+          </label>
+        </Pane>
+        {s.open ? (
+          <div
+            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}`}
+            ref={lens.ref}
+            style={lens.style}
+          >
+            {lens.filter}
+            {answer ? (
+              <>
+                <div className="a-top">
+                  {move === null ? on!.face : <Sign of="line" />}
+                  <h4>
+                    {move === null
+                      ? on!.title
+                      : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
+                          .toFixed(1)
+                          .replace('.0', '')}%`}
+                  </h4>
+                  {move === null ? <small>{on!.note}</small> : null}
+                  {on!.verb === null ? null : (
+                    <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
+                      {move !== null ? 'Keep it so' : (on!.verb ?? 'Review')}
+                      <kbd>↵</kbd>
+                    </button>
+                  )}
+                </div>
+                {on!.sum}
+                <div className="a-more">
+                  <span>
+                    {on!.foot !== undefined
+                      ? on!.foot
+                      : move === null
+                        ? 'Nothing is sent yet. Behind this you see how things would stand.'
+                        : 'Nothing happens to your money. This is only a look.'}
+                  </span>
+                  {others.map((e) => (
+                    <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
+                      {e.title}
+                    </button>
+                  ))}
+                  {entries.length > 1 ? <kbd>↓</kbd> : null}
+                </div>
+              </>
+            ) : !entries.length ? (
+              <div className="a-none">
+                <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
+                <div>
+                  {['close half of btc', 'send 200 to mara', 'tell me when eth hits 1600'].map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        cmd.c.type(w);
+                        field.current?.focus();
+                      }}
+                    >
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="found-list" ref={list}>
+                  {entries.map((e, i) => (
+                    <div key={e.key}>
+                      {entries[i - 1]?.group !== e.group ? <h3>{e.group}</h3> : null}
+                      <button
+                        type="button"
+                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
+                        data-on={i === at || undefined}
+                        tabIndex={-1}
+                        onPointerMove={() => {
+                          if (i !== at) choose(i);
+                        }}
+                        onPointerDown={(x) => x.preventDefault()}
+                        onClick={() => take(e)}
+                      >
+                        {e.face}
+                        <span className="name">
+                          {e.title}
+                          {e.note ? <small>{e.note}</small> : null}
+                        </span>
+                        {e.end ?? null}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <aside className="look" key={on?.key ?? 'none'}>
+                  {on ? (
+                    <>
+                      <div className="look-in">{on.look}</div>
+                      <div className="look-do">
+                        <button
+                          type="button"
+                          className="main-do"
+                          disabled={!!on.off && on.page?.k !== 'alert'}
+                          onPointerDown={(e) => e.preventDefault()}
+                          onClick={() => take(on)}
+                        >
+                          {on.verb ?? verb(on)}
+                          <kbd>↵</kbd>
+                        </button>
+                        {on.more.length ? (
+                          <div>
+                            {on.more.map(([w, p], i) => (
+                              <button
+                                key={w}
+                                type="button"
+                                className={w === 'Long' ? 'up' : w === 'Short' ? 'down' : ''}
+                                onPointerDown={(e) => e.preventDefault()}
+                                onClick={() => to(p)}
+                              >
+                                {w}
+                                {i || on.more.length > 2 ? null : <kbd>⌘↵</kbd>}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : null}
+                </aside>
+              </>
+            )}
+            {s.hint ? <p className="hint">{s.hint}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** One word that is a deed half said and a coin too ("move"): the coin stands there, the deed can't be done yet. */
+const firstOf = (all: readonly Entry[], i: number, text: string): number => {
+  const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
+  return next >= 0 ? next : i;
+};
+const verb = (e: Entry): string => {
+  const p = e.page;
+  return e.say
+    ? 'Say it'
+    : e.row?.id === 'answer' && !p
+      ? 'Copy it'
+      : p?.k === 'exit'
+        ? `Set a ${p.what}`
+        : p?.k === 'move'
+          ? 'Enter code'
+          : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
+            ? 'Review'
+            : p?.k === 'people'
+              ? 'Choose who'
+              : 'Open';
+};
+// ---- what the chosen one is, or would do
+const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (
+  <div className="plain">
+    <Sign of={sign} />
+    <h4>{title}</h4>
+    <p>{words}</p>
+  </div>
+);
+const Made = ({ id }: { id: MarketId }): JSX.Element => {
+  const p = known(useLive(usePlug().positions))?.find((x) => x.market === id);
+  return <span className={`n ${p ? tone(p.profit) : ''}`}>{p ? cash(p.profit, true) : ''}</span>;
+};
+function CoinLook({
+  id,
+  buys,
+}: {
+  id: string;
+  /** The price he pays for the coin itself, and not that of a long on it. */ buys?: boolean;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    a = useAsset(id),
+    path = useKnown(plug.daily?.paths?.('1D'))?.[id],
+    f = useKnown(plug.daily?.board)?.rows[id],
+    p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
+    has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+  if (!a) return null;
+  const market = (buys ? a.own : p?.market) ?? a.main;
+  return (
+    <div className="coin-look">
+      <header>
+        <Face of={a.symbol} share={a.group === 'stock'} />
+        <h4>{a.name ?? a.symbol}</h4>
+      </header>
+      <strong>
+        <Price live id={market} />
+      </strong>
+      <p>
+        <Moved live id={market} /> today
+      </p>
+      <Way path={path} w={280} h={74} fill />
+      <dl>
+        <Pair name="Week" t={tone(f?.week)}>
+          {pct(f?.week)}
+        </Pair>
+        <Pair name="Month" t={tone(f?.month)}>
+          {pct(f?.month)}
+        </Pair>
+        <Pair name="Usual day">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+      </dl>
+      {has.length ? (
+        <dl className="mine">
+          <Pair
+            name={`You own ${many(
+              has.reduce<Dec>((n, h) => add(n, h.amount), '0'),
+              4,
+            )}`}
+          >
+            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, h.value!), '0')) : 'Not known'}
+          </Pair>
+        </dl>
+      ) : null}
+      {p ? (
+        <div className="look-trade">
+          <div>
+            <span>
+              <b className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</b> {p.leverage}×
+            </span>
+            <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
+          </div>
+          <Track id={p.market} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+/** An order that was typed: what it would do, worked out now. The review reads it again. */
+function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Element {
+  const plug = usePlug(),
+    market = 'market' in draft && draft.market ? draft.market : null,
+    m = useMarket(market ?? undefined);
+  useLive(plug.quote(market ?? ''));
+  useLive(plug.account);
+  const v = plug.preview(draft),
+    trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
+    b = market ? baseOf(plug, market) : '';
+  return (
+    <div className="coin-look">
+      <header>
+        {market ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        <h4>{title}</h4>
+      </header>
+      {trouble ? <p className="warn">{trouble.words}</p> : null}
+      <dl className="rows">
+        {v.size ? (
+          <Pair name="Size">
+            {many(v.size, 6)} {b}
+          </Pair>
+        ) : null}
+        {v.value ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
+        {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.earns ? (
+          <Pair name="It brings" t={tone(v.earns.amount)}>
+            {cash(v.earns.amount, true)}
+          </Pair>
+        ) : null}
+        {v.exits?.stop ? (
+          <Pair name={`Stop at ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+            {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {v.exits?.target ? (
+          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
+            {cash(atTarget(v), true)}
+          </Pair>
+        ) : null}
+        {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+      </dl>
+      <p className="quiet">Nothing is sent yet. You see the review first.</p>
+    </div>
+  );
+}
