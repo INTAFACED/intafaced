@@ -34,6 +34,7 @@ export function bookedOf(rows: readonly Row[]): Booked | null {
     closed: sumOf(own.map((one) => one.closed)),
     funding: sumOf(own.map((one) => one.paid)),
     fees: -sumOf(own.map((one) => one.cost)),
+    moving: -sumOf(rows.filter((one) => one.group === 'money').map((one) => one.cost)),
     by: new Map([...by].map(([market, sums]) => [market, sumOf(sums)])),
   };
 }

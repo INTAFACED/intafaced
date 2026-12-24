@@ -18,6 +18,8 @@ export interface Booked {
   /** Above zero is paid. */
   readonly fees: Scaled;
   readonly by: ReadonlyMap<MarketId, Scaled>;
+  /** What it cost to move money, which no trade paid: Activity has it among the fees. */
+  readonly moving: Scaled;
 }
 export interface Past {
   /** By the time they closed, the first one first. */
@@ -117,7 +119,7 @@ const costs: Kind = (past) => {
     id: 'costs',
     theme: 'costs',
     words: say.costsWords({ made, fees, funding, left }),
-    how: say.HOW.booked,
+    how: say.bookedHow(booked.moving),
     figures: [usd('Made before costs', made), usd('Fees', -fees), usd('Funding', funding), usd('Left', left)],
     good: false,
     sure: 'counted',

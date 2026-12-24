@@ -212,6 +212,9 @@ export const pastWords = (one: { fills: number; since: number | null }) =>
 export const fewWords = (trades: number, needs: number) =>
   `${trades === 0 ? 'No closed trade yet' : numbered(trades, 'closed trade')}. How you trade can be read from about ${needs} on.`;
 
+/** `moving`: what it cost to move money. */
+export const bookedHow = (moving: Scaled) =>
+  moving > ZERO ? `${HOW.booked} There the ${money(moving)} for moving money is among the fees too.` : HOW.booked;
 /** How it was counted. */
 export const HOW = {
   late: 'The exchange would close the trade by force before the price gets to the stop.',
