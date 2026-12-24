@@ -3,7 +3,8 @@
  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
  */
 import type { ComponentType, JSX, ReactNode } from 'react';
-import { cmp, mul, places, round, sub } from '../../base/dec.ts';
+import { firedWay } from '../../base/fired.ts';
+import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
 import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
@@ -153,12 +154,34 @@ export function GuardedNow({
       const much = `${many(round(mul(exit.covers, p.size, 'half-up'), 8, 'half-up'), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
       return what === 'stop' ? <span className="warn">{much}</span> : much;
     };
+  const { fired } = p,
+    [did, goes] = firedWay(p.side),
+    from = fired?.trigger ? `the stop at ${priced(m, fired.trigger)}` : 'its stops',
+    size = (x: Dec): string => `${many(x, 8)} ${b}`;
   return (
     <>
       {over}
       <One name="Protected now">
-        {p.stop ? covers(p.stop, 'stop') : p.guardsRead === 'known' ? <span className="warn">nothing, it has no stop</span> : 'not read'}
+        {p.stop ? (
+          covers(p.stop, 'stop')
+        ) : fired ? (
+          <span className="warn">nothing is guaranteed, its stop fired</span>
+        ) : p.guardsRead === 'known' ? (
+          <span className="warn">nothing, it has no stop</span>
+        ) : (
+          'not read'
+        )}
       </One>
+      {fired ? (
+        <>
+          <One name={`${did[0]!.toUpperCase()}${did.slice(1)} so far`}>
+            {isZero(fired.done) ? `nothing yet, by ${from}` : `${size(fired.done)}, by ${from}`}
+          </One>
+          <One name={`Still ${goes}`}>
+            <span className="warn">{size(fired.left)}, at whatever price it gets</span>
+          </One>
+        </>
+      ) : null}
       {p.target ? <One name="Target">{covers(p.target, 'target')}</One> : null}
     </>
   );

@@ -8,13 +8,16 @@ export interface UserVenueFillsPage extends AsOf<readonly UserVenueFill[]> {
 /** What a single page came to, for a page that can't change any more: open pages ask for the same one again and again. */
 const alone = new WeakMap<UserVenueFillsPage['value'], UserVenueFillsPage['value']>();
 
+const BEGINS_MOST = 3;
+
 export async function readFillPages(
   venueId: string,
   page: (since: Date) => Promise<UserVenueFillsPage>,
   since: Date,
 ): Promise<AsOf<readonly UserVenueFill[]>> {
-  const told = ({ venueId: id, asOf, reportedAt }: UserVenueFillsPage, value: UserVenueFillsPage['value']) => ({
+  const told = ({ venueId: id, account, asOf, reportedAt }: UserVenueFillsPage, value: UserVenueFillsPage['value']) => ({
     venueId: id,
+    ...(account !== undefined ? { account } : {}),
     asOf,
     value,
     ...(reportedAt !== undefined ? { reportedAt } : {}),
@@ -22,8 +25,17 @@ export async function readFillPages(
   const seen = new Map<string, UserVenueFill>();
   let from = since;
   let first: UserVenueFillsPage | null = null;
+  let begun = 1;
   for (;;) {
     const answer = await page(from);
+    if (first !== null && answer.account !== first.account) {
+      // Another account came to stand there in between, and its fills never follow the ones of the account before.
+      if (++begun > BEGINS_MOST)
+        throw new VenueRefusalError({ venueId, code: 'venue_down', detail: 'the account behind this address keeps changing' });
+      seen.clear();
+      [from, first] = [since, null];
+      continue;
+    }
     const before = first === null && answer.more !== true ? alone.get(answer.value) : undefined;
     if (before) return told(answer, before);
     first ??= answer;

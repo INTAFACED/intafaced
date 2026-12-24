@@ -105,6 +105,35 @@ describe('what stands open', () => {
     expect(said('isolated')[0]).toEqual([near, true]);
     expect(said('isolated', { ...large, room: '0.08' })[0]).toEqual(['BTC is 8% from your liquidation.', true]);
   });
+  // Catches: the sentence changing while somebody reads it, because a price went back and forth over a limit or two trades swapped their size.
+  it('stays with what it said first until something is clearly nearer or it isn’t true any more', () => {
+    const eth = { ...short, market: 'ETH-PERP', side: 'long', value: '80000' } as Position;
+    const said = (id: 'near liquidation' | 'no stop' | 'break even', market = 'BTC-PERP') => ({ id, market }) as const;
+    const top = (was: Parameters<typeof foundOpen>[1], room: string, more: Partial<Open> = {}) => {
+      const [one] = foundOpen(open({ coins: [], whatIf: whatIf('-4500'), trades: [{ ...short, room }, eth], ...more }), was);
+      return [one?.id, one?.market];
+    };
+    const [near, none] = [
+      ['near liquidation', 'BTC-PERP'],
+      ['no stop', 'BTC-PERP'],
+    ];
+    expect([top(null, '0.099'), top(null, '0.101')]).toEqual([near, none]);
+    expect(['0.099', '0.101', '0.12'].map((room) => top(said('near liquidation'), room))).toEqual([near, near, near]);
+    expect(top(said('near liquidation'), '0.13')).toEqual(none);
+    expect(['0.101', '0.099', '0.08'].map((room) => top(said('no stop'), room))).toEqual([none, none, none]);
+    expect(top(said('no stop'), '0.07')).toEqual(near);
+    // the other trade is the larger one now
+    expect(top(said('no stop'), '0.3', { trades: [short, { ...eth, value: '91000' }] })).toEqual(none);
+    expect(top(null, '0.3', { trades: [short, { ...eth, value: '91000' }] })).toEqual(['no stop', 'ETH-PERP']);
+    // it has a stop now, or one that comes too late
+    const stop = partial<NonNullable<Position['stop']>>({ trigger: '59000' });
+    expect(top(said('no stop'), '0.3', { trades: [{ ...short, stop }, eth] })).toEqual(['no stop', 'ETH-PERP']);
+    expect(top(said('break even'), '0.3', { weak: () => ({ why: 'late', price: '61000' }) })).toEqual(['late stop', 'BTC-PERP']);
+    // nothing that is near is kept from the list
+    expect(foundOpen(open({ coins: [], trades: [{ ...short, room: '0.099' }] }), said('no stop')).map((one) => one.id)).toContain(
+      'near liquidation',
+    );
+  });
   // Catches: "a 5% rise costs about $4,500" twice, once for the trade without a stop and once for the same trade alone.
   it('says what a move costs once', () => {
     const ids = (more: Partial<Position>) =>
@@ -363,6 +392,10 @@ it('says the same about an account that was only read, and nothing that isn’t 
     words: 'Your BTC short has no stop. A 5% rise costs about $4,500.',
     stands: 'Your BTC short has no stop.',
   });
+  // read again a moment later, as the copy of it: the price has crossed the limit in between
+  const crossed = (room: string) => read({ trades: [{ ...short, size: '3', liquidation: '49500', room }] })?.first?.id;
+  expect([crossed('0.099'), crossed('0.101')]).toEqual(['near liquidation', 'near liquidation']);
+  expect(read({ trades: [{ ...short, size: '4', liquidation: '49500', room: '0.101' }] })?.first?.id).toBe('no stop');
   expect(read({})?.past).toMatchObject({ state: 'unread', words: 'What was traded before comes along with the copy.' });
   const two = { trades: [short, { ...short, market: 'SOL-PERP' }] };
   expect(read(two)?.all.map((one) => [one.id, one.stands])).toEqual([

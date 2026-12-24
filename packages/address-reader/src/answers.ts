@@ -70,6 +70,9 @@ export interface Places {
   readonly lists: readonly Omit<RealList, 'token'>[];
 }
 
+/** The exchange tells of every list it has, whether the account ever used it or not. */
+export const isUsed = ({ worth, positions }: Pick<RealList, 'worth' | 'positions'>): boolean => worth !== ZERO || positions.length > 0;
+
 export function placesOf(data: Json): Places {
   let atMs = Number.MAX_SAFE_INTEGER;
   const lists = arr(obj(data, 'an account').clearinghouseStates, 'the lists of an account').map((row) => {
@@ -88,13 +91,24 @@ export function placesOf(data: Json): Places {
   return { atMs, lists };
 }
 
+/**
+ * External: one side of a prediction market is bought and held like a coin, though its balance has no number (the exchange's page on asset ids,
+ * read 25 Dec 2026). Its pair is called `#14881`, its token `+14881`, and the number it has in an order is this one more.
+ */
+const PREDICTIONS = 100_000_000;
+export const predictionOf = (name: string): number | null => {
+  const [, side] = /^[#+](\d{1,12})$/.exec(name) ?? [];
+  return side === undefined ? null : PREDICTIONS + Number(side);
+};
+
 export const coinsOf = (data: Json): RealCoin[] =>
   arr(obj(obj(data, 'the coins').spotState, 'the coins').balances, 'the coins')
     .map((raw) => {
       const coin = obj(raw, 'a coin');
+      const name = str(coin.coin, 'a coin’s name');
       return {
-        token: int(coin.token, 'a coin’s number'),
-        name: str(coin.coin, 'a coin’s name'),
+        token: coin.token == null ? predictionOf(name) : int(coin.token, 'a coin’s number'),
+        name,
         total: amountOf(coin.total, 'a coin’s amount'),
       };
     })
@@ -260,12 +274,18 @@ export function recordOf(data: Json): RealRecord {
       const [atMs, value] = arr(point, 'the worth then');
       return [int(atMs, 'a time'), amountOf(value, 'the worth then')];
     });
-  /** A longer time has fewer points in it, so it tells only what is older than the shorter one. */
-  const over = <T extends { readonly atMs: number }>(names: readonly string[], one: (span: Answer) => T[]): T[] =>
-    names.reduce<T[]>((all, name) => {
+  /**
+   * A longer time has fewer points in it, so it tells only what is older than the shorter one. The longest begins with the account's own first
+   * day. A shorter one begins with an empty point where its time does, thirty days ago also for an account that is there since yesterday.
+   */
+  const over = <T extends { readonly atMs: number }>(names: readonly string[], one: (span: Answer) => T[]): T[] => {
+    const spans = names.map((name) => one(drawn.get(name)));
+    const begins = spans.at(-1)?.[0]?.atMs ?? 0;
+    return spans.reduce<T[]>((all, span) => {
       const from = all[0]?.atMs ?? Number.POSITIVE_INFINITY;
-      return [...one(drawn.get(name)).filter(({ atMs }) => atMs < from), ...all];
+      return [...span.filter(({ atMs }) => atMs < from && atMs >= begins), ...all];
     }, []);
+  };
   const madeIn = (span: Answer) => {
     const made = line(obj(span, 'a time of the portfolio').pnlHistory);
     const now = made.at(-1)?.[1] ?? ZERO;
@@ -364,13 +384,15 @@ export function movesOf(data: Json, address: string): MoveRow[] {
   });
 }
 
-/** The token each market list is paid in, by the list's name. The exchange's own list comes first and has none. */
+/** The token each market list is paid in, by the list's name. The exchange's own list comes first and has none, and a new one is empty at first. */
 export const tokensOf = (data: Json): ReadonlyMap<string, number> =>
   new Map(
-    arr(data, 'the market lists').map((raw, place) => {
+    arr(data, 'the market lists').flatMap((raw, place) => {
       const { universe, collateralToken } = obj(raw, 'a market list');
-      const first = str(obj(arr(universe, 'the markets')[0], 'a market').name, 'a market’s name');
-      return [place === 0 ? '' : first.slice(0, first.indexOf(':')), int(collateralToken, 'a list’s money')];
+      const [market] = arr(universe, 'the markets');
+      if (market === undefined) return [];
+      const first = str(obj(market, 'a market').name, 'a market’s name');
+      return [[place === 0 ? '' : first.slice(0, first.indexOf(':')), int(collateralToken, 'a list’s money')] as const];
     }),
   );
 
@@ -386,6 +408,13 @@ export function coinPricesOf(data: Json): RealCoins {
   const prices = new Map<number, Amount>([[DOLLAR, parseAmount('1')]]);
   const pairs = new Map<string, { token: number; paidIn: number }>();
   const named = new Map<string, number | null>();
+  // External: every one of its prediction markets is paid in USDC (418 of 418, `outcomeMeta`, read 25 Dec 2026).
+  for (const [name, mark] of marks) {
+    const token = predictionOf(name);
+    if (token === null) continue;
+    pairs.set(name, { token, paidIn: DOLLAR });
+    if (typeof mark === 'string') prices.set(token, amountOf(mark, 'a price'));
+  }
   for (const raw of arr(obj(meta, 'the coins').tokens, 'the coins')) {
     const { name, index } = obj(raw, 'a coin');
     const coin = str(name, 'a coin’s name');
@@ -411,8 +440,8 @@ const near = (a: Amount, b: Amount): boolean => (a > b ? a - b : b - a) < parseA
  * two prices: then the dollars without the open profit are not the same in the next one.
  */
 export function agree(a: Omit<RealAccount, 'steady' | 'leverage'>, b: Omit<RealAccount, 'steady' | 'leverage'>): boolean {
-  const booked = ({ money, lists, coins }: typeof a): Map<number, Amount> => {
-    const held = new Map(coins.map(({ token, total }) => [token, total]));
+  const booked = ({ money, lists, coins }: typeof a): Map<number | string, Amount> => {
+    const held = new Map<number | string, Amount>(coins.map(({ token, name, total }) => [token ?? name, total]));
     for (const { token, worth, positions } of lists) {
       const profit = positions.reduce((sum, p) => sum + p.profit, ZERO);
       held.set(token, (held.get(token) ?? ZERO) + (money === 'by list' ? worth : ZERO) - profit);

@@ -1,13 +1,13 @@
 import { abs, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type {
+import {
   AddressReader,
-  RealCoins,
-  RealFill,
-  RealFunding,
-  RealLines,
-  RealMove,
-  RealPoint,
-  RealRecord,
+  type RealCoins,
+  type RealFill,
+  type RealFunding,
+  type RealLines,
+  type RealMove,
+  type RealPoint,
+  type RealRecord,
 } from '@intafaced/address-reader';
 import {
   COPIED,
@@ -154,7 +154,7 @@ export class AccountPasts {
     // As far back as the trades: what one of them came to is wrong without the funding it paid.
     const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
     const funding = await this.reads.funding(address, since);
-    const traded = fills.lines.some((one) => one.atMs > at.getTime() && !coins.pairs.has(one.coin));
+    const traded = fills.lines.some((one) => one.atMs > at.getTime() && !isCoin(one, coins));
     const kept = futures === null ? null : sub(futures, record.now.futures);
     // While nobody traded on either of the two, the copy knows it to the second. After a while a market that isn't here has moved as well.
     const same = begins === null || made === null || traded ? null : sub(begins.pnl, made);
@@ -179,6 +179,9 @@ function coinNamed(name: string, { named }: RealCoins): string | null {
   if (token === null) return null;
   return isDollar(token) ? ASSET : (OWNABLE.get(token) ?? null);
 }
+
+/** It was bought or sold itself, and no future on it. A prediction market that has ended is priced no more, and is still none. */
+const isCoin = ({ coin }: RealFill, { pairs }: RealCoins): boolean => pairs.has(coin) || AddressReader.isPrediction(coin);
 
 /** What one trade of a coin is here. Null: it was a coin that nobody can own here, or it was paid in another dollar, whose sums would stand among dollars. */
 function coinTraded({ coin }: RealFill, { pairs }: RealCoins): string | null {
@@ -205,7 +208,7 @@ export function pastOf(
   const before = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs <= until);
   const listed = before(fills.lines);
   const made = listed.flatMap((fill): UserVenueFill[] => {
-    const coin = coins.pairs.has(fill.coin) ? coinTraded(fill, coins) : undefined;
+    const coin = isCoin(fill, coins) ? coinTraded(fill, coins) : undefined;
     if (coin === undefined ? fill.feeCoin !== ASSET : coin === null) return [];
     return [
       {
@@ -375,7 +378,7 @@ function lineTo(
   { until, begins, madeThen }: { readonly until: number; readonly begins: NonNullable<Unread['begins']>; readonly madeThen: Amount },
   dollars: readonly { readonly atMs: number; readonly amount: Amount }[],
 ): PastPoint[] {
-  const traded = fills.lines.filter(({ coin, atMs }) => atMs <= until && coins.pairs.has(coin));
+  const traded = fills.lines.filter((fill) => fill.atMs <= until && isCoin(fill, coins));
   const missing = traded.findLast((fill) => coinTraded(fill, coins) === null && !isSwap(fill, coins));
   // Who has only dollars and futures needs no older trade told: what those made is in the record.
   const alone = traded.length === 0 && abs(sub(record.points.at(-1)?.worth ?? ZERO, begins.value)) * 100n <= abs(begins.value);

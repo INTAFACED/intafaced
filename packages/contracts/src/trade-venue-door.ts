@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { unsignedAmountSchema as decimalSchema, signedAmountSchema as signedDecimalSchema } from './wire-amount.js';
 import { marketAnalyticsSchema } from './trade-market-analytics.js';
-import { venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
+import { accountRead, venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
 
 export const venueUpcomingMaintenanceSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('none') }),
@@ -29,8 +29,8 @@ export const liquidationPriceSchema = z.union([
 ]);
 export type LiquidationPrice = z.infer<typeof liquidationPriceSchema>;
 
-export const asOf = <T extends z.ZodTypeAny>(value: T) => z.object({ venueId: z.string(), value, asOf: isoTime });
-export type AsOf<T> = { venueId: string; value: T; asOf: string };
+export const asOf = <T extends z.ZodTypeAny>(value: T) => z.object({ venueId: z.string(), account: accountRead, value, asOf: isoTime });
+export type AsOf<T> = { venueId: string; account?: string | undefined; value: T; asOf: string };
 
 export const refusalSchema = z.object({ venueId: z.string(), code: z.string(), detail: z.string() });
 export type VenueRefusal = z.infer<typeof refusalSchema>;
@@ -478,6 +478,7 @@ export type VenueOrder = z.infer<typeof venueOrderSchema>;
 
 export const venueHistoryPageSchema = z.object({
   venueId: z.string().optional(),
+  account: accountRead,
   venueName: z.string().optional(),
   orders: z.array(z.object({ order: venueOrderSchema, placedAt: isoTime })),
   next: z.string().nullable(),

@@ -24,6 +24,7 @@ import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { HOLE, holed } from './money/past';
+import { firedOf } from './orders/guards';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
 import { byOrder } from './orders/record';
@@ -307,6 +308,7 @@ function positionOf(
     ...(paid ? [] : (['paid'] as const)),
   ];
   const stop = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
+  const fired = orders ? firedOf(one, orders) : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -325,6 +327,7 @@ function positionOf(
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
     stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
+    ...(fired ? { fired } : {}),
     guards: orders ? guardsOf(one, orders) : [],
     guardsRead: !has(open) || (!stop && mayMiss(one.symbol, open)) ? 'unknown' : open.late ? 'old' : 'known',
     paid,

@@ -4,6 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
+import { isWithout } from '../../base/fired.ts';
 import { SOME, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
@@ -624,9 +625,7 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
     gone = of('liquidation'),
-    bare = [...n.positions.values()]
-      .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === move < 0)
-      .map((q) => base(q.market));
+    bare = [...n.positions.values()].filter((q) => isWithout(q) && (q.side === 'long') === move < 0).map((q) => base(q.market));
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;

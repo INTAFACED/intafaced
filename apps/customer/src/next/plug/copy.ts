@@ -190,6 +190,8 @@ export interface CopyPart {
   view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
+  /** Just the chart of this signed-in copy, even after the public read expires. Never used for a balance or an order. */
+  readonly history?: Live<Found['history']>;
   /**
    * The dollars and coins of the trading account were read after the copy was made, so they are the copy's. What lies in their own wallet has another
    * clock, the network's last block, and no copy ever touches it: nothing waits for that.

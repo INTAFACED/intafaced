@@ -339,7 +339,7 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       <Foot
         market={p.market}
         id={null}
-        more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`}
+        more={`Open for ${long(now - from)}${p.stop || p.guardsRead === 'unknown' ? '' : p.fired ? ', its stop fired' : ', without a stop'}`}
       />
     </>
   );

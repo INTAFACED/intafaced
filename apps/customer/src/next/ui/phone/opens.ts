@@ -1,5 +1,6 @@
 /** How a phone page opens another: as a sheet above the one at `at` (−1 is Home). Null closes what stands above `at`. */
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { isDec } from '../../base/dec.ts';
 import { drawnAt } from '../../base/larger-text.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Page } from '../columns/trail.ts';
@@ -8,6 +9,8 @@ import type { Page } from '../columns/trail.ts';
 export type Extra = { k: 'close'; id: string; market: MarketId; share?: string } | { k: 'sell'; id: string };
 export type Any = Page | Extra;
 export type Open = (page: Any | null, at?: number) => void;
+/** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
+export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
 export const Opens = createContext<Open>(() => {});
 export const useOpens = (): Open => useContext(Opens);
 
@@ -166,17 +169,41 @@ const FORM = new Set<Any['k']>([
   'suremoney',
   'markets',
 ]);
-/** An order that didn't go out offers itself again. Once the next one has its answer that offer is over: it would send the order a second time. */
-const over = (p: Any): boolean => FORM.has(p.k) || (p.k === 'done' && p.out.result === 'refused');
+/** The answer that says an order didn't go out, and offers it again. */
+const refused = (p: Any | undefined): boolean => p?.k === 'done' && p.out.result === 'refused';
+const REVIEW = new Set<Any['k']>(['sure', 'suremoney', 'suresell']),
+  ANSWER = new Set<Any['k']>(['done', 'move', 'sold']);
+/** The coin that a form, a review or an answer is about. Empty: money that moves, or several of them. */
+const about = (p: Any): string => {
+  const it =
+    'draft' in p
+      ? 'market' in p.draft
+        ? p.draft.market
+        : null
+      : 'market' in p
+        ? p.market
+        : p.k === 'swap' || p.k === 'sell'
+          ? p.id
+          : p.k === 'sold'
+            ? p.asset
+            : null;
+  return (it ?? '').replace(/^.*:/, '').replace(/-.*$/, '');
+};
 /** How many of the sheets stay under a page that is opened from the one at `from`. */
 export function staysUnder(sheets: readonly Any[], from: number, page: Any): number {
-  const opener = sheets[from]?.k,
-    answers =
-      (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&
-      (opener === 'sure' || opener === 'suremoney' || opener === 'suresell');
-  if (!answers) return from + 1;
+  const opener = sheets[from];
+  // The next try takes the place of the refusal: going back while it is on its way must not say that nothing was sent, and offer it once more.
+  if (page.k === 'sure' && refused(opener)) return from;
+  if (!ANSWER.has(page.k)) return from + 1;
   // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
-  let stays = from;
-  while (stays > 0 && over(sheets[stays - 1]!)) stays--;
+  const over = (p: Any): boolean => FORM.has(p.k) || refused(p);
+  if (opener && REVIEW.has(opener.k)) {
+    let stays = from;
+    while (stays > 0 && over(sheets[stays - 1]!)) stays--;
+    return stays;
+  }
+  // Its review was put away before the answer came. The form of the same order is over all the same; one for something else is somebody's own work.
+  let stays = from + 1;
+  while (stays > 0 && over(sheets[stays - 1]!) && about(sheets[stays - 1]!) === about(page)) stays--;
   return stays;
 }

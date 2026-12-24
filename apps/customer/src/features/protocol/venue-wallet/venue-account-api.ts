@@ -15,6 +15,7 @@ import {
 } from '@intafaced/contracts/protocol-venue-account';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
+import { accountHeard, ofStandingAccount } from '../../../shared/account-stands';
 import { notePractice } from '../../../shared/practice';
 import type { Resource } from '../../../shared/resource';
 
@@ -38,7 +39,7 @@ export function withDomainTypes(typed: VenuePrepared['prepared']['typedData']) {
 const SHARED_WITHDRAWALS_TTL_MS = 2_000;
 interface SharedWithdrawalsEntry {
   inFlight: Promise<ApiResult<{ asOf: string; value: readonly VenueListedWithdrawal[] }>> | null;
-  data: { asOf: string; value: readonly VenueListedWithdrawal[] } | null;
+  data: { venueId?: string; account?: string | undefined; asOf: string; value: readonly VenueListedWithdrawal[] } | null;
   at: number;
 }
 const sharedWithdrawals = new WeakMap<ApiClient, Map<string, SharedWithdrawalsEntry>>();
@@ -72,12 +73,13 @@ export function readSharedWithdrawals(
     sharedWithdrawals.set(api, byOwner);
   }
   const entry = byOwner.get(key);
-  if (entry?.data && Date.now() - entry.at < SHARED_WITHDRAWALS_TTL_MS) {
+  if (entry?.data && Date.now() - entry.at < SHARED_WITHDRAWALS_TTL_MS && accountHeard(owner, entry.data) === 'now') {
     return Promise.resolve({ ok: true, data: entry.data });
   }
   if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
   const next: SharedWithdrawalsEntry = entry ?? { inFlight: null, data: null, at: 0 };
-  const flight = api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner } }).then((result) => {
+  const ask = () => api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner } });
+  const flight = ofStandingAccount(owner, ask).then((result) => {
     if (next.inFlight === flight) next.inFlight = null;
     if (result.ok && sharedWithdrawals.get(api)?.get(key) === next) {
       next.data = result.data;
@@ -93,11 +95,17 @@ export function readSharedWithdrawals(
 export function createVenueAccountApi(api: ApiClient) {
   return {
     status: (signal?: AbortSignal) => notePractice(api.rest('/venue/status', venueStatusSchema, { signal })),
-    balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
-    deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
+    balances: (owner: string, signal?: AbortSignal) =>
+      ofStandingAccount(owner, () => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }), signal),
+    deposits: (owner: string, signal?: AbortSignal) =>
+      ofStandingAccount(owner, () => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }), signal),
     withdrawals: (owner: string, signal?: AbortSignal) => readSharedWithdrawals(api, owner, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
-      api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, venueWithdrawalReadSchema, { query: { owner }, signal }),
+      ofStandingAccount(
+        owner,
+        () => api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, venueWithdrawalReadSchema, { query: { owner }, signal }),
+        signal,
+      ),
     depositRoutes: (owner: string, signal?: AbortSignal) =>
       api.rest('/venue/deposit-routes', venueDepositRoutesSchema, { query: { owner }, signal }),
     withdrawalTerms: (owner: string, asset: string, signal?: AbortSignal) =>

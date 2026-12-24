@@ -1,5 +1,5 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
-import type { Dec, Draft, Exit, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
+import type { Dec, Draft, Exit, Fired, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { mul, sub } from './dec.ts';
 import { atStop, atTarget } from './exits.ts';
 
@@ -15,6 +15,8 @@ export interface Held {
   readonly leverage: Dec | null;
   readonly stop: Exit | null;
   readonly target: Exit | null;
+  /** Its stop fired and still has a part to go. */
+  readonly fired?: Fired;
   /** `unknown`: nobody may say "no stop". */
   readonly read: 'known' | 'old' | 'unknown';
 }
@@ -34,6 +36,7 @@ export function heldIn(
       leverage: p.leverage,
       stop: p.stop,
       target: p.target,
+      ...(p.fired ? { fired: p.fired } : {}),
       read: p.guardsRead ?? 'unknown',
     };
   const o = owned?.find((x) => x.market === market);

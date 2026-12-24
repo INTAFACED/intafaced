@@ -37,6 +37,14 @@ describe('what the order of a fill was', () => {
     for (const orderHistory of lists) expect((await withOrigins({ orderHistory }, account, forced)).value).toEqual(forced.value);
   });
 
+  // Catches: the fills of one account told by the orders of the one that took its place behind the same address a moment later.
+  it('says nothing by the orders of another account', async () => {
+    const orderHistory = async () => ({ ...fills, account: '2', value: [listed('stop', 'stop')] });
+    const asked = { ...fills, account: '1' };
+    expect(await withOrigins({ orderHistory }, account, asked)).toEqual(asked);
+    expect((await withOrigins({ orderHistory }, account, { ...fills, account: '2' })).value[0]?.origin).toBe('stop');
+  });
+
   it('gives the fills without it when the orders can’t be read', async () => {
     const venue: Pick<UserVenue, 'orderHistory'> = { orderHistory: () => Promise.reject(new Error('TEST: the order history failed')) };
     expect(await withOrigins(venue, account, fills)).toEqual(fills);

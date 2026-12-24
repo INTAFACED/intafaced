@@ -122,7 +122,7 @@ function Risk({ a }: { a: Asset }): JSX.Element | null {
         d.market &&
         a.markets.includes(d.market) &&
         !d.draft &&
-        !['no stop', 'stop', 'one way', 'slip', 'away'].includes(d.kind),
+        !['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind),
     );
   if (!all.length) return null;
   return (
@@ -252,6 +252,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           <>
             {cash(brings, true)} <i>from entry</i>
           </>
+        ) : what === 'stop' && h.fired ? (
+          'fired, not done yet'
         ) : none ? (
           what === 'stop' ? (
             'Set a stop'
