@@ -57,7 +57,7 @@ for (const { journey, base, size, stop } of contracts) {
       if (base === 'XSTK') expect(listing.session.value.state).toBe('open');
       await openToTrade(page, run.read().listed, privateKey);
       await fillTicket(page, { market, side: 'long', size, stop });
-      const leverage = page.getByRole('form', { name: 'Order for ' + market }).getByRole('combobox', { name: 'Leverage', exact: true });
+      const leverage = page.getByRole('combobox', { name: 'Leverage', exact: true });
       await expect(leverage.getByRole('option').last()).toHaveText(cap + '×', wait);
       const choices = await leverage.getByRole('option').allTextContents();
       expect(choices.every((word) => /^\d+×$/.test(word) && Number.parseInt(word, 10) <= cap)).toBe(true);
