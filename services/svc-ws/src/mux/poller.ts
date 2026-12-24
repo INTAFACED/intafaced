@@ -7,6 +7,8 @@ import type { TickerHub, TickerRow } from './ticker-hub.js';
 const CANDLE_POLL_BUCKETS = 2;
 
 const CANDLE_POLL_LIMIT = CANDLE_POLL_BUCKETS + 1;
+const UNLISTED_RETRY_MS = 2_000;
+const CANDLE_JITTER_MS = 50;
 
 export interface MuxPollerOptions {
   readonly tickerPollMs: number;
@@ -31,7 +33,7 @@ export class MuxPoller {
   readonly #candleSeeds = new Map<string, Promise<void>>();
   readonly #lastCandleAttemptAt = new Map<string, number>();
   readonly #candleLast = new Map<string, { at: number; candles: readonly WireCandle[] | null }>();
-  #unlisted: ReadonlySet<string> = new Set();
+  readonly #unlistedAt = new Map<string, number>();
   #tickerLast: { at: number; rows: readonly TickerRow[] | null } | null = null;
 
   constructor(
@@ -72,9 +74,23 @@ export class MuxPoller {
     try {
       await this.#directory.refresh();
       const raw = await this.#tickerSource.fetch();
+      const checkAt = this.#clock();
       const unlisted = () => raw.filter((ticker) => this.#directory.idForSymbol(ticker.symbol) === null).map((ticker) => ticker.symbol);
-      if (unlisted().some((symbol) => !this.#unlisted.has(symbol))) await this.#directory.refresh(true);
-      this.#unlisted = new Set(unlisted());
+      const before = unlisted();
+      if (
+        before.some((symbol) => {
+          const seenAt = this.#unlistedAt.get(symbol);
+          return seenAt === undefined || checkAt - seenAt >= UNLISTED_RETRY_MS;
+        })
+      ) {
+        await this.#directory.refresh(true);
+      }
+      const after = new Set(unlisted());
+      for (const symbol of this.#unlistedAt.keys()) if (!after.has(symbol)) this.#unlistedAt.delete(symbol);
+      for (const symbol of after) {
+        const seenAt = this.#unlistedAt.get(symbol);
+        if (seenAt === undefined || checkAt - seenAt >= UNLISTED_RETRY_MS) this.#unlistedAt.set(symbol, checkAt);
+      }
       const rows: TickerRow[] = [];
       for (const ticker of raw) {
         const market = this.#directory.idForSymbol(ticker.symbol);
@@ -126,6 +142,7 @@ export class MuxPoller {
       await Promise.all(this.#candles.activeKeys.map(({ marketId, interval }) => this.pollCandle(marketId, interval)));
       const horizon = this.#clock() - 2 * this.#options.candlePollMs;
       for (const [key, entry] of this.#candleLast) if (entry.at < horizon) this.#candleLast.delete(key);
+      for (const [key, at] of this.#lastCandleAttemptAt) if (at < horizon) this.#lastCandleAttemptAt.delete(key);
     } finally {
       this.#candlesBusy = false;
     }
@@ -137,7 +154,7 @@ export class MuxPoller {
     if (inFlight) return inFlight;
     const now = this.#clock();
     const last = this.#lastCandleAttemptAt.get(key);
-    if (last !== undefined && now - last < this.#options.candlePollMs) return Promise.resolve();
+    if (last !== undefined && now - last < Math.max(0, this.#options.candlePollMs - CANDLE_JITTER_MS)) return Promise.resolve();
     this.#lastCandleAttemptAt.set(key, now);
     const run = (async () => {
       try {
