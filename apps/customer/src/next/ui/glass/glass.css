@@ -1172,14 +1172,15 @@ body {
   .home {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) 320px;
   }
-  .home .while .n + .far {
+  .home .while .n + .far,
+  .home .movers .way {
     display: none;
   }
 }
 /* Half a screen: the side column lies under the rest instead of taking half of it, and Home scrolls where the window is too low for all three rows. */
 @media (max-width: 1100px) {
   .home {
-    grid-template: minmax(260px, 33%) minmax(290px, 1fr) minmax(240px, 0.8fr) / minmax(0, 1fr) minmax(0, 1.04fr);
+    grid-template: minmax(276px, 33%) minmax(290px, 1fr) minmax(240px, 0.8fr) / minmax(0, 1fr) minmax(0, 1.04fr);
     grid-template-areas: 'hero hero' 'mid coins' 'aside aside';
     overflow: hidden auto;
     scrollbar-width: none;
@@ -1190,8 +1191,12 @@ body {
       flex: 1 1 0;
       min-width: 0;
     }
-    & > .while {
+    & > .while,
+    & > .movers :is(.far, .title .dim) {
       display: none;
+    }
+    & .need .name small {
+      white-space: normal;
     }
   }
   .glass .bar {
