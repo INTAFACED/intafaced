@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { exchange, newVersion, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
-const STAGES = [25, 50, 100, 150, 200, 300, 400, 500];
+const STAGES = [50, 100, 150, 200, 300, 400, 500];
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
@@ -39,6 +39,9 @@ export async function load({ note, fail, ca }) {
   const asks = Map.groupBy(desk.calls, ({ path }) => path.split('?')[0]);
   for (const [path, all] of [...asks].sort((a, b) => b[1].length - a[1].length))
     console.log(`  ${all.length} ${path} ${kilobytes(desk.bytes[path] ?? 0)}`);
+  const parts = desk.calls.flatMap(({ path }) => new URLSearchParams(path.split('?')[1]).getAll('ask').map((one) => one.split('?')[0]));
+  for (const [path, all] of [...Map.groupBy(parts, (one) => one)].sort((a, b) => b[1].length - a[1].length))
+    console.log(`  ${all.length} ${path}, gathered`);
   await exchange('/test/switches', { weightBudgetPerMinute: 1_000_000_000 });
   const crowds = [];
   const out = [];

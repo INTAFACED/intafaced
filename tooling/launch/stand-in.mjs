@@ -13,8 +13,9 @@ const tell = async (path, body) => {
   });
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 };
-// As the real one: a trading key signs orders, an order leaves with its stop, and a stop looks at the mark price.
-await tell('/test/switches', { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 });
+// As the real one: a trading key signs orders, an order leaves with its stop, and a stop looks at the mark price. The same order signed
+// afresh is a second order: an exchange that merges the two would hide one that we sent twice.
+await tell('/test/switches', { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false });
 for (const symbol of ['BTC-PERP', 'ETH-PERP']) await tell('/test/market-triggers', { symbol, sources: ['mark'] });
 
 const box = [];
