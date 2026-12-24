@@ -22,6 +22,7 @@ import {
   many,
   marketsBy,
   pct,
+  seenOf,
   tone,
   useCol,
   useKnown,
@@ -459,7 +460,7 @@ function Held({ else: words }: { else: string }): JSX.Element {
 /** For drawing only: what everything is made of, the largest first. */
 export function sharesOf(plug: Plug): { id: string; v: number; name: string }[] {
   const by = new Map<string, { id: string; v: number; name: string }>();
-  for (const h of known(plug.holdings.read()) ?? [])
+  for (const h of known(seenOf(plug).holdings.read()) ?? [])
     if (h.value) {
       const x = by.get(h.asset);
       if (x) x.v += Number(h.value);

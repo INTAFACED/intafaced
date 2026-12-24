@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type postgres from 'postgres';
 import { type Principal, type Scope } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import type { RiskSignalInput } from '@intafaced/contracts/campaigns-risk';
 import { createCampaignsRouter, type CampaignServices } from './router.js';
 import { RiskService } from './risk.js';

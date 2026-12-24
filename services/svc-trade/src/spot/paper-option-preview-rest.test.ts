@@ -8,7 +8,7 @@ import {
   SCREENING_REFUSE_FIXTURE,
   SCREENING_REFUSE_UNCONFIGURED,
 } from '@intafaced/config';
-import { encodeForwardedPrincipal, generateEdgePrincipalKeyPair, signPrincipalHeaderEd25519 } from '@intafaced/contracts';
+import { encodeForwardedPrincipal, generateEdgePrincipalKeyPair, signPrincipalHeaderEd25519 } from '@intafaced/contracts/edge';
 import { parseAmount } from '@intafaced/ledger-client';
 import { partial } from '@intafaced/service-kit/testing';
 import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';

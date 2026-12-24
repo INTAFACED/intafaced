@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { MemoryProjectionStore } from './projection/memory-store.js';
 import { MemoryChainSource, NullChainSource } from './chain/memory-source.js';
 import { ChainUnavailableError } from './chain/evm/availability.js';

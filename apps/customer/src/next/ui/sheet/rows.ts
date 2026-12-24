@@ -72,8 +72,9 @@ export interface Now {
   all: number;
 }
 export function readNow(plug: Plug): Now {
-  const holdings = held(plug.holdings.read()) ?? [],
-    a = held(plug.account.read());
+  const { account, holdings: own } = plug.seen ?? plug,
+    holdings = held(own.read()) ?? [],
+    a = held(account.read());
   return {
     quotes: held(plug.quotes.read()) ?? {},
     positions: new Map((held(plug.positions.read()) ?? []).map((p) => [p.market, p])),

@@ -9,7 +9,7 @@ import { PostgresProjectionStore } from './postgres-store.js';
 import { CHAIN_ID, runProjectionConformance } from '../testing/conformance.js';
 import type { ChainBlock, ChainTx } from '../chain/source.js';
 import { listTxPage } from '../explorer/tx.js';
-import { createEdgeContext } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { NullChainSource } from '../chain/memory-source.js';
 import { Indexer } from '../indexer.js';
 import { createIndexerRouter } from '../router.js';

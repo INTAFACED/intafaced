@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { type NotificationChannel, type OutboundMessage } from '../channels/channel.js';
 import { InAppChannel, UnconfiguredChannel } from '../channels/gateway.js';
 import { ChannelRegistry } from '../channels/registry.js';

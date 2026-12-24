@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { makeRef } from '@intafaced/contracts/actions/ref';
 import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';

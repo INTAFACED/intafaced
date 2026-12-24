@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { partial } from '@intafaced/service-kit/testing';

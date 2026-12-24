@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { keepFilled } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
 import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
@@ -178,6 +179,15 @@ async function pass({ root, checkout }) {
   const secrets = readJson(gates.gatePaths().secrets, null);
   if (!secrets) throw new Error('the stack has no secrets.json: is it running?');
   const ownerOf = new Map();
+  try {
+    await keepFilled({
+      state: gates.gatePaths().stateDir,
+      bank: readBankInstance(gates),
+      partner: async () => partnerToolDoor(await gates.makeContext({ log: () => {} })),
+    });
+  } catch (err) {
+    console.log(`filled accounts: ${err.message}`);
+  }
   const read = () => {
     const { users, approved, pending } = gates.listAccountsAndTiers(secrets);
     for (const u of users) ownerOf.set(u.id, invitedOwner(u.email, tokens));

@@ -15,7 +15,9 @@ import {
   SCREENING_FAIL_CLOSED_ENV,
   UNSIGNED_SANCTIONS_ROWS_ENV,
 } from '@intafaced/config';
-import { encodePrincipal, procedureCallers, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import type { Env } from './env.js';

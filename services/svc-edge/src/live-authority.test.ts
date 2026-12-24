@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { type CurrentAuthorityInput } from '@intafaced/contracts';
+import type { CurrentAuthorityInput } from '@intafaced/contracts';
 import { readEdgeAuthority as readAuthority, resetEdgeAuthorityState } from './live-authority.js';
 import { exchangePrincipal } from './principal-exchange.js';
 

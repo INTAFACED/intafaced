@@ -1,6 +1,6 @@
 /** What a sentence with a part left out opens. */
 import { expect, it } from 'vitest';
-import type { Live, Market, Plug, Position } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { formsOf } from './stage-ask.ts';
 
@@ -36,4 +36,17 @@ it('asks which one is meant only where there is something to choose between', ()
     { k: 'sure', draft: { do: 'close', market: 'other:BTC-PERP', share: '0.5', kind: 'market' } },
   ]);
   expect(formsOf(plug([trade('BTC-PERP'), trade('other:BTC-PERP')]), 'close half of btc').every((one) => one.which)).toBe(true);
+});
+
+// Catches: "sell half of my btc" selling half of what lay there at the last visit, while what lies there now isn't read yet (#17397);
+// both lists have the same type, so nothing else tells them apart.
+it('works out no sale from what was there at the last visit', () => {
+  const last = partial<Holding>({ asset: 'BTC', where: 'wallet', amount: '2', value: '100' });
+  const back: Plug = {
+    ...plug([]),
+    holdings: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    seen: { account: live(partial<Account>({})), holdings: live([last]) },
+  };
+  for (const line of ['sell half of my btc', 'sell all my btc'])
+    expect(formsOf(back, line).map((one) => one.title)).toEqual(['Your coins can’t be read right now']);
 });

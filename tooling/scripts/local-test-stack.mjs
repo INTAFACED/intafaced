@@ -535,14 +535,14 @@ export function startProc(name, argv, env, cwd, extra = {}) {
 }
 
 const useSingleHost = (env = process.env) => env.LOCAL_STACK_HOST !== 'off';
+/** What every open page asks all day. Where people come in on a public name, these alone are more than one thread can answer. */
+const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
 /**
- * These keep a process of their own. A process takes in one new connection per listener each turn of its loop, and with every
- * service in that loop a turn is long: the page's visitors, and svc-trade at the TEST venue, arrived faster than they were let
- * in, and nobody was answered. The TEST chain holds the wallets' test coins, so it may not end with the services when a new
- * version replaces them (#17396).
+ * The page keeps a process of its own. A process takes in one new connection per listener each turn of its loop, and with every
+ * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
+ * The TEST chain holds people's test coins, and in the shared process it ended with the services at every new version (#17396).
  */
-const OWN_PROCESS = new Set(['customer', 'test-venue', 'test-venue-b', 'chain']);
-const runsInHost = (name) => useSingleHost() && !OWN_PROCESS.has(name);
+const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 let cachedHostMark;
@@ -574,7 +574,7 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   const on = (name) => !profileOff(name);
   if (secrets) {
     for (const def of serviceDefs(secrets)) {
-      if (def.rust || !on(def.name)) continue;
+      if (def.rust || !on(def.name) || !runsInHost(def.name)) continue;
       units.push({ name: def.name, env: def.env() });
     }
   }
@@ -582,11 +582,11 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
   if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
   if (on('test-wallet-provider')) units.push({ name: 'test-wallet-provider', env: testWalletProviderEnv() });
-  // The host knows the addresses of what runs beside it from its start: the chain is seeded and a walk switches a venue on later.
   if (on('protocol')) {
     units.push({
-      name: 'chain-addresses',
+      name: 'chain',
       env: {
+        ...baseEnv(),
         GATE_URL,
         SECOND_GATE_URL,
         NAVIGATOR_SIGNER_URL,
@@ -596,7 +596,14 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
       },
     });
   }
-  units.push({ name: 'venue-addresses', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
+  if (userVenueOn()) {
+    units.push({ name: 'test-venue', env: testVenuePart('test-venue').env });
+    if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) {
+      units.push({ name: 'test-venue-b', env: testVenuePart('test-venue-b').env });
+    }
+  }
+  // A walk switches these on while the stack runs. The host knows their addresses from its start, so that restarts only trade.
+  units.push({ name: 'test-venues', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
   if (extraUnit) units.push(extraUnit);
   return units;
 }
@@ -2178,6 +2185,7 @@ function runSeedScriptAsync(args) {
 
 async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {}) {
   const bin = anvilBin(process.env);
+  let renewed;
   const procs = readProcs();
   if (!bin) {
     if (!ownedAlive(procs.chain)) {
@@ -2192,7 +2200,16 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
     );
     return [];
   }
-  const renewed = await startNewAnvil(procs, bin);
+  const chainEnv = {
+    ...baseEnv(),
+    LOCAL_STACK_ANVIL_BIN: bin,
+    ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
+  };
+  renewed = await startNewAnvil(
+    procs,
+    bin,
+    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+  );
   await waitForChain();
   const hash = chainSeedHash();
   const recordFile = chainRecordPath(STATE);
@@ -2387,7 +2404,7 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const { argv, cwd, extra } = servicePart(def, env);
-  if (!def.rust && useSingleHost()) {
+  if (!def.rust && runsInHost(def.name)) {
     const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
     const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
     await waitHealthy(def.name, url, rec.pid);
@@ -2597,6 +2614,31 @@ function helperArgsFor(name, env) {
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
     };
   }
+  if (name === 'test-venue') {
+    return {
+      host: HOST,
+      port: PORTS['test-venue'],
+      appEnv: env.APP_ENV,
+      chainId: testVenueChainId(env.TEST_VENUE_CHAIN_ID),
+      rpcUrl: env.TEST_VENUE_RPC_URL,
+      depositToken: env.TEST_VENUE_DEPOSIT_TOKEN,
+      id: testVenueId(env.TEST_VENUE_ID),
+      kind: testVenueKind(env.TEST_VENUE_KIND),
+      strict: venueSimStrictOn(env.TEST_VENUE_STRICT),
+      hl: hlSource(env),
+      practiceFile: practiceAccountsFile(STATE),
+    };
+  }
+  if (name === 'test-venue-b') {
+    return {
+      host: HOST,
+      port: PORTS['test-venue-b'],
+      appEnv: env.APP_ENV,
+      chainId: testVenueChainId(env.TEST_VENUE_CHAIN_ID),
+      second: true,
+      id: testVenueId(env.TEST_VENUE_ID),
+    };
+  }
   return {};
 }
 
@@ -2728,6 +2770,11 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
     for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
   }
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
+  if (runsInHost(name)) {
+    const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
+    await waitHealthy(name, url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc(name, argv, env, cwd, extra);
   await waitHealthy(name, url, pid, 20_000);
 }
