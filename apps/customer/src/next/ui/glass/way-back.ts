@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Visit } from '../../base/house.ts';
 import { pageAt, type Page } from '../columns/trail.ts';
 import type { Room } from './palette.tsx';
+import { useOn } from '../columns/kept.ts';
 
 export interface Stand {
   room: Room;
@@ -35,7 +36,7 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
   put.current = restore;
   const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number }>({ all: [], at: 0, mute: 0 }),
     key = JSON.stringify(now);
-  useEffect(() => {
+  useOn([key], () => {
     const w = way.current;
     // After a reload the steps before this one still stand in the browser, so the count goes on from where it was.
     if (!w.all.length) {
@@ -66,8 +67,7 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
     w.all = [...w.all.slice(0, w.at + 1), { key, s: now }];
     w.at++;
     history.pushState({ glass: w.at, s: now }, '', url.current?.(now));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a step is made when the place changed, which `key` says; the rest of it is new at every draw
-  }, [key]);
+  });
   useEffect(() => {
     const f = (e: PopStateEvent): void => {
       const w = way.current,

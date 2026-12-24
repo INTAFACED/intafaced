@@ -1,8 +1,9 @@
 /** A figure that changes in place: only the digits that are new light up in their own place, a hair from below, or from above when it fell. At any moment it reads as a figure. The cents just change. */
-import { memo, useLayoutEffect, useRef, type JSX } from 'react';
+import { memo, useRef, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { MarketId } from '../../plug.ts';
 import { priced, useMarket, usePlug } from '../columns/kit.tsx';
+import { useOnLayout } from '../columns/kept.ts';
 
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null,
   worth = (t: string): number => Number(t.replace(/[^\d.]/g, ''));
@@ -10,7 +11,7 @@ export const Roll = memo(function Roll({ text }: { text: string }): JSX.Element 
   const el = useRef<HTMLSpanElement>(null),
     was = useRef(text),
     [whole = '', cents] = text.split('.');
-  useLayoutEffect(() => {
+  useOnLayout([text], () => {
     const [old = ''] = was.current.split('.'),
       before = worth(was.current),
       now = worth(text);
@@ -37,8 +38,7 @@ export const Roll = memo(function Roll({ text }: { text: string }): JSX.Element 
           ],
           { duration: 160, easing: 'cubic-bezier(.2,.7,.2,1)' },
         );
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the figure before its cents is a part of the text
-  }, [text]);
+  });
   return (
     <span className="roll" ref={el} role="img" aria-label={text}>
       {[...whole].map((c, i) => (

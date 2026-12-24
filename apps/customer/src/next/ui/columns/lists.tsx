@@ -1,7 +1,7 @@
 /** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
 import { toPixel } from '../../base/dec.ts';
 import { Did } from './state.tsx';
-import { memo, useContext, useMemo, useRef, useState, type JSX } from 'react';
+import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Market } from '../../plug.ts';
@@ -46,6 +46,7 @@ import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
+import { useKept } from './kept.ts';
 
 type Sort = 'busy' | 'up' | 'down' | 'yours';
 export function Markets({ buy }: { buy?: true }): JSX.Element {
@@ -60,25 +61,26 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
     wide = col.span === 2;
   const moved = useKnown(plug.daily?.moved()),
     quotes = useKnown(plug.quotes);
-  const shown = useMemo(() => {
-    // To buy: the coins people know, the largest first, never a dollar coin or a wrapped one.
-    let x: readonly Asset[] = buy
-      ? // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-        biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
-      : all.filter((a) => group === 'all' || a.group === group);
-    if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
-    // Up and Down follow the figure that stands in the line: the change of the price shown.
-    else if (sort !== 'busy') {
-      const k = sort === 'up' ? -1 : 1,
-        ch = (a: Asset): number => Number(quotes?.[a.main]?.change24h ?? NaN);
-      x = x
-        .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
-        .slice()
-        .sort((a, b) => k * (ch(a) - ch(b)));
-    }
-    return x.slice(0, Math.max(60, col.rows));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-  }, [all, sort, group, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy, col.rows]);
+  const shown = useKept(
+    [all, sort, group, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy, col.rows],
+    () => {
+      // To buy: the coins people know, the largest first, never a dollar coin or a wrapped one.
+      let x: readonly Asset[] = buy
+        ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
+        : all.filter((a) => group === 'all' || a.group === group);
+      if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
+      // Up and Down follow the figure that stands in the line: the change of the price shown.
+      else if (sort !== 'busy') {
+        const k = sort === 'up' ? -1 : 1,
+          ch = (a: Asset): number => Number(quotes?.[a.main]?.change24h ?? NaN);
+        x = x
+          .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
+          .slice()
+          .sort((a, b) => k * (ch(a) - ch(b)));
+      }
+      return x.slice(0, Math.max(60, col.rows));
+    },
+  );
   return (
     <>
       <Head

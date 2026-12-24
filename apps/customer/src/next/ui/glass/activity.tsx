@@ -13,6 +13,7 @@ import { NOTHING, RoomIs, keyDay, monday, plusDays, type Lit, type Look, type Ro
 import { Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
+import { useKept } from '../columns/kept.ts';
 import './activity.css';
 
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null },
@@ -33,7 +34,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
   const fresh = !!days && !!trades && !trades.length && !days.some((d) => Number(d.booked));
-  const s = useMemo<Shown & { list: readonly Trade[]; more: boolean; to: number }>(() => {
+  const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = days?.[0]?.at ?? Date.now(),
       weeks = Math.round((mon - monday(began)) / 604_800_000) + 1,
@@ -56,8 +57,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       list,
       more: !fresh && from > began,
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- after midnight the weeks are another set
-  }, [days, byWeek, trades, page, today, fresh]);
+  });
   const window_ = useMemo(
       () => plug.money?.activity(page || s.more ? { from: s.from, to: s.to - 1 } : {}),
       [plug, s.from, s.to, page, s.more],

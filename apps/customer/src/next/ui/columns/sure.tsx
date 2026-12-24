@@ -33,6 +33,7 @@ import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
+import { useOn } from './kept.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -56,7 +57,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     [awake, wake] = useState(false),
     [turn, next] = useState(0),
     key = JSON.stringify(draft);
-  useEffect(() => {
+  useOn([key, turn, still], () => {
     if (still) return;
     let on = true;
     const t = setTimeout(() => {
@@ -78,8 +79,7 @@ export function useReview<D, R extends { until: number; id: string }>(
       on = false;
       clearTimeout(t);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
-  }, [key, turn, still]);
+  });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {
     wake(false);
@@ -91,12 +91,11 @@ export function useReview<D, R extends { until: number; id: string }>(
       clearTimeout(end);
     };
   }, [r]);
-  useEffect(() => {
+  useOn([no, turn], () => {
     if (!no || still) return;
     const t = setTimeout(() => next((n) => n + 1), 4000);
     return () => clearTimeout(t);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only what a review refused starts the clock for the next try
-  }, [no, turn]);
+  });
   return { r, no, awake, again: () => next((n) => n + 1) };
 }
 const TITLE = (d: Draft, b: string): string => {

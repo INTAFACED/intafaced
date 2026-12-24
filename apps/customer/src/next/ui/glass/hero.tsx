@@ -2,7 +2,7 @@
  * Everything you have, and the line that runs through it. Left of now it is a time, right of now a move of every price at once. The other panes
  * follow it: they say what was then, or what would be.
  */
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Account, Dec, Point } from '../../plug.ts';
@@ -18,6 +18,7 @@ import { Lens } from './parts.tsx';
 import { fits, useGain, useSpans } from './reach.ts';
 import { DOWN, UP, tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
+import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -137,8 +138,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     news = usePart(worth, (p) => `${p.length}|${p[0]?.t}|${p.at(-2)?.t}|${p.at(-2)?.v}`),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the last point moves with every price; only another point makes a new line
-    points = useMemo(() => known(worth.read()), [worth, 'value' in news && news.value]),
+    points = useKept([worth, 'value' in news && news.value], () => known(worth.read())),
     curve = useRef<If[]>([]),
     [hot, setHot] = useState(false);
   // The picture is drawn again when its last point would stand half a px higher or lower. A smaller change nobody sees, and prices bring four of them a second.
@@ -187,13 +187,14 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           };
   // What is typed at the top bends the right side. It flows there and back, and the line of now stays behind it as a thread.
   const { lean, turn } = useLean(useWould((t) => t.bend));
-  const flat = useMemo(() => {
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- worked out again when something was traded or prices went a twentieth of a percent, not at every tick
-    if (!w || total === null) return [];
-    const n = readNow(plug);
-    return Array.from({ length: 41 }, (_, i) => ifAll(plug, n, -REACH + (i / 40) * 2 * REACH));
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-  }, [w > 0, plug, total === null, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points]);
+  const flat = useKept(
+    [w > 0, plug, total === null, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    () => {
+      if (!w || total === null) return [];
+      const n = readNow(plug);
+      return Array.from({ length: 41 }, (_, i) => ifAll(plug, n, -REACH + (i / 40) * 2 * REACH));
+    },
+  );
   const l = useLook(),
     [inked, setInked] = useState(false);
   useEffect(() => {
@@ -201,14 +202,13 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   }, []);
   // Who came yesterday sees yesterday, not an empty week.
   const fresh = useRef(false);
-  useEffect(() => {
+  useOn([points], () => {
     const first = points?.find((p) => p.v > 0);
     if (fresh.current || !first) return;
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, at the first points: later the person chooses the span
-  }, [points]);
-  useLayoutEffect(() => {
+  });
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, flat, turn, l], () => {
     const cv = ink.current;
     if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
@@ -388,8 +388,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           }
         }
     void x0;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on another screen the same size has other dots, so it is drawn again
-  }, [w, h, total, past, plug, devicePixelRatio, inked, flat, turn, l]);
+  });
   const x = xOf(m),
     whole = useAt((t) => String(Math.round(t.whole() ?? 0))),
     i = m.is === 'if' ? curve.current[Math.round(((m.move + REACH) / (2 * REACH)) * 40)] : null;

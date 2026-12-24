@@ -105,7 +105,7 @@ const placeOf = (m: MarketId): string => {
   return at.length > 1 ? (PLACES[at[0]!] ?? at[0]!) : 'Hyperliquid';
 };
 const twice = new WeakMap<readonly Asset[], ReadonlySet<string>>();
-/** Two things that carry one name, at different prices ("Anthropic" at Paragon and at EntropyIO): then the place belongs to the name. Null: there is only one. */
+/** Two things that carry one name, at different prices (one company at Paragon and at EntropyIO): then the place belongs to the name. Null: there is only one. */
 export function whereOf(plug: Plug, a: Asset): string | null {
   const all = known(plug.daily?.assets.read()),
     key = (x: Asset): string => (x.name ?? x.symbol).toLowerCase();

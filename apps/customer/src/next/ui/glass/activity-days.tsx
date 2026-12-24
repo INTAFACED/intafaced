@@ -8,6 +8,7 @@ import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../column
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, daySpan, keyDay, longDay, plusDays, useRoom } from './activity-look.ts';
 import { Pane } from './pool.tsx';
+import { useKept } from '../columns/kept.ts';
 
 type Tint = readonly [number, number, number, number];
 const tints = new Map<string, Tint>(),
@@ -295,8 +296,7 @@ function Ahead({ days, k, wide }: { days: number; k: number; wide: number }): JS
     sum = useKnown(plug.account)?.openProfit,
     room = days * (wide + 7) - 24,
     fits = Math.floor(room / 64),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- an empty list is new at every draw, and then there is nothing to sort
-    list = useMemo(() => [...all].sort((a, b) => Number(b.profit) - Number(a.profit)), [all]);
+    list = useKept([all], () => [...all].sort((a, b) => Number(b.profit) - Number(a.profit)));
   if (!list.length || days < 2) return <div className="a-well" style={{ gridColumn: `span ${days}` }} />;
   return (
     <Pane

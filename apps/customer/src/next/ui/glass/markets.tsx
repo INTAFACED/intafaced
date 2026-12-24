@@ -26,6 +26,7 @@ import { Field, type Dot } from './markets-field.tsx';
 import { Lens, Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Dock, coinIn, brief, type RoomProps } from './stage.tsx';
+import { useKept } from '../columns/kept.ts';
 import './markets.css';
 
 type Group = Market['group'] | 'all' | 'mine';
@@ -190,41 +191,33 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
   const beat = board ? Math.floor(Date.now() / 5000) : 0,
     slow = board ? Math.floor(Date.now() / 15_000) : 0;
-  const real = useMemo(
-    () =>
-      (all ?? []).filter((a) => {
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-        const f = board?.rows[a.id];
-        return !!f?.counts && f.day !== null;
-      }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-    [all, beat],
+  const real = useKept([all, beat], () =>
+    (all ?? []).filter((a) => {
+      const f = board?.rows[a.id];
+      return !!f?.counts && f.day !== null;
+    }),
   );
-  const dots = useMemo<readonly Dot[]>(
-    () =>
-      real.flatMap((a) => {
-        const f = board!.rows[a.id]!;
-        return f.times === null
-          ? []
-          : [
-              {
-                a,
-                day: Number(f.day),
-                times: Number(f.times),
-                volume: toPixel(f.volume ?? '0'),
-                usual: f.usual,
-                mine: mine.has(a.id),
-                in: inside(a),
-              },
-            ];
-      }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-    [real, mine, inside],
+  const dots = useKept<readonly Dot[]>([real, mine, inside], () =>
+    real.flatMap((a) => {
+      const f = board!.rows[a.id]!;
+      return f.times === null
+        ? []
+        : [
+            {
+              a,
+              day: Number(f.day),
+              times: Number(f.times),
+              volume: toPixel(f.volume ?? '0'),
+              usual: f.usual,
+              mine: mine.has(a.id),
+              in: inside(a),
+            },
+          ];
+    }),
   );
-  const lines = useMemo(() => {
+  const lines = useKept([real, all, sort, slow, inside, list], () => {
     const c = COLUMNS.find((x) => x.k === sort.k)!,
       val = (a: Asset): number | null => {
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
         const f = board?.rows[a.id];
         return f && c.of ? c.of(f) : null;
       };
@@ -239,8 +232,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
         .filter((a, i, l) => l.indexOf(a) === i && inside(a)),
       rest = (real.length ? real : (all ?? [])).filter((a) => inside(a) && !follow.includes(a));
     return { follow: order(follow), rest: order(rest).slice(0, 220) };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-  }, [real, all, sort, slow, inside, list]);
+  });
   const walkable = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     now = useRef({ walkable, on, pick });
   now.current = { walkable, on, pick };
@@ -261,25 +253,22 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
   }, [walk]);
-  const star = useCallback(
-    (a: Asset, yes: boolean): void => {
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another list of theirs makes another press; what is in it doesn’t
-      const id = lists?.[0]?.id;
-      if (id) void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
-    },
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [plug, lists?.[0]?.id],
-  );
+  const first = lists?.[0]?.id,
+    star = useCallback(
+      (a: Asset, yes: boolean): void => {
+        const id = first;
+        if (id) void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
+      },
+      [plug, first],
+    );
   const counted = dots.filter((d) => d.in),
     far = counted.filter((d) => d.times >= 2).length,
     rose = counted.filter((d) => d.day > 0).length,
     fell = counted.filter((d) => d.day < 0).length,
-    middle = useMemo(() => {
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- the counted ones are made from the dots
+    middle = useKept([dots], () => {
       const s = counted.map((d) => d.day).sort((a, b) => a - b);
       return s.length ? s[s.length >> 1]! : null;
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    }, [dots]),
+    }),
     traded = group === 'all' && moved?.traded ? moved.traded : String(counted.reduce((n, d) => n + d.volume, 0));
   // While most markets have no usual day yet, a few of them say nothing about the whole market.
   const many = real.filter(inside).length,

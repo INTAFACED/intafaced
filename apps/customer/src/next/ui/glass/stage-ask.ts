@@ -38,7 +38,7 @@ function thingOf(plug: Plug, all: readonly Market[], said: string): Asset | null
   return [...by.values()].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 const names = new WeakMap<readonly Asset[], ReadonlyMap<string, readonly Asset[]>>();
-/** Everything there is by its whole name ("anthropic", "wells fargo"), what trades most first. */
+/** Everything there is by its whole name ("nvidia", "wells fargo"), what trades most first. */
 function byName(plug: Plug): ReadonlyMap<string, readonly Asset[]> {
   const all = known(plug.daily?.assets.read());
   if (!all) return new Map();
@@ -225,6 +225,18 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
   const n = /(\$)?\s*(\d+(?:\.\d+)?)(k)?\s*(\$|usdc?|dollars?|bucks|[a-z]+)?/.exec(rest),
     sum = n ? String(Number(n[2]) * (n[3] ? 1000 : 1)) : null,
     coins = !!n && !!a && !n[1] && n[4] === a.symbol.toLowerCase();
+  /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
+  const goes = (asset: string | undefined): string | null =>
+      !n
+        ? null
+        : asset && asset !== 'USDC'
+          ? !n[1] && n[4] === asset.toLowerCase()
+            ? sum
+            : null
+          : (!a || a.symbol === 'USDC') && (!!n[1] || !n[4] || AROUND.has(n[4]))
+            ? sum
+            : null,
+    out = goes(undefined);
   const mayGo = sendable(plug);
   const of = (d: Deed, x: Asset | null, title: string, note: string, page: Page, verb: string, sign = 'go'): Opens => ({
     deed: d,
@@ -471,8 +483,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               null,
               'Withdraw to your wallet',
               'From trading to your own wallet. Say how much.',
-              { k: 'shift', from: 'trading', to: 'wallet', ...(sum ? { amount: sum } : {}) },
-              sum ? 'Go on' : 'Say how much',
+              { k: 'shift', from: 'trading', to: 'wallet', ...(out ? { amount: out } : {}) },
+              out ? 'Go on' : 'Say how much',
               'out',
             ),
           ];
@@ -494,17 +506,18 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           (p) => p.name && new RegExp(`\\b${p.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(rest),
         ),
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
-        stays = a && !asset && Number(has(a)) ? staysHome(plug) : null;
+        stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
+        amount = goes(asset);
       if (stays) return [of(deed, a, `${nameOf(a!)} can’t be sent from here yet`, stays, { k: 'people' }, 'Send something else', 'person')];
       return [
         who
           ? of(
               deed,
               null,
-              `Send ${asset ?? (sum ? `$${sum}` : 'money')} to ${who.name}`,
-              sum && !asset ? 'You see the review before anything is sent.' : 'Say how much.',
-              { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(sum ? { amount: sum } : {}) },
-              sum ? 'Go on' : 'Say how much',
+              `Send ${asset ?? (amount ? `$${amount}` : 'money')} to ${who.name}`,
+              amount && !asset ? 'You see the review before anything is sent.' : 'Say how much.',
+              { k: 'send', to: who.address, name: who.name, ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) },
+              amount ? 'Go on' : 'Say how much',
               'person',
             )
           : of(

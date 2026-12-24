@@ -111,7 +111,6 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     }
     const put = (phone: number, room: Room, coin: string | null, on: boolean): void => {
       const step: Step = { phone, first, room, coin },
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- a step is made when a sheet opens or closes; a room makes its own in `visit`
         url = href?.(coin ? { room: 'coin', part: coin } : { room });
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);

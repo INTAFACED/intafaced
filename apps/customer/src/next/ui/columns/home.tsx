@@ -1,6 +1,6 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
 import { numberWords } from './locale.ts';
-import { memo, useMemo, type JSX } from 'react';
+import { memo, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -33,6 +33,7 @@ import {
 import { At, Back, Word, coinWas, money, tradeMade, tradeShare, useAt, useHead, went } from './times.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Page } from './trail.ts';
 import { useContext, useSyncExternalStore } from 'react';
+import { useKept } from './kept.ts';
 
 /** Coins in their own colour, so that the bar and the logos below it say the same. */
 const COLORS: Record<string, string> = {
@@ -193,21 +194,14 @@ export function Home(): JSX.Element {
   const need = needs(plug),
     holdings = known(plug.holdings.read()),
     positions = known(plug.positions.read());
-  const coins = useMemo(
-    () =>
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- another coin or another amount makes a new list; a price alone moves nothing
-      [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
-        (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
-      ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [holdings?.map((h) => h.asset + h.where + h.amount).join()],
+  const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
+    [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
+      (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
+    ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
-  const trades = useMemo(
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the trades keep their order until one opens, closes or changes its size
-    () => [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [positions?.map((p) => p.market + p.size).join()],
+  const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
+    [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
   );
   const away = useKnown(plug.daily?.away),
     since = away?.since ?? new Date().setHours(0, 0, 0, 0),
@@ -426,7 +420,7 @@ const Total = memo(function Total(): JSX.Element {
         press={press}
         on={col.pick === 'worth'}
         name={<span className="moment">{at.word}</span>}
-        sub={<Held else={at.then ? 'Everything you had then' : 'What you would have'} />}
+        sub={<Held else={at.past ? 'Everything you had then' : 'What you would have'} />}
         figure={at.figure}
         more={<span className={at.tone}>{at.more}</span>}
       />

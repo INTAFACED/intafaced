@@ -1,6 +1,6 @@
 /** The chart on the phone: the price between everything of yours that waits on it. A finger along it says what the price was; a line with a grip is dragged with the thumb. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useEffect, useRef, type JSX } from 'react';
+import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
@@ -51,13 +51,13 @@ export const PhoneCandles = memo(function PhoneCandles({
     frame = useRef(0),
     latest = useRef<() => void>(() => {}),
     /** Where each word stood last, so that it stays there as long as it can. */ stood = useRef(new Map<string, Spot>());
-  const again = useRef(() => {
+  const again = useCallback(() => {
       if (!frame.current)
         frame.current = requestAnimationFrame(() => {
           frame.current = 0;
           latest.current();
         });
-    }).current,
+    }, []),
     [step, want, ms] = WAY[span];
   useLook();
   latest.current = () => {
@@ -364,8 +364,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `again` is new at every draw and only asks for one more frame
-  }, []);
+  }, [again]);
   useEffect(() => {
     again();
   });
@@ -376,8 +375,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       list.current = l;
       again();
     });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `again` is new at every draw and only asks for one more frame
-  }, [plug, market, step]);
+  }, [plug, market, step, again]);
   useEffect(() => {
     const q = plug.quote(market),
       f = (): void => {
@@ -390,8 +388,7 @@ export const PhoneCandles = memo(function PhoneCandles({
     price.current = 0;
     f();
     return q.watch(f);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `again` is new at every draw and only asks for one more frame
-  }, [plug, market]);
+  }, [plug, market, again]);
   const at = (e: React.PointerEvent): { x: number; y: number } => {
     const el = ref.current!,
       r = el.getBoundingClientRect(),

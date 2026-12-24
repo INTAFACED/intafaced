@@ -39,6 +39,7 @@ import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { Slip } from './stage-sure.tsx';
+import { useKept } from '../columns/kept.ts';
 
 const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' },
   SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
@@ -633,8 +634,7 @@ export function Buy(): JSX.Element {
     paths = useKnown(plug.daily?.paths?.('1D')),
     [text, set] = useState(''),
     can = buysWith(useKnown(plug.account)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made once the figures are there and then stands still
-    list = useMemo(() => biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0')), [all, !!board]),
+    list = useKept([all, !!board], () => biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))),
     q = text.trim().toLowerCase();
   const shown = list.filter((a) => !q || a.symbol.toLowerCase().startsWith(q) || (a.name ?? '').toLowerCase().includes(q)).slice(0, 60),
     row = (a: Asset): JSX.Element => (

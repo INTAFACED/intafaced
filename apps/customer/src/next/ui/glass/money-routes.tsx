@@ -4,12 +4,13 @@
  * it really is. Nothing here moves by itself, and no clock runs unless money does.
  */
 import { isZero } from '../../base/dec.ts';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { secs, sumOf, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 
 const NAMES: Record<End, string> = {
   trading: 'trading',
@@ -89,7 +90,7 @@ function told(m: Move): [string, string] {
 /** Lays the lines again when a card changes its size or its place. */
 function useLines(box: React.RefObject<HTMLElement | null>): Lines | null {
   const [lines, set] = useState<Lines | null>(null);
-  useLayoutEffect(() => {
+  useOnLayout([], () => {
     const flow = box.current?.parentElement;
     if (!flow) return;
     let was = '';
@@ -110,8 +111,7 @@ function useLines(box: React.RefObject<HTMLElement | null>): Lines | null {
       o.disconnect();
       flow.removeEventListener('animationend', read);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the box and what holds it are the same as long as this part stands
-  }, []);
+  });
   return lines;
 }
 /** Every open move, and for a moment whatever arrived while the person looked. `left`: the one that has just gone out. */
@@ -155,8 +155,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     { all, gone, done } = useMoves(),
     [hot, warm] = useState<{ id: string; end: number; move: string | null; y: number; row: HTMLElement | null } | null>(null);
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- an empty list is new at every draw, and then there is no road
-  const roads = useMemo(() => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, w])), [ways]),
+  const roads = useKept([ways], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, w]))),
     on = (t: Track): Move[] =>
       all
         .filter((m) => m.from.where === t.from && m.to.where === t.to)
@@ -553,7 +552,7 @@ function Says({
 /** The amount goes its way once, when it has really gone out. Then it stands where it is. */
 function Run({ m, d, done }: { m: Move; d: string | null; done(): void }): JSX.Element | null {
   const el = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
+  useOnLayout([], () => {
     const x = el.current;
     if (!x || !d || still()) {
       done();
@@ -573,8 +572,7 @@ function Run({ m, d, done }: { m: Move; d: string | null; done(): void }): JSX.E
       a.onfinish = null;
       a.cancel();
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the money goes its way once for one move, whatever changes on the road
-  }, []);
+  });
   return d ? (
     <b className="r-run" ref={el} style={{ offsetPath: `path("${d}")` }}>
       {sum(m)}

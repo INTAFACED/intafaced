@@ -15,6 +15,7 @@ import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
+import { useOn } from '../columns/kept.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -66,7 +67,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     sent = useRef<string | null>(null);
   const key = JSON.stringify(draft);
-  useEffect(() => {
+  useOn([key, turn, state], () => {
     if (state !== 'read') return;
     let on = true;
     const t = setTimeout(() => {
@@ -88,8 +89,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       on = false;
       clearTimeout(t);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
-  }, [key, turn, state]);
+  });
   // A review can't be confirmed in its first moment, and is read again when its time is over.
   useEffect(() => {
     wake(false);
@@ -101,12 +101,11 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       clearTimeout(end);
     };
   }, [r]);
-  useEffect(() => {
+  useOn([no, turn], () => {
     if (!no || state !== 'read') return;
     const t = setTimeout(() => again((n) => n + 1), 4000);
     return () => clearTimeout(t);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only what a review refused starts the clock for the next try
-  }, [no, turn]);
+  });
   useEffect(() => {
     if (!market) return;
     const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
@@ -249,7 +248,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
     key = JSON.stringify(draft);
-  useEffect(() => {
+  useOn([key, turn, state], () => {
     if (state !== 'read') return;
     let on = true;
     const t = setTimeout(() => {
@@ -271,8 +270,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       on = false;
       clearTimeout(t);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
-  }, [key, turn, state]);
+  });
   useEffect(() => {
     wake(false);
     if (!r) return;
@@ -438,7 +436,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null),
     key = JSON.stringify(ask);
-  useEffect(() => {
+  useOn([key, turn, state], () => {
     if (state !== 'read') return;
     let on = true;
     const t = setTimeout(() => {
@@ -460,8 +458,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
       on = false;
       clearTimeout(t);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one review for one opening: a price that moves must not ask again under the press
-  }, [key, turn, state]);
+  });
   useEffect(() => {
     wake(false);
     if (!r) return;
@@ -472,12 +469,11 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
       clearTimeout(end);
     };
   }, [r]);
-  useEffect(() => {
+  useOn([no, turn], () => {
     if (!no || state !== 'read') return;
     const t = setTimeout(() => again((n) => n + 1), 4000);
     return () => clearTimeout(t);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only what a review refused starts the clock for the next try
-  }, [no, turn]);
+  });
   const go = (): void => {
     if (!r || !awake || state !== 'read' || once.current === r.id) return;
     once.current = r.id;

@@ -23,6 +23,7 @@ import { useWould } from '../glass/would.ts';
 import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { tick } from './touch.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 
 const PAST = 0.58,
   ROOM = 36,
@@ -121,8 +122,7 @@ export function Scrub(): JSX.Element {
   // The past has its own scale, so that a quiet week still shows its shape. The line and the dot on its end read it from the same place, and both move when the total moved by what an eye can see.
   const see = total ? seeing(total) : 1,
     near = total === null ? null : Math.round(total / see);
-  const past = useMemo(() => {
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the scale is made again when the total moved by what an eye can see, not at every price
+  const past = useKept([pts, see, near, H], () => {
     const now = total ?? 0,
       all_ = pts.map((p) => p.v).concat(now),
       least = Math.max(now * 0.012, 1);
@@ -135,15 +135,14 @@ export function Scrub(): JSX.Element {
     }
     const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (H - FOOT - TOP);
     return { now, lo, hi, y, end: y(now) };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-  }, [pts, see, near, H]);
+  });
   const away = m.is !== 'now'; // the words under the thumb stand where the lowest figure stood
   const l = useLook(),
     [inked, ready] = useState(false);
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useEffect(() => {
+  useOn([w, then, past, pts, plug, inked, turn, away, l], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -304,8 +303,7 @@ export function Scrub(): JSX.Element {
             g.fill();
           }
         }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the pen follows its size and what it draws; the rest is worked out from those at every draw
-  }, [w, then, past, pts, plug, inked, turn, away, l]);
+  });
   // ---- the thumb. The whole page follows it, so a scroll that only begins here must not: it counts once it goes sideways, or rests a moment.
   const latest = useRef({ momentAt, times });
   latest.current = { momentAt, times };

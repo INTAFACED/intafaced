@@ -7,9 +7,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -32,6 +30,7 @@ import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { useKept, useOn } from '../columns/kept.ts';
 
 const BasinIs = createContext<Basin | null>(null);
 /** The shades of the tone, as liquid: each coin keeps the shade it has in every other picture. */
@@ -46,16 +45,14 @@ function useInks(): Inks {
     l = useLook(),
     ids = [...new Set([...sharesOf(plug).map((x) => x.id), ...(known(plug.positions.read()) ?? []).map((p) => baseOf(plug, p.market))])],
     key = ids.join();
-  return useMemo(() => {
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the coins are compared by their names in `key`, because the list is new at every draw
+  return useKept([l, key], () => {
     const all = ids.map((id) => ({ id })),
       usd = rgb(l.usd, 0.68),
       grey = rgb(l.usd, 0.42),
       [r = 0, g = 0, b = 0] = l.css['--s']!.split(',').map((v) => (Number(v) / 255) ** 1.35 * 0.92),
       light: Layer['rgb'] = [r, g, b];
     return { usd, grey, light, of: (a) => (a === 'USDC' ? usd : a ? rgb(shadeOf(a, all, l), 0.6) : grey) };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-  }, [l, key]);
+  });
 }
 
 /** The canvas of the liquid. It lies over the glass of the vessels and under everything written on them. */
@@ -250,10 +247,9 @@ function Vessel({
     [box, { w, h }] = useSize<HTMLDivElement>(),
     inW = Math.max(1, w - 8),
     inH = Math.max(1, h - 8);
-  useEffect(() => {
+  useOn([w, h], () => {
     if (w && h) tell(where, inW * inH);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another size of the glass is told on
-  }, [w, h]);
+  });
   const price = (asset: string): number =>
     asset === 'USDC'
       ? 1
@@ -293,13 +289,12 @@ function Vessel({
     };
     basin.pour(el, 10 * k, body);
   });
-  useEffect(() => {
+  useOn([basin], () => {
     const el = box.current?.parentElement;
     return () => {
       if (basin && el) basin.drop(el);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the box and what holds it are the same as long as this part stands
-  }, [basin]);
+  });
   // The figure floats on the liquid. Where a list stands above it, it lies in the liquid, so that it never covers a line.
   const float = where === 'wallet' || level < 46 ? Math.min(inH - 30, level + 10) : level - 32;
   return (
@@ -344,15 +339,13 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     [hot, warm] = useState<string | null>(null),
     mine = holdings.filter((h) => h.where === 'wallet' && !h.onItsWay && Number(h.value ?? 0) > 0);
   const inks = useInks(),
-    parts = useMemo<Part[]>(() => {
+    parts = useKept<Part[]>([holdings, inks], () => {
       const by = new Map<string, number>();
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- what lies in the wallet is a part of the holdings, and changes with them
       for (const h of mine) by.set(h.asset, (by.get(h.asset) ?? 0) + Number(h.value));
       return [...by]
         .map(([id, v]) => ({ id, v, rgb: inks.of(id) }))
         .sort((a, b) => (a.id === 'USDC' ? 1 : b.id === 'USDC' ? -1 : b.v - a.v));
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    }, [holdings, inks]);
+    });
   return (
     <Vessel where="wallet" parts={parts} plan={plan} least={30} lit={lit} hot={hot}>
       {(at, w) => (

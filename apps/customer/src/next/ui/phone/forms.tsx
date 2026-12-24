@@ -25,6 +25,7 @@ import {
   priced,
   stepOf,
   tone,
+  typedNumber,
   useAsset,
   useKnown,
   useMarket,
@@ -40,6 +41,7 @@ import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
+import { useKept } from '../columns/kept.ts';
 
 /** The chart draws a grip on the line that can be dragged; the finger itself is read around it. */
 const GRIP = (): void => {};
@@ -419,10 +421,16 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
         turn('price');
       } else if (edit === 'price') turn('stop');
     };
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the offer stays where it was made; a first price or what is typed makes a new one, never every tick
-  const offer = useMemo(() => (from && m ? away(from, m, 0.03, up) : null), [!!mark, !!m, limit]),
+  const offer = useKept([up, m?.id, !!mark, limit], () => (from && m ? away(from, m, 0.03, up) : null)),
     stopAt: Dec | 'none' | null = less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? offer) : good(stop),
-    targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target);
+    targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
+    /** Something stands there that is no price: nothing else is put in its place. */ unread = less
+      ? null
+      : stop !== 'none' && typedNumber(stop ?? '') === null
+        ? 'stop'
+        : target !== 'none' && typedNumber(target ?? '') === null
+          ? 'target'
+          : null;
   // Dragged, a line never crosses the price: there it would fire at once.
   const side_ = (p: Dec, below: boolean, than = from): Dec => {
     const edge = away(than, m, 0.002, below);
@@ -437,7 +445,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
         ? part
           ? { do: 'close', market, share: part, ...how }
           : null
-        : size && stopAt
+        : size && stopAt && !unread
           ? { do: 'open', market, side, size, ...how, leverage: lever, stop: stopAt, target: targetAt ?? 'none' }
           : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
@@ -641,7 +649,15 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        <Say of={less && trouble?.weight !== 'stops' && !limit ? undefined : trouble} />
+        <Say
+          of={
+            unread
+              ? { words: `This ${unread} can’t be read as a price.`, weight: 'stops' }
+              : less && trouble?.weight !== 'stops' && !limit
+                ? undefined
+                : trouble
+          }
+        />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>

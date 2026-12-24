@@ -13,7 +13,7 @@ import { useCuts, useReview } from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
-import { Group, Line, Press, Say, Tell, useAfter } from './stage-parts.tsx';
+import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -160,6 +160,7 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
     sent = useRef<string | null>(null);
   const had = useRef(false),
     step = useStep();
+  useGoing(state === 'sending');
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
@@ -287,6 +288,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
     [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null);
+  useGoing(state === 'sending');
   const { r, no, awake, again } = useReview<SaleAsk, SaleReviewed>(
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,

@@ -2,7 +2,7 @@
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
-import { useContext, useEffect, useMemo, useRef, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useMemo, useRef, useSyncExternalStore, type JSX } from 'react';
 import type { Where } from '../../plug/money.ts';
 import { Guard } from '../columns/guard.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
@@ -15,6 +15,7 @@ import { Picture, Scale } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
+import { useOn } from '../columns/kept.ts';
 import './money.css';
 
 /** What opens beside the picture. Anything else (a coin, a trade) rises over the room as it does at Home. */
@@ -66,12 +67,11 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     ),
     places = useKnown(plug.money?.places),
     begun = useRef(false);
-  useEffect(() => {
+  useOn([places], () => {
     if (begun.current || !places) return;
     begun.current = true;
     if (!side && Number(places.find((p) => p.where === 'wallet')?.value ?? 0) === 0) set({ mode: 'add', from: 'trading', to: 'wallet' });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when the places are first known: later the person chooses
-  }, [places]);
+  });
   const form = !side || FILLS.has(side.k),
     away = !!house.elsewhere?.({ room: 'money', part: 'move' }),
     pour = (from: Where, to: Where, text: string): void => {

@@ -11,6 +11,7 @@ import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment 
 import { markOf, type If, type Row } from '../sheet/rows.ts';
 import { HouseIs, useSize } from './kit.tsx';
 import { known } from './trail.ts';
+import { useOnLayout } from './kept.ts';
 
 /** In the order the play account reads them. */
 const STEPS = [
@@ -161,7 +162,6 @@ export class Times {
     return was < now * 1e-6 ? 0 : was;
   }
 
-  // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
   // ---- what a thing was worth then, or would be worth
   get ahead(): If | null {
     return this.engine.ahead;
@@ -265,7 +265,6 @@ export class Times {
       return b === null ? null : v * b * (had / (now || 1));
     });
   }
-  // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
   /** How far its price has come since then, or would go. */
   went(asset: string): number | null {
     const m = this.at;
@@ -325,7 +324,6 @@ export class Times {
     }
     return { sum: sum || 1, most: most || 1 };
   }
-  // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
   /** What an open trade had made by then, or would have made, as money and as a share of what was put in. */
   trade(market: MarketId): { made: number | null; share: number | null; end: string | null } {
     const p = this.engine.now.positions.get(market),
@@ -372,7 +370,6 @@ export function At({ of, children }: { of: (t: Times) => Cell; children?: ReactN
 export type Cell = readonly [text: string, tone?: string];
 const NONE: Cell = ['–', 'old'];
 export const money = (v: number | null, plus = false): Cell => (v === null ? NONE : [dollars(v, 0, plus), plus ? tone(v) : '']);
-// oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
 /** How far the price has come since then, or would go. */
 export const went = (t: Times, asset: string): Cell => {
   const v = t.at.is === 'then' && !t.many(asset) ? null : t.went(asset);
@@ -393,7 +390,6 @@ export const tradeShare = (t: Times, m: MarketId): Cell => {
   return (x.end && ENDS[x.end]) || (x.share === null ? [''] : [pct(x.share, 1), tone(x.share)]);
 };
 /** A word above figures that means something else at another moment. */
-// oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
 export const Word = ({ now, then, would }: { now: string; then: string; would: string }): JSX.Element => (
   <At of={(t) => [t.at.is === 'then' ? then : would, 'moment']}>{now}</At>
 );
@@ -416,7 +412,7 @@ export function Back(): JSX.Element | null {
   ) : null;
 }
 /** The three things a head says about the moment: which one, how much it was, and how far that is from now. */
-export function useHead(): { word: string; figure: string; tone: string; more: string; then: boolean } | null {
+export function useHead(): { word: string; figure: string; tone: string; more: string; past: boolean } | null {
   const s = useAt((t) => {
     const v = t.whole(),
       all = t.engine.now.all,
@@ -432,8 +428,7 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
   });
   if (s === null) return null;
   const [word = '', figure = '', c = '', more = '', then = ''] = s.split('|');
-  // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
-  return { word, figure, tone: c, more, then: !!then };
+  return { word, figure, tone: c, more, past: !!then };
 }
 
 /** The picture itself. Over it the line follows the hand; pressing holds it there, dragging moves it, and with the keys on it ← and → do. */
@@ -470,17 +465,14 @@ export function Stretch({ high }: { high: number }): JSX.Element {
     parts.current = p;
     return t.show(p);
   }, [t]);
-  useLayoutEffect(() => {
-    // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
-    if (parts.current && lanes) t.size(parts.current, { ...t.engine.shape, then, ahead, head });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on another screen the same size has other dots, so it is drawn again
-  }, [t, lanes, then, ahead, head, devicePixelRatio]);
+  useOnLayout([t, lanes, then, ahead, head, devicePixelRatio], () => {
+    if (parts.current && lanes) t.size(parts.current, { ...t.engine.shape, past: then, ahead, head });
+  });
   const is = useSyncExternalStore(t.watch, () => t.at.is),
     span = useSyncExternalStore(t.line.watch, () => t.line.span),
     spot = (e: React.PointerEvent): number => e.clientX - box.current!.getBoundingClientRect().left - PAD,
     line = t.line;
   const put = (x: number, held?: boolean): void => {
-    // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
     t.put(momentAt(Math.max(0, Math.min(lanes, x)), then, ahead, line.span), held);
   };
   return (
@@ -518,7 +510,6 @@ export function Stretch({ high }: { high: number }): JSX.Element {
         if (!d) return;
         if (d.moved ? line.moment.is === 'now' : false) line.now();
         else if (!d.moved) {
-          // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
           const m = momentAt(spot(e), then, ahead, line.span);
           if (m.is === 'now') line.now();
           else t.put(m, true);
@@ -532,7 +523,6 @@ export function Stretch({ high }: { high: number }): JSX.Element {
       <canvas ref={axis} />
       <div className="over" style={{ height: head + AXIS }}>
         <div ref={veil} className="veil" hidden />
-        // oxlint-disable-next-line unicorn/no-thenable -- `then` is the moment looked at, and nobody waits for this object
         <div className="mid" style={{ left: Math.round(placeOf(0, then, ahead) * devicePixelRatio) / devicePixelRatio }} />
         <div ref={rule} className="rule">
           <span ref={tag} className="tag" />

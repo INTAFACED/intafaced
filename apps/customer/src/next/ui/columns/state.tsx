@@ -1,9 +1,10 @@
 /** Why a piece of a page is empty, in words. Only what was read and holds nothing may say "nothing", and reading never goes on for ever without a word. */
-import { useCallback, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import { cash, tone, useKnown, usePlug } from './kit.tsx';
+import { useKept } from './kept.ts';
 
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
@@ -18,11 +19,10 @@ function stateOf(of: readonly Source[]): string {
 }
 /** The reason, or null once all of it was read. `what` begins the sentence: "Your account". */
 export function useWhy(what: string, ...of: readonly Source[]): string | null {
-  const watch = useCallback((f: () => void) => {
+  const watch = useKept(of, () => (f: () => void) => {
     const off = of.map((l) => l && whileSeen(l.watch)(f));
     return () => off.forEach((x) => x?.());
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the sources are the list itself, always as many as at the first draw
-  }, of);
+  });
   const is = useSyncExternalStore(watch, () => stateOf(of)),
     [late, set] = useState(false);
   useEffect(() => {

@@ -1,5 +1,5 @@
 /** What stands under a form or a review: never decoration, always what helps to decide there. */
-import { useMemo, type JSX } from 'react';
+import { type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import type { Dec, MarketId } from '../../plug.ts';
@@ -24,6 +24,7 @@ import {
   Left,
 } from './kit.tsx';
 import { baseOf, idOf, needs } from './trail.ts';
+import { useKept } from './kept.ts';
 
 /** Every open trade and where it ends by itself, and what all of that comes to. `now`: how one of them stands after this review. */
 export function Stops({
@@ -35,8 +36,7 @@ export function Stops({
 }): JSX.Element | null {
   const plug = usePlug(),
     all = useKnown(plug.positions) ?? [],
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- an empty list is new at every draw, and then there is nothing to sort
-    list = useMemo(() => [...all].sort((a, b) => Number(b.value) - Number(a.value)), [all]);
+    list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   if (!all.length) return null;
   const row =
     (what: 'stop' | 'target') =>

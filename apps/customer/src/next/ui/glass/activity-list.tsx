@@ -12,6 +12,7 @@ import { Story } from './activity-story.tsx';
 import { KIND, coinIn } from './money-lately.tsx';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { useOn } from '../columns/kept.ts';
 
 /** One line of the list: one thing that happened, or the funding of one hour. */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
@@ -128,10 +129,9 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
         ?.querySelector('[data-open]')
         ?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [open]);
-  useEffect(() => {
+  useOn([ask], () => {
     if (!look.open) box.current?.scrollTo({ top: 0 });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new question goes back to the first line; closing a line stays where it is
-  }, [ask]);
+  });
   const older = (): void => {
     if (far || !a?.more || !live) return;
     setFar(true);

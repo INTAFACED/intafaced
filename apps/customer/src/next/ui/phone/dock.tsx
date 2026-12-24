@@ -29,6 +29,7 @@ import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Open } from './opens.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity';
 export const ROOMS: readonly (readonly [Room, string, string])[] = [
@@ -104,6 +105,7 @@ export function Dock({
       told: (words, good) => to({ k: 'told', words, good }),
       visit: (v) => {
         if (v.market) to(coinOf(plug, v.market));
+        else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);
@@ -146,7 +148,8 @@ export function Dock({
       if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
       const d = r.do ?? r.acts?.[0]?.do;
       if (d?.to === 'review') return { k: 'sure', draft: d.draft };
-      if (d?.to === 'go') {
+      // Looked at before it is pressed: only what leads to a page or a review. Whatever does something, such as opening the wallet, waits for the press.
+      if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
         looking = true;
         caught = null;
         try {
@@ -171,27 +174,22 @@ export function Dock({
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
-  const told = useMemo(
-    () =>
-      exact >= 0 || !typed.open
-        ? null
-        : asked(
-            plug,
-            typed.text,
-            typed.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line')),
-          ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the answer belongs to the words that were typed
-    [typed.open, typed.text, typed.rows],
+  const told = useKept([typed.open, typed.text, typed.rows], () =>
+    exact >= 0 || !typed.open
+      ? null
+      : asked(
+          plug,
+          typed.text,
+          typed.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line')),
+        ),
   );
   const move = typed.open && !told ? whatIf(typed.text) : null,
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the box itself is new at every draw; the line that is chosen is what counts
-    lead = useMemo(() => (on && said && !told && move === null ? cmd.lead(on) : null), [on, said, told, move]),
+    lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
     key = page ? JSON.stringify(page) : '';
-  useEffect(() => {
+  useOn([key, plug, would], () => {
     would.say(page ? wouldOf(plug, page) : null);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another line that is chosen makes another answer
-  }, [key, plug, would]);
+  });
   const stays = useRef(false);
   useEffect(() => {
     if (move === null) return;

@@ -4,6 +4,7 @@ import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
 import { grouped, useNumber } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
+import { useOn } from '../columns/kept.ts';
 
 export const Say = ({ children, warn, lead }: { children: ReactNode; warn?: boolean; lead?: boolean }): JSX.Element => (
   <p className={`say-so${warn ? ' warn' : ''}${lead ? ' leads' : ''}`} role={warn ? 'status' : undefined}>
@@ -130,10 +131,9 @@ interface BigProps {
 /** The one thing that is typed. Every key is answered under it at once. */
 export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under }: BigProps): JSX.Element {
   const typed = useTyped(value, set, said);
-  useEffect(() => {
+  useOn([], () => {
     typed.ref.current?.focus({ preventScroll: true });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the hand is in the field once, when the form opens
-  }, []);
+  });
   return (
     <div className={`big${wrong ? ' wrong' : ''}`}>
       <label>
@@ -329,6 +329,18 @@ export function useAfter(): (page: Page, coin: Page | null) => void {
     }
   };
 }
+/** While something is on its way out, Escape leads nowhere: whoever went back could send the same again before the first has its answer. */
+let going = 0;
+export const onItsWay = (): boolean => going > 0;
+export function useGoing(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    going++;
+    return () => {
+      going--;
+    };
+  }, [on]);
+}
 /** Escape takes one step back inside a form before it leaves it. */
 export function useBack(on: boolean, back: () => void): void {
   const b = useRef(back);
@@ -338,7 +350,7 @@ export function useBack(on: boolean, back: () => void): void {
     const f = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        b.current();
+        if (!onItsWay()) b.current();
       }
     };
     addEventListener('keydown', f, true);

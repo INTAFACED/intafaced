@@ -1,6 +1,6 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
 import { dateWords } from './locale.ts';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
@@ -559,6 +559,21 @@ export const Go = ({
   </div>
 );
 export const good = (t: string): Dec | null => (isDec(t) && cmp(t.trim(), '0') > 0 ? t.trim() : null);
+/** A price or an amount as it was typed, with or without a dollar sign. Undefined: nothing was typed. Null: something was, and it can't be read, so nothing may be put in its place. */
+export function typedNumber(t: string): Dec | null | undefined {
+  const all = t.trim(),
+    x = all.replace(/^\$\s*/, '');
+  return !all ? undefined : good(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x) ? x.replace(/,/g, '') : x);
+}
+/** "0.01 btc" and "$500" say themselves what they count: `in` is null when only a number was typed. An amount in anything else can't be read here, so it isn't one. */
+export function amountSaid(t: string, symbol: string | undefined): { n: Dec | null; in: 'dollars' | 'coins' | null } {
+  const m = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(t),
+    word = m?.[3]?.toLowerCase(),
+    n = typedNumber(m?.[2] ?? '') ?? null,
+    coins = !!word && word === symbol?.toLowerCase();
+  if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
+  return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
+}
 /** The latest value, but only once the hand rests: for what is asked of the engine. */
 export function useRest<T>(value: T, ms = 160): T {
   const [v, set] = useState(value);
@@ -607,8 +622,7 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
   }, []);
   return <div ref={ref}>{rows >= least ? children(rows) : null}</div>;
 }
-// oxlint-disable-next-line react-hooks/exhaustive-deps -- it is made once, which is what the name says
-export const useOnce = <T,>(make: () => T): T => useMemo(make, []);
+export const useOnce = <T,>(make: () => T): T => useState(make)[0];
 
 /** The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. */
 export const plain = (w: string): string =>

@@ -235,17 +235,18 @@ function Times({ id }: { id: string }): JSX.Element {
     t = 'value' in k ? k.value : '';
   return <>{t ? `${t}× a usual day` : 'Moves a lot'}</>;
 }
-/** What $10 of a week ago is now. */
+/** What it would be worth now if this many dollars had gone into it a week ago. */
+const TEN = 10;
 function Ten({ id }: { id: string }): JSX.Element {
   const k = usePart(usePlug().daily?.board ?? NEVER, (b) => {
       const w = b.rows[id]?.week;
-      return w ? (10 * (1 + Number(w))).toFixed(2) : '';
+      return w ? (TEN * (1 + Number(w))).toFixed(2) : '';
     }),
     v = 'value' in k ? k.value : '';
   return (
     <>
       <span>{v ? cash(v) : '–'}</span>
-      <small>from $10 last week</small>
+      <small>from {cash(String(TEN)).split('.')[0]} last week</small>
     </>
   );
 }

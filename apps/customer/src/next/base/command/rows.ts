@@ -668,7 +668,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   }
   // Where the letters fit a name, a name that only nearly fits is noise.
   if ([...at.values()].some((f) => f <= WORDS)) for (const [id, f] of at) if (f > INSIDE) at.delete(id);
-  // What the app itself calls a thing, and what it is: "anthropic", "the ai chip company".
+  // What the app itself calls a thing, and what it is: "nvidia", "the ai chip company".
   const order = new Map<MarketId, number>();
   if (!typedNow && !line && typed.length > 2) {
     const other = at.size > 0;

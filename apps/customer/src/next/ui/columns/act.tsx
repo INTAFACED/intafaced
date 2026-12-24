@@ -19,6 +19,7 @@ import {
   Price,
   Tabs,
   Words,
+  amountSaid,
   cash,
   good,
   many,
@@ -26,6 +27,7 @@ import {
   priced,
   stepOf,
   tone,
+  typedNumber,
   useAsset,
   useCol,
   useKnown,
@@ -36,6 +38,7 @@ import {
 } from './kit.tsx';
 import { SellForm } from './sell.tsx';
 import { known, type Page } from './trail.ts';
+import { useKept } from './kept.ts';
 
 const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?.find((p) => p.weight === 'stops') ?? all?.[0];
 /** While the review stands beside, its figures are the only ones: the form's own guess steps back, so that one thing never shows two amounts. */
@@ -114,10 +117,10 @@ function Exchange({ id, way, amount }: { id: string; way: 'buy' | 'sell'; amount
   const name = a?.name ?? id,
     buys = way === 'buy';
   // "0.01 btc" and "$500" say themselves what they count.
-  const said = /^\s*\$?\s*([\d.]*)\s*(\$|usdc|usd|[a-z]+)?\s*$/i.exec(text),
-    word = said?.[2]?.toLowerCase(),
-    inCoins = word ? word === a?.symbol.toLowerCase() : coins,
-    n = good(said?.[1] ?? '');
+  const said = amountSaid(text, a?.symbol),
+    word = said.in,
+    inCoins = word ? word === 'coins' : coins,
+    n = said.n;
   const ask =
     a && n
       ? {
@@ -271,11 +274,13 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
     up = side === 'long';
   const at = (share: number): Dec =>
       mark && m ? toStep(mul(mark, String(1 + (up ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the offer stays where it was made; a first price or what is typed makes a new one, never every tick
-    offer = useMemo(() => (mark && m ? at(0.03) : null), [text, !!mark, !!m]),
-    stopAt = stop === 'none' ? 'none' : (good(stop) ?? offer);
+    offer = useKept([text, up, m?.id, !!mark], () => (mark && m ? at(0.03) : null)),
+    typedStop = typedNumber(stop),
+    typedTarget = typedNumber(target),
+    unread = stop !== 'none' && typedStop === null ? 'stop' : typedTarget === null ? 'target' : null,
+    stopAt = stop === 'none' ? 'none' : typedStop === undefined ? offer : typedStop;
   const draft: Draft | null =
-    good(text) && stopAt
+    good(text) && stopAt && !unread
       ? {
           do: 'open',
           market,
@@ -284,7 +289,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
           kind: 'market',
           leverage: lever,
           stop: stopAt,
-          target: good(target) ?? 'none',
+          target: typedTarget ?? 'none',
         }
       : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
@@ -347,6 +352,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
         />
         <Field label="Target" value={target} set={aim} unit="$" go={go} placeholder="none" />
         <div style={{ height: 7 }} />
+        {unread ? <Words warn>{`This ${unread} can’t be read as a price.`}</Words> : null}
         <Trouble of={trouble} />
         {beside ? null : v?.size ? (
           <Fact name="If the stop fires">

@@ -1,4 +1,4 @@
-/** Where something is traded, said only when that is a question: the same name stands in more than one place, as Anthropic does. */
+/** Where something is traded, said only when that is a question: the same name can stand in more than one place. */
 import type { MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { known } from '../columns/trail.ts';

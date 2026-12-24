@@ -411,8 +411,7 @@ const Drawn = memo(function Drawn({
       list.current = l;
       again();
     });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `again` is new at every draw and only asks for one more frame
-  }, [plug, market, step]);
+  }, [plug, market, step, again]);
   useEffect(() => {
     const q = plug.quote(market),
       f = (): void => {
@@ -425,8 +424,7 @@ const Drawn = memo(function Drawn({
     price.current = 0;
     f();
     return q.watch(f);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `again` is new at every draw and only asks for one more frame
-  }, [plug, market]);
+  }, [plug, market, again]);
   const at = (e: React.PointerEvent): number => {
     const r = ref.current!.getBoundingClientRect();
     return e.clientY - r.top;

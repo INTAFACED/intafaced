@@ -37,6 +37,7 @@ import { Pane, useLens } from './pool.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { WouldIs, wouldOf } from './would.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 import './palette.css';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity';
@@ -558,11 +559,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     blank = !s.text.trim(),
     would = useContext(WouldIs),
     times = useContext(HouseIs).times;
-  const entries = useMemo(
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the groups are new whenever the text is; while nothing is typed they don’t count
-    () => (!s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [s.open, blank, blank ? 0 : s.groups, plug, cmd],
+  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd], () =>
+    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
   const stood = useRef<{ text: string; ids: readonly string[]; since: readonly number[] }>({ text: '', ids: [], since: [] });
@@ -610,10 +608,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
     page = answer ? JSON.stringify(on!.page ?? null) : '';
-  useEffect(() => {
+  useOn([answer, move, page, plug, would], () => {
     would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only another line that is chosen makes another answer
-  }, [answer, move, page, plug, would]);
+  });
   useEffect(() => {
     if (move === null) return;
     times?.line.put({ is: 'if', move }, true);

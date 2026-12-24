@@ -35,6 +35,8 @@ import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
 import { sign } from './signs.ts';
+import { useGoing } from './stage-parts.tsx';
+import { useOn } from '../columns/kept.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
 export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
@@ -63,7 +65,7 @@ export function useTill(page: Page | undefined): [Till, Set] {
   const [t, put] = useState(START),
     was = useRef<Page | undefined>(undefined),
     set = useMemo<Set>(() => (x) => put((o) => ({ ...o, ...x })), []);
-  useEffect(() => {
+  useOn([page], () => {
     if (page === was.current) return;
     const before = was.current;
     was.current = page;
@@ -76,8 +78,7 @@ export function useTill(page: Page | undefined): [Till, Set] {
       set({ mode: 'send', who: { address: page.to, name: page.name }, asset: page.asset ?? 'USDC', text: page.amount ?? '' });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
     if (page?.k === 'send') toAmount();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only the step from the review to the receipt empties the form
-  }, [page]);
+  });
   return [t, set];
 }
 /** What the form says, as the engine takes it. */
@@ -774,6 +775,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
+  useGoing(state === 'sending');
   const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read'),
     v = r?.preview,
     must = useMust(draft, r),

@@ -33,7 +33,9 @@ import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
 import { MoneyIn, isMoney } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
+import { onItsWay } from './stage-parts.tsx';
 import { Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
+import { useOn } from '../columns/kept.ts';
 import './stage.css';
 
 /** The coin a page is about, so that its picture stays beside whatever is done with it. */
@@ -94,10 +96,9 @@ export function Stage(p: Props): JSX.Element {
     lens = useLens<HTMLDivElement>(12, 26, 60),
     last = p.trail.at(-1)!,
     id = useCoin(p.trail, false);
-  useEffect(() => {
+  useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when the sheet opens
-  }, []);
+  });
   return (
     <>
       <div className="veil" onClick={p.shut} />
@@ -387,7 +388,7 @@ export function useStageKeys(on: boolean, back: () => void): void {
     const f = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        b.current();
+        if (!onItsWay()) b.current();
       }
     };
     addEventListener('keydown', f);

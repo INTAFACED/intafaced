@@ -686,7 +686,9 @@ function person(plug: Plug, t: string): Asked | null {
     );
   }
   if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const p = (known(plug.money?.people.read()) ?? []).find((x) => x.name && new RegExp(`\\b${x.name.toLowerCase()}\\b`).test(t));
+  const p = (known(plug.money?.people.read()) ?? []).find(
+    (x) => x.name && new RegExp(`\\b${x.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(t),
+  );
   if (!p?.name) return null;
   const sent = (known(plug.money?.moves.read()) ?? []).filter(
     (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',

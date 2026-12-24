@@ -38,6 +38,7 @@ import { spanFrom, told, useSince } from './since.ts';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
+import { useKept } from '../columns/kept.ts';
 
 const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -91,15 +92,10 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
     positions = known(plug.positions.read()),
     next = soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
-  const coins = useMemo(
-    () =>
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- another coin or another amount makes a new list; a price alone moves nothing
-      [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- another coin or another amount makes a new list; a price alone moves nothing
-        (a, b) => worth(b.asset) - worth(a.asset),
-      ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [holdings && lines(holdings)],
+  const coins = useKept([holdings && lines(holdings)], () =>
+    [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
+      (a, b) => worth(b.asset) - worth(a.asset),
+    ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
@@ -535,7 +531,7 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       </span>
       {gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
       <span className="two">
-        <b>{gone ? '$0' : cash(t.value).split('.')[0]}</b>
+        <b>{gone ? '' : cash(t.value).split('.')[0]}</b>
         <small>{t.brings ? <span className={tone(t.brings)}>{cash(t.brings, true)}</span> : 'worth then'}</small>
       </span>
     </Item>
@@ -685,11 +681,8 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
     board = useKnown(plug.daily?.board),
     paths = useKnown(plug.daily?.paths?.('1D')),
     [box, { h }] = useSize<HTMLDivElement>(),
-    list = useMemo(
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- what they own is compared by its names, because the list itself is new at every draw
-      () => biggest(assets ?? [], (a) => toPixel(board?.rows[a.id]?.volume ?? '0')).filter((a) => !has.includes(a.symbol)),
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-      [assets, board, has.join()],
+    list = useKept([assets, board, has.join()], () =>
+      biggest(assets ?? [], (a) => toPixel(board?.rows[a.id]?.volume ?? '0')).filter((a) => !has.includes(a.symbol)),
     );
   return (
     <div className="list" ref={box}>
@@ -716,7 +709,7 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
 }
 const Offer = ({ has }: { has: readonly string[] }): JSX.Element => (
   <Pane className="offer" label="Coins you can own">
-    <Title more={<span className="dim">from $10</span>}>Coins you can own</Title>
+    <Title>Coins you can own</Title>
     <Offers has={has} />
   </Pane>
 );

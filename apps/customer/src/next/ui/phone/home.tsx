@@ -3,7 +3,7 @@
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
  */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { usePrices } from '../../base/prices.ts';
@@ -45,6 +45,7 @@ import { useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
+import { useKept } from '../columns/kept.ts';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -295,21 +296,14 @@ export function PhoneHome(): JSX.Element {
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
     [every, showEvery] = useState(false);
-  const coins = useMemo(
-    () =>
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- another coin or another amount makes a new list; a price alone moves nothing
-      [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
-        (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
-      ),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [holdings?.map((h) => h.asset + h.where + h.amount).join()],
+  const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
+    [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
+      (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
+    ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
-  const trades = useMemo(
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the trades keep their order until one opens, closes or changes its size
-    () => [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [positions?.map((p) => p.market + p.size).join()],
+  const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
+    [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
   );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =

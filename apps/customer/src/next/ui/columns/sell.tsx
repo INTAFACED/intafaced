@@ -21,8 +21,8 @@ import {
   Sign,
   Tabs,
   Words,
+  amountSaid,
   cash,
-  good,
   many,
   priced,
   useAsset,
@@ -53,10 +53,9 @@ export function SellForm({
     [usd, count] = useState(false),
     sym = a?.symbol ?? id;
   useLive(plug.holdings);
-  const said = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(text),
-    word = said?.[3]?.toLowerCase(),
-    dollars = said?.[1] || (word && /^(\$|usdc?|dollars?)$/.test(word)) ? true : word === sym.toLowerCase() ? false : usd,
-    n = good((said?.[2] ?? '').replace(/,/g, ''));
+  const said = amountSaid(text, sym),
+    dollars = said.in ? said.in === 'dollars' : usd,
+    n = said.n;
   const price = plug.money!.sale!.look({ asset: sym, amount: 'all' }).price,
     ask: SaleAsk | null = !n
       ? null
@@ -115,8 +114,8 @@ export function SellForm({
           label="You sell"
           value={text}
           set={set}
-          unit={word || said?.[1] ? '' : dollars ? '$' : sym}
-          onUnit={word || said?.[1] ? undefined : () => count(!usd)}
+          unit={said.in ? '' : dollars ? '$' : sym}
+          onUnit={said.in ? undefined : () => count(!usd)}
           go={go}
           placeholder="0"
           wrong={wrong}

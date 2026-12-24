@@ -29,11 +29,11 @@ import {
   Tabs,
   Words,
   cash,
-  good,
   hour,
   many,
   pct,
   tone,
+  typedNumber,
   useCol,
   useKnown,
   useOpen,
@@ -162,7 +162,7 @@ export function Everything(): JSX.Element {
       <Head
         face={<Sign of="wallet" />}
         name={at ? <span className="moment">{at.word}</span> : 'Everything'}
-        sub={at ? (at.then ? 'Everything you had then' : 'What you would have') : 'All your places together'}
+        sub={at ? (at.past ? 'Everything you had then' : 'What you would have') : 'All your places together'}
         figure={at ? at.figure : cash(a?.everything)}
         more={at ? <span className={at.tone}>{at.more}</span> : ''}
       />
@@ -467,7 +467,7 @@ export function Send({
     [from, take] = useState<Where>('wallet'),
     at = froms.includes(from) ? from : (froms[0] ?? 'wallet'),
     way = ways.find((w) => w.asset === asset && w.from === at);
-  const n = good(text.replace(/[$,]/g, '')),
+  const n = typedNumber(text),
     draft = n ? { do: 'send' as const, asset, amount: n, from: at, to, ...(note.trim() ? { note: note.trim() } : {}) } : null,
     v = draft ? money.preview(draft) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
@@ -541,7 +541,7 @@ export function Shift({ from: a, to: z }: { from: Where; to: Where }): JSX.Eleme
     way = ways.find((w) => w.from === from && w.to === to),
     [text, set] = useState('');
   useLive(plug.account);
-  const n = good(text.replace(/[$,]/g, '')),
+  const n = typedNumber(text),
     draft = n ? { do: 'move' as const, asset: 'USDC', amount: n, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],

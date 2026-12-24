@@ -18,6 +18,7 @@ import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { meant, type From } from './touch.ts';
+import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
   id: number;
@@ -79,7 +80,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
   // The page is drawn again with every price; the finger's hold on the sheet outlives that.
   const latest = useRef({ close, stay, gone, under, out: sheet.out });
   latest.current = { close, stay, gone, under, out: sheet.out };
-  useLayoutEffect(() => {
+  useOnLayout([], () => {
     const box = el.current!,
       cover = veil.current!,
       line = sheet.line;
@@ -397,8 +398,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         x.removeEventListener('touchcancel', cancel);
       }
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- a sheet comes out of the line it was opened from, once
-  }, []);
+  });
   const was = useRef(sheet.out);
   useLayoutEffect(() => {
     if (was.current === sheet.out) return;

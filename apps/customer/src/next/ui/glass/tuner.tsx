@@ -2,8 +2,9 @@
  * Where the colour is chosen, while the page behind it changes. One row: the tones, how strong the colour is, how dark it lies, a way between
  * green and blue of one's own, how sharp the corners are, and whether coins keep the colours of their makers. [ and ] walk through the tones.
  */
-import { useEffect, useMemo, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import { useEffect, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { TONES, look, useLook, type Look } from './tone.ts';
+import { useKept } from '../columns/kept.ts';
 import './tuner.css';
 
 const OPEN = 'glass:look:open-2';
@@ -86,8 +87,7 @@ export const Drop = ({ on, set, words = true }: { on: boolean; set(v: boolean): 
 
 export function Tuner({ shut }: { shut(): void }): JSX.Element {
   const l = useLook(),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the samples follow how strong and how light it is, which `look.of` reads for itself
-    samples = useMemo(() => TONES.map((t) => ({ t, bg: sample(look.of(t.id)) })), [l.strong, l.light]),
+    samples = useKept([l.strong, l.light], () => TONES.map((t) => ({ t, bg: sample(look.of(t.id)) }))),
     own = l.h !== null,
     h = l.h ?? Math.max(look.LOW, Math.min(look.HIGH, l.of.h));
   const same = l.strong === 1 && l.light === 1 && l.k === 1 && l.coins === 'quiet' && !own;

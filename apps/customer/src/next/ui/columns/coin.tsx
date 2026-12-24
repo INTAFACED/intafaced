@@ -1,7 +1,7 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
 import { numberWords } from './locale.ts';
 import { add, neg } from '../../base/dec.ts';
-import { memo, useContext, useMemo, type JSX } from 'react';
+import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -37,6 +37,7 @@ import {
   when,
 } from './kit.tsx';
 import { known, type Page } from './trail.ts';
+import { useKept } from './kept.ts';
 
 const SPANS = [
   ['1D', 'Day'],
@@ -66,7 +67,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       (positions ?? []).map((x) => x.market + x.entry + x.stop?.trigger + x.target?.trigger).join() +
       a?.id +
       (alerts?.list.length ?? 0);
-  return useMemo(() => {
+  return useKept([key], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
@@ -75,15 +76,13 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       if (p.stop) out.push({ price: p.stop.trigger, word: 'Stop', kind: 'stop' });
       if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target' });
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the marks are made again when one of the lines in `key` changed, not at every price
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)}`, kind: o.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && x.state === 'watching' && !x.on) out.push({ price: x.price, word: 'Alert', kind: 'alert' });
     return out;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-  }, [key]);
+  });
 }
 /** How many lines a chart gets: about a third of a page, and on a tall screen all that the lines below don't need. */
 export const tallOf = (rows: number, span: 1 | 2): number =>

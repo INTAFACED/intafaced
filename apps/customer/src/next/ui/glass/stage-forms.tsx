@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -12,6 +12,7 @@ import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
   Face,
+  amountSaid,
   cash,
   day,
   good,
@@ -23,6 +24,7 @@ import {
   priced,
   stepOf,
   tone,
+  typedNumber,
   useAsset,
   useKnown,
   useMarket,
@@ -36,6 +38,7 @@ import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, Review, ReviewSale } from './stage-sure.tsx';
+import { useKept, useOn } from '../columns/kept.ts';
 
 const NO_QUOTE: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} },
   NO_BOOK: Live<Book> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -119,8 +122,10 @@ function End({
     </div>
   );
 }
+/** To the cent, as every sum of dollars is said here. */
+const toCent = (x: Dec, way: 'floor' | 'half-up'): Dec => toStep(x, '0.01', way);
 /** A part of a trade in dollars, never a cent more than there is of it. */
-const share = (p: Position, by: number): Dec => toStep(div(p.value, String(by), 'floor'), '0.01', 'floor');
+const share = (p: Position, by: number): Dec => toCent(div(p.value, String(by), 'floor'), 'floor');
 /** Now, or when the price gets there. */
 const WHEN = [
   ['now', 'Now'],
@@ -175,10 +180,18 @@ export function TradeForm({
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the offer stays where it was made; a first price or what is typed makes a new one, never every tick
-    offer = useMemo(() => (from && m ? at(0.03) : null), [text, side, limit, !!mark, !!m]),
-    stopAt = less || stop === 'none' ? 'none' : (good(stop) ?? same?.stop?.trigger ?? offer),
-    targetAt = less ? null : (good(target) ?? same?.target?.trigger ?? null);
+    offer = useKept([text, side, limit, m?.id, !!mark], () => (from && m ? at(0.03) : null)),
+    typedStop = typedNumber(stop),
+    typedTarget = typedNumber(target),
+    /** Something stands there that is no price: nothing else is put in its place. */ unread = less
+      ? null
+      : stop !== 'none' && typedStop === null
+        ? 'stop'
+        : typedTarget === null
+          ? 'target'
+          : null,
+    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (same?.stop?.trigger ?? offer) : typedStop,
+    targetAt = less ? null : typedTarget === undefined ? (same?.target?.trigger ?? null) : typedTarget;
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },
     draft: Draft | null =
@@ -186,7 +199,7 @@ export function TradeForm({
         ? null
         : ends
           ? { do: 'close', market, share: '1', ...how }
-          : amount && stopAt
+          : amount && stopAt && !unread
             ? {
                 do: 'open',
                 market,
@@ -398,7 +411,7 @@ export function TradeForm({
             none={stopAt === 'none'}
             set={put}
             go={go}
-            wrong={trouble?.field === 'stop' && trouble.weight === 'stops'}
+            wrong={unread === 'stop' || (trouble?.field === 'stop' && trouble.weight === 'stops')}
             picks={[
               ['2%', at(0.02)],
               ['3%', at(0.03)],
@@ -415,7 +428,7 @@ export function TradeForm({
             none={!targetAt}
             set={(x) => aim(x === 'none' ? '' : x)}
             go={go}
-            wrong={trouble?.field === 'target' && trouble.weight === 'stops'}
+            wrong={unread === 'target' || (trouble?.field === 'target' && trouble.weight === 'stops')}
             picks={[
               ['3%', at(-0.03)],
               ['5%', at(-0.05)],
@@ -426,10 +439,11 @@ export function TradeForm({
           />
         </div>
       )}
+      {unread ? <Say warn>{`This ${unread} can’t be read as a price.`}</Say> : null}
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {draft ? 'Review' : 'Type how much'}
+        {draft || unread ? 'Review' : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} /> : null}
       <TradeCard market={market} a={a} quiet />
@@ -530,10 +544,10 @@ function Exchange({
     buys = way === 'buy',
     waits = coinWaits(plug);
   // "0.01 btc" and "$500" say themselves what they count.
-  const said = /^\s*\$?\s*([\d.]*)\s*(\$|usdc|usd|[a-z]+)?\s*$/i.exec(text),
-    word = said?.[2]?.toLowerCase() ?? (text.trim().startsWith('$') ? '$' : undefined),
-    inCoins = word ? word === a?.symbol.toLowerCase() : coins,
-    n = good(said?.[1] ?? '');
+  const said = amountSaid(text, a?.symbol),
+    word = said.in,
+    inCoins = word ? word === 'coins' : coins,
+    n = said.n;
   const ask =
     a && n
       ? {
@@ -937,7 +951,7 @@ function One({
         {brings && price && mark ? (
           <>
             <small>
-              From now it is {cash(toStep(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), '0.01', 'half-up'), true)}.
+              From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.
             </small>
             <small>The first counts from where you got in, {priced(m, p.entry)}.</small>
           </>
@@ -1169,10 +1183,9 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         : []),
     ],
   });
-  useEffect(() => {
+  useOn([!!o], () => {
     if (asked && !o) back();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when the order goes away while its question is open
-  }, [!!o]);
+  });
   if (!o)
     return (
       <div className="form">

@@ -23,7 +23,7 @@ interface Drawn {
   last: number;
 }
 export interface Shape {
-  then: number;
+  past: number;
   ahead: number;
   rows: Record<Kind, number>;
   head: number;
@@ -56,8 +56,7 @@ export class Engine {
   private readonly rows = new Map<string, Drawn>();
   private readonly heads = new Map<HTMLElement, { kind: Row['kind']; words: readonly string[] }>();
   private parts: HeadParts | null = null;
-  // oxlint-disable-next-line unicorn/no-thenable -- `then` is a width in px, and nobody waits for this object
-  shape: Shape = { then: 600, ahead: 360, rows: { trade: 42, coin: 26, dollars: 26, watch: 26, done: 26 }, head: 120 };
+  shape: Shape = { past: 600, ahead: 360, rows: { trade: 42, coin: 26, dollars: 26, watch: 26, done: 26 }, head: 120 };
   /** One scale for everything that is not a trade, so a quiet week looks quiet beside a wild one. */
   private scale = 0.04;
   /** What every price moving would do, while the line stands there. */
@@ -660,7 +659,7 @@ export class Engine {
     return { from, to, grid };
   }
   private picture(d: Drawn, t: Then): void {
-    const { then, ahead: W2 } = this.shape,
+    const { past: then, ahead: W2 } = this.shape,
       H = this.shape.rows[d.row.kind],
       p = pen(d.canvas, then + W2, H),
       r = d.row,
@@ -794,7 +793,7 @@ export class Engine {
     if (!p) return;
     const n = this.now,
       m = this.line.moment,
-      { then: W1, ahead: W2, head: H } = this.shape,
+      { past: W1, ahead: W2, head: H } = this.shape,
       mid = placeOf(0, W1, W2),
       put = (el: HTMLElement, text: string, c = ''): void => {
         if (el.textContent !== text) el.textContent = text;

@@ -25,6 +25,7 @@ import {
   when,
 } from './kit.tsx';
 import { baseOf, coinOf, idOf } from './trail.ts';
+import { useKept } from './kept.ts';
 
 /** His trades, one line each with a quiet line of its day, and where every one of them ends by itself. */
 export function Trades(): JSX.Element {
@@ -34,8 +35,7 @@ export function Trades(): JSX.Element {
     account = useKnown(plug.account),
     paths = useKnown(plug.daily?.paths?.('1D')),
     by = marketsBy(plug);
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- an empty list is new at every draw, and then there is nothing to sort
-  const list = useMemo(() => [...all].sort((a, b) => Number(b.value) - Number(a.value)), [all]);
+  const list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   const lines = (
     <div className="quiet">
       <Part name="Open trades" a="today" b="so far" c="on margin" />

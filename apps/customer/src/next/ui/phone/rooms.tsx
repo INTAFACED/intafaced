@@ -35,6 +35,7 @@ import { Line, Presses, Tile, Title, Tube, fit, isShare, useLines, whole } from 
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
 import { Pane } from './pool.tsx';
+import { useKept } from '../columns/kept.ts';
 
 const Lead = ({
   label,
@@ -85,20 +86,16 @@ export function MarketsRoom(): JSX.Element {
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board);
   // What went furthest today, up or down, among what is really traded.
-  const far = useMemo(
-    () =>
-      all
-        .flatMap((a) => {
-          const f = board?.rows[a.id],
-            // oxlint-disable-next-line react-hooks/exhaustive-deps -- the three that went furthest are chosen once a minute, so that they stand still
-            c = back === '1D' ? quotes?.[a.main]?.change24h : f?.[OF[back]];
-          return f && toPixel(f.volume ?? '0') > 2e6 && c ? [[a.id, Math.abs(Number(c))] as const] : [];
-        })
-        .sort((x, y) => y[1] - x[1])
-        .slice(0, 3)
-        .map(([id]) => id),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line above says which change counts
-    [all, !!board, back, quotes ? Math.floor(Date.now() / 60_000) : 0],
+  const far = useKept([all, !!board, back, quotes ? Math.floor(Date.now() / 60_000) : 0], () =>
+    all
+      .flatMap((a) => {
+        const f = board?.rows[a.id],
+          c = back === '1D' ? quotes?.[a.main]?.change24h : f?.[OF[back]];
+        return f && toPixel(f.volume ?? '0') > 2e6 && c ? [[a.id, Math.abs(Number(c))] as const] : [];
+      })
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, 3)
+      .map(([id]) => id),
   );
   const real = useMemo(() => Object.values(board?.rows ?? {}).filter((f) => f.counts), [board]),
     went = useMemo(
@@ -193,30 +190,30 @@ export function MarketsList({
     paths = useKnown(plug.daily?.paths?.(back)),
     list = useKnown(plug.watchlist) ?? [],
     quotes = useKnown(plug.quotes);
-  const shown = useMemo(() => {
-    let x: readonly Asset[] = buy
-      ? // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-        biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
-      : all.filter((a) => group === 'all' || a.group === group);
-    if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
-    // Up and Down follow the figure that stands in the line: the change of the price shown.
-    else if (sort === 'far')
-      x = x
-        .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
-        .slice()
-        .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
-    else if (sort !== 'busy') {
-      const k = sort === 'up' ? -1 : 1,
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-        ch = (a: Asset): number => Number((back === '1D' ? quotes?.[a.main]?.change24h : board?.rows[a.id]?.[OF[back]]) ?? NaN);
-      x = x
-        .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
-        .slice()
-        .sort((a, b) => k * (ch(a) - ch(b)));
-    }
-    return x;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the order is made again every few seconds at most, so that no line jumps away under the hand
-  }, [all, sort, group, back, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy]);
+  const shown = useKept(
+    [all, sort, group, back, board ? Math.floor(Date.now() / 15_000) : 0, quotes ? Math.floor(Date.now() / 15_000) : 0, list, buy],
+    () => {
+      let x: readonly Asset[] = buy
+        ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
+        : all.filter((a) => group === 'all' || a.group === group);
+      if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
+      // Up and Down follow the figure that stands in the line: the change of the price shown.
+      else if (sort === 'far')
+        x = x
+          .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
+          .slice()
+          .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
+      else if (sort !== 'busy') {
+        const k = sort === 'up' ? -1 : 1,
+          ch = (a: Asset): number => Number((back === '1D' ? quotes?.[a.main]?.change24h : board?.rows[a.id]?.[OF[back]]) ?? NaN);
+        x = x
+          .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
+          .slice()
+          .sort((a, b) => k * (ch(a) - ch(b)));
+      }
+      return x;
+    },
+  );
   // Every market can be reached: the list goes on as the thumb nears its end.
   const [n, longer] = useState(40),
     end = useRef<HTMLElement>(null);
