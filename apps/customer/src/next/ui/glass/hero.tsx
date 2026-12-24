@@ -17,7 +17,7 @@ import { ifAll, readNow } from '../sheet/rows.ts';
 import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
-import { fits, notYet, useGain, useSpans } from './reach.ts';
+import { fits, useGain, useSpans } from './reach.ts';
 import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
@@ -118,7 +118,8 @@ function Gain({ span }: { span: Span }): JSX.Element {
       <span>{word}</span>
     </>
   ) : why ? (
-    <span>{notYet(why, `What it made ${word}`)}</span>
+    // the reason is a whole sentence: it stands in "In the last 24 hours" beside this, and in the line's own place where there is none
+    <span>{`What it made ${word} isn’t known`}</span>
   ) : (
     <> </>
   );

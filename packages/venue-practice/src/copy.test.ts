@@ -4,6 +4,7 @@ import {
   type RealAccount,
   type RealCoins,
   type RealFill,
+  type RealMove,
   type RealOrder,
   type RealPosition,
 } from '@intafaced/address-reader';
@@ -24,6 +25,7 @@ import {
   type Person,
   type World,
 } from './practice.testkit.js';
+import { pastOf } from './past.js';
 import type { PublicReads } from './venue.js';
 
 /** Made up, like every account in this file. */
@@ -42,6 +44,11 @@ const COINS: RealCoins = {
   pairs: new Map([
     ['@107', { token: HYPE, paidIn: DOLLAR }],
     ['@999', { token: UNKNOWN, paidIn: DOLLAR }],
+  ]),
+  named: new Map([
+    ['USDC', DOLLAR],
+    ['HYPE', HYPE],
+    ['LEFT', UNKNOWN],
   ]),
 };
 const long = (coin: string, size: string, { from, now, ...more }: { from: string; now: string } & Partial<RealPosition>): RealPosition => {
@@ -111,7 +118,8 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     traders: async (): Promise<readonly string[]> => [],
     fills: async () => ({ fromMs: null, lines: [] }),
     funding: async () => ({ fromMs: null, lines: [] }),
-    points: async () => [],
+    record: async () => ({ points: [], futures: [] }),
+    moves: async () => ({ fromMs: null, lines: [] }),
   } satisfies PublicReads & Record<string, unknown>;
 }
 
@@ -513,9 +521,21 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
     atMs: at(1),
     ...more,
   });
+  const move = (id: string, more: Partial<RealMove>): RealMove => ({
+    id,
+    what: 'transfer',
+    coin: 'USDC',
+    amount: ZERO,
+    fee: ZERO,
+    feeCoin: 'USDC',
+    worth: ZERO,
+    other: null,
+    atMs: 0,
+    ...more,
+  });
   const lines = [
     fill('1', { coin: '@999', price: a('3') }),
-    fill('2', { coin: '@107', price: a('55'), size: a('10'), fee: a('0.007'), feeCoin: 'HYPE' }),
+    fill('2', { coin: '@107', price: a('55'), size: a('10'), fee: a('0.007'), feeCoin: 'HYPE', atMs: at(5) }),
     fill('3', {}),
     // After the copy: it happened there, and never here.
     fill('4', { side: 'sell', before: a('0.1'), made: a('400'), atMs: at(100) }),
@@ -525,12 +545,33 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
     ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })] })),
     fills: vi.fn(async () => ({ fromMs: at(0), lines })),
     funding: vi.fn(async (_: string, sinceMs: number) => ({ fromMs: sinceMs, lines: [paid] })),
-    // It holds 5,000 more in a vault, and was once worth less than that.
-    points: async () => [
-      { atMs: at(-900), worth: a('4000'), made: a('-900') },
-      { atMs: at(-90), worth: a('13000'), made: a('-2000') },
-      { atMs: at(30), worth: a('15000'), made: ZERO },
-    ],
+    // It holds 5,000 more in a vault. Long ago it got 10,000 that no list tells of.
+    record: async () => ({
+      points: [
+        { atMs: at(-900), worth: a('4000'), made: a('-900') },
+        { atMs: at(3), worth: a('13800'), made: a('-1500') },
+        { atMs: at(7), worth: a('14100'), made: a('-1200') },
+        { atMs: at(15), worth: a('14000'), made: a('-1000') },
+        { atMs: at(30), worth: a('15000'), made: ZERO },
+      ],
+      futures: [
+        { atMs: at(-900), made: a('-900') },
+        { atMs: at(3), made: a('-1400') },
+        { atMs: at(7), made: a('-1100') },
+        { atMs: at(15), made: a('-950') },
+        { atMs: at(30), made: ZERO },
+      ],
+    }),
+    moves: async () => ({
+      fromMs: at(-9_000),
+      lines: [
+        move('a', { atMs: at(4), coin: 'LEFT', amount: a('70'), worth: ZERO }),
+        move('b', { atMs: at(10), amount: a('-299'), fee: a('1'), worth: a('-300') }),
+        move('c', { atMs: at(20), what: 'vault', amount: a('-700'), worth: ZERO, other: OTHER }),
+        // After the copy, like the last trade.
+        move('d', { atMs: at(100), amount: a('50'), worth: a('50') }),
+      ],
+    }),
   };
   from.fills.mockRejectedValueOnce(new Error('no answer'));
   const w = start(from);
@@ -562,12 +603,29 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   ]);
   expect((await w.venue.fundingPayments(who.account, all, true)).value).toMatchObject([{ amount: a('-0.12'), side: 'long' }]);
 
-  // Its line ends where the copy begins, without the vault, and begins where that is known.
+  // So does the money that came and went. Nobody else hears of it: not the notices, and not the count of what was done here.
+  const { venue } = w;
+  const moves = async (before: boolean) => [
+    ...(await venue.arrivals(who.account, before)).value.map((one) => [one.arrivalId, f(one.amount)]),
+    ...(await venue.departures(who.account, before)).value.map((one) => [one.departureId, f(one.amount), f(one.accountFee ?? ZERO)]),
+    ...(await venue.ownMoves(who.account, before)).value.map((one) => [one.moveId, one.direction, f(one.amount)]),
+  ];
+  expect(await moves(false)).toEqual([]);
+  expect(await moves(true)).toEqual([
+    ['copied:b', '299', '1'],
+    ['copied:c', 'out', '700'],
+  ]);
+
+  // Its line ends where the copy begins. Every dollar on it is explained by those lists, and it begins where one isn't.
   const { accountValue, pnl } = (await w.venue.accountHistory(who.account, 'all')).value;
   if (!accountValue.known || !pnl.known) throw new Error('the line is not known');
-  const [first, last] = [accountValue.value[0], accountValue.value.at(-1)];
-  expect([f(first!.value), f(last!.value)]).toEqual(['8000', '10000']);
-  expect(f(pnl.value.at(-1)!.value)).toBe('2000');
+  expect(accountValue.value.slice(0, 3).map((one) => [one.at.getTime(), f(one.value)])).toEqual([
+    [at(3), '10150'],
+    [at(7), '9900'],
+    [at(15), '9750'],
+  ]);
+  expect(f(accountValue.value.at(-1)!.value)).toBe('10000');
+  expect(f(pnl.value.at(-1)!.value)).toBe('1400');
 
   // Closing it here ends the trade that began there.
   await send(w, who, market('sell', { amount: '0.1', price: '90000', reduceOnly: true }));
@@ -620,4 +678,24 @@ it('the past ends at the reading, also when the yes comes minutes later', async 
     );
     expect(hours).toEqual(['10:00', '11:00']);
   });
+});
+
+// Catches: a past that is read an hour late beginning with what the account made in that hour as well.
+it('a past that is read late counts only what was made by the time of the copy', () => {
+  const [hour, at] = [3_600_000, new Date('2026-12-22T11:00:00Z')];
+  const lines = [-10, 0.5, 2].map((after, i) => ({ atMs: at.getTime() + after * hour, made: a(['-600', '-40', '0'][i]!) }));
+  const { points } = pastOf(
+    {
+      record: { points: lines.map((one) => ({ ...one, worth: a('5000') + one.made })), futures: lines },
+      fills: { fromMs: null, lines: [] },
+      funding: { fromMs: null, lines: [] },
+      moves: { fromMs: null, lines: [] },
+      coins: COINS,
+    },
+    { at, begins: { value: a('4950'), pnl: a('7') }, made: null, cloidOf: (id) => id },
+  );
+  // From ten hours before until half an hour after, 560 came in even steps: 533.33 of them before the copy.
+  expect(points.map((one) => [one.at, Number(f(one.value)).toFixed(2), Number(f(one.pnl)).toFixed(2)])).toEqual([
+    [lines[0]!.atMs, '4416.67', '-526.33'],
+  ]);
 });

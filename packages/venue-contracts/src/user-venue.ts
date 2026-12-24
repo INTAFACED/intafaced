@@ -1737,10 +1737,11 @@ export interface UserVenue {
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
-  arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
-  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
+  arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;
+  departures?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
-  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
+  ownMoves?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
   /** `past`: as with `fills`. */

@@ -143,3 +143,48 @@ it('tells every fill from the moment on at which both lists are whole, and count
     [1, 'past'],
   ]);
 });
+
+// Catches: money that came or left there told wrong, or a kind nobody knows passed over, so that the line of an earlier day is off by it.
+it('tells what came and left with its fee, and is whole only behind a kind it does not know', async () => {
+  const other = `0x${'cd'.repeat(20)}`;
+  const { exchange, reader } = reading();
+  const move = (time: number, delta: Record<string, string | number | boolean>) => ({
+    time,
+    hash: `0x${String(time).padStart(64, '0')}`,
+    delta,
+  });
+  const send = { type: 'send', sourceDex: 'spot', destinationDex: 'spot', fee: '0.0', nativeTokenFee: '0.0', feeToken: '' };
+  exchange.answers['userNonFundingLedgerUpdates'] = [
+    move(1_000, { type: 'deposit', usdc: '500.0' }),
+    move(2_000, { type: 'somethingNew', usdc: '7.0' }),
+    move(3_000, { type: 'withdraw', usdc: '99.0', nonce: 2_500_000, fee: '1.0' }),
+    move(4_000, {
+      ...send,
+      user: ADDRESS,
+      destination: other,
+      token: 'USDC',
+      amount: '20.0',
+      usdcValue: '20.0',
+      nativeTokenFee: '0.00004',
+    }),
+    move(5_000, { ...send, user: other, destination: ADDRESS, token: 'HYPE', amount: '2.0', usdcValue: '120.0' }),
+    move(6_000, { ...send, user: ADDRESS, destination: ADDRESS, token: 'USDC', amount: '9.0', usdcValue: '9.0' }),
+    move(7_000, { type: 'internalTransfer', usdc: '1000.0', user: other, destination: ADDRESS, fee: '1.0' }),
+    move(8_000, { type: 'cStakingTransfer', token: 'HYPE', amount: '1.5', isDeposit: true }),
+    move(9_000, { type: 'accountClassTransfer', usdc: '40.0', toPerp: true }),
+    move(9_500, { type: 'vaultWithdraw', vault: other, user: ADDRESS, requestedUsd: '50.0', netWithdrawnUsd: '49.0' }),
+  ];
+  const { fromMs, lines } = await reader.moves(ADDRESS, 500);
+  expect(fromMs).toBe(2_001);
+  expect(lines[0]).toMatchObject({ what: 'withdrawal', atMs: 2_500 });
+  expect(
+    lines.map((one) => [one.what, one.coin, formatAmount(one.amount), formatAmount(one.fee), one.feeCoin, formatAmount(one.worth)]),
+  ).toEqual([
+    ['withdrawal', 'USDC', '-99', '1', 'USDC', '-100'],
+    ['transfer', 'USDC', '-20', '0.00004', 'HYPE', '-20'],
+    ['transfer', 'HYPE', '2', '0', 'USDC', '120'],
+    ['transfer', 'USDC', '999', '0', 'USDC', '999'],
+    ['staking', 'HYPE', '-1.5', '0', 'USDC', '0'],
+    ['vault', 'USDC', '49', '0', 'USDC', '0'],
+  ]);
+});
