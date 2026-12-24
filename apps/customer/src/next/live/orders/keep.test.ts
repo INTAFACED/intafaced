@@ -221,7 +221,7 @@ describe('cancelling the rest of an order that filled in part', () => {
   // Catches: two stops, because the list of our engine and that of the exchange are read at one moment and one of them runs behind.
   it('sets no second one when the line of our engine is gone a moment before its stop shows', async () => {
     const x = exchange();
-    const { tab, id } = await partly(x);
+    const { tab, id } = await partly(x, { first: buys('0.3', { kind: 'market', price: undefined, stop: 'none', target: 'none' }) });
     owes(x, '0');
     const lists = x.state.owed;
     let gone = 0;
@@ -237,6 +237,16 @@ describe('cancelling the rest of an order that filled in part', () => {
         return [];
       },
     });
+    expect(lines(await sent(tab, made))).toEqual([CANCELLED, ...KEPT]);
+    expect(stands(x)).toEqual(['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']);
+  });
+
+  it('believes the exchange and not our list: a stop that is gone again is set', async () => {
+    const x = exchange();
+    const { tab, id } = await partly(x);
+    owes(x, '0');
+    const made = await reviewed(tab, cancel(id));
+    setTimeout(() => (x.state.owed = []), 2_000);
     expect(lines(await sent(tab, made))).toEqual([CANCELLED, ...KEPT]);
     expect(stands(x)).toEqual(['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']);
   });
