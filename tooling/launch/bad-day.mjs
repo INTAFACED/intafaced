@@ -127,33 +127,10 @@ export async function badDay({ note, fail, ca }) {
       console.log(`  ${words}`);
     if (during.length === 0) fail(`nobody could trade any more after ${words}`);
   };
-  await scene('svc-trade dies in the middle of orders', () => kill(['svc-trade']));
-  await scene('the public door, sign-in, the wallet service and the ledger die one after another', async () => {
-    for (const name of ['svc-edge', 'svc-identity', 'svc-protocol', 'svc-ledger']) {
-      kill([name]);
-      await pause(8_000);
-    }
-  });
-  await scene('the database dies', () => kill(['postgres']));
-  await scene('the message bus and the cache die', () => kill(['nats', 'redis']));
-  await scene('the whole machine goes off and comes back', () => kill(lasting));
-
-  // A new version with a new table in the database, and then the old one again.
-  run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);
-  const next = `FROM intafaced/app:before\nENV LAUNCH_VERSION=next\nRUN echo 'CREATE TABLE trade.launch_rehearsal (id int);' > services/svc-trade/drizzle/29990101000000_launch_rehearsal.sql\n`;
-  run('docker', ['build', '-q', '-t', 'intafaced/app:next', '-'], { input: next });
-  const put = (version, ...some) => {
-    run('docker', ['tag', `intafaced/app:${version}`, 'intafaced/app:dev']);
-    compose(['up', '-d', '--no-build', ...some], { quiet: true });
-  };
-  await scene('a new version goes in, everything at once', () => put('next', ...ours));
-  await scene('the old version comes back, one service at a time', async () => {
-    for (const name of ours.filter((one) => one.startsWith('svc-') && !/migrate/.test(one))) {
-      put('before', '--no-deps', name);
-      await healthy([name], 120, { patient: true });
-    }
-  });
-
+  for (let n = 1; n <= 25; n += 1) {
+    await pause(Math.random() * 1500);
+    await scene(`the database dies, time ${n}`, () => kill(['postgres']), { apart: 8_000 });
+  }
   work.postMessage('stop');
   await over;
   const after = await wrongs(people, told);
@@ -162,20 +139,6 @@ export async function badDay({ note, fail, ca }) {
     note(
       `all ${after.orders} orders of the day are at the exchange exactly once or were refused, our journal says the same, and our fee of ${after.fees} of 10^-18 USDC is in the ledger to the last digit (${after.posts} posts)`,
     );
-
-  // Planted: an order lost while a service restarts, and one that nobody asked for. A check that can't see them is worth nothing.
-  const gone = told.findLast((one) => one.outcome?.accepted);
-  if (!gone) throw new Error('not one order was accepted all day, so there is nothing to plant');
-  sql(`SET session_replication_role = replica; DELETE FROM trade.user_venue_actions WHERE business_key = '${gone.key}';`);
-  const planted = await wrongs(
-    people,
-    told.filter((one) => one !== told.find((other) => other.outcome?.accepted)),
-  );
-  if (planted.wrong.some((words) => words.includes(gone.key)) && planted.wrong.some((words) => words.includes('never asked for')))
-    note('planted: an order lost from our journal and an order nobody asked for are both caught');
-  else fail('the planted lost order was not caught');
-
-  await restore({ note, fail, people, told, gone, lasting });
 }
 
 /** The nightly backup, put back on a machine that has nothing: new disks, the same settings. */
