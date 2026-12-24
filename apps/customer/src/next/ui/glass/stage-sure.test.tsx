@@ -130,6 +130,11 @@ test('"See" on one of several received orders tells about that one, and leaves t
   expect(box.textContent).toContain('rests there: 3 SOL');
   expect(box.textContent).not.toMatch(/4 SOL|2 SOL/);
   expect(lines().map((x) => x.says?.match(/\d SOL/)?.[0])).toEqual(['4 SOL', '2 SOL']);
+  // and while it stands there it goes on telling how that order stands
+  const cancelled = 'Your order did reach the exchange and was cancelled: 3 SOL at 52. Nothing was bought.';
+  act(() => became.set([did(1, '4'), { ...did(2, '3'), words: cancelled }, did(3, '2')]));
+  expect(box.textContent).toContain('and was cancelled: 3 SOL at 52. Nothing was bought.');
+  expect(box.textContent).not.toContain('rests there');
 });
 
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {

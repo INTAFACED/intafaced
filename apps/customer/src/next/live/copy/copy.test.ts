@@ -39,14 +39,15 @@ const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-/** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. */
-function page(says: (View | null)[], address: string | null = ME) {
+/** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */
+function page(says: (View | null | 'no')[], address: string | null = ME) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const changed = vi.fn();
   const waits: boolean[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const data = says.length > 1 ? says.shift() : says[0];
+    if (data === 'no') return { ok: false, reason: 'forbidden', message: '', status: 403 };
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
   const part = createCopy({
@@ -136,13 +137,13 @@ it('a refused press says so, and the copy that stands stays theirs to clear', as
   const mine: View = { ...none, reading: done, stands: '2', copy };
   const moving: View = { ...mine, refused: 'money_on_its_way' };
   const wrong: Reading = { ...reading, id: '1-2', state: 'failed', failure: 'not_an_address' };
-  const { part } = page([mine, moving, moving, null, mine, { ...mine, reading: wrong }]);
+  const { part } = page([mine, moving, moving, 'no', mine, { ...mine, reading: wrong }]);
   await pass();
   for (const _ of [1, 2]) expect(await part.clear()).toMatchObject({ at: 'copied', refused: expect.stringContaining('on its way') });
   expect(await part.clear()).toMatchObject({ at: 'copied', refused: expect.stringContaining('Nothing has changed') });
   expect(await part.read({ address: 'nobody' })).toMatchObject({ why: 'not an address', made: { there: '7050' } });
 
-  const kept = page([mine, null, mine, { ...mine, reading: null, copy: { ...copy, address: null } }]);
+  const kept = page([mine, 'no', mine, { ...mine, reading: null, copy: { ...copy, address: null } }]);
   await pass();
   expect(await kept.part.forget()).toMatchObject({ refused: expect.stringContaining('Nothing has changed'), made: { address: THERE } });
   expect(await kept.part.forget()).toMatchObject({ at: 'copied', refused: null, made: { address: null, trades: copy.positions } });
@@ -166,9 +167,59 @@ it('a press that got lost says so, and of two presses the newer one counts', asy
   expect(await newer).toMatchObject({ at: 'copied' });
 
   const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
-  const yes = page([asked, null, asked]);
+  const yes = page([asked, 'no', asked]);
   await pass();
   expect(await yes.part.copy()).toMatchObject({ at: 'read', asks: expect.any(String), refused: expect.stringContaining('own server') });
+});
+
+// Catches: "Try again" for a "Clear" that was pressed in the seconds in which our service started anew, and a copy that stood there still.
+it('one press is enough while our service is away for some seconds, and it says that it goes on', async () => {
+  const mine: View = { ...none, reading: done, stands: '2', copy };
+  const { part, sent, seen, changed } = page([mine, null, null, null, null, null, mine, none]);
+  await pass();
+  const cleared = part.clear();
+  await pass(1_500);
+  expect(seen.at(-1)).toMatchObject({ at: 'copied', made: { address: THERE }, refused: expect.stringContaining('keep trying') });
+  await pass();
+  expect(await cleared).toEqual({ at: 'none' });
+  expect(seen.at(-1)).toEqual({ at: 'none' });
+  expect(changed).toHaveBeenCalledTimes(1);
+  // each of them names the copy that it is about, so none can take another one away
+  const clears = sent.filter(({ path }) => path === 'accountCopy.clear');
+  expect(clears).toEqual(
+    Array.from({ length: 4 }, () => ({ path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: false } })),
+  );
+
+  // it had arrived, and only the answer was lost
+  const once = page([mine, null, none]);
+  await pass();
+  expect(await once.part.clear()).toEqual({ at: 'none' });
+  expect(once.sent.filter(({ path }) => path === 'accountCopy.clear')).toHaveLength(1);
+
+  // the yes to a copy goes on as well, for the same reading
+  const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
+  const yes = page([asked, null, asked, mine]);
+  await pass();
+  expect(await yes.part.copy()).toMatchObject({ at: 'copied', refused: null });
+  const takes = yes.sent.filter(({ path }) => path === 'accountCopy.take');
+  expect(takes.map(({ input }) => input)).toEqual([1, 2].map(() => ({ owner: ME, reading: '1-1', over: '1' })));
+});
+
+// Catches: "Nothing has changed here" from a page that never got an answer, a press that goes on for ever, and a copy with no "Clear" left.
+it('while our service stays away it says that nobody knows, and the next press still counts', async () => {
+  const mine: View = { ...none, reading: done, stands: '2', copy };
+  const says: (View | null)[] = [mine, null];
+  const { part, sent, waits } = page(says);
+  await pass();
+  const cleared = part.clear();
+  await pass(60_000);
+  expect(await cleared).toMatchObject({ at: 'copied', refused: expect.stringContaining('don’t know whether that worked') });
+  expect(waits.at(-1)).toBe(false);
+  const calls = sent.length;
+  await pass(60_000);
+  expect(sent).toHaveLength(calls);
+  says.splice(0, 1, none);
+  expect(await part.clear()).toEqual({ at: 'none' });
 });
 
 // Catches: "this account is empty" for an answer that never came, or a second copy because the first answer was lost.

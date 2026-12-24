@@ -1152,7 +1152,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return o.order;
   }
 
-  private setLeverage(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'update_leverage' }>): void {
+  private setLeverage(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'update_leverage' }>): { m: Market; x: number } {
     const { m, x } = this.checkLeverage(intent.symbol, intent.leverageBps, intent.marginMode);
     const s = tx.state;
     const before = settingOf(s, m);
@@ -1171,6 +1171,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     tx.dirty = true;
     if (x < before.x && this.risk(s).free < ZERO)
       this.refuse('insufficient_balance', `${x}x needs more margin than the practice money you have free`);
+    return { m, x };
   }
 
   private changeMargin(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'update_isolated_margin' }>, nonce: string): void {
@@ -1371,11 +1372,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     ...[account, symbol, leverageBps, marginMode]: Parameters<NonNullable<UserVenue['leverageChange']>>
   ): Promise<AsOf<UserVenueLeverageChange>> {
     const s = this.of(account);
-    const { m, x } = this.checkLeverage(symbol, leverageBps, marginMode);
+    // Try the signed change on a copy. A refusal has no figures to quote.
+    const { m, x } = this.setLeverage(new AccountChange(s, this.clock()), { kind: 'update_leverage', symbol, leverageBps, marginMode });
     const p = s.positions.has(symbol) ? this.risk(s).positions.find((each) => each.symbol === symbol) : undefined;
-    const needed = p ? div(abs(p.value), times(x), 'ceil') : ZERO;
     const marginNow = p ? (p.mode === 'isolated' ? p.position.margin : p.initial) : ZERO;
-    const marginAfter = p?.mode === 'isolated' ? (x < p.x ? max(p.position.margin, needed) : p.position.margin) : needed;
+    const marginAfter = p?.mode === 'cross' ? div(abs(p.value), times(x), 'ceil') : marginNow;
     return this.priced(s, {
       symbol,
       leverageBps,

@@ -9,6 +9,7 @@ import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { continueInWallet, doorOk, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { device } from './embedded-wallet.mjs';
 import { aboutYou, reachAboutYou } from './way-in.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 // J-wallet-22 #8 and #5 on the trading desk: a new person's first Buy, from the sign-up sheet on (#8), then Home's reminder
 // to back up the wallet, which comes only after that first trade (#5), run in order by the person #8 made. For this file the TEST
@@ -99,7 +100,8 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   });
   const sessionReads = [];
   page.on('response', async (r) => {
-    if (new URL(r.url()).pathname === '/api/v1/venue/session') sessionReads.push(await r.json().catch(() => null));
+    if (!asksOf(r.url()).some((url) => url.pathname === '/api/v1/venue/session')) return;
+    for (const { url, body } of await answersOf(r)) if (url.pathname === '/api/v1/venue/session') sessionReads.push(body);
   });
   const [credential] = await phone.held();
   // The device reports its credential id in base64, the page sends it in base64url.
