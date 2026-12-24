@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
-import { answer, cancel, fillTicket, numbersIn, openToTrade, positionsShown, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, fillTicket, numbersIn, openToTrade, positionsShown, review, send, theTrade, windowsAway } from './next-front.mjs';
 
 const run = nextVenue('exits');
 const wait = { timeout: 30_000 };
@@ -40,7 +40,7 @@ async function sellPart() {
 async function confirm(action, figures) {
   const { sends, words } = await review(action);
   expect(sends, words).toBe(true);
-  for (const figure of figures) expect(numbersIn(words), words).toContain(figure);
+  for (const figure of figures) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(figure));
   await send(action);
   const done = await answer(action);
   expect(done.result, done.words).toBe('accepted');
@@ -92,6 +92,10 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   expect(new Set(originals).size).toBe(2);
   expect((await legs()).every((o) => o.waitsForEntry && o.parentClientOrderId === parent)).toBe(true);
   expect(await positions()).toEqual([]);
+  await windowsAway(page);
+  // The exits must work while the person is looking at another market.
+  await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.01', stop: '57000' });
+  await expect(page.getByRole('form', { name: 'Order for BTC-PERP' })).toBeVisible();
   await sellPart();
   await expect.poll(() => byId(parent), wait).toMatchObject({ status: 'partially_filled' });
   expect(decimal((await byId(parent)).filled)).toBe(filled);
@@ -99,21 +103,29 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
     const open = await positions();
     expect(open).toHaveLength(1);
     expect(decimal(open[0].size)).toBe(filled);
-    const pair = await legs();
+    // Attached triggers wait for a full fill. The engine sends a distinct reduce-only pair for the part already bought.
+    const standing = async () => (await legs()).filter((o) => !o.waitsForEntry);
+    await expect.poll(standing, wait).toHaveLength(2);
+    const pair = await standing();
     expect(pair.map((o) => [o.trigger.role, decimal(o.trigger.price)]).sort()).toEqual([
       ['stop_loss', stop],
       ['take_profit', target],
     ]);
     for (const leg of pair) {
       expect(leg).toMatchObject({ symbol: market, reduceOnly: true, side: 'sell', trigger: { state: 'waiting', source: 'mark' } });
-      expect(leg.parentClientOrderId).toBe(parent);
+      expect(originals).not.toContain(leg.venueOrderId);
       expect(leg.waitsForEntry).toBeFalsy();
       expect(decimal(leg.remaining)).toBe(filled);
     }
-    await position(page, filled, 'Long', '2,850 / 3,200');
+    await expect.poll(() => positionsShown(page), wait).toMatchObject([{ market, side: 'long', size: filled, stop: '2850.0' }]);
+    await position(page, filled, 'Long', '2,850.0 / 3,200.0');
   };
   await protectedPart();
-  await confirm(cancel(page, entry), [entry]);
+  const booked = await ids();
+  expect(booked).toHaveLength(4);
+  const cancel = { page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH limit', exact: true }) };
+  await confirm(cancel, [entry]);
+  await expect.poll(ids, wait).toEqual(booked.filter((id) => !originals.includes(id)));
   await expect.poll(() => byId(parent), wait).toMatchObject({ status: 'canceled' });
   expect(decimal((await byId(parent)).filled)).toBe(filled);
   await protectedPart();
@@ -136,7 +148,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   }
   await fillTicket(page, { market, side: 'short', size: '0.2', stop: '3100' });
   await confirm(theTrade(page), ['0.2', '3100']);
-  await position(page, '0.2', 'Short', '3,100 / None');
+  await position(page, '0.2', 'Short', '3,100.0 / None');
   const fresh = await orders();
   expect(fresh).toHaveLength(1);
   expect(fresh[0]).toMatchObject({ side: 'buy', reduceOnly: true, trigger: { role: 'stop_loss', state: 'waiting', source: 'mark' } });
