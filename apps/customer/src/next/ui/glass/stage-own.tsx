@@ -47,6 +47,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const plug = usePlug(),
     a = useAsset(id),
     go = useGo(),
+    stranger = useKnown(plug.who)?.as === 'visitor',
     holdings = useKnown(plug.holdings) ?? [],
     positions = useKnown(plug.positions) ?? [];
   if (!a) return null;
@@ -83,7 +84,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       </nav>
       <div className="own">
         <Risk a={a} />
-        {!mine.length && !p ? (
+        {!mine.length && !p && !stranger ? (
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions]}

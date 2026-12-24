@@ -19,13 +19,15 @@ const markets = async (page) => {
 };
 async function approvals(page) {
   const review = button(page, /^Review\b/);
+  // One question: "is it enabled" waits for a button that is there, and Review can become "Allow trading" after "is it visible".
+  const ready = page.getByRole('button', { name: /^Review\b/, disabled: false });
   const steps = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const granted = new Set();
   for (let i = 0; i <= steps.length; i++) {
     let found;
     await expect
       .poll(async () => {
-        if ((await review.isVisible()) && (await review.isEnabled())) return true;
+        if (await ready.isVisible()) return true;
         for (const name of steps) {
           const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
           if (await choice.isVisible()) {

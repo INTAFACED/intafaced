@@ -24,7 +24,7 @@ export function createPerson(deps: {
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
   trading: Trading;
-}): PersonHere {
+}): PersonHere & Pick<Required<PersonHere>, 'letters'> {
   const { api, userId, own, changed } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);

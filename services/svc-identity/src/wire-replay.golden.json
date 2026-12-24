@@ -1371,6 +1371,11 @@
       "caller": "scope"
     },
     {
+      "path": "totpManage.newRecoveryCodes",
+      "type": "mutation",
+      "caller": "scope"
+    },
+    {
       "path": "totpManage.rename",
       "type": "mutation",
       "caller": "scope"

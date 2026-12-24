@@ -141,7 +141,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (
-        <Pane className="hero" label="Everything you have" edge={20}>
+        <Pane className="hero" label="Account value" edge={20}>
           <ReadLine />
           <Vial hideDollars />
         </Pane>
@@ -154,11 +154,6 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Hero>
             {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
             <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
-              {first.available && !first.previewing ? (
-                <button type="button" onClick={first.back}>
-                  First look
-                </button>
-              ) : null}
               {(
                 [
                   ['Add', 'in', { k: 'add' }],

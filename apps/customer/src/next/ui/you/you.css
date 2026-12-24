@@ -891,6 +891,10 @@
   & ::placeholder {
     color: var(--w4);
   }
+  /* The field around it shows where they are. */
+  & textarea:focus-visible {
+    outline: 0;
+  }
   &.long {
     flex-direction: column;
     align-items: stretch;
