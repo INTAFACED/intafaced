@@ -21,6 +21,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { TypedLine, useKeyboardStart, useStood } from './keyboard-start';
+import { SessionByItself } from './SessionByItself';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
@@ -119,6 +120,7 @@ export function DeskSessionScope({
   return (
     <DeskSessionContext.Provider value={value}>
       <DeskSigningContext.Provider value={session.signing}>{children}</DeskSigningContext.Provider>
+      {owner ? <SessionByItself session={session} owner={owner} /> : null}
     </DeskSessionContext.Provider>
   );
 }

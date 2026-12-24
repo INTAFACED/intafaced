@@ -1,6 +1,7 @@
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import { embeddedWalletClient } from './provider-client';
+import { letSignByItself } from '../wallet/signs-by-itself';
 
 const providers = new Map<string, Announced>();
 const connectedKey = (walletId: string) => `if.embedded-wallet.connected.${walletId}`;
@@ -39,10 +40,11 @@ export function announcedWallet(
   name: string,
   makeClient = embeddedWalletClient,
 ): Announced | null {
-  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}`;
+  const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}:${wallet.signerTicket ? 'ticket' : ''}`;
   const kept = providers.get(key);
   if (kept) return kept;
-  const client = makeClient(provider, { address: wallet.address, providerWalletId: wallet.providerWalletId });
+  const { address, providerWalletId, signerTicket } = wallet;
+  const client = makeClient(provider, { address, providerWalletId, signerTicket });
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
@@ -57,6 +59,7 @@ export function announcedWallet(
       onChain: (chainId) => rememberChain(walletId, chainId),
     }),
   };
+  if (provider.noPasskey && signerTicket) letSignByItself(made.provider);
   providers.set(key, made);
   return made;
 }

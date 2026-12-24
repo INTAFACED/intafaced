@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes, verify as verifySignature } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -10,6 +10,9 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const TEST_WALLET_PROVIDER_LABEL = 'Passkey wallet provider';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
+/** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
+const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
+const TICKET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RPC_READS = new Set([
   'eth_chainId',
   'eth_blockNumber',
@@ -51,7 +54,9 @@ export function createTestWalletProvider({
   random = randomBytes,
   saved = null,
   onChange = () => {},
+  noPasskey = false,
 }) {
+  const ticketKey = saved?.ticketKey ?? random(32).toString('hex');
   const allowed = new Set(origins);
   const nodeFor = (chainId) => (chainId !== undefined && Object.hasOwn(nodes, chainId) ? nodes[chainId] : rpc);
   const wallets = new Map();
@@ -78,8 +83,9 @@ export function createTestWalletProvider({
       return { status: 400, body: { error: 'bad_request' } };
     const existing = byOwner.get(ownerRef);
     if (existing) return { status: 200, body: publicWallet(wallets.get(existing)) };
-    const key = importPasskey(passkey);
-    if (!key) return { status: 400, body: { error: 'passkey_invalid' } };
+    const bare = noPasskey && passkey === undefined;
+    const key = bare ? null : importPasskey(passkey);
+    if (!key && !bare) return { status: 400, body: { error: 'passkey_invalid' } };
     const privateKey = `0x${random(32).toString('hex')}`;
     const wallet = {
       walletId: `testw_${random(12).toString('hex')}`,
@@ -87,7 +93,7 @@ export function createTestWalletProvider({
       privateKey,
       address: accounts.privateKeyToAccount(privateKey).address,
       exportedAt: null,
-      passkeys: new Map([[passkey.credentialId, { spki: passkey.publicKey, key }]]),
+      passkeys: new Map(key ? [[passkey.credentialId, { spki: passkey.publicKey, key }]] : []),
     };
     wallets.set(wallet.walletId, wallet);
     byOwner.set(ownerRef, wallet.walletId);
@@ -99,6 +105,29 @@ export function createTestWalletProvider({
     const w = wallets.get(walletId);
     return w ? { status: 200, body: publicWallet(w) } : { status: 404, body: { error: 'not_found' } };
   }
+
+  const sealed = (body) => createHmac('sha256', ticketKey).update(body).digest('hex');
+
+  /** svc-protocol asks for it on behalf of the signed-in owner. It stands for a passkey at this TEST provider and nowhere else. */
+  function ticketFor({ walletId, ownerRef } = {}) {
+    const w = wallets.get(walletId);
+    if (!noPasskey || !w || w.ownerRef !== ownerRef) return { status: 404, body: { error: 'not_found' } };
+    const body = `${walletId}.${now() + TICKET_TTL_MS}`;
+    return { status: 200, body: { ticket: `${body}.${sealed(body)}` } };
+  }
+
+  function checkTicket({ walletId, action, payload, ticket }) {
+    const [forWallet, until, seal] = String(ticket).split('.');
+    const made = Buffer.from(sealed(`${forWallet}.${until}`));
+    const given = Buffer.from(seal ?? '');
+    if (!noPasskey || !TICKET_ACTIONS.has(action) || !wallets.has(walletId) || forWallet !== walletId) return 'ticket_invalid';
+    if (given.length !== made.length || !timingSafeEqual(given, made) || !(Number(until) > now())) return 'ticket_invalid';
+    return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
+  }
+
+  /** External: the venue's own words for its real network, in what a wallet signs and in what a trading key signs. */
+  const namesMainnet = (typed) =>
+    typed?.message?.hyperliquidChain === 'Mainnet' || (typed?.domain?.name === 'Exchange' && typed?.message?.source === 'a');
 
   function challenge({ walletId, action, payload }) {
     const w = wallets.get(walletId);
@@ -158,7 +187,10 @@ export function createTestWalletProvider({
 
   async function act(action, body) {
     const { walletId, payload } = body ?? {};
-    const refused = checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion });
+    const refused =
+      body?.ticket === undefined
+        ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
+        : checkTicket({ walletId, action, payload, ticket: body.ticket });
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'sign') {
@@ -266,6 +298,7 @@ export function createTestWalletProvider({
   function snapshot() {
     return {
       label: 'TEST',
+      ticketKey,
       wallets: [...wallets.values()].map((w) => ({
         walletId: w.walletId,
         ownerRef: w.ownerRef,
@@ -288,7 +321,7 @@ export function createTestWalletProvider({
     byOwner.set(w.ownerRef, w.walletId);
   }
 
-  return { createWallet, getWallet, challenge, act, read, wallets, challenges, snapshot };
+  return { createWallet, getWallet, ticketFor, challenge, act, read, wallets, challenges, snapshot };
 }
 
 async function readJson(req) {
@@ -335,23 +368,37 @@ export function walletNodeUrls(raw) {
   return parsed;
 }
 
-export async function serveTestWalletProvider({ host, port, appEnv, origins, accounts, stateFile, rpcUrl, rpcUrls = {} }) {
+export async function serveTestWalletProvider({
+  host,
+  port,
+  appEnv,
+  origins,
+  accounts,
+  stateFile,
+  rpcUrl,
+  rpcUrls = {},
+  noPasskey = false,
+}) {
   refuseTestProviderOutsideTest(appEnv);
   let saved = null;
   if (stateFile && fs.existsSync(stateFile)) saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  const keep = () => {
+    if (!stateFile) return;
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(`${stateFile}.tmp`, JSON.stringify(provider.snapshot()), { mode: 0o600 });
+    fs.renameSync(`${stateFile}.tmp`, stateFile);
+  };
   const provider = createTestWalletProvider({
     origins,
     accounts: accounts ?? (await loadViemAccounts()),
     rpc: rpcUrl ? chainRpc(rpcUrl) : null,
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
-    onChange: () => {
-      if (!stateFile) return;
-      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-      fs.writeFileSync(`${stateFile}.tmp`, JSON.stringify(provider.snapshot()), { mode: 0o600 });
-      fs.renameSync(`${stateFile}.tmp`, stateFile);
-    },
+    noPasskey,
+    onChange: keep,
   });
+  // A page that is open keeps its ticket through a restart.
+  if (noPasskey && !saved?.ticketKey) keep();
   const server = http.createServer(async (req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -363,6 +410,10 @@ export async function serveTestWalletProvider({ host, port, appEnv, origins, acc
       if (req.method === 'GET' && p === '/health') return send(200, { ok: true, label: 'TEST', name: TEST_WALLET_PROVIDER_LABEL });
       if (req.method === 'POST' && p === '/server/wallets') {
         const r = provider.createWallet(await readJson(req));
+        return send(r.status, r.body);
+      }
+      if (req.method === 'POST' && p === '/server/tickets') {
+        const r = provider.ticketFor(await readJson(req));
         return send(r.status, r.body);
       }
       const read = /^\/server\/wallets\/([A-Za-z0-9_-]{1,128})$/.exec(p);
@@ -406,6 +457,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     stateFile: process.env.TEST_WALLET_PROVIDER_STATE_FILE || undefined,
     rpcUrl: process.env.TEST_WALLET_PROVIDER_RPC_URL || undefined,
     rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
+    noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
   }).catch((err) => {
     process.stderr.write(`test-wallet-provider: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

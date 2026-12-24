@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { localTestServiceEnvs, PLAN_SECRETS } from './local-test-stack.mjs';
+import { outerLoginKey } from './short-way-in.mjs';
 
 // project-state decision PR #5549, point 6: the beta takes the short way in, and nothing else does by itself.
 const NAMES = ['LOCAL_STACK_PUBLIC_ORIGIN', 'LOCAL_STACK_SHORT_WAY_IN', 'LOCAL_STACK_USER_VENUE'];
@@ -26,11 +27,16 @@ test('a stack nobody can reach from outside asks everything', () => {
   assert.deepEqual(shortcuts(), {});
 });
 
-test('the beta remembers a browser for weeks and asks no code for a new one', () => {
+test('the beta remembers a browser for weeks, signs in whoever passed its login and asks no code, question or passkey', () => {
   process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
-  assert.deepEqual(shortcuts(), {
-    identity: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted' },
-    protocol: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90' },
+  const { identity, ...others } = shortcuts();
+  const { INTAFACED_BETA_SHORTCUT_OUTER_LOGIN_KEY: key, INTAFACED_BETA_SHORTCUT_TEST_PERSON: person, ...days } = identity;
+  assert.deepEqual(days, { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted' });
+  assert.equal(key, outerLoginKey(PLAN_SECRETS), 'the front signs with the key svc-identity reads');
+  assert.notEqual(key, outerLoginKey({ ...PLAN_SECRETS, internal: 'another stack' }), 'a ticket of one stack opens nothing on another');
+  assert.match(JSON.parse(person).legalName, /^TEST /);
+  assert.deepEqual(others, {
+    protocol: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_TEST_WALLET: 'no-passkey' },
     trade: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90' },
   });
 });

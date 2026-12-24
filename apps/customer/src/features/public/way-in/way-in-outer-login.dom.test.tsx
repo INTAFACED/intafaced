@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { IDENTITY_AUTH_OUTER_LOGIN } from '@intafaced/contracts/identity-auth-procedures';
+import {
+  PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_VENUE_WALLET_STATUS,
+} from '@intafaced/contracts/protocol-wallet-procedures';
+import { closeWayIn, openWayIn, useWayIn } from '../../../app/way-in';
+import { TestSessionProvider, type Session } from '../../session';
+import WayInSheet from './WayInSheet';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const ADDRESS = '0x7a3e00000000000000000000000000000000c91e';
+const USER = '11111111-1111-4111-8111-111111111111';
+const at = '2099-01-01T00:00:00.000Z';
+const WALLET = {
+  address: ADDRESS,
+  provider: 'test',
+  providerWalletId: 'w-1',
+  idempotencyKey: `wallet:embedded:${USER}`,
+  createdAt: '2026-12-24T00:00:00.000Z',
+  test: true,
+  holdsKey: false,
+  signerTicket: 'TEST-ticket',
+};
+const PROVIDER = {
+  id: 'test',
+  displayName: 'TEST wallet provider',
+  test: true,
+  noPasskey: true,
+  capabilities: { export: true, recovery: true },
+};
+const REAL = { id: 'turnkey', displayName: 'Turnkey', test: false, capabilities: { export: false, recovery: false } };
+
+type World = { login: unknown; provider: unknown; wallet: unknown; live: boolean };
+let world: World;
+let calls: string[];
+let host: HTMLDivElement;
+let root: Root;
+const ok = (data: unknown) => ({ ok: true, data });
+const api = {
+  call: async (record: { name: string }) => {
+    calls.push(record.name);
+    switch (record.name) {
+      case IDENTITY_AUTH_OUTER_LOGIN.name:
+        return world.login;
+      case IDENTITY_ACCOUNT_STATUS_MINE.name:
+        return ok({ restrictions: [] });
+      case PROTOCOL_EMBEDDED_WALLET_STATUS.name:
+        return ok({ provider: world.provider, wallet: world.wallet, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } });
+      case PROTOCOL_EMBEDDED_WALLET_CREATE.name:
+        world.wallet = WALLET;
+        world.live = true;
+        return ok({ wallet: WALLET, created: true });
+      case PROTOCOL_VENUE_WALLET_STATUS.name: {
+        const connection = { address: ADDRESS, chainId: 998, connectedAt: at, expiresAt: at, status: 'live', holdsKey: false };
+        return ok({ connections: world.live ? [connection] : [], made: null });
+      }
+      default:
+        return { ok: false, reason: 'error', message: `TEST: ${record.name} is not answered here` };
+    }
+  },
+  rest: async () => ({ ok: false, reason: 'error', message: 'TEST: not answered here' }),
+};
+
+function Harness() {
+  const [session, setSession] = useState<Session | null>(null);
+  const way = useWayIn();
+  return (
+    <TestSessionProvider value={{ api, session, userId: session?.userId ?? null, commit: setSession }}>
+      <output>{session?.userId ?? 'signed out'}</output>
+      {way ? <WayInSheet way={way} /> : null}
+    </TestSessionProvider>
+  );
+}
+
+beforeEach(async () => {
+  calls = [];
+  history.replaceState(null, '', '/');
+  const session = { accessToken: 'tok', expiresAt: at, userId: USER };
+  world = { login: ok({ ...session, opened: false }), provider: PROVIDER, wallet: WALLET, live: true };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  closeWayIn();
+  host.remove();
+});
+
+const open = async () => {
+  await act(async () => root.render(<Harness />));
+  await act(async () => openWayIn({ step: 'start' }));
+  for (let i = 0; i < 12; i += 1) await act(async () => {});
+};
+const who = () => host.querySelector('output')!.textContent;
+const asksForMail = () => document.body.querySelector('input[name="identifier"]') !== null;
+
+describe('one press, for whoever passed the login in front of the beta', () => {
+  it('somebody who was here before lands on the desk, with nothing asked', async () => {
+    await open();
+    expect(who()).toBe(USER);
+    expect(location.pathname).toBe('/trade/futures');
+    expect(asksForMail()).toBe(false);
+    expect(calls.filter((name) => name === IDENTITY_AUTH_OUTER_LOGIN.name)).toHaveLength(1);
+    expect(calls).not.toContain(PROTOCOL_EMBEDDED_WALLET_CREATE.name);
+  });
+
+  it('somebody new gets a wallet made without a question, then the desk', async () => {
+    world.login = ok({ accessToken: 'tok', expiresAt: at, userId: USER, opened: true });
+    world.wallet = null;
+    world.live = false;
+    await open();
+    expect(calls.filter((name) => name === PROTOCOL_EMBEDDED_WALLET_CREATE.name)).toHaveLength(1);
+    expect(who()).toBe(USER);
+  });
+
+  it('a wallet that asks its passkey is left alone, and the desk opens', async () => {
+    world.provider = REAL;
+    world.wallet = { ...WALLET, provider: 'turnkey', test: false, signerTicket: undefined };
+    world.live = false;
+    await open();
+    expect(location.pathname).toBe('/trade/futures');
+    expect(calls).not.toContain(PROTOCOL_EMBEDDED_WALLET_CREATE.name);
+  });
+
+  it.each([
+    ['nobody passed that login', ok({ next: 'sign_in' })],
+    ['the service says no', { ok: false, reason: 'error', message: 'TEST: no' }],
+    [
+      'the answer is a session that is over',
+      ok({ accessToken: 'tok', expiresAt: '2020-01-01T00:00:00.000Z', userId: USER, opened: false }),
+    ],
+  ])('%s: the ordinary card asks who it is', async (_why, login) => {
+    world.login = login;
+    await open();
+    expect(who()).toBe('signed out');
+    expect(asksForMail()).toBe(true);
+  });
+});
