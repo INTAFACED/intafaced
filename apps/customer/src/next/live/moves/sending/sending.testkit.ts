@@ -309,7 +309,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
   type Proof = { passkey: true } | { totpCode: string };
   const confirm: Mock<(api: unknown, request: (typeof proofs)[number], by: Proof) => Promise<unknown>> = vi.fn(
     async (_api, request, by) => {
-      if (state.proof === 'none') return says('auth.mfa_required', 'no factor');
+      if (state.proof === 'none') return says('auth.mfa_not_enrolled', 'You do not have access to this.');
       if ('passkey' in by && state.proof === 'code')
         return { ok: false as const, reason: 'not_supported' as const, message: 'x', code: 'stepUp.no_passkey' };
       if ('totpCode' in by && by.totpCode !== '123456') return says('auth.mfa_invalid', 'wrong');
