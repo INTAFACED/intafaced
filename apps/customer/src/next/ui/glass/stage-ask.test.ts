@@ -1,6 +1,6 @@
 /** What a sentence with a part left out opens. */
 import { expect, it } from 'vitest';
-import type { Account, Holding, Live, Market, Plug, Position } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
@@ -182,4 +182,44 @@ it('ends a trade at market only for a sentence that says no more than that', () 
   expect(does('close my sol short', 'short')).toEqual([all, part]);
   expect(does('exit half of my solana position')).toEqual([part, all]);
   expect(does('sell half my sol long')).toEqual([part]);
+});
+
+// Catches: "buy 500 of sol at 55" opening a purchase at the price of now, and "buy sol at 55" one of 55 dollars.
+it('takes the price a coin has to come to out of the sentence, and never for how much', () => {
+  const owned = partial<Asset>({ ...solana, markets: ['SOL-PERP', 'SOL-USDC'], own: 'SOL-USDC' }),
+    lies = partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' }),
+    mine: Plug = {
+      ...here([]),
+      quotes: live({ 'SOL-USDC': partial<Quote>({ mark: '60' }) }),
+      holdings: live([lies]),
+      daily: partial<MarketsPart>({ assets: live([owned]), asset: () => live(owned) }),
+    },
+    opens = (line: string) => {
+      const { page, title, note } = formsOf(mine, line)[0]!;
+      const { k, id, ...typed } = page as Record<string, unknown>;
+      expect([k, id]).toEqual(['swap', 'SOL']);
+      return { typed, title, note };
+    };
+  for (const line of [
+    'buy 500 of sol at 55',
+    'buy $500 sol @ 55',
+    'buy sol at 55 500',
+    'buy 500 of sol when it falls to 55',
+    'buy 500 of sol under $55',
+  ])
+    expect([line, opens(line).typed]).toEqual([line, { way: 'buy', amount: '500', at: '55' }]);
+  expect(opens('buy 500 of sol at 55').title).toBe('Buy Solana, $500, at 55');
+  expect(opens('buy 2 sol at 55').typed).toEqual({ way: 'buy', amount: '2 sol', at: '55' });
+  expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
+  expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
+  expect(opens('sell 2 sol at 70').typed).toEqual({ way: 'sell', amount: '2', at: '70' });
+  expect(opens('sell $100 of my sol above 70').typed).toEqual({ way: 'sell', amount: '$100', at: '70' });
+  expect(opens('sell half of my sol at 70').typed).toEqual({ way: 'sell', amount: '1.75', at: '70' });
+  expect(opens('sell all my sol at 70').typed).toEqual({ way: 'sell', amount: '3.5', at: '70' });
+  // At once, or never, isn't what these ask for: the form opens without a price and says why.
+  for (const line of ['buy 500 of sol when it hits 65', 'sell 2 sol if it drops to 50']) {
+    expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
+    expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
+  }
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin of yours has no stop or target here yet: this leaves them out.');
 });

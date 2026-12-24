@@ -12,9 +12,6 @@ import { known } from './trail.ts';
 const plays = (plug: Plug): boolean => !!plug.money?.pretend;
 export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
 
-/** An order for a coin that waits for its price. */
-export const coinWaits = plays;
-export const COIN_NOW = 'A coin is bought and sold at the price of now. An order for one can’t wait for a price here yet.';
 /** Names that stand for an address. */
 export const looksUpNames = plays;
 export const PASTE = 'A name can’t be looked up here. Paste the address, it begins with 0x.';

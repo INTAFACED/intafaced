@@ -7,6 +7,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
+import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 
@@ -47,7 +48,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price && what !== 'protect' ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.price && what !== 'protect' ? (
+          <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}>{priced(m, v.price)}</Pair>
+        ) : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
             {cash(v.earns.amount, true)}
@@ -64,6 +67,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+        {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>
     </>
   );
