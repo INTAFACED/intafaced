@@ -225,6 +225,7 @@ test("until the launch a change in the new front alone waits for its own tests, 
   nodeAssert.equal(rooms(next, false).length, 6);
   nodeAssert.equal(rooms(next, true, 'push').length, 6, 'main runs them all');
   for (const other of [
+    'docs/roadmap/journeys.json',
     'apps/customer/src/app/next-door.ts',
     'apps/customer/src/features/trade/trade-api.ts',
     'services/svc-trade/src/a.ts',
