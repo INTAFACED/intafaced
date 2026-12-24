@@ -283,6 +283,17 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read()).toEqual({ is: 'unknown', why: 'Your deposits at the exchange couldn’t be read.' });
   });
 
+  // Catches: a calendar of what each day made going blank because the list of deposits didn't answer, which no day's result needs.
+  it('still says what each day made while only the deposits are silent', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('next-arrived:0xann', no);
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    expect(money.days!('1M').read()).toMatchObject({ is: 'known' });
+    expect(money.years!.read().is).toBe('unknown');
+  });
+
   // Catches: the list, the days or the people of the last person who used this browser on the screen of the next one.
   it('opens the money rooms only to the person they belong to, and names the list that is silent', async () => {
     account('0xann', 'ann', '1020.5');

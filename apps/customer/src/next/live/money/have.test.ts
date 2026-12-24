@@ -112,6 +112,12 @@ describe('everything a person has', () => {
     expect(half.gaps.map((one) => one.id)).toEqual(['trading']);
   });
 
+  // Catches: one network that doesn't answer for five coins filling the line under the sum with five sentences, right across the next panel.
+  it('names many unread coins of one network as one gap', () => {
+    const have = haveOf(seen({ wallet: [network('Base', read([]), { unread: ['A', 'B', 'C'] })] }), NOW);
+    expect(have.gaps.map((one) => one.words)).toEqual(['3 coins on Base couldn’t be read']);
+  });
+
   // Catches: a worthless coin that somebody named USDC counted as dollars, or a coin without a price counted as zero.
   it('gives no price to a coin that only has the name, nor to one nobody trades', () => {
     const coins = [coin('USDC', '5'), coin('USDC', '1000000', false), coin('ODD', '3'), coin('ETH', '0.01')];

@@ -226,7 +226,8 @@ export interface Listed {
   readonly funding: readonly VenueFundingPayment[];
   readonly passages: readonly Passage[];
   /** The lists that couldn't be read, by name. */
-  readonly gaps: readonly { readonly of: 'trading' | 'wallet' | 'spending'; readonly words: string }[];
+  /** `came`: only what was paid in is missing, so what each day made is still known. */
+  readonly gaps: readonly { readonly of: 'trading' | 'wallet' | 'spending'; readonly words: string; readonly came?: true }[];
 }
 const newest = <T>(all: readonly T[], fresh: Answer<readonly T[]>, id: (one: T) => string): T[] => {
   const by = new Map(all.map((one) => [id(one), one]));
@@ -241,19 +242,19 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   if (address === null) return has(whole) ? LOADING : whole;
   const gaps: Listed['gaps'][number][] = [];
   let [waits, at, late] = [false, Infinity, false];
-  const take = <T>(one: Answer<T>, of: Listed['gaps'][number]['of'], words: string): T | null => {
+  const take = <T>(one: Answer<T>, of: Listed['gaps'][number]['of'], words: string, came?: true): T | null => {
     if (has(one)) {
       [at, late] = [Math.min(at, one.at), late || one.late === true];
       return one.value;
     }
     if (one.missing === 'loading') waits = true;
-    else gaps.push({ of, words });
+    else gaps.push({ of, words, ...(came ? { came } : {}) });
     return null;
   };
   const trading = 'at the exchange couldn’t be read';
   const [fills, paid] = [take(whole, 'trading', `Your trades ${trading}`), take(allFunding(get), 'trading', `Your funding ${trading}`)];
-  const came = take(arrived(get), 'trading', `Your deposits ${trading}`);
-  const coming = take(landings(get), 'trading', `Deposits on their way ${trading}`);
+  const came = take(arrived(get), 'trading', `Your deposits ${trading}`, true);
+  const coming = take(landings(get), 'trading', `Deposits on their way ${trading}`, true);
   const went = take(left(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
   const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);

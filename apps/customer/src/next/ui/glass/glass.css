@@ -296,6 +296,21 @@ body {
 .glass.wide main {
   right: calc(38% + 24px);
 }
+/* A room or a box that broke says so in its own place, and everything beside it goes on. */
+.glass .broken {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  font-size: 13px;
+  color: var(--w2);
+}
+.glass > .broken {
+  position: absolute;
+  inset: 64px 14px 14px 84px;
+  height: auto;
+}
 /* a room: its list or its picture at the left, what you picked beside it */
 .glass .split {
   position: absolute;

@@ -90,20 +90,39 @@ function nodeOf(get: Get, address: string, chainId: number): { via: string; node
   return client && { via: 'made', node: (method, params) => client.read(method, params, chainId) };
 }
 
-type Seen = Extract<WalletRead, { ok: true }>;
+type Seen = Extract<WalletRead, { ok: true }> & {
+  /** The amount of a coin in here is the last one that could be read. */
+  kept?: true;
+};
+/** A coin that was read before and doesn't answer now keeps its last amount, the way a network that doesn't answer keeps all of them. */
+export function withLast(now: Seen, last: Seen | null, tokens: readonly Pick<WalletToken, 'symbol'>[]): Seen {
+  // two coins of one name can't be told apart in `unread`
+  const before = now.unread.filter((one) => last && !last.unread.includes(one) && tokens.filter((all) => all.symbol === one).length === 1);
+  if (!last || before.length === 0) return now;
+  return {
+    ...now,
+    rows: [...now.rows, ...last.rows.filter((one) => before.includes(one.symbol))],
+    unread: now.unread.filter((one) => !before.includes(one)),
+    kept: true,
+  };
+}
 const kept = new Map<string, ReturnType<typeof read<{ value: Seen; asOf: string }>>>();
 /** The balances of one address on one network. The key says who asked, whose address, where, through what and for which coins. */
 function balancesOn(user: string, address: string, chainId: number, via: string, tokens: WalletToken[], everyMs: number) {
   const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => one.address ?? one.symbol).join(',')}`;
   const known = kept.get(key);
   if (known) return known;
+  let last: Seen | null = null;
   const made = read<{ value: Seen; asOf: string }>(
     key,
     async () => {
       // whoever can read it now: a wallet that was closed and opened again is another line to the network
       const by = nodeOf((one) => one.read(), address, chainId);
       const now = by === null || by === 'loading' ? { ok: false as const } : await readWallet(by.node, chainId, address, tokens);
-      if (now.ok) return { ok: true, data: { value: now, asOf: now.asOf } };
+      if (now.ok) {
+        last = withLast(now, last, tokens);
+        return { ok: true, data: { value: last, asOf: now.asOf } };
+      }
       return { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
     },
     everyMs,
@@ -146,7 +165,8 @@ export function wallet(get: Get): Network[] {
     if (!has(now)) return none(now);
     const coins = now.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
     const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
-    return { ...none({ ...now, value: coins }), unread: [...now.value.unread, ...unlisted] };
+    const late = now.late || now.value.kept === true;
+    return { ...none({ value: coins, at: now.at, ...(late ? { late } : {}) }), unread: [...now.value.unread, ...unlisted] };
   });
 }
 
