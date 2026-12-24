@@ -1457,8 +1457,8 @@ export interface VenueCandle {
 export interface VenuePastPrices {
   readonly symbol: string;
   /** When its oldest candle opened. */
-  readonly from: Date;
-  /** How many candle lengths after `from` each one opened. A time in which nobody traded has none. */
+  readonly openAt: Date;
+  /** How many candle lengths after `openAt` each one opened. A time in which nobody traded has none. */
   readonly at: string;
   readonly open: string;
   readonly high: string;

@@ -25,7 +25,7 @@ export function pastPricesOf(symbol: string, interval: VenueCandleInterval, bars
   const fromMs = bars[0]?.openMs ?? 0;
   return {
     symbol,
-    from: new Date(fromMs),
+    openAt: new Date(fromMs),
     at: bars.map(({ openMs }) => (openMs - fromMs) / stepMs).join(' '),
     open: bars.map(({ open }) => open).join(' '),
     high: bars.map(({ high }) => high).join(' '),

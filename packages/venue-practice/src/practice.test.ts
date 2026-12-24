@@ -770,7 +770,7 @@ describe('a position', () => {
     expect(told).toEqual([
       {
         symbol: 'BTC-PERP',
-        from: own[0]!.openAt,
+        openAt: own[0]!.openAt,
         at: '0 2',
         open: own.map((c) => f(c.openPrice)).join(' '),
         high: own.map((c) => f(c.highPrice)).join(' '),
