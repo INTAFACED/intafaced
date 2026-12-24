@@ -481,32 +481,46 @@ for (const phone of [false, true]) {
     await stop.fill('62000');
     await stop.blur();
     async function permit(name) {
-      const dialog = page
-        .getByRole('dialog', { name: /Short (Bitcoin|BTC)/i })
+      const sheet = page.getByRole('dialog').filter({ visible: true }).last();
+      const goal = sheet.getByRole('button', { name }).filter({ visible: true }).first();
+      const more = sheet
+        .getByRole('button', { name: /^(Allow trading|Agree to the fee|Allow stops|Open your wallet)(?:\s*↵)?$/i })
         .filter({ visible: true })
-        .last();
-      const goal = dialog.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
-      for (let i = 0; i < 7; i++) {
-        const more = dialog
-          .getByRole('button', { name: /^(Allow trading|Agree to the fee|Allow stops|Open your wallet)$/ })
-          .filter({ visible: true });
+        .first();
+      const ready = async (b) => (await b.isVisible()) && (await b.isEnabled({ timeout: 350 }).catch(() => false));
+      const sent = new Set();
+      for (let i = 0; i < 8; i++) {
+        await expect.poll(async () => (await ready(goal)) || (await ready(more)), { timeout: 32000 }).toBe(true);
+        if (await ready(goal)) return goal;
+        // A prior permission often arrives while the sheet scrolls to its action. Wait for the actual button.
+        if (
+          !(await more.click({ trial: true, timeout: 2000 }).then(
+            () => true,
+            () => false,
+          ))
+        )
+          continue;
+        if (await ready(goal)) return goal;
+        const prompt = await more.textContent({ timeout: 1500 }).catch(() => null);
+        if (prompt === null) continue;
+        expect(sent.has(prompt)).toBe(false);
+        try {
+          await more.click({ timeout: 3000 });
+          sent.add(prompt);
+        } catch (e) {
+          if (await more.isVisible()) throw e;
+        }
         await expect
           .poll(
             async () =>
-              (await goal.isEnabled({ timeout: 250 }).catch(() => false)) ||
-              (await more
-                .first()
-                .isEnabled({ timeout: 250 })
-                .catch(() => false)),
-            { timeout: 26000 },
+              (await ready(goal)) || !(await more.isVisible()) || (await more.textContent({ timeout: 500 }).catch(() => null)) !== prompt,
+            { timeout: 25000 },
           )
           .toBe(true);
-        if (await goal.isEnabled({ timeout: 200 }).catch(() => false)) return goal;
-        await more.first().click();
       }
       throw Error('the wallet did not finish');
     }
-    await (await permit('Review')).click();
+    await (await permit(/^Review(?:\s*↵)?$/i)).click();
     const hold = await permit(/^Hold to short BTC$/i);
     const words = await page.locator('body').innerText();
     const risk = words.split('\n').filter((l) => /slip|stop|reach|further|guarantee|at most|loss|beyond|lose/i.test(l));
@@ -544,5 +558,8 @@ for (const phone of [false, true]) {
       );
     log(layout + ' signed receipt', answer.join(' / '));
     await expect(page.getByText('BTC is closed', { exact: true })).toHaveCount(0);
+    const total = await line(page, 'Worth');
+    log(layout + ' worth', total);
+    expect(total).toContain('$999.89');
   });
 }

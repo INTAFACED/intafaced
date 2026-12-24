@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0]
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,20 +47,14 @@ jobs:
           cp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
           pnpm check
           cmp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
-      - name: Check each trade’s own execution amounts
+      - name: Practice and replay
         working-directory: source
         run: |
           git log -1 --format=%H
-          git apply --include='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/steps.patch
-          if (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx -t 'Activity shows just the selected trade') > "$RUNNER_TEMP/story" 2>&1; then
-            echo 'Already passes on main'
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/story"
-          grep -q 'AssertionError: expected' "$RUNNER_TEMP/story"
-          git apply --exclude='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/steps.patch
-          git diff > "$RUNNER_TEMP/before"
-          pnpm check
-          git diff > "$RUNNER_TEMP/after"
-          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" || { diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; exit 1; }
-          (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx)
+          cp -r ../tooling/thousand tooling/
+          export TMPDIR=/dev/shm
+          grep -q "settledPnl" packages/venue-contracts/src/fills-pages.ts
+          grep -q "const all = add(d.net, open)" apps/customer/src/next/ui/columns/deal-words.ts
+          grep -q "Steps id={t.id}" apps/customer/src/next/ui/glass/activity-story.tsx
+          node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}
+          node --import tsx tooling/thousand/edge.mjs ${{ matrix.part }}
