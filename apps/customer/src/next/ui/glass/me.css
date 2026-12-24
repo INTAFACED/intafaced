@@ -39,6 +39,12 @@
   height: 44px;
   padding: 0 14px !important;
 }
+.ph .me > button:has(.y-frozen) .me-name {
+  display: none;
+}
+.ph .me .y-frozen {
+  margin: 0;
+}
 .ph .me > button {
   background: none !important;
   box-shadow: none !important;

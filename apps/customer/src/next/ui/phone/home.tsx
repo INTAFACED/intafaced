@@ -446,7 +446,13 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
           Sign in
         </button>
       ) : (
-        <Me name={who?.name ?? null} known={!!who} leave={house.leave} out={house.out} />
+        <Me
+          name={who?.name ?? null}
+          known={!!who}
+          leave={house.leave}
+          out={house.out}
+          account={plug.person ? () => open({ k: 'account' }, -1) : null}
+        />
       )}
       <Drop on={tuner} set={tune} words={false} />
     </header>

@@ -73,6 +73,8 @@ describe('how safe an account is', () => {
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
     expect(security(facts(0, true)).asksForPasskey).toBe(false);
+    // and a frozen account lets nobody trade or change a lock, not even from its own unlocked device
+    expect(reach(facts(), true).flatMap(({ gets }) => gets)).toEqual(['see', 'see', 'see']);
   });
 
   // Catches: the whole mail address on a screen that somebody shares or films.
@@ -129,6 +131,49 @@ describe('a change to the account', () => {
     expect(sent).toHaveLength(1);
   });
 
+  // Catches: one wrong digit that ends the whole change, because the service had already taken the proof with it; and a second try sent with that used proof.
+  it('asks for the proof again after a wrong code, and then for the same code', async () => {
+    const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
+    const guid = (n: number) => `018f3b7a-0000-7000-8000-00000000000${n}`;
+    let takes = 0;
+    const {
+      sent,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid(++takes), totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid(takes) } };
+      if (path === 'totpManage.disable')
+        return takes === 1
+          ? { ok: false, reason: 'refused', code: 'auth.mfa_invalid', message: 'no' }
+          : { ok: true, data: { disabled: true } };
+      return { ok: true, data: {} };
+    });
+    const first = asked(await run({ do: 'remove way in', id: 'authenticator' })),
+      code = asked(await prove(first, { with: 'authenticator', code: '111111' })),
+      again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
+    expect(again.because).toBeTruthy();
+    const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
+    expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });
+    const tries = sent.filter(({ path }) => path === 'totpManage.disable').map(({ input }) => input);
+    expect(tries.map(({ stepUpApprovalId }) => stepUpApprovalId)).toEqual([guid(1), guid(2)]);
+    expect(new Set(tries.map(({ clientRequestId }) => clientRequestId)).size).toBe(2);
+  });
+
+  // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.
+  it('renews the password over the mail, and sends a code only when it is asked for', async () => {
+    const { sent, do: run, prove, again, over } = orders(facts(0, false, true));
+    const ask = asked(await run({ do: 'renew password', next: 'a long new password' }));
+    expect(ask).toMatchObject({ good: ['mailed code'], sentTo: 'so•••@example.com' });
+    await again(ask);
+    const mails = () => sent.filter(({ path }) => path === 'auth.requestPasswordReset');
+    expect(mails()).toHaveLength(2);
+    expect(await prove(ask, { with: 'mailed code', code: '123456' })).toMatchObject({ result: 'done' });
+    expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'a long new password' });
+    over(asked(await run({ do: 'renew password', next: 'a long new password' })));
+    expect(mails()).toHaveLength(3);
+  });
+
   // Catches: a proof that lies open on a screen for an hour and still freezes or opens something.
   it('takes no proof that came too late', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-24T10:00:00Z') });
@@ -170,12 +215,15 @@ describe('what happened while somebody was away', () => {
   // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
-      title: 'BTC: order filled',
-      words: 'Bought 0.00125 BTC at 96,250.5.',
+      title: 'Bought 0.00125 BTC',
+      words: 'Your order filled at 96,250.5.',
       about: 'order',
       market: 'BTC-PERP',
     });
-    expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' }).title).toBe('BTC: stop hit');
+    expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' })).toMatchObject({
+      title: 'BTC: stop hit',
+      words: 'Sold 1 BTC at 90,000.',
+    });
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
   });

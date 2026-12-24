@@ -59,7 +59,7 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
     }),
     standing: open,
     security: mine((get) => map(get(facts), security)),
-    reach: mine((get) => map(get(facts), reach)),
+    reach: mine((get) => all([get(facts), get(reads.freeze.now)] as const, (f, { frozen }) => reach(f, frozen))),
     devices: mine((get) => all([get(reads.sessions.now), get(reads.trusted.now)] as const, devices)),
     happened: mine((get) => map(get(reads.log.now), happened)),
     keys: mine((get) =>

@@ -31,7 +31,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, pageAt, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -43,7 +43,7 @@ import { WouldIs, wouldOf } from './would.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import './palette.css';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -74,6 +74,12 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+        [
+          'account',
+          'Your account',
+          'security safe devices password notices notifications settings profile who is signed in',
+          { k: 'account' },
+        ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
     const c = new Command(plug, {
@@ -86,11 +92,13 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       money: (draft) => to({ k: 'suremoney', draft }),
       sale: (ask) => to({ k: 'suresell', ask }),
       told: (words, good) => to({ k: 'told', words, good }),
+      person: (act) => to({ k: 'account', act }),
       visit: (v) => {
         if (v.market) to(coinOf(plug, v.market));
         else if (looking) return;
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
+        else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else now.current.away?.(v);
       },
     });
@@ -164,6 +172,7 @@ const ABOUT: Record<string, readonly [string, string]> = {
   wallet: ['wallet', 'The coins and dollars that only you can move.'],
   buy: ['in', 'Pick a coin, say how much.'],
   desk: ['chart', 'The full trading desk.'],
+  account: ['person', 'How safe it is, who is signed in, and what happened.'],
   home: ['go', 'What you have, what needs you, what comes next.'],
 };
 /** What it is written as, and at which place when two things carry its name. */

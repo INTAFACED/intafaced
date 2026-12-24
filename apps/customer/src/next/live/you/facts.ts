@@ -104,7 +104,8 @@ export const hiddenMail = (address: string): string => {
 
 const LOCK = { authenticator: 'Your authenticator', passkey: 'Your passkey' } as const;
 /** The worst first. A second step stops both the password and the mail. Without it whoever has either is in, and may add a way in of their own. */
-export function reach(f: InSecurity): readonly Reach[] {
+/** `frozen`: then whoever got in can look and do nothing else. */
+export function reach(f: InSecurity, frozen = false): readonly Reach[] {
   const second = secondStep(f),
     stops = second ? LOCK[second] : null,
     close: Reach['close'] = second
@@ -136,6 +137,8 @@ export function reach(f: InSecurity): readonly Reach[] {
     stops: factor,
     close: null,
   });
+  if (frozen)
+    return all.map((one) => (one.gets.length > 1 ? { ...one, gets: ['see'], stops: 'The freeze', close: null } : { ...one, close: null }));
   return all;
 }
 
