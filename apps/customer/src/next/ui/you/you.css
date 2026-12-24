@@ -443,14 +443,13 @@
   min-height: 28px;
 }
 .you.phone .y-row {
-  padding: 0 var(--y-pad);
+  padding: 4px var(--y-pad);
   border-radius: 0;
   & .name small {
     display: block;
     margin: 0;
     line-height: 15px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 }
 /* On a page of its own a line stands under the sentence above it, and a long one takes two lines. */
