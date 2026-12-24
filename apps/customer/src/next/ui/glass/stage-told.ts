@@ -51,6 +51,14 @@ const nameOf = (a: Asset): string => a.name ?? a.symbol,
   ACTIVITY = ['Open Activity', { k: 'activity' }] as const satisfies readonly [string, Page];
 const sum = (all: readonly (number | Dec | null | undefined)[]): number => all.reduce<number>((n, x) => n + Number(x ?? 0), 0),
   some = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** The first trades of a sum in at most `most` lines, the last of them what the others come to, so that the lines are all that the title counts. */
+function upTo<T>(most: number, all: readonly T[], line: (x: T) => Line, of: (x: T) => number | Dec): Line[] {
+  const cut = all.length > most ? most - 1 : all.length;
+  return [
+    ...all.slice(0, cut).map(line),
+    ...(cut < all.length ? [gain(`${all.length - cut} more trades`, sum(all.slice(cut).map(of)))] : []),
+  ];
+}
 
 // ---------------------------------------------------------------- the time that was named
 interface Span {
@@ -558,7 +566,12 @@ function lists(plug: Plug, t: string): Asked | null {
       of.length
         ? `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`
         : `You have no ${down ? 'losing' : up ? 'winning' : 'open'} trade`,
-      of.slice(0, 6).map((p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, p.profit)),
+      upTo(
+        6,
+        of,
+        (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, p.profit),
+        (p) => p.profit,
+      ),
       ['What comes next', { k: 'next' }],
     );
   }
@@ -684,7 +697,12 @@ function funding(plug: Plug, t: string): Asked | null {
     daily
       ? `Funding ${v < 0 ? 'costs' : 'brings'} you ${usd(Math.abs(v), false)} a day, at the rate of now`
       : `The next funding is in ${long(next - Date.now())}, ${usd(v)}`,
-    all.slice(0, 6).map((x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount)),
+    upTo(
+      6,
+      all,
+      (x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount),
+      (x) => (daily ? x.c.day : x.c.amount),
+    ),
     ['What comes next', { k: 'next' }],
   );
 }
@@ -815,10 +833,12 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         text: p.side === 'long' ? `up to ${usd(p.value, false)}` : 'no limit',
         good: false,
       })),
-      ...[...held]
-        .sort((x, y) => at(x)! - at(y)!)
-        .slice(0, coins ? 4 : 5)
-        .map((p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!)),
+      ...upTo(
+        Math.max(3, 7 - dark.length - partly.length - bare.length - guarded.length - (coins ? 1 : 0)),
+        [...held].sort((x, y) => at(x)! - at(y)!),
+        (p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!),
+        (p) => at(p)!,
+      ),
       ...guarded.map((x) => {
         const name = `${x.asset} you own, to its stop`;
         return x.value === null ? says(name, 'not known') : gain(name, toPixel(toStop(x)));
