@@ -1,6 +1,7 @@
 import { abs, compare, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { AddressReader, RealCoins, RealFill, RealFunding, RealLines, RealPoint } from '@intafaced/address-reader';
 import { COPIED, type AccountCopyPast, type UserVenueFill, type UserVenueFundingPayment } from '@intafaced/venue-contracts';
+import { hourOf } from './account.js';
 import { coinSymbol } from './coins.js';
 import { DOLLAR, OWNABLE } from './copy.js';
 import { ASSET } from './engine.js';
@@ -25,7 +26,8 @@ export interface Past {
 export interface Unread {
   readonly no: number;
   readonly address: string;
-  readonly copiedAt: Date;
+  /** When it was read. Up to here it happened there, and from here on it happens on the copy, however long the person took for their yes. */
+  readonly at: Date;
   /** What the copy was worth when it opened, and what it counted as made then. The line from before ends there. */
   readonly begins: { readonly value: Amount; readonly pnl: Amount } | null;
 }
@@ -103,15 +105,15 @@ export class AccountPasts {
     }
   }
 
-  private async read({ no, address, copiedAt, begins }: Unread): Promise<Past> {
-    const since = copiedAt.getTime() - FUNDING_DAYS * DAY_MS;
+  private async read({ no, address, at, begins }: Unread): Promise<Past> {
+    const since = at.getTime() - FUNDING_DAYS * DAY_MS;
     const [points, fills, coins, funding] = await Promise.all([
       this.reads.points(address),
       this.reads.fills(address),
       this.reads.coins(),
       this.reads.funding(address, since),
     ]);
-    return pastOf({ points, fills, coins, funding }, { copiedAt, begins, cloidOf: (id) => this.deps.cloidOf(no, id) });
+    return pastOf({ points, fills, coins, funding }, { at, begins, cloidOf: (id) => this.deps.cloidOf(no, id) });
   }
 }
 
@@ -126,10 +128,10 @@ const when = (ms: number | null): Date | null => (ms === null ? null : new Date(
 
 export function pastOf(
   { points, fills, coins, funding }: RealPast,
-  into: Pick<Unread, 'copiedAt' | 'begins'> & { readonly cloidOf: (orderId: string) => string },
+  into: Pick<Unread, 'at' | 'begins'> & { readonly cloidOf: (orderId: string) => string },
 ): Past {
-  const until = into.copiedAt.getTime();
-  const before = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs < until);
+  const until = into.at.getTime();
+  const before = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs <= until);
   const listed = before(fills.lines);
   const made = listed.flatMap((fill): UserVenueFill[] => {
     const pair = coins.pairs.get(fill.coin);
@@ -155,17 +157,20 @@ export function pastOf(
       },
     ];
   });
-  const paid = before(funding.lines).map((one): UserVenueFundingPayment => ({
-    paymentId: `${COPIED}${one.coin}:${one.atMs}`,
-    symbol: symbolOf(one.coin),
-    side: one.size < ZERO ? 'short' : 'long',
-    size: abs(one.size),
-    markPrice: null,
-    rate: one.rate,
-    amount: one.amount,
-    asset: ASSET,
-    periodAt: new Date(one.atMs),
-  }));
+  // The copy pays for every full hour after the one it was read in (`fundedThrough`), so exactly those hours are left out here.
+  const paid = funding.lines
+    .filter(({ atMs }) => hourOf(atMs) <= hourOf(until))
+    .map((one): UserVenueFundingPayment => ({
+      paymentId: `${COPIED}${one.coin}:${one.atMs}`,
+      symbol: symbolOf(one.coin),
+      side: one.size < ZERO ? 'short' : 'long',
+      size: abs(one.size),
+      markPrice: null,
+      rate: one.rate,
+      amount: one.amount,
+      asset: ASSET,
+      periodAt: new Date(one.atMs),
+    }));
   return {
     told: {
       state: 'here',

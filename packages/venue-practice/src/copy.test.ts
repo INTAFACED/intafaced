@@ -544,3 +544,47 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   await cleared(w, who, await view(w, who), true);
   expect((await w.venue.fills(who.account, all, true)).value).toEqual([]);
 });
+
+// Catches: what happened there between the reading and a late yes told as well, so an hour of funding counts twice and a trade that is open here has ended.
+it('the past ends at the reading, also when the yes comes minutes later', async () => {
+  const [read, hour] = [Date.parse('2026-12-22T10:58:00Z'), Date.parse('2026-12-22T11:00:00Z')];
+  const paid = (atMs: number) => ({ coin: 'BTC', size: a('0.1'), rate: a('0.0000125'), amount: a('-0.12'), atMs });
+  const closing: RealFill = {
+    id: '1',
+    orderId: '91',
+    coin: 'BTC',
+    side: 'sell',
+    price: a('99000'),
+    size: a('0.1'),
+    before: a('0.1'),
+    made: a('300'),
+    taker: true,
+    fee: a('4.4'),
+    feeCoin: 'USDC',
+    atMs: read + 60_000,
+  };
+  const from = {
+    ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })], atMs: read })),
+    fills: async () => ({ fromMs: null, lines: [closing] }),
+    funding: async () => ({ fromMs: null, lines: [paid(hour - 3_600_000 + 20), paid(hour + 20)] }),
+  };
+  const w = start(from);
+  const who = person('late');
+  w.now = read;
+  await send(w, who, market('buy', { amount: '0.01', price: '101000' }));
+  const asked = await pasted(w, who);
+  w.now = hour + 90_000;
+  w.rates.push({ timeMs: hour + 12, rate: '0.0000125', premium: null });
+  w.opens.push({ openMs: hour, open: '100000', high: '1', low: '1', close: '1', volume: '1' });
+  w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+  await allowed(w, who, asked);
+  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 0 }));
+  await vi.waitFor(async () => {
+    w.venue.tick();
+    await w.venue.settleFunding();
+    const hours = (await w.venue.fundingPayments(who.account, new Date(0), true)).value.map(({ periodAt }) =>
+      periodAt.toISOString().slice(11, 16),
+    );
+    expect(hours).toEqual(['10:00', '11:00']);
+  });
+});

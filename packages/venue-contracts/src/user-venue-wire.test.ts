@@ -67,7 +67,8 @@ describe('user-venue wire', () => {
       ],
       coins: [{ coin: 'BTC', size: n('0.01'), worth: n('450') }],
     };
-    const copy: AccountCopyMade = { ...source, elsewhere: null, reading: '1-1', copiedAt: at, positions: 2, orders: 2, coins: 1 };
+    const past = { state: 'here', trades: 1612, tradesFrom: at, fundingFrom: null, left: 3 } as const;
+    const copy: AccountCopyMade = { ...source, elsewhere: null, reading: '1-1', copiedAt: at, positions: 2, orders: 2, coins: 1, past };
     const reading = { id: '1-1', state: 'done', ahead: 0, failure: null, byKey: false, others: [], found } as const;
     const answer: UserVenueAccountCopy = { reading, stands: '3', traded: false, copy, refused: null };
     const books: readonly BorrowedBook[] = [{ id: 'b', worth: n('281000'), trades: 5, markets: ['BTC-PERP'], noStop: 2 }];

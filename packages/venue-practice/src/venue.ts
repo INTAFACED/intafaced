@@ -289,7 +289,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           missing: () =>
             this.store
               .withoutPast<KeptCopy>()
-              .flatMap(({ no, body: { address, copiedAt }, begins }) => (address === null ? [] : [{ no, address, copiedAt, begins }])),
+              .flatMap(({ no, body: { address, at }, begins }) => (address === null ? [] : [{ no, address, at, begins }])),
           keep: (no, past) => this.store.keepPast(no, past),
           cloidOf: (no, id) => this.copiedOrder(no, id),
           warn: (message) => options.warn?.(message),
