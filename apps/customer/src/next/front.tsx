@@ -33,7 +33,8 @@ const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 }
 const NARROW = 600;
 /** How long the page that stands has the line and the processor for itself. */
 const NEXT_MS = 4_000;
-const PHONE_PAGE = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
+/** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
+const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
 const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
 const productOf = (at: Visit): Product => (at.room === 'door' ? 'door' : small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');

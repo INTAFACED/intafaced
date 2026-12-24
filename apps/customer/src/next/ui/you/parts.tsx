@@ -65,9 +65,9 @@ export function Safe({ go }: { go: Go }): JSX.Element {
 // ---------------------------------------------------------------- how far a stranger gets
 
 const STOPS: readonly (readonly [Gain, string, string])[] = [
-    ['see', 'Sees everything', 'sees everything'],
-    ['change sign-in', 'Changes your locks', 'changes your locks'],
-    ['trade', 'Trades', 'trades'],
+    ['see', 'Can see everything', 'can see everything'],
+    ['change sign-in', 'Can change sign-in', 'can change how you sign in'],
+    ['trade', 'Can trade', 'can trade'],
   ],
   OF: Partial<Record<Reach['of'], MarkOf>> = { mail: 'mail', password: 'word', device: 'laptop' };
 const holds = (r: Reach, got: number): string =>
@@ -88,9 +88,14 @@ export function Stranger(): JSX.Element | null {
   return (
     <div className="y-far">
       <header>
-        <h2>What a stranger could do with</h2>
+        <span>
+          <h2>What a stranger could do with</h2>
+          <span className="y-key" aria-hidden>
+            <i className="got" /> Yes <i /> No <i className="held" /> Stopped here
+          </span>
+        </span>
         {STOPS.map(([k, w]) => (
-          <small key={k}>{w}</small>
+          <small key={k}>{w.replace('-', '\u2011')}</small>
         ))}
       </header>
       {all.map((r) => {
