@@ -2,12 +2,12 @@
 import { test, expect } from './journey.mjs';
 import { partnerMainBalance, partnerBookMoves, holdAtPartner, fundAtPartner } from './partner.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
-import { chainRpc, chainUsd, mineBlocks } from './chain-node.mjs';
+import { chainRpc, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueForThisFile, venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
@@ -91,6 +91,14 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   expect(await partnerBookMoves(user)).toEqual(moves);
   expect(walletInPage.sends.length).toBe(0);
   for (const box of await panel.getByRole('checkbox').all()) await box.check();
+  // The wallet handles the second leg as soon as the partner pays it. Read the chain at that handoff, before the signed deposit can leave.
+  let inWallet;
+  walletInPage.beforeNextSend(
+    () => true,
+    async () => {
+      inWallet = await chainUsd(owner);
+    },
+  );
   const transfers = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().includes('ownMoves.toWallet')) transfers.push(r);
@@ -101,13 +109,8 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const first = await nextCode(totp, auth.secret, auth.step);
   await code.fill(first.code);
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  const sign = page.getByRole('button', { name: /^(Sign it|Go on)$/ });
-  await expect(sign).toBeEnabled(wait);
-  await sign.click();
   await expect.poll(async () => toUnits(await partner()), wait).toBe(toUnits('400'));
-  await expect.poll(() => chainUsd(owner), wait).toBe(initial + 600_000_000n);
-  await expect(sign).toBeEnabled(wait);
-  await sign.click();
+  await expect.poll(() => inWallet, wait).toBe(initial + 600_000_000n);
   await expect.poll(() => walletInPage.sends.length, wait).toBe(1);
   await mineBlocks(2);
   await expect.poll(trading, { timeout: 60_000 }).toBe(toUnits('600'));
@@ -118,6 +121,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const deposited = await chainRpc('eth_getTransactionReceipt', [sent.hash]);
   expect(deposited.status).toBe('0x1');
   expect(deposited.from.toLowerCase()).toBe(owner);
+  expect(await chainTransfers(sent.hash)).toMatchObject([{ token: TOKEN_USD.address, value: 600_000_000n }]);
   const after = await partnerBookMoves(user);
   expect(after).toHaveLength(moves.length + 1);
   expect(toUnits(after.at(-1).amount)).toBe(toUnits('600'));
