@@ -1,0 +1,132 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 7895c076..ae75e56c 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -1,6 +1,9 @@
+ {
+   "permissions": {
+-    "allow": ["mcp__github__merge_pull_request", "mcp__claude-code-remote__add_repo"]
++    "allow": [
++      "mcp__github__merge_pull_request",
++      "mcp__claude-code-remote__add_repo"
++    ]
+   },
+   "hooks": {
+     "SessionStart": [
+@@ -9,8 +12,8 @@
+         "hooks": [
+           {
+             "type": "command",
+-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] && command -v intafaced-services >/dev/null && intafaced-services || true",
+-            "timeout": 120
++            "command": "bash \"$CLAUDE_PROJECT_DIR/.replay/start.sh\" || true",
++            "timeout": 900
+           }
+         ]
+       }
+@@ -27,6 +30,18 @@
+           }
+         ]
+       }
++    ],
++    "Stop": [
++      {
++        "hooks": [
++          {
++            "type": "command",
++            "command": "[ -f /opt/replay/stop.sh ] && bash /opt/replay/stop.sh || true",
++            "timeout": 900
++          }
++        ]
++      }
+     ]
+-  }
+-}
++  },
++  "effortLevel": "xhigh"
++}
+\ No newline at end of file
+diff --git a/services/svc-trade/src/venue/agent-orders.test.ts b/services/svc-trade/src/venue/agent-orders.test.ts
+index de99a3e6..1f907eb4 100644
+--- a/services/svc-trade/src/venue/agent-orders.test.ts
++++ b/services/svc-trade/src/venue/agent-orders.test.ts
+@@ -57,6 +57,8 @@ const VALUES = parseAgentAccountValues({
+   TRADE_AGENT_MAX_ORDER_NOTIONAL: '1000',
+   TRADE_AGENT_WORST_PRICE_BPS: '200',
+   TRADE_AGENT_MARKETS: 'BTC-USDC,BTC-PERP',
++  TRADE_AGENT_MAX_LEVERAGE: '5',
++  TRADE_AGENT_MAX_DAILY_LOSS: '100',
+ });
+ 
+ let n = 0;
+@@ -422,6 +424,70 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
+     });
+   });
+ 
++  // Catches: the assistant's daily loss limit trapping a person in a losing position by refusing the order that closes it.
++  it('#16480: at the daily loss limit an opening order is refused, and one that only closes fills', async () => {
++    const { account, keyId, sub } = await connected();
++    const me = assistant(keyId);
++    const approval = {
++      owner,
++      subAccount: sub.subAccount,
++      signer: { role: 'owner' as const, address: owner },
++      intent: { kind: 'approve_builder_fee' as const, builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') },
++      actionKey: `approve:${account.accountId}:builder`,
++    };
++    const { prepared } = await door.prepare(person, approval);
++    await door.submit(person, approval.actionKey, await sign(prepared));
++    const perp = (clientOrderId: string, more: Record<string, unknown>) => ({
++      clientOrderId,
++      symbol: 'BTC-PERP',
++      type: 'market',
++      amount: '0.0008',
++      timeInForce: 'IOC',
++      ...more,
++    });
++    const open = (id: string, leverage = '2') => perp(id, { side: 'buy', price: '60100', leverage });
++    const close = (id: string, amount = '0.0008') => perp(id, { side: 'sell', price: '59900', reduceOnly: true, amount });
++    await orders.place(me, open('open-1'));
++    await orders.place(me, buy('spot-1', '0.0005'));
++    await accounts.setLimits(person, account.accountId, { maxDailyLoss: '0.0001', maxOrderNotional: '50', maxLeverage: '2' });
++
++    const refusals = {
++      long: await refusedAs(orders.place(me, open('open-2'))),
++      short: await refusedAs(orders.place(me, perp('open-3', { side: 'sell', price: '59900', leverage: '2' }))),
++      spotBuy: await refusedAs(orders.place(me, buy('spot-2', '0.0002'))),
++      copyBuy: await refusedAs(
++        orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
++          symbol: 'BTC-USDC',
++          side: 'buy',
++          amount: a('0.0002'),
++          price: a('60100'),
++          timeInForce: 'IOC',
++        }),
++      ),
++    };
++    for (const [door_, e] of Object.entries(refusals)) {
++      expect([e.code, e.status], door_).toEqual(['agents.daily_loss_cap_reached', 422]);
++      expect(e.message, door_).toMatch(/your daily-loss cap for this assistant is 0\.0001/);
++    }
++    expect((await refusedAs(orders.place(me, close('close-big', '0.001')))).code).toBe('agents.order_size_cap_exceeded');
++    expect((await refusedAs(orders.place(me, open('open-4', '3')))).code).toBe('agents.leverage_cap_exceeded');
++
++    const closed = await orders.place(me, close('close-1'));
++    expect([closed.state, closed.order?.filled]).toEqual(['accepted', a('0.0008')]);
++    expect((await sim.positions(sub)).value).toEqual([]);
++
++    const sold = await orders.place(me, { ...buy('spot-3', '0.0002', '59900'), side: 'sell' });
++    expect([sold.state, sold.order?.filled]).toEqual(['accepted', a('0.0002')]);
++    const copySold = await orders.placeOnAccount(person, account.accountId, `copy.flatten:${uuid('c0')}`, {
++      symbol: 'BTC-USDC',
++      side: 'sell',
++      amount: a('0.0002'),
++      price: a('59900'),
++      timeInForce: 'IOC',
++    });
++    expect([copySold.state, copySold.order?.filled]).toEqual(['accepted', a('0.0002')]);
++  });
++
+   it('#9: confined() is true for an API key ever connected to an agent account of its own person, and stays true after the connection ends', async () => {
+     const { keyId } = await connected();
+     expect(await orders.confined(assistant(keyId))).toBe(true);

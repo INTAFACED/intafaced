@@ -1,0 +1,16 @@
+2026-12-24T02:48:35.991Z
+CREATE ROLE
+CREATE DATABASE
+intafaced-services: postgres up (intafaced_test schemas 14/14), redis PONG, nats up, chains 8545 up, 8546 up
+
+  ✖ Direct push to main refused.
+
+    main is always deployable and changes reach it through a reviewed PR
+    (CONTRIBUTING.md §1).
+
+    Instead:
+      git switch -c feat/your-change
+      git push -u origin feat/your-change
+      gh pr create --fill
+
+error: failed to push some refs to '/opt/origin.git'
