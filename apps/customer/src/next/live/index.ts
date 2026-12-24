@@ -20,8 +20,8 @@ import { createDaily } from './daily';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
-import * as money from './money';
 import { createLasts, type Counted } from './lasts';
+import { createDay } from './markets/day';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
@@ -140,7 +140,7 @@ const typed: SayDeps = {
   account: account.account,
   positions: account.positions,
   orders: account.orders,
-  holdings: money.holdings,
+  holdings: account.holdings,
   watchlist,
   setting: (id) => orders.seen(id)?.leverage ?? null,
   lastRisk: () => {
@@ -237,6 +237,7 @@ const waiting = createWaits({
   from: [orders.looks],
 });
 const LATER = 'Not read here yet.';
+const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
 const plug: Plug = {
@@ -254,10 +255,10 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
-  account: money.ownAccount,
+  account: account.account,
   worth: (range, of) => (of === 'everything' ? EVERYTHING : account.worth(range)),
   change: () => CHANGE,
-  holdings: money.holdings,
+  holdings: account.holdings,
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,
@@ -284,7 +285,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts }),
+  daily: createDaily({ userId, lists, alerts, ...day.part }),
   review: (draft) => lasting.beside(draft, waiting.review(draft)),
   send: (reviewed) =>
     waiting.send(reviewed).then((answer) => {
@@ -300,7 +301,7 @@ const CHANGE = never<never>(LATER);
 export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [startWallet(), access.start(), orders.start(), waiting.start()];
+  const stops = [startWallet(), access.start(), orders.start(), waiting.start(), day.start()];
   return {
     plug,
     stop() {

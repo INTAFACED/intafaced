@@ -167,7 +167,7 @@ export const me = derive((get) => {
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
 
-export const madeWallet = (user: string) =>
+const madeWallet = (user: string) =>
   read(
     `next-made-wallet:${user}`,
     async (signal) => {

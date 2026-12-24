@@ -1,4 +1,3 @@
-import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, decOrNull, ratio, str, sub, sumOf, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
@@ -20,8 +19,10 @@ import type {
 } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
+import { PAR_ASSETS } from '../../features/money/screen/standing';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
+import { quotes } from './market';
 import { exitTold, type Trade } from './figures';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
@@ -48,6 +49,9 @@ export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = 
     return get(userId) === null ? SIGN_IN : NO_WALLET;
   };
 }
+
+/** Coins that count as one dollar, as Money counts them. */
+const PAR = PAR_ASSETS;
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 const since = new Date(Date.now() - WEEK_MS).toISOString();
@@ -104,7 +108,7 @@ export const placed = own(
   },
   SLOW_MS,
 );
-export const arrivals = own(
+const arrivals = own(
   (one) => `next-arrivals:${one}`,
   (from, one, signal) => from.arrivals(one, signal),
   SLOW_MS,
@@ -117,12 +121,12 @@ const terms = perKey((asset) =>
     TERMS_MS,
   ),
 );
-export const withdrawals = own(
+const withdrawals = own(
   (one) => `next-withdrawals:${one}`,
   (_from, one, signal) => createVenueAccountApi(api.read()).withdrawals(one, signal),
   SLOW_MS,
 );
-export const deposits = own(
+const deposits = own(
   (one) => `next-deposits:${one}`,
   (_from, one, signal) => createVenueAccountApi(api.read()).deposits(one, signal),
   SLOW_MS,
@@ -159,29 +163,20 @@ export const who = live<Who>(
 
 // ---------------------------------------------------------------- the account
 
-/** What lies in the exchange's vaults: beside the account, and in none of its figures. */
-export const vaults = own(
-  (one) => `next-vaults:${one}`,
-  async (from, one, signal) => {
-    const now = await from.vaultHoldings(one, signal);
-    if (now.ok)
-      return {
-        ok: true,
-        data: {
-          value: now.data.value.positions.map(({ asset, equity }) => ({ asset: coinName(asset), amount: equity })),
-          asOf: now.data.asOf,
-        },
-      };
-    return now.code?.endsWith('not_offered') ? { ok: true, data: { value: [], asOf: new Date().toISOString() } } : now;
-  },
-  TERMS_MS,
-);
-/** What the trading account is worth in dollars, open profit included. Null: the exchange gives no such figure for this kind of account. */
-export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' | 'whole'>): string | null =>
-  whole === undefined ? equity : whole.known ? whole.value : null;
+/** Dollars on their way in or out of the trading account; null while either side is not known. */
+function movingNow(get: Get): { in: string; out: string } | null {
+  const [coming, going] = [deposits(get), withdrawals(get)];
+  if (!has(coming) || !has(going)) return null;
+  const total = (rows: readonly { asset: string; amount: string }[]) =>
+    str(sumOf(rows.filter((one) => PAR.has(one.asset)).map((one) => dec(one.amount) ?? ZERO)));
+  return {
+    in: total(coming.value.filter((one) => one.status === 'confirming')),
+    out: total(going.value.filter((one) => one.status === 'pending')),
+  };
+}
 
 /** What may leave today, by the rule Money itself uses: what the venue says, or what lies free less what a withdrawal costs. */
-export function withdrawable(get: Get, now: VenueAccountSummary): string | null {
+function withdrawable(get: Get, now: VenueAccountSummary): string | null {
   if (now.withdrawable !== undefined) return now.withdrawable;
   const [rows, cost] = [balances(get), terms(now.asset)(get)];
   if (!has(rows) || !has(cost) || !cost.value.fee.known) return null;
@@ -202,14 +197,16 @@ function lastDay({ pnl, accountValue }: VenueAccountHistory): Account['today'] {
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const day = historyOf(get, 'day');
+    const moving = movingNow(get);
     const leaves = withdrawable(get, now);
     return {
-      equity: worthNow(now) ?? now.equity,
+      equity: now.equity,
       free: now.free,
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
       today: has(day) ? lastDay(day.value) : null,
+      ...(moving ? { moving } : {}),
       ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
     };
   }),
@@ -503,3 +500,28 @@ export const events: Live<readonly Event[]> = live(whose, (get) =>
     ]),
   ),
 );
+
+// ---------------------------------------------------------------- holdings
+
+/** What lies in the trading account. The coins in the wallet itself aren't in it yet: `where` says so on every row. */
+export const holdings: Live<readonly Holding[]> = live(whose, (get) => {
+  const prices: Known<Readonly<Record<string, { mark: string; change24h: string | null }>>> = get(quotes);
+  const priced = prices.is === 'known' || prices.is === 'old' ? prices.value : {};
+  return map(balances(get), (rows) =>
+    rows.map((one): Holding => {
+      const market = priced[`${one.asset}-USDC`];
+      const price = PAR.has(one.asset) ? '1' : (market?.mark ?? null);
+      const amount = dec(one.total);
+      const at = dec(price);
+      return {
+        asset: one.asset,
+        name: null,
+        amount: one.total,
+        price,
+        value: amount === null || at === null ? null : positionValue({ size: one.total, markPrice: price! }),
+        change24h: market?.change24h ?? null,
+        where: 'trading',
+      };
+    }),
+  );
+});

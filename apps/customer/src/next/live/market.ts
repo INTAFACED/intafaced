@@ -17,7 +17,7 @@ import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Qu
 import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
 import { dayRange, figuresAt, joined, queue, slippageBps } from './figures';
-import { has, live, map, perKey, type Answer, type Get } from './store';
+import { derive, has, live, map, perKey, type Answer, type Get } from './store';
 
 /** As many rows as the desk has room for on a large screen. */
 const BOOK_DEPTH = 20;
@@ -94,6 +94,12 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined): Market
   };
 }
 
+/** Practice trades at the real market's prices, and a test network at its own: the same two worlds as `plug.mode`. */
+export const prices = derive((get): 'real' | 'test' => {
+  const now = get(states);
+  return has(now) && now.value.value.venue.practice === true ? 'real' : 'test';
+});
+
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
   const own = ownListing(get);
@@ -156,7 +162,7 @@ const QUARTER_MS = 15 * 60_000;
 /** The candles of the last day: where the venue doesn't say the day's high and low, they do. */
 const quarters = perKey((symbol) => candleRead(symbol, '15m'));
 
-const asKnown = <T>(one: Known<T>): Answer<T> => {
+export const asKnown = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known') return { value: one.value, at: one.at };
   if (one.is === 'old') return { value: one.value, at: one.at, late: true };
   return one.is === 'loading' ? { missing: 'loading' } : { missing: 'unread', why: one.why };
