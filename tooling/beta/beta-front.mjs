@@ -690,10 +690,10 @@ function tryOf(dir, headers) {
   return found && { ...found, opened: opened ?? '' };
 }
 
-/** A narrow tab on the left edge, inside the margin every screen keeps there: along the bottom it covered the phone's own bar. */
+/** A narrow tab on the left edge, inside the margin every screen keeps there (13 px on the new desk, which draws at 85%): along the bottom it covered the phone's own bar. */
 function tryPage({ name, site, front }) {
   const cut = 'overflow:hidden;text-overflow:ellipsis';
-  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/20px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/15px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
   try {
     const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
     return front ? html.replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_FRONT_PATH}"></script>`) : html;
