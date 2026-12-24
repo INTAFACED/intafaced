@@ -179,6 +179,27 @@ describe('where money is that moves', () => {
     ]);
     expect(peopleOf(all)).toEqual([]);
 
+    // Catches: "Received $1.29" for the end of a person's own withdrawal, because an earlier one took the arrival of a later one that cost a cent
+    // less, or because one that went to somebody else took it. As on Hyperliquid's own test network on 24 Dec 2026.
+    const minutes = (n: number) => n / 1440;
+    const [first, other, second, third] = [
+      out(1, '1.49'),
+      out(1 - minutes(20), '1.5'),
+      out(1 - minutes(40), '1.49'),
+      out(1 - minutes(60), '1.5'),
+    ];
+    const seen = movedOf({
+      ...none,
+      departed: [third, second, other, first],
+      passed: [made(1 - minutes(60.2), '1.3', 'k'), made(1 - minutes(40.2), '1.29', 'j'), made(1 - minutes(0.2), '1.29', 'i')],
+    });
+    expect(seen.map((one) => [one.id, one.kind, one.amount, one.proof?.value])).toEqual([
+      [third.departureId, 'own', '1.3', hash('k')],
+      [second.departureId, 'own', '1.29', hash('j')],
+      [other.departureId, 'out', '-1.5', undefined],
+      [first.departureId, 'own', '1.29', hash('i')],
+    ]);
+
     // nothing came: it went to another address, and nobody says to which
     const gone = movedOf({ ...none, departed, passed: [made(1.39, '150', 'd'), passed('in', 'USDC', '1.29', 0.99, hash('e'))] });
     expect(gone.filter((one) => one.kind === 'out')).toMatchObject([
