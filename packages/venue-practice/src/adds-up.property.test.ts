@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import { a, BTC, exit, f, heldFrom, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
 
 /** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {
@@ -31,8 +31,10 @@ interface Held {
 }
 
 /**
- * What the account must hold by its own records, added up without the engine: start + profit - fees + funding + what was covered - what
- * was taken + what came in - what went out. A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
+ * What the account must hold by its own records, added up without the engine: start + what its trades brought and cost - fees + funding +
+ * what was covered - what was taken + what came in - what went out, with what the open positions cost on top. The result that a trade names
+ * is never used: like Hyperliquid's it is counted from a cut entry price. A coin trade counts by its own fill: price times size in dollars,
+ * and the fee where it was paid.
  */
 function byTheRecords(w: World, no: number): Held {
   const db = new DatabaseSync(w.copy(), { readOnly: true });
@@ -40,10 +42,12 @@ function byTheRecords(w: World, no: number): Held {
   const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
   let total = ZERO;
   const coins: Record<string, Amount> = {};
-  for (const r of all('SELECT body FROM fills WHERE account = ?')) {
+  const futures = [];
+  for (const r of all('SELECT body FROM fills WHERE account = ? ORDER BY seq')) {
     const fill = JSON.parse(r.body);
     if (!fill.symbol.endsWith('-USDC')) {
-      total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+      futures.push({ symbol: fill.symbol, side: fill.side, price: n(fill.price), amount: n(fill.amount) });
+      total -= n(fill.venueFee) + n(fill.builderFee);
       continue;
     }
     const coin = fill.symbol.slice(0, -'-USDC'.length);
@@ -53,6 +57,8 @@ function byTheRecords(w: World, no: number): Held {
     total += bought ? -worth : worth - n(fill.venueFee) - n(fill.builderFee);
     coins[coin] = (coins[coin] ?? ZERO) + (bought ? n(fill.amount) - n(fill.venueFee) : -n(fill.amount));
   }
+  const { flow, cost } = heldFrom(futures);
+  total += flow + cost;
   for (const r of all('SELECT body FROM arrivals WHERE account = ?')) total += n(JSON.parse(r.body).amount);
   for (const r of all('SELECT body FROM withdrawals WHERE account = ?')) {
     const gone = JSON.parse(r.body);

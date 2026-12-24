@@ -6,7 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { COINS, person } from './practice.testkit.js';
+import { COINS, heldFrom, person } from './practice.testkit.js';
 import { PRACTICE_VENUE_ID } from './serve.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
@@ -126,15 +126,17 @@ describe('an account that is filled with a past', () => {
     const no = Number(db.prepare('SELECT no FROM accounts WHERE owner = ?').get(owner)?.no);
     const bodies = (table: string) =>
       db
-        .prepare(`SELECT body FROM ${table} WHERE account = ?`)
+        .prepare(`SELECT body FROM ${table} WHERE account = ? ORDER BY rowid`)
         .all(no)
         .map((r) => JSON.parse(String(r.body)));
     const fills = bodies('fills');
     let total = parseAmount('25000');
     const coins: Record<string, bigint> = {};
+    const futures = [];
     for (const fill of fills) {
       if (!fill.symbol.endsWith('-USDC')) {
-        total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+        futures.push({ symbol: fill.symbol, side: fill.side, price: n(fill.price), amount: n(fill.amount) });
+        total -= n(fill.venueFee) + n(fill.builderFee);
         continue;
       }
       const [coin, way] = [fill.symbol.slice(0, -5), fill.side === 'buy' ? 1n : -1n];
@@ -143,6 +145,8 @@ describe('an account that is filled with a past', () => {
       if (way > 0n) coins[coin] -= n(fill.venueFee);
       else total -= n(fill.venueFee);
     }
+    const { flow, cost } = heldFrom(futures);
+    total += flow + cost;
     for (const came of bodies('arrivals')) total += n(came.amount);
     const left = bodies('withdrawals');
     for (const one of left) if (one.status !== 'failed') total -= n(one.amount);

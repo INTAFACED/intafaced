@@ -55,8 +55,10 @@ export function tierAt(volume: Amount): (typeof TIERS)[number] {
   return at;
 }
 
-/** A fee is rounded up to `unit`: a millionth of a dollar, or of a coin the last decimal it is kept to. */
+/**
+ * A fee is cut to `unit`: a millionth of a dollar, or of a coin the last decimal it is kept to. External: Hyperliquid never rounds one
+ * up (twenty fills on its test network, 25 Dec 2026: 0.27 at 61.407 pays 0.00746, and 0.00746095 is what the rate gives).
+ */
 export function feeOn(notional: Amount, bps: Amount, unit: Amount = FEE_UNIT): Amount {
-  const exact = div(mul(notional, bps, 'ceil'), BPS, 'ceil');
-  return ((exact + unit - 1n) / unit) * unit;
+  return (div(mul(notional, bps), BPS) / unit) * unit;
 }

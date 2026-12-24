@@ -495,7 +495,7 @@ export class PracticeStore {
       );
     for (const o of change.orders)
       this.run(
-        'INSERT INTO orders (account, cloid, live, placed_at, seq, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account, cloid) DO UPDATE SET live = excluded.live, body = excluded.body',
+        'INSERT INTO orders (account, cloid, live, placed_at, seq, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account, cloid) DO UPDATE SET live = excluded.live, placed_at = excluded.placed_at, seq = excluded.seq, body = excluded.body',
         no,
         orderKey(o),
         isLive(o) ? 1 : 0,

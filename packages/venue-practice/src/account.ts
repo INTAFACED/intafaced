@@ -39,6 +39,8 @@ export interface PlacedOrder {
   readonly builderFee: BuilderFee | null;
   /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
   parent: { readonly cloid: string; live: boolean } | null;
+  /** A later order carries the same id: that one is found by it now, as at Hyperliquid, and this one only among all orders. */
+  readonly older?: true;
 }
 
 export interface OwedFunding {
@@ -126,16 +128,25 @@ export const isWaiting = (o: PlacedOrder): boolean => o.order.trigger?.state ===
 
 const times = (x: number): Amount => parseAmount(String(x));
 
+const MILLIONTH = parseAmount('0.000001');
+/** Cut toward zero, never rounded up: what is owned or owed is not made larger by a step. */
+const cutTo = (a: Amount, step: Amount): Amount => (a / step) * step;
+
 export interface Fill {
   readonly side: 'buy' | 'sell';
   readonly size: Amount;
   readonly price: Amount;
   readonly fees: Amount;
   readonly at: Date;
+  /** The mark price of that moment: what a position on isolated margin is given is counted from it. */
+  readonly mark: Amount;
 }
 
 export interface BookedFill {
-  /** Null when the fill only opened. */
+  /**
+   * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
+   * which it cuts (`entryPriceOf`), so its results differ from the money by some millionths (its test network, 25 Dec 2026).
+   */
   readonly pnl: Amount | null;
   readonly before: Amount;
   /** What an isolated position lost beyond its own margin, which is never taken from the rest of the account. */
@@ -157,16 +168,20 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
   const closeFees = sub(f.fees, openFees);
   let pnl: Amount | null = null;
   let covered = ZERO;
+  let made = ZERO;
   if (closes !== ZERO) {
-    const whole = closes === held;
-    const cost = whole ? p.cost : (p.cost * closes) / held;
-    const margin = whole ? p.margin : (p.margin * closes) / held;
     const value = mul(closes, f.price);
-    pnl = sub(before > ZERO ? value : -value, cost);
+    const asShown = mul(closes, entryPriceOf(p, m.tick));
+    pnl = before > ZERO ? sub(value, asShown) : sub(asShown, value);
+    // External: what stays open keeps its share of the cost, cut to a millionth. On isolated margin the fee comes out of the position's
+    // own margin first, and what stays open keeps its share of what is left of that (Hyperliquid's test network, 25 Dec 2026).
+    const stays = (whole: Amount): Amount => cutTo((whole * sub(held, closes)) / held, MILLIONTH);
+    const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(atLeastZero(sub(p.margin, closeFees))) : ZERO];
+    made = sub(before > ZERO ? value : -value, sub(p.cost, cost));
+    let back = sub(add(sub(p.margin, margin), made), closeFees);
     p.size = before > ZERO ? sub(p.size, closes) : add(p.size, closes);
-    p.cost = sub(p.cost, cost);
-    p.margin = sub(p.margin, margin);
-    let back = sub(add(margin, pnl), closeFees);
+    p.cost = cost;
+    p.margin = margin;
     if (mode === 'isolated' && back < ZERO) {
       covered = -back;
       back = ZERO;
@@ -178,14 +193,18 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
     p.size = bought ? add(p.size, opens) : sub(p.size, opens);
     p.cost = bought ? add(p.cost, value) : sub(p.cost, value);
     if (mode === 'isolated') {
-      const posted = div(value, times(x), 'ceil');
+      // External: the position is given what its value at the mark price needs, and what the fill is ahead or behind of that price is
+      // counted in. The fee then comes out of it (Hyperliquid's test network, 25 Dec 2026: two fills, right to the millionth).
+      const worth = mul(opens, f.mark);
+      const ahead = bought ? sub(worth, value) : sub(value, worth);
+      const posted = atLeastZero(cutTo(sub(div(worth, times(x)), ahead), MILLIONTH));
       s.cash = sub(s.cash, posted);
       p.margin = add(p.margin, sub(posted, openFees));
     } else s.cash = sub(s.cash, openFees);
   }
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
-  return { pnl, before, covered, change: add(sub(pnl ?? ZERO, f.fees), covered) };
+  return { pnl, before, covered, change: add(sub(made, f.fees), covered) };
 }
 
 export function moneyIn(s: AccountState): Amount {
@@ -311,12 +330,11 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
   };
 }
 
-const ENTRY_STEP = parseAmount('0.000001');
-
-export function entryPriceOf(p: Position): Amount {
-  const exact = div(abs(p.cost), abs(p.size));
-  return ((exact + ENTRY_STEP / 2n) / ENTRY_STEP) * ENTRY_STEP;
-}
+/**
+ * External: Hyperliquid shows an average entry price on the market's own price step, and cuts what is finer: BTC to 49,744.6, a price of
+ * 0.0039667 to 0.003966, long and short alike (its test network, 25 Dec 2026).
+ */
+export const entryPriceOf = (p: Position, tick: Amount): Amount => cutTo(div(abs(p.cost), abs(p.size)), tick);
 
 export const atLeastZero = (a: Amount): Amount => max(ZERO, a);
 

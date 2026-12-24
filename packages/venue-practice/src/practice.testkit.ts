@@ -146,6 +146,32 @@ export function world(
   return w;
 }
 
+const ONE = parseAmount('1');
+const MILLIONTH = parseAmount('0.000001');
+
+/**
+ * What the open positions of these trades cost, from the trades alone and in their order. What stays open after a part is closed keeps its
+ * share of the cost, cut to a millionth. `flow` is what the trades brought in dollars, before fees.
+ */
+export function heldFrom(trades: readonly { symbol: string; side: string; price: Amount; amount: Amount }[]): {
+  flow: Amount;
+  cost: Amount;
+} {
+  const held = new Map<string, { size: Amount; cost: Amount }>();
+  let flow = 0n;
+  for (const { symbol, side, price, amount } of trades) {
+    const by = side === 'buy' ? amount : -amount;
+    flow -= (by * price) / ONE;
+    const { size, cost } = held.get(symbol) ?? { size: 0n, cost: 0n };
+    const now = size + by;
+    if (size === 0n || size > 0n === by > 0n) held.set(symbol, { size: now, cost: cost + (by * price) / ONE });
+    else if (now === 0n) held.delete(symbol);
+    else if (now > 0n === size > 0n) held.set(symbol, { size: now, cost: ((cost * now) / size / MILLIONTH) * MILLIONTH });
+    else held.set(symbol, { size: now, cost: (now * price) / ONE });
+  }
+  return { flow, cost: [...held.values()].reduce((sum, each) => sum + each.cost, 0n) };
+}
+
 let keys = 0;
 export const key = (word = 'order'): string => `${word}:test:${++keys}`;
 
