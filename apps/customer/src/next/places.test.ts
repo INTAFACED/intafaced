@@ -119,13 +119,13 @@ describe('the addresses of the account', () => {
   // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
   it('open the door first for somebody who isn’t signed in, and lead back there', () => {
     const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
-    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised']) {
+    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised', '/money', '/money/move?do=deposit', '/money/activity']) {
       const door = new URL(asks(href)!, origin);
       expect(visitAt(door)).toEqual({ room: 'door' });
       expect(backFrom(door)).toBe(href);
       expect(asks(href, true)).toBeNull();
     }
-    for (const href of ['/home', '/money', '/login', '/findPwd']) expect(asks(href)).toBeNull();
+    for (const href of ['/home', '/trade', '/trade/futures', '/coin/BTC', '/login', '/findPwd']) expect(asks(href)).toBeNull();
     const helped = new URL(
       otherDoor(undefined, { pathname: '/cannot-sign-in', search: '?redirect=%2Fmoney' }, '/uc/safe/compromised'),
       origin,
