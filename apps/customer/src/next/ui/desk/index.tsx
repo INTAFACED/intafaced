@@ -134,7 +134,7 @@ function AccountBox() {
             <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
             {lies!.parts.map(([name, amount]) => (
               <Pair key={name} name={name}>
-                {cash(amount)}
+                <Cash of={amount} />
               </Pair>
             ))}
             <Pair name="Available">{cash(a.free)}</Pair>

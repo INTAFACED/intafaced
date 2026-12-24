@@ -117,7 +117,8 @@ export async function marginOf(page, { coin, way, amount }) {
   await page.getByRole('textbox', { name: way === 'add' ? 'Put into this trade' : 'Take out of this trade' }).fill(amount);
   await page.getByRole('button', { name: /^Review\b/, disabled: false }).click({ timeout: 60_000 });
   const does = way === 'add' ? `add margin to ${coin}` : `take margin out of ${coin}`;
-  const hold = page.getByRole('button', { name: `Hold to ${does}`, exact: true });
+  // Before the page knows that this browser may trade, the button stands there asleep, and then makes way for that question.
+  const hold = page.getByRole('button', { name: `Hold to ${does}`, exact: true, disabled: false });
   await allowUntil(page, hold, new Set());
   return { hold };
 }

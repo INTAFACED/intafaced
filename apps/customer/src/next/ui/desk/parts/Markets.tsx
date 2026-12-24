@@ -180,7 +180,7 @@ export function Wallet() {
               )}
               {lies!.parts.map(([name, amount]) => (
                 <Pair key={name} name={name}>
-                  {cash(amount)}
+                  <Cash of={amount} />
                 </Pair>
               ))}
               <Pair name="Available">
