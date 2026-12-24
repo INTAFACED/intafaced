@@ -427,7 +427,8 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
       return;
     }
     known(intent, record, answer, answer.ok ? (answer.data.removed ? 'removed' : 'notRemoved') : undefined);
-    if (answer.ok) passkeysChanged();
+    if (answer.ok && answer.data.removed && fresh.data.length === 1) toSignIn();
+    else if (answer.ok) passkeysChanged();
   }
   async function startSetup(intent: Original) {
     const record = makeRecord(intent, 'setup');
@@ -514,9 +515,12 @@ export function Security({ at }: { at?: SecurityPart } = {}) {
       setSetup(null);
       setCode('');
       setShowKey(false);
-      clear();
-      navigate(`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`, true);
+      toSignIn();
     }
+  }
+  function toSignIn() {
+    clear();
+    navigate(`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`, true);
   }
   function codesSaved() {
     const saved = visibleSetup;

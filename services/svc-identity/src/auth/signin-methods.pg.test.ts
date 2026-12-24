@@ -361,6 +361,32 @@ if (!available) {
       await linkWallet(who);
       await expect(auth.removeWebauthnCredential(who.userId, actor, 'Y3JlZC1h')).resolves.toBe(true);
     });
+
+    it('removing a passkey follows one rule: the last one ends every sign-in and API key, one of several ends none', async () => {
+      const who = await person();
+      const here = await auth.login({ identifier: who.email, password: PASSWORD });
+      const other = await auth.login({ identifier: who.email, password: PASSWORD });
+      const { key } = await auth.createApiKey({
+        userId: who.userId,
+        name: 'desk',
+        scopes: ['identity:read'],
+        grantorScopes: ['identity:read'],
+      });
+      const passkeys = ['Y3JlZC1h', 'Y3JlZC1i'].map((credentialId) => ({ credentialId, publicKey: 'AQID', counter: 0 }));
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json(passkeys)} WHERE id = ${who.userId}`;
+      const actor = { delegated: false, privileged: false, mfa: true, stepUpVerified: true, sessionId: here.sessionId };
+
+      await expect(auth.removeWebauthnCredential(who.userId, actor, 'Y3JlZC1h')).resolves.toBe(true);
+      const otherNow = await auth.refresh(other.refreshToken);
+      await expect(auth.verifyApiKey(key)).resolves.toMatchObject({ userId: who.userId });
+
+      await expect(auth.removeWebauthnCredential(who.userId, actor, 'Y3JlZC1i')).resolves.toBe(true);
+      await expect(auth.refresh(otherNow.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
+      await expect(auth.refresh(here.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
+      await expect(auth.verifyApiKey(key)).resolves.toBeNull();
+      const keys = await db.sql`SELECT revoked_cause FROM api_keys WHERE user_id = ${who.userId}`;
+      expect(keys.map((row) => row.revoked_cause)).toEqual(['owner']);
+    });
   });
 
   describe('signing in with a wallet', () => {
