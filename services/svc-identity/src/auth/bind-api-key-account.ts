@@ -1,5 +1,4 @@
 import type { Queryable } from '@intafaced/db';
-import type { TransactionSql } from 'postgres';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuthError, type AuthService } from './auth-service.js';
 import { apiKeyAccountAllowed, ApiKeyAccountError, requireAccountId } from './api-key-account.js';
@@ -41,31 +40,6 @@ export async function bindApiKeyAccount(
     if (!row?.account_id) throw new ApiKeyAccountError('API key not found', 'auth.not_found');
     return { id: row.id, accountId: row.account_id };
   });
-}
-
-export function publishedPortfolioKeyCap(cap: number | null): number {
-  if (cap === null) {
-    throw new ApiKeyAccountError('The number of keys a sub-account may hold is not set', 'identity.portfolio_key_cap_unset');
-  }
-  return cap;
-}
-
-export async function assertPortfolioKeyRoom(
-  tx: TransactionSql,
-  userId: string,
-  accountId: string,
-  cap: number,
-  exceptKeyId: string | null = null,
-): Promise<void> {
-  await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-  const live = await tx<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM api_keys
-    WHERE user_id = ${userId} AND account_id = ${accountId} AND revoked = false AND (expires_at IS NULL OR expires_at > now())
-      AND id IS DISTINCT FROM ${exceptKeyId}
-  `;
-  if ((live[0]?.n ?? 0) >= cap) {
-    throw new ApiKeyAccountError('This sub-account holds as many keys as it may', 'identity.portfolio_key_cap_reached');
-  }
 }
 
 export async function assertApiKeyAccount(

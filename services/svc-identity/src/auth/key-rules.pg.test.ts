@@ -7,7 +7,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { partial } from '@intafaced/service-kit/testing';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { listApiKeyCalls, recordApiKeyCall } from './api-key-calls.js';
-import { installApiKeyRequestSignExchange, requestSignAls, setApiKeyRequestSigning } from './api-key-request-sign.js';
+import { installApiKeyRequestSignExchange, requestSignAls, issueSigningSecret, sealSigningSecret } from './api-key-request-sign.js';
 import { createLimitRequest, parseRatePolicy, reviewLimitRequest } from './api-rate-limits.js';
 import type { AuthService } from './auth-service.js';
 import { createDeveloperKey, parseApiKeyCapByTier, type DeveloperKeysDeps } from './developer-keys.js';
@@ -117,9 +117,11 @@ it('a key that signs its calls is refused for an unsigned, changed, repeated, st
   const owner = await person();
   const keyId = await keyOf(owner);
   const key = `TEST-${keyId}`;
-  await db.sql`UPDATE api_keys SET key_hash = ${hashToken(key)} WHERE id = ${keyId}`;
   const seal = randomBytes(32);
-  const { signingSecret } = await setApiKeyRequestSigning(db.sql, owner, keyId, { requireSignature: true }, seal);
+  const signingSecret = issueSigningSecret();
+  await db.sql`
+    UPDATE api_keys SET key_hash = ${hashToken(key)}, require_signature = true, request_signing_secret = ${sealSigningSecret(seal, signingSecret)}
+    WHERE id = ${keyId}`;
   const doorWith = (windowSeconds: number | null) => {
     const auth = partial<AuthService>({ exchangeApiKey: (async () => ({ userId: owner })) as never });
     installApiKeyRequestSignExchange(auth, db.sql, seal, windowSeconds);
@@ -131,7 +133,7 @@ it('a key that signs its calls is refused for an unsigned, changed, repeated, st
     const call = { method: 'POST', path: '/api/v1/trade/orders', timestamp: String(at), nonce };
     const bodyHash = createHash('sha256').update('{"quantity":"1"}').digest('hex');
     const text = ['INTAFACED-REQ-V1', call.method, call.path, call.timestamp, call.nonce, bodyHash].join('\n');
-    return { ...call, bodyHash, signature: createHmac('sha256', signingSecret!).update(text).digest('hex') };
+    return { ...call, bodyHash, signature: createHmac('sha256', signingSecret).update(text).digest('hex') };
   };
   const send = (call: ReturnType<typeof signed> | undefined, auth = door) => requestSignAls.run(call, () => auth.exchangeApiKey(key));
 

@@ -9,8 +9,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign as cryptoSign, type 
 import { createTestDb } from './fixture-truncate.testkit.js';
 import { AuthService } from './auth/auth-service.js';
 import { TRADING_CHECKS_REVIEWER } from './kyc/trading-checks.js';
-import { bindApiKeyProductScope, installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
-import { mintApiKeyWithProductScope } from './auth/mint-api-key-product.js';
+import { installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { RankService } from './rank/rank-service.js';
 import { totp } from './auth/totp.js';
@@ -328,6 +327,16 @@ if (!available) {
       expect(stored.map((r) => r.name)).toEqual(['parent']);
     });
 
+    it('refuses a key that could refund or pay out, whatever the session holds', async () => {
+      const session = await register();
+      for (const scope of ['pay:refund', 'pay:payout']) {
+        await expect(
+          auth.createApiKey({ userId: session.userId, name: 'money', scopes: [scope], grantorScopes: [...SESSION_SCOPES, scope] }),
+        ).rejects.toThrow(/step-up/);
+      }
+      expect(await db.sql`SELECT 1 FROM api_keys WHERE user_id = ${session.userId}`).toHaveLength(0);
+    });
+
     it('refuses to mint a key that could withdraw — service AND database', async () => {
       const session = await register();
 
@@ -462,51 +471,20 @@ if (!available) {
       });
     });
 
-    it('mint/bind product scope: listed product proceeds; foreign/missing refuse; empty stays unset', async () => {
+    it('honours product_scopes on exchange (empty = open; another or no product refused)', async () => {
       const session = await register();
-
-      const open = await mintApiKeyWithProductScope(auth, db.sql, {
-        userId: session.userId,
-        name: 'open-product',
-        scopes: ['trade:read', 'p2p:read'],
-        grantorScopes: SESSION_SCOPES,
-        products: [],
-      });
-      expect(open.productScopes).toEqual([]);
-      expect(open.productScopes).not.toContain('trade');
-      await expect(auth.exchangeApiKey(open.key)).resolves.toMatchObject({ userId: session.userId });
-      await expect(requestProductAls.run('pay', () => auth.exchangeApiKey(open.key))).resolves.toMatchObject({
-        userId: session.userId,
-      });
-
-      await expect(
-        mintApiKeyWithProductScope(auth, db.sql, {
-          userId: session.userId,
-          name: 'widen',
-          scopes: ['trade:read'],
-          grantorScopes: SESSION_SCOPES,
-          products: ['pay'],
-        }),
-      ).rejects.toMatchObject({ code: 'auth.product_widen' });
-
-      await expect(
-        mintApiKeyWithProductScope(auth, db.sql, {
-          userId: session.userId,
-          name: 'outside',
-          scopes: ['p2p:read'],
-          grantorScopes: SESSION_SCOPES,
-          products: ['trade'],
-        }),
-      ).rejects.toMatchObject({ code: 'auth.product_outside' });
-
       const minted = await auth.createApiKey({
         userId: session.userId,
         name: 'bind-product',
         scopes: ['trade:read'],
         grantorScopes: SESSION_SCOPES,
       });
-      const bound = await bindApiKeyProductScope(db.sql, session.userId, minted.id, ['  TRADE  '], SESSION_SCOPES);
-      expect(bound.productScopes).toEqual(['trade']);
+      await expect(auth.exchangeApiKey(minted.key)).resolves.toMatchObject({ userId: session.userId });
+      await expect(requestProductAls.run('pay', () => auth.exchangeApiKey(minted.key))).resolves.toMatchObject({
+        userId: session.userId,
+      });
+
+      await db.sql`UPDATE api_keys SET product_scopes = ${['trade']} WHERE id = ${minted.id}`;
       await expect(requestProductAls.run('trade', () => auth.exchangeApiKey(minted.key))).resolves.toMatchObject({
         userId: session.userId,
       });

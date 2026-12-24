@@ -51,18 +51,6 @@ function stampAttribution(input: {
   return { accepted: true, stamp: { sessionId, apiKeyId } };
 }
 
-function attributionOnLedger(stamp: AttributionStamp): AttributionStamp {
-  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
-}
-
-function attributionOnOrder(stamp: AttributionStamp): AttributionStamp {
-  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
-}
-
-function attributionOnFill(stamp: AttributionStamp): AttributionStamp {
-  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
-}
-
 export class AttributionError extends Error {
   constructor(
     message: string,
@@ -73,26 +61,12 @@ export class AttributionError extends Error {
   }
 }
 
-export type AttributedSurfaces = {
-  readonly order: AttributionStamp;
-  readonly fill: AttributionStamp;
-  readonly ledger: AttributionStamp;
-};
-
 export function requireAttribution(input: { readonly sessionId?: string | null; readonly apiKeyId?: string | null }): AttributionStamp {
   const stamped = stampAttribution(input);
   if (!stamped.accepted) {
     throw new AttributionError(stamped.rejected.message, stamped.rejected.code);
   }
   return stamped.stamp;
-}
-
-export function attributedSurfaces(stamp: AttributionStamp): AttributedSurfaces {
-  return {
-    order: attributionOnOrder(stamp),
-    fill: attributionOnFill(stamp),
-    ledger: attributionOnLedger(stamp),
-  };
 }
 
 function refuseMissingAttribution(input: { readonly sessionId?: string | null; readonly apiKeyId?: string | null }): AttributionStamp {
@@ -126,13 +100,6 @@ export function installApiKeyAttribution(auth: AuthService): void {
   auth.exchangeApiKey = async (key, requestOrigin) => {
     const result = await exchangeApiKey(key, requestOrigin);
     refuseMissingAttribution({ apiKeyId: result.keyId });
-    return result;
-  };
-
-  const assertApiKeyLive = auth.assertApiKeyLive.bind(auth);
-  auth.assertApiKeyLive = async (keyId) => {
-    const result = await assertApiKeyLive(keyId);
-    refuseMissingAttribution({ apiKeyId: result.id });
     return result;
   };
 }

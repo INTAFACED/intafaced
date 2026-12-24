@@ -31,7 +31,6 @@ import { router, publicProcedure, protectedProcedure, scopedProcedure, servicePr
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
-import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { SignUpError } from './auth/sign-up.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
@@ -49,7 +48,6 @@ import { factorActor, factorGateTrpcError, gateAddFactor, gateRemoveFactor } fro
 import type { SecurityStepUp } from './auth/security-step-up.js';
 import {
   AuthError,
-  assertDelegateCannotGrant,
   assertNotOwnKyc,
   assertOperatorKycReview,
   requireKycReviewer,
@@ -109,7 +107,6 @@ import { WaitlistError, type WaitlistPosition, type WaitlistService } from './wa
 import type { WaitlistWave } from './waitlist/waitlist-store.js';
 import { ACTION_APPROVAL_MISSING, PrivilegedDualControlError, requirePrivilegedDualControl } from './auth/privileged-dual-control.js';
 import { ActionApprovalError } from './auth/action-approval-service.js';
-import { guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { SocialError, SocialSignin } from './social/social-signin.js';
 import { signinMethodTrpc } from './signin-methods-router.js';
 import { normalizePasskeyLabel, PasskeyManageError } from './auth/passkey-manage.js';
@@ -244,11 +241,7 @@ import {
   IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from '@intafaced/contracts/identity-webauthn-procedures';
 import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
-import {
-  IDENTITY_API_KEYS_REVOKE,
-  IDENTITY_API_KEYS_CREATE,
-  IDENTITY_API_KEYS_LIST,
-} from '@intafaced/contracts/identity-api-keys-procedures';
+import { IDENTITY_API_KEYS_REVOKE, IDENTITY_API_KEYS_LIST } from '@intafaced/contracts/identity-api-keys-procedures';
 import {
   IDENTITY_COMPLIANCE_FREEZE_IDENTITY,
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
@@ -265,13 +258,6 @@ function canonicalBase64(raw: string): Buffer {
 
 const kycProfileRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.cause instanceof KycProfileError && err.cause.code !== 'kyc.profile_unreadable'
-    ? { code: err.cause.code, error: err }
-    : undefined;
-
-const keyCapRefusal: RefusalOf = (err) =>
-  err instanceof TRPCError &&
-  err.cause instanceof AuthError &&
-  (err.cause.code === 'identity.key_cap_unset' || err.cause.code === 'identity.key_cap_reached')
     ? { code: err.cause.code, error: err }
     : undefined;
 
@@ -3056,48 +3042,6 @@ export function createIdentityRouter(
             throw toTrpcError(err);
           }
         }),
-
-      create: mountRecord(
-        IDENTITY_API_KEYS_CREATE,
-        async ({ ctx, input }) => {
-          try {
-            assertDelegateCannotGrant(ctx.principal.kid);
-            assertNotOrderKeyOnLegacyDoor(input.scopes);
-            const money = input.scopes.filter((scope) => scope === 'pay:refund' || scope === 'pay:payout');
-            const stepped = new Set(ctx.principal.stp ?? []);
-            const payStepUp = money.length > 0 && money.every((scope) => stepped.has(scope) && ctx.principal.scopes.includes(scope));
-            if (money.length > 0 && !payStepUp) {
-              throw new TRPCError({
-                code: 'PRECONDITION_FAILED',
-                message: `${userCopy('auth.step_up_required')} [auth.step_up_required]`,
-              });
-            }
-            const { factorProof, ...keyInput } = input;
-            const created = await guardedApiKeyAction(
-              auth,
-              ctx.principal,
-              factorProof,
-              { action: 'create', scopes: input.scopes },
-              (scope) =>
-                scope.createApiKey({
-                  userId: ctx.principal.userId,
-                  ...keyInput,
-                  grantorScopes: ctx.principal.scopes,
-                  grantorKid: ctx.principal.kid,
-                  payStepUp,
-                }),
-            );
-            return { ...created, scopes: created.scopes ?? input.scopes };
-          } catch (err) {
-            if (err instanceof TRPCError) throw err;
-            if (err instanceof AuthError && err.code === 'auth.delegate_cannot_grant') {
-              throw toTrpcError(err);
-            }
-            throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
-          }
-        },
-        keyCapRefusal,
-      ),
 
       list: mountRecord(
         IDENTITY_API_KEYS_LIST,
