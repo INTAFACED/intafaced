@@ -65,7 +65,7 @@
  * behind every gate the mailbox page has. It presses nothing; every check runs as it does for anyone. Without the
  * cookie the front serves exactly what it did before, and the cookie never reaches the stack.
  *
- * A change before it is merged (beta-try.mjs): whoever opens `/?try=<name>` gets that build of the screens on this same
+ * A change before it is merged (beta-try.mjs; project-state decision PR #5549): whoever opens `/?try=<name>` gets that build of the screens on this same
  * address, so with their own sign-in and the beta's services, until they press "Back to the beta" or its two days are over.
  * It lives in their own cookie (TRY_COOKIE), so nobody else meets it. Its files go out under the headers the beta gives its
  * own, which keep the page from any real exchange, and what fails in it is never logged as a fault of the beta.
