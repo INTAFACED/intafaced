@@ -147,7 +147,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     counted = useCounted(),
     unread = counted !== 'all' || !owns || (bare.length > 0 && bare.length === owns.length),
     wait = counted === 'unread' ? 'Can’t be read now' : 'Reading…',
-    x = ifAll(plug, readNow(plug), move),
+    // What ends or fills on the way is said with the sum it belongs to, and not alone.
+    x: If = counted === 'all' ? ifAll(plug, readNow(plug), move) : { move, change: 0, trades: 0, ends: [], unsure: false },
     of = (e: string): string =>
       x.ends
         .filter((q) => q.ends === e)
