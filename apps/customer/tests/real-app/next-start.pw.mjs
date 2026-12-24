@@ -80,7 +80,7 @@ test('J-identity-01 #9 province and US status must be answered and checked befor
   }
   // The same address and proof still open the account exactly once when the submitted facts are permitted.
   await open(page);
-  await expect(button(page, 'Make my wallet')).toBeVisible(wait);
+  await expect(button(page, 'Make your wallet')).toBeVisible(wait);
   expect((await page.context().cookies()).some((c) => c.name === 'ifc_rt')).toBe(true);
 });
 
@@ -107,7 +107,7 @@ test('J-identity-01 #2 a missing list is visible and a short or listed password 
   await refused(page, 'auth.password_breached', /stolen/);
   await password.fill(who.password);
   await open(page);
-  await expect(button(page, 'Make my wallet')).toBeVisible(wait);
+  await expect(button(page, 'Make your wallet')).toBeVisible(wait);
 });
 
 // Catches the browser showing one address and the provider keeping another or making a second wallet on replay.
@@ -120,6 +120,7 @@ test('J-wallet-22 #2 the sign-up passkey opens the recorded wallet and replaying
   const answer = await created;
   expect(answer.ok()).toBe(true);
   const userId = (await answer.json()).result.data.userId;
+  await button(page, 'Make your wallet').click(wait);
   const sheet = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
   await expect(sheet).toContainText('no secret words', wait);
   await button(sheet, 'Make my wallet').click(wait);
@@ -149,7 +150,7 @@ test('J-wallet-22 #2 the sign-up passkey opens the recorded wallet and replaying
     test: true,
     holdsKey: false,
   });
-  for (const path of ['/open-orders', '/deposits']) expect((await venueRecord(wallet.address, path)).value).toEqual([]);
+  for (const path of ['/agents', '/open-orders', '/deposits']) expect((await venueRecord(wallet.address, path)).value).toEqual([]);
   const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const passkey = {
     credentialId: 'cmVwbGF5ZWQ',
