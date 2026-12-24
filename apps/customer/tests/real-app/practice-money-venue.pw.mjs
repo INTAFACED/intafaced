@@ -24,23 +24,19 @@ const row = (sheet, name) =>
     .filter({ has: sheet.page().getByText(name, { exact: true }) })
     .locator('dd');
 
-/** A TEST stack keeps a wallet connection for a minute, so the wallet can be asked before any step: each time it is, it signs. */
-async function press(page, button) {
-  const asked = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
-  await expect(async () => {
-    if (await asked.isVisible()) await continueInWallet(page);
-    await expect(button).toBeEnabled({ timeout: 500 });
-    await button.click({ timeout: 1_000 });
-  }).toPass({ timeout: 60_000 });
-}
-
-/** Once `button` is pressed: signs what the wallet is asked, until `done` holds. */
+/** A TEST stack keeps a wallet connection for a minute, so the wallet can be asked at any step: signs each time, until `done` holds. */
 async function signsUntil(page, done) {
   const asked = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
   await expect(async () => {
     if (await asked.isVisible()) await continueInWallet(page);
     await done();
   }).toPass({ timeout: 60_000 });
+}
+
+/** One press, once the button takes it. A slow answer is never a reason to press again: the first press may have sent the order. */
+async function press(page, button) {
+  await signsUntil(page, () => expect(button).toBeEnabled({ timeout: 500 }));
+  await button.click();
 }
 
 /** Types `line` in the command window and takes its first row, once that is `row`. A window that is still open closes first. */
@@ -81,9 +77,14 @@ test('on play money a typed trade keeps its stop, closes half, moves the stop to
   const review = page.getByTestId('venue-review');
   await signsUntil(page, () => expect(review).toBeVisible({ timeout: 500 }));
   await expect(review.locator('[data-line="stop_loss"]')).toHaveAttribute('data-price', /^2850(\.0+)?$/);
+  // A first order also asks the wallet to approve the fee, and says so once it has read that it needs to.
   const approve = review.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true });
-  if (await approve.isVisible()) await press(page, approve);
-  await press(page, review.getByRole('button', { name: 'Open long', exact: true }));
+  const send = review.getByRole('button', { name: 'Open long', exact: true });
+  await signsUntil(page, async () => {
+    if ((await approve.isVisible()) && (await approve.isEnabled())) await approve.click();
+    await expect(send).toBeEnabled({ timeout: 500 });
+  });
+  await send.click();
   await signsUntil(page, () => expect(held).toBeVisible({ timeout: 500 }));
   const [whole, entry] = [await number(cell('size')), await number(cell('entry'))];
   expect(await number(cell('stop'))).toBe(2850);
