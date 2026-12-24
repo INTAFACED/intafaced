@@ -1,4 +1,4 @@
-// The crowd of a load rehearsal, in a thread of its own. Everybody has their own account and wallet, keeps open what a real desk
+// One group of the crowd of a load rehearsal, in a thread of its own. Everybody has their own account and wallet, keeps open what a real desk
 // keeps open, asks what it asks in a minute, at the same moments of that minute, and presses one order every half minute.
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -6,10 +6,9 @@ import { MARKET, Person } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { pause } from './stack.mjs';
 
-const { ca, desk, tag } = workerData;
+const { ca, desk, people, tag } = workerData;
 setDefaultCACertificates([...getCACertificates(), ca]);
 let near;
-const people = [];
 const tell = (what) => parentPort.postMessage(what);
 
 /** A stream is read for as long as it lasts, and opened again when it ends. */
@@ -52,18 +51,15 @@ async function live(person) {
     await pause(Math.max(0, 30_000 - (Date.now() - from)));
   }
 }
-parentPort.on('message', async (more) => {
-  const come = async () => {
-    const person = new Person(`crowd${tag}x${people.length}`);
-    people.push(person);
-    await person.signUp();
-    await person.openWallet();
-    near ??= (await person.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value.asks[0].price;
-    void live(person);
-  };
-  for (let i = 0; i < more; i += 4)
-    await Promise.all(
-      Array.from({ length: Math.min(4, more - i) }, () => come().catch((err) => tell({ stayedOut: err.message.slice(0, 200) }))),
-    );
-  tell({ here: people.length });
-});
+const come = async (i) => {
+  const person = new Person(`crowd${tag}x${i}`);
+  await person.signUp();
+  await person.openWallet();
+  near ??= (await person.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value.asks[0].price;
+  void live(person);
+};
+for (let i = 0; i < people; i += 4)
+  await Promise.all(
+    Array.from({ length: Math.min(4, people - i) }, (_, n) => come(i + n).catch((err) => tell({ stayedOut: err.message.slice(0, 200) }))),
+  );
+tell({ here: true });

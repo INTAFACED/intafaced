@@ -2,10 +2,9 @@
 // back, a new version goes in and out, and the backup is put back on an empty machine. After each the exchange's record, our
 // journal and our ledger have to say the same about every order and every cent. The exchange never stops, as in real life.
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { Person, onRecord } from './person.mjs';
-import { ROOT, compose, containers, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
+import { compose, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
 
 const OUTSIDE = ['outside'];
 const units = (text) => {
@@ -143,7 +142,7 @@ export async function badDay({ note, fail, ca }) {
   };
   await scene('a new version goes in, everything at once', () => put('next', ...ours));
   await scene('the old version comes back, one service at a time', async () => {
-    for (const name of ours.filter((one) => /^svc-/.test(one) && !/migrate/.test(one))) {
+    for (const name of ours.filter((one) => one.startsWith('svc-') && !/migrate/.test(one))) {
       put('before', '--no-deps', name);
       await healthy([name], 120, { patient: true });
     }

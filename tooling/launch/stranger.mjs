@@ -73,7 +73,7 @@ async function minuteAtTheDesk(page, owner) {
     const url = new URL(request.url());
     if (!url.pathname.startsWith('/api/') || request.method() !== 'GET') return;
     const path = url.pathname + url.search;
-    if (/stream$/.test(url.pathname)) desk.streams.push(path);
+    if (url.pathname.endsWith('stream')) desk.streams.push(path);
     else if (settled) desk.calls.push({ at: Date.now() - from, path });
   });
   // Loaded again so that what stays open is seen being opened; what only a first load asks doesn't count.
