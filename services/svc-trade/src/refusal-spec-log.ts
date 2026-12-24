@@ -1,10 +1,6 @@
 const logged = new Set<string>();
 
 export const REFUSAL_SPEC_NOTES = {
-  'trade.copy_fee_share_blank': 'DIRECTION §8 / D26-P0-02 leader_share_bps',
-  'trade.copy_jurisdiction_blank': 'DIRECTION §8 / D26-P0-15 served-jurisdiction list',
-  'trade.copy_pnl_fee_forbidden': 'SPEC-SOVEREIGN §3 P&L-linked copy fees forbidden',
-  'trade.copy_ranking_forbidden': 'SPEC-SOVEREIGN §4 returns-ranked leaderboards forbidden',
   'trade.otc_desk_law_blank': 'DIRECTION §8 RFQ spreads, staked-tier threshold, and principal-vs-maker',
   'trade.rfq_allocation_refused': 'PTX-M12-R04/R08 allocation',
   'trade.rfq_give_up_refused': 'PTX-M12-R08 give-up',

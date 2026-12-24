@@ -65,17 +65,6 @@ fn configured(env: &BTreeMap<String, String>, key: &str) -> bool {
 }
 
 pub fn live_planes(env: &BTreeMap<String, String>) -> Json {
-    let trimmed = |k: &str| {
-        env.get(k)
-            .map(|v| service_kit::money::js_trim(v).to_owned())
-    };
-    let leaders = trimmed("LIVE_TRADE_COPY_LEADER_IDS")
-        .filter(|v| !v.is_empty())
-        .map_or(0, |raw| {
-            raw.split(',')
-                .filter(|id| !service_kit::money::js_trim(id).is_empty())
-                .count()
-        });
     Json::obj([
         (
             "tradeUrlConfigured",
@@ -89,14 +78,6 @@ pub fn live_planes(env: &BTreeMap<String, String>) -> Json {
         (
             "identityUrlConfigured",
             Json::Bool(configured(env, "IDENTITY_URL")),
-        ),
-        (
-            "copyLeaderPlaneOpenConfigured",
-            Json::Bool(trimmed("LIVE_TRADE_COPY_LEADER_PLANE_OPEN").as_deref() == Some("true")),
-        ),
-        (
-            "copyLeaderAllowlistCount",
-            Json::int(i64::try_from(leaders).unwrap_or(0)),
         ),
         ("storesMayStillRefuse", Json::Bool(true)),
     ])

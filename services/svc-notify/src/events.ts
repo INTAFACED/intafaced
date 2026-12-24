@@ -7,8 +7,6 @@ import {
   coreOpsReconciliationAlertOpened,
   coreOpsReconciliationAlertResolved,
   coreOpsReconciliationAlertUpdated,
-  copySkipped,
-  copyStopped,
   recurringBuySuspended,
   agentUsageAlertCrossed,
   agentAlertFired,
@@ -591,44 +589,6 @@ export async function subscribeNotificationEvents(
         bodyKey: 'notify.pay.transfer_sent.body',
       });
       nakIfRetryable(...(received ? [received, sent] : [sent]));
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'copySkipped', copySkipped.subject, 'notify-copy-skipped', async (payload) => {
-      if (payload.reason === 'paused' || payload.reason === 'stopped') return;
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.followerId,
-          kind: 'trade.copy.skipped',
-          titleKey: 'notify.trade.copy_skipped.title',
-          bodyKey: `notify.trade.copy_skipped.body.${payload.reason}`,
-          params: { followId: payload.followId, leaderFillId: payload.leaderFillId },
-          href: null,
-          severity: 'action',
-          sourceSubject: copySkipped.subject,
-          sourceIdempotencyKey: `${payload.followId}:${payload.leaderFillId}`,
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'copyStopped', copyStopped.subject, 'notify-copy-stopped', async (payload) => {
-      const variant = payload.reason === 'follower' && payload.closeOnly ? 'follower_close_only' : payload.reason;
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.followerId,
-          kind: 'trade.copy.stopped',
-          titleKey: 'notify.trade.copy_stopped.title',
-          bodyKey: `notify.trade.copy_stopped.body.${variant}`,
-          params: { followId: payload.followId },
-          href: null,
-          severity: payload.reason === 'follower' ? 'info' : 'action',
-          sourceSubject: copyStopped.subject,
-          sourceIdempotencyKey: `${payload.followId}:${payload.closeOnly}`,
-        }),
-      );
     }),
   );
 

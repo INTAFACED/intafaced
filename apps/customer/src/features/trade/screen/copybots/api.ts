@@ -1,4 +1,3 @@
-import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures';
 import { GRID_SUBMIT_PERMISSION } from '@intafaced/contracts/trade-grid-procedures';
 import {
   RECURRING_CREATE,
@@ -11,27 +10,9 @@ import {
   RECURRING_UPDATE,
 } from '@intafaced/contracts/trade-recurring-procedures';
 import { z } from 'zod';
-import {
-  LEADER_MODES,
-  copyAckSchema,
-  gridBotSchema,
-  leaderPageSchema,
-  signalWebhookSchema,
-  studioListSchema,
-} from '@intafaced/contracts/trade-copy-room';
-import { parsesAs, type ApiClient, callAs } from '../../../../shared/api';
-import { createToolApi } from '../../tool-api';
-import {
-  TRADE_COPY_FOLLOW,
-  TRADE_COPY_CLOSE_COPIED_POSITION,
-  TRADE_COPY_STOP,
-  TRADE_COPY_LIST_LEADERS,
-  TRADE_COPY_FLATTEN,
-} from '@intafaced/contracts/trade-copy-records';
-import { TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
+import { gridBotSchema } from '@intafaced/contracts/trade-copy-room';
+import { type ApiClient, callAs } from '../../../../shared/api';
 import { TRADE_BOTS_GRID_CREATE, TRADE_BOTS_GRID_GET } from '@intafaced/contracts/trade-bots-procedures';
-
-type LeaderMode = (typeof LEADER_MODES)[number];
 
 export type GridBot = z.infer<typeof gridBotSchema>;
 export type GridTopUpRequest = { botId: string; requestId: string; asset: string; amount: string };
@@ -54,52 +35,8 @@ export type GridRequest = {
   owner?: string;
 };
 
-const LEADER_PAGE = 50;
-
-type FollowRequest = {
-  leaderId?: string;
-  leaderRef?: string;
-  region: string;
-  permittedMarkets: string[];
-  maxNotionalPerOrder: string;
-  maxAggregateExposure: string;
-  maxLoss?: string;
-  fixedOrderSize?: string;
-  sizingMode?: 'fixed_amount' | 'smart_sync';
-  expiresAt: string;
-  clientRequestId: string;
-};
-export type AmendFollowRequest = {
-  followId: string;
-  sizingMode?: 'fixed_amount' | 'smart_sync' | 'multiplier';
-  maxPerMarket?: string;
-  maxPerDay?: string;
-};
 export function createRoomApi(api: ApiClient) {
-  const tools = createToolApi(api);
   return {
-    leaders: (query: { marketMode?: LeaderMode; q?: string; cursor?: string }, signal?: AbortSignal) =>
-      callAs(
-        api,
-        TRADE_COPY_LIST_LEADERS,
-        {
-          limit: LEADER_PAGE,
-          ...(query.marketMode ? { marketMode: query.marketMode } : {}),
-          ...(query.q?.trim() ? { q: query.q.trim() } : {}),
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-        },
-        leaderPageSchema,
-        { signal },
-      ),
-    follows: tools.copyFollows,
-    follow: (input: FollowRequest) => api.call(TRADE_COPY_FOLLOW, input),
-    followAction: tools.copyAction,
-    stop: (followId: string) => callAs(api, TRADE_COPY_STOP, { followId, closeOnly: true }, copyAckSchema.passthrough()),
-    closePosition: (followId: string, positionId: string, qty?: string) =>
-      api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
-    flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string }) =>
-      callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
-    webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),
     gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
     gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
     gridSubmitPermission: (input: {
@@ -116,7 +53,6 @@ export function createRoomApi(api: ApiClient) {
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),
     recurringPause: (ruleId: string) => api.call(RECURRING_PAUSE, { ruleId }),
     recurringResume: (ruleId: string) => api.call(RECURRING_RESUME, { ruleId }),
-    studio: (signal?: AbortSignal) => api.call(QUANT_STUDIO_LIST, { limit: 50 }, { signal, accept: parsesAs(studioListSchema) }),
   };
 }
 export type RoomApi = ReturnType<typeof createRoomApi>;

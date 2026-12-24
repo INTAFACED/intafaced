@@ -97,7 +97,6 @@ import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
-import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
 import { parseDeveloperRoles } from './auth/developer-team.js';
 import { parseRatePolicy } from './auth/api-rate-limits.js';
@@ -257,7 +256,6 @@ export function createReplayIdentityRouter() {
       mayMint: passkeyMintRule(sql),
       signingEncKey,
       signingWindowSeconds: requestSignWindowSeconds,
-      leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
     createGrantsRouter(sql),

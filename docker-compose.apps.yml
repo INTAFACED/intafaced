@@ -588,23 +588,6 @@ services:
       TRADE_ALGO_JOBS_INTERVAL_MS: ${TRADE_ALGO_JOBS_INTERVAL_MS:-1000}
       # Convert's own switch (trade.convert).
       TRADE_CONVERT_ENABLED: ${TRADE_CONVERT_ENABLED:-true}
-      # D26-P0-02 copy fee-share + D26-P0-15 geo — pass-through, no compose default.
-      # The owner sets the JSON on the host (see the private records). Blank host still refuse-closed.
-      TRADE_COPY_FEE_SHARE_LAW: ${TRADE_COPY_FEE_SHARE_LAW:-}
-      TRADE_COPY_JURISDICTION_LAW: ${TRADE_COPY_JURISDICTION_LAW:-}
-      # CB-copy-03 copy verification level. Empty = every follow refuses.
-      TRADE_COPY_MIN_TIER: ${TRADE_COPY_MIN_TIER:-}
-      # CB-copy-12 wait before a rejected lead applicant may apply again. Empty = applying again refuses.
-      TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: ${TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS:-}
-      TRADE_COPY_LEAD_MIN_VENUE_USDC: ${TRADE_COPY_LEAD_MIN_VENUE_USDC:-}
-      # CB-copy-16 the lead daily buy cap. Empty = every lead buy refuses.
-      TRADE_COPY_LEAD_DAILY_BUY_CAP: ${TRADE_COPY_LEAD_DAILY_BUY_CAP:-}
-      # CB-copy-16 the lead per-pair holding limits, JSON of pair to decimal. Empty = every lead trade refuses.
-      TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: ${TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS:-}
-      # CB-copy-06 the owner's minimum investment per follow. Empty = every Start copying refuses.
-      TRADE_COPY_MIN_INVESTMENT: ${TRADE_COPY_MIN_INVESTMENT:-}
-      # CB-copy-06 when a copy day starts, minutes east of UTC. Empty = a follow with a daily cap refuses.
-      TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES: ${TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES:-}
       TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: ${TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS:-}
       TRADE_SIGNAL_WEBHOOK_DAYS: ${TRADE_SIGNAL_WEBHOOK_DAYS:-}
       # PTX-M21 fee/rebate schedule — pass-through, no compose default.
@@ -660,7 +643,7 @@ services:
       svc-identity:
         condition: service_healthy # owns the `identity` stream this publishes to
       svc-ledger:
-        condition: service_healthy # fee income and copy shares post through it
+        condition: service_healthy # fee income posts through it
 
   # THE ONLY OTHER PUBLIC PORT IN THE FLEET, AND THE ONE WITH LEAST TO STEAL.
   #
@@ -1099,9 +1082,6 @@ services:
       AGENTS_SESSION_RUN_MAX_STEPS:
       # Research answers (J-agents-10 #4): the uncertainty scale, lowest first; unset refuses an answer about a market.
       AGENTS_RESEARCH_UNCERTAINTY_SCALE:
-      # Copy-intel live plane (Class X). Pass-through only — unset stays refuse-closed.
-      LIVE_TRADE_COPY_LEADER_PLANE_OPEN:
-      LIVE_TRADE_COPY_LEADER_IDS:
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4008']
     healthcheck:

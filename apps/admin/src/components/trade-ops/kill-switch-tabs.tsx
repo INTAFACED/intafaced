@@ -20,7 +20,7 @@ export function KillSwitchTabs({
     <Tabs defaultValue={initialTab}>
       <TabsList divider>
         <TabsTab value="trade">Trade module</TabsTab>
-        <TabsTab value="copy-bots">Copy and bots</TabsTab>
+        <TabsTab value="copy-bots">Bots</TabsTab>
         <TabsTab value="strategies">Live strategies</TabsTab>
       </TabsList>
       <TabsPanel value="trade" className="pt-4">

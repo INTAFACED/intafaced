@@ -16,7 +16,7 @@ import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders, venueAlgoKey } from './venue-algo.js';
-import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import { TradeError } from '../spot/types.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {

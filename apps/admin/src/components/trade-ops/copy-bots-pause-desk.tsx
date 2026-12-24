@@ -25,12 +25,11 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [op, setOp] = useState<PauseOp>('pause');
-  const [kind, setKind] = useState<PauseScopeKind>('lead');
-  const [lead, setLead] = useState('');
+  const [kind, setKind] = useState<PauseScopeKind>('bot_type');
   const [botType, setBotType] = useState<string>(BOT_TYPES[0].value);
   const [symbol, setSymbol] = useState('');
   const reads = useRef(0);
-  const ids = { scope: useId(), lead: useId(), bot: useId(), symbol: useId() };
+  const ids = { scope: useId(), bot: useId(), symbol: useId() };
   const desk = read.kind === 'ok' ? read.data : null;
 
   async function load() {
@@ -47,13 +46,12 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
     setBusy(null);
   }
 
-  const value = kind === 'lead' ? lead : kind === 'bot_type' ? botType : symbol;
+  const value = kind === 'bot_type' ? botType : symbol;
   const scope = { kind, value };
 
   function chooseResume(p: ActivePause) {
     setOp('resume');
     setKind(p.scope.kind);
-    if (p.scope.kind === 'lead') setLead(p.scope.value);
     if (p.scope.kind === 'bot_type') setBotType(p.scope.value);
     if (p.scope.kind === 'symbol') setSymbol(p.scope.value);
   }
@@ -128,9 +126,9 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
   return (
     <div className="flex flex-col gap-4" data-room="copy-bots-pauses">
       <p className="text-sm text-fg-2">
-        Pause copying by lead, new bots by type, or copying and bots on a symbol. Open positions keep running: a pause closes none of them.
-        On a paused symbol a TWAP waits and goes on after the pause, a recurring buy skips the buys that fall due, and a grid bot stops for
-        good and its open orders are cancelled. Every pause and every resume needs a second founder.
+        Pause new bots by type, or all bots on a symbol. Open positions keep running: a pause closes none of them. On a paused symbol a TWAP
+        waits and goes on after the pause, a recurring buy skips the buys that fall due, and a grid bot stops for good and its open orders
+        are cancelled. Every pause and every resume needs a second founder.
       </p>
       {read.kind !== 'ok' ? <OutcomeNotice outcome={read} /> : null}
       {notice ? <OutcomeNotice outcome={notice.outcome} doneText={notice.doneText} /> : null}
@@ -147,19 +145,10 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
             Scope
           </label>
           <select id={ids.scope} className={field} value={kind} onChange={(e) => setKind(e.target.value as PauseScopeKind)}>
-            <option value="lead">Lead</option>
             <option value="bot_type">Bot type</option>
             <option value="symbol">Symbol</option>
           </select>
         </div>
-        {kind === 'lead' ? (
-          <div className="flex flex-col gap-1 text-sm">
-            <label htmlFor={ids.lead} className="text-fg-2">
-              Lead
-            </label>
-            <input id={ids.lead} className={field} value={lead} onChange={(e) => setLead(e.target.value)} autoComplete="off" />
-          </div>
-        ) : null}
         {kind === 'bot_type' ? (
           <div className="flex flex-col gap-1 text-sm">
             <label htmlFor={ids.bot} className="text-fg-2">
@@ -227,7 +216,7 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
               columns={pausedColumns}
               rows={[...desk.paused]}
               getRowId={(p) => p.id}
-              emptyState={<p className="p-4 text-sm text-fg-2">Nothing is paused: copy and bots run everywhere.</p>}
+              emptyState={<p className="p-4 text-sm text-fg-2">Nothing is paused: bots run everywhere.</p>}
             />
           </section>
         </>

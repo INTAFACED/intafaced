@@ -88,7 +88,6 @@ if (!available) {
   let signingEncKey: Buffer | null = sealKey;
   let signingWindowSeconds: number | null = 300;
   let rotateOverlapMaxSeconds: number | null = 3600;
-  let leadAnswer: 'lead' | 'not_lead' | 'unavailable' | null = 'not_lead';
   let n = 0;
   const unique = () => `dk${process.pid}${++n}`;
 
@@ -99,7 +98,6 @@ if (!available) {
     signingEncKey = sealKey;
     signingWindowSeconds = 300;
     rotateOverlapMaxSeconds = 3600;
-    leadAnswer = 'not_lead';
     await db.truncateAll();
     await rank.seedTiers();
   });
@@ -128,10 +126,6 @@ if (!available) {
       },
       get rotateOverlapMaxSeconds() {
         return rotateOverlapMaxSeconds;
-      },
-      get leadCheck() {
-        const answer = leadAnswer;
-        return answer === null ? undefined : async () => answer;
       },
       mayMint: async (userId, factor) => {
         if (passkeyRule) await passkeyMintRule(db.sql)(userId, factor);
@@ -211,35 +205,16 @@ if (!available) {
       expect(readRow!.require_signature).toBe(false);
     });
 
-    it('a copy:lead key only for an approved lead, as svc-trade answers; refused before the factor is spent otherwise (J-copy-bots-otc-07 #1 #2)', async () => {
-      for (const [answer, code] of [
-        ['not_lead', 'identity.key_lead_not_approved'],
-        ['unavailable', 'identity.key_lead_check_unavailable'],
-        [null, 'identity.key_lead_check_unavailable'],
-      ] as const) {
-        leadAnswer = answer;
-        const s = await register();
-        const c = await caller(s);
-        const p = await proof(s);
-        await expect(
-          c.developerKeys.create({ ...ask(s.userId, 'lead', { scopes: ['trade:read', 'trade:write', 'copy:lead'] }), factorProof: p }),
-        ).rejects.toMatchObject({ message: expect.stringContaining(`[${code}]`) });
-        expect(await keysOf(s.userId)).toHaveLength(0);
-        expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
-      }
-      leadAnswer = 'lead';
+    it('refuses a copy:lead key, because nobody is an approved lead, before the factor is spent; a plain key is still made', async () => {
       const s = await register();
-      const made = await (
-        await caller(s)
-      ).developerKeys.create({
-        ...ask(s.userId, 'lead', { scopes: ['trade:read', 'trade:write', 'copy:lead'] }),
-        factorProof: await proof(s),
-      });
-      expect(made.record.scopes).toEqual(expect.arrayContaining(['copy:lead']));
-      leadAnswer = 'unavailable';
-      const plain = await (
-        await caller(s)
-      ).developerKeys.create({ ...ask(s.userId, 'reader', { scopes: ['trade:read'] }), factorProof: await proof(s) });
+      const c = await caller(s);
+      const p = await proof(s);
+      await expect(
+        c.developerKeys.create({ ...ask(s.userId, 'lead', { scopes: ['trade:read', 'trade:write', 'copy:lead'] }), factorProof: p }),
+      ).rejects.toMatchObject({ message: expect.stringContaining('[identity.key_lead_not_approved]') });
+      expect(await keysOf(s.userId)).toHaveLength(0);
+      expect(await db.sql`SELECT 1 FROM pay_step_up_proofs WHERE proof_id = ${p.proofId} AND consumed_at IS NULL`).toHaveLength(1);
+      const plain = await c.developerKeys.create({ ...ask(s.userId, 'reader', { scopes: ['trade:read'] }), factorProof: p });
       expect(plain.record.scopes).toEqual(['trade:read']);
     });
 

@@ -99,7 +99,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
 
   def('trade.futures', 'trade', null, 'Perp futures markets', serviceEnv('svc-trade', 'TRADE_FUTURES_ENABLED')),
   def('trade.options', 'trade', null, 'Options markets (v1: full-collateral)', NOT_ENFORCED),
-  def('trade.copyTrading', 'trade', null, 'Copy trading + profit share', NOT_ENFORCED),
   def('trade.otc', 'trade', null, 'OTC RFQ desk (staked gate)', NOT_ENFORCED),
   def('pay.payfac', 'pay', null, 'PayFac sub-merchant trees', NOT_ENFORCED),
   def('pay.laneA', 'pay', null, 'Permissionless crypto rails (§24 Lane A)', NOT_ENFORCED),

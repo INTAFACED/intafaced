@@ -11,7 +11,7 @@ import {
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import { assertBotVerification, type BotVerificationPolicy } from '../algo/bots-verification.js';
-import { botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { botOrdersHalted, newBotPausedReason, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { engineActor } from '../venue/protections.js';
 import { freezePrincipal } from '../venue/self-freeze.js';

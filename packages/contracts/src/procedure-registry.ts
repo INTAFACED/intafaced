@@ -214,8 +214,6 @@ import * as m_trade_bots_procedures from './trade-bots-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
-import * as m_trade_copy_procedures from './trade-copy-procedures.js';
-import * as m_trade_copy_records from './trade-copy-records.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
@@ -1902,33 +1900,6 @@ const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
   m_trade_cool_down_procedures.COOL_DOWN_OFF,
 ];
 
-const part_trade_copy_procedures: readonly ProcedureRecord[] = [m_trade_copy_procedures.COPY_MY_COPY_FEES];
-
-const part_trade_copy_records: readonly ProcedureRecord[] = [
-  m_trade_copy_records.TRADE_COPY_MY_LEAD_APPLICATION,
-  m_trade_copy_records.TRADE_COPY_LEAD_ELIGIBILITY,
-  m_trade_copy_records.TRADE_COPY_APPLY_TO_LEAD,
-  m_trade_copy_records.TRADE_COPY_MY_LEAD,
-  m_trade_copy_records.TRADE_COPY_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_CHECK_VENUE_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_AMEND_FOLLOW,
-  m_trade_copy_records.TRADE_COPY_GRANT_SESSION_KEY,
-  m_trade_copy_records.TRADE_COPY_KILL_SESSION_KEY,
-  m_trade_copy_records.TRADE_COPY_CLOSE_COPIED_POSITION,
-  m_trade_copy_records.TRADE_COPY_SKIP_LOG,
-  m_trade_copy_records.TRADE_COPY_PLATFORM_PAUSES,
-  m_trade_copy_records.TRADE_COPY_DESK_STATUS,
-  m_trade_copy_records.TRADE_COPY_LIST_MY_FOLLOWS,
-  m_trade_copy_records.TRADE_COPY_PAUSE,
-  m_trade_copy_records.TRADE_COPY_STOP,
-  m_trade_copy_records.TRADE_COPY_DETACH,
-  m_trade_copy_records.TRADE_COPY_RESUME,
-  m_trade_copy_records.TRADE_COPY_LIST_LEADERS,
-  m_trade_copy_records.TRADE_COPY_FOLLOW_POSITIONS,
-  m_trade_copy_records.TRADE_COPY_COPIED_POSITIONS,
-  m_trade_copy_records.TRADE_COPY_FLATTEN,
-];
-
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
   m_trade_daily_loss_procedures.DAILY_LOSS_GET,
   m_trade_daily_loss_procedures.DAILY_LOSS_SET,
@@ -2258,8 +2229,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,
-  ...part_trade_copy_procedures,
-  ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
   ...part_trade_day_lines_procedures,
   ...part_trade_desk_snapshot,

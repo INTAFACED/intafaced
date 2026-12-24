@@ -14,7 +14,7 @@ import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.j
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import type { BotVerificationPolicy } from '../algo/bots-verification.js';
-import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import { GridError } from './errors.js';
 import { gridTrpcError } from './router.js';
 import { gridClientOrderId } from './types.js';

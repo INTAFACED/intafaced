@@ -30,7 +30,6 @@ use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
 use svc_agents::env::{self, AgentsEnv, DEFAULT_PORT};
 use svc_agents::factories::Factories;
-use svc_agents::factories::copy_intel::{LeaderFixtures, LeaderFixturesHttp, LivePlane};
 use svc_agents::factories::merchant::{PayMetrics, PayMetricsHttp};
 use svc_agents::factories::scanner::{SpotTickers, SpotTickersHttp};
 use svc_agents::factories::support::{Desk, DeskHttp};
@@ -481,14 +480,6 @@ fn factories(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Factories, Strin
     Ok(Factories {
         spot_tickers: url("TRADE_URL")
             .map(|u| Box::new(SpotTickersHttp::new(u, fetch.clone())) as Box<dyn SpotTickers>),
-        copy_leaders: url("TRADE_URL").map(|u| {
-            Box::new(LeaderFixturesHttp::new(
-                u,
-                signer("svc-trade"),
-                fetch.clone(),
-            )) as Box<dyn LeaderFixtures>
-        }),
-        copy_leader_plane: LivePlane::from_lookup(|k| env.raw.get(k).cloned()),
         pay_metrics: url("PAY_URL").map(|u| {
             Box::new(PayMetricsHttp::new(u, signer("svc-pay"), fetch.clone()))
                 as Box<dyn PayMetrics>
