@@ -512,12 +512,7 @@
     padding-top: 8px;
   }
   & nav {
-    display: flex;
-    gap: 6px;
     padding: 0 10px;
-  }
-  & nav button {
-    padding: 0 13px 0 10px;
   }
 }
 
@@ -1853,11 +1848,19 @@
     grid-template: minmax(0, 1fr) 322px / minmax(0, 1fr) 480px;
     grid-template-areas: 'flow hand' 'under hand';
   }
+  .money .offers .list {
+    display: grid;
+    grid: auto-flow minmax(30px, 1fr) / 1fr 1fr;
+    column-gap: 24px;
+  }
+  .money .offers .have {
+    max-height: none;
+  }
   .money .offers .have .way {
     width: auto;
-    flex: 2.4 1 0;
-    height: 62%;
-    margin: 0 24px;
+    flex: 2.2 1 0;
+    height: 66%;
+    margin: 0 20px;
   }
 }
 .money .years.tall {

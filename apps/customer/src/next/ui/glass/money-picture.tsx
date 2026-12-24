@@ -349,7 +349,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
           <div className="v-new">
             {Number(p.value) ? <Coin asset="USDC" where="trading" size={1} /> : null}
             <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
-            <nav aria-label="Your trading account">
+            <nav className="do" aria-label="Your trading account">
               <button type="button" onClick={() => open('', { k: 'markets', buy: true })}>
                 <Sign of="chart" />
                 Trade with it
