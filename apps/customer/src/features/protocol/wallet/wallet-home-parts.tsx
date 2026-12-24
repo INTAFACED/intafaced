@@ -45,7 +45,7 @@ import { dayOf } from '../../money';
 import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
 import { depositCoin } from '../venue-wallet/venue-account-api';
-import { createVenueWalletApi } from '../venue-wallet/venue-wallet-api';
+import { readSharedVenueWalletStatus } from '../venue-wallet/venue-wallet-api';
 import { walletCopy } from './copy';
 import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
@@ -619,11 +619,11 @@ export function SpendingPanel({
 
 export function useLinks(address: string) {
   const { api, userId } = useSession();
-  const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const trading = useMemo(() => createTradingSessionApi(api), [api]);
   const connects = useConnects();
   const links = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
+    (signal) =>
+      userId ? readSharedVenueWalletStatus(api, signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } }),
     `wallet-home:links:${userId ?? 'out'}:${connects}`,
   ).resource;
   const session = useResource(

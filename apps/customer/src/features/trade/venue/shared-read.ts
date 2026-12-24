@@ -277,6 +277,20 @@ export const VenueReadContext = createContext<VenueReadOverride | null>(null);
 /** What a read knows now. The same object until something changes. */
 export const readSnapshot = (key: string): SharedRead<unknown> => entries.get(key)?.snapshot ?? NOTHING_YET;
 
+/** Returns a fresh active or recently kept answer for `key` if younger than `maxAgeMs`, else `null`. */
+export function readFreshAnswer<T>(key: string, maxAgeMs: number): T | null {
+  const now = Date.now();
+  const active = entries.get(key);
+  if (active && active.goodAt !== null && now - active.goodAt < maxAgeMs && active.snapshot.data !== null) {
+    return active.snapshot.data as T;
+  }
+  const kept = lastAnswers.get(key);
+  if (kept && now - kept.goodAt < maxAgeMs && kept.snapshot.data !== null) {
+    return kept.snapshot.data as T;
+  }
+  return null;
+}
+
 /** Gives every read inside only what is already known: nothing is asked for and no stream is opened. */
 export const ONLY_WHAT_IS_KNOWN: VenueReadOverride = (_load, key) =>
   entries.get(key)?.snapshot ?? lastAnswerOf(key)?.snapshot ?? NOTHING_YET;
