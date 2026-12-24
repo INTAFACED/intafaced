@@ -322,7 +322,13 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    trades = useKnown(everyTrade(plug)) ?? [],
+    t = trades.find((y) => l?.trade === y.id),
+    // the trade this line is a part of, also when the line itself doesn't name it: over already, or still open
+    during = x?.market
+      ? (t ?? trades.find((y) => y.market === x.market && y.openedAt - 1000 <= x.at && x.at <= y.closedAt + 1000))
+      : undefined,
+    running = !!useKnown(plug.positions)?.some((p) => p.market === x?.market && p.openedAt && x.at >= p.openedAt - 1000),
     made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
@@ -410,6 +416,14 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           </>
         ) : null}
         <Part name="From here" />
+        {plug.deal && x.market && (during || running) ? (
+          <Row
+            id="deal"
+            to={{ k: 'deal', market: x.market, id: during?.id ?? null }}
+            face={<Sign of="chart" />}
+            name="This trade, from its first order on"
+          />
+        ) : null}
         {x.market ? (
           <Row
             id="coin"
