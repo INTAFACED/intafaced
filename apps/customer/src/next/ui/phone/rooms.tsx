@@ -690,7 +690,7 @@ export function ActivityRoom(): JSX.Element {
           <>
             <span>{won} won</span>
             <span>{lost} lost</span>
-            <span>fees inside</span>
+            <span>all fees inside</span>
           </>
         ) : (
           ' '
