@@ -11,7 +11,7 @@ const coin = (asset: string, amount: string, sure = true): Coin => ({ asset, amo
 const trading = (more: Partial<Trading> = {}): Trading => ({
   coins: [coin('USDC', '1000.37')],
   leaves: '700.12',
-  practice: false,
+  stays: false,
   apart: [],
   positions: [],
   orders: [],
@@ -139,7 +139,7 @@ describe('everything a person has', () => {
     addsUp(unsaid);
     expect(at(unsaid, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'check', amount: '1000.37' }] });
     expect(unsaid.gaps.map((one) => one.id)).toEqual(['leaves-trading']);
-    const play = haveOf(seen({ trading: read(trading({ practice: true, leaves: null })) }), NOW);
+    const play = haveOf(seen({ trading: read(trading({ stays: true, leaves: null })) }), NOW);
     expect(at(play, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'other', words: 'Play money. It can’t leave' }] });
     expect(play.gaps).toEqual([]);
     const dry = haveOf(seen({ wallet: [network('Base', read([coin('USDC', '12')]))] }), NOW);

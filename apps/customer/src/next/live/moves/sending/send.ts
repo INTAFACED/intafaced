@@ -45,7 +45,21 @@ import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed,
 import { refusedAs, shown, type Refusal } from '../../orders/words';
 import { BookUnread, open, type Book, type Entry } from './book';
 import { AGAIN, callOf, mustOf, ownCoin, purseFor, readTo, short, undone, type Known, type Purse, type ToSomebody } from './person';
-import { about, costOf, many, notHere, previewOf, stopped, wayIn, wayOut, wayTo, type InFacts, type OutFacts, type PayFacts } from './ways';
+import {
+  about,
+  costOf,
+  many,
+  notHere,
+  previewOf,
+  stays,
+  stopped,
+  wayIn,
+  wayOut,
+  wayTo,
+  type InFacts,
+  type OutFacts,
+  type PayFacts,
+} from './ways';
 
 /** The figures of a review hold for a minute. After that the person looks again. */
 const REVIEW_MS = 60_000;
@@ -312,7 +326,7 @@ export function createSending(deps: SendingDeps) {
     const elsewhere = notHere(draft);
     if (elsewhere) return elsewhere;
     if (draft.do === 'send') return previewTo(draft);
-    if (status()?.venue.practice) return stopped('account', PLAY.words);
+    if (stays(status())) return stopped('account', PLAY.words);
     const out = draft.from === 'trading' ? glance.out() : null;
     const into = out === null ? glance.in() : null;
     if (out) return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out), { places: glance.places(), held: out.held });
@@ -326,7 +340,7 @@ export function createSending(deps: SendingDeps) {
     return 'words' in to ? { ...view, problems: [{ field: 'to', words: to.words, weight: 'stops' }, ...view.problems] } : view;
   }
   function outTo(draft: ToSomebody): MoneyPreview {
-    if (status()?.venue.practice) return stopped('account', PLAY.words);
+    if (stays(status())) return stopped('account', PLAY.words);
     if (glance.verified() === false) return stopped('account', UNVERIFIED.words);
     const out = glance.out();
     return 'why' in out ? stopped('account', out.why) : previewOf(draft, wayOut(out, true), { places: glance.places(), held: out.held });
@@ -412,7 +426,7 @@ export function createSending(deps: SendingDeps) {
     const up = status();
     if (!up) return UNREAD;
     // what lies in the wallet isn't the exchange's, and leaves it also while that one plays
-    if (up.venue.practice && (draft.do === 'move' || draft.from === 'trading')) return PLAY;
+    if (stays(up) && (draft.do === 'move' || draft.from === 'trading')) return PLAY;
     const { owner } = acting();
     if (!owner) return NO_WALLET;
     const rows = book(owner).read();
