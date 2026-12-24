@@ -1,0 +1,253 @@
+import { useState, type ReactNode } from 'react';
+import type { Live, MarketId } from '../../../plug';
+import {
+  useQuote,
+  pct,
+  base,
+  called,
+  Buffered,
+  cash,
+  clock,
+  day,
+  price,
+  State,
+  Tabs,
+  tone,
+  units,
+  useFeed,
+  usePlug,
+  useShell,
+  val,
+} from '../core';
+import { FirstSteps } from '../FirstTrade';
+import { usePlayed, Picture, Why } from '../after';
+import { pressRow } from '../look/walk';
+
+function MarketLink({ id }: { id: MarketId }) {
+  const { go } = useShell();
+  return (
+    <button onClick={() => go('desk', id)} title={called(id)}>
+      <b>{base(id)}</b>
+    </button>
+  );
+}
+function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; cols: string[]; empty: string; row: (x: T) => ReactNode }) {
+  const live = useFeed(source),
+    items = val(live);
+  return (
+    <div className="scroll historyTable" onClick={pressRow}>
+      <Buffered of={live}>
+        {items?.length ? (
+          <table>
+            <thead>
+              <tr>
+                {cols.map((col) => (
+                  <th key={col}>{col}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>{items.map(row)}</tbody>
+          </table>
+        ) : live.is === 'known' ? (
+          <div className="historyEmpty">
+            <small>{empty}</small>
+            <FirstSteps orders />
+          </div>
+        ) : null}
+      </Buffered>
+    </div>
+  );
+}
+/** How long one line stands for: "Paid for 96 hours". Without it the line contradicts the rate of this hour. */
+const spell = (words: string) => {
+  const said = words.split(' funding ').at(-1)!;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+};
+function Funding() {
+  const p = usePlug(),
+    s = useFeed(p.events),
+    items = val(s)?.filter((e) => e.what === 'funding');
+  return (
+    <div className="scroll historyTable" onClick={pressRow}>
+      <Buffered of={s}>
+        {items?.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Market</th>
+                <th>Funding</th>
+                <th>Amount</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((e) => (
+                <tr key={e.id}>
+                  <td>{e.market ? <MarketLink id={e.market} /> : e.words}</td>
+                  <td>{e.state === 'done' ? spell(e.words) : e.state}</td>
+                  <td className={tone(e.amount)}>{cash(e.amount, true)}</td>
+                  <td>
+                    {day(e.at)} · {clock(e.at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : s.is === 'known' ? (
+          <div className="historyEmpty">
+            <small>No funding payments yet</small>
+            <FundingRates />
+          </div>
+        ) : (
+          <State of={s} />
+        )}
+      </Buffered>
+    </div>
+  );
+}
+function FundingRates() {
+  const p = usePlug(),
+    s = useFeed(p.watchlist);
+  return (
+    <Buffered of={s}>
+      <table>
+        <thead>
+          <tr>
+            <th>Watchlist</th>
+            <th>Rate</th>
+            <th>Interval</th>
+            <th>Next funding</th>
+          </tr>
+        </thead>
+        <tbody>
+          {val(s)?.map((id) => (
+            <Rate key={id} id={id} />
+          ))}
+        </tbody>
+      </table>
+    </Buffered>
+  );
+}
+function Rate({ id }: { id: MarketId }) {
+  const s = useQuote(id),
+    f = val(s)?.funding;
+  return f ? (
+    <tr>
+      <td>
+        <MarketLink id={id} />
+      </td>
+      <td>{pct(f.rate, 4)}</td>
+      <td>{f.everyHours}h</td>
+      <td>{s.is === 'known' ? clock(f.next) : <State of={s} />}</td>
+    </tr>
+  ) : null;
+}
+export function Activity({ funding = false, orders = false }: { funding?: boolean; orders?: boolean }) {
+  const p = usePlug(),
+    play = usePlayed(),
+    [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
+  if (funding) return <Funding />;
+  return (
+    <>
+      <div className="historyNav">
+        <Tabs
+          items={['Fills', ...(p.past ? ['Orders'] : []), ...(p.trades ? ['Closed trades'] : []), 'Activity']}
+          value={tab}
+          onChange={choose}
+          kind="under"
+        />
+      </div>
+      {tab === 'Orders' && p.past ? (
+        <Table
+          source={p.past}
+          empty="No past orders"
+          cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
+          row={({ order: r, ended, words, at }) => (
+            <tr key={r.id + at}>
+              <td>
+                <MarketLink id={r.market} />
+              </td>
+              <td>{r.side}</td>
+              <td>{r.kind}</td>
+              <td>{price(r.trigger ?? r.price)}</td>
+              <td>{units(r.filled)}</td>
+              <td>{units(r.size)}</td>
+              <td title={words}>{ended}</td>
+              <td>
+                {day(at)} · {clock(at)}
+              </td>
+            </tr>
+          )}
+        />
+      ) : tab === 'Closed trades' && p.trades ? (
+        <Table
+          source={p.trades}
+          empty="No closed trades"
+          cols={['Market', 'Side', 'Size', 'Entry', 'Exit', 'Said at stop', 'Was', 'Between them', 'Closed by', 'Time', '']}
+          row={(r) => (
+            <tr key={r.id}>
+              <td>
+                <button aria-label={'Play back ' + base(r.market) + ' ' + r.side} onClick={() => play(r)}>
+                  <b>{base(r.market)}</b>
+                </button>
+              </td>
+              <td>{r.side}</td>
+              <td>{units(r.size)}</td>
+              <td>{price(r.entry)}</td>
+              <td>{price(r.exit)}</td>
+              <td>{r.said ? cash(r.said.amount, true) : r.said === null ? <span className="muted">No stop</span> : null}</td>
+              <td className={tone(r.result)}>{cash(r.result, true)}</td>
+              <td>
+                <Why trade={r} />
+              </td>
+              <td>{r.ended}</td>
+              <td>
+                {day(r.closedAt)} · {clock(r.closedAt)}
+              </td>
+              <td>
+                <Picture trade={r} />
+              </td>
+            </tr>
+          )}
+        />
+      ) : tab === 'Activity' ? (
+        <Table
+          source={p.events}
+          empty="No activity"
+          cols={['Activity', 'Amount', 'Status', 'Time']}
+          row={(e) => (
+            <tr key={e.id}>
+              <td>{e.words}</td>
+              <td className={tone(e.amount)}>{cash(e.amount, true)}</td>
+              <td>{e.state}</td>
+              <td>
+                {day(e.at)} · {clock(e.at)}
+              </td>
+            </tr>
+          )}
+        />
+      ) : (
+        <Table
+          source={p.fills}
+          empty="No fills yet"
+          cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realised', 'Time']}
+          row={(r) => (
+            <tr key={r.id}>
+              <td>
+                <MarketLink id={r.market} />
+              </td>
+              <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+              <td>{units(r.size)}</td>
+              <td>{price(r.price)}</td>
+              <td>{cash(r.fee)}</td>
+              <td className={tone(r.profit)}>{r.profit == null ? 'Entry' : cash(r.profit, true)}</td>
+              <td>
+                {day(r.at)} · {clock(r.at)}
+              </td>
+            </tr>
+          )}
+        />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,43 @@
+/**
+ * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/app`) and the phone (`ui/phone-a`, `ui/phone-b`).
+ * This is how one of them opens a room of another. Nobody draws a room of another product.
+ */
+import type { MarketId, Plug } from '../plug.ts';
+
+/** Every room there is. The address, the bar and ⌘K all read this one list, so that a new room is never forgotten. */
+export const PLACES = [
+  'desk',
+  'home',
+  'markets',
+  'coin',
+  'money',
+  'activity',
+  'results',
+  'journal',
+  'alerts',
+  'agents',
+  'developers',
+  'account',
+  'help',
+  'door',
+] as const;
+export type Room = (typeof PLACES)[number];
+
+export interface Visit {
+  room: Room;
+  market?: MarketId;
+  /** A part of that room: "withdraw" in Money, "security" in the account. */
+  part?: string;
+}
+
+export interface ProductProps {
+  plug: Plug;
+  /** Where the person wants to be. Absent when the product stands alone, as after `pnpm out desk`. */
+  at?: Visit;
+  /** Goes to another room, of this product or another: a step that the browser's back undoes. `at` then changes. */
+  leave?(to: Visit): void;
+  /** The person moved within this room, like the next market on the desk: the address follows, and back still leaves the room. */
+  here?(at: Visit): void;
+  /** Signs this person out, in the way of whoever opened the product. Absent where nobody signs in, and then nothing offers it. */
+  out?(): void;
+}

@@ -1,0 +1,1189 @@
+import { dayDate, shownZone } from '../../base/shared.ts';
+import { atStop, atTarget } from '../../base/exits.ts';
+import { RiskList } from './waits';
+import type { RowHold } from './parts/RowExit';
+import { chime, useTicketOptions } from './parts/Preferences';
+import { coverage, lessAtStop, sameReduction, tooLate } from './protection';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import type { Draft, Order, Outcome, Plug, Position, Reviewed, Refused } from '../../plug';
+import {
+  base,
+  called,
+  cash,
+  clock,
+  day,
+  Icon,
+  Pair,
+  pct,
+  price,
+  time,
+  tone,
+  units,
+  useFeed,
+  useMarket,
+  useNow,
+  useOnline,
+  usePlug,
+  useShell,
+  useStored,
+  val,
+} from './core';
+import { Exposure } from './parts/Exposure';
+import { recordOf } from './parts/Shared';
+import { toldOf, type Told } from './told';
+import { Field, Leverage } from './look';
+import { add, cmp, mul, toPixel } from '../../base/dec';
+import { stopPrice, valid } from './parts/plan';
+
+import { Drawer, Window } from './look';
+import { HoldingCost, memory, TradeReceipt } from './after';
+import { isTrade, type Kept } from './after/receipt';
+export { Window };
+/** An order that ends says the day, the year and the second. */
+const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
+export function Card({ title, children }: { title: string; children: ReactNode }) {
+  const { popup } = useShell();
+  return (
+    <Drawer title={title} close={() => popup(null)}>
+      {children}
+    </Drawer>
+  );
+}
+const names: Record<Draft['do'], string> = {
+  open: 'Open position',
+  close: 'Close position',
+  flip: 'Reverse position',
+  'close all': 'Close all positions',
+  protect: 'Edit exits',
+  'change order': 'Change order',
+  cancel: 'Cancel order',
+  leverage: 'Change leverage',
+  withdraw: 'Withdraw',
+};
+function headline(d: Draft) {
+  if (d.do === 'close' && d.share === '0.5') return 'Close half';
+  // A part is never called the whole position: a waiting close keeps its amount when the position grows.
+  if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
+  if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
+  if (d.do === 'cancel' && d.orders === 'all') return 'Cancel all orders';
+  // The button never says "all" when some stay open.
+  if (d.do === 'close all' && d.only) return 'Close ' + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
+  if (d.do === 'close all' && d.except?.length) return 'Close all except ' + d.except.map(base).join(', ');
+  return names[d.do];
+}
+/** On the button there is room for a number, not for every name: those stand in the title. */
+function pressed(d: Draft) {
+  if (d.do === 'close all' && d.only && d.only.length > 1) return 'Close ' + d.only.length + ' positions';
+  if (d.do === 'close all' && d.except?.length)
+    return 'Close all but ' + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
+  return headline(d);
+}
+const long = (x: { days: number; over: boolean }) => (x.over ? 'over ' : '') + x.days;
+function Details({ sealed }: { sealed: Reviewed }) {
+  const { draft: d, preview: v } = sealed;
+  return (
+    <div className="facts">
+      {d.do === 'open' && (
+        <>
+          <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
+            {d.price && price(d.price)} {d.leverage && d.leverage + '×'}
+          </Pair>
+          {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
+          {d.lasts && (
+            <Pair name="Fill">
+              {typeof d.lasts === 'object'
+                ? untilWhen(d.lasts.until)
+                : d.lasts === 'rests'
+                  ? 'Until cancelled'
+                  : d.lasts === 'maker only'
+                    ? 'Post only'
+                    : 'IOC'}
+            </Pair>
+          )}
+          {v.value && <Pair name="Order value">{cash(v.value)}</Pair>}
+        </>
+      )}
+      {d.do === 'change order' && (
+        <>
+          {d.price && <Pair name="Price">{price(d.price)}</Pair>}
+          {d.size && <Pair name="Size">{units(d.size)}</Pair>}
+        </>
+      )}
+      {v.feeParts && (
+        <>
+          <Pair name="Exchange fee">{cash(v.feeParts.venue)}</Pair>
+          <Pair name="Our fee">{cash(v.feeParts.platform)}</Pair>
+        </>
+      )}
+      {(d.do === 'open' || d.do === 'flip' || d.do === 'leverage') && (
+        <Pair name="Liquidation">
+          {v.liquidation.before && price(v.liquidation.before) + ' → '}
+          {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
+        </Pair>
+      )}
+      <Pair name="Margin used">
+        {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
+      </Pair>
+      <Pair name="Equity">
+        {cash(v.before.equity)} → {cash(v.after.equity)}
+      </Pair>
+    </div>
+  );
+}
+function Confirm({
+  sealed,
+  send,
+  refresh,
+  busy,
+  hold,
+}: {
+  hold?: RowHold;
+  sealed: Reviewed;
+  send: () => void;
+  refresh: () => void;
+  busy: boolean;
+}) {
+  // Longer than a doubled press of Enter, shorter than the wait anybody notices. A hold is its own yes and takes its time.
+  const [awake, wake] = useState(false);
+  const rouse = useEffectEvent(() => {
+    let timer = 0,
+      was = 0,
+      held = 0;
+    // Only pictures drawn during a hold count, so a page that stood still never takes a short press for a long one.
+    const drawn = (now: number) => {
+      held += Math.min(50, was ? now - was : 0);
+      was = now;
+      if (held < 700) frame = requestAnimationFrame(drawn);
+      else wake(true);
+    };
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(
+        hold
+          ? drawn
+          : () => {
+              timer = window.setTimeout(() => wake(true), 400);
+            },
+      );
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  });
+  // A new review starts the wait, never the hold under the hand.
+  useEffect(() => rouse(), [sealed]);
+  // Enter opened this review, so Enter must never dismiss it: the words hold the focus until the button wakes, and then it does.
+  const said = useRef<HTMLParagraphElement>(null),
+    go = useRef<HTMLButtonElement>(null);
+  useEffect(() => said.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (awake && document.activeElement === said.current) go.current?.focus({ preventScroll: true });
+  }, [awake]);
+  const now = useNow(250),
+    remaining = Math.max(0, Math.ceil((sealed.until - now) / 1000));
+  const { draft: d, preview: v } = sealed,
+    p = usePlug(),
+    account = useFeed(p.account),
+    holds = useFeed(p.holds);
+  const market = 'market' in d ? d.market : null;
+  const positions = useFeed(p.positions);
+  const current = positions.is === 'known' ? positions.value.find((r) => r.market === market) : null;
+  const wider = current && d.do === 'protect' && valid(d.stop) ? lessAtStop(current, d.stop, v.ifStop) : null;
+  const [acknowledged, acknowledge] = useState(false);
+  const quote = market ? p.quote(market).read() : null;
+  const online = useOnline();
+  const stale =
+    (d.do === 'protect' && (!online || !current || current.guardsRead === 'old' || current.guardsRead === 'unknown')) ||
+    ((d.do === 'open' || d.do === 'flip') && (!online || account.is !== 'known' || quote?.is !== 'known' || now - quote.at > 15000));
+  const held = val(holds)?.find((h) => h.market === market);
+  const [holding, arm] = useState(!!hold && !hold.signal.aborted);
+  const eligible =
+    hold &&
+    holding &&
+    !held &&
+    holds.is === 'known' &&
+    online &&
+    remaining > 0 &&
+    sameReduction(sealed, hold.position, current ?? undefined, hold.share);
+  // `send` is new at every draw and must never send again by itself.
+  const confirm = useEffectEvent(() => send());
+  useEffect(() => {
+    if (!hold || !holding) return;
+    const stop = () => arm(false);
+    if (hold.signal.aborted || !eligible) {
+      hold.cancel();
+      stop();
+      return;
+    }
+    hold.signal.addEventListener('abort', stop, { once: true });
+    if (awake) {
+      // Re-read at the instant of confirmation, including an update from another tab.
+      const ps = p.positions.read(),
+        hs = p.holds.read();
+      hold.cancel();
+      if (
+        document.hidden ||
+        !navigator.onLine ||
+        p.mode === 'watching' ||
+        ps.is !== 'known' ||
+        hs.is !== 'known' ||
+        hs.value.some((h) => h.market === market)
+      )
+        return;
+      if (
+        sameReduction(
+          sealed,
+          hold.position,
+          ps.value.find((r) => r.market === market),
+          hold.share,
+        )
+      )
+        confirm();
+    }
+    return () => hold.signal.removeEventListener('abort', stop);
+  }, [hold, holding, awake, eligible, p, market, sealed]);
+  // Worked out once, with the review: a line that came later would move the button under a hand. It is there only when it says something.
+  const [lasts] = useState(() => ((d.do === 'open' && !d.closesOnly) || d.do === 'flip' ? (p.lasts?.(d) ?? null) : null));
+  const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');
+  // What stands on the position afterwards. An order that adds to a trade with a stop has that stop, also when it names none.
+  const left = v.exits,
+    stays = d.do === 'open' && d.stop === 'none' ? left?.stop : null;
+  // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
+  const adds = d.do === 'open' && v.ownIfStop != null,
+    part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
+  const several = (current?.guards?.filter((g) => g.kind === 'stop' && g.state === 'armed').length ?? 0) > 1;
+  const priced = d.do === 'open' || d.do === 'close' || d.do === 'flip';
+  const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : cash(v.fee);
+  return (
+    <>
+      {sealed.changed?.map((change, i) => (
+        <p className="warn" key={i}>
+          {change}
+        </p>
+      ))}
+      <p className="statement" ref={said} tabIndex={-1}>
+        {sealed.words}
+      </p>
+      {d.do === 'withdraw' && (
+        <>
+          <Pair name="Amount">
+            {d.amount} {d.asset}
+          </Pair>
+          <div className="address">{d.to}</div>
+        </>
+      )}
+      <div className="facts">
+        {(d.do === 'open' || d.do === 'protect') && (
+          <>
+            {stays && (
+              <Pair name={several ? 'Stops · est.' : 'Stop ' + price(stays) + ' · est.'}>
+                <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+              </Pair>
+            )}
+            {d.stop !== 'keep' && !stays && (
+              <Pair
+                name={
+                  d.stop === 'none'
+                    ? 'Stop'
+                    : d.stop === 'entry'
+                      ? 'Break-even'
+                      : 'Stop ' + price(d.stop) + (adds ? ' · this order' : ' · est.')
+                }
+              >
+                {d.stop === 'none' ? (
+                  <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
+                ) : adds ? (
+                  <span className={tone(v.ownIfStop)}>{cash(v.ownIfStop, true)}</span>
+                ) : v.ifStop != null ? (
+                  <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+                ) : d.do === 'open' && !v.price ? (
+                  'Unknown until fill'
+                ) : (
+                  'Unknown'
+                )}
+              </Pair>
+            )}
+            {adds && !part && atStop(v) != null && (
+              <Pair name="Whole position at its stops">
+                <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+              </Pair>
+            )}
+            {adds && part && (
+              <Pair name="Stops cover">
+                <span className="warn">
+                  {units(part.covers)} of {units(part.of)} {base(d.market)}
+                </span>
+              </Pair>
+            )}
+            {d.target !== 'keep' && (d.target !== 'none' || d.do === 'protect') && (
+              <Pair
+                name={
+                  d.target === 'none'
+                    ? 'Target'
+                    : 'Target ' + price(d.target) + (d.do === 'open' && v.ownIfTarget != null ? ' · this order' : ' · est.')
+                }
+              >
+                {d.target === 'none' ? (
+                  'Remove'
+                ) : d.do === 'open' && v.ownIfTarget != null ? (
+                  <span className={tone(v.ownIfTarget)}>{cash(v.ownIfTarget, true)}</span>
+                ) : v.ifTarget != null ? (
+                  <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
+                ) : d.do === 'open' && !v.price ? (
+                  'Unknown until fill'
+                ) : (
+                  'Unknown'
+                )}
+              </Pair>
+            )}
+          </>
+        )}
+        {(d.do === 'flip' || (d.do === 'close' && d.kind === 'market')) && left && (
+          <>
+            <Pair name={left.stop ? (several && d.do === 'close' ? 'Stops · est.' : 'Stop ' + price(left.stop) + ' · est.') : 'Stop'}>
+              {left.stop ? <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span> : <span className="warn">No stop</span>}
+            </Pair>
+            {left.target && (
+              <Pair name={'Target ' + price(left.target) + ' · est.'}>
+                <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
+              </Pair>
+            )}
+          </>
+        )}
+        {!left && d.do === 'close' && d.stopTo && (
+          <Pair name="Stop on remainder">{d.stopTo === 'entry' ? 'Break-even' : price(d.stopTo)}</Pair>
+        )}
+        {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
+        {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
+        {(priced || v.fee != null) && (
+          <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
+            {v.worst && price(v.worst) + ' · '}
+            {fee}
+          </Pair>
+        )}
+        {v.before.free === null || v.after.free === null ? (
+          <Pair name="Available">Unknown</Pair>
+        ) : (
+          cmp(v.before.free, v.after.free) !== 0 && (
+            <Pair name="Available">
+              {cash(v.before.free)} → <b>{cash(v.after.free)}</b>
+            </Pair>
+          )
+        )}
+        {lasts?.after && (!lasts.after.over || (lasts.now && !lasts.now.over)) && (
+          <Pair name="Would have lasted">
+            <span
+              title={`Your account, run through the real prices from each of the last ${lasts.of} days. By this day half of those runs had lost a tenth of your money to liquidations. The past, no forecast.`}
+            >
+              {lasts.now && long(lasts.now) + ' → '}
+              <b className={lasts.now && !lasts.after.over && lasts.after.days < lasts.now.days ? 'warn' : undefined}>
+                {long(lasts.after)} days
+              </b>
+            </span>
+          </Pair>
+        )}
+      </div>
+      {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
+      <details>
+        <summary>Order details</summary>
+        <Details sealed={sealed} />
+      </details>
+      {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
+        <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>
+      )}
+      {wider && <p className="warn">{wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}</p>}
+      {!!v.removes?.length && v.effect !== 'closes' && <p className="warn">Removes your {v.removes.join(' and ')}.</p>}
+      {d.do === 'close' && d.orders === 'cancel' && <p>This also cancels open {base(d.market)} orders.</p>}
+      {d.do === 'open' && v.effect === 'turns' && <p className="warn">This reverses your position.</p>}
+      {v.problems.map((problem, i) => (
+        <p key={i} className="warn">
+          {problem.words}
+        </p>
+      ))}
+      {held && (
+        <p className="warn" role="alert">
+          {held.words}
+        </p>
+      )}
+      {eligible && !awake && (
+        <p className="holding warn" role="status">
+          Hold to confirm · Release to cancel
+        </p>
+      )}
+      {wider && (
+        <label className="spread">
+          Accept wider stop
+          <input type="checkbox" checked={acknowledged} onChange={(e) => acknowledge(e.target.checked)} />
+        </label>
+      )}
+      <div className="confirmFoot">
+        <small>
+          {busy
+            ? 'Waiting for the result…'
+            : stale
+              ? 'Waiting for fresh data'
+              : remaining
+                ? 'Valid for ' + remaining + 's'
+                : 'Review expired'}
+        </small>
+        {(!remaining || stale) && !busy ? (
+          <button className="primary" onClick={refresh}>
+            Review again
+          </button>
+        ) : (
+          <button
+            ref={go}
+            className={'primary ' + (danger ? 'danger' : d.do === 'open' ? d.side : '')}
+            type="button"
+            disabled={busy || !awake || !!held || (!!wider && !acknowledged)}
+            onKeyDown={(e) => {
+              if (e.repeat) e.preventDefault();
+            }}
+            onClick={send}
+          >
+            {busy ? (
+              'Sending…'
+            ) : (
+              <>
+                {'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+              </>
+            )}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+/** What the exchange said in the end about an order that had no answer, and what stands there now. */
+function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () => void }) {
+  const p = usePlug(),
+    positions = useFeed(p.positions),
+    orders = useFeed(p.orders);
+  const pos = positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
+    status = pos && coverage(pos);
+  const bare =
+    !pos &&
+    (d.do === 'open' || d.do === 'flip') &&
+    positions.is === 'known' &&
+    positions.at >= told.at &&
+    orders.is === 'known' &&
+    orders.at >= told.at &&
+    !orders.value.some((o) => o.market === told.market);
+  return (
+    <div className="receipt" role="status">
+      <p className="statement">{told.words}</p>
+      {bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
+      {pos && status && (
+        <div className="facts">
+          <Pair name="Open position">
+            {units(pos.size)} {base(pos.market)} {pos.side}
+          </Pair>
+          <Pair name="Stop">
+            {status.full && status.trigger ? (
+              <span className="pos">{price(status.trigger)} · Active</span>
+            ) : (
+              <span className={status.all ? 'pos' : 'warn'}>{status.status}</span>
+            )}
+          </Pair>
+        </div>
+      )}
+      <div className="confirmFoot">
+        <span />
+        <button className="primary" autoFocus onClick={close}>
+          Done <kbd>↵</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+function Receipt({
+  out,
+  sealed,
+  close,
+  since,
+  again,
+}: {
+  out: Outcome;
+  sealed: Reviewed;
+  close: () => void;
+  since: number;
+  again?: () => void;
+}) {
+  const { go, popup, market: shown } = useShell(),
+    p = usePlug(),
+    positions = useFeed(p.positions),
+    orders = useFeed(p.orders),
+    holds = useFeed(p.holds);
+  const d = sealed.draft,
+    market = 'market' in d ? d.market : null;
+  const fresh = positions.is === 'known' && positions.at >= since;
+  const pos = fresh ? positions.value.find((r) => r.market === market) : null;
+  const status = pos ? coverage(pos) : null;
+  // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
+  const step = val(useFeed(p.who))?.next,
+    [stepped] = useState(() => out.result === 'refused' && !!again && !!step);
+  if (out.result !== 'accepted')
+    return (
+      <div className="receipt" role="alert">
+        <p className="statement">{out.words}</p>
+        <p>
+          {out.result === 'unanswered'
+            ? 'Check Positions and Open orders.'
+            : stepped
+              ? 'Your order is still here.'
+              : 'Check the order before trying again.'}
+        </p>
+        {stepped ? (
+          <button className="primary" onClick={step ? () => void step.start() : again}>
+            {step ? step.words : 'Review again'}
+          </button>
+        ) : (
+          <button className="primary" onClick={close}>
+            {out.result === 'unanswered' ? 'Back to desk' : 'Edit draft'}
+          </button>
+        )}
+      </div>
+    );
+  const filled = cmp(out.filled, '0') > 0,
+    requested = sealed.preview.size;
+  const partial = filled && (d.do === 'open' || d.do === 'close') && requested && cmp(out.filled, requested) < 0;
+  const rest =
+    orders.is === 'known' &&
+    orders.at >= since &&
+    orders.value.some(
+      (o) =>
+        out.orders.includes(o.id) &&
+        o.market === market &&
+        !o.waitsFor &&
+        o.role !== 'stop' &&
+        o.role !== 'target' &&
+        cmp(o.filled, o.size) < 0,
+    );
+  const waiting = d.do === 'open' && !filled,
+    failed = out.parts?.some((r) => r.state !== 'done');
+  const flat =
+    fresh &&
+    positions.value.length === 0 &&
+    orders.is === 'known' &&
+    orders.at >= since &&
+    !orders.value.length &&
+    holds.is === 'known' &&
+    !holds.value.length;
+  const title = failed
+    ? 'Check each result'
+    : partial
+      ? 'Partly filled'
+      : d.do === 'open'
+        ? filled
+          ? 'Trade filled'
+          : rest
+            ? d.when
+              ? 'Waiting for price'
+              : 'Limit order placed'
+            : 'No fill confirmed'
+        : d.do === 'close'
+          ? filled
+            ? !fresh
+              ? 'Close filled'
+              : pos
+                ? 'Position reduced'
+                : 'Position closed'
+            : 'Close order accepted'
+          : d.do === 'close all'
+            ? flat
+              ? 'No open positions or orders'
+              : 'Check remaining positions'
+            : d.do === 'protect'
+              ? fresh && pos
+                ? 'Exit change accepted'
+                : 'Check exits'
+              : d.do === 'cancel'
+                ? 'Cancellation accepted'
+                : d.do === 'withdraw'
+                  ? 'Withdrawal accepted'
+                  : d.do === 'flip'
+                    ? pos
+                      ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
+                      : 'Check positions'
+                    : 'Change accepted';
+  const checked = out.protected && status?.full,
+    parted = out.protected && status?.all;
+  const asked =
+    d.do === 'open' || d.do === 'protect'
+      ? valid(d.stop)
+        ? d.stop
+        : sealed.preview.exits?.stop
+      : d.do === 'flip'
+        ? sealed.preview.exits?.stop
+        : null;
+  const missing =
+    ((d.do === 'open' && filled) || d.do === 'protect' || d.do === 'flip') && !checked && !parted && sealed.preview.effect !== 'closes';
+  // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
+  const plain = !failed && !missing && ['protect', 'change order', 'cancel', 'leverage'].includes(d.do);
+  if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
+    return (
+      <Bare
+        pos={pos}
+        stop={asked}
+        close={close}
+        filled={filled ? units(out.filled) + ' ' + base(pos.market) + (out.price ? ' at ' + price(out.price) : '') : null}
+      />
+    );
+  if (d.do === 'close all' && out.parts?.length) return <Cleared out={out} flat={!!flat} since={since} close={close} />;
+  return (
+    <div className="receipt" role="status">
+      {plain && <Leaves close={close} />}
+      {!failed && !missing && <Icon name="check" size={22} />}
+      <h2>{title}</h2>
+      {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
+      {filled && market && d.do !== 'flip' && (
+        <p className="statement">
+          {units(out.filled)}
+          {partial ? ' of ' + units(requested) : ''} {base(market)}
+          {out.price ? ' at ' + price(out.price) : ''}
+        </p>
+      )}
+      {!filled && !out.parts && <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>}
+      {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
+      {((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip' || (pos && d.do === 'close')) && (
+        <div className="facts">
+          <Pair name="Stop">
+            {waiting ? (
+              d.stop === 'none' ? (
+                'Not requested'
+              ) : rest ? (
+                'Awaiting fill'
+              ) : (
+                'Unconfirmed'
+              )
+            ) : checked && pos ? (
+              <span className="pos">{price(status.trigger)} · Active</span>
+            ) : parted && pos ? (
+              <span className="pos">{status.status} · Active</span>
+            ) : (
+              <span className="warn">{status && !status.full ? status.status : 'Unconfirmed'}</span>
+            )}
+          </Pair>
+          {pos && d.do !== 'flip' && (
+            <Pair name="Open position">
+              {units(pos.size)} {base(pos.market)} {pos.side}
+            </Pair>
+          )}
+          {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
+          {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
+          {missing && pos && (
+            <button className="minor" onClick={() => popup({ edit: pos })}>
+              Set stop
+            </button>
+          )}
+        </div>
+      )}
+      {(d.do !== 'flip' || failed) &&
+        out.parts?.map((r, i) => (
+          <div key={i} className="facts">
+            <Pair name={called(r.market)}>
+              <span className={r.state === 'done' ? 'pos' : 'warn'}>{r.state}</span>
+            </Pair>
+            <p>{r.words}</p>
+          </div>
+        ))}
+      {market && d.do === 'close' && filled && !partial && d.share === '1' && p.trades && <TradeResult id={market} since={since} />}
+      <div className="confirmFoot">
+        {market && market !== shown ? (
+          <button
+            className="minor"
+            onClick={() => {
+              close();
+              go('desk', market);
+            }}
+          >
+            Show {base(market)}
+          </button>
+        ) : (
+          <span />
+        )}
+        <button className="primary" autoFocus onClick={close}>
+          Done <kbd>↵</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+function Leaves({ close }: { close: () => void }) {
+  const go = useRef(close);
+  go.current = close;
+  useEffect(() => {
+    const t = setTimeout(() => go.current(), 1800);
+    return () => clearTimeout(t);
+  }, []);
+  return null;
+}
+const NOTRADES: NonNullable<Plug['trades']> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => {} };
+/** Out of everything: what it all earned, then each market by itself. */
+function Cleared({
+  out,
+  flat,
+  since,
+  close,
+}: {
+  out: Extract<Outcome, { result: 'accepted' }>;
+  flat: boolean;
+  since: number;
+  close: () => void;
+}) {
+  const p = usePlug(),
+    { popup } = useShell(),
+    positions = val(useFeed(p.positions)),
+    trades = val(useFeed(p.trades ?? NOTRADES)),
+    told = val(useFeed(toldOf(p)));
+  // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
+  const parts = out.parts!.map((r) => {
+    const end = r.state === 'done' ? null : told?.find((t) => t.market === r.market && t.at >= since);
+    if (!end) return r;
+    const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
+      trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;
+    return trade
+      ? { ...r, state: 'done' as const, words: base(r.market) + ' ' + trade.side, result: trade.result }
+      : { ...r, words: end.words, ended: true, gone };
+  });
+  const open = parts.filter((r) => r.state !== 'done'),
+    earned = out.earned ?? (parts.every((r) => r.result != null) ? add(...parts.map((r) => r.result!)) : null);
+  return (
+    <div className="receipt cleared" role={open.length ? 'alert' : 'status'}>
+      {earned != null && (
+        <>
+          <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
+          <small>Net P&L · After fees and funding</small>
+        </>
+      )}
+      <p className={open.length ? 'warn' : ''}>
+        {open.length
+          ? open.length + (open.length === 1 ? ' close' : ' closes') + ' to check'
+          : flat
+            ? 'No open positions or orders'
+            : parts.length + (parts.length === 1 ? ' position closed' : ' positions closed')}
+      </p>
+      <div className="facts">
+        {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
+          const pos = positions?.find((x) => x.market === r.market);
+          return r.state === 'done' ? (
+            <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
+              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : 'Closed'}
+            </Pair>
+          ) : (
+            <div key={r.market}>
+              <Pair name={<b>{base(r.market)}</b>}>
+                {pos ? (
+                  <button className="minor" onClick={() => popup({ edit: pos })}>
+                    Show position
+                  </button>
+                ) : (
+                  <span className="warn">
+                    {r.state === 'refused' ? 'Check position' : 'gone' in r && r.gone ? 'Closed' : 'Unconfirmed'}
+                  </span>
+                )}
+              </Pair>
+              <p className="warn">{r.words}</p>
+            </div>
+          );
+        })}
+      </div>
+      <div className="confirmFoot">
+        <span />
+        <button className="primary" autoFocus onClick={close}>
+          Done <kbd>↵</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+/** The most important moment of the desk: the trade is there and its stop isn't. */
+function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; filled: string | null; close: () => void }) {
+  const p = usePlug(),
+    { review } = useShell(),
+    bare = memory(p).bare,
+    again: Draft = { do: 'protect', market: pos.market, stop, target: 'keep' };
+  useEffect(() => bare.set({ market: pos.market, stop }), [bare, pos.market, stop]);
+  // A move that goes well past where the stop would have stood: before that, the two say the same.
+  const run = pos.mark ? Math.abs(+stop / toPixel(pos.mark) - 1) * 2 : 0,
+    by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;
+  const far = pos.mark && mul(pos.mark, pos.side === 'long' ? '0.' + (100 - by) : '1.' + by, 'half-up'),
+    there = p.preview(again).ifStop;
+  const without = far ? p.whatIf({ [pos.market]: far }).positions.find((x) => x.market === pos.market) : null;
+  return (
+    <div className="receipt" role="alert">
+      <h2 className="warn">Your {base(pos.market)} has no stop</h2>
+      {filled && <p className="statement">{filled}</p>}
+      <div className="facts">
+        <Pair name="Open position">
+          {units(pos.size)} {base(pos.market)} {pos.side}
+        </Pair>
+        {there && (
+          <Pair name={'If filled at ' + price(stop)}>
+            <span className={tone(there)}>{cash(there, true)}</span>
+          </Pair>
+        )}
+        {without && (
+          <Pair name={'Without · ' + base(pos.market) + (pos.side === 'long' ? ' −' : ' +') + by + '%'}>
+            <span className={tone(without.whole ?? without.profit)}>
+              {without.ends === 'liquidation' ? 'Liquidated · ' : ''}
+              {cash(without.whole ?? without.profit, true)}
+            </span>
+          </Pair>
+        )}
+        {pos.liquidation && <Pair name="Liquidation">{price(pos.liquidation)}</Pair>}
+      </div>
+      <div className="confirmFoot">
+        <button
+          className="minor"
+          onClick={() => {
+            bare.set(null);
+            close();
+          }}
+        >
+          Keep open
+        </button>
+        <button
+          className="primary"
+          autoFocus
+          onClick={() => {
+            close();
+            setTimeout(() => review(again));
+          }}
+        >
+          Set stop {price(stop)} again <kbd>↵</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+/** The half of a reversal that is over. */
+function Turned({ id, since }: { id: string; since: number }) {
+  const trade = val(useFeed(usePlug().trades!))?.find((r) => r.market === id && r.closedAt >= since);
+  return trade ? (
+    <p className="statement">
+      {trade.side === 'long' ? 'Long' : 'Short'} closed <span className={tone(trade.result)}>{cash(trade.result, true)}</span>
+    </p>
+  ) : null;
+}
+function TradeResult({ id, since }: { id: string; since: number }) {
+  const trades = useFeed(usePlug().trades!);
+  const trade = val(trades)?.find((r) => r.market === id && r.closedAt >= since);
+  return trade ? <TradeReceipt trade={trade} /> : null;
+}
+export function Review({
+  draft,
+  close,
+  accepted,
+  hold,
+}: {
+  hold?: RowHold;
+  draft: Draft;
+  close: () => void;
+  accepted: (draft: Draft) => void;
+}) {
+  const [options] = useTicketOptions();
+  const p = usePlug(),
+    lock = useRef(false),
+    sentAt = useRef(0);
+  const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
+    [busy, setBusy] = useState(false),
+    [out, result] = useState<Outcome | null>(null);
+  const [revision, revise] = useState(0),
+    online = useOnline();
+  useEffect(() => {
+    // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
+    if (lock.current) return;
+    let alive = true;
+    void p.review(draft).then(
+      (v) => {
+        if (alive) setSealed(v);
+      },
+      () => {
+        if (alive) setSealed({ refused: 'offline', words: 'Check your connection and review again.' });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [draft, p, revision]);
+  const keep = useStored<Kept | null>('receipt', null)[1];
+  // Only a new answer is kept, with the review it answers.
+  const file = useEffectEvent(() => {
+    if (out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+  });
+  useEffect(() => file(), [out]);
+  function refresh() {
+    setSealed(null);
+    revise((i) => i + 1);
+  }
+  function again() {
+    lock.current = false;
+    result(null);
+    refresh();
+  }
+  async function send() {
+    if (!sealed || 'refused' in sealed || lock.current || out) return;
+    if (Date.now() >= sealed.until) return;
+    const d = sealed.draft;
+    if (d.do === 'open' || d.do === 'flip') {
+      const q = p.quote(d.market).read();
+      if (!navigator.onLine || q.is !== 'known' || Date.now() - q.at > 15000 || p.account.read().is !== 'known') {
+        refresh();
+        return;
+      }
+    }
+    lock.current = true;
+    sentAt.current = Date.now();
+    setBusy(true);
+    try {
+      const answer = await p.send(sealed);
+      result(answer);
+      if (options.sounds && answer.result === 'refused') chime('refused');
+      if (answer.result === 'accepted') accepted(sealed.draft);
+    } catch {
+      result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  // No answer isn't the end: the market is held until the exchange knows. Then the same order is asked for once more, which never sends
+  // it twice, and this window turns into its receipt.
+  const holds = useFeed(p.holds),
+    held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
+    waited = useRef(false);
+  // `accepted` is new at every draw and must never ask again by itself.
+  const took = useEffectEvent((draft: Draft) => accepted(draft));
+  useEffect(() => {
+    if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed) return;
+    if (held) {
+      waited.current = true;
+      return;
+    }
+    if (held === null || !waited.current) return;
+    waited.current = false;
+    let alive = true;
+    void p.send(sealed).then(
+      (answer) => {
+        if (!alive) return;
+        result(answer);
+        if (answer.result === 'accepted') took(sealed.draft);
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [out, held, sealed, p]);
+  const told = val(useFeed(toldOf(p))),
+    late =
+      out?.result === 'unanswered' && 'market' in draft
+        ? told?.find((t) => t.market === draft.market && t.at >= sentAt.current)
+        : undefined;
+  // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
+  const title = late
+    ? late.reached
+      ? 'Exchange answered'
+      : 'Declined'
+    : out
+      ? out.result === 'accepted'
+        ? 'Receipt'
+        : out.result === 'refused'
+          ? 'Declined'
+          : 'Unconfirmed'
+      : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+  return (
+    <Window title={title} kind="review" busy={busy} close={close}>
+      <small>{p.mode === 'practice' ? 'Practice · Play money' : p.mode === 'watching' ? 'View only' : 'Practice network'}</small>
+      {!sealed ? (
+        <div className="pending" data-start tabIndex={-1}>
+          {online ? 'Checking the order…' : 'Offline. Looking for a connection…'}
+        </div>
+      ) : 'refused' in sealed ? (
+        <>
+          <p className="statement" role="alert">
+            {sealed.words}
+          </p>
+          <button className="primary" onClick={close}>
+            Go back
+          </button>
+        </>
+      ) : late ? (
+        <Late told={late} draft={draft} close={close} />
+      ) : out ? (
+        <Receipt since={sentAt.current} out={out} sealed={sealed} close={close} again={again} />
+      ) : (
+        <Confirm hold={revision === 0 ? hold : undefined} key={sealed.id} sealed={sealed} send={send} refresh={refresh} busy={busy} />
+      )}
+    </Window>
+  );
+}
+/** The receipt of before the reload, as it stood. */
+export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
+  const p = usePlug();
+  return (
+    <Window title="Receipt" kind="review" close={close}>
+      <small>
+        {p.mode === 'practice' ? 'Practice · Play money' : 'Practice network'} ·{' '}
+        {day(kept.at) === day(Date.now()) ? '' : day(kept.at) + ' '}
+        {clock(kept.at)}
+      </small>
+      <Receipt since={0} out={kept.out} sealed={kept.sealed} close={close} />
+    </Window>
+  );
+}
+function EditPosition({ r }: { r: Position }) {
+  const m = useMarket(r.market),
+    { review, popup } = useShell(),
+    p = usePlug();
+  const positions = useFeed(p.positions);
+  const current = positions.is === 'known' ? positions.value.find((x) => x.market === r.market) : null;
+  const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
+  const [lev, setLev] = useState(r.leverage),
+    [mode, setMode] = useState(r.marginMode);
+  const active = coverage(r),
+    goal = coverage(r, 'target');
+  const [stop, setStop] = useState(active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
+    [target, setTarget] = useState(goal.trigger ?? '');
+  const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
+  const exits: Draft = {
+    do: 'protect',
+    market: r.market,
+    stop: stop === (active.trigger ?? '') ? 'keep' : stop || 'none',
+    target: target === (goal.trigger ?? '') ? 'keep' : target || 'none',
+  };
+  const canEdit = changed && (!stop || valid(stop)) && (!target || valid(target));
+  const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
+  const wider = trial && current && valid(stop) ? lessAtStop(current, stop, trial.ifStop) : null;
+  if (changedPosition || (positions.is === 'known' && !current))
+    return (
+      <Card title={base(r.market) + ' · Position changed'}>
+        <p role="alert">{current ? 'Size or side changed. Reopen this position to edit its exits.' : 'This position is closed.'}</p>
+      </Card>
+    );
+  return (
+    <Card title={base(r.market) + ' · ' + r.side}>
+      <Pair name="Size">
+        {units(r.size)} {base(r.market)}
+      </Pair>
+      <Pair name="Entry">{price(r.entry)}</Pair>
+      <HoldingCost r={r} />
+      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label="Stop loss" value={stop} change={setStop}>
+        <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
+      </Field>
+      <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+      {r.guards?.map((g) => (
+        <Pair
+          key={g.orderId}
+          name={
+            (g.kind === 'stop' ? 'Stop' : 'Target') +
+            ' · ' +
+            { armed: 'Active', waiting: 'Waiting', asked: 'Sent', lost: 'Missing' }[g.state]
+          }
+        >
+          {g.covers} at {price(g.trigger)}
+        </Pair>
+      ))}
+      {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {tooLate(current ?? r, stop) && (
+        <p role="status" className="warn">
+          Liquidation at {price((current ?? r).liquidation)} comes before this stop.
+        </p>
+      )}
+      {!stop && active.trigger && <small className="warn">This position will have no stop.</small>}
+      {atStop(trial) != null && (
+        <Pair name="At stop · est. after fees">
+          <b className={tone(atStop(trial))}>{cash(atStop(trial), true)}</b>
+        </Pair>
+      )}
+      {wider && (
+        <p role="status" className="warn">
+          {wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}
+        </p>
+      )}
+      <button className="primary" disabled={!canEdit} onClick={() => review(exits)}>
+        Review exits
+      </button>
+      {(recordOf(p) || p.mode === 'practice') && positions.is === 'known' && (
+        <button className="minor" onClick={() => popup({ share: current! })}>
+          Share this trade
+        </button>
+      )}
+      <details className="modify">
+        <summary>
+          Margin and leverage · {r.marginMode} {r.leverage}×
+        </summary>
+        <div className="spread">
+          <select aria-label="Margin mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+            {!m?.isolatedOnly && <option value="cross">Cross</option>}
+            <option value="isolated">Isolated</option>
+          </select>
+          <Leverage
+            name="Position leverage"
+            label="Lev."
+            limit={m?.unread?.includes('maxLeverage') ? null : m?.maxLeverage}
+            value={lev}
+            change={setLev}
+          />
+          <button
+            className="minor"
+            disabled={lev === r.leverage && mode === r.marginMode}
+            onClick={() => review({ do: 'leverage', market: r.market, leverage: lev, marginMode: mode })}
+          >
+            Review leverage
+          </button>
+        </div>
+      </details>
+      <div className="chips">
+        <button
+          style={{ flex: 1.8 }}
+          onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market', stopTo: 'entry' })}
+        >
+          Close half · Stop to break-even
+        </button>
+        <button onClick={() => review({ do: 'flip', market: r.market })}>Reverse</button>
+      </div>
+      <div className="chips">
+        <button onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market' })}>Close half</button>
+        <button onClick={() => review({ do: 'close', market: r.market, share: '1', kind: 'market' })}>Close position</button>
+      </div>
+    </Card>
+  );
+}
+function EditOrder({ r }: { r: Order }) {
+  const { review } = useShell(),
+    m = useMarket(r.market);
+  const [value, edit] = useState(r.trigger ?? r.price ?? ''),
+    [size, set] = useState(r.size);
+  function change() {
+    if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
+      review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
+    else review({ do: 'change order', orderId: r.id, price: value, size });
+  }
+  return (
+    <Card title={'Change ' + base(r.market) + ' ' + r.kind}>
+      {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
+      {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
+      {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
+      {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
+      <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+      {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
+      <button className="primary" onClick={change} disabled={!!r.waitsFor || !valid(value) || !valid(size) || cmp(size, r.size) > 0}>
+        Review change
+      </button>
+      <button className="dangerAction" onClick={() => review({ do: 'cancel', orders: [r.id] })}>
+        Cancel order
+      </button>
+    </Card>
+  );
+}
+export function Edit({ item }: { item: Position | Order }) {
+  return 'entry' in item ? <EditPosition r={item} /> : <EditOrder r={item} />;
+}
+export function Risk() {
+  return (
+    <Card title="What can hurt me?">
+      <RiskList />
+    </Card>
+  );
+}
