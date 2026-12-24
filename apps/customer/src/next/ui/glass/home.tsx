@@ -36,7 +36,7 @@ import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
-import { Today } from '../columns/today.tsx';
+import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { notYet } from './reach.ts';
@@ -91,7 +91,7 @@ export const Item = ({
   );
 };
 
-export const GlassHome = memo(function GlassHome(): JSX.Element {
+export const GlassHome = memo(function GlassHome({ under }: { under: boolean }): JSX.Element {
   const plug = usePlug(),
     open = useOpen();
   useLines(plug);
@@ -100,8 +100,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   const need = needs(plug),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
-    /** Nobody is signed in: Home then holds what anybody may see, and no empty place for what it can't know. */
-    visits = useKnown(plug.who)?.as === 'visitor',
+    visits = useVisits(under),
     next = soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
