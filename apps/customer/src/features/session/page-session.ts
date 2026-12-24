@@ -1,16 +1,7 @@
 import { mindingTheOuterLogin } from './outer-login-over';
 import { createSessionController, createSessionRefresher, type RefreshOutcome, type Session } from './session-restore';
 
-let left: () => void = () => undefined;
-/** Done as soon as this page's first question who is signed in is on its way. */
-export const questionLeft = new Promise<void>((go) => (left = go));
-const sending: typeof fetch = (...asked) => {
-  const answer = fetch(...asked);
-  left();
-  return answer;
-};
-
-const refresher = mindingTheOuterLogin(createSessionRefresher({ fetch: sending }));
+const refresher = mindingTheOuterLogin(createSessionRefresher());
 let listed: string | null = null;
 let leaving: Promise<unknown> = Promise.resolve();
 
