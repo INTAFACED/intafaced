@@ -71,6 +71,25 @@ export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswe
     onUnanswered(`${r.method()} ${new URL(r.url()).pathname}`);
     return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify(refusal) });
   });
+  // What the page asks again and again goes out as one question. Here each part is asked by itself, so that a test's own answer to an address counts.
+  await page.route(/\/api\/v1\/together\?/, async (route) => {
+    const asks = new URL(route.request().url()).searchParams.getAll('ask');
+    const answers = await route
+      .request()
+      .frame()
+      .evaluate(
+        (all) =>
+          Promise.all(
+            all.map(async (one) => {
+              const res = await fetch(one);
+              return { status: res.status, body: await res.json() };
+            }),
+          ),
+        asks,
+      )
+      .catch(() => null);
+    return answers ? route.fulfill({ json: { answers } }) : route.abort();
+  });
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close({ code: 1011, reason: refusal.code }));
   if (signedIn && DEMO_CHAIN_ID && node)
     await installTestWallet(page, { chainId: DEMO_CHAIN_ID, name: 'Demo Wallet', privateKey: demoWalletKey(), rpcUrl: node });

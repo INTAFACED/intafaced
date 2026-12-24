@@ -23,6 +23,7 @@ import {
 import { doorCalls, ledgerView } from './venue-door.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { confirmReview } from './venue-exits.mjs';
+import { nextReads } from './gathered.mjs';
 
 // J-derivatives-29, in the running app (docs/roadmap/journeys.json): my venue account's mode decides whether my spot and
 // perps money is one balance or two. One test per step, titled "J-derivatives-29 #<n>", run in order on one TEST person,
@@ -72,10 +73,7 @@ const market = () => {
   return { symbol, base, desk: `/trade/spot/${symbol}` };
 };
 /** The page's next `n` reads of the account mode (it polls them): the window a resend or a retry would fall in. */
-async function nextModeReads(page, n) {
-  for (let i = 0; i < n; i++)
-    await page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/account-mode', { timeout: 30_000 });
-}
+const nextModeReads = (page, n) => nextReads(page, 'account-mode', n);
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 const ledgerOf = async () => ledgerView(state().who);
 
