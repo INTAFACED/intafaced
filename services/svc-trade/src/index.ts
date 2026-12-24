@@ -66,6 +66,7 @@ import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
+import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
@@ -759,6 +760,8 @@ const edgeContext = createEdgeContext({
   ...(doorS2s ? { serviceVerifier: doorS2s.verifier, s2sMode: doorS2s.mode } : {}),
   bodyBindMode: 'require',
 });
+const personOf = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+installOwnWalletGuard(app, { wallets: userVenueWiring.ownWallets, principalOf: (req) => personOf(req).principal });
 const subscriptions: Subscription[] = [];
 const freezeConsumers = {
   liveRuns,
