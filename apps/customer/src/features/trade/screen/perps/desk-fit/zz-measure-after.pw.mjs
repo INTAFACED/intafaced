@@ -5,8 +5,6 @@ import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
-const JUST_MOVED = 'The list just moved, so this press did nothing. Press again.';
-const GONE = 'This position is no longer open on this side, so nothing was sent.';
 
 /** The desk with a trading session, and a list that can lose a position by itself. */
 async function deskWithSession(page, width, height) {
@@ -59,7 +57,6 @@ const middle = async (key) => {
   const { x, y, width, height } = await key.boundingBox();
   return [x + width / 2, y + height / 2];
 };
-const closed = (world) => world.intents.map(({ symbol, side, amount }) => [symbol, side, amount]);
 
 test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
@@ -67,7 +64,7 @@ test.describe('on a phone', () => {
   // Catches: a finger, which is nowhere until it presses, that holds the card that just moved to where it was aimed.
   for (let n = 0; n < 20; n += 1)
     test(`measure after ${n}`, async ({ page }) => {
-      const { world, close, leaves, row } = await deskWithSession(page, 390, 844);
+      const { close, leaves, row } = await deskWithSession(page, 390, 844);
       await page.evaluate(() => {
         const there = () => document.querySelector('[data-testid="venue-positions"] tr[data-symbol="BTC-PERP"]');
         const tick = () => {
