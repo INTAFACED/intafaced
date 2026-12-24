@@ -117,10 +117,11 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
   const hold = page.getByRole('button', { name: /^Hold to move \$1\.50/ });
   await expect(hold).toBeEnabled();
-  const asked = [];
+  // The first question is answered with "the code first", so only an answer that carries the withdrawal counts.
+  const prepared = [];
   page.on('response', (one) => {
-    if (new URL(one.url()).pathname !== '/api/v1/venue/prepare' || one.request().method() !== 'POST') return;
-    if (one.request().postDataJSON().intent?.kind === 'withdraw') asked.push(one);
+    if (new URL(one.url()).pathname !== '/api/v1/venue/prepare' || one.request().method() !== 'POST' || !one.ok()) return;
+    if (one.request().postDataJSON().intent?.kind === 'withdraw') prepared.push(one);
   });
   await hold.click({ delay: 1_200 });
   await page
@@ -128,8 +129,8 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
     .fill((await nextCode(totp, secret, step)).code, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
 
-  await expect.poll(() => asked.length, { timeout: 60_000, message: 'the withdrawal was asked for' }).toBeGreaterThan(0);
-  const { nonce } = (await asked.at(-1).json()).prepared;
+  await expect.poll(() => prepared.length, { timeout: 60_000, message: 'the withdrawal was prepared, once' }).toBe(1);
+  const { nonce } = (await prepared[0].json()).prepared;
   const left = async () => sameDecimal((await chain.left(owner, nonce)) ?? '0', WITHDRAWN);
   await expect.poll(left, { timeout: 120_000, intervals: [2_000, 5_000], message: `${WITHDRAWN} left the exchange` }).toBe(true);
   if (!exchange.live) expect((await testVenue('/test/settle-withdrawals', {})).body.settled).toBeGreaterThan(0);
