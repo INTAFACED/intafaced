@@ -85,8 +85,13 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   for (const what of ['Password changed', 'New device sign-in']) {
     const row = page.getByRole('region', { name: 'What happened', exact: true }).getByText(what, { exact: true }).locator('../..');
     await row.scrollIntoViewIfNeeded();
-    await expect(row.getByRole('img', { name: 'New', exact: true })).toHaveCount(0, wait);
   }
+  // The dot records what was new when this inbox opened. The unread count updates while reading.
+  await expect(page.getByRole('button', { name: /^Mark all \d+ read$/ })).toHaveCount(0, wait);
   await account();
   await once();
+  await expect(page.getByRole('region', { name: 'What happened', exact: true }).getByRole('img', { name: 'New', exact: true })).toHaveCount(
+    0,
+    wait,
+  );
 });
