@@ -137,7 +137,7 @@ const quick: Kind = (past) => {
       how: compared(past, group),
       figures: [usd('Before fees', before), usd('After fees', after), many('Trades', group.length)],
       good: false,
-      sure: 'pattern',
+      sure: 'counted',
       stake: sub(before, after),
       trades: group,
     });
@@ -490,9 +490,9 @@ const added: Kind = (past) => {
   const result = resultOf(group);
   const rest = sub(resultOf(past.facts), result);
   if (!steady(group, 'lost', 12, 6)) return null;
-  // said beside the rest only where they are clearly worse than the rest
-  if (won * 2 <= group.length && (rest <= ZERO || apart(shares(group), shares(past.facts.filter((one) => one.behind < 0.25))) > -1.6))
-    return null;
+  // somebody who wins often and loses large loses with any trades one picks: these have to be clearly worse than the rest
+  const others = past.facts.filter((one) => one.behind < 0.25);
+  if (apart(shares(group), shares(others)) > -1.6 || (won * 2 <= group.length && rest <= ZERO)) return null;
   return found(past, {
     id: 'added while behind',
     theme: 'size',
