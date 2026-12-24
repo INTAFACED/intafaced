@@ -8,7 +8,7 @@ import {
 } from '@intafaced/contracts/action-approval-policy';
 import { approvalPolicyEntries, approvalPolicySource, type ApprovalPolicySource } from '../auth/action-approval-policy.js';
 import { PrivilegedDualControlError, requirePrivilegedDualControl } from '../auth/privileged-dual-control.js';
-import type { ActionApprovalService } from '../auth/action-approval-service.js';
+import { spendFirst, type ActionApprovalService } from '../auth/action-approval-service.js';
 import { isRecord } from '@intafaced/contracts/guards';
 
 type ConsoleRow = { readonly row: Record<string, string>; readonly version: number };
@@ -138,6 +138,14 @@ export class ConsolePolicyRows {
       applier: fields.applier!,
       maxAgeSeconds: fields.maxAgeSeconds!,
     };
+    const approval = await spendFirst(
+      requirePrivilegedDualControl(approvals, {
+        approvalId: input.approvalId,
+        operationId: input.operationId,
+        targetId: APPROVAL_POLICY_SET_ACTION_TYPE,
+        fields,
+      }),
+    );
     await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`identity.approval_policy_rows:${input.actionType}`}))`;
       const [locked] = await tx<Array<{ version: number }>>`
@@ -147,12 +155,7 @@ export class ConsolePolicyRows {
       }
       let approved: { requesterId: string; approverId: string };
       try {
-        approved = await requirePrivilegedDualControl(approvals, {
-          approvalId: input.approvalId,
-          operationId: input.operationId,
-          targetId: APPROVAL_POLICY_SET_ACTION_TYPE,
-          fields,
-        });
+        approved = approval();
       } catch (err) {
         if (err instanceof PrivilegedDualControlError) throw new PolicyRowError(err.message, err.code);
         throw err;

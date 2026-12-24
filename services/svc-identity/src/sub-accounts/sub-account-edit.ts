@@ -1,7 +1,7 @@
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import type { Sql } from 'postgres';
-import { ActionApprovalError } from '../auth/action-approval-service.js';
+import { ActionApprovalError, spendFirst } from '../auth/action-approval-service.js';
 import { transaction, type Queryable } from '@intafaced/db';
 import { userCopy } from '../user-copy.js';
 
@@ -60,10 +60,11 @@ export class SubAccountEditService {
     if (!CLIENT_ID.test(input.clientRequestId)) throw new SubAccountEditError('identity.client_request_id_invalid');
     const next = { label: input.label, purpose: input.purpose === '' ? null : input.purpose };
     if (!validSubAccountLabel(next.label, next.purpose)) throw new SubAccountEditError('identity.sub_account_label_invalid');
+    const approved = await spendFirst(this.consume(input, next));
     return transaction(this.deps.sql, async (tx) => {
       const locked = await this.owned(tx, input.userId, input.subAccountId);
       if (locked.label === next.label && locked.purpose === next.purpose) return { id: input.subAccountId, changed: false };
-      await this.consume(input, next);
+      approved();
       await tx`UPDATE sub_accounts SET label = ${next.label}, purpose = ${next.purpose} WHERE id = ${input.subAccountId} AND parent_user_id = ${input.userId}`;
       await tx`
         INSERT INTO sub_account_label_audit (sub_account_id, user_id, session_id, old_label, new_label, old_purpose, new_purpose)
