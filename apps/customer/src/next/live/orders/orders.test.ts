@@ -40,6 +40,7 @@ function world() {
     aside: '0',
     /** The trade has a margin of its own. */
     apart: false,
+    margin: '100',
     ask: '3000',
     askAt: 0,
     exitsWithEntry: true,
@@ -172,7 +173,7 @@ function world() {
               unrealisedPnl: '0',
               marginMode: state.apart ? 'isolated' : 'cross',
               leverageBps: 50_000,
-              margin: '100',
+              margin: state.margin,
             },
           ]
         : [];
@@ -213,7 +214,7 @@ function world() {
     leverageChange: read(() => ({
       symbol: 'ETH-PERP',
       leverageBps: 100_000,
-      marginMode: 'cross',
+      marginMode: state.apart ? 'isolated' : 'cross',
       positionSize: '1',
       marginNow: '100',
       marginAfter: '50',
@@ -705,6 +706,35 @@ describe('what isn’t known', () => {
     w.state.reads = false;
     expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringMatching(/\. Nothing was sent\.$/) });
     expect(w.state.submits).toBe(0);
+  });
+
+  // The mark changes a cross trade's required margin while a person reads. A different position or an isolated transfer needs a new review.
+  it('keeps a cross leverage review through ticks between reads and again before signing', async () => {
+    const w = world();
+    w.state.position = { side: 'long', size: '1' };
+    w.state.aside = '1000';
+    w.state.margin = '99.98';
+    const tab = w.tab();
+    const r = await reviewed(tab, { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: 'cross' });
+    expect(r.preview.margin).toBe('-50');
+    w.state.margin = '100.02';
+    expect(await tab.send(r)).toMatchObject({ result: 'accepted' });
+    expect(w.state.submits).toBe(1);
+  });
+
+  it.each([true, false])('requires review again after a change to the position (isolated: %s)', async (apart) => {
+    const w = world();
+    w.state.apart = apart;
+    w.state.position = { side: 'long', size: '1' };
+    w.state.aside = '1000';
+    const tab = w.tab();
+    const draft = { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: apart ? 'isolated' : 'cross' } as const;
+    const r = await reviewed(tab, draft);
+    if (apart) w.state.margin = '120';
+    else w.state.position = { side: 'short', size: '1' };
+    expect(await tab.send(r)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.state.submits).toBe(0);
+    if (apart) expect(await tab.review(draft)).toMatchObject({ refused: 'next.account_changed' });
   });
 
   // A leverage change affects just one trade, and a venue may not publish the difference.

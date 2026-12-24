@@ -585,12 +585,18 @@ export function createOrders(deps: OrdersDeps) {
         // When the venue doesn't publish this preview, the figures stay unknown.
         if (reply.ok) {
           const v = reply.data.value;
+          const before = dec(v.marginNow),
+            after = dec(v.marginAfter);
+          // The venue's cross margin can move between snapshots. Compare the signed change within its own snapshot.
           if (
             v.symbol !== ask.symbol ||
             v.leverageBps !== ask.leverageBps ||
             v.marginMode !== ask.marginMode ||
             dec(v.positionSize) !== dec(held.size) ||
-            dec(v.marginNow) !== dec(held.margin)
+            before === null ||
+            after === null ||
+            sub(after, before) !== dec(v.difference) ||
+            (held.marginMode !== 'cross' && before !== dec(held.margin))
           )
             return no(CHANGED, facts);
           plan = { ...plan, preview: leveragePreview(facts, v.difference) };

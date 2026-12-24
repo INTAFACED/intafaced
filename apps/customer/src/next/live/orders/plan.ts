@@ -581,7 +581,8 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
         const held = positionIn(f),
           current = positionIn(now);
         return same(held, current) &&
-          held?.margin === current?.margin &&
+          // Cross margin follows the mark even when the position is unchanged.
+          (held?.marginMode === 'cross' || held?.margin === current?.margin) &&
           held?.marginMode === current?.marginMode &&
           held?.leverageBps === current?.leverageBps
           ? null
