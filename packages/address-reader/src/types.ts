@@ -124,6 +124,8 @@ export interface RealFill {
   /** All fees together, in `feeCoin`. Below zero: it was paid for. */
   readonly fee: Amount;
   readonly feeCoin: string;
+  /** The exchange closed the position of this address by force with it. */
+  readonly liquidates: boolean;
   readonly atMs: number;
 }
 

@@ -229,7 +229,7 @@ export class AddressReader {
   async fills(address: string): Promise<RealLines<RealFill>> {
     const told = [];
     for (const of of ['fills', 'slices'] as const) {
-      const lines = await this.parsed(this.ask({ of, address }, 'past'), read.fillsOf);
+      const lines = await this.parsed(this.ask({ of, address }, 'past'), (answer) => read.fillsOf(answer, address));
       // A full answer ends somewhere among the fills of its first moment.
       told.push({ lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 });
     }
