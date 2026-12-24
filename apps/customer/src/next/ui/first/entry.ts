@@ -16,6 +16,8 @@ export function useExample(plug: Plug) {
   usePart(plug.positions, (p) => p.map((x) => x.market).join());
   usePart(plug.account, (a) => riskDollars(a.everything));
   const live = plug.positions.read();
+  const copy = useKnown(plug.copy?.now);
+  if (copy?.at === 'read' || copy?.at === 'reading') return 'Find a market';
   return live.is !== 'known' ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (idea(plug) ?? 'Find a market');
 }
 

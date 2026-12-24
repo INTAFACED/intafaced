@@ -81,7 +81,7 @@ function useAccount(first: First, source: Plug) {
 
     const affected = every ? positions : focus ? [focus] : [];
     const own = every ? holdings : holdings.filter((h) => h.asset === symbol);
-    const quotes = known(source.quotes.read());
+    const quotes = every ? known(source.quotes.read()) : null;
     const opening = every
       ? (orders ?? []).flatMap(({ market }) => {
           const mark = positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
@@ -268,10 +268,16 @@ export function Source({ phone = false }: { phone?: boolean }) {
         info.turned.length ||
         info.others.length ||
         (info.elsewhere && cmp(info.elsewhere, '0') > 0) ||
-        info.there !== info.here) ? (
+        cmp(info.there, info.here) !== 0) ? (
         <details>
           <summary>
-            {info.line ?? 'Account details'} · {cash(info.there)} on Hyperliquid · {cash(info.here)} copied
+            {info.line ?? (info.others.length ? 'Other accounts' : 'Account details')}
+            {cmp(info.there, info.here) !== 0 ? (
+              <>
+                {' '}
+                · {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money
+              </>
+            ) : null}
           </summary>
           {info.left.concat(info.turned).map((v, i) => (
             <p key={i}>{v.words}</p>

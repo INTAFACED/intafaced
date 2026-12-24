@@ -142,7 +142,8 @@ export function readBook(plug: Plug, found: Found): Plug {
     dangers: still([], at),
     fills: still([], at),
     daily: plug.daily,
-    quotes: still(quotes, at),
+    // Market tiles stay live. The read and its scenario keep the marks of that instant.
+    quotes: plug.quotes,
     quote: (id: string) => prices.get(id) ?? plug.quote(id),
     positions: still(rows, at),
     holdings: still(holdings, at),

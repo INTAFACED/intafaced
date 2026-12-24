@@ -445,7 +445,83 @@
 .ph .home .ft-entry {
   padding: 0;
 }
-.ph .ft-first.ft-start,
+.ph .ft-first.ft-start {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  overflow: visible;
+  gap: 0;
+}
+.ph .ft-first.ft-start .ft-intro,
+.ph .ft-first.ft-start .ft-risk {
+  padding: 16px;
+  gap: 11px;
+}
+.ph .ft-first.ft-start .ft-intro h2 {
+  font-size: 17px;
+}
+.ph .ft-first.ft-start form {
+  --bh: 44px;
+  --bp: 12px;
+}
+.ph .ft-first.ft-start .ft-input {
+  padding-inline: 9px;
+}
+.ph .ft-first.ft-start .ft-input input {
+  font-size: 16px;
+}
+.ph .ft-first.ft-start .ft-alt {
+  padding-block-start: 12px;
+}
+.ph .ft-first.ft-start .ft-alt b {
+  font-size: 12px;
+}
+.ph .ft-first.ft-start .ft-alt small {
+  font-size: 10.5px;
+}
+.ph .ft-first.ft-start .ft-risk {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-block-start: 1px solid var(--hair);
+}
+.ph .ft-first.ft-start .ft-risk > .ft-row {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ph .ft-first.ft-start .ft-risk > .ft-row h2 {
+  display: none;
+}
+.ph .ft-first .ft-switch button {
+  font-size: 12px;
+  padding-inline: 7px;
+  min-height: 32px;
+}
+.ph .ft-first .ft-risk .ft-fields label {
+  font-size: 12px;
+}
+.ph .ft-first .ft-risk .ft-fields label input {
+  font-size: 15px;
+  line-height: 32px;
+  width: 47px;
+}
+.ph .ft-first .ft-chart {
+  min-height: 185px;
+}
+.ph .ft-first .ft-risk .ft-figures {
+  flex-direction: row;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ph .ft-first .ft-risk .ft-figures span {
+  flex-direction: column;
+}
+.ph .ft-first .ft-risk .ft-figures b {
+  text-align: start;
+}
+.ph .ft-first .ft-query {
+  min-height: 44px;
+}
 .ph .ft-first.ft-start .ft-link {
   min-height: 32px;
 }
@@ -759,7 +835,7 @@
     line-height: 16px;
   }
   & .ft-plot {
-    height: 111px;
+    height: 106px;
     padding: 4px 1px;
   }
   & .ft-scale {
@@ -770,7 +846,8 @@
     min-height: 25px;
   }
 }
-.ph .ft-first.ft-finding {
+.ph .home .ft-first.ft-finding {
+  padding: 14px 15px;
   gap: 8px;
   & h2 {
     font-size: 18px;

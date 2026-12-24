@@ -163,7 +163,7 @@ export function Tiles({
     if (reading) {
       const held: Tile[] = Array.from(mine).flatMap((id) => {
         const a = known(plug.daily?.asset(id).read());
-        return a ? [{ id: a.id, why: { is: 'world' as const, words: 'In your account' } }] : [];
+        return a ? [{ id: a.id, why: { is: 'world' as const, words: 'Yours' } }] : [];
       });
       const more = reading.snapshot
         ? WORLD.flatMap(([id, words]): Tile[] =>
