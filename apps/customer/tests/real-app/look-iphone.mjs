@@ -1,5 +1,5 @@
 // A round through the phone in WebKit with an iPhone's bars, safe areas and keyboard: it looks and writes down, and stops at nothing. Never merged.
-import { writeFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test } from './journey.mjs';
@@ -170,12 +170,11 @@ export function lookRound(size) {
   test(`the phone at ${w} × ${h}, looked at all the way`, async ({ page }, info) => {
     test.setTimeout(900_000);
     page.setDefaultTimeout(12_000);
-    const said = [],
-      say = (...x) => {
-        const line = `LOOK ${w} ${x.join(' ')}`;
-        said.push(line);
-        console.log(line);
-      };
+    const say = (...x) => {
+      const line = `LOOK ${w} ${x.join(' ')}`;
+      appendFileSync(info.outputPath('look.txt'), `${line}\n`);
+      console.log(line);
+    };
     page.on('pageerror', (e) => say('PAGEERROR', String(e.message).slice(0, 200)));
     await page.addInitScript(keyboard);
     await page.route(/\.css(\?|$)/, async (route) => {
@@ -520,6 +519,5 @@ export function lookRound(size) {
       await pic('activity');
       await whole('activity');
     });
-    writeFileSync(info.outputPath('look.txt'), said.join('\n'));
   });
 }
