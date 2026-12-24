@@ -3439,8 +3439,8 @@ export class UserVenueDoor {
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) })))
-      return 'busy';
+    const sendClaim = { at, until: new Date(at.getTime() + SEND_CLAIM_MS) };
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, sendClaim))) return 'busy';
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
@@ -3449,7 +3449,7 @@ export class UserVenueDoor {
       await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
       return 'withdrawn';
     } finally {
-      await this.deps.store.releaseSend(principal.userId, actionKey);
+      await this.deps.store.releaseSend(principal.userId, actionKey, sendClaim);
     }
   }
 
@@ -3742,7 +3742,7 @@ export class UserVenueDoor {
       }
       return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
     } finally {
-      await this.deps.store.releaseSend(principal.userId, key);
+      await this.deps.store.releaseSend(principal.userId, key, sendClaim);
     }
   }
 
@@ -4262,7 +4262,8 @@ export class UserVenueDoor {
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
     const { expiresAtMs, signedExpiryMs } = row.prepared;
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
-    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) return null;
+    const sendClaim = { at, until: new Date(at.getTime() + SEND_CLAIM_MS) };
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, sendClaim))) return null;
     try {
       const outcome = await this.deps.store.recordOutcome(
         userId,
@@ -4283,7 +4284,7 @@ export class UserVenueDoor {
       );
       return outcome.definite && !outcome.accepted ? outcome : null;
     } finally {
-      await this.deps.store.releaseSend(userId, row.businessKey);
+      await this.deps.store.releaseSend(userId, row.businessKey, sendClaim);
     }
   }
 }

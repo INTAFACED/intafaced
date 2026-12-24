@@ -68,6 +68,7 @@ import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
+import { takeOrderDesk } from './venue/order-desk.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
@@ -162,13 +163,22 @@ const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
-  connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
+  connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME, idle_in_transaction_session_timeout: 60_000 },
   onnotice: () => undefined,
 });
 await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
   throw new Error('trade schema is missing — run migrations before starting svc-trade', { cause });
 });
 await assertNoLocalTestLifecycleRows(sql, process.env);
+const say = (level: 'info' | 'fatal', msg: string, message: string) =>
+  process.stderr.write(`${JSON.stringify({ level, service: env.SERVICE_NAME, msg, message })}\n`);
+const leaveOrderDesk = await takeOrderDesk(sql, {
+  onWaiting: () => say('info', 'trade.order_desk.waiting', 'another process signs the orders; this one starts when it has left'),
+  onLost: (error) => {
+    say('fatal', error.code, error.message);
+    process.exit(1);
+  },
+});
 
 const s2s = s2sFromEnv(env, 'svc-trade');
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
@@ -1043,6 +1053,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       await app.close();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
+      await leaveOrderDesk().catch(() => undefined);
       await sql.end({ timeout: 5 });
       process.exit(0);
     })();

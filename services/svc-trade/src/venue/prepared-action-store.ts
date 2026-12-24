@@ -14,6 +14,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
+import { holdOrderDesk } from './order-desk.js';
 import { assertNotSentAlready } from './same-order.js';
 
 export interface StoredVenueAction {
@@ -54,7 +55,8 @@ export interface PreparedActionStore {
   agentApprovals(userId: string, agentAddress: string): Promise<readonly StoredVenueAction[]>;
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
-  releaseSend(userId: string, businessKey: string): Promise<void>;
+  /** Gives back this claim only: one that ran out and was taken by somebody else stays theirs. */
+  releaseSend(userId: string, businessKey: string, claim: SendClaim): Promise<void>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -446,8 +448,9 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return true;
   }
 
-  async releaseSend(userId: string, businessKey: string) {
-    this.claims.delete(this.id(userId, businessKey));
+  async releaseSend(userId: string, businessKey: string, { until }: SendClaim) {
+    const id = this.id(userId, businessKey);
+    if (this.claims.get(id) === until.getTime()) this.claims.delete(id);
   }
 
   async listSignedOrders(
@@ -748,11 +751,17 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
     const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
-    const inserted = await this.sql<Row[]>`
+    const inserted: Row[] = [];
+    await this.sql.begin('isolation level read committed', async (tx) => {
+      await holdOrderDesk(this.sql, tx);
+      inserted.push(
+        ...(await tx<Row[]>`
       INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard, reviewed_at)
       VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb, ${reviewedAt})
       ON CONFLICT (user_id, business_key) DO NOTHING
-      RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+      RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`),
+      );
+    });
     if (inserted[0]) return fromRow(inserted[0]);
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
@@ -829,6 +838,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
     const sign = async (tx: TransactionSql) => {
+      const turn = await holdOrderDesk(this.sql, tx);
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
       await claimRow(tx, {
         lock: (locked) => locked<Row[]>`
@@ -839,7 +849,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
           const mine = fromRow(unsigned);
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
           const rows = await locked<Row[]>`
-            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, signed_turn = ${turn}
             WHERE user_id = ${userId} AND business_key = ${businessKey}
             RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
           updated.row = rows[0] ?? null;
@@ -900,9 +910,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return rows[0] ? fromRow(rows[0]) : null;
   }
 
-  async releaseSend(userId: string, businessKey: string) {
+  async releaseSend(userId: string, businessKey: string, { until }: SendClaim) {
     await this.sql`
-      UPDATE trade.user_venue_actions SET sending_until = NULL WHERE user_id = ${userId} AND business_key = ${businessKey}`;
+      UPDATE trade.user_venue_actions SET sending_until = NULL
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${until}`;
   }
 
   async listSignedOrders(

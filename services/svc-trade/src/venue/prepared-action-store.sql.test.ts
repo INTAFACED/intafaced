@@ -262,8 +262,12 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const t0 = new Date('2026-11-10T00:00:01.000Z');
     expect(await store.claimSend(USER, key, { at: t0, until: new Date(t0.getTime() + 30_000) })).toBe(true);
     expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 1_000), until: new Date(t0.getTime() + 31_000) })).toBe(false);
-    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_000), until: new Date(t0.getTime() + 60_000) })).toBe(true);
-    await store.releaseSend(USER, key);
+    const second = { at: new Date(t0.getTime() + 30_000), until: new Date(t0.getTime() + 60_000) };
+    expect(await store.claimSend(USER, key, second)).toBe(true);
+    // The first one's claim ran out while it was still sending. What it gives back now is no longer its own.
+    await store.releaseSend(USER, key, { at: t0, until: new Date(t0.getTime() + 30_000) });
+    expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_001), until: new Date(t0.getTime() + 60_001) })).toBe(false);
+    await store.releaseSend(USER, key, second);
     expect(await store.claimSend(USER, key, { at: new Date(t0.getTime() + 30_001), until: new Date(t0.getTime() + 60_001) })).toBe(true);
 
     const pageUser = '11111111-1111-4111-8111-1111111111c5';
