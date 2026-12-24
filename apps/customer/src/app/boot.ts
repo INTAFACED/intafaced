@@ -112,8 +112,8 @@ export const bootScript = (oldSheets: readonly string[], next: NextFiles) => `(f
     var page = ${JSON.stringify(NEXT_PAGES)}[path] || 'home';
     files.start.concat(files[page !== 'door' && narrow ? 'phone' : page]).forEach(function (href) {
       var hint = document.createElement('link');
-      hint.rel = /[.]css$/.test(href) ? 'preload' : 'modulepreload';
-      if (hint.rel === 'preload') hint.as = 'style';
+      hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
+      if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
       hint.crossOrigin = '';
       hint.setAttribute('href', href);
       document.head.append(hint);
@@ -170,6 +170,14 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
   door: /\/src\/next\/ui\/door\/index\.tsx$/,
 };
 
+/** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
+const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
+  desk: ['src/next/base/fonts/inter.woff2'],
+  home: ['src/next/ui/glass/glass.woff2', 'src/next/ui/columns/geist.woff2'],
+  phone: ['src/next/ui/glass/glass.woff2'],
+  door: ['src/next/ui/glass/glass.woff2'],
+};
+
 /** What a part of the app loads at its start: its sheets, and its scripts with those they import. */
 function filesOf(bundle: Rolldown.OutputBundle, part: RegExp): { sheets: string[]; scripts: string[] } {
   const sheets = new Set<string>();
@@ -195,8 +203,12 @@ function nextFiles(bundle: Rolldown.OutputBundle, page: string, base: string): N
     return [...names].filter((name) => !page.includes(name)).map((name) => base + name);
   };
   const start = files(DOOR, NEXT_FRONT);
-  const more = (part: RegExp) => files(part).filter((name) => !start.includes(name));
-  return { start, desk: more(NEXT_PAGE.desk), home: more(NEXT_PAGE.home), phone: more(NEXT_PAGE.phone), door: more(NEXT_PAGE.door) };
+  const letters = (is: NextPage) =>
+    Object.values(bundle).flatMap((one) =>
+      one.type === 'asset' && one.originalFileNames.some((name) => LETTERS[is].includes(name)) ? [base + one.fileName] : [],
+    );
+  const more = (is: NextPage) => [...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)];
+  return { start, desk: more('desk'), home: more('home'), phone: more('phone'), door: more('door') };
 }
 
 /**
@@ -287,6 +299,10 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
       const lost = Object.entries(NEXT_PAGE).find(([, part]) => isApp && filesOf(bundle, part).scripts.length === 0);
       if (lost) return this.error(`home-boot: no file holds the new front's ${lost[0]}, so it would open a step later`);
+      const mute = Object.values(LETTERS)
+        .flat()
+        .find((name) => isApp && !Object.values(bundle).some((one) => one.type === 'asset' && one.originalFileNames.includes(name)));
+      if (mute) return this.error(`home-boot: no file holds the letters ${mute}, so a page would show its figures a step later`);
       const way = wayToTheOldFront(bundle);
       if (way) return this.error(`home-boot: opening the new front would start the old one too: ${way.join(' -> ')}`);
       const html = bundle['index.html'];

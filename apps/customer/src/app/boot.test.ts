@@ -10,7 +10,8 @@ import { inNext } from './next-paths';
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
 /** The new front's files: what each of its pages starts with. */
-const FILES = { start: ['/boot.js', '/boot.css'], desk: ['/desk.js'], home: ['/home.js'], phone: ['/phone.js'], door: ['/door.js'] };
+const both = (name: string) => [`/${name}.js`, `/${name}.woff2`];
+const FILES = { start: ['/boot.js', '/boot.css'], desk: both('desk'), home: both('home'), phone: both('phone'), door: both('door') };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -51,21 +52,22 @@ it.each([
 
 // Catches: a page of the new front whose own files come only after the server has said who this is, or the files of another one in their place.
 it.each([
-  ['/home', 1440, '/home.js'],
-  ['/coin/BTC', 1440, '/home.js'],
-  ['/trade/futures', 1440, '/desk.js'],
-  ['/login', 393, '/door.js'],
-  ['/trade/futures', 393, '/phone.js'],
+  ['/home', 1440, 'home'],
+  ['/coin/BTC', 1440, 'home'],
+  ['/trade/futures', 1440, 'desk'],
+  ['/login', 393, 'door'],
+  ['/trade/futures', 393, 'phone'],
 ])('asks for everything at once that %s starts with in a window of %i', (pathname, width, own) => {
   vi.stubGlobal('location', { pathname, search: '' });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
   localStorage.setItem(FRONT_MEMORY, 'next');
   new Function(bootScript([], FILES))();
-  const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href')]);
+  const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
-    ['modulepreload', '/boot.js'],
-    ['preload', '/boot.css'],
-    ['modulepreload', own],
+    ['modulepreload', '/boot.js', null],
+    ['preload', '/boot.css', 'style'],
+    ['modulepreload', `/${own}.js`, null],
+    ['preload', `/${own}.woff2`, 'font'],
   ]);
 });
