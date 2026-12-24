@@ -67,7 +67,7 @@ function causes(err: unknown): unknown[] {
   return out;
 }
 
-function isRateLimited(err: unknown): boolean {
+export function isRateLimited(err: unknown): boolean {
   return causes(err).some((link) => {
     const { code, status, message, details } = link as { code?: unknown; status?: unknown; message?: unknown; details?: unknown };
     if (code === -32005 || status === 429) return true;
