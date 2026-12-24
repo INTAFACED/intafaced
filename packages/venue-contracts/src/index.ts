@@ -22,3 +22,4 @@ export * from './one-press.js';
 export * from './order-history.js';
 export * from './entry-exits.js';
 export * from './trigger-entry.js';
+export * from './shared-trade.js';

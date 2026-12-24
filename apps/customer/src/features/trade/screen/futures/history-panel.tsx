@@ -4,7 +4,6 @@ import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
 import { displayAmount, displayCents } from '../../../../shared/money';
 import { lazyPart } from '../../../../shared/lazy-room';
-import { usePractice } from '../../../../shared/practice';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
@@ -244,7 +243,6 @@ export function HistoryTrades({
   const sum = useMemo(() => (seen && whole ? sumOfTrades(seen.trades) : null), [seen, whole]);
   const list = `${filter.range}:${filter.market}:${filter.side}`;
   const full = fills.length >= VENUE_FILLS_KEPT;
-  const practice = usePractice();
   const [sharing, setSharing] = useState<OwnTrade | null>(null);
   return (
     <>
@@ -284,9 +282,7 @@ export function HistoryTrades({
           )
         ) : (
           <>
-            {seen.trades.length > 0 ? (
-              <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} share={practice ? undefined : setSharing} />
-            ) : null}
+            {seen.trades.length > 0 ? <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} share={setSharing} /> : null}
             {seen.fills.length > 0 ? <DeskFillsTable fills={seen.fills} list={list} /> : null}
           </>
         )}

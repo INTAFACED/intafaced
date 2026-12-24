@@ -21,6 +21,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDay } from './markets/day';
 import { createOrders } from './orders/engine';
@@ -32,11 +33,6 @@ import { derive, LOADING, map, perKey, type Answer } from './store';
 import { trades } from './trades';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
-
-const never = <T>(why: string): Live<T> => {
-  const said: Known<T> = { is: 'unknown', why };
-  return { read: () => said, watch: () => () => undefined };
-};
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -237,7 +233,6 @@ const waiting = createWaits({
   send: orders.send,
   from: [orders.looks],
 });
-const LATER = 'Not read here yet.';
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
@@ -257,8 +252,9 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   account: money.ownAccount,
-  worth: (range, of) => (of === 'everything' ? EVERYTHING : account.worth(range)),
-  change: () => CHANGE,
+  worth: then.worth,
+  change: then.change,
+  changeUntil: then.changeUntil,
   holdings: money.holdings,
   positions: account.positions,
   orders: account.orders,
@@ -295,8 +291,6 @@ const plug: Plug = {
       return answer;
     }),
 };
-const EVERYTHING = never<never>(LATER);
-const CHANGE = never<never>(LATER);
 
 /** Opens the contract for whoever is signed in. `stop` ends everything it started. */
 export function openPlug(): { plug: Plug; stop(): void } {
