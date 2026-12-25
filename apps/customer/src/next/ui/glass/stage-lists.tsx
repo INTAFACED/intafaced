@@ -10,7 +10,7 @@ import { inCents } from '../../base/total.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -189,10 +189,9 @@ export function Everything(): JSX.Element {
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
     { places, gaps, byPlace } = usePlaces();
-  useLive(plug.holdings);
+  useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
-    sum = parts.reduce((n, x) => n + x.v, 0) || 1,
     why = !c
       ? []
       : (
@@ -252,10 +251,10 @@ export function Everything(): JSX.Element {
               <Face of={x.id} />
               <span>{x.name}</span>
               <i className="l-bar" style={{ '--of': shadeOf(x.id, parts) } as CSSProperties}>
-                <b style={{ width: `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
+                <b style={{ width: x.tenths === null ? 0 : `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
               </i>
               <em>{cash(x.cents)}</em>
-              <small>{((x.v / sum) * 100).toFixed(1)}%</small>
+              <small>{shareText(x)}</small>
             </button>
           ))}
         </div>

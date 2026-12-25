@@ -1,4 +1,6 @@
 /** Shared helpers for what comes next, what everything is made of, and what happened. */
+import { coinAtStops } from '../../base/if-moved.ts';
+import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { alertStateLabel } from '../../base/alerts.ts';
@@ -7,11 +9,11 @@ import type { Gap, Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn, inCents } from '../../base/total.ts';
+import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
+import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
+import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
   Face,
@@ -72,9 +74,18 @@ export const moveLines = (moves: readonly Move[]): string =>
   JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected, m.unread]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
-/** What selling at the stop of a coin makes against its cost, without what it has made until now. */
-const coinAhead = (x: Owned): Dec | null =>
-  x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
+// A remembered trigger may still be drawn with its time. It cannot promise what a sale would make now.
+const coinAhead = (x: Owned): Dec | null => {
+  if (x.stop?.ahead == null && x.stop?.result == null) return null;
+  const sale = coinAtStops(x);
+  return sale?.fees ? sale.change : null;
+};
+function tradeAhead(p: Position, what: 'stop' | 'target', dangers: Known<readonly Danger[]> | undefined): Dec | null {
+  if (p.guardsRead !== 'known') return null;
+  if (what === 'target') return p.target?.ahead ?? null;
+  const risk = stopRisk(p, dangers);
+  return risk.is === 'whole' ? (risk.ahead ?? null) : null;
+}
 /** Extra sources of a waiting line, also when it appears without an order or position changing. */
 function useOtherLines(plug: Plug): void {
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
@@ -151,7 +162,10 @@ export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
     by = marketsBy(plug),
     quotes = known(plug.quotes.read()) ?? {},
-    positions = known(plug.positions.read()) ?? [],
+    read = plug.positions.read(),
+    positions = known(read) ?? [],
+    coins = plug.owned?.read(),
+    dangers = plug.dangers?.read(),
     orders = known(plug.orders.read()) ?? [];
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
@@ -178,7 +192,7 @@ export function soon(plug: Plug): Soon[] {
       name: `Funding on ${paid.length === 1 ? '1 trade' : `${paid.length} trades`}`,
       page: { k: 'next' },
       until: Math.min(...paid.map((p) => p.carry!.next)),
-      brings: carried(positions),
+      brings: read.is === 'known' ? carried(positions) : null,
     });
   const far = (m: MarketId, p: Dec): number => {
     const q = toPixel(quotes[m]?.mark ?? '0');
@@ -199,21 +213,21 @@ export function soon(plug: Plug): Soon[] {
           name: `${baseOf(plug, p.market)} ${what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
-          brings: e.ahead ?? null,
+          brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
         });
   }
   // The target of a coin is a sale that waits, and stands with the orders.
-  for (const x of known(plug.owned?.read()) ?? [])
+  for (const x of known(coins) ?? [])
     if (x.stop)
       out.push({
         id: `stop:${x.market}`,
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, stop`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop' : 'stop'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
-        brings: coinAhead(x),
+        brings: coins?.is === 'known' ? coinAhead(x) : null,
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
@@ -248,14 +262,17 @@ export function soon(plug: Plug): Soon[] {
 export function Brings({ x, className = '' }: { x: Soon; className?: string }): JSX.Element {
   const plug = usePlug(),
     exit = x.page.k === 'exit' ? x.page : null,
-    trade = usePart(plug.positions, (all) =>
-      exit ? (all.find((p) => p.market === exit.market)?.[exit.what]?.ahead ?? null) : x.id === 'funding' ? carried(all) : null,
-    ),
+    risks = useLive<readonly Danger[]>(exit?.what === 'stop' ? (plug.dangers ?? (NONE as never)) : (NONE as never)),
+    trade = usePart(plug.positions, (all) => {
+      if (!exit) return x.id === 'funding' ? carried(all) : null;
+      const p = all.find((one) => one.market === exit.market);
+      return p ? tradeAhead(p, exit.what, risks) : null;
+    }),
     coin = usePart(plug.owned ?? (NONE as never), (all: readonly Owned[]) => {
       const own = exit?.what === 'stop' ? all.find((one) => one.market === exit.market) : undefined;
       return own ? coinAhead(own) : null;
     }),
-    v = known(trade) ?? known(coin) ?? (exit ? null : x.brings);
+    v = exit || x.id === 'funding' ? ((trade.is === 'known' ? trade.value : null) ?? (coin.is === 'known' ? coin.value : null)) : x.brings;
   const amount = v && x.asset && x.asset !== 'USDC' ? `${many(v, 32)} ${x.asset}` : v ? cash(v, true) : '';
   return <span className={`${className} ${v ? tone(v) : ''}`}>{amount}</span>;
 }
@@ -279,31 +296,96 @@ const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
-/** For drawing only: what everything is made of, the largest first. */
-export function sharesOf(plug: Plug): { id: string; v: number; name: string; /** As it is written. */ cents: Dec }[] {
-  const by = new Map<string, { id: string; v: number; name: string; cents: Dec }>();
-  for (const h of countedIn(known(seenOf(plug).holdings.read()) ?? []))
-    if (h.value) {
-      const x = by.get(h.asset);
-      if (x) {
-        x.v += Number(h.value);
-        x.cents = add(x.cents, inCents(h)!);
-      } else
-        by.set(h.asset, {
-          id: h.asset,
-          v: Number(h.value),
-          name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset),
-          cents: inCents(h)!,
-        });
+type AssetShare = {
+  id: string;
+  name: string;
+  value: Dec | null;
+  cents: Dec | null;
+  tenths: bigint | null;
+  /** Only for drawing. */ v: number;
+};
+const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
+/** In transit still counts here. A missing price must not turn a known part into the whole coin. */
+function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly AssetShare[] {
+  const saved = partsOf.get(all);
+  if (saved && saved.gaps === gaps) return saved.parts;
+  const by = new Map<string, { id: string; name: string; value: Dec; cents: Dec }>(),
+    missing = new Set<string>(),
+    gapsById = new Set(gaps?.map((x) => x.id));
+  for (const h of countedIn(all)) {
+    if (h.value == null) {
+      // Unidentified tokens never counted in the total, even when they have a familiar name.
+      if (!isZero(h.amount) && !gapsById.has(`price-${h.where}-${h.asset}-unsure`)) missing.add(h.asset);
+      continue;
     }
-  return [...by.values()].filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const row = by.get(h.asset);
+    if (row) {
+      row.value = add(row.value, h.value);
+      row.cents = add(row.cents, inCents(h)!);
+    } else by.set(h.asset, { id: h.asset, name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), value: h.value, cents: inCents(h)! });
+  }
+  const rows = [...by.values()].sort((a, b) => cmp(b.value, a.value) || (a.id < b.id ? -1 : 1)),
+    shares = missing.size
+      ? null
+      : apportion(
+          rows.map((x) => x.value),
+          1000,
+        ),
+    parts = rows.flatMap(({ id, name, value, cents }, i) =>
+      cmp(value, '0') > 0
+        ? [
+            {
+              id,
+              name,
+              value: missing.has(id) ? null : value,
+              cents: missing.has(id) ? null : cents,
+              tenths: shares?.[i] ?? null,
+              v: toPixel(value),
+            },
+          ]
+        : [],
+    );
+  partsOf.set(all, { gaps, parts });
+  return parts;
+}
+export function sharesOf(plug: Plug): readonly AssetShare[] {
+  const held = seenOf(plug).holdings.read();
+  if (!('value' in held)) return [];
+  const places = plug.money?.places?.read(),
+    gaps = plug.money?.gaps?.read(),
+    parts = split(held.value, known(gaps));
+  // During a refresh retain a complete remembered split only when it accounts for the remembered total.
+  if (held.is === 'old') {
+    const total = known(seenOf(plug).account.read())?.everything;
+    if (total && parts.every((p) => p.tenths !== null) && cmp(add(...parts.map((p) => p.value!)), total) === 0) return parts;
+  }
+  return held.is === 'known' &&
+    (!places || (places.is === 'known' && placesRead(places.value))) &&
+    (!gaps || (gaps.is === 'known' && pricesRead(gaps.value)))
+    ? parts
+    : parts.map((x) => ({ ...x, tenths: null }));
+}
+/** Redraw bars and labels only at the precision they show. */
+export function useShares(): readonly AssetShare[] {
+  const plug = usePlug();
+  usePart(plug.money?.places ?? (NONE as never), placesRead);
+  usePart(plug.money?.gaps ?? (NONE as never), (gaps: readonly Gap[]) => JSON.stringify(gaps.map((g) => [g.id, g.aside])));
+  usePart(seenOf(plug).account, (a) => (seenOf(plug).holdings.read().is === 'old' ? (a.everything ?? null) : null));
+  usePart(seenOf(plug).holdings, () => JSON.stringify(sharesOf(plug).map((p) => [p.id, p.name, p.tenths?.toString()])));
+  return sharesOf(plug);
+}
+/** “More” is the sum of the very same tenths as on the expanded list. */
+export function shareText(...parts: readonly AssetShare[]): string {
+  let n = 0n;
+  for (const part of parts) {
+    if (part.tenths === null) return '–';
+    n += part.tenths;
+  }
+  return `${n / 10n}.${n % 10n}%`;
 }
 /** `still`: in a form or a review it always says how things are now, wherever the line stands. */
 export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.Element {
-  const plug = usePlug();
-  useLive(plug.holdings);
-  const all = sharesOf(plug),
-    sum = all.reduce((n, x) => n + x.v, 0) || 1,
+  const all = useShares(),
     most = all[0]?.v ?? 1;
   return (
     <>
@@ -318,7 +400,15 @@ export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.El
         c="share"
       />
       {all.map((x) => (
-        <Made1 key={x.id} still={!!still} id={x.id} name={x.name} mine={x.id === mine} bar={(x.v / most) * 100} share={(x.v / sum) * 100} />
+        <Made1
+          key={x.id}
+          still={!!still}
+          id={x.id}
+          name={x.name}
+          mine={x.id === mine}
+          bar={x.tenths === null ? 0 : (x.v / most) * 100}
+          share={shareText(x)}
+        />
       ))}
     </>
   );
@@ -336,15 +426,15 @@ function Made1({
   mine: boolean;
   still: boolean;
   bar: number;
-  share: number;
+  share: string;
 }): JSX.Element {
   const at = useAt((t) => {
       const v = t.of(id),
         m = t.made();
-      return !m || !v ? '' : `${((v / m.most) * 100).toFixed(1)}|${((v / m.sum) * 100).toFixed(1)}`;
+      return !m || !v ? '' : `${((v / m.most) * 100).toFixed(1)}|${((v / m.sum) * 100).toFixed(1)}%`;
     }),
     s = still ? null : at,
-    [b, c] = s === null ? [bar, share.toFixed(1)] : s ? [Number(s.split('|')[0]), s.split('|')[1]] : [0, ''];
+    [b, c] = s === null ? [bar, share] : s ? [Number(s.split('|')[0]), s.split('|')[1]] : [0, ''];
   return (
     <div className={`row madeof${mine ? ' mine' : ''}`}>
       <Face of={id} />
@@ -352,7 +442,7 @@ function Made1({
       <span className="bar">
         <i style={{ width: b ? `${Math.max(1, b)}%` : 0, background: COLORS[id] ?? '#7a8486' }} />
       </span>
-      <span className="n c">{c ? `${c}%` : '–'}</span>
+      <span className="n c">{c || '–'}</span>
     </div>
   );
 }

@@ -48,7 +48,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
-import { Brings, sharesOf, soon, swapped, useSoonLines } from '../columns/home.tsx';
+import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
@@ -674,27 +674,16 @@ const Cost = ({ need }: { need: Need }): JSX.Element => {
 
 /** For drawing only: what everything is made of, the largest first, as coloured liquid in one glass tube. */
 export const Tube = memo(function Tube(): JSX.Element {
-  const plug = usePlug();
   useLook();
-  usePart(seenOf(plug).holdings, (h) => {
-    let sum = 0;
-    const by = new Map<string, number>();
-    for (const x of h) {
-      if (x.aside || x.onItsWay) continue;
-      const v = Number(x.value ?? 0);
-      if (!(v > 0)) continue;
-      by.set(x.asset, (by.get(x.asset) ?? 0) + v);
-      sum += v;
-    }
-    if (!(sum > 0)) return '';
-    return [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 100)}`).join();
-  });
-  const all = sharesOf(plug),
-    sum = all.reduce((n, x) => n + x.v, 0) || 1;
+  const parts = useShares(),
+    all = parts.every((x) => x.tenths !== null) ? parts : [];
   return (
     <div className="tube" aria-hidden>
       {all.map((x) => (
-        <i key={x.id} style={{ '--v': x.v / sum, '--gaps': `${(all.length - 1) * 2}px`, '--of': shadeOf(x.id, all) } as CSSProperties} />
+        <i
+          key={x.id}
+          style={{ '--v': Number(x.tenths) / 1000, '--gaps': `${(all.length - 1) * 2}px`, '--of': shadeOf(x.id, all) } as CSSProperties}
+        />
       ))}
     </div>
   );
