@@ -7,7 +7,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
-import { booked } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -514,7 +514,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           {swap ? (
             <strong>{swap.bought ? swap.coin : cash(swap.usd)}</strong>
           ) : brought(x) ? (
-            <strong className={tone(brought(x))}>{cash(brought(x), true)}</strong>
+            <strong className={tone(brought(x))}>{listed(x.what, brought(x)!, true)}</strong>
           ) : null}
           <small>
             {day(x.at)}, {hour(x.at)}
@@ -542,7 +542,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <>
               {paid ? null : (
                 <Tell name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
-                  <Did of={l.effect} />
+                  <Did of={l.effect} what={l.what} />
                 </Tell>
               )}
               {l.fee === null ? (
