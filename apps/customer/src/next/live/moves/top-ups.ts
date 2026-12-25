@@ -334,8 +334,12 @@ export function createTopUps(deps: TopUpsDeps) {
       if (terms !== null && !now.data.permission?.approved) {
         // Nobody would add anything: then nothing may say that it does.
         const gone = await answered(() => calls().off(owner, market));
-        const { words } = deps.allow();
-        return refused(refusal('next.not_allowed', `${words} ${gone.ok ? 'Nothing is switched on.' : 'Until then nothing is added.'}`));
+        if (!gone.ok || gone.data.setting?.on)
+          return {
+            result: 'unanswered',
+            words: 'Automatic top-up may still be on. Nothing is added until you give permission. Check the margin of this trade.',
+          };
+        return refused(refusal('next.not_allowed', `${deps.allow().words} Nothing is switched on.`));
       }
       return DONE;
     });
