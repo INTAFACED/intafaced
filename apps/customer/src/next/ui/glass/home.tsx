@@ -719,7 +719,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           {side ? (
             <>
               <span className={side}>{side === 'long' ? 'Long' : 'Short'}</span> {lever}×,{' '}
-              {scenario ? priced(null, projected?.price) : worth}
+              {scenario ? priced(marketsBy(plug).get(id) ?? null, projected?.price) : worth}
             </>
           ) : (
             ''

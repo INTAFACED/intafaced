@@ -39,6 +39,7 @@ import {
   pct,
   plain,
   priced,
+  useMarket,
   tone,
   useKnown,
   usePlug,
@@ -715,6 +716,7 @@ const Have = memo(function Have({
     h = all[0],
     usd = asset === 'USDC',
     it = known(plug.daily?.asset(asset).read()),
+    market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
   const worth = all.length && all.every((x) => x.value) ? all.map((x) => x.value!).reduce((a, b) => add(a, b)) : null,
@@ -752,7 +754,7 @@ const Have = memo(function Have({
       }
       mid={
         usd ? null : scenario ? (
-          <span className="price-each">{priced(null, projected?.price)}</span>
+          <span className="price-each">{priced(market, projected?.price)}</span>
         ) : (
           <Small path={path} hand={still} tone={h?.change24h ? (tone(h.change24h, 4) as 'up') : ''} />
         )
@@ -980,7 +982,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         p ? (
           <>
             <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span>{' '}
-            {scenario ? priced(null, projected?.price) : worthSaid(p.value)}
+            {scenario ? priced(marketsBy(plug).get(id) ?? null, projected?.price) : worthSaid(p.value)}
           </>
         ) : (
           ''
