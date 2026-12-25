@@ -84,7 +84,7 @@ export type Stands =
   | { readonly is: 'as answered' | 'not known' }
   | {
       readonly is: 'open' | 'over';
-      readonly order: Pick<VenueOrder, 'amount' | 'price' | 'filled' | 'averagePrice' | 'status' | 'trigger'>;
+      readonly order: Pick<VenueOrder, 'amount' | 'price' | 'filled' | 'fillUnverified' | 'averagePrice' | 'status' | 'trigger'>;
     }
   /** It is no longer among those that wait. `asked`: the list that says how it ended doesn't have it yet. */
   | { readonly is: 'gone'; readonly asked: boolean };
@@ -107,6 +107,10 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
   }
   const lead = 'Your order did reach the exchange';
   if (stands.is === 'open' || stands.is === 'over') {
+    if (stands.order.fillUnverified) {
+      const state = stands.is === 'open' ? 'still waits there' : (ended ?? 'is over');
+      return `${lead} and ${state}. How much of it was filled isn't known yet.`;
+    }
     const { amount, price, averagePrice, filled } = stands.order;
     const what = `${shown(amount)} ${coin} at ${shown(price)}`;
     const did = sent.side === 'buy' ? 'bought' : 'sold';

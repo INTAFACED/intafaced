@@ -43,7 +43,11 @@ export function usualFor(
 export const onItsWay = (orders: readonly Order[] | null | undefined, market: string) =>
   !orders ||
   orders.some(
-    (o) => o.market === market && o.role === 'stop' && !!o.waitsFor && cmp(orders.find((x) => x.id === o.waitsFor)?.filled ?? '1', '0') > 0,
+    (o) =>
+      o.market === market &&
+      o.role === 'stop' &&
+      !!o.waitsFor &&
+      orders.every((x) => x.id !== o.waitsFor || typeof x.filled !== 'string' || cmp(x.filled, '0') > 0),
   );
 /** An offer, in one grey line: nothing is filled in and nothing goes out until it is taken, and then the review comes first. */
 export function UsualLine({

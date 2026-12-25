@@ -21,11 +21,17 @@ export const endOf = ({ order, ended, words }: Past): Listed => {
   const why = ended === 'filled' ? null : endedBy(words);
   return { order, state: ended, ...(why ? { why } : {}) };
 };
-type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why'>;
+type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why' | 'remaining'>;
 const restOf = (one: Listed | undefined): Rest => {
   if (!one) return {};
   const { kind, size: of, price, trigger, closesOnly, at } = one.order;
-  return { asked: { kind, size: of, price, trigger, closesOnly, at }, state: one.state, ...(one.why ? { why: one.why } : {}) };
+  const remaining = one.state === 'waits' && typeof one.order.filled !== 'string' ? one.order.filled : {};
+  return {
+    ...remaining,
+    asked: { kind, size: of, price, trigger, closesOnly, at },
+    state: one.state,
+    ...(one.why ? { why: one.why } : {}),
+  };
 };
 const size = (value: Scaled): Scaled => (value < ZERO ? -value : value);
 
@@ -135,7 +141,7 @@ export function recordsOf(fills: readonly VenueFill[], listed: readonly Listed[]
   const filled = [...by].flatMap(([id, parts]) => recordOf(parts, id, wholeOf, restOf(lists.get(id))) ?? []);
   // One that the exchange calls filled, and whose fills aren't read, says nothing yet.
   const none = [...lists.values()].filter(
-    (one) => !by.has(one.order.id) && (dec(one.order.filled) ?? ZERO) === ZERO && one.state !== 'filled',
+    (one) => !by.has(one.order.id) && typeof one.order.filled === 'string' && dec(one.order.filled) === ZERO && one.state !== 'filled',
   );
   return [...filled, ...none.map(unfilled)].sort((a, b) => b.at - a.at);
 }

@@ -449,7 +449,11 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
             to={{ k: 'order', id: o.id }}
             face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
             name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-            {...(Number(o.filled) ? { more: `${many(o.filled)} done` } : {})}
+            {...(typeof o.filled !== 'string'
+              ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
+              : cmp(o.filled, '0') > 0
+                ? { more: `${many(o.filled)} done` }
+                : {})}
             a={priced(m, at)}
             b={at ? <Away id={o.market} to={at} /> : ''}
           />
