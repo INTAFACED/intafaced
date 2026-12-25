@@ -468,3 +468,42 @@ it('checks the same order at submit and distinguishes a lost read from a closed 
   read = live([{ ...order, price: '1400.00', size: '2.0', filled: '1' }]).read();
   expect(submit()).toEqual({ to: 'review', draft: { do: 'change order', orderId: 'o', size: '3' } });
 });
+
+// Catches: a spoken question or its competing transcription becoming a trade when the order parser recognises a verb.
+it('keeps a question read-only even if another transcript sounds like an order', () => {
+  const say = vi.fn(() => partial<Said>({ draft: { do: 'close all' }, parts: [], problems: [], next: [] }));
+  const plug = basePlug({ lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }), say });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+  box.open('Am I safe?');
+  for (const [first, other] of [
+    ['sell all eth', 'bin ich sicher?'],
+    ['Can I sleep?', 'buy eth'],
+    ['should I sell ETH?', 'sell eth'],
+    ['How do I sell ETH?', 'sell eth'],
+  ] as const) {
+    box.say(first, [first, other]);
+    expect(box.read().rows.map((r) => r.id)).toEqual(['question']);
+    expect(box.read().acts).toEqual([]);
+    box.run(box.read().rows[0]);
+    expect(box.read().review).toBeNull();
+  }
+  expect(say).not.toHaveBeenCalled();
+  box.close();
+});
+
+// Catches: stale coverage saying a position is protected and a missing liquidation price silently losing the nearest comparison.
+it('does not certify an unread exit even when another position can be read', () => {
+  const plug = basePlug({
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    positions: live([
+      { ...ethPos, room: '0.1', liquidation: '1350' },
+      { ...ethPos, market: 'BTC-PERP', room: null, liquidation: null, guardsRead: 'old' },
+    ]),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+  box.open('Are all my stops set?');
+  expect(box.read().rows[0]?.title).toContain('can’t tell');
+  box.type('Which trade is closest to liquidation?');
+  expect(box.read().rows[0]?.title).toContain('can’t tell');
+  box.close();
+});

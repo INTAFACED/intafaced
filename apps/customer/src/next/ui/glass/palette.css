@@ -285,6 +285,14 @@
     gap: 10px;
     height: 34px;
   }
+  & .a-top[data-question] {
+    min-height: 34px;
+    height: auto;
+    & h4 {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
   & .a-top .face,
   & .a-top .face .coin {
     width: 24px;

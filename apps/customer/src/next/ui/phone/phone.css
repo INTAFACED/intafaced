@@ -1789,6 +1789,7 @@ body {
     font-size: 9.5px;
   }
   & .ans-top b {
+    overflow-wrap: anywhere;
     flex: 1;
     min-width: 0;
     font-size: 15px;

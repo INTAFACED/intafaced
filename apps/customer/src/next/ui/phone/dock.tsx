@@ -140,12 +140,13 @@ export function Dock({
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
-  const time = useAskedTime(plug, typed.open ? typed.text : ''),
+  const query = typed.open && on?.id !== 'question' ? typed.text : '',
+    time = useAskedTime(plug, query),
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
-      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
+      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
     home = room === 'home' && !under && !covered,
-    asks = useAskedMove(times.line.shows ?? plug, typed.open ? typed.text : ''),
+    asks = useAskedMove(times.line.shows ?? plug, query),
     /** What one price does is shown on Home itself. Anywhere else it is told in words. */ shows = home && !!asks?.only,
     told = shows ? null : words;
   const move = !told && (shows || !asks?.only) ? asks : null,

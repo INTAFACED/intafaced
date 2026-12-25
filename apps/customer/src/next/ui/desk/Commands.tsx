@@ -1,3 +1,4 @@
+import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
@@ -233,7 +234,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
           }}
-          placeholder="Search, trade or say what to do"
+          placeholder={suggestionFor(p) ?? 'Search, trade or say what to do'}
         />
         {s.ghost && (
           <button
@@ -294,32 +295,38 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             }}
           />
         )}
-        {s.groups.map((g, n) => (
-          <div key={g.title + n} role="group" aria-label={g.title}>
-            <div className="inkline">{g.title}</div>
-            {g.rows.map((r) => {
-              const rowProps = box.row(r, ++i);
-              return (
-                <RowView
-                  key={r.id}
-                  row={r}
-                  plug={p}
-                  onSoundAlike={(altLine) => {
-                    if (voice.state.status === 'listening') voice.abort();
-                    c.type(altLine);
-                  }}
-                  props={{
-                    ...rowProps,
-                    onClick: () => {
-                      if (voice.state.status === 'listening') voice.abort();
-                      rowProps.onClick();
-                    },
-                  }}
-                />
-              );
-            })}
+        {first?.id === 'question' ? (
+          <div className="inkAnswer" id={box.row(first, 0).id} role="option" aria-selected="true" aria-live="polite">
+            <b>{first.title}</b>
           </div>
-        ))}
+        ) : (
+          s.groups.map((g, n) => (
+            <div key={g.title + n} role="group" aria-label={g.title}>
+              <div className="inkline">{g.title}</div>
+              {g.rows.map((r) => {
+                const rowProps = box.row(r, ++i);
+                return (
+                  <RowView
+                    key={r.id}
+                    row={r}
+                    plug={p}
+                    onSoundAlike={(altLine) => {
+                      if (voice.state.status === 'listening') voice.abort();
+                      c.type(altLine);
+                    }}
+                    props={{
+                      ...rowProps,
+                      onClick: () => {
+                        if (voice.state.status === 'listening') voice.abort();
+                        rowProps.onClick();
+                      },
+                    }}
+                  />
+                );
+              })}
+            </div>
+          ))
+        )}
         {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}

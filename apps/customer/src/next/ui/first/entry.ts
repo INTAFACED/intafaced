@@ -1,7 +1,8 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
+import { suggestionFor, questionsOn } from '../../base/command/account-question.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { veil } from '../../base/veil.ts';
-import { still } from '../../base/known.ts';
+import { still, NOT_YET as idle } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
@@ -29,6 +30,13 @@ export function useExample(plug: Plug) {
     find = copy?.at === 'read' || copy?.at === 'reading' || live.is !== 'known',
     trade = !find && !live.value.length ? idea(plug) : null,
     suggestion = find ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (trade ?? 'Find a market');
+  const enabled = questionsOn(plug);
+  usePart(enabled ? plug.dangers : idle, (d) => d.some((x) => x.market));
+  usePart(enabled ? (plug.bills ?? idle) : idle, (b) => b.length);
+  usePart(enabled ? plug.orders : idle, (o) => o.length);
+  usePart(enabled ? plug.who : idle, (w) => w.as);
+  const question = hidden ? null : suggestionFor(plug);
+  if (question) return { suggestion: question, placeholder: question };
   // The ordinary example reveals 1% of the balance. Only the placeholder gets a fixed amount, never a selectable command.
   return { suggestion, placeholder: `Search, or say it: “${hidden && trade ? example('100') : suggestion}”` };
 }
