@@ -1,0 +1,188 @@
+name: Customer history measurement
+on:
+  push:
+    branches: [experiment/customer-history-check]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8fc8bcbce865cc0e3b3710e6d3d384fcad69c81e
+          fetch-depth: 2000
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Prepare
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only
+      - name: Measure
+        env:
+          SLOT: ${{ matrix.slot }}
+          TZ: UTC
+        run: |
+          python3 - <<'HISTORY'
+          import pathlib,subprocess,re,sys,os,json,hashlib
+          from pathlib import Path
+          def git(*args,data=None):
+           return subprocess.check_output(['git',*args],input=data)
+          root='apps/customer/src/next'
+          end='68e881379d9e4aa384bdcae667d469e223287ea1'
+          def historic(base):
+           paths=[root,':(exclude)*test*',':(exclude)*spec.*',':(exclude)*fixture*']
+           raw=git('log',end,'--first-parent','--since=2026-12-23T00:00:00+08:00','--format=@@%H %s','--numstat','--',*paths).decode()
+           records={}
+           for rec in raw.split('@@'):
+            if not rec[41:].startswith("fix("):continue
+            sha,subject=rec[:40],rec[41:].splitlines()[0]
+            files=[r.split('\t')[-1] for r in rec.splitlines()[1:] if r.strip()]
+            if len(files) not in (1,2,3,4) or not all(re.fullmatch(r'apps/customer/src/next/[\w./-]+\.tsx?',f) for f in files):continue
+            if re.search(r'security|auth|secret|leak|privacy|xss|credential|token|private|injection|cross.user|permission|passkey|another user|another account|sign.in|address|mask|wallet of a tab|the eye|keeps no key|password|phrase|mnemonic|account switch|isolation|/door/|/you/|session|key material|logout|sign.out|other wallet|command storage|passcode|\.test|/testing/|fixture|testkit|/wall\.|/guards?\.',subject+' '+' '.join(files),re.I):continue
+            records[sha]=(subject,files)
+           data=git('diff-tree','--stdin','-r','-p','-U1','--no-renames','--format=@@@%H','--',*paths,data=('\n'.join(records)+'\n').encode())
+           target=sorted({f for _,files in records.values() for f in files})
+           src=git('cat-file','--batch',data=''.join(base+':'+f+'\n' for f in target).encode())
+           blob={}
+           for name in target:
+            line,src=src.split(b'\n',1)
+            if line.endswith(b' missing'):continue
+            size=int(line.split()[-1]);blob[name]=src[:size];src=src[size+1:]
+           found={}
+           for patch in data.split(b'@@@')[1:]:
+            sha=patch[:40].decode()
+            if sha not in records:continue
+            subject,files=records[sha]
+            edits={};valid=True
+            for block in patch.split(b'diff --git ')[1:]:
+             f=block.split(b' ',1)[0][2:].decode()
+             if f not in files or f not in blob or b'\nnew file mode ' in block or b'\ndeleted file mode ' in block:valid=False;break
+             hunks=re.split(rb'^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@[^\n]*\n',block,flags=re.M)[1:]
+             sub=[];prev=0
+             for h in hunks:
+              lines=h.splitlines(keepends=True)
+              before=b''.join(l[1:] for l in lines if l.startswith((b' ',b'-')))
+              after=b''.join(l[1:] for l in lines if l.startswith((b' ',b'+')))
+              if not after or blob[f].count(after)!=1 or b'\n\\ No newline' in h:valid=False;break
+              pos=blob[f].index(after)
+              if pos<prev or (pos and blob[f][pos-1]!=10):valid=False;break
+              sub.append((pos,after,before));prev=pos+len(after)
+             changed=blob[f]
+             for pos,after,before in reversed(sub):changed=changed[:pos]+before+changed[pos+len(after):]
+             if changed==blob[f]:valid=False;break
+             edits[f]=(blob[f],changed)
+            if valid and set(edits)==set(files):found[sha]=(subject,edits)
+           return found
+          import time,concurrent.futures,tempfile
+          for key in ('GITHUB_STEP_SUMMARY','GITHUB_OUTPUT','GITHUB_ENV','GITHUB_PATH','GITHUB_STATE'):
+           os.environ.pop(key,None)
+          base=git('rev-parse','HEAD').decode().strip()
+          assert not git('status','--porcelain','-uno')
+          cases=historic(base)
+          work=Path('apps/customer')
+          slot=int(os.environ['SLOT'])
+          tasks=list(sorted(cases))[slot::8]
+          assert tasks
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          def fingerprint(t):
+           return hashlib.sha256(t.encode()).hexdigest()[:24]
+          def choose(sha,files):
+           historical=git('diff-tree','--no-commit-id','-r','--name-only',sha+'^',sha,'--',root).decode().splitlines()
+           js="""import {testsFor} from './tooling/check.mjs';
+           import {execFileSync} from 'node:child_process';
+           const git=a=>execFileSync('git',a,{encoding:'utf8',maxBuffer:1<<26,stdio:['ignore','pipe','pipe']});
+           console.log(JSON.stringify(testsFor(process.argv.slice(1),git).chosen));"""
+           direct=json.loads(subprocess.check_output(['node','--input-type=module','-e',js,*files]))
+           paths=[*historical,*direct,*map(str,Path(root).glob('*.test.ts'))]
+           return sorted(set(str(Path(t).relative_to(work)) for t in paths if t.startswith(root+'/') and re.search(r'\.test\.tsx?$',t) and Path(t).is_file()))
+          plans={s:choose(s,cases[s][1]) for s in tasks}
+          def run(command,cwd='.'):
+           try:
+            p=subprocess.run(command,cwd=cwd,capture_output=True,text=True,timeout=140)
+            return p.returncode,p.stdout,p.stderr
+           except subprocess.TimeoutExpired:return 124,'','timeout'
+          def test(paths):
+           report=tmp/'report.json'
+           report.unlink(missing_ok=True)
+           code,out,err=run(['node_modules/.bin/vitest','run','--maxWorkers=2','--reporter=json','--outputFile='+str(report),*paths],work)
+           if code not in [0,1] or not report.exists():return ('bad-test',str(code))
+           d=json.loads(report.read_text())
+           rows=d['testResults']
+           checks=[a for r in rows for a in r['assertionResults']]
+           if not all(any(r['name'].endswith('/'+t) and r['assertionResults'] for r in rows) for t in paths):return ('bad-load',len(rows))
+           if any(r['status']=='failed' and not any(a['status']=='failed' for a in r['assertionResults']) for r in rows):return ('bad-suite',len(rows))
+           if re.search(r'unhandled (?:error|rejection)|worker exited|heap out of memory',out+err,re.I):return ('bad-worker',code)
+           if code==0 and d['success'] and d['numPassedTests']>0 and not d['numFailedTests']:return ('clean',len(checks))
+           failed=[(r['name'],a) for r in rows for a in r['assertionResults'] if a['status']=='failed']
+           def assertion(a):
+            msg=' '.join(a['failureMessages'])
+            return re.search('AssertionError|expected |toEqual|toBe\\b|snapshot .*mismatch',msg,re.I) and not re.search('timed out|timeout|heap out|unhandled|worker (?:exit|crash)|cannot find module',msg,re.I)
+           matching=[fingerprint(p+a['fullName']) for p,a in failed if assertion(a)]
+           if code==1 and matching:return ('test',sorted(matching))
+           return ('bad-assertion',len(failed))
+          def types(files):
+           code,out,err=run(['node','../../tooling/scripts/tsc.mjs','--noEmit','--pretty','false'],work)
+           if not code:return ('clean',0)
+           errors=re.findall(r'([^\s()]+)\(\d+,\d+\): error TS(\d+):',out+err)
+           hits=[n for f,n in errors if int(n)>=2000 and any(p.endswith(f) for p in files)]
+           if code in (1,2) and hits:return ('type',sorted(hits))
+           return ('bad-type',len(errors))
+          def lint(files):
+           h=base
+           if files:
+            git('add','--',*files)
+            tree=git('write-tree').decode().strip()
+            h=git('-c','user.name=CI','-c','user.email=ci@example.invalid','commit-tree',tree,'-p',base,'-m','Candidate').decode().strip()
+            git('restore','--staged','--',*files)
+           code,out,err=run(['node','tooling/ci/lint-ratchet.mjs','--rules-ref',base,'--base',base,'--head',h,'--json'])
+           if not code:return ('clean',0)
+           try:
+            rows=json.loads(out.strip().splitlines()[-1])['failing']
+            hits=[fingerprint(row['rule']) for row in rows if set(row['files']).intersection(files)]
+            if code==1 and hits:return ('lint',sorted(hits))
+           except (ValueError,KeyError,IndexError):pass
+           return ('bad-lint',code)
+          def check(paths,files):
+           start=time.monotonic()
+           def timed(fn,arg):
+            tag,data=fn(arg)
+            return tag,data,round((time.monotonic()-start)*1000)
+           with concurrent.futures.ThreadPoolExecutor(3) as exe:
+            jobs=[exe.submit(timed,fn,arg) for fn,arg in [(test,paths),(types,files),(lint,files)]]
+            return [j.result() for j in jobs]
+          def clean(paths):
+           rv=check(paths,[])
+           print('Control',[(x[0],x[1] if x[0]=='clean' else None,x[2]) for x in rv],flush=True)
+           assert all(x[0]=='clean' for x in rv)
+          allpaths=sorted(set(p for paths in plans.values() for p in paths))
+          clean(allpaths)
+          for sha in tasks:
+           edits=cases[sha][1]
+           paths=plans[sha]
+           assert not git('status','--porcelain','-uno')
+           for name,(current,previous) in edits.items():
+            assert Path(name).read_bytes()==current and previous!=current
+            Path(name).write_bytes(previous)
+           assert set(git('diff','--name-only').decode().splitlines())==set(edits)
+           rv=check(paths,list(edits))
+           qualified=[]
+           for checkid,(kind,evidence,ms) in enumerate(rv):
+            if kind=='test':
+             again,proof=test(paths)
+             if again=='test' and set(proof).intersection(evidence):qualified.append((ms,kind))
+            if kind in ('type','lint'):qualified.append((ms,kind))
+           for name,(current,_) in edits.items():Path(name).write_bytes(current)
+           assert not git('status','--porcelain','-uno')
+           print('OBS',json.dumps([fingerprint(sha),min(qualified) if qualified else None,max(x[2] for x in rv),[x[0] for x in rv]]),flush=True)
+          clean(allpaths)
+          print('Complete',len(tasks),'of',len(cases))
+          HISTORY
