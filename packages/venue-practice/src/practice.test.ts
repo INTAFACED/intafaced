@@ -806,6 +806,136 @@ describe('when the real prices are away', () => {
     expect((await w.venue.spotNow()).value).toEqual(await both());
   });
 
+  // Catches: hot market-wide reads allocating unfrozen arrays on every call, or serving stale spotDays/spotNow/perpetualPrices after a market update.
+  it('reuses frozen spotDays, spotNow, and perpetualPrices snapshots until mutated, and reflects every change at once', async () => {
+    const w = world();
+    expect(await codeOf(w.venue.perpetualPrices())).toBe('feed_stale');
+
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '99950',
+      oracle: '99940',
+      dayOpen: '98000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '12',
+      dayVolume: '1200000',
+    });
+    w.live('HYPE', { bid: '40.1', ask: '40.2' });
+
+    const days1 = await w.venue.spotDays();
+    const now1 = await w.venue.spotNow();
+    const perps1 = await w.venue.perpetualPrices();
+    expect(Object.isFrozen(days1) && Object.isFrozen(days1.value)).toBe(true);
+    expect(Object.isFrozen(now1) && Object.isFrozen(now1.value)).toBe(true);
+    expect(Object.isFrozen(perps1) && Object.isFrozen(perps1.value)).toBe(true);
+
+    // Repeated reads without mutation return the exact same frozen references even after the clock advances.
+    w.now += 500;
+    expect(await w.venue.spotDays()).toBe(days1);
+    expect(await w.venue.spotNow()).toBe(now1);
+    expect(await w.venue.perpetualPrices()).toBe(perps1);
+
+    // onPrices with unchanged dayOpen invalidates perpetualPrices while leaving spotDays and spotNow cached.
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '100500',
+      oracle: '100490',
+      dayOpen: '98000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '13',
+      dayVolume: '1300000',
+    });
+    expect(await w.venue.spotDays()).toBe(days1);
+    expect(await w.venue.spotNow()).toBe(now1);
+    const perps2 = await w.venue.perpetualPrices();
+    expect(perps2).not.toBe(perps1);
+    expect(perps2.value.find((p) => p.symbol === BTC)?.markPrice).toBe(a('100500'));
+    expect(await w.venue.perpetualPrices()).toBe(perps2);
+
+    // onPrices changing a non-ownable coin's dayOpen invalidates perpetualPrices, not spotDays.
+    w.venue.onPrices({
+      coin: 'xyz:TSLA',
+      mark: '250',
+      oracle: '250',
+      dayOpen: '240',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: null,
+      dayVolume: null,
+    });
+    expect(await w.venue.spotDays()).toBe(days1);
+    const perps3 = await w.venue.perpetualPrices();
+    expect(perps3).not.toBe(perps2);
+    expect(perps3.value.find((p) => p.symbol === 'xyz:TSLA-PERP')?.markPrice).toBe(a('250'));
+
+    // onPrices changing an ownable coin's dayOpen immediately invalidates spotDays even with a frozen clock.
+    w.venue.onPrices({
+      coin: 'BTC',
+      mark: '100500',
+      oracle: '100490',
+      dayOpen: '99000',
+      funding: null,
+      openInterest: null,
+      dayBaseVolume: '13',
+      dayVolume: '1300000',
+    });
+    const lastPriceAt = new Date(w.now);
+    const days2 = await w.venue.spotDays();
+    expect(days2).not.toBe(days1);
+    expect(days2.value.find((d) => d.symbol === 'BTC-USDC')?.openPrice).toBe(a('99000'));
+    expect(await w.venue.spotDays()).toBe(days2);
+
+    // Bringing a previously-away coin live fires listingChanged; once live, further non-ownable onBook updates leave spotNow cached, while ownable onBook invalidates spotNow immediately.
+    w.book('xyz:TSLA', { bid: '249', ask: '251' });
+    const nowAfterTslaLive = await w.venue.spotNow();
+    w.book('xyz:TSLA', { bid: '249.5', ask: '251.5' });
+    expect(await w.venue.spotNow()).toBe(nowAfterTslaLive);
+    w.book('BTC', { bid: '100400', ask: '100410' });
+    const now2 = await w.venue.spotNow();
+    expect(now2).not.toBe(nowAfterTslaLive);
+    expect(now2.value.find((s) => s.symbol === 'BTC-USDC')).toMatchObject({ bid: a('100400'), ask: a('100410') });
+    expect(await w.venue.spotNow()).toBe(now2);
+
+    // onTrades on an ownable coin invalidates spotNow immediately; duplicate trade IDs do not.
+    w.venue.onTrades('BTC', [{ id: 'dup-1', px: '100405', sz: '0.2', takerSide: 'buy', timeMs: w.now }]);
+    const now3 = await w.venue.spotNow();
+    expect(now3).not.toBe(now2);
+    expect(now3.value.find((s) => s.symbol === 'BTC-USDC')?.newest?.price).toBe(a('100405'));
+    w.venue.onTrades('BTC', [{ id: 'dup-1', px: '100405', sz: '0.2', takerSide: 'buy', timeMs: w.now }]);
+    expect(await w.venue.spotNow()).toBe(now3);
+
+    // onAway invalidates spotNow and perpetualPrices immediately and shifts perpetualPrices reportedAt to the last price time.
+    const perpsBeforeAway = await w.venue.perpetualPrices();
+    w.now += 5_000;
+    w.venue.onAway(['BTC', 'HYPE', 'xyz:TSLA'], 'feed dropped');
+    const now4 = await w.venue.spotNow();
+    const perps4 = await w.venue.perpetualPrices();
+    expect(now4).not.toBe(now3);
+    expect(now4.value.find((s) => s.symbol === 'BTC-USDC')).toMatchObject({ bid: null, ask: null });
+    expect(perps4).not.toBe(perpsBeforeAway);
+    expect(perps4.reportedAt).toEqual(lastPriceAt);
+    expect(perps4.asOf).toEqual(new Date(w.now));
+
+    // listingChanged (adding a new ownable coin) invalidates all three caches immediately.
+    const daysBeforeList = await w.venue.spotDays();
+    const nowBeforeList = await w.venue.spotNow();
+    const perpsBeforeList = await w.venue.perpetualPrices();
+    w.venue.list([
+      { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+    ]);
+    const daysAfterList = await w.venue.spotDays();
+    const nowAfterList = await w.venue.spotNow();
+    const perpsAfterList = await w.venue.perpetualPrices();
+    expect(daysAfterList).not.toBe(daysBeforeList);
+    expect(nowAfterList).not.toBe(nowBeforeList);
+    expect(perpsAfterList).not.toBe(perpsBeforeList);
+    expect(daysAfterList.value.some((d) => d.symbol === 'ETH-USDC')).toBe(true);
+    expect(nowAfterList.value.some((s) => s.symbol === 'ETH-USDC')).toBe(true);
+  });
+
   // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
   it('a minute without a price counts as away', async () => {
     const w = btc();
@@ -815,7 +945,7 @@ describe('when the real prices are away', () => {
   });
 
   // Catches: marks left unavailable on practice, fake zero marks for unpriced markets, duplicate pushes on unchanged marks, stale marks left standing on away, or listener leaks after unsubscribe.
-  it('pushes live perpetual marks with an initial snapshot, changed updates, away handling, and clean unsubscribe', async () => {
+  it('pushes live marks with an initial snapshot, changed updates, away handling, and clean unsubscribe', async () => {
     const w = world();
     const updates: AsOf<VenueMarksUpdate>[] = [];
     const refusals: VenueRefusal[] = [];
@@ -835,7 +965,9 @@ describe('when the real prices are away', () => {
       whole: true,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'BTC-USDC', mark: a('100000') },
         { symbol: 'HYPE-PERP', mark: a('40.5') },
+        { symbol: 'HYPE-USDC', mark: a('40.5') },
       ],
     });
     expect(encodeVenueWire(updates[0])).toMatchObject({
@@ -844,12 +976,14 @@ describe('when the real prices are away', () => {
         whole: true,
         marks: [
           { symbol: 'BTC-PERP', mark: '100000' },
+          { symbol: 'BTC-USDC', mark: '100000' },
           { symbol: 'HYPE-PERP', mark: '40.5' },
+          { symbol: 'HYPE-USDC', mark: '40.5' },
         ],
       },
     });
 
-    // A late subscriber gets only perpetual markets with real live marks (xyz:TSLA has no price yet).
+    // A late subscriber gets only markets with real live marks (xyz:TSLA has no price yet).
     const lateUpdates: AsOf<VenueMarksUpdate>[] = [];
     const lateRefusals: VenueRefusal[] = [];
     const stopLate = w.venue.watchMarks({ onMarks: (u) => lateUpdates.push(u), onRefusal: (r) => lateRefusals.push(r) });
@@ -859,7 +993,9 @@ describe('when the real prices are away', () => {
       whole: true,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100000') },
+        { symbol: 'BTC-USDC', mark: a('100000') },
         { symbol: 'HYPE-PERP', mark: a('40.5') },
+        { symbol: 'HYPE-USDC', mark: a('40.5') },
       ],
     });
 
@@ -886,7 +1022,9 @@ describe('when the real prices are away', () => {
       whole: false,
       marks: [
         { symbol: 'BTC-PERP', mark: a('100250') },
+        { symbol: 'BTC-USDC', mark: a('100250') },
         { symbol: 'HYPE-PERP', mark: a('41') },
+        { symbol: 'HYPE-USDC', mark: a('41') },
       ],
     });
     expect(lateUpdates).toHaveLength(2);
@@ -902,7 +1040,13 @@ describe('when the real prices are away', () => {
     w.venue.onAway(['BTC'], 'the line dropped');
     await flush();
     expect(updates).toHaveLength(4);
-    expect(updates[3]!.value).toEqual({ whole: true, marks: [{ symbol: 'HYPE-PERP', mark: a('41') }] });
+    expect(updates[3]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'HYPE-PERP', mark: a('41') },
+        { symbol: 'HYPE-USDC', mark: a('41') },
+      ],
+    });
 
     // All markets going away emits feed_stale and suppresses heartbeats until a real price returns.
     w.venue.onAway(['HYPE'], 'the line dropped');
@@ -916,7 +1060,13 @@ describe('when the real prices are away', () => {
     w.prices('BTC', '99500');
     await flush();
     expect(updates).toHaveLength(5);
-    expect(updates[4]!.value).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: a('99500') }] });
+    expect(updates[4]!.value).toEqual({
+      whole: true,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99500') },
+        { symbol: 'BTC-USDC', mark: a('99500') },
+      ],
+    });
 
     // Unsubscribing cleans up cleanly and stops all further pushes, heartbeats, and refusals.
     stopCold();
@@ -926,7 +1076,13 @@ describe('when the real prices are away', () => {
     w.prices('BTC', '99600');
     await flush();
     expect(updates).toHaveLength(coldCount);
-    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+    expect(lateUpdates.at(-1)!.value).toEqual({
+      whole: false,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99600') },
+        { symbol: 'BTC-USDC', mark: a('99600') },
+      ],
+    });
 
     // Silence past a minute expires live marks and notifies remaining listeners.
     w.now += 61_000;
@@ -938,7 +1094,59 @@ describe('when the real prices are away', () => {
     stopLate();
     w.prices('BTC', '99700');
     await flush();
-    expect(lateUpdates.at(-1)!.value).toEqual({ whole: false, marks: [{ symbol: 'BTC-PERP', mark: a('99600') }] });
+    expect(lateUpdates.at(-1)!.value).toEqual({
+      whole: false,
+      marks: [
+        { symbol: 'BTC-PERP', mark: a('99600') },
+        { symbol: 'BTC-USDC', mark: a('99600') },
+      ],
+    });
+  });
+
+  // Catches: a coin's price standing still for a minute on the desk while its future moves each second: the listing gives it a mark, and the stream left it out.
+  it('streams the mark of every listed market that has one, coins too, and takes a coin away with its future', async () => {
+    const w = world();
+    w.venue.list(
+      ['BTC', 'ETH', 'HYPE', 'KAITO'].map((coin) => ({
+        coin,
+        dex: null,
+        szDecimals: 2,
+        maxLeverage: 10,
+        onlyIsolated: false,
+        marginTiers: [{ from: '0', maxLeverage: 10 }],
+      })),
+    );
+    for (const [coin, mark] of Object.entries({ BTC: '100000', ETH: '3200', HYPE: '40.5', KAITO: '1.5' }))
+      w.live(coin, { bid: mark, ask: `${Number(mark) + 1}`, mark });
+    const streamed = new Map<string, unknown>();
+    const stop = w.venue.watchMarks({
+      onMarks: ({ value }) => {
+        if (value.whole) streamed.clear();
+        for (const { symbol, mark } of value.marks) streamed.set(symbol, mark);
+      },
+      onRefusal: () => streamed.clear(),
+    });
+    const listed = async () => {
+      w.now += 2_000; // the listing is kept for a moment
+      const { value } = await w.venue.markets(null);
+      return new Map(
+        value.flatMap((m) => (m.mark.known && m.feed.known && m.feed.value.state === 'live' ? [[m.symbol, m.mark.value]] : [])),
+      );
+    };
+    expect(streamed).toEqual(await listed());
+    expect([...streamed.keys()].filter((symbol) => symbol.endsWith('-USDC')).sort()).toEqual(['BTC-USDC', 'ETH-USDC', 'HYPE-USDC']);
+
+    w.prices('ETH', '3333.3');
+    w.prices('KAITO', '1.6');
+    await Promise.resolve();
+    expect(streamed.get('ETH-USDC')).toEqual(a('3333.3'));
+    expect(streamed).toEqual(await listed());
+
+    w.venue.onAway(['ETH'], 'the line dropped');
+    await Promise.resolve();
+    expect(streamed.has('ETH-PERP') || streamed.has('ETH-USDC')).toBe(false);
+    expect(streamed).toEqual(await listed());
+    stop();
   });
 });
 

@@ -110,12 +110,14 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   return router({
     status: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_STATUS, ({ ctx }) =>
       guarded(async () => {
-        const { provider, wallet, signerTicket } = await embeddedWalletStatus(deps, ctx.principal.userId);
+        const { provider, wallet, signerTicket, second, first } = await embeddedWalletStatus(deps, ctx.principal.userId);
         return {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet, signerTicket) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
+          ...(second ? { second } : {}),
+          ...(first ? { first: { provider: first.provider, wallet: embeddedWalletOut(first.wallet) } } : {}),
         };
       }),
     ),
@@ -129,7 +131,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       guarded(async () => {
         const { row, created } = await createEmbeddedWallet(
           deps,
-          { userId: ctx.principal.userId, passkey: input.passkey, forwarded: forwardedPrincipalHeaders(ctx) },
+          { userId: ctx.principal.userId, passkey: input.passkey, second: input.second, forwarded: forwardedPrincipalHeaders(ctx) },
           now(),
         );
         return { wallet: embeddedWalletOut(row, await signerTicketOf(deps, row)), created };

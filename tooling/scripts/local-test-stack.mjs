@@ -97,6 +97,7 @@ import {
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
@@ -492,11 +493,13 @@ function offOverridden() {
   return out;
 }
 
+// Well above what each needs in a day of use: a limit is there to end a process that runs away, never one that works. At 384 MB the order
+// service ended itself 23 minutes after its start, with 361 MB in use (the beta, 25 December 2026).
 export const STANDALONE_V8_HEAP_MB = Object.freeze({
-  trade: 384,
-  'test-venue': 384,
-  'test-venue-b': 384,
-  edge: 256,
+  trade: 1536,
+  'test-venue': 1536,
+  'test-venue-b': 1536,
+  edge: 768,
 });
 
 const HAS_MAX_SEMI_SPACE_RE = /(?:^|\s)--max-semi-space-size(?:=|\s|$)/;
@@ -1440,6 +1443,10 @@ async function buildBeside(app, dist, env = {}, { packagesReady = false } = {}) 
     );
   } else {
     runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
+  }
+  if (app === 'customer' && pgDurable() && process.env.GITHUB_ACTIONS === 'true') {
+    const packed = await packScripts(path.join(next, 'assets')).catch(() => 0);
+    say(`  build: ${packed} customer scripts compressed for the beta`);
   }
   swapBuild(next, dist);
 }
@@ -4022,6 +4029,46 @@ function restartNames() {
   return [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
 }
 
+/**
+ * Starts processes again that ended by themselves, each alone and as it was: nothing is built, moved or stopped, so it takes seconds and the
+ * others keep answering. One that runs is left alone. What can't be started alone (a hosted unit, NATS, the TEST chain) exits 2: that
+ * takes a whole `start`.
+ */
+export async function cmdRevive(
+  names,
+  {
+    take = takeSlot,
+    refuse = refuseOtherStack,
+    procs = readProcs,
+    alive = ownedAlive,
+    defs = () => serviceDefs(readJson(P.secrets)),
+    service = startNodeService,
+    venue = startTestVenue,
+    customer = startCustomer,
+    hosted = runsInHost,
+    refused = fail,
+  } = {},
+) {
+  if (names.length === 0) return refused('revive needs the names of processes that ended', 2);
+  checkedS2sMode();
+  await take();
+  await refuse();
+  const known = defs();
+  const start = (name) => {
+    const def = known.find((d) => d.name === name);
+    if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
+    if (name === 'customer') return () => customer();
+    return def && (def.rust || !hosted(name)) ? () => service(def) : null;
+  };
+  const ended = names.filter((name) => !alive(procs()[name]));
+  const whole = ended.filter((name) => !start(name));
+  if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
+  for (const name of ended) {
+    await start(name)();
+    say(`  ${name}: started again`);
+  }
+}
+
 async function cmdRestart(
   names,
   { take = takeSlot, refuse = refuseOtherStack, stop = cmdStop, start = cmdStart, adminWanted = () => readText(P.adminWanted) } = {},
@@ -4342,6 +4389,7 @@ async function runCli() {
   else if (cmd === 'plan') cmdPlan(rest);
   else if (cmd === 'csp-report') cmdCspReport(rest);
   else if (cmd === 'restart') await cmdRestart(rest);
+  else if (cmd === 'revive') await cmdRevive(rest);
   else if (cmd === 'second-worker') await cmdSecondWorker(rest);
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);

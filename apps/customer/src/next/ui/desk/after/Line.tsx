@@ -132,7 +132,7 @@ function WhileAway({ from, to, open, head }: { from: number; to: number; open: (
     orders: orders ?? [],
     positions: positions ?? [],
     away: away && Math.abs(away.since - from) < 30 * 60_000 ? away : null,
-    funding: paid?.sums.funding ?? null,
+    funding: paid?.sums?.funding ?? null,
     ...(spoke.current ? { spoke: spoke.current } : {}),
   });
   spoke.current = list.find((x) => x.id === 'move')?.words ?? spoke.current;

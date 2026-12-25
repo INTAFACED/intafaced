@@ -1,5 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
+import { retryAlone } from './gathered.mjs';
 import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, openToTrade } from './next-front.mjs';
 import { api, toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
@@ -200,17 +201,22 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
     if ((await result.json()).outcome.accepted) accepted++;
     await route.abort('connectionreset');
   });
-  await page.route('**/api/v1/venue/orders/by-client-id**', async (route) => {
-    const id = new URL(route.request().url()).searchParams.get('clientOrderId');
-    const request = { id, release };
-    lookups.push(request);
-    if (reloading && !release) {
-      await mayAnswer;
-      request.release = release;
-    }
-    if (!release) return route.abort('connectionreset');
-    await route.continue();
-  });
+  const lookup = '/api/v1/venue/orders/by-client-id';
+  await retryAlone(page, [lookup]);
+  await page.route(
+    (url) => url.pathname === lookup,
+    async (route) => {
+      const id = new URL(route.request().url()).searchParams.get('clientOrderId');
+      const request = { id, release };
+      lookups.push(request);
+      if (reloading && !release) {
+        await mayAnswer;
+        request.release = release;
+      }
+      if (!release) return route.abort('connectionreset');
+      await route.continue();
+    },
+  );
   await page.route('**/venueAction.settle**', (route) => (release ? route.continue() : route.abort('connectionreset')));
   await hold.click({ delay: 1200 });
   await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible(wait);

@@ -1,4 +1,4 @@
-import { aheadAt, atStop, atTarget, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -12,6 +12,7 @@ import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
 import type { Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
+import { waitingSize } from '../../../base/distance';
 import { dollars, noLess } from '../../../base/dollars';
 import {
   called,
@@ -25,6 +26,7 @@ import {
   Tabs,
   tone,
   units,
+  useDeskEvents,
   useFeed,
   usePlug,
   useShell,
@@ -39,6 +41,9 @@ import { Field, Head, Leverage } from '../look';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
+/** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
+const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
+  kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
     positions = useFeed(p.positions),
@@ -93,7 +98,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(o.size)} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
                 </Pair>
               ))
             ) : (
@@ -132,6 +137,12 @@ function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
+function focusSize() {
+  const input = document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input');
+  if (!input) return;
+  input.focus();
+  input.select();
+}
 function OrderTicket({ m }: { m: Market }) {
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
@@ -156,6 +167,11 @@ function OrderTicket({ m }: { m: Market }) {
           ? (v?.ownIfTarget ?? null)
           : null
         : atTarget(v);
+  const exitLabel = (what: 'stop' | 'target') => {
+    const fromNow = !own && aheadAt(v, what) !== null;
+    const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
+    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
+  };
   const smaller =
     t.draft?.do === 'open' &&
     t.draft.size.in === 'quote' &&
@@ -216,7 +232,7 @@ function OrderTicket({ m }: { m: Market }) {
   );
   const byRisk = !selected && t.unit === 'risk';
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted } = useShell(),
+  const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
   const none =
       !selected &&
@@ -261,8 +277,17 @@ function OrderTicket({ m }: { m: Market }) {
   }, [link, m.id, byRisk, picking, stopTo]);
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
-    t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
-  const { popup, review, limit, instruction } = useShell();
+    t.when != null && !selected ? (
+      'trigger order'
+    ) : selected ? (
+      'close ' + t.sizeValue + '%'
+    ) : (
+      <>
+        {pos?.side === side ? 'add to ' : ''}
+        <span className="direction">{side}</span>
+      </>
+    );
+  const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
     const { action, example } = instruction;
@@ -281,14 +306,13 @@ function OrderTicket({ m }: { m: Market }) {
       return;
     }
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action !== 'Focus size') {
+    else if (action === 'Focus size') focusSize();
+    else {
       if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
       t.kindTo(action.endsWith('limit') ? 'limit' : 'market');
     }
-    if (action === 'Focus size')
-      document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
   });
   // An instruction is carried out once, on the ticket as it stands then.
   useEffect(() => carryOut(), [instruction, m.id]);
@@ -297,7 +321,7 @@ function OrderTicket({ m }: { m: Market }) {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
       // The price stands; what is missing is how much. Enter reviews.
       booked.current = limit;
-      document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
+      focusSize();
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
@@ -319,7 +343,13 @@ function OrderTicket({ m }: { m: Market }) {
         )}
       </Head>
       <form
-        onFocus={() => edit(true)}
+        onFocus={(e) => {
+          // Pointer focus comes before click. Inserting Exposure here moves the action out from under the press.
+          if (!e.target.matches('.orderAction .cta') || e.target.matches(':focus-visible')) edit(true);
+        }}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('.orderAction .cta')) edit(true);
+        }}
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-open={t.typed || undefined}
@@ -528,10 +558,10 @@ function OrderTicket({ m }: { m: Market }) {
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         {!selected && t.protect && (
-          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} unit={m.quote} />
+          <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
         )}
         {!selected && t.targetEnabled && (
-          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} unit={m.quote} />
+          <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
         )}
         {v?.value != null && (
           <div className="estimate sizing">
@@ -623,19 +653,15 @@ function OrderTicket({ m }: { m: Market }) {
                 <div className="resultScale">
                   {ifStop != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the stop">
-                        At stop{!own && aheadAt(v, 'stop') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{makes(reach.makes) + ' if it only fills at ' + price(reach.price, m)}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the target">
-                        At target{!own && aheadAt(v, 'target') !== null ? ' from now' : ''}
-                      </span>
+                      {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
                     </span>
                   )}
@@ -691,7 +717,7 @@ function OrderTicket({ m }: { m: Market }) {
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
           {t.next ? (
-            <button className={'cta ' + side} type="button" {...go}>
+            <button key={t.next.words} className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
           ) : (
@@ -699,11 +725,13 @@ function OrderTicket({ m }: { m: Market }) {
               className={'cta ' + (selected ? 'short' : side)}
               disabled={!!t.issue || !v}
               type="submit"
+              ref={go.ref}
               onPointerDown={go.onPointerDown}
+              onKeyDown={go.onKeyDown}
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>{ENTER}</kbd>
+                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

@@ -43,7 +43,7 @@ import { AccountChange, orderKey } from './change.js';
 import { bookCoin, coinOf, COIN_UNIT, heldOf, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
-import type { PracticeStore } from './store.js';
+import type { PointRow, PracticeStore } from './store.js';
 
 export interface RealLevel {
   readonly px: string;
@@ -97,8 +97,10 @@ export interface RealHistory {
   /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: CandleWant): Promise<readonly RealBar[]>;
-  /** What is known of them right now, and until when nothing is missing from it. */
-  candlesSoFar(want: CandleWant): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
+  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. */
+  candlesSoFar(
+    want: CandleWant & { readonly patienceMs?: number },
+  ): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
   fundingHistory(want: {
     readonly coin: string;
     readonly startMs: number;
@@ -933,45 +935,52 @@ export class PracticeEngine {
     intent: PlaceUserOrderIntent,
     short: 'refuse' | 'tell' = 'refuse',
   ): { order: UserVenueOrder; short: VenueRefusal | null } {
-    return tx.attempt(() => {
-      const m = this.shownBy(intent.symbol);
-      const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
-      const before = this.known(tx, cloid);
-      if (before) return { order: before.order, short: null };
-      this.checkOrder(m, intent);
-      this.checkBuilder(tx.state, intent);
-      const coin = coinOf(intent.symbol);
-      if (coin !== null) {
-        const placed = this.placeCoin(tx, intent, { coin, cloid });
-        if (placed.short && short === 'refuse') throw new VenueRefusalError(placed.short);
-        return placed;
-      }
-      const { trigger } = intent;
-      if (trigger) return { order: this.placeWaiting(tx, { ...intent, trigger }, cloid), short: null };
-      const s = tx.state;
-      const { side, price } = intent;
-      const closable = this.closable(s, intent);
-      if (intent.reduceOnly && closable === ZERO)
-        this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
-      this.checkWorth(s, m, intent);
-      const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
-      const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
-      const takes = this.takesNow(tx, m, { ...intent, amount });
-      this.leaveOwn(tx, { ...intent, amount }, takes);
-      const o = this.place(tx, intent, { cloid, origin: 'user', amount });
-      this.takeAll(tx, o, takes);
-      if (o.order.remaining !== ZERO && s.orders.has(cloid)) {
-        if (immediate) this.cancel(tx, o, null);
-        else tx.joined.set(cloid, this.shownAt(m, side, price));
-      }
-      this.fitClosing(tx, m.symbol);
-      if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
-      const { free } = this.riskNow(s);
-      if (free >= ZERO) return { order: o.order, short: null };
-      const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the money you have free`);
-      if (short === 'refuse') throw new VenueRefusalError(lacks);
-      return { order: o.order, short: lacks };
-    });
+    return tx.attempt(() => this.placeOrderDirect(tx, intent, short));
+  }
+
+  /** Same as `placeOrder`, for callers already wrapped in `tx.attempt` or `tx.attemptFromStart`. */
+  protected placeOrderDirect(
+    tx: AccountChange,
+    intent: PlaceUserOrderIntent,
+    short: 'refuse' | 'tell' = 'refuse',
+  ): { order: UserVenueOrder; short: VenueRefusal | null } {
+    const m = this.shownBy(intent.symbol);
+    const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
+    const before = this.known(tx, cloid);
+    if (before) return { order: before.order, short: null };
+    this.checkOrder(m, intent);
+    this.checkBuilder(tx.state, intent);
+    const coin = coinOf(intent.symbol);
+    if (coin !== null) {
+      const placed = this.placeCoin(tx, intent, { coin, cloid });
+      if (placed.short && short === 'refuse') throw new VenueRefusalError(placed.short);
+      return placed;
+    }
+    const { trigger } = intent;
+    if (trigger) return { order: this.placeWaiting(tx, { ...intent, trigger }, cloid), short: null };
+    const s = tx.state;
+    const { side, price } = intent;
+    const closable = this.closable(s, intent);
+    if (intent.reduceOnly && closable === ZERO)
+      this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
+    this.checkWorth(s, m, intent);
+    const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
+    const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
+    const takes = this.takesNow(tx, m, { ...intent, amount });
+    this.leaveOwn(tx, { ...intent, amount }, takes);
+    const o = this.place(tx, intent, { cloid, origin: 'user', amount });
+    this.takeAll(tx, o, takes);
+    if (o.order.remaining !== ZERO && s.orders.has(cloid)) {
+      if (immediate) this.cancel(tx, o, null);
+      else tx.joined.set(cloid, this.shownAt(m, side, price));
+    }
+    this.fitClosing(tx, m.symbol);
+    if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
+    const { free } = this.riskNow(s);
+    if (free >= ZERO) return { order: o.order, short: null };
+    const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the money you have free`);
+    if (short === 'refuse') throw new VenueRefusalError(lacks);
+    return { order: o.order, short: lacks };
   }
 
   protected checkBuilder(s: AccountState, intent: PlaceUserOrderIntent): void {
@@ -1517,16 +1526,27 @@ export class PracticeEngine {
     const hour = hourOf(now);
     const points = now - this.pointsAt >= POINT_EVERY_MS;
     if (points) this.pointsAt = now;
+    const duePoints: PointRow[] = [];
     let owing = false;
     for (const s of this.accounts.values()) {
       try {
         if (s.cancelsAt !== null && s.cancelsAt.getTime() <= now) this.change(s.no, (tx) => this.fireScheduledCancel(tx));
         if ([...s.positions.values()].some((p) => p.fundedThrough < hour)) this.change(s.no, () => undefined);
-        if (points && s.positions.size > 0) this.keepPoint(s.no);
+        if (points && s.positions.size > 0) {
+          const point = this.pointOf(s.no);
+          if (point) duePoints.push(point);
+        }
       } catch (error) {
         this.warn(`practice account ${s.no}: its hourly work waits: ${error instanceof Error ? error.message : String(error)}`);
       }
       if ((this.accounts.get(s.no)?.owed.length ?? 0) > 0) owing = true;
+    }
+    if (duePoints.length > 0) {
+      try {
+        this.store.points(duePoints);
+      } catch (error) {
+        this.warn(`practice account points wait: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
     if (owing && now - this.fundingAskedAt >= FUNDING_EVERY_MS) {
       this.fundingAskedAt = now;
@@ -1540,9 +1560,9 @@ export class PracticeEngine {
     return s && now ? { value: now.equity, pnl: madeOf(s, now.equity) } : null;
   }
 
-  private keepPoint(no: number): void {
+  private pointOf(no: number): PointRow | null {
     const now = this.worthNow(no);
-    if (now) this.store.point(no, this.clock().getTime(), now);
+    return now ? { no, at: this.clock().getTime(), ...now } : null;
   }
 
   /**

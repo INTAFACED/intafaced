@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answered, describedBy, read, TIME_ALONE_MS, type Reading } from './services';
+import { setLiveMarketForTests } from '../../features/trade/venue/shared-read';
+import type { LiveChannel, LiveWatcher } from '../../features/trade/venue/live-market';
+import { pageSession } from '../../features/session/page-session';
+import { answered, describedBy, firstStep, listing, read, TIME_ALONE_MS, type Reading } from './services';
 import { derive, LOADING, type Answer, type Store } from './store';
 
 const failed = (retryAfterSeconds?: number): Reading<{ value: number }> => ({
@@ -131,4 +134,150 @@ it('keeps which dollars the exchange takes while it is closed, and doesn’t gue
   expect(say(open)).toEqual({ value: open, at: 1 });
   expect(say(closed)).toEqual({ value: open, at: 1, late: true });
   expect(say({ enabled: false })).toEqual({ value: null, at: 1 });
+});
+
+describe('listing with live WS marks', () => {
+  const sampleMarket = (symbol: string, mark: string, fundingRate = '0.0001') => ({
+    symbol,
+    kind: 'perpetual',
+    baseAsset: symbol.replace(/-.*$/, ''),
+    quoteAsset: 'USDC',
+    orderTypes: ['limit', 'market'],
+    timeInForce: ['GTC', 'IOC', 'ALO'],
+    marginModes: ['cross', 'isolated'],
+    maxLeverageBps: 200_000,
+    tickSize: '0.1',
+    lotSize: '0.001',
+    makerFeeBps: { known: true, value: '1' },
+    takerFeeBps: { known: true, value: '3.5' },
+    listedBy: { known: false },
+    oracleRule: { known: false },
+    markRule: { known: true, value: 'live mark' },
+    tradingHours: { known: false },
+    feed: { known: false },
+    session: { known: false },
+    contractSize: { known: true, value: '1' },
+    mark: { known: true, value: mark },
+    funding: {
+      known: true,
+      value: { rate: fundingRate, intervalSeconds: 3600, nextFundingAt: '2026-12-25T01:00:00.000Z' },
+    },
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    pageSession.clear();
+  });
+
+  it('patches marks live with exact decimal strings, slows /venue/markets to 60 s, falls back to 5 s on disconnect, and keeps firstStep verify unchanged', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:00:00.000Z') });
+    let watcher: LiveWatcher | null = null;
+    const prevLive = setLiveMarketForTests({
+      watch: (channel: LiveChannel, next: LiveWatcher) => {
+        if (channel.ch === 'marks') watcher = next;
+        return () => {
+          if (watcher === next) watcher = null;
+        };
+      },
+    });
+    let verifyRequired = true;
+    let fundingRate = '0.0001';
+    const fetched = vi.fn(() => {
+      if (verifyRequired) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ code: 'denied.kyc_required', message: 'Verify your identity first.' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            venueId: 'practice',
+            asOf: new Date(Date.now()).toISOString(),
+            value: [sampleMarket('BTC-PERP', '95000', fundingRate), sampleMarket('ETH-PERP', '3200', fundingRate)],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetched);
+    pageSession.commit({
+      userId: '11111111-1111-4111-8111-111111111111',
+      accessToken: 'tok',
+      expiresAt: '2026-12-25T02:00:00.000Z',
+    });
+
+    const stopStep = firstStep.watch(() => undefined);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(firstStep.read()).toBe('verify');
+
+      // Live marks arriving while /venue/markets refuses with verify-first must NOT clear the verify gate or invent listing data.
+      watcher!.update({ ch: 'marks', whole: true, marks: new Map([['BTC-PERP', '95123.456789012345']]), at: Date.now() });
+      expect(firstStep.read()).toBe('verify');
+      expect(listing.read().data).toBeNull();
+
+      // Once verified, /venue/markets loads and live marks take over, slowing HTTP polling to 60 s.
+      verifyRequired = false;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fetched).toHaveBeenCalledTimes(2);
+      expect(firstStep.read()).toBeNull();
+
+      const beforeRows = listing.read().data!.value;
+      watcher!.update({
+        ch: 'marks',
+        whole: true,
+        marks: new Map([
+          ['BTC-PERP', '95123.456789012345'],
+          ['ETH-PERP', '3200'],
+        ]),
+        at: Date.now() + 500,
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      const afterSnap = listing.read().data!.value;
+      expect(afterSnap[0]?.mark).toEqual({ known: true, value: '95123.456789012345' });
+      expect(afterSnap[1]).toBe(beforeRows[1]);
+
+      // Keep marks flowing for 55 s: zero extra /venue/markets HTTP calls!
+      for (let i = 0; i < 11; i += 1) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        watcher!.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', `9512${i}.5`]]), at: Date.now() });
+      }
+      expect(fetched).toHaveBeenCalledTimes(2);
+
+      // At 60 s: one metadata refresh updates funding rate.
+      fundingRate = '0.00025';
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fetched).toHaveBeenCalledTimes(3);
+      expect(listing.read().data!.value[0]?.funding).toMatchObject({ known: true, value: { rate: '0.00025' } });
+
+      // A listing that is refused after it was there: the next step is to verify, however long the public marks run on.
+      verifyRequired = true;
+      for (let i = 0; i < 14; i += 1) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        watcher!.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', `9513${i}.5`]]), at: Date.now() });
+      }
+      expect(firstStep.read()).toBe('verify');
+      expect(listing.read().data).toBeNull();
+      verifyRequired = false;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(firstStep.read()).toBeNull();
+      expect(listing.read().data).not.toBeNull();
+
+      // Disconnect marks -> immediately resumes 5 s HTTP polling.
+      const asked = fetched.mock.calls.length;
+      watcher!.down();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetched).toHaveBeenCalledTimes(asked + 1);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fetched).toHaveBeenCalledTimes(asked + 2);
+    } finally {
+      stopStep();
+      setLiveMarketForTests(prevLive);
+    }
+  });
 });

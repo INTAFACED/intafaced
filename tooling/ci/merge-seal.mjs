@@ -13,7 +13,7 @@
 // is held by the app's own tests, which run before every merge that reaches them: apps/customer/src/next/live/money/have.test.ts,
 // next/ui/once.test.tsx and next/live/orders/orders.test.ts. A run that still has one of the two jobs is refused when it is red.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { classify, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
@@ -68,7 +68,7 @@ export function judgeCi({ run, jobs, files }) {
   if (flags.rust && !ran(/^Rust \((?!clippy)/)) missing.push('Rust');
   if (flags.full) {
     // A change that takes tests out is split into fewer than main.
-    const parts = width('Tests') || SHARD_COUNT;
+    const parts = width('Tests') || SHARD_COUNT || 1;
     for (let i = 1; i <= parts; i++) if (results.get(`Tests (${i}/${parts})`) !== 'success') missing.push(`Tests (${i}/${parts})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
   if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
@@ -261,12 +261,14 @@ export function editedEntries(mine, theirs) {
   return new Set([...a.keys(), ...b.keys()].filter((step) => a.get(step) !== b.get(step)));
 }
 
-async function readJourneys({ repo, pull, files, io, journeys = journeysAt(ROOT) }) {
+async function readJourneys({ repo, pull, files, io, journeys, early = building }) {
+  if (early) return judgeJourneys({ picked: [], claimed: [] });
+  journeys ??= journeysAt(ROOT);
   const head = pull.head.sha;
   const walks = await io.get(`/repos/${repo}/git/trees/${head}:${encodeURIComponent(JOURNEY_DIR.slice(0, -1))}`);
   if (walks.truncated !== false) throw new Error('the walks at this commit could not be listed whole');
-  const picked = pickWalks({ files, title: pull.title, body: pull.body, here: walksIn(walks.tree.map((e) => e.path)) });
-  const claimed = claimedSteps(pull);
+  const picked = pickWalks({ files, title: pull.title, body: pull.body, here: walksIn(walks.tree.map((e) => e.path)), early });
+  const claimed = claimedSteps(pull, { early });
   if (!picked.length && !claimed.length) return judgeJourneys({ picked, claimed });
   const run = newest(await io.runs('real-app-journeys.yml', head, 'pull_request'));
   const raw = run?.status === 'completed' ? downloadReport(repo, run.id, 'report.json', true) : null;
@@ -283,21 +285,42 @@ async function readJourneys({ repo, pull, files, io, journeys = journeysAt(ROOT)
   return judgeJourneys({ picked, claimed, run, report, red, mainRed, edited: editedEntries(headJourneys, journeys) });
 }
 
-export async function judgePull({ repo, pull, io, token }) {
+const REVIEW_JOBS_CONCURRENCY = 4;
+async function mapLimit(items, limit, fn) {
+  const out = Array.from({ length: items.length });
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i], i);
+      }
+    }),
+  );
+  return out;
+}
+
+export async function judgePull({ repo, pull, io, token, switchCheck = () => switchProblem({ repo, token }) }) {
   const sha = pull.head.sha;
-  const files = await io.files(pull.number);
+  const filesP = io.files(pull.number);
+  const ciDataP = io.runs('ci.yml', sha, 'pull_request').then(async (runs) => {
+    const run = newest(runs);
+    return { run, jobs: run?.status === 'completed' ? await io.jobs(run) : [] };
+  });
+  const reviewAttemptsP = io.runs('ci-review.yml', sha, 'pull_request_target').then((runs) => {
+    const pairs = runs.flatMap((run) => Array.from({ length: run.run_attempt ?? 1 }, (_, i) => [run, i + 1]));
+    return mapLimit(pairs, REVIEW_JOBS_CONCURRENCY, ([run, attempt]) => io.jobs(run, attempt));
+  });
+  ciDataP.catch(() => {});
+  reviewAttemptsP.catch(() => {});
+  const files = await filesP;
   const ci = async () => {
-    const run = newest(await io.runs('ci.yml', sha, 'pull_request'));
-    return judgeCi({ run, jobs: run?.status === 'completed' ? await io.jobs(run) : [], files });
+    const { run, jobs } = await ciDataP;
+    return judgeCi({ run, jobs, files });
   };
-  const review = async () => {
-    const attempts = [];
-    for (const run of await io.runs('ci-review.yml', sha, 'pull_request_target'))
-      for (let n = 1; n <= (run.run_attempt ?? 1); n++) attempts.push(await io.jobs(run, n));
-    return judgeReview({ attempts, files });
-  };
+  const review = async () => judgeReview({ attempts: await reviewAttemptsP, files });
   const factory = async () => {
-    const paused = await switchProblem({ repo, token });
+    const paused = await switchCheck();
     return paused ? fail(`${paused.title}: ${paused.why}`) : pass('the factory switch says run');
   };
   // A workflow that may write checks could forge the ones the branch rules read by name.
@@ -375,6 +398,7 @@ async function main() {
     return res.json();
   };
   await post({ repo, sha: pull.head.sha, verdict, runUrl: RUN_URL, call });
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `state=${verdict.state}\n`);
 }
 
 if (isEntry(import.meta.url))

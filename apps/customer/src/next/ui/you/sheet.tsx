@@ -18,6 +18,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   const open = useOpens(),
     person = usePlug().person,
     me = useKnown(person?.me),
+    security = useKnown(act?.do === 'remove way in' ? person?.security : undefined),
     /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
     { outside, left } = useOutside(),
     back = (): void => open(null, at - 1),
@@ -28,7 +29,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   if (act && (left || !outside))
     return (
       <div className="sh-body you phone">
-        <h2 className="y-head">{titleOfAct(act)}</h2>
+        <h2 className="y-head">{titleOfAct(act, security)}</h2>
         {act.do === 'news' ? (
           <News open={(page) => open(page, at)} />
         ) : act.do === 'way' ? (

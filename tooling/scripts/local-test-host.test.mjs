@@ -1,3 +1,4 @@
+// tooling-tests: first. Runs a 4 s busy-host settlement test (~8 s on CI).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

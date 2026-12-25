@@ -273,13 +273,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const LATE = 'Older trades are still being read';
 /**
  * Watches everything one tab can show, as its screens do, and writes down each figure that Activity ever adds up and each value in which both
  * accounts stand: the person's own knows only SOL here, and the copy only BTC.
  */
 function follow(plug: Plug) {
-  const activity = plug.money!.activity({});
+  // Nobody says here what the wallet did, so only what its trades came to is ever added up.
+  const activity = plug.money!.activity({ what: 'trades' });
   const both = new Set<string>();
   const sums = new Set<string>();
   /** What the page says stands here, with the money beside it. */
@@ -289,7 +289,10 @@ function follow(plug: Plug) {
   /** Where the line of everything ended. */
   const lineEnds = new Set<number>();
   const line = plug.worth('1W', 'everything');
-  const all = [...lives(plug), ['activity', activity], ['line', line]] as [string, Live<unknown>][];
+  const all = [...lives(plug), ['activity', activity], ['everything', plug.money!.activity({})], ['line', line]] as [
+    string,
+    Live<unknown>,
+  ][];
   const look = () => {
     for (const [name, live] of all) {
       const text = JSON.stringify(live.read()) ?? '';
@@ -301,7 +304,7 @@ function follow(plug: Plug) {
     const end = said(line.read())?.at(-1);
     if (end) lineEnds.add(end.v);
     const now = said(activity.read());
-    if (now && !now.gaps.includes(LATE)) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
+    if (now?.sums) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
   };
   for (const [, live] of all) ends.unshift(live.watch(look));
   look();
@@ -329,7 +332,7 @@ it('shows only the account that stands there, in both tabs and in both direction
   const stands = (fees: string, everything: string, at: string) => {
     for (const tabs of [first, second]) {
       const now = tabs.now();
-      expect(now.activity?.sums.fees).toBe(fees);
+      expect(now.activity?.sums?.fees).toBe(fees);
       expect(now.account).toMatchObject({ equity: everything });
       expect(now.copy).toMatchObject({ at });
     }

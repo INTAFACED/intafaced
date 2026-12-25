@@ -25,7 +25,9 @@ import {
 import { detectedEdges } from './cross-package-reads.mjs';
 import { SPLIT, shardList, testPackages } from './test-shards.mjs';
 import { fileURLToPath } from 'node:url';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, normalize, relative } from 'node:path';
 
 const assert = (cond, msg) => nodeAssert.ok(cond, msg);
@@ -258,6 +260,18 @@ test('shards: how many test jobs a run takes', () => {
   assert(same(evmShards(['changed'], undefined, narrow), []), 'one that tests no chain does not');
   const evmAll = evmShards(all);
   assert(evmAll.length > 0 && evmAll.length < all.length, 'only EVM shards pull Anvil');
+  assert(same(bareShards(['changed']), []), 'a changed shard with unknown packages is not bare (fail-closed)');
+  assert(same(bareShards(['changed'], undefined, []), []), 'an empty tested set is not bare (fail-closed)');
+  assert(
+    same(bareShards(['changed'], undefined, ['@intafaced/svc-edge', '@intafaced/ui', 'mobile']), ['changed']),
+    'a changed shard of only NO_SERVICES packages runs bare',
+  );
+  assert(
+    same(bareShards(['changed'], undefined, ['@intafaced/ui', '@intafaced/svc-pay']), []),
+    'a changed shard containing any service package boots services',
+  );
+  const bareAll = bareShards(all);
+  assert(bareAll.length > 5 && bareAll.length < all.length, 'full run marks both customer pieces and pure-unit whole shards bare');
 });
 
 test('shards: a wide affected run runs every test of what it tests, on any tested set', () => {
@@ -358,4 +372,27 @@ test('reachesRust: every file outside crates/ that the crates read with include_
   assert(outside.length > 0, 'the scan finds the crates reading outside crates/ (docker-compose.apps.yml at least)');
   for (const [by, read] of outside)
     assert(reachesRust(read), `${by} reads ${read}, which is not in RUST_READS: a change to it would not run that test`);
+});
+
+// Catches: merge-seal.yml sparse checkout omitting crates/ from disk and causing classify() to miss Rust jobs or silently return [].
+test('rustCrates reads tracked crates from git index when crates/ is absent on disk, and fails closed if git fails', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'rust-crates-sparse-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', ...args], { cwd: dir, env, encoding: 'utf8' });
+  git('init', '-q');
+  mkdirSync(join(dir, 'crates/svc-alpha/src'), { recursive: true });
+  mkdirSync(join(dir, 'crates/svc-beta/src'), { recursive: true });
+  writeFileSync(join(dir, 'crates/svc-alpha/Cargo.toml'), '');
+  writeFileSync(join(dir, 'crates/svc-beta/Cargo.toml'), '');
+  git('add', '.');
+  git('commit', '-qm', 'crates');
+  // Simulate crates/ omitted completely from disk (git index fallback reads both crates).
+  rmSync(join(dir, 'crates'), { recursive: true, force: true });
+  nodeAssert.deepEqual(rustCrates(dir), ['svc-alpha', 'svc-beta']);
+  // Corrupt .git so git ls-files fails -> must throw (fail closed, never return []).
+  rmSync(join(dir, '.git'), { recursive: true, force: true });
+  writeFileSync(join(dir, '.git'), 'gitdir: /nonexistent-corrupt-gitdir\n');
+  nodeAssert.throws(() => rustCrates(dir));
 });

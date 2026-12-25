@@ -12,6 +12,7 @@ import {
   ProviderRefusedError,
   ProviderUnavailableError,
   testProviderInfo,
+  type EmbeddedWalletProviderAdapter,
   type NoPasskeyProvider,
   type EmbeddedWalletSetting,
 } from './provider.js';
@@ -73,7 +74,10 @@ export interface EmbeddedWalletDeps {
   setting: () => EmbeddedWalletSetting;
   /** Only where the beta leaves the passkey out: new wallets are made here, and every TEST wallet signs without one. */
   noPasskey?: NoPasskeyProvider;
+  /** Where the beta keeps the TEST wallet that somebody asked for beside one that opens only with its passkey. */
+  seconds?: SecondWalletStore;
 }
+export type SecondWalletStore = Pick<EmbeddedWalletStore, 'find' | 'insert'>;
 
 function providerInfo(setting: EmbeddedWalletSetting): ProtocolEmbeddedWalletProvider | null {
   if (setting.kind === 'unset') return null;
@@ -89,13 +93,30 @@ function keptAt(row: EmbeddedWalletRow, setting: EmbeddedWalletSetting): Protoco
   return { id: row.provider, displayName: 'your wallet provider', test: row.test, capabilities: { export: false, recovery: false } };
 }
 
-export async function embeddedWalletStatus(deps: EmbeddedWalletDeps, userId: string) {
+export interface WalletStatus {
+  provider: ProtocolEmbeddedWalletProvider | null;
+  wallet: EmbeddedWalletRow | null;
+  signerTicket: string | null;
+  second?: 'offered';
+  first?: { provider: ProtocolEmbeddedWalletProvider; wallet: EmbeddedWalletRow };
+}
+
+export async function embeddedWalletStatus(deps: EmbeddedWalletDeps, userId: string): Promise<WalletStatus> {
   const setting = deps.setting();
   const wallet = await deps.store.find(userId);
   if (deps.noPasskey && (!wallet || wallet.test)) {
     return { provider: deps.noPasskey.info, wallet, signerTicket: wallet && (await signerTicketOf(deps, wallet)) };
   }
-  return { provider: wallet ? keptAt(wallet, setting) : providerInfo(setting), wallet, signerTicket: null };
+  const own = { provider: wallet ? keptAt(wallet, setting) : providerInfo(setting), wallet, signerTicket: null };
+  if (!deps.noPasskey || !deps.seconds || !wallet || !own.provider) return own;
+  const second = await deps.seconds.find(userId);
+  if (!second) return { ...own, second: 'offered' };
+  return {
+    provider: deps.noPasskey.info,
+    wallet: second,
+    signerTicket: await signerTicketOf(deps, second),
+    first: { provider: own.provider, wallet },
+  };
 }
 
 export async function signerTicketOf(deps: EmbeddedWalletDeps, wallet: EmbeddedWalletRow): Promise<string | null> {
@@ -158,16 +179,27 @@ function readyAdapter(setting: EmbeddedWalletSetting) {
 
 export async function createEmbeddedWallet(
   deps: EmbeddedWalletDeps,
-  input: { userId: string; passkey?: EmbeddedWalletPasskey | undefined; forwarded?: Record<string, string> },
+  input: { userId: string; passkey?: EmbeddedWalletPasskey | undefined; second?: true | undefined; forwarded?: Record<string, string> },
   now: Date = new Date(),
 ): Promise<{ row: EmbeddedWalletRow; created: boolean }> {
   readyAdapter(deps.setting());
   const existing = await deps.store.find(input.userId);
+  // Only because they asked, and only at the TEST provider. The wallet they had stays as it is, and still signs only with its passkey.
+  if (existing && !existing.test && input.second && deps.noPasskey && deps.seconds)
+    return deps.seconds.insert(await madeAt(deps.noPasskey, { ...input, passkey: undefined }, now));
   if (existing) return { row: existing, created: false };
   const bare = input.passkey === undefined ? deps.noPasskey : undefined;
   if (!input.passkey && !bare)
     throw new EmbeddedWalletRefusedError(EMBEDDED_WALLET_MISMATCH, 'A wallet needs a passkey, so nothing was made or recorded.');
   const adapter = bare ?? (await adapterFor(deps.setting(), input.forwarded));
+  return deps.store.insert(await madeAt(adapter, input, now));
+}
+
+async function madeAt(
+  adapter: EmbeddedWalletProviderAdapter,
+  input: { userId: string; passkey?: EmbeddedWalletPasskey | undefined; forwarded?: Record<string, string> },
+  now: Date,
+): Promise<EmbeddedWalletRow> {
   const idempotencyKey = embeddedWalletKey(input.userId);
   let wallet;
   try {
@@ -195,7 +227,7 @@ export async function createEmbeddedWallet(
       EMBEDDED_WALLET_MISMATCH,
       'Your wallet provider returned a wallet that is not yours, so nothing was recorded.',
     );
-  return deps.store.insert({
+  return {
     userId: input.userId,
     idempotencyKey,
     provider: adapter.info.id,
@@ -203,5 +235,5 @@ export async function createEmbeddedWallet(
     address: getAddress(wallet.address),
     test: adapter.info.test,
     createdAt: now,
-  });
+  };
 }

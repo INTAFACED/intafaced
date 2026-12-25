@@ -2,7 +2,18 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import { EVM_PACKAGES, SPLIT, coverage, needsEvm, plan, shardCount, shardList, testPackages } from './test-shards.mjs';
+import {
+  EVM_PACKAGES,
+  NO_SERVICES,
+  SPLIT,
+  coverage,
+  needsEvm,
+  needsServices,
+  plan,
+  shardCount,
+  shardList,
+  testPackages,
+} from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -67,6 +78,61 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
     realShards.some((s) => !needsEvm(s)),
     'non-EVM shards skip Anvil',
   );
+  for (const name of NO_SERVICES) {
+    assert.ok(
+      real.some((p) => p.name === name),
+      `${name} is in NO_SERVICES but has no test script`,
+    );
+    assert.equal(EVM_PACKAGES.has(name), false, `${name} cannot be in both NO_SERVICES and EVM_PACKAGES`);
+  }
+  const wholeShards = realShards.filter((s) => !s.piece);
+  assert.ok(
+    wholeShards.some((s) => !needsServices(s)),
+    'pure-unit whole packages pack into bare shards without Postgres/Redis/NATS',
+  );
+  assert.ok(
+    wholeShards.some((s) => needsServices(s)),
+    'service-needing whole packages stay in service shards',
+  );
+  for (const s of wholeShards) {
+    const hasBare = s.names.some((name) => NO_SERVICES.has(name));
+    const hasSvc = s.names.some((name) => !NO_SERVICES.has(name));
+    assert.equal(hasBare && hasSvc, false, `whole shard must not mix NO_SERVICES and service packages: ${s.names.join(', ')}`);
+  }
+  const evmWholeShards = wholeShards.filter((s) => needsEvm(s));
+  assert.equal(evmWholeShards.length, 1, 'whole EVM packages co-locate into a single EVM shard');
+});
+
+test('shardList and shardCount separate NO_SERVICES packages from service packages and co-locate EVM packages', () => {
+  const free = new Set(['unit-a', 'unit-b', 'unit-c']);
+  const evm = new Set(['evm-a', 'evm-b']);
+  const pkgs = [
+    { name: 'unit-a', weight: 40 },
+    { name: 'unit-b', weight: 30 },
+    { name: 'unit-c', weight: 20 },
+    { name: 'svc-a', weight: 50 },
+    { name: 'svc-b', weight: 40 },
+    { name: 'evm-a', weight: 15 },
+    { name: 'evm-b', weight: 10 },
+  ];
+  const count = shardCount(pkgs, {}, 70, { free, evm });
+  assert.equal(count, 4);
+  const shards = shardList(pkgs, count, {}, { free, evm, limit: 70 });
+  assert.deepEqual(coverage(shards, pkgs), []);
+  const bare = shards.filter((s) => !needsServices(s, free));
+  const svc = shards.filter((s) => needsServices(s, free));
+  assert.equal(bare.length, 2);
+  assert.equal(svc.length, 2);
+  for (const s of svc)
+    assert.equal(
+      s.names.some((n) => free.has(n)),
+      false,
+      'no free package mixed into a service shard',
+    );
+  assert.equal(svc.filter((s) => needsEvm(s, evm)).length, 1, 'EVM packages co-located into one service shard');
+  // Single whole shard still covers everything without crashing.
+  const one = shardList(pkgs, 1, {}, { free, evm, limit: 70 });
+  assert.deepEqual(coverage(one, pkgs), []);
 });
 
 test('shardCount: the whole packages get as many shards as keep each under the limit, beside one per piece', () => {

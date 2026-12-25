@@ -395,7 +395,7 @@ if (isEntry(import.meta.url)) {
       `\n✖ CROSS-PACKAGE READ SCAN FAILED — turbo's cache key would miss ${turbo.problems.length} read(s); a cached pass could hide a red\n`,
     );
     for (const p of turbo.problems) console.error(`  ${p}`);
-    console.error(`\n  Fix: node tooling/ci/cross-package-reads.mjs --write-turbo && pnpm exec prettier --write ${TURBO_FILE}\n`);
+    console.error(`\n  Fix: node tooling/ci/cross-package-reads.mjs --write-turbo && node_modules/.bin/prettier --write ${TURBO_FILE}\n`);
     process.exit(1);
   }
   console.log(

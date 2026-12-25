@@ -157,19 +157,34 @@ export class Candles {
     return this.until(ask, this.clock() + (ask.turn === 'first' ? MONEY_WAITS_MS : PERSON_WAITS_MS));
   }
 
-  /** What is held of a chart right now, and until when it is whole. What it misses is read for the next time. With nothing held it waits. */
-  async soFar(ask: CandleAsk): Promise<CandlesSoFar> {
+  /**
+   * What is held of a chart after at most `patienceMs`, and until when it is whole. What it still misses then is read for the next time.
+   * With nothing held it waits.
+   */
+  async soFar(ask: CandleAsk, patienceMs = 0): Promise<CandlesSoFar> {
     const market = this.market(ask.coin);
-    const endMs = Math.min(ask.endMs, this.clock());
-    const chart = this.chart(market, ask.interval);
-    if (!chart || ask.startMs < chart.fromMs) return { rows: await this.rows(ask), wholeToMs: endMs };
-    const job = this.missing(market, chart, { ...ask, endMs });
+    const { chart, job, endMs } = this.heldFor(market, ask);
+    if (!chart) return { rows: await this.rows(ask), wholeToMs: endMs };
+    if (job !== null && patienceMs > 0) {
+      job.want(ask.turn);
+      await this.within(job.done, patienceMs).catch(() => {});
+      return this.soFar(ask);
+    }
+    if (ask.turn !== 'later') chart.usedMs = this.clock();
     const rows = chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
     if (job === null) return { rows, wholeToMs: endMs };
     job.want(ask.turn);
     // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
     const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
     return { rows, wholeToMs: (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs };
+  }
+
+  /** The chart held for this, null when it doesn't reach back that far, and the read it still misses. */
+  private heldFor(market: Market, ask: CandleAsk): { readonly chart: Chart | null; readonly job: Job | null; readonly endMs: number } {
+    const endMs = Math.min(ask.endMs, this.clock());
+    const chart = this.chart(market, ask.interval);
+    if (!chart || ask.startMs < chart.fromMs) return { chart: null, job: null, endMs };
+    return { chart, job: this.missing(market, chart, { ...ask, endMs }), endMs };
   }
 
   /** From `sinceMs` on every trade of this coin is heard; with null, none is. */

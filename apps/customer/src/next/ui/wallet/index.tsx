@@ -192,7 +192,16 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
               : 'What you trade with lies in a wallet of your own.'}
         </p>
       )}
-      {address && (inUse?.ours ?? true) && made ? <Ours made={made} busy={busy} waits={now.waits} give={give} /> : null}
+      {address && (inUse?.ours ?? true) && made ? (
+        <Ours
+          made={made}
+          second={it.second ? (it.here.find((one) => one.ours)?.id ?? '') : null}
+          busy={busy}
+          waits={now.waits}
+          give={give}
+          shut={shut}
+        />
+      ) : null}
       {canMake ? (
         <>
           <button
@@ -288,26 +297,63 @@ function Address({
 
 function Ours({
   made,
+  second,
   busy,
   waits,
   give,
+  shut,
 }: {
   made: NonNullable<Wallets['made']>;
+  /** This one, where a second one without a passkey can be made beside it. */
+  second: string | null;
   busy: boolean;
   waits: string | null;
   give: Give;
+  shut(): void;
 }): JSX.Element {
-  const { opens, keptBy, backup, backedUp } = made;
+  const { opens, keptBy, backup, backedUp, since } = made;
+  const then = (order: Parameters<Give>[0], waiting: string): void =>
+    void give(order, waiting).then((answer) => {
+      if (answer.result === 'done') shut();
+    });
   if (opens === 'sign-in')
     return (
       <p className="wl-small">It opens by itself wherever you sign in, so there is nothing to keep safe. What it holds isn’t real money.</p>
     );
   return (
     <>
-      <p className="wl-small">
-        Your passkey opens it, and nothing else does{keptBy ? `. ${keptBy} keeps it locked, and we never have its key` : ''}. On a new
-        device, take the passkey saved with your Apple or Google account, or point your phone at the code your browser shows.
-      </p>
+      {second !== null ? (
+        <>
+          <p className="wl-small">
+            You made it on {day(since)}, and only the passkey from then opens it. If that passkey isn’t on this device, trade from a new
+            wallet that needs none.
+          </p>
+          <button
+            type="button"
+            className="press wl-main"
+            data-first=""
+            aria-busy={waits === 'second'}
+            aria-disabled={busy || undefined}
+            onClick={() => (busy ? undefined : then({ do: 'make a wallet', second: true }, 'second'))}
+          >
+            {waits === 'second' ? 'Making it…' : 'Make one without a passkey'}
+          </button>
+          <button
+            type="button"
+            className="press quiet wl-main"
+            aria-disabled={busy || undefined}
+            onClick={() => (busy ? undefined : then({ do: 'connect a wallet', id: second }, 'first'))}
+          >
+            I have its passkey here
+          </button>
+          <p className="wl-small">It opens by itself wherever you sign in. The one above stays yours, and stays on this card.</p>
+        </>
+      ) : (
+        <p className="wl-small">
+          Your passkey opens it, and nothing else does{keptBy ? `. ${keptBy} keeps it locked, and we never have its key` : ''}. On a new
+          device, take the passkey saved with your Apple or Google account, or point your phone at the code your browser shows.
+        </p>
+      )}
       {backup.length > 0 ? (
         <>
           <h2>{backedUp ? `A second way in, since ${day(backedUp)}` : 'Keep a second way in'}</h2>
@@ -334,7 +380,7 @@ function Ours({
             ) : null}
           </ul>
         </>
-      ) : (
+      ) : second !== null ? null : (
         <p className="wl-small wl-heed">
           There is no second way in yet. Keep this passkey: without it nobody can open your wallet, not even us.
         </p>

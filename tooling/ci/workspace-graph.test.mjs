@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, SHARD_COUNT, shardMatrix } from './ci-affected.mjs';
@@ -7,6 +9,11 @@ import { shardList, testPackages } from './test-shards.mjs';
 import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const TURBO_BIN = join(ROOT, 'node_modules', '.bin', 'turbo');
+const runTurbo = (args) =>
+  existsSync(TURBO_BIN)
+    ? execFileSync(TURBO_BIN, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
+    : execFileSync('pnpm', ['-s', 'turbo', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
 const ws = loadWorkspace(ROOT);
 const crossReads = scanFileExactCrossReads(ROOT, ws);
 
@@ -14,26 +21,14 @@ const crossReads = scanFileExactCrossReads(ROOT, ws);
 test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', () => {
   for (const dir of ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db']) {
     const ours = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'test', crossReads: [] }).packages;
-    const dry = JSON.parse(
-      execFileSync('pnpm', ['-s', 'turbo', 'run', 'test', '--dry-run=json', `--filter=...{./${dir}}`], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        maxBuffer: 64 << 20,
-      }),
-    );
+    const dry = JSON.parse(runTurbo(['run', 'test', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboPkgs = [
       ...new Set((dry.tasks || []).filter((t) => t.task === 'test' && t.command && t.command !== '<NONEXISTENT>').map((t) => t.package)),
     ].sort();
     assert.deepEqual(ours, turboPkgs, `test mismatch for ${dir}`);
 
     const oursBuild = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'build', crossReads: [] }).packages;
-    const dryBuild = JSON.parse(
-      execFileSync('pnpm', ['-s', 'turbo', 'run', 'build', '--dry-run=json', `--filter=...{./${dir}}`], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        maxBuffer: 64 << 20,
-      }),
-    );
+    const dryBuild = JSON.parse(runTurbo(['run', 'build', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboBuildsCustomer = (dryBuild.tasks || []).some((t) => t.task === 'build' && t.package === '@intafaced/customer');
     assert.equal(oursBuild.includes('@intafaced/customer'), turboBuildsCustomer, `customer build reach mismatch for ${dir}`);
   }

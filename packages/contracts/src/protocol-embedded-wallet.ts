@@ -65,10 +65,18 @@ export const protocolEmbeddedWalletStatusOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema.nullable(),
   gasSponsor: z.object({ set: z.literal(false), code: z.literal(GAS_SPONSOR_UNSET) }),
   backedUpAt: z.string().optional(),
+  /** Only on the beta: their wallet opens with its passkey alone, and one that opens with their sign-in can be made beside it if they ask. */
+  second: z.literal('offered').optional(),
+  /** The wallet they had before they asked for a second one. It is still theirs, and still opens only with its passkey. */
+  first: z.object({ provider: protocolEmbeddedWalletProviderSchema, wallet: protocolEmbeddedWalletRecordSchema }).optional(),
 });
 export type ProtocolEmbeddedWalletStatus = z.infer<typeof protocolEmbeddedWalletStatusOutputSchema>;
 
-export const protocolEmbeddedWalletCreateInputSchema = z.object({ passkey: embeddedWalletPasskeySchema.optional() });
+export const protocolEmbeddedWalletCreateInputSchema = z.object({
+  passkey: embeddedWalletPasskeySchema.optional(),
+  /** They ask for one beside the wallet they have, where its status offers a second. */
+  second: z.literal(true).optional(),
+});
 export const protocolEmbeddedWalletCreateOutputSchema = z.object({
   wallet: protocolEmbeddedWalletRecordSchema,
   created: z.boolean(),
