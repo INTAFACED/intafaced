@@ -19,11 +19,19 @@ export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
 export const JOURNEYS_ARTIFACT = 'real-app-journeys';
 
-const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
-export const stepOf = (title) => {
-  const m = STEP_TITLE.exec(title ?? '');
-  return m ? `${m[1]}#${Number(m[2])}` : null;
-};
+// The steps a title begins with: `J-a-01 #3`, `J-a-01 #3 and #5`, `J-a-01 #4–6`, `J-a-01 #3 and J-b-02 #9`.
+const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)(?:\s*[-–]\s*#?(\d+))?(?!\d)(?:\s*(?:,|and)\s*(?=#|J-[a-z0-9-]+-\d+\s+#))?/;
+export function stepsOf(title) {
+  const out = [];
+  let rest = String(title ?? '');
+  for (let id = '', m; (m = STEP_TITLE.exec(rest.startsWith('#') ? `${id} ${rest}` : rest));) {
+    const used = m[0].length - (rest.startsWith('#') ? id.length + 1 : 0);
+    id = m[1];
+    for (let n = Number(m[2]); n <= Number(m[3] ?? m[2]); n++) out.push(`${id}#${n}`);
+    rest = rest.slice(used);
+  }
+  return [...new Set(out)];
+}
 const MAIN_EVENTS = new Set(['push', 'schedule', 'workflow_dispatch']);
 const byStep = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -61,7 +69,7 @@ export function testsOf(report) {
       const at = String(spec.file ?? here ?? '')
         .split('/')
         .pop();
-      out.push({ file: at, title, step: stepOf(title), state: specState(tests), why: firstError(tests) });
+      out.push({ file: at, title, steps: stepsOf(title), state: specState(tests), why: firstError(tests) });
     }
     for (const child of suite.suites ?? []) walk(child, here);
   };
@@ -79,10 +87,12 @@ export function readReport(report) {
   const failed = new Set();
   const stepless = [];
   for (const row of testsOf(report)) {
-    const { file, step, state } = row;
-    if (step) {
-      const had = states[step];
-      states[step] = ['failed', 'flaky', 'passed'].find((s) => had === s || state === s) ?? 'skipped';
+    const { file, steps, state } = row;
+    if (steps.length) {
+      for (const step of steps) {
+        const had = states[step];
+        states[step] = ['failed', 'flaky', 'passed'].find((s) => had === s || state === s) ?? 'skipped';
+      }
       if (file) ran.add(file);
     } else if (RUN_FILE_NAME.test(file)) {
       stepless.push(row);
@@ -117,14 +127,15 @@ export function judgeMain({ report, planned, journeys, before = [] }) {
       .map(([step]) => step.split('#')[0]),
   );
   const known = new Set(Object.keys(money).map((step) => step.split('#')[0]));
-  const isMoney = ({ step, title, file }) => {
-    if (step) return money[step] ?? true;
+  const isMoney = ({ steps: own, title, file }) => {
+    if (own.length) return own.some((step) => money[step] ?? true);
     const journey = JOURNEY_ID.exec(title)?.[1] ?? JOURNEY_ID.exec(file)?.[1];
     return !known.has(journey) || journeysOfMoney.has(journey);
   };
   const tests = testsOf(report);
+  const waits = (t) => t.steps.length > 0 && t.steps.every((step) => steps.get(step)?.waits);
   const rows = tests
-    .filter((t) => t.state !== 'passed' && !steps.get(t.step)?.waits)
+    .filter((t) => t.state !== 'passed' && !waits(t))
     .map((t) => ({ walk: t.title, file: t.file, state: t.state, money: isMoney(t), why: t.why }));
   const had = new Map(before.filter((r) => r.money).map((r) => [nameOf(r), r]));
   const again = tests.filter((t) => t.state === 'passed' && had.has(nameOf(t)));
@@ -136,7 +147,7 @@ export function judgeMain({ report, planned, journeys, before = [] }) {
   const files = new Set(broken.map((r) => r.file));
   const ran = new Set(tests.map((t) => t.file));
   const missing = [...planned].filter((f) => !ran.has(f)).sort();
-  const tried = new Set(tests.map((t) => t.step));
+  const tried = new Set(tests.flatMap((t) => t.steps));
   const lost = new Set(missing.map(journeyOfFile));
   return {
     failed: [...broken, ...rows.filter((r) => r.state === 'skipped' && !files.has(r.file))],
@@ -258,7 +269,7 @@ const listed = (rows) => (rows.length ? rows : ['None.']);
 /** The steps that passed, and that the verdict names nowhere as failed: one about money that needed a second try is not here. */
 export function passedSteps(report, failed) {
   const { states } = readReport(report);
-  const broken = new Set(failed.map((r) => stepOf(r.walk)));
+  const broken = new Set(failed.flatMap((r) => stepsOf(r.walk)));
   return Object.keys(states)
     .filter((step) => ['passed', 'flaky'].includes(states[step]) && !broken.has(step))
     .sort(byStep);
@@ -323,7 +334,7 @@ function mainVerdict({ report, journeys }) {
 function pullVerdict({ report, journeys }) {
   const target = (process.env.JOURNEYS_TARGET ?? '').split(/[\s,]+/).filter(Boolean);
   const red = report ? judgeOwn({ newest: readReport(report), journeys, target }) : [];
-  const stepless = testsOf(report).filter((t) => !t.step && !['passed', 'flaky'].includes(t.state));
+  const stepless = testsOf(report).filter((t) => !t.steps.length && !['passed', 'flaky'].includes(t.state));
   return {
     red: !report || red.length > 0,
     lines: [

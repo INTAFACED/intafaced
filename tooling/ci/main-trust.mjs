@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { isMainRun, JOURNEYS_ARTIFACT, JOURNEYS_FILE, nameOf, testsOf } from './journey-verdict.mjs';
-import { building, onlyLateRed } from './phase.mjs';
+import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { artifactJson, listArtifacts, newestArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
@@ -221,33 +221,19 @@ async function gh(path, body, method = 'POST') {
   return res.json();
 }
 
-// The money rooms and the desk frame name each failing test in an annotation (Playwright's own, `--reporter=github` in ci.yml).
-export function testOf({ title, message: said }) {
-  const m = /([\w.-]+\.pw\.mjs):\d+:\d+ › (.+?)[\s─]*$/.exec(String(title ?? ''));
-  const lines = String(said ?? '').split('\n');
-  return m && { what: `${m[1]} › ${m[2]}`, why: lines.find((l) => l.trim())?.trim() ?? '' };
-}
-/** What a CI run fails: the tests a screen job names, and any other red job by its own name, so one that died early is told too. */
-export async function redsOf(jobs, testsOf) {
-  const red = jobs.filter((j) => RED.has(j.conclusion));
-  const sums = red.filter((j) => j.name === 'Money browser checks');
-  const parts = red.length > sums.length ? red.filter((j) => !sums.includes(j)) : red;
+/** What a CI run fails: each red job by its own name. */
+export function redsOf(jobs) {
   // Which machine a test lands on changes from run to run, so its number says nothing.
   const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
   const why = (j) =>
     j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
-  const rows = await Promise.all(
-    parts.map(async (j) => {
-      const tests = onlyLateRed([j], true) ? await testsOf(j) : [];
-      return tests.length ? tests : [{ what: what(j), why: why(j) }];
-    }),
-  );
-  return [...new Map(rows.flat().map((t) => [t.what, t])).values()];
+  const rows = jobs.filter((j) => RED.has(j.conclusion)).map((j) => ({ what: what(j), why: why(j) }));
+  return [...new Map(rows.map((t) => [t.what, t])).values()];
 }
 
 /**
  * What a run of the walks fails: its verdict (`said`, failed.json), the short walks' own reports, and for a walk that never ran
- * the step its machine stopped at. The short walk runs two of the same files, so its failure carries the same name.
+ * the step its machine stopped at. The short walk runs one of the same files, so its failure carries the same name.
  */
 export function walksFailed({ said, short = [], jobs = [] }) {
   const machines = new Map((said?.shards ?? []).flatMap((files, i) => files.split(' ').map((file) => [file, i + 1])));
@@ -281,11 +267,10 @@ async function readFailing(repo, run) {
     const failed = walksFailed({ said, short, jobs: said?.missing.length ? await jobs() : [] });
     if (failed.length) return failed;
     // A short walk that died before its report: its own name is what fails.
-    const reds = await redsOf((await jobs()).filter((j) => j.name.startsWith('Short walk (')), async () => []); // prettier-ignore
+    const reds = redsOf((await jobs()).filter((j) => j.name.startsWith('Short walk (')));
     return reds.length ? reds : null;
   }
-  const tests = async (job) => (await gh(`/repos/${repo}/check-runs/${job.id}/annotations?per_page=50`)).map(testOf).filter(Boolean);
-  const reds = await redsOf(await jobs(), tests);
+  const reds = redsOf(await jobs());
   return reds.length ? reds : null;
 }
 

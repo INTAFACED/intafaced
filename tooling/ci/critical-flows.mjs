@@ -10,7 +10,7 @@ const wallet = (p) => app(`features/protocol/${p}`);
 const service = (name, rooms) => `services/${name}/(src/(?!(${rooms})/)|drizzle/)`;
 const contracts = (p) => `packages/contracts/src/${p}`;
 export const STACK = 'the stack every walk runs on';
-// The new front's own walks, for sign-in, permissions and orders there. They belong to no journey, so their file stands for them.
+// The walks belong to no journey, so their file stands for them.
 const NEXT = 'next-front-venue.pw.mjs';
 
 export const CRITICAL = [
@@ -30,7 +30,7 @@ export const CRITICAL = [
         '(auth|oauth|service-auth|step-up|customer-(account-security|session|step-up)|identity-(?!(affiliates|learner|membership|preferences|profile|rank|wait|watch)))',
       ),
     ],
-    journeys: ['J-identity-01', 'J-identity-02', NEXT],
+    journeys: ['next-codes.pw.mjs', 'next-door.pw.mjs', 'next-key.pw.mjs', 'next-locks.pw.mjs', NEXT],
   },
   {
     flow: 'deposit and withdraw with my own wallet',
@@ -42,26 +42,16 @@ export const CRITICAL = [
       'packages/venue-(contracts|hyperliquid|sim)/src/',
       contracts('protocol-(embedded|sessions|trading-session|venue|wallet)'),
     ],
-    journeys: ['J-wallet-09', 'J-wallet-24'],
+    journeys: ['next-boundaries-venue.pw.mjs', 'next-pending-venue.pw.mjs', 'next-transfers-venue.pw.mjs'],
   },
   {
-    flow: 'withdraw through a partner',
+    flow: 'money at the partner',
     paths: [
       money('(add-?money|cash-?out|partner|ramps/)'),
       'crates/svc-bank/src/([^/]*$|(door|partner|ramps))',
       contracts('bank-(cash-out|deposit|holds|internal-withdrawal|partner|ramps)'),
     ],
-    journeys: ['J-wallet-01'],
-  },
-  {
-    flow: 'deposit and withdraw on our own books',
-    paths: ['services/svc-pay/src/(custody|limits|withdrawal)', contracts('(custody|withdrawal|pay-(custody|deposit|withdrawal))')],
-    journeys: ['J-wallet-01'],
-  },
-  {
-    flow: 'withdraw locked profit',
-    paths: [wallet('venue-wallet/profit'), 'services/svc-trade/src/venue/profit-lock', contracts('trade-profit-lock')],
-    journeys: ['J-wallet-26'],
+    journeys: ['next-loop-venue.pw.mjs', 'next-spending-venue.pw.mjs'],
   },
   {
     flow: 'place, cancel and flatten an order',
@@ -79,15 +69,13 @@ export const CRITICAL = [
       contracts('(order-enums|spot-order|trade-(account|call|convert|cool|daily|desk|entry|errors|futures|limit|margin|own-agents|venue))'),
     ],
     journeys: [
-      'J-bank-31',
-      'J-cex-spot-01',
-      'J-cex-spot-05',
-      'J-derivatives-01',
-      'J-derivatives-02',
-      'J-derivatives-04',
-      'J-derivatives-33',
-      'J-derivatives-35',
+      'next-exits-venue.pw.mjs',
+      'next-flat-venue.pw.mjs',
       NEXT,
+      'next-loss-venue.pw.mjs',
+      'next-rest-venue.pw.mjs',
+      'next-spot-venue.pw.mjs',
+      'next-waiting-venue.pw.mjs',
     ],
   },
   {
@@ -105,12 +93,12 @@ export const CRITICAL = [
       'services/svc-ws/src/(?!(public|depth|drop-copy|test-support)/|depth)',
       contracts('(bank-portfolio|ledger-holdings|protocol-portfolio)'),
     ],
-    journeys: ['J-portfolio-01', 'J-wallet-01'],
+    journeys: ['next-held-venue.pw.mjs', 'next-shared-venue.pw.mjs', 'next-unpriced-venue.pw.mjs'],
   },
   {
     flow: 'our own ledger',
     paths: ['crates/svc-ledger/', 'packages/(ledger-client|money-math)/src/'],
-    journeys: ['J-derivatives-01', 'J-derivatives-04', 'J-portfolio-01', 'J-wallet-01'],
+    journeys: ['next-held-venue.pw.mjs', 'next-profit-venue.pw.mjs', 'next-spending-venue.pw.mjs'],
   },
   {
     flow: STACK,
@@ -123,7 +111,7 @@ export const CRITICAL = [
       'crates/service-kit/',
       app('(main\\.tsx|app/App\\.tsx|shared/api\\.ts|data/fetchers\\.ts)$'),
     ],
-    journeys: ['J-cex-spot-01'],
+    journeys: [NEXT],
   },
 ];
 

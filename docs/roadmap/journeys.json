@@ -4,12 +4,7 @@
     "title": "I sign up, get verified, fund my venue account from my wallet, trade on the desk, see my result, and withdraw back to my wallet",
     "module": "cex-spot",
     "order": 1,
-    "steps": [
-      {
-        "n": 12,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 12, "money": true }]
   },
   {
     "id": "J-cex-spot-02",
@@ -17,22 +12,11 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": true
-      },
-      {
-        "n": 3,
-        "money": true
-      },
-      {
-        "n": 7,
-        "money": true
-      },
-      {
-        "n": 8,
-        "money": true
-      }
+      { "n": 1, "money": true },
+      { "n": 3, "money": true },
+      { "n": 4, "money": false },
+      { "n": 7, "money": true },
+      { "n": 8, "money": true }
     ]
   },
   {
@@ -40,24 +24,14 @@
     "title": "I change and cancel my open orders, one by one or all at once",
     "module": "cex-spot",
     "order": 1,
-    "steps": [
-      {
-        "n": 8,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 8, "money": true }]
   },
   {
     "id": "J-cex-spot-08",
     "title": "I protect a position with stops, OCO and a bracket",
     "module": "cex-spot",
     "order": 1,
-    "steps": [
-      {
-        "n": 3,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 3, "money": true }]
   },
   {
     "id": "J-cex-spot-14",
@@ -65,10 +39,8 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      {
-        "n": 3,
-        "money": true
-      }
+      { "n": 3, "money": true },
+      { "n": 4, "money": false }
     ]
   },
   {
@@ -77,10 +49,8 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": false
-      }
+      { "n": 2, "money": false },
+      { "n": 7, "money": false }
     ]
   },
   {
@@ -88,12 +58,7 @@
     "title": "I arrange my desk: Classic or Advanced widgets, saved layouts and templates that follow me",
     "module": "charts-desk",
     "order": 2,
-    "steps": [
-      {
-        "n": 2,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 2, "money": false }]
   },
   {
     "id": "J-charts-desk-14",
@@ -101,10 +66,8 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": false
-      }
+      { "n": 2, "money": false },
+      { "n": 9, "money": false }
     ]
   },
   {
@@ -113,10 +76,10 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": true
-      }
+      { "n": 1, "money": true },
+      { "n": 2, "money": false },
+      { "n": 3, "money": true },
+      { "n": 4, "money": true }
     ]
   },
   {
@@ -124,12 +87,7 @@
     "title": "I replay a closed trade from my journal, with its entry, stop and exit appearing as the bars reach them",
     "module": "charts-desk",
     "order": 2,
-    "steps": [
-      {
-        "n": 4,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 4, "money": false }]
   },
   {
     "id": "J-charts-desk-24",
@@ -137,14 +95,8 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": true
-      }
+      { "n": 2, "money": false },
+      { "n": 3, "money": true }
     ]
   },
   {
@@ -152,24 +104,14 @@
     "title": "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown, size in dollars and sounds",
     "module": "charts-desk",
     "order": 1,
-    "steps": [
-      {
-        "n": 4,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 4, "money": false }]
   },
   {
     "id": "J-derivatives-01",
     "title": "I open my first futures position with isolated margin, watch it, and close it",
     "module": "derivatives",
     "order": 1,
-    "steps": [
-      {
-        "n": 10,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 10, "money": true }]
   },
   {
     "id": "J-derivatives-03",
@@ -177,10 +119,8 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 4,
-        "money": false
-      }
+      { "n": 4, "money": false },
+      { "n": 9, "money": false }
     ]
   },
   {
@@ -189,14 +129,8 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 4,
-        "money": false
-      },
-      {
-        "n": 5,
-        "money": true
-      }
+      { "n": 4, "money": false },
+      { "n": 5, "money": true }
     ]
   },
   {
@@ -205,14 +139,9 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": true
-      },
-      {
-        "n": 4,
-        "money": true
-      }
+      { "n": 2, "money": true },
+      { "n": 3, "money": true },
+      { "n": 4, "money": true }
     ]
   },
   {
@@ -221,10 +150,8 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 3,
-        "money": true
-      }
+      { "n": 3, "money": true },
+      { "n": 4, "money": true }
     ]
   },
   {
@@ -232,12 +159,7 @@
     "title": "I trade a gold, forex or index perpetual around the clock",
     "module": "derivatives",
     "order": 1,
-    "steps": [
-      {
-        "n": 3,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 3, "money": false }]
   },
   {
     "id": "J-derivatives-25",
@@ -245,18 +167,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": true
-      },
-      {
-        "n": 3,
-        "money": false
-      },
-      {
-        "n": 4,
-        "money": true
-      }
+      { "n": 2, "money": true },
+      { "n": 3, "money": false },
+      { "n": 4, "money": true },
+      { "n": 9, "money": true }
     ]
   },
   {
@@ -265,10 +179,9 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      {
-        "n": 5,
-        "money": false
-      }
+      { "n": 3, "money": false },
+      { "n": 5, "money": false },
+      { "n": 8, "money": false }
     ]
   },
   {
@@ -276,12 +189,7 @@
     "title": "My venue account's mode decides whether my spot and perps money is one balance or two",
     "module": "derivatives",
     "order": 1,
-    "steps": [
-      {
-        "n": 10,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 10, "money": true }]
   },
   {
     "id": "J-derivatives-33",
@@ -289,10 +197,9 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      {
-        "n": 4,
-        "money": true
-      }
+      { "n": 4, "money": true },
+      { "n": 5, "money": true },
+      { "n": 6, "money": true }
     ]
   },
   {
@@ -301,10 +208,8 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      {
-        "n": 1,
-        "money": true
-      }
+      { "n": 1, "money": true },
+      { "n": 3, "money": true }
     ]
   },
   {
@@ -313,14 +218,8 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      {
-        "n": 4,
-        "money": true
-      },
-      {
-        "n": 6,
-        "money": false
-      }
+      { "n": 4, "money": true },
+      { "n": 6, "money": false }
     ]
   },
   {
@@ -328,36 +227,15 @@
     "title": "I open the app and see where I stand",
     "module": "home-ia",
     "order": 1,
-    "steps": [
-      {
-        "n": 9,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 9, "money": false }]
   },
-  {
-    "id": "J-home-ia-02",
-    "title": "I find any room I need",
-    "module": "home-ia",
-    "order": 1,
-    "steps": [
-      {
-        "n": 4,
-        "money": false
-      }
-    ]
-  },
+  { "id": "J-home-ia-02", "title": "I find any room I need", "module": "home-ia", "order": 1, "steps": [{ "n": 4, "money": false }] },
   {
     "id": "J-home-ia-11",
     "title": "I bring up a test build and sign in as a founder (tester entry)",
     "module": "home-ia",
     "order": 1,
-    "steps": [
-      {
-        "n": 1,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 1, "money": false }]
   },
   {
     "id": "J-identity-01",
@@ -365,18 +243,9 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 5,
-        "money": false
-      },
-      {
-        "n": 9,
-        "money": false
-      }
+      { "n": 2, "money": false },
+      { "n": 5, "money": false },
+      { "n": 9, "money": false }
     ]
   },
   {
@@ -385,30 +254,12 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": false
-      },
-      {
-        "n": 4,
-        "money": true
-      },
-      {
-        "n": 5,
-        "money": false
-      },
-      {
-        "n": 6,
-        "money": false
-      },
-      {
-        "n": 8,
-        "money": true
-      }
+      { "n": 2, "money": false },
+      { "n": 3, "money": false },
+      { "n": 4, "money": true },
+      { "n": 5, "money": false },
+      { "n": 6, "money": false },
+      { "n": 8, "money": true }
     ]
   },
   {
@@ -417,26 +268,11 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": false
-      },
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 4,
-        "money": false
-      },
-      {
-        "n": 5,
-        "money": false
-      },
-      {
-        "n": 7,
-        "money": false
-      }
+      { "n": 1, "money": false },
+      { "n": 2, "money": false },
+      { "n": 4, "money": false },
+      { "n": 5, "money": false },
+      { "n": 7, "money": false }
     ]
   },
   {
@@ -444,12 +280,7 @@
     "title": "I turn on two-factor sign-in and check my Security centre",
     "module": "identity",
     "order": 1,
-    "steps": [
-      {
-        "n": 5,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 5, "money": false }]
   },
   {
     "id": "J-identity-06",
@@ -457,14 +288,8 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      {
-        "n": 4,
-        "money": false
-      },
-      {
-        "n": 7,
-        "money": false
-      }
+      { "n": 4, "money": false },
+      { "n": 7, "money": false }
     ]
   },
   {
@@ -472,24 +297,14 @@
     "title": "I think my account was compromised",
     "module": "identity",
     "order": 1,
-    "steps": [
-      {
-        "n": 5,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 5, "money": false }]
   },
   {
     "id": "J-identity-22",
     "title": "The app lets nobody in until the country list is set",
     "module": "identity",
     "order": 1,
-    "steps": [
-      {
-        "n": 1,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 1, "money": false }]
   },
   {
     "id": "J-ops-console-02",
@@ -497,30 +312,12 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": false
-      },
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": true
-      },
-      {
-        "n": 4,
-        "money": false
-      },
-      {
-        "n": 5,
-        "money": false
-      },
-      {
-        "n": 6,
-        "money": false
-      }
+      { "n": 1, "money": false },
+      { "n": 2, "money": false },
+      { "n": 3, "money": true },
+      { "n": 4, "money": false },
+      { "n": 5, "money": false },
+      { "n": 6, "money": false }
     ]
   },
   {
@@ -529,46 +326,16 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": false
-      },
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": false
-      },
-      {
-        "n": 4,
-        "money": false
-      },
-      {
-        "n": 5,
-        "money": false
-      },
-      {
-        "n": 6,
-        "money": false
-      },
-      {
-        "n": 7,
-        "money": false
-      },
-      {
-        "n": 8,
-        "money": false
-      },
-      {
-        "n": 9,
-        "money": true
-      },
-      {
-        "n": 10,
-        "money": false
-      }
+      { "n": 1, "money": false },
+      { "n": 2, "money": false },
+      { "n": 3, "money": false },
+      { "n": 4, "money": false },
+      { "n": 5, "money": false },
+      { "n": 6, "money": false },
+      { "n": 7, "money": false },
+      { "n": 8, "money": false },
+      { "n": 9, "money": true },
+      { "n": 10, "money": false }
     ]
   },
   {
@@ -577,38 +344,14 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": true
-      },
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": true
-      },
-      {
-        "n": 4,
-        "money": true
-      },
-      {
-        "n": 5,
-        "money": true
-      },
-      {
-        "n": 6,
-        "money": true
-      },
-      {
-        "n": 7,
-        "money": true
-      },
-      {
-        "n": 8,
-        "money": true
-      }
+      { "n": 1, "money": true },
+      { "n": 2, "money": false },
+      { "n": 3, "money": true },
+      { "n": 4, "money": true },
+      { "n": 5, "money": true },
+      { "n": 6, "money": true },
+      { "n": 7, "money": true },
+      { "n": 8, "money": true }
     ]
   },
   {
@@ -617,22 +360,10 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      {
-        "n": 1,
-        "money": false
-      },
-      {
-        "n": 2,
-        "money": false
-      },
-      {
-        "n": 3,
-        "money": false
-      },
-      {
-        "n": 4,
-        "money": false
-      }
+      { "n": 1, "money": false },
+      { "n": 2, "money": false },
+      { "n": 3, "money": false },
+      { "n": 4, "money": false }
     ]
   },
   {
@@ -641,10 +372,8 @@
     "module": "portfolio",
     "order": 1,
     "steps": [
-      {
-        "n": 3,
-        "money": true
-      }
+      { "n": 3, "money": true },
+      { "n": 5, "money": true }
     ]
   },
   {
@@ -652,47 +381,27 @@
     "title": "My closed futures trades fill my journal by themselves, with how far each went against and for me and the R I planned and got",
     "module": "portfolio",
     "order": 2,
-    "steps": [
-      {
-        "n": 5,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 5, "money": true }]
   },
   {
     "id": "J-wallet-01",
     "title": "I see what I hold and what I can actually withdraw",
     "module": "wallet",
     "order": 1,
-    "steps": [
-      {
-        "n": 4,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 4, "money": false }]
   },
   {
     "id": "J-wallet-22",
     "title": "I get my own wallet when I sign up, without a seed phrase",
     "module": "wallet",
     "order": 1,
-    "steps": [
-      {
-        "n": 2,
-        "money": true
-      }
-    ]
+    "steps": [{ "n": 2, "money": true }]
   },
   {
     "id": "J-wallet-24",
     "title": "My new wallet's first deposit reaches the venue: the right chain, the right asset and gas",
     "module": "wallet",
     "order": 1,
-    "steps": [
-      {
-        "n": 3,
-        "money": false
-      }
-    ]
+    "steps": [{ "n": 3, "money": false }]
   }
 ]

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { ALL_ROOMS, building, KEPT_ROOMS } from './phase.mjs';
+import { building } from './phase.mjs';
 import { SPLIT, WHOLE_SHARD_SECONDS, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
   affectedPackagesForTask,
@@ -70,25 +70,12 @@ export function outsideReaders(files, root = ROOT) {
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// The money, sign-in and trading desk screens' own browser checks. A room with a test page of its own loads 700 to 950 of
-// the app's files, from nearly every other room, and the others open the whole app. So all of them run on any change here,
-// except to what none of them loads: the walks, the unit tests and the notes.
-const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
-const NO_SCREEN = /\.md$|\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
 // The new front. Today's app reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so until the
 // launch a change in there waits for its own tests and not for today's screens (project-state decision PR #5549).
 const NEXT_FRONT = 'apps/customer/src/next/';
 export const NEXT_SHARD = 'next';
 export const onlyNextFront = (files, early = building) =>
   early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
-export const reachesMoneyScreens = (files, early = building) =>
-  files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f) && !(early && f.startsWith(NEXT_FRONT)));
-/** Which of those checks this run makes. Every version of main runs them all. */
-export function screenChecks({ files, event, early = building }) {
-  const pull = event === 'pull_request';
-  const reached = !pull || reachesMoneyScreens(files, early);
-  return { rooms: !reached ? [] : pull && early ? KEPT_ROOMS : ALL_ROOMS, desk: reached && !(pull && early) };
-}
 
 const RUST_ROOT_FILES = new Set(['Cargo.lock', 'rust-toolchain.toml', 'clippy.toml', 'rustfmt.toml', 'deny.toml']);
 export const isRustFile = (file) => {
@@ -365,11 +352,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  const { rooms, desk } = screenChecks({ files, event: process.env.GITHUB_EVENT_NAME });
-  flags.desk = desk;
-  const roomsLine = `rooms=${JSON.stringify(rooms)}`;
-  if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
-    writeFileSync(process.env.GITHUB_OUTPUT, `${roomsLine}\n`, { flag: 'a' });
   if (args.includes('--github-output')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);
@@ -384,6 +366,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);
     githubOutput(flags, tested, process.env.GITHUB_EVENT_NAME === 'pull_request' && onlyNextFront(files));
-    console.log(`${rustCratesLine}\n${roomsLine}`);
-  } else console.log(JSON.stringify({ files, flags, rooms, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
+    console.log(rustCratesLine);
+  } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

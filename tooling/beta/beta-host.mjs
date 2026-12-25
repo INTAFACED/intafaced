@@ -15,7 +15,7 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
-import { betaMayPass, building } from '../ci/phase.mjs';
+import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
@@ -647,7 +647,7 @@ const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
 const JUDGES = [WALKS, CI];
 
 // Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): the short walks on the very
-// build it takes, and CI but for the checks that only ran after the merge. A red one of the rest opens its own repair.
+// build it takes, and every check of CI. A red one of the long walks opens its own repair.
 // The new front's always, and every other one the run has: the beta judges a version by the script of the one it serves, so
 // a list of names here would wait for ever for a walk that left.
 export const SHORT_WALK = 'Short walk (the new front)';
@@ -659,8 +659,7 @@ const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusi
 const FAILED = new Set(['failure', 'timed_out']);
 const ENOUGH = {
   [WALKS]: (jobs) => passedJob(jobs, SHORT_WALK) && jobs.filter(isShortWalk).every((j) => j.conclusion === 'success'),
-  [CI]: (jobs) =>
-    [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => betaMayPass(j.name) || PASSED.has(j.conclusion)),
+  [CI]: (jobs) => [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => PASSED.has(j.conclusion)),
 };
 
 const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
