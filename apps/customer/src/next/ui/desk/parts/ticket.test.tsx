@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
-import { Engine, Shell } from '../core';
+import { SEEN } from '../../columns/meant';
+import { type DeskEventState, Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
@@ -89,7 +90,7 @@ test('a linked ticket waits for quotes before calling the market unavailable', (
   expect(read(live({ [market.id]: quote }))).toBe('Market unavailable');
 });
 
-async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next']) {
+async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next'], previewChanges?: Live<number>) {
   const plug = partial<Plug>({
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: next ? 'Permission needed' : null, ...(next ? { next } : {}) }),
@@ -100,24 +101,28 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     orders: live(orders),
     fills: live([]),
     holds: live([]),
+    ...(previewChanges ? { previewChanges } : {}),
     preview: (draft: Draft) => {
       asked.push(draft);
       return { ...answer, ...says };
     },
   });
   const quotes = live(quote);
-  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} } as never;
-  await act(async () =>
-    root.render(
-      <Engine.Provider value={plug}>
-        <Shell.Provider value={shell}>
-          <TicketLink>
-            <Ticket m={market} />
-          </TicketLink>
-        </Shell.Provider>
-      </Engine.Provider>,
-    ),
-  );
+  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} };
+  const render = (events: Partial<DeskEventState> = {}) =>
+    act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ ...shell, ...events } as never}>
+            <TicketLink>
+              <Ticket m={market} />
+            </TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+  await render();
+  return render;
 }
 
 const box = () => document.querySelector<HTMLInputElement>('[data-label="Size"] input,[data-label="Risk $"] input')!;
@@ -130,6 +135,38 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// Catches: the last permission arrives on a quiet market and the ticket waits for another tick to enable Review.
+test('a preview update rechecks the ticket without a price change and never grants permission by itself', async () => {
+  let snapshot = live(0).read();
+  const watchers = new Set<() => void>();
+  const update = (n: number) =>
+    act(async () => {
+      snapshot = live(n).read();
+      for (const tell of watchers) tell();
+    });
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Checking permission' }] };
+  await showTicket([], [], undefined, {
+    read: () => snapshot,
+    watch(tell) {
+      watchers.add(tell);
+      return () => void watchers.delete(tell);
+    },
+  });
+  const action = () => document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action().disabled).toBe(true);
+  await update(1);
+  expect(action().disabled).toBe(true);
+  await send();
+  expect(review).not.toHaveBeenCalled();
+  says = {};
+  await update(2);
+  expect(action().disabled).toBe(false);
+  expect(watchers.size).toBe(0);
+  expect(review).not.toHaveBeenCalled();
+  await act(async () => action().click());
+  expect(review).toHaveBeenCalledTimes(1);
+});
 
 // Catches: showing resting orders on focus pushes Allow trading away between pointer down and click. A bare click skips focus.
 test('a first press on Allow trading stays put and reveals the waiting size without reviewing an order', async () => {
@@ -165,6 +202,65 @@ test('a first press on Allow trading stays put and reveals the waiting size with
   expect(start).toHaveBeenCalledTimes(1);
   expect(review).not.toHaveBeenCalled();
   expect(document.querySelector('.exposure')?.textContent).toContain('2 X already waiting');
+});
+
+// Catches: an old Review target or the Enter still held on it starting a new permission (#17918).
+// The ticket swaps a form submitter for a regular button. Neither a pointerdown on the new button nor a bare click tests both paths.
+test('the desk needs a new press for each permission that replaces Review', async () => {
+  const current = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!,
+    allow = vi.fn(async () => {}),
+    fee = vi.fn(async () => {}),
+    enter = (button: HTMLButtonElement, repeat: boolean) =>
+      act(() => {
+        const key = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        if (button.dispatchEvent(key)) button.click();
+      });
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('100');
+  const original = current();
+  expect(original.disabled).toBe(false);
+  act(() => original.focus());
+  expect(document.activeElement).toBe(original);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await showTicket([], [], { words: 'Allow trading', start: allow });
+    act(() => void vi.advanceTimersByTime(SEEN));
+    const first = current();
+    expect(document.activeElement).toBe(first);
+    act(() => original.click());
+    enter(first, true);
+    expect(allow).not.toHaveBeenCalled();
+    enter(first, false);
+    expect(allow).toHaveBeenCalledOnce();
+
+    await showTicket([], [], { words: 'Agree to the fee', start: fee });
+    act(() => void vi.advanceTimersByTime(SEEN));
+    act(() => first.click());
+    expect(fee).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(current());
+    enter(current(), false);
+    expect(fee).toHaveBeenCalledOnce();
+    expect(review).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Catches: typing 30 triggers the 30% shortcut when Size is selected but the button still has focus (#5686).
+test.each([
+  ['a book price', { limit: { market: market.id, price: '99.95' } }],
+  ['Focus size', { instruction: { market: market.id, action: 'Focus size' } }],
+] as const)('%s moves focus to Size and selects its whole value', async (_, events) => {
+  const render = await showTicket();
+  const button = document.body.appendChild(document.createElement('button'));
+  button.focus();
+  expect(document.activeElement).toBe(button);
+  await render(events);
+  const size = box();
+  expect(document.activeElement).toBe(size);
+  expect(size.value).not.toBe('');
+  expect([size.selectionStart, size.selectionEnd]).toEqual([0, size.value.length]);
 });
 
 // Catches: a unit change taking the next price keystrokes back into Size (#17985). Both fields accept decimal text.

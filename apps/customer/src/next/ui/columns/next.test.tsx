@@ -5,14 +5,14 @@ import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Account, Known, Order, Owned, Plug, Position } from '../../plug.ts';
-import type { Gap, Money } from '../../plug/money.ts';
+import type { Gap, Money, Move } from '../../plug/money.ts';
 import type { Alert, Alerts, Asset, MarketsPart } from '../../plug/markets.ts';
 import { asked, useAskedTime } from '../glass/asked.tsx';
 import { useLines as glassLines } from '../glass/home.tsx';
 import { useLines as phoneLines } from '../phone/home.tsx';
 import { NextIs } from '../glass/stage-lists.tsx';
 import { Soonest } from './below.tsx';
-import { byTime, soon } from './home.tsx';
+import { byTime, soon, waitingFor } from './home.tsx';
 import { useKept } from './kept.ts';
 import { HouseIs, type House } from './kit.tsx';
 import { Next } from './lists.tsx';
@@ -101,7 +101,7 @@ test.each([
     act(() => orders.set(known([])));
     act(() => alerts.set(known(partial<Alerts>({ list: [] }))));
     expect(empty()).toBe(false);
-    const coin = partial<Owned>({ asset: 'ETH', market: 'ETH-USDC', stopsRead: 'unknown' });
+    const coin = partial<Owned>({ asset: 'ETH', market: 'ETH-USDC', size: '1', value: '3400', cost: null, stopsRead: 'unknown' });
     act(() => owned.set(known([coin])));
     expect(empty()).toBe(false);
     act(() => owned.set(known([])));
@@ -156,4 +156,30 @@ test.each([
 // Catches: a transfer without a time landing in orders that wait for a price.
 test('a late transfer still waits on delivery', () => {
   expect(byTime({ page: { k: 'move', id: 'late' }, late: true } as Parameters<typeof byTime>[0])).toBe(true);
+});
+
+// Catches: "Money arrives +$50.00" on Home while nobody has read yet whether that deposit landed days ago, and "Nothing waits" in the same moment.
+test('a deposit that should have landed is announced only once its list was read', () => {
+  const deposit = partial<Move>({
+      id: 'one',
+      kind: 'deposit',
+      state: 'moving',
+      late: false,
+      expected: null,
+      asset: 'USDC',
+      arrives: '50',
+      to: { where: 'trading' },
+    }),
+    with1 = (move: Move): Plug =>
+      partial<Plug>({
+        orders: cell<readonly Order[]>(known([])),
+        positions: cell<readonly Position[]>(known([])),
+        quotes: cell(known({})),
+        markets: cell(known([])),
+        money: partial<Money>({ moves: cell<readonly Move[]>(known([move])) }),
+      }),
+    unread = with1({ ...deposit, unread: true });
+  expect(soon(unread)).toEqual([]);
+  expect(waitingFor(unread, true).none).toBe('Reading what waits…');
+  expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Money arrives']);
 });

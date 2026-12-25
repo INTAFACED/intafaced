@@ -34,6 +34,51 @@ function page(
 }
 
 describe('what comes back by itself goes out together', () => {
+  // Catches: attaching a new price to a different chart, or keeping the old time after a partial read.
+  it('uses the latest chart envelope and refuses a last row without the confirmed history', async () => {
+    const barPrefix = 'A'.repeat(43);
+    const rows = Array.from({ length: 32 }, (_, i) => ({ closePrice: `${i}.000000000000000001` }));
+    const latest = { closePrice: '31.000000000000000002' };
+    const seen: string[][] = [];
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gather = gatherer(async (url) => {
+      seen.push(new URL(url, 'https://app.test').searchParams.getAll('bars'));
+      const count = seen.length;
+      if (count === 4) await delayed;
+      const chart =
+        count === 1 || count === 5
+          ? { body: { asOf: 'old', value: rows }, barPrefix: count === 5 ? 'B'.repeat(43) : barPrefix }
+          : { candleEnd: { asOf: 'new', value: [latest] }, rowCount: rows.length, barPrefix };
+      return json({
+        answers: [
+          { status: 200, etag: 'current', ...chart },
+          { status: 200, body: {} },
+        ],
+      });
+    });
+    const read = async (token: string, advance = true) => {
+      const first = gather('/api/v1/venue/candles?symbol=BTC-PERP', token, inCompany());
+      const other = gather('/api/v1/venue/status', token, inCompany());
+      if (advance) await vi.advanceTimersByTimeAsync(35);
+      await other;
+      return first;
+    };
+    await read('one');
+    const next = await read('one');
+    expect(await next?.json()).toEqual({ asOf: 'new', value: [...rows.slice(0, -1), latest] });
+    expect(await read('two')).toBeNull();
+    expect(seen).toEqual([['0:-'], [`0:${barPrefix}`], ['0:-']]);
+    const earlier = read('one', false);
+    await vi.advanceTimersByTimeAsync(35);
+    expect(seen).toHaveLength(4);
+    await read('one');
+    release();
+    expect(await earlier).toBeNull();
+  });
+
   it('each read gets its own answer out of one question', async () => {
     const { read, asked } = page();
     const all = Promise.all([read('/venue/positions'), read('/venue/balances'), read('/venue/positions')]);

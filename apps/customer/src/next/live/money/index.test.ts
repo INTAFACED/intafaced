@@ -303,8 +303,12 @@ describe('whose money it is', () => {
         { asset: 'PURR', amount: '2', value: '8' },
       ],
     });
+    expect(money.have.read()).toMatchObject({
+      value: { places: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]) },
+    });
+    // on a screen a place stands in whole cents
     expect(money.places.read()).toMatchObject({
-      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]),
+      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: '8', mayLeave: '6' })]),
     });
     expect(money.mayLeave.read()).toMatchObject({ value: '6' });
 
@@ -617,6 +621,60 @@ describe('whose money it is', () => {
       ['USDC', '0', undefined],
       ['BTC', '5.96', undefined],
     ]);
+  });
+  // Catches: "Solana −$0.61" for what is left of a coin bought and partly sold that day while its price is missing, as if it were worth nothing: the
+  // future has a price, so the past was counted with it (#18673). Under a dollar it passed for a fee that no list shows.
+  it('doesn’t know what a time brought in which a coin was bought that has no price now', async () => {
+    account('0xann', 'ann', '9999.37808896');
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const pnl = [34, 31.01, 7.01, 1.01, 0.3, 0].map((days) => ({ at: at(days), value: '0' }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const one of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${one}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(35) }]));
+    const rest = { venueClientOrderId: null, symbol: 'SOL-USDC', role: 'taker', venueFee: '0', builderFee: '0', feeAsset: 'USDC' };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '63.4', amount: '0.24', realisedPnl: null, filledAt: at(0.8) };
+    const sold = { ...rest, fillId: 'b', side: 'sell', price: '63.36', amount: '0.230336', realisedPnl: null, filledAt: at(0.4) };
+    w.answers.set('next-fills-all:0xann', ok([sold, bought]));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '9999.37808896'), lies('SOL', '0.009664')]));
+    const candles = (minutes: number) => {
+      const last = Math.floor(Date.now() / (minutes * 60_000)) * minutes * 60_000;
+      return Array.from({ length: 372 }, (_, i) => ({
+        openAt: new Date(last - (371 - i) * minutes * 60_000).toISOString(),
+        openPrice: '63.4',
+        closePrice: '63.4',
+        highPrice: '63.4',
+        lowPrice: '63.4',
+      }));
+    };
+    for (const [step, minutes] of [
+      ['15m', 15],
+      ['30m', 30],
+      ['2h', 120],
+      ['1d', 1440],
+    ] as const)
+      for (const market of ['SOL-USDC', 'SOL-PERP'])
+        w.answers.set(`next-past:${market} ${step}`, { ...ok(candles(minutes)), at: Date.now() });
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const quote = { mark: '63.4', last: '63.4', changePct: '0' };
+    const ranges = ['1D', '1W', '1M'] as const;
+
+    w.tickers = { 'SOL-PERP': quote };
+    const blind = await import('./then');
+    const why = 'The price of SOL isn’t known right now.';
+    expect(ranges.map((range) => blind.change(range, 'everything').read())).toEqual(ranges.map(() => ({ is: 'unknown', why })));
+    // a month that begins where the price went missing would be kept so for good
+    expect(blind.pastFor('ALL recorded').read()).toMatchObject({ is: 'known', value: { stopped: why, partial: true } });
+
+    // with its price the same coin did what the sale lost
+    vi.resetModules();
+    w.readings.clear();
+    w.tickers = { 'SOL-USDC': quote, 'SOL-PERP': quote };
+    const { change } = await import('./then');
+    for (const range of ranges)
+      expect(change(range, 'everything').read()).toMatchObject({ value: { by: [{ asset: 'SOL', exact: '-0.00921344' }] } });
   });
   // Catches: "In the last 24 hours" standing empty until the price history of every coin was read, and a coin's own day that is another figure than
   // its line under that sum.

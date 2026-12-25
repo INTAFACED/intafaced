@@ -1,7 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { add, toPixel } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
-import { countedIn, totalOf } from '../../base/total.ts';
+import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
@@ -21,6 +21,8 @@ export interface Row {
 export type Room = 'home' | 'alone' | 'markets' | 'coins' | 'shares';
 
 export interface Own extends Pick<Holding, 'asset' | 'name' | 'amount' | 'value'> {
+  /** What it is worth as it is written (`inCents`). */
+  cents: Dec | null;
   day: Dec | null;
   bought: Holding['bought'] | undefined;
 }
@@ -36,6 +38,7 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
       name: o?.name ?? h.name,
       amount: o ? add(o.amount, h.amount) : h.amount,
       value: o ? sumKnown(o.value, h.value) : h.value,
+      cents: o ? sumKnown(o.cents, inCents(h)) : inCents(h),
       day: o ? sumKnown(o.day, h.day) : (h.day ?? null),
       bought: o ? undefined : h.bought,
     });
@@ -76,6 +79,7 @@ function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
             ...(was.onItsWay ? h : was),
             amount: add(was.amount, h.amount),
             value: sumKnown(was.value, h.value),
+            cents: sumKnown(inCents(was), inCents(h)) ?? undefined,
           }
         : h,
     );
@@ -164,6 +168,13 @@ export function countedOf(plug: Plug): Counted {
   if (is.some((state) => state !== 'known') || (gaps && gaps.is !== 'known')) return 'unread';
   return gaps?.value.some((one) => one.id === 'trading') ? 'unread' : 'all';
 }
+/** What stands where a move of everything can't be counted. Trades of a moment ago stand beside it, so "can't be read" would be wrong then. */
+export const uncountedWords = (plug: Plug): string =>
+  countedOf(plug) === 'reading'
+    ? 'Reading your trades…'
+    : 'value' in plug.positions.read()
+      ? 'Waiting for the newest figures. It comes back by itself.'
+      : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. */
 export function projectAll(plug: Plug, n: Now, move: Dec | number) {
   const opening = n.orders.flatMap(({ market }) => {

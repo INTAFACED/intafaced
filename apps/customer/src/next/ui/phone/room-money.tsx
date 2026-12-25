@@ -4,7 +4,7 @@ import { cmp } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Move, Where } from '../../plug/money.ts';
-import { sharesOf } from '../columns/home.tsx';
+import { shareText, useShares } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
@@ -33,32 +33,15 @@ export function MoneyRoom(): JSX.Element {
     open = useOpens();
   useLines(plug);
   useLook();
-  // Only re-render MoneyRoom when displayed 0.1% portfolio shares or unpriced-coin count change, not on every tick.
-  usePart(plug.holdings, (list) => {
-    let sum = 0;
-    const by = new Map<string, number>();
-    const blankSet = new Set<string>();
-    for (const h of countedIn(list)) {
-      if (h.onItsWay) continue;
-      const v = Number(h.value ?? 0);
-      if (v > 0) {
-        by.set(h.asset, (by.get(h.asset) ?? 0) + v);
-        sum += v;
-      } else if (!h.value && cmp(h.amount, '0') > 0) blankSet.add(h.asset);
-    }
-    const shareKey = sum > 0 ? [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 1000)}`).join() : '';
-    return `${shareKey}|${blankSet.size}`;
-  });
   const { places, gaps, byPlace } = usePlaces(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
-    parts = sharesOf(plug),
-    sum = parts.reduce((n, x) => n + x.v, 0) || 1,
+    parts = useShares(),
     first = parts.slice(0, parts.length > 8 ? 7 : 8),
     others = parts.slice(first.length);
   // What stands still until they do something is never told as if it were already travelling.
   const waits = moves.filter((m) => m.needs && !m.endedAt),
-    going = moves.filter((m) => !m.needs && !m.endedAt),
+    going = moves.filter((m) => !m.needs && !m.endedAt && !m.unread),
     done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
@@ -76,11 +59,17 @@ export function MoneyRoom(): JSX.Element {
     lost = hold.is === 'unknown' || (places.length > 0 && unread.length === places.length),
     [main, cents] = (lost || plug.money?.mayLeave.read().is === 'unknown' ? NOT_SAID : left ? cash(left.amount) : gap).split('.');
   // A coin without a price has no share in a picture of shares: it is counted beside it, never left out in silence.
-  const blank = new Set(
-    countedIn(known(hold) ?? [])
-      .filter((h) => !h.value && cmp(h.amount, '0') > 0)
-      .map((h) => h.asset),
-  ).size;
+  const blank = known(
+    usePart(
+      plug.holdings,
+      (list) =>
+        new Set(
+          countedIn(list)
+            .filter((h) => !h.value && cmp(h.amount, '0') > 0)
+            .map((h) => h.asset),
+        ).size,
+    ),
+  );
   return (
     <div className="money">
       <Lead
@@ -198,14 +187,14 @@ export function MoneyRoom(): JSX.Element {
               <button key={x.id} type="button" onClick={() => open(x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }, -1)}>
                 <i style={{ background: shadeOf(x.id, parts) }} />
                 <b>{x.name}</b>
-                <span>{((x.v / sum) * 100).toFixed(1)}%</span>
+                <span>{shareText(x)}</span>
               </button>
             ))}
             {others.length ? (
               <button type="button" onClick={() => open({ k: 'worth' }, -1)}>
                 <i className="more" />
                 <b>{others.length} more</b>
-                <span>{((others.reduce((n, x) => n + x.v, 0) / sum) * 100).toFixed(1)}%</span>
+                <span>{shareText(...others)}</span>
               </button>
             ) : null}
           </div>

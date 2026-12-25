@@ -4,6 +4,12 @@ description: >-
   disk, pnpm next to node, nats-server and anvil. A Real-app journeys shard and the daily venue run
   (hl-venue-daily.yml) take it from here, and then run the stack with tooling/ci/journey-shard.sh.
 
+inputs:
+  binaries:
+    description: Install host nats-server and anvil binaries (false for Compose own-stack shards).
+    required: false
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -40,6 +46,7 @@ runs:
       run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
 
     - name: Get a nats-server binary
+      if: inputs.binaries != 'false'
       uses: ./.github/actions/nats-server
       with:
         path: ${{ runner.temp }}/nats-server
@@ -47,6 +54,7 @@ runs:
     # The stack's LOCAL TEST chain (tooling/scripts/local-test-chain.mjs) runs it as a plain process on loopback.
     # Dev only and ephemeral: TEST chain id 84532, no fork, destroyed with the runner.
     - name: Get an anvil binary
+      if: inputs.binaries != 'false'
       uses: ./.github/actions/anvil
       with:
         path: ${{ runner.temp }}/anvil

@@ -23,10 +23,10 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   const box = document.createElement('div'),
     root = createRoot(box),
     text = (selector: string) => box.querySelector(selector)!.textContent;
-  const draw = (value: Drawn, is: 'known' | 'old' = 'known') => {
+  const draw = (value: Drawn, is: 'known' | 'old' | { is: 'unknown'; why: string } = 'known') => {
     const plug = partial<Plug>({
       markets: still({ is: 'known', value: [], at: today }),
-      seen: partial<NonNullable<Plug['seen']>>({ activity: still<Drawn>({ is, value, at: today }) }),
+      seen: partial<NonNullable<Plug['seen']>>({ activity: still<Drawn>(typeof is === 'string' ? { is, value, at: today } : is) }),
     });
     act(() =>
       root.render(
@@ -87,5 +87,9 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   act(() => box.querySelector<HTMLButtonElement>('[aria-label="Earlier weeks"]')!.click());
   expect(text('.a-week:not([disabled])')).toContain('trades missing');
   expect(text('.a-from')).toContain('Without ETH');
+  // Catches: one source that can't be read saying the same sentence in every part of the page.
+  draw(empty, { is: 'unknown', why: 'Your trades at the exchange couldn’t be read.' });
+  expect(box.textContent!.split('couldn’t be read').length - 1).toBe(1);
+  for (const part of ['.a-from', '.a-best', '.a-worst']) expect(text(part)).not.toContain('read');
   act(() => root.unmount());
 });

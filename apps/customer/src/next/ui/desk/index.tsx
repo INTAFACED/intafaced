@@ -25,11 +25,14 @@ import {
 import type { Draft, Known, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
+  base,
   Buffered,
   called,
   cash,
   Cash,
+  clock,
   DeskEvents,
+  DeskEntrance,
   Engine,
   Icon,
   inTrading,
@@ -64,6 +67,7 @@ import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { ticketDraft } from './waits/typed';
+import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './commands.css';
 import './after/after.css';
@@ -337,8 +341,8 @@ function Footer() {
           <span className="warn">Finding out what happened to {waits.length} orders.</span>
         ) : (
           waits.map((h) => (
-            <span className="warn" key={h.market}>
-              {dollars(h.words)}
+            <span className="warn" key={h.market} title={dollars(h.words)}>
+              {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
             </span>
           ))
         ))}
@@ -767,12 +771,13 @@ function AccountScope({
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
 export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+  useWake();
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);
   return (
     <Engine.Provider value={plug}>
-      {plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}
+      <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
 }

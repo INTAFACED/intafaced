@@ -146,6 +146,34 @@ describe('the whole market at once', () => {
     expect(rows['ONLY']).toMatchObject({ leverage: null, carry: null });
   });
 
+  // The first price of a matching spot market can arrive after its future. Buy requires a grouped coin.
+  it.each(['BTC-USDC', 'BTC-PERP'])('pairs the first quote for %s without waiting a minute or regrouping on the next tick', (late) => {
+    const other = late === 'BTC-USDC' ? 'BTC-PERP' : 'BTC-USDC';
+    const { reads, part } = shelf([market('BTC-PERP'), market('BTC-USDC', { kind: 'spot', maxLeverage: null })], { [other]: quote('100') });
+    const live = part();
+    expect(valueOf(live.assets.read())).toHaveLength(2);
+    reads.quotes.set(known({ [other]: quote('100'), [late]: quote('101') }));
+    const list = valueOf(live.assets.read());
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ own: 'BTC-USDC', future: 'BTC-PERP' });
+    reads.quotes.set(known({ [other]: quote('101'), [late]: quote('101', { volume24h: '1000000000' }) }));
+    expect(valueOf(live.assets.read())).toBe(list);
+  });
+
+  it('checks namesakes again when old prices become current, without joining unrelated markets', () => {
+    const stock = market('xyz:STX-PERP', { group: 'stock' });
+    const listed = [stock, market('STX-PERP'), market('STX-USDC', { kind: 'spot', maxLeverage: null })];
+    const { reads, part } = shelf(listed, {});
+    const tick = (spot: string) => ({ 'xyz:STX-PERP': quote('90'), 'STX-PERP': quote('2'), 'STX-USDC': quote(spot) });
+    reads.quotes.set({ is: 'old', value: tick('1'), at: NOW - 10000 });
+    const live = part();
+    expect(valueOf(live.assets.read())).toHaveLength(3);
+    reads.quotes.set(known(tick('2')));
+    expect(valueOf(live.assets.read())).toHaveLength(2);
+    expect(valueOf(live.asset('STX').read())).toMatchObject({ own: 'STX-USDC', future: 'STX-PERP' });
+    expect(valueOf(live.asset('xyz:STX').read())).toMatchObject({ own: null, future: 'xyz:STX-PERP' });
+  });
+
   // Catches: a table that waits for the past or shows an empty market while the exchange is silent; both type-check.
   it('goes on without the past, keeps the last prices, and says so when there never were any', () => {
     const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });

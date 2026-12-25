@@ -9,6 +9,11 @@ export interface Store<T> {
 
 export type Get = <U>(one: Store<U>) => U;
 
+function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
+  for (const [one, seen] of from) if (one.read() !== seen) return false;
+  return true;
+}
+
 /**
  * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
  * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
@@ -21,7 +26,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   const links = new Map<Store<unknown>, () => void>();
 
   const read = (): T => {
-    if (made && [...made.from].every(([one, seen]) => one.read() === seen)) return made.value;
+    if (made && unchanged(made.from)) return made.value;
     const from = new Map<Store<unknown>, unknown>();
     const value = work((one) => {
       if (!from.has(one)) from.set(one, one.read());

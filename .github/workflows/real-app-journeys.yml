@@ -57,6 +57,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
+  FIRST_JOURNEY: J-home-ia-11-compose.pw.mjs
 
 jobs:
   touch:
@@ -156,16 +157,40 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          mapfile -t ids < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
           got=0
-          while read -r id; do
-            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
-            echo "timings from run $id"
-            got=$((got + 1))
-            [ "$got" -ge 3 ] && break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
+          for ((i = 0; i < ${#ids[@]} && got < 3; i += need)); do
+            need=$((3 - got))
+            pids=()
+            for id in "${ids[@]:i:need}"; do
+              (gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null && echo "timings from run $id" || rm -rf "$RUNNER_TEMP/last/$id") &
+              pids+=($!)
+            done
+            for pid in "${pids[@]}"; do wait "$pid" || true; done
+            got=$(find "$RUNNER_TEMP/last" -maxdepth 2 -name report.json | wc -l | tr -d ' ')
+          done
+      # Only overlap setup when the same Rust binaries can also be restored by an early runner.
+      # A cold Rust build belongs on one machine (project-state decision PR #5649).
+      - name: The Rust builds' key
+        id: bins-key
+        run: &bins-key |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Can early runners use the exact Rust builds?
+        id: warm
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          lookup-only: true
       - name: Plan
         id: plan
         env:
+          WARM: ${{ steps.warm.outputs.cache-hit }}
           JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
         run: |
           reports=()
@@ -177,9 +202,16 @@ jobs:
           n=0 matrix=() own=() early=()
           while IFS= read -r files; do
             n=$((n + 1))
-            if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
+            stack=$(bash tooling/ci/journey-shard.sh stack "$files")
+            if [ -z "$JOURNEYS_TARGET" ] && [ "$n" = 1 ]; then
+              # A full run started this machine already. A different plan must never count its result.
+              if [ "$stack" != own ] || [ "$files" != "$FIRST_JOURNEY" ]; then
+                echo "::error::the first shard differs from the walk already started ($FIRST_JOURNEY)"
+                exit 1
+              fi
+            elif [ "$stack" = own ]; then
               own+=("$n")
-            elif [ "$files" = next-phone-recovery-venue.pw.mjs ] && [ "$(node tooling/scripts/journey-shards.mjs --admin "$files")" = false ]; then
+            elif [[ "$WARM" = true ]]; then
               early+=("$n")
             else
               matrix+=("$n")
@@ -219,10 +251,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: The Rust builds' key
         id: bins-key
-        run: &bins-key |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "release=stack-rust-release-$RUNNER_OS-$id"; echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+        run: *bins-key
       - id: bins
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -487,16 +516,26 @@ jobs:
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           admin=$(node tooling/scripts/journey-shards.mjs --admin "$files" || echo true)
           [ "$admin" = false ] || admin=true
-          echo "stack $stack, admin $admin"
-          if [[ " $files " == *" next-phone-"*"venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
-          { echo "stack=$stack"; echo "admin=$admin"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
+          chromium=false
+          phone=false
+          for f in $files; do
+            if [[ "$f" == next-phone-*venue.pw.mjs ]] && grep -Eq "^test\.use\(.*browserName:[[:space:]]*['\"]webkit['\"]" "apps/customer/tests/real-app/$f"; then
+              phone=true
+            else
+              chromium=true
+            fi
+          done
+          [ "$chromium" = true ] || [ "$phone" = true ] || chromium=true
+          echo "stack $stack, admin $admin, chromium $chromium, webkit $phone"
+          { echo "stack=$stack"; echo "admin=$admin"; echo "chromium=$chromium"; echo "phone=$phone"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
         with:
-          webkit: ${{ steps.shard.outputs.phone || 'false' }}
+          chromium: ${{ steps.shard.outputs.chromium }}
+          webkit: ${{ steps.shard.outputs.phone }}
 
       - name: Download the run's build
         id: build-download
@@ -534,7 +573,7 @@ jobs:
 
       - name: Download the founder console's build
         id: console
-        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && needs.build.outputs.console == 'true'
+        if: steps.shard.outputs.admin != 'false' && steps.build-take.outcome == 'success' && (github.job == 'early' || needs.build.outputs.console == 'true')
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -621,7 +660,7 @@ jobs:
             done
           }
 
-  # Prepare WebKit for the longest continuous phone walk while the shared build runs.
+  # Prepare every browser while the shared build runs when the exact Rust binaries are cached.
   early:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan]
@@ -649,10 +688,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.own) }}
-    env:
+    env: &own-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-    steps:
+    steps: &own-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -682,6 +721,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
+        with:
+          binaries: 'false'
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
@@ -727,7 +768,11 @@ jobs:
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          if [ "$GITHUB_JOB" = first ]; then
+            files=$FIRST_JOURNEY
+          else
+            files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          fi
           bash tooling/ci/journey-shard.sh shard "$files"
       - name: Keep the shard's report
         if: always()
@@ -765,9 +810,23 @@ jobs:
             ${{ runner.temp }}/compose-rust/digest
           key: ${{ steps.images.outputs.key }}
 
+  # On full runs start Compose while the planner reads the previous runs (project-state#5649).
+  first:
+    name: Journeys (shard 1 of full run, its own stack)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.journeys == ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        shard: [1]
+    env: *own-env
+    steps: *own-steps
+
   scoreboard:
     name: Real-app journeys
-    needs: [touch, plan, build, journeys, early, own]
+    needs: [touch, plan, build, journeys, early, own, first]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
@@ -834,13 +893,14 @@ jobs:
           SHARDS_RESULT: ${{ needs.plan.outputs.matrix == '[]' && 'success' || needs.journeys.result }}
           EARLY_RESULT: ${{ needs.plan.outputs.early == '[]' && 'success' || needs.early.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          FIRST_RESULT: ${{ needs.touch.outputs.target != '' && 'success' || needs.first.result }}
           OWN_RESULT: ${{ needs.plan.outputs.own == '[]' && 'success' || needs.own.result }}
           SHARD_COUNT: ${{ needs.plan.outputs.count }}
           FOUND: ${{ steps.merge.outputs.found }}
         run: |
           red=0
-          if [ "$BUILD_RESULT" != success ] || [ "$SHARDS_RESULT" != success ] || [ "$EARLY_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
-            echo "::error::build or journey runner failure ($BUILD_RESULT, $SHARDS_RESULT, $EARLY_RESULT, $OWN_RESULT); see the jobs"
+          if [ "$FIRST_RESULT" != success ] || [ "$BUILD_RESULT" != success ] || [ "$SHARDS_RESULT" != success ] || [ "$EARLY_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
+            echo "::error::build or journey runner failure ($BUILD_RESULT, $SHARDS_RESULT, $EARLY_RESULT, $OWN_RESULT, $FIRST_RESULT); see the jobs"
             red=1
           fi
           found=${FOUND:-0} # empty when the merge could not read them
@@ -880,7 +940,7 @@ jobs:
 
   drop:
     name: Drop the founder console's build
-    needs: [build, journeys]
+    needs: [build, journeys, early]
     if: ${{ always() && needs.build.outputs.console == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds

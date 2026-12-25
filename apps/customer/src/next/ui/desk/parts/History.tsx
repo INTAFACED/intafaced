@@ -20,6 +20,7 @@ import {
   useShell,
   val,
 } from '../core';
+import { abs, cmp, isZero } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { booked, listed } from '../../columns/cents.ts';
 import { FirstSteps } from '../FirstTrade';
@@ -243,11 +244,13 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           empty="No activity"
           cols={['Activity', 'Amount', 'Status', 'Time']}
           row={(e) => {
-            const shown = e.effect ?? e.amount;
+            const shown = e.effect ?? e.amount,
+              // the fee of a small buy is under a cent, and is not nothing
+              small = shown !== null && !isZero(shown) && cmp(abs(shown), '0.005') < 0;
             return (
               <tr key={e.id}>
                 <td>{dollars(e.words)}</td>
-                <td className={tone(shown)}>{shown === null ? cash(null) : listed(e.what, shown, true)}</td>
+                <td className={tone(shown)}>{shown === null ? cash(null) : small ? booked(shown, true) : listed(e.what, shown, true)}</td>
                 <td>{e.state}</td>
                 <td>
                   {day(e.at)} · {clock(e.at)}

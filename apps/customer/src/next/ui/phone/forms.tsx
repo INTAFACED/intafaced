@@ -18,6 +18,7 @@ import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size 
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith, placesOf } from '../columns/can.ts';
+import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -469,34 +470,27 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     marks = useMarks(a);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
-    [text, set] = useState(page.risk || page.amount || ''),
-    [share, pick] = useState<string | null>(null),
     [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
     [by, count] = useState<'worth' | 'risk'>(page.risk === undefined ? 'worth' : 'risk');
-  // Added to a trade he has already, its own leverage, stop and target stay unless he changes them. Against one, the order first makes that one smaller.
-  const mine = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
-    same = mine?.side === side ? mine : null,
-    against = mine && !same ? mine : null,
-    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
-    amount = share ? null : good(text),
-    // Against a trade of the other side an amount says how much of that one goes: what it may lose has no meaning there.
-    byRisk = by === 'risk' && !against;
   const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
     from = limit && mark ? ((up ? cmp(limit, mark) < 0 : cmp(limit, mark) > 0) ? limit : mark) : mark;
-  // Up to its worth, at the price it is traded at, it closes that part of the trade: it can never turn into one of the other side while the price moves.
-  const worth = against ? (limit ? mul(against.size, limit, 'floor') : against.value) : null,
-    less = !!worth && (!!share || !amount || cmp(amount, worth) <= 0),
-    part: Dec | null = !less ? null : (share ?? (amount ? min(div(amount, worth!, 'ceil'), '1') : null)),
-    other = against?.side;
-  const stood = useRef(other);
-  // What was typed as a loss is never read as the worth of a trade that turned up meanwhile.
+  const { same, against, text, set, amount, share, pick, worth, part, blocked, previous } = useTradeAmount(
+      market,
+      side,
+      page.amount ?? '',
+      limit,
+      m?.sizeStep,
+      page.risk,
+    ),
+    less = !!against,
+    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
+    byRisk = by === 'risk' && !against;
+  // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
-    pick(null);
-    if (stood.current !== other && by === 'risk') set('');
-    stood.current = other;
-  }, [other, by]);
+    if (less) count('worth');
+  }, [less]);
   const [stop, put] = useState<string | null>(page.stop ?? null),
     [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
@@ -541,7 +535,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : null;
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
   const draft: Draft | null =
-    kind === 'at' && !limit
+    blocked || (kind === 'at' && !limit)
       ? null
       : less
         ? part
@@ -553,11 +547,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const v: Preview | null = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
-    /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck = unread
-      ? `This ${unread} can’t be read as a price.`
-      : trouble?.weight === 'stops'
-        ? plain(trouble.words)
-        : null;
+    /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
+      blocked ?? (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
@@ -626,11 +617,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           {...(byRisk ? { shares: RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
           {...(against
             ? {
-                shares: [
-                  ['Quarter', '0.25'],
-                  ['Half', '0.5'],
-                  ['All of it', '1'],
-                ] as const,
+                shares: REDUCTIONS,
               }
             : {})}
           means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
@@ -648,10 +635,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         />
         {less ? (
           <p className="f-say">
-            You have a {against!.side} worth {cash(worth)}
-            {limit ? ' at that price' : ''}.{' '}
-            {part === '1' ? 'This closes all of it.' : 'This closes a part of it, and what is left keeps its own stop and target.'} Type
-            more than that and the rest becomes a {side}.
+            {previous} a {against.side} worth {cash(worth)}
+            {limit ? ' at that price' : ''}. {part === '1' ? 'This closes all of it.' : part ? 'This closes part of it.' : null}
           </p>
         ) : (
           <>
@@ -1834,7 +1819,7 @@ function MoneyFacts({
   );
 }
 /** Between his own places: a withdrawal is trading to wallet, money from the wallet is wallet to trading. */
-export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: number }): JSX.Element {
+export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; to: Where; amount?: string; at: number }): JSX.Element {
   const plug = usePlug(),
     step = useStep('wallet'),
     money = plug.money!,
@@ -1843,7 +1828,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),
     way = ways.find((w) => w.from === from && w.to === to),
-    [text, set] = useState(''),
+    [text, set] = useState(said ?? ''),
     [share, pick] = useState<string | null>(null);
   useLive(plug.account);
   const n = good(text),

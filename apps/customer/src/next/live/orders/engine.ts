@@ -951,7 +951,7 @@ export function createOrders(deps: OrdersDeps) {
     { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
   ): Reviewed {
     reviews += 1;
-    const changed = lastReviews.since(each[0]!.made.owner, draft, each, turned);
+    const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
       (first, one) => (one.from !== null && (first === null || one.from < first) ? one.from : first),
       null,
@@ -1322,7 +1322,7 @@ export function createOrders(deps: OrdersDeps) {
       holdsHere.put(next);
       pressBook(mine.owner, box).drop(mine.id);
       if (!beside && next.sent.length === 1) leaves?.(proof);
-      lastReviews.sent(mine.owner, market);
+      lastReviews.sent(mine);
       mine.left = words;
       hold = next;
       plans.set(mine.id, hold);
