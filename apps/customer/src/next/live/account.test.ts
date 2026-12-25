@@ -1,8 +1,49 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import type { VenueArrival } from '../../features/trade/venue-api';
-import { eventsOf } from './account';
+import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
+
+const w = vi.hoisted(() => {
+  let spotUsdc = '100';
+  const calls: string[] = [];
+  const store = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
+  return {
+    setSpot: (next: string) => void (spotUsdc = next),
+    calls,
+    owner: store({ address: '0x00000000000000000000000000000000000000aa' as string | null, unknown: false }),
+    userId: store<string | null>('ann'),
+    venue: store({
+      accountMode: async (owner: string) => {
+        calls.push(owner);
+        return {
+          ok: true as const,
+          data: {
+            value: {
+              mode: 'standard' as const,
+              spot: [{ asset: 'USDC', free: spotUsdc, locked: '0', total: spotUsdc }],
+              perps: [],
+              actions: null,
+            },
+            asOf: new Date().toISOString(),
+          },
+        };
+      },
+    }),
+  };
+});
+
+vi.mock('./services', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./services')>();
+  return { ...actual, owner: w.owner, userId: w.userId, venue: w.venue };
+});
+
+import { eventsOf, mode } from './account';
+import { totalOf } from './moves/owned';
+import { derive, has } from './store';
+
+afterEach(() => void vi.useRealTimers());
 
 const arrival = (over: Partial<VenueArrival> = {}): VenueArrival => ({
   arrivalId: 'a1',
@@ -64,5 +105,30 @@ describe('eventsOf', () => {
       { id: 'usdc-dep', what: 'deposit', words: 'USDC deposited', amount: '500', state: 'done' },
       { id: 'usdt-in', what: 'transfer', words: 'USDT received', amount: '250', state: 'done' },
     ]);
+  });
+});
+
+describe('shared account.mode cadence', () => {
+  // Catches: slowing account.mode to 60s starving standard-account spot/perps balances in coin buy/sell/stop previews.
+  it('refreshes standard-account spot balances on the default 2s cadence', async () => {
+    vi.useFakeTimers();
+    const watched = derive((get) => mode(get));
+    const stop = watched.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(10);
+
+    const first = watched.read();
+    expect(has(first)).toBe(true);
+    if (!has(first)) throw new Error('expected mode');
+    expect(totalOf([], first.value, 'USDC')).toBe(dec('100'));
+
+    w.setSpot('250');
+    await vi.advanceTimersByTimeAsync(VENUE_POLL_MS + 100);
+
+    const next = watched.read();
+    expect(has(next)).toBe(true);
+    if (!has(next)) throw new Error('expected refreshed mode');
+    expect(totalOf([], next.value, 'USDC')).toBe(dec('250'));
+    expect(w.calls.length).toBeGreaterThanOrEqual(2);
+    stop();
   });
 });

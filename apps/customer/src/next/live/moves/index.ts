@@ -57,11 +57,7 @@ const pairsNow = whileAsked(
     return user === null ? null : get(pairsRead(user));
   }),
 );
-const mode = account.own(
-  (one) => `next-account-mode:${one}`,
-  (from, one, signal) => from.accountMode(one, signal),
-);
-const own = whileAsked(derive((get) => ({ balances: account.balances(get), mode: mode(get), tier: tier(get) })));
+const own = whileAsked(derive((get) => ({ balances: account.balances(get), mode: account.mode(get), tier: tier(get) })));
 const bests = new Map<string, () => Reading<{ value: { bid: string | null; ask: string | null } }>>();
 const bestNow = (symbol: string) => {
   let one = bests.get(symbol);

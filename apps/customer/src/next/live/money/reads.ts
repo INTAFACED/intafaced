@@ -140,31 +140,34 @@ const same = (a: string | null, b: string | null | undefined) => a !== null && a
 
 /** The coin that the exchange takes in, by the exchange's own name for it. */
 export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
-/** The person's wallet on the exchange's network, and on the app's own where that is another one. */
-export function wallet(get: Get): Network[] {
+export type WalletChainState =
+  | {
+      readonly chainId: number;
+      readonly state: Answer<Seen>;
+      readonly sure: (token: string | null) => boolean;
+      readonly listed: Answer<Pools | null> | null;
+    }
+  | { readonly chainId: number; readonly state: Exclude<Answer<never>, { value: never }>; readonly sure: null; readonly listed: null };
+
+/** Per-chain raw wallet balance reads (`next-wallet:...`), shared by `wallet` and `pursesGlance` so RPC calls never duplicate. */
+export function walletReads(
+  get: Get,
+): { readonly up: Extract<ReturnType<typeof venueSays.read>, { value: unknown }>['value']; readonly chains: WalletChainState[] } | null {
   const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
-  if (user === null || address === null) return [];
+  if (user === null || address === null) return null;
   const up = has(says) ? says.value : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
-  return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
-    const { name } = networkLabel(chainId);
-    const gas = nativeCurrency(chainId);
-    const none = (coins: Network['coins']): Network => ({
-      chainId,
-      name,
-      coins,
-      unread: [],
-      gas: gas?.symbol ?? null,
-      ...(up?.venue.practice ? { play: true } : {}),
-    });
+  const chains = [...new Set([here, APP_CHAIN_ID])].map((chainId): WalletChainState => {
     // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
-    if (!has(says)) return none(says);
+    if (!has(says)) return { chainId, state: says, sure: null, listed: null };
     const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
-    if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
+    if (listed && !has(listed) && listed.missing === 'loading') return { chainId, state: LOADING, sure: null, listed: null };
     const by = nodeOf(get, address, chainId);
-    if (by === 'loading') return none(LOADING);
-    if (by === null) return none({ missing: 'unread', why: 'Nothing here can read your wallet on this network.' });
+    if (by === 'loading') return { chainId, state: LOADING, sure: null, listed: null };
+    if (by === null)
+      return { chainId, state: { missing: 'unread', why: 'Nothing here can read your wallet on this network.' }, sure: null, listed: null };
+    const gas = nativeCurrency(chainId);
     const list = listed && has(listed) && listed.value ? { status: 'ready' as const, data: listed.value } : { status: 'failed' as const };
     const payouts = up?.withdrawalNetworks;
     const sure = (token: string | null) =>
@@ -177,11 +180,32 @@ export function wallet(get: Get): Network[] {
       one.address !== null && sure(one.address) ? { ...one, symbol: dollar } : one,
     );
     const now = answered(get(balancesOn(user, address, chainId, by.via, tokens, chainId === here ? WALLET_MS : OTHER_NETWORK_MS)));
-    if (!has(now)) return none(now);
-    const coins = now.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
+    return { chainId, state: now, sure, listed };
+  });
+  return { up, chains };
+}
+
+/** The person's wallet on the exchange's network, and on the app's own where that is another one. */
+export function wallet(get: Get): Network[] {
+  const read = walletReads(get);
+  if (read === null) return [];
+  const { up, chains } = read;
+  return chains.map(({ chainId, state, sure, listed }): Network => {
+    const { name } = networkLabel(chainId);
+    const gas = nativeCurrency(chainId);
+    const none = (coins: Network['coins']): Network => ({
+      chainId,
+      name,
+      coins,
+      unread: [],
+      gas: gas?.symbol ?? null,
+      ...(up?.venue.practice ? { play: true } : {}),
+    });
+    if (!has(state) || sure === null) return none(state as Network['coins']);
+    const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
     const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
-    const late = now.late || now.value.kept === true;
-    return { ...none({ value: coins, at: now.at, ...(late ? { late } : {}) }), unread: [...now.value.unread, ...unlisted] };
+    const late = state.late || state.value.kept === true;
+    return { ...none({ value: coins, at: state.at, ...(late ? { late } : {}) }), unread: [...state.value.unread, ...unlisted] };
   });
 }
 

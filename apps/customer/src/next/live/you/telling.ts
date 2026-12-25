@@ -2,7 +2,8 @@
  * What we tell this person, and how it reaches them. Our notices service keeps both, the same for today's pages. It also says which ways out of the app
  * it can really send by: one it can't is said here as it is, and nobody is asked for an address that nothing would come to.
  */
-import { NOTIFY_TELEGRAM_STATUS, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
+import type { NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
+import type { AlertWay } from '../../../features/notifications/screen/alert-ways';
 import { buildChannels, type ChannelView } from '../../../features/notifications/screen/channels';
 import {
   categoryPrefs,
@@ -13,33 +14,38 @@ import {
   type CategoryId,
   type CategoryPrefRow,
 } from '../../../features/notifications/screen/notify-api';
-import { channelState, type ChannelState, type OutOfApp } from '../../../features/notifications/screen/prefs';
+import { channelState, OUT_OF_APP, type ChannelState, type OutOfApp } from '../../../features/notifications/screen/prefs';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Answer, Telling, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
 
-export interface Told {
+export interface NotifyChannels {
   readonly channels: Record<OutOfApp, Pick<ChannelView, 'facts' | 'address'>>;
-  readonly telegram: NotifyTelegramStatus;
   readonly rows: readonly CategoryPrefRow[];
 }
-export async function readTold(api: ApiClient, signal: AbortSignal): Promise<ApiResult<Told>> {
-  const [status, mutes, addresses, rows, telegram] = await Promise.all([
+export interface Told extends NotifyChannels {
+  readonly telegram: NotifyTelegramStatus;
+}
+/** Shared between alerts and notification preferences so the 4 `svc-notify` calls run once instead of twice. */
+export async function readNotifyChannels(api: ApiClient, signal: AbortSignal): Promise<ApiResult<NotifyChannels>> {
+  const [status, mutes, addresses, rows] = await Promise.all([
     channelStatus(api, signal),
     mutePrefs(api, signal),
     targets(api, signal),
     categoryPrefs(api, signal),
-    api.call(NOTIFY_TELEGRAM_STATUS, undefined, { signal }),
   ]);
   if (!status.ok) return status;
   if (!mutes.ok) return mutes;
   if (!addresses.ok) return addresses;
   if (!rows.ok) return rows;
-  if (!telegram.ok) return telegram;
   return {
     ok: true,
-    data: { channels: buildChannels(status.data, mutes.data, addresses.data), telegram: telegram.data, rows: rows.data },
+    data: { channels: buildChannels(status.data, mutes.data, addresses.data), rows: rows.data },
   };
+}
+export function alertWaysOf({ channels, rows }: NotifyChannels): AlertWay[] {
+  const wanted = (channel: OutOfApp) => rows.some((row) => row.category === 'price_alerts' && row.channel === channel && row.enabled);
+  return OUT_OF_APP.map((channel) => ({ channel, facts: channels[channel].facts, wanted: wanted(channel) }));
 }
 
 /** What each part holds, so that nobody switches off more than they think. A stop that filled and a margin that runs low come with the orders. */

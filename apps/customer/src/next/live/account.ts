@@ -127,9 +127,31 @@ export const placed = own(
   },
   SLOW_MS,
 );
-export const arrivals = own(
+/** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
+export const orNone = async <T>(
+  asked: Promise<ApiResult<{ value: readonly T[]; asOf: string }>>,
+): Promise<ApiResult<{ value: T[]; asOf: string }>> => {
+  const now = await asked;
+  const none = !now.ok && /not_offered/.test(`${now.code ?? ''} ${now.message}`);
+  if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
+  return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
+};
+
+export const arrivals = own<VenueArrival[]>(
   (one) => `next-arrivals:${one}`,
-  (from, one, signal) => from.arrivals(one, signal),
+  async (from, one, signal) => {
+    const now = await from.arrivals(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    // an exchange without that list still says which deposits it credited
+    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
+    if (!landed.ok) return landed;
+    const value = landed.data.value.flatMap((d): VenueArrival[] =>
+      d.status === 'credited'
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        : [],
+    );
+    return { ok: true, data: { value, asOf: landed.data.asOf } };
+  },
   SLOW_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
@@ -142,12 +164,12 @@ export const terms = perKey((asset) =>
 );
 export const withdrawals = own(
   (one) => `next-withdrawals:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).withdrawals(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
   SLOW_MS,
 );
 export const deposits = own(
   (one) => `next-deposits:${one}`,
-  (_from, one, signal) => createVenueAccountApi(api.read()).deposits(one, signal),
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
   SLOW_MS,
 );
 
@@ -382,6 +404,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
 
 // ---------------------------------------------------------------- what it could lose
 
+/** Shared across risk (`risked`, `walk`) and coin buy/sell/stop previews (`moves/`). Stays at 2s because `standard` accounts carry live `spot`/`perps` balances here. */
 export const mode = own(
   (one) => `risk-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
