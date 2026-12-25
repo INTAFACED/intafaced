@@ -51,6 +51,8 @@ export function became(plug: Plug, span: Range, from: number | null): Became | n
   const own = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
     names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
   for (const h of own) if (h.name) names.set(h.asset, h.name);
+  // the line of the day counts what a sale made as well, and beside the coins that are left it says so
+  const parted = new Set(span === '1D' && from === null ? own.flatMap((h) => (h.sold ? [h.asset] : [])) : []);
   const exact = exactGain(all),
     made = cents(exact),
     by = new Map<string, CoinChange[]>();
@@ -60,7 +62,7 @@ export function became(plug: Plug, span: Range, from: number | null): Became | n
         const had = sum(parts.map((x) => x.had));
         return {
           asset,
-          name: names.get(asset) ?? asset,
+          name: `${names.get(asset) ?? asset}${parted.has(asset) ? ', part sold' : ''}`,
           made: sum(parts.map((x) => x.made)),
           share: Number(had) > 0 ? toPixel(sum(parts.map((x) => x.exact))) / toPixel(had) : null,
         };
