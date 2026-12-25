@@ -84,13 +84,18 @@ const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[]
   ['activity', 'Activity'],
 ];
 
-export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false }: ProductProps): JSX.Element {
+export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
   const { room, trail, go, set } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
-  const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
+  // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
+  const [visited, setVisited] = useState<{ scope: number; rooms: readonly Room[] }>(() => ({ scope, rooms: [room] }));
+  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
   useEffect(() => {
-    setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
-  }, [room]);
+    setVisited((prev) => {
+      if (prev.scope !== scope) return { scope, rooms: [room] };
+      return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
+    });
+  }, [scope, room]);
   // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
   useEffect(
     () => () => {
@@ -101,7 +106,6 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
     [set],
   );
-  const mounted = visited.includes(room) ? visited : [...visited, room];
   const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
     times.open();
