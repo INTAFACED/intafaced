@@ -304,8 +304,12 @@ const act = (page, button, more = {}) => ({ page, button, list: null, refusal: n
 const row = (page, list, cell) => page.locator(`table.${list} tbody tr`).filter({ has: cell });
 const position = (page, market) =>
   row(page, 'openPositions', page.locator('.marketLink b', { hasText: new RegExp(`^${market.split('-')[0]}$`) }));
-const written = (price) => Number(price).toLocaleString('en-US', { maximumFractionDigits: 8 });
-const order = (page, price) => row(page, 'openOrders', page.getByRole('button', { name: written(price), exact: true }));
+/** The page writes a price with the digits of its market: 1252 stands there as "1,252.0". */
+const written = (price) => {
+  const [whole, digits = ''] = Number(price).toLocaleString('en-US', { maximumFractionDigits: 8 }).split('.');
+  return new RegExp(digits ? `^${whole}\\.${digits}0*$` : `^${whole}(\\.0+)?$`);
+};
+const order = (page, price) => row(page, 'openOrders', page.getByRole('button', { name: written(price) }));
 export const theTrade = (page) =>
   act(page, reviewButton(page), {
     refusal: ticket(page).locator('.orderAction [role="status"]'),
@@ -344,8 +348,8 @@ export async function anotherPrice(page, from, to) {
   await windowsAway(page);
   await listOf(page, 'Open orders');
   await order(page, from)
-    .getByRole('button', { name: written(from), exact: true })
-    .click();
+    .getByRole('button', { name: written(from) })
+    .click({ timeout: 30_000 });
   await field(windowOf(page), 'Price').fill(to);
   return act(page, windowOf(page).getByRole('button', { name: 'Review change', exact: true }), { inWindow: true });
 }
