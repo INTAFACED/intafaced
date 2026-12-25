@@ -1265,6 +1265,7 @@ test('look at the historical prices behind an active Home during the first minut
         const line = await slider.evaluate(el=>({visible: el.clientWidth>0, state:el.getAttribute('data-is'), dot:!!el.querySelector('.line-dot,.s-dot'),missing:el.matches('.scrub') ? el.querySelector('canvas')?.dataset.past !== 'yes' : !!el.querySelector('.line-why')}));
         console.log('CHART_PROBE '+JSON.stringify([device,t,line,events.splice(0)]));
         if(t===60000)report(proxy.cut(device+'_second_minute'));
+        if(t===120000)expect(line.visible && !line.missing,'An actual history line is drawn').toBe(true);
       }
       await checkHomeEquity(page, recordVenue, device, 'two minutes');
       for (const file of ['test-venue.log','host.log']) {
@@ -1283,7 +1284,12 @@ test('look at the historical prices behind an active Home during the first minut
       if (!phone) {
         await slider.press('ArrowLeft');
         await dwell(500);
-        console.log('SLIDER_PROBE '+JSON.stringify({phone, hasPast:await slider.getAttribute('data-is') === 'then', hasFigure: !!positiveCash((await page.locator('.hero-sum strong').innerText()).trim())}));
+        await expect(slider).toHaveAttribute('data-is','then');
+        await expect(page.locator('.hero-sum strong')).toHaveText(/^\$[1-9]\d{0,2}(?:,\d{3})*$/);
+        for(let i=0; i<3 && await slider.getAttribute('data-is') === 'then'; i++) await slider.press('ArrowRight');
+        await expect(slider).toHaveAttribute('data-is','now');
+        await checkHomeEquity(page, recordVenue, device, 'after leaving the history point');
+        console.log('SLIDER_PROBE '+JSON.stringify({hasPast:true, hasFigure:true, liveCentsRestored:true}));
       }
       report(proxy.cut());
     }finally{await ctx.close()}
