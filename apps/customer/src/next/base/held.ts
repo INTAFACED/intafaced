@@ -64,12 +64,24 @@ export function heldIn(
   return { market, coin: true, side: 'long', size, value, entry: cost, leverage: null, stop, target, read: stopsRead };
 }
 /** How much of it its stop closes. */
-export const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
+const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });
 /** A previous stop can still be drawn at its old price, but only a fresh read says what protects the position now. */
 export function currentStop(p: Position | Held): Cover {
   const read = 'read' in p ? p.read : p.guardsRead;
   if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
+}
+/** Only a confirmed partial stop makes the same price a change. An older price may still prefill the input. */
+export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
+  const previous = p?.[what]?.trigger;
+  const cover = p && what === 'stop' ? currentStop(p) : null;
+  // A coin's target is one of its orders: what is known of its stop says nothing about it.
+  const stale = !!previous && (what === 'stop' ? cover?.is === 'unread' : !p?.coin && p?.read !== 'known');
+  const part = cover?.is === 'part' ? cover : null;
+  const changed = !!price && (!previous || !!part || cmp(price, previous) !== 0);
+  const action =
+    changed || !previous ? 'Review' : stale ? `${what === 'stop' ? 'Stop' : 'Target'} not checked` : `Your ${what} stands here`;
+  return { part, changed, action, now: stale ? undefined : previous };
 }
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
 export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' | 'target', price: Dec): Draft {

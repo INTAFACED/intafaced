@@ -7,7 +7,7 @@ import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { aheadSays, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
+import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -891,23 +891,20 @@ function One({
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
-    now = stops ? p?.stop?.trigger : p?.target?.trigger,
     up = p?.side !== 'short',
     down = stops === up;
   const by = (share: number): Dec =>
       mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
     weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
     offer = useKept([stops, m?.id, !!mark, !!p, !!account], () => (mark && m ? by(stops ? Number(stopAway('0.05', weighs)) : 0.1) : ''));
-  const from = at ?? now ?? offer,
+  const from = at ?? p?.[what]?.trigger ?? offer,
     [text, set] = useState<string | null>(null),
     value = text ?? from,
     price = good(value);
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
-    cover = p && stops ? coverIn(p) : null,
-    /** Where it stands for a part, the same price is news: this one is for all of it. */ part = cover?.is === 'part' ? cover : null,
-    changed = !!price && (!now || !!part || cmp(price, now) !== 0),
+    { now, part, changed, action } = exitChange(p, what, price),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1043,7 +1040,7 @@ function One({
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {changed ? 'Review' : `Your ${what} stands here`}
+        {action}
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
