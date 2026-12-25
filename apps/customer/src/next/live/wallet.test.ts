@@ -11,6 +11,8 @@ const at = vi.hoisted(() => ({
   problem: null as string | null,
   /** The wallets that say no when they are asked. */
   no: new Set<object>(),
+  /** The wallets that were given a way to ask what lies on the chain. */
+  asks: new Set<object>(),
   choice: null as string | null,
   passkeyHere: false,
   address: null as string | null,
@@ -60,14 +62,17 @@ vi.mock('../../features/protocol/embedded-wallet/embedded-provider', () => ({
   },
 }));
 vi.mock('../../features/protocol/embedded-wallet/announced-wallet', () => ({
-  announcedWallet: (_provider: object, _wallet: object, _name: string, _client: unknown, rdns?: string) =>
-    rdns ? FIRST : at.opens ? OURS : null,
+  announcedWallet: (_provider: object, _wallet: object, _name: string, _client: unknown, rdns?: string, read?: unknown) => {
+    if (read) at.asks.add(rdns ? FIRST : OURS);
+    return rdns ? FIRST : at.opens ? OURS : null;
+  },
 }));
 
 beforeEach(() => {
   vi.resetModules();
   at.connect.mockClear();
   at.no.clear();
+  at.asks.clear();
   Object.assign(at, {
     user: 'TEST-user',
     said: null,
@@ -176,6 +181,8 @@ it('opens the second wallet at once, and keeps the first one in the list', async
   expect(at.held).toBe(OURS);
   expect(at.wallets).toEqual(expect.arrayContaining([OURS, FIRST]));
   expect([isOurs(OURS as never), isOurs(FIRST as never)]).toEqual([true, false]);
+  // without it Home says "Your wallet couldn't be read" to somebody who comes back with the first one
+  expect([...at.asks]).toEqual(expect.arrayContaining([OURS, FIRST]));
   // they go back to the first by their own choice, and this device remembers it
   expect(await use(FIRST as never)).toBe('used');
   expect(at.choice).toBe('com.intafaced.wallet.first');

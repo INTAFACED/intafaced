@@ -388,7 +388,7 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'test' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
     'turnkey',
   );
-  const protocolEnv = (stack) => {
+  const protocolEnv = (stack, testChain) => {
     const prev = { ...process.env };
     try {
       Object.assign(process.env, stack);
@@ -399,6 +399,7 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
         urlOf: (n) => `http://127.0.0.1/${n}`,
         PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
         UNUSED: 'http://127.0.0.1:1',
+        testChain,
         CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
         CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
       }).env();
@@ -412,6 +413,12 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
   assert.equal(beta.PROTOCOL_WALLET_NODE_URLS, undefined, 'no node without the live test network');
+  const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
+  assert.deepEqual(
+    JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
+    { 84532: 'http://127.0.0.1:8545' },
+    "a wallet that opens with a passkey is read on the stack's own TEST chain, where the play money lies",
+  );
   const live = protocolEnv({
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey',
     LOCAL_STACK_USER_VENUE: 'hl-testnet',
