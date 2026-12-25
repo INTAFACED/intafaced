@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKOUT, slotClaims, slotPorts } from './local-test-facts.mjs';
-import { JOURNEY_DIR, onlyReady, readyStack, realIo, refusal } from './journey-local.mjs';
+import { JOURNEY_DIR, onlyReady, playwrightCommand, readyStack, realIo, refusal } from './journey-local.mjs';
 import { stepsOf } from '../ci/journey-verdict.mjs';
 import { WORLD, declaredWorld, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
 
@@ -808,9 +808,7 @@ async function drive(opts, io) {
   const dir = newRunDir(label);
   const report = path.join(dir, 'report.json');
   const argv = [
-    'pnpm',
-    'exec',
-    'playwright',
+    ...playwrightCommand(),
     'test',
     '--config',
     CONFIG,
@@ -841,7 +839,7 @@ async function look(opts, io) {
   const label = `look${opts.path.replace(/[/?#=&]+/g, '-')}`;
   const dir = newRunDir(label);
   const report = path.join(dir, 'report.json');
-  const argv = ['pnpm', 'exec', 'playwright', 'test', '--config', LOOK_CONFIG, '--output', path.join(dir, 'results')];
+  const argv = [...playwrightCommand(), 'test', '--config', LOOK_CONFIG, '--output', path.join(dir, 'results')];
   const env = {
     VERIFY_LOOK_PATH: opts.path,
     VERIFY_LOOK_OUT: dir,
