@@ -123,22 +123,13 @@
       }
     },
     {
-      "files": ["apps/customer/src/features/money/contracts.ts"],
-      "rules": {
-        "garden/compose-only": [
-          "error",
-          { "names": ["BankRead", "BankWrite", "bankWriteForReview"], "spreads": ["bankReads", "bankWrites"] }
-        ]
-      }
-    },
-    {
-      "files": ["apps/customer/src/features/trade/screen/desk/OrderForm.tsx", "apps/customer/src/features/trade/screen/desk/EditOrder.tsx"],
+      "files": ["apps/customer/src/next/live/orders/**", "apps/customer/src/next/live/moves/**"],
       "rules": {
         "garden/no-random-request-key": ["error", { "anyRandomUUID": true }]
       }
     },
     {
-      "files": ["apps/customer/src/features/trade/screen/copybots/*.tsx"],
+      "files": ["apps/customer/src/next/ui/**/*.tsx"],
       "rules": {
         "garden/no-service-sentence": "error"
       }
