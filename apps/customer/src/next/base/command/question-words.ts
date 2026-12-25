@@ -112,6 +112,7 @@ export function questionOf(text: string): Question | null {
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .replace(/ß/g, 'ss')
+    .replace(/\b(today|yesterday)['’]s\b/g, '$1')
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9%]+/g, ' ')
     .trim();

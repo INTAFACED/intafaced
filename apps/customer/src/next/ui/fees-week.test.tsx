@@ -280,6 +280,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one 
   const value = { sums: partial<import('../plug/money.ts').Sums>({ fees: '-4.25' }), gaps: [], lines: [], more: false };
   act(() => activity.set(known(value)));
   expect(says().match(/\$[0-9.]+/g)).toEqual(['$4.25']);
+  type('How much were yesterday’s fees?');
+  expect(says()).toContain('yesterday');
+  expect(says().match(/\$[0-9.]+/g)).toEqual(['$4.25']);
   act(() => activity.set({ is: 'old', value, at: 1 }));
   expect(says()).not.toMatch(/\$[0-9]/);
   act(() =>
