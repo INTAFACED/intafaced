@@ -59,7 +59,7 @@ export function worstWindow(tapes: Tape[], from: number, until: number) {
     for (const state of states) {
       const { tape } = state;
       const { fills, bars, spec } = tape;
-      while (state.index < fills.length && fills[state.index]!.atMs < startMs) state.index++;
+      while ((fills[state.index]?.atMs ?? startMs) < startMs) state.index++;
       const first = fills[state.index];
       let size = first?.before ?? tape.current;
       if (size === ZERO && (!first || first.atMs >= endMs)) continue;
@@ -70,8 +70,8 @@ export function worstWindow(tapes: Tape[], from: number, until: number) {
       const open = size !== ZERO;
       let net = mul(size, sub(end.closePrice, start.openPrice), 'half-up');
       for (let j = state.index; j < fills.length; j++) {
-        const f = fills[j]!;
-        if (f.atMs >= endMs) break;
+        const f = fills[j];
+        if (!f || f.atMs >= endMs) break;
         if (size !== f.before || f.feeCoin !== 'USDC') continue windowLoop;
         const delta = signed(f);
         net = add(net, sub(mul(delta, sub(end.closePrice, f.price), 'half-up'), f.fee));
@@ -267,6 +267,8 @@ export async function buildScenarioFromAddress(args: {
   for (let i = 0; i < names.length; i += 3) {
     const batch = await Promise.allSettled(
       names.slice(i, i + 3).map(async (coin) => {
+        const spec = listedByCoin.get(coin);
+        if (!spec) throw new Error('Unlisted replay market');
         const bars = new Map<number, ReplayCandle>();
         const rows = await history.candles({
           coin,
@@ -292,7 +294,7 @@ export async function buildScenarioFromAddress(args: {
             bars.set(b.openMs, candle);
         }
         return {
-          spec: listedByCoin.get(coin)!,
+          spec,
           bars,
           fills: fills.filter((f) => f.coin === coin),
           current: currentPositions.get(coin)?.size ?? ZERO,
@@ -338,7 +340,9 @@ export async function buildScenarioFromAddress(args: {
     validCoins.push(spec);
     leadCandles.push({ symbol, candles: candles.filter((c) => c.openMs >= leadFromMs && c.openMs < startMs) });
     revealedCandles.push({ symbol, candles: candles.filter((c) => c.openMs >= startMs && c.openMs < endMs) });
-    t0OpenByCoin.set(spec.coin, bars.get(startMs)!.openPrice);
+    const start = bars.get(startMs);
+    if (!start) return unavailable('Opening prices are incomplete.');
+    t0OpenByCoin.set(spec.coin, start.openPrice);
   }
 
   // Fetch hourly funding rates only if [startMs, endMs] crosses an hour boundary.

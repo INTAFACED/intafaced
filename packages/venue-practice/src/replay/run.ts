@@ -957,7 +957,7 @@ export function buildReceipt(
   const lines: ReplayReceiptLine[] = [];
   let sumA = ZERO;
   let sumB = ZERO;
-  function line(key: string, label: string, detail: string, a: Amount, b: Amount) {
+  function line({ key, label, detail }: Pick<ReplayReceiptLine, 'key' | 'label' | 'detail'>, a: Amount, b: Amount) {
     const centsA = roundToCent(a);
     const centsB = roundToCent(b);
     sumA = add(sumA, centsA);
@@ -968,25 +968,26 @@ export function buildReceipt(
   const b = changed.breakdown;
   if (a.pricePnl !== ZERO || b.pricePnl !== ZERO || (a.liquidationPnl === ZERO && b.liquidationPnl === ZERO)) {
     line(
-      'price',
-      'Price & exit',
-      [byMarket, legs(baseline, changed, false)].filter(Boolean).join(' · ') || 'Change since the opening mark',
+      {
+        key: 'price',
+        label: 'Price & exit',
+        detail: [byMarket, legs(baseline, changed, false)].filter(Boolean).join(' · ') || 'Change since the opening mark',
+      },
       a.pricePnl,
       b.pricePnl,
     );
   }
   if (a.liquidationPnl !== ZERO || b.liquidationPnl !== ZERO || legs(baseline, changed, true)) {
     line(
-      'liquidation',
-      'Liquidation',
-      legs(baseline, changed, true) || 'Forced close since the opening mark',
+      { key: 'liquidation', label: 'Liquidation', detail: legs(baseline, changed, true) || 'Forced close since the opening mark' },
       a.liquidationPnl,
       b.liquidationPnl,
     );
   }
-  if (a.feesTotal !== ZERO || b.feesTotal !== ZERO) line('fees', 'Trading fees', 'Fees on simulated fills', a.feesTotal, b.feesTotal);
+  if (a.feesTotal !== ZERO || b.feesTotal !== ZERO)
+    line({ key: 'fees', label: 'Trading fees', detail: 'Fees on simulated fills' }, a.feesTotal, b.feesTotal);
   if (a.fundingTotal !== ZERO || b.fundingTotal !== ZERO)
-    line('funding', 'Funding', 'Hourly payments on positions still open', a.fundingTotal, b.fundingTotal);
+    line({ key: 'funding', label: 'Funding', detail: 'Hourly payments on positions still open' }, a.fundingTotal, b.fundingTotal);
 
   // Subtract the same rounded cells a person sees. Each column starts and ends at displayed equity.
   const displayedChange = (o: ReplayFutureOutcome) => sub(roundToCent(o.endEquity), roundToCent(o.startEquity));

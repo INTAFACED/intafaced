@@ -16,13 +16,15 @@ const PUBLIC = '0x1234567890abcdef1234567890abcdef12345678';
 
 describe('ten-minute twin-future replay', () => {
   // Catches: a valid headline masking a one-cent error in a row or a displayed column.
-  it('subtracts the displayed cells and discloses the remainder in each column', async () => {
-    const scenario = buildRecordedScenarios()[0]!;
-    const { baseline } = await runTwinFutures(scenario, null);
+  it('subtracts the displayed cells and discloses the remainder in each column', () => {
     const side = (price: string, fee: string) => {
       const change = add(a(price), a(fee));
       return {
-        ...baseline,
+        label: 'Rounding example',
+        refused: null,
+        endPositions: [],
+        events: [],
+        frames: [],
         startEquity: a('10814965.60'),
         endEquity: add(a('10814965.60'), change),
         change,
