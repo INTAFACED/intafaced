@@ -28,6 +28,7 @@ import {
   closeHalf,
   expectFront,
   fillTicket,
+  numbersIn,
   openWallet,
   positionsShown,
   readyToTrade,
@@ -162,7 +163,6 @@ async function buildAndServeMinifiedCustomer() {
   let totalJsBytes = 0;
   let totalJsLines = 0;
   let totalCssBytes = 0;
-  const jsStats = [];
   for (const name of assetFiles) {
     const file = path.join(assetsDir, name);
     const buf = fs.readFileSync(file);
@@ -170,7 +170,6 @@ async function buildAndServeMinifiedCustomer() {
       const lines = buf.toString('utf8').split('\n').length;
       totalJsBytes += buf.length;
       totalJsLines += lines;
-      jsStats.push({ name, bytes: buf.length, lines, bytesPerLine: Math.round(buf.length / Math.max(1, lines)) });
     } else if (name.endsWith('.css')) {
       totalCssBytes += buf.length;
     }
@@ -216,18 +215,15 @@ async function buildAndServeMinifiedCustomer() {
   const diskBytes = fs.readFileSync(path.join(MIN_DIST, entryPath.slice(1)));
   expect(decoded.equals(diskBytes), 'served JS bytes match minified build on disk').toBe(true);
 
-  jsStats.sort((a, b) => b.bytes - a.bytes);
   console.log(
     'WIRE_BUILD_SUMMARY ' +
       JSON.stringify({
         buildMs,
-        distDir: MIN_DIST,
         jsFileCount: jsFiles.length,
         totalJsBytes,
         totalCssBytes,
         avgBytesPerLine: Math.round(avgBytesPerLine),
-        servedEntry: { path: entryPath, encoding: rawEntry.encoding, wireBytes: rawEntry.wireBytes, rawBytes: diskBytes.length },
-        largestJs: jsStats.slice(0, 8),
+        servedEntry: { brotli: rawEntry.encoding === 'br', wireBytes: rawEntry.wireBytes, rawBytes: diskBytes.length },
       }),
   );
 }
@@ -332,19 +328,16 @@ async function seedActiveAccountOffline(owner, userId) {
     venueRecord(owner, '/balances'),
   ]);
   expect(livePositions.value.length, 'practice-test loaded all 7 open positions').toBe(7);
+  expect(toUnits(liveSummary.value.equity)).toBeGreaterThan(0n);
+  expect(liveOrders.value.length, 'seeded orders and exits').toBe(16);
+  expect(liveBalances.value.length, 'seeded balances').toBe(14);
 
   console.log(
     'WIRE_SEED_SUMMARY ' +
       JSON.stringify({
         seedMs,
-        owner,
-        chainId: info.chainId,
-        venueId: info.id,
         actionsSent: out.sent,
         actionsRefused: out.refused,
-        seededWorth: Number(out.worth.toFixed(2)),
-        liveEquity: liveSummary.value.equity,
-        liveFree: liveSummary.value.free,
         livePositions: livePositions.value.length,
         liveOpenOrders: liveOrders.value.length,
         liveBalances: liveBalances.value.length,
@@ -394,48 +387,17 @@ function createWsFrameParser(onFrame) {
   };
 }
 
-function classifyUrl(rawUrl) {
-  let pathname = rawUrl;
-  let searchParams = null;
-  try {
-    const parsed = new URL(rawUrl, 'http://proxy.invalid');
-    pathname = parsed.pathname;
-    searchParams = parsed.searchParams;
-  } catch {
-    /* keep raw pathname */
-  }
-  let category = 'static';
-  if (/\.(woff2?|ttf|otf)$/i.test(pathname)) category = 'fonts';
-  else if (pathname.startsWith('/coins/')) category = 'coins';
-  else if (pathname.startsWith('/api/')) category = 'api';
-
-  let key = pathname;
-  if (pathname === '/api/v1/venue/candles' && searchParams?.get('interval')) {
-    key = `${pathname}?interval=${searchParams.get('interval')}`;
-  } else if (pathname === '/api/v1/venue/batch' && searchParams?.get('asks')) {
-    const asks = searchParams.get('asks').split(',').length;
-    key = `${pathname}(${asks} asks)`;
-  }
-  return { category, key };
-}
-
-function headerWireBytes(firstLine, rawHeaders) {
-  let bytes = Buffer.byteLength(firstLine) + 2;
-  for (let i = 0; i < rawHeaders.length; i += 2) {
-    bytes += Buffer.byteLength(rawHeaders[i]) + 2 + Buffer.byteLength(rawHeaders[i + 1]) + 2;
-  }
-  return bytes + 2;
-}
-
 // Only fixed route names reach the log. Never print an ask, an input, a validator or an answer.
 const togetherRoutes = new Set(
   `account-history account-mode account-summary adl-disclosure agent-accounts agents arrivals balances best-prices book builder-fees
   candles convert/history convert/pairs deleverages departures deposit-routes deposits eligible-instruments fee-tier fees fills
   funding-history funding-payments gated-list insurance-fund isolated-margin leverage liquidation liquidation-alerts liquidations
   market-margin market-states markets orders orders/by-client-id orders/history orders/open orders/record own-moves position-mode
-  positions protection-agent protections risk-limits scheduled-cancel session settlements spot-agent spot-orders staking staking-account
+  positions protection-agent protection-agent/prepare protections risk-limits scheduled-cancel session session/start settlements
+  prepare submit preview spot-agent spot-orders staking staking-account batch builder-fee-approval
   statements status sub-accounts tickers trades vault-holdings vaults withdrawals withdrawal-terms
-  accountControls.getState accountCopy.books accountCopy.get accountLook.books bots.recurring.list entryExits.list riskAlerts.list
+  accountControls.getState accountCopy.books accountCopy.get accountCopy.read accountLook.books accountLook.read bots.recurring.list
+  coolDown.get dailyLoss.get tradeLimit.get entryExits.list riskAlerts.list riskAlerts.get autoTopUp.get
   venueOrderLabels.list venueOwnActions.list venueReview.positions`.split(/\s+/),
 );
 
@@ -463,42 +425,47 @@ function countTogether(stats, rawUrl, encoding, chunks) {
   }
 }
 
-async function startWireProxy() {
-  const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 64 });
-  const liveSockets = new Set();
-  let closedBytesRead = 0;
-  let closedBytesWritten = 0;
+// A closed vocabulary for both sides of the comparison. Unknown paths still count, under a fixed alias.
+// No method, filename, query string, input, account, address or credential is copied into the report.
+const publicPaths = new Map([
+  ['/', 'index'],
+  ['/home', 'home'],
+  ['/trade/futures', 'desk'],
+  ['/api/v1/together', 'together'],
+  ['/api/notify/alerts', 'alerts'],
+  ['/api/notify/trpc/notify.alerts', 'alerts'],
+  ['/api/notify/trpc/notify.alertTriggers', 'alert-triggers'],
+  ['/api/notify/trpc/notify.alertQuota', 'alert-quota'],
+  ['/api/notify/trpc/notify.watchlistAlerts', 'watchlist-alerts'],
+]);
+for (const route of togetherRoutes) {
+  publicPaths.set((route.includes('.') ? '/api/trade/trpc/' : '/api/v1/venue/') + route, route);
+}
+function endpoint(url) {
+  const path = url.split('?')[0];
+  const known = publicPaths.get(path);
+  if (path.startsWith('/api/')) {
+    if (known) return ['api', known];
+    if (path.startsWith('/api/trade/trpc/')) return ['api', 'trade-other'];
+    if (path.startsWith('/api/v1/venue/')) return ['api', 'venue-other'];
+    if (path.startsWith('/api/notify/')) return ['api', 'notify-other'];
+    return ['api', 'api-other'];
+  }
+  if (path.startsWith('/coins/')) return ['coins', 'coins'];
+  if (/\.(woff2?|ttf|otf)$/i.test(path)) return ['fonts', 'fonts'];
+  if (path.endsWith('.js')) return ['static', 'javascript'];
+  if (path.endsWith('.css')) return ['static', 'styles'];
+  return ['static', known ?? 'static-other'];
+}
 
-  const totalTcpSent = () => {
-    let sum = closedBytesRead;
-    for (const sock of liveSockets) sum += sock.bytesRead;
-    return sum;
-  };
-  const totalTcpRecv = () => {
-    let sum = closedBytesWritten;
-    for (const sock of liveSockets) sum += sock.bytesWritten;
-    return sum;
-  };
-
-  let phase = null;
-  const freshPhase = () => ({
-    startedAt: Date.now(),
-    baseSent: totalTcpSent(),
-    baseRecv: totalTcpRecv(),
-    http: {
-      total: 0,
-      static: 0,
-      api: 0,
-      coins: 0,
-      fonts: 0,
-    },
-    categories: {
-      static: { count: 0, wireBytes: 0 },
-      api: { count: 0, wireBytes: 0 },
-      coins: { count: 0, wireBytes: 0 },
-      fonts: { count: 0, wireBytes: 0 },
-    },
+function freshPhase(name, startedAt) {
+  return {
+    name,
+    startedAt,
+    http: { total: 0, static: 0, api: 0, coins: 0, fonts: 0 },
+    upgrades: 0,
     endpoints: new Map(),
+    together: { routes: new Map(), unreadableBatches: 0 },
     ws: {
       connectionsOpened: 0,
       deflateNegotiated: 0,
@@ -511,34 +478,147 @@ async function startWireProxy() {
       opcodesSent: {},
       opcodesRecv: {},
     },
-  });
-  phase = freshPhase();
-
-  const recordHttp = ({ method, rawUrl, status, encoding, reqBytes, resBytes }) => {
-    const p = phase;
-    const { category, key } = classifyUrl(rawUrl);
-    const wireBytes = reqBytes + resBytes;
-    p.http.total += 1;
-    p.http[category] += 1;
-    p.categories[category].count += 1;
-    p.categories[category].wireBytes += wireBytes;
-    const epKey = `${method} ${key}`;
-    let ep = p.endpoints.get(epKey);
-    if (!ep) {
-      ep = { endpoint: epKey, category, count: 0, wireBytes: 0, reqBytes: 0, resBytes: 0, statuses: new Set(), encodings: new Set() };
-      p.endpoints.set(epKey, ep);
-    }
-    ep.count += 1;
-    ep.wireBytes += wireBytes;
-    ep.reqBytes += reqBytes;
-    ep.resBytes += resBytes;
-    ep.statuses.add(status);
-    ep.encodings.add(encoding || 'none');
   };
+}
 
+function reportTogether({ name, together: { routes, unreadableBatches } }) {
+  const rows = [...routes]
+    .sort((a, b) => b[1].pieceBytes - a[1].pieceBytes)
+    .map(([route, r]) => [route, r.count, r.notModified, r.notModified / r.count, r.bodyBytes, r.pieceBytes, r.missing]);
+  console.log(
+    'WIRE_TOGETHER_JSON ' +
+      JSON.stringify({
+        session: name,
+        unreadableBatches,
+        columns: ['route', 'count', '304', '304Ratio', 'uncompressedBodyBytes', 'uncompressedPieceBytes', 'missing'],
+        rows,
+      }),
+  );
+}
+
+// Chromium uses HTTP/1.1 here, with one outstanding request per browser socket. Count requests on arrival.
+// Settle each socket at response finish, close and every phase boundary. A response spanning two phases
+// therefore has one request but contributes actual bytes to both, including headers and chunk framing.
+// The upgraded socket keeps its alias for its entire life, including both handshakes and every frame.
+function measure(first) {
+  const started = Date.now();
+  const sockets = new Map();
+  let phase = freshPhase(first, started);
+  let closedSent = 0,
+    closedRecv = 0,
+    requests = 0;
+  const totals = { tcpSentBytes: 0, tcpRecvBytes: 0, requestCount: 0, durationMs: 0 };
+  function row(alias) {
+    if (!phase.endpoints.has(alias)) phase.endpoints.set(alias, { count: 0, sent: 0, recv: 0 });
+    return phase.endpoints.get(alias);
+  }
+  function settle(sock, cursor) {
+    const sent = sock.bytesRead - cursor.sent;
+    const recv = sock.bytesWritten - cursor.recv;
+    if (!sent && !recv) return;
+    const entry = row(cursor.alias);
+    entry.sent += sent;
+    entry.recv += recv;
+    cursor.sent = sock.bytesRead;
+    cursor.recv = sock.bytesWritten;
+  }
+  return {
+    get phase() {
+      return phase;
+    },
+    watch(sock) {
+      const cursor = { sent: 0, recv: 0, alias: 'transport' };
+      sockets.set(sock, cursor);
+      sock.on('close', () => {
+        if (phase) settle(sock, cursor);
+        closedSent += sock.bytesRead;
+        closedRecv += sock.bytesWritten;
+        sockets.delete(sock);
+      });
+    },
+    request(req, res) {
+      const cursor = sockets.get(req.socket);
+      if (!cursor) return null;
+      if (res) {
+        const [category, alias] = endpoint(req.url);
+        cursor.alias = alias;
+        phase.http.total += 1;
+        phase.http[category] += 1;
+        const sock = req.socket;
+        res.once('finish', () => {
+          if (phase) settle(sock, cursor);
+          cursor.alias = 'transport';
+        });
+      } else {
+        cursor.alias = req.url.split('?')[0] === '/ws/stream' ? 'market-stream' : 'socket-other';
+        phase.upgrades += 1;
+      }
+      row(cursor.alias).count += 1;
+      requests += 1;
+      return this;
+    },
+    cut(next) {
+      const ended = Date.now();
+      let sent = closedSent,
+        recv = closedRecv;
+      for (const [sock, cursor] of sockets) {
+        settle(sock, cursor);
+        sent += sock.bytesRead;
+        recv += sock.bytesWritten;
+      }
+      const current = phase;
+      phase = next ? freshPhase(next, ended) : null;
+      const { name, http, ws, upgrades, endpoints } = current;
+      const durationMs = ended - current.startedAt;
+      const tcpSentBytes = sent - totals.tcpSentBytes,
+        tcpRecvBytes = recv - totals.tcpRecvBytes;
+      const requestCount = http.total + upgrades;
+      const rows = [...endpoints].map(([alias, e]) => [alias, e.count, e.sent, e.recv]).sort((a, b) => b[2] + b[3] - a[2] - a[3]);
+      const sum = (i) => rows.reduce((n, r) => n + r[i], 0);
+      expect([sum(1), sum(2), sum(3)], 'All endpoint counts and bytes reconcile with the browser sockets').toEqual([
+        requestCount,
+        tcpSentBytes,
+        tcpRecvBytes,
+      ]);
+      totals.tcpSentBytes += tcpSentBytes;
+      totals.tcpRecvBytes += tcpRecvBytes;
+      totals.requestCount += requestCount;
+      totals.durationMs += durationMs;
+      expect(totals, 'Contiguous phases reconcile with the whole device run').toEqual({
+        tcpSentBytes: sent,
+        tcpRecvBytes: recv,
+        requestCount: requests,
+        durationMs: ended - started,
+      });
+      console.log(
+        'WIRE_ENDPOINTS ' + JSON.stringify({ phase: name, columns: ['alias', 'requests', 'tcpSentBytes', 'tcpRecvBytes'], rows }),
+      );
+      reportTogether(current);
+      return {
+        phase: name,
+        durationMs,
+        tcpSentBytes,
+        tcpRecvBytes,
+        tcpTotalBytes: tcpSentBytes + tcpRecvBytes,
+        requestCount,
+        httpRequests: http,
+        upgradeRequests: upgrades,
+        wsFramesSent: ws.framesSent,
+        wsFramesRecv: ws.framesRecv,
+        wsTcpSentBytes: ws.tcpSentBytes,
+        wsTcpRecvBytes: ws.tcpRecvBytes,
+        ws,
+      };
+    },
+  };
+}
+
+async function startWireProxy() {
+  const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 64 });
+  const liveSockets = new Set();
+  let meter = null;
   const server = http.createServer((req, res) => {
-    const reqHeaderBytes = headerWireBytes(`${req.method} ${req.url} HTTP/${req.httpVersion}`, req.rawHeaders);
-    let reqBodyBytes = 0;
+    const device = meter?.request(req, res);
     const reqHeaders = {};
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const k = req.rawHeaders[i];
@@ -554,7 +634,6 @@ async function startWireProxy() {
       { host: '127.0.0.1', port: CUSTOMER_PORT, method: req.method, path: req.url, headers: reqHeaders, agent: upstreamAgent },
       (ur) => {
         const status = ur.statusCode ?? 502;
-        const resHeaderBytes = headerWireBytes(`HTTP/${ur.httpVersion} ${status} ${ur.statusMessage ?? ''}`, ur.rawHeaders);
         const resHeaders = {};
         let encoding = 'none';
         for (let i = 0; i < ur.rawHeaders.length; i += 2) {
@@ -567,31 +646,14 @@ async function startWireProxy() {
           else if (Array.isArray(resHeaders[k])) resHeaders[k].push(v);
           else resHeaders[k] = [resHeaders[k], v];
         }
-        const together = status === 200 && req.url.startsWith('/api/v1/together?') ? phase.together : null;
-        const chunks = together ? [] : null;
-        let resBodyBytes = 0;
-        let recorded = false;
-        const finish = () => {
-          if (recorded) return;
-          recorded = true;
-          recordHttp({
-            method: req.method,
-            rawUrl: req.url,
-            status,
-            encoding,
-            reqBytes: reqHeaderBytes + reqBodyBytes,
-            resBytes: resHeaderBytes + resBodyBytes,
+        if (device && status === 200 && req.url.startsWith('/api/v1/together?')) {
+          const chunks = [];
+          ur.on('data', (chunk) => chunks.push(chunk));
+          // Logical pieces belong to the phase in which the complete answer arrived.
+          ur.on('end', () => {
+            if (device.phase) countTogether(device.phase.together, req.url, encoding, chunks);
           });
-        };
-        ur.on('data', (chunk) => {
-          resBodyBytes += chunk.length;
-          chunks?.push(chunk);
-        });
-        ur.on('end', () => {
-          finish();
-          if (together) countTogether(together, req.url, encoding, chunks);
-        });
-        ur.on('close', finish);
+        }
         if (!res.headersSent) res.writeHead(status, resHeaders);
         ur.pipe(res);
       },
@@ -606,9 +668,6 @@ async function startWireProxy() {
         res.destroy();
       }
     });
-    req.on('data', (chunk) => {
-      reqBodyBytes += chunk.length;
-    });
     res.on('close', () => {
       if (!res.writableEnded) up.destroy();
     });
@@ -617,14 +676,14 @@ async function startWireProxy() {
 
   server.on('connection', (sock) => {
     liveSockets.add(sock);
-    sock.on('close', () => {
-      closedBytesRead += sock.bytesRead;
-      closedBytesWritten += sock.bytesWritten;
-      liveSockets.delete(sock);
-    });
+    meter?.watch(sock);
+    sock.on('close', () => liveSockets.delete(sock));
   });
 
   server.on('upgrade', (req, clientSocket, head) => {
+    const device = meter?.request(req);
+    const unmeasured = freshPhase(null, 0).ws;
+    const stream = () => device?.phase?.ws ?? unmeasured;
     const upSocket = net.connect({ host: '127.0.0.1', port: CUSTOMER_PORT });
     const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
@@ -635,7 +694,7 @@ async function startWireProxy() {
     const upgradeReq = Buffer.from(`${lines.join('\r\n')}\r\n\r\n`);
 
     const onFrame = (dir) => (frame) => {
-      const ws = phase.ws;
+      const ws = stream();
       const opName = WS_OPCODES[frame.opcode] ?? `op_${frame.opcode}`;
       if (dir === 'sent') {
         ws.framesSent += 1;
@@ -655,7 +714,7 @@ async function startWireProxy() {
 
     const onUpData = (chunk) => {
       if (upgraded) {
-        phase.ws.tcpRecvBytes += chunk.length;
+        stream().tcpRecvBytes += chunk.length;
         recvParser.push(chunk);
         return;
       }
@@ -673,20 +732,20 @@ async function startWireProxy() {
         return;
       }
       upgraded = true;
-      phase.ws.connectionsOpened += 1;
-      if (/sec-websocket-extensions:[^\r\n]*permessage-deflate/i.test(headText)) phase.ws.deflateNegotiated += 1;
+      stream().connectionsOpened += 1;
+      if (/sec-websocket-extensions:[^\r\n]*permessage-deflate/i.test(headText)) stream().deflateNegotiated += 1;
       if (rest.length) {
-        phase.ws.tcpRecvBytes += rest.length;
+        stream().tcpRecvBytes += rest.length;
         recvParser.push(rest);
         clientSocket.write(rest);
       }
       if (head.length) {
-        phase.ws.tcpSentBytes += head.length;
+        stream().tcpSentBytes += head.length;
         sentParser.push(head);
         upSocket.write(head);
       }
       clientSocket.on('data', (c) => {
-        phase.ws.tcpSentBytes += c.length;
+        stream().tcpSentBytes += c.length;
         sentParser.push(c);
       });
       clientSocket.pipe(upSocket);
@@ -707,73 +766,17 @@ async function startWireProxy() {
   });
   return {
     host: `127.0.0.1:${server.address().port}`,
-    reset(session) {
-      phase = freshPhase();
-      if (session) phase.together = { session, routes: new Map(), unreadableBatches: 0 };
+    begin(name) {
+      if (meter) throw new Error('The previous device is still being measured');
+      meter = measure(name);
     },
-    capture() {
-      const p = phase;
-      const durationMs = Date.now() - p.startedAt;
-      const tcpSentBytes = totalTcpSent() - p.baseSent;
-      const tcpRecvBytes = totalTcpRecv() - p.baseRecv;
-      if (p.together) {
-        const { session, routes, unreadableBatches } = p.together;
-        const rows = [...routes]
-          .sort((a, b) => b[1].pieceBytes - a[1].pieceBytes)
-          .map(([route, r]) => [route, r.count, r.notModified, r.notModified / r.count, r.bodyBytes, r.pieceBytes, r.missing]);
-        console.log(
-          'WIRE_TOGETHER_JSON ' +
-            JSON.stringify({
-              session,
-              unreadableBatches,
-              columns: ['route', 'count', '304', '304Ratio', 'uncompressedBodyBytes', 'uncompressedPieceBytes', 'missing'],
-              rows,
-            }),
-        );
-      }
-      const allEndpoints = [...p.endpoints.values()].map((ep) => ({
-        endpoint: ep.endpoint,
-        category: ep.category,
-        count: ep.count,
-        wireBytes: ep.wireBytes,
-        avgBytes: Math.round(ep.wireBytes / Math.max(1, ep.count)),
-        status: [...ep.statuses].sort((a, b) => a - b),
-        contentEncoding: [...ep.encodings].sort(),
-      }));
-      const topByWireBytes = [...allEndpoints].sort((a, b) => b.wireBytes - a.wireBytes).slice(0, 15);
-      const topByRequestCount = [...allEndpoints].sort((a, b) => b.count - a.count || b.wireBytes - a.wireBytes).slice(0, 15);
-      return {
-        durationMs,
-        tcpSentBytes,
-        tcpRecvBytes,
-        tcpTotalBytes: tcpSentBytes + tcpRecvBytes,
-        httpRequests: { ...p.http },
-        httpCategories: {
-          static: { ...p.categories.static },
-          api: { ...p.categories.api },
-          coins: { ...p.categories.coins },
-          fonts: { ...p.categories.fonts },
-        },
-        wsFramesSent: p.ws.framesSent,
-        wsFramesRecv: p.ws.framesRecv,
-        wsTcpSentBytes: p.ws.tcpSentBytes,
-        wsTcpRecvBytes: p.ws.tcpRecvBytes,
-        ws: {
-          connectionsOpened: p.ws.connectionsOpened,
-          deflateNegotiated: p.ws.deflateNegotiated,
-          compressedFramesSent: p.ws.compressedFramesSent,
-          compressedFramesRecv: p.ws.compressedFramesRecv,
-          opcodesSent: { ...p.ws.opcodesSent },
-          opcodesRecv: { ...p.ws.opcodesRecv },
-        },
-        topByWireBytes,
-        topByRequestCount,
-      };
+    cut(next) {
+      const finished = meter.cut(next);
+      if (!next) meter = null;
+      return finished;
     },
-    snapshot(name, extra = {}, measured = this.capture()) {
-      const result = { phase: name, ...measured, ...extra };
-      console.log('WIRE_SCOREBOARD ' + JSON.stringify(result));
-      return result;
+    get startedAt() {
+      return meter.phase.startedAt;
     },
     async close() {
       for (const sock of liveSockets) sock.destroy();
@@ -820,14 +823,12 @@ async function prepareBenchContext(browser, { viewport, authCookies, privateKey,
   };
   page.on('pageerror', (error) => {
     const where = error.stack?.match(/:(\d+:\d+)\)?$/m)?.[1];
-    report(`pageerror ${error.name} at ${where ?? 'unknown location'}`);
+    report(`pageerror at ${where ?? 'unknown location'}`);
   });
   page.on('response', (response) => {
     if (response.request().method() !== 'POST' || response.ok()) return;
-    const { pathname } = new URL(response.url());
-    const route =
-      /^\/api\/(?:v1\/venue\/(?:session\/start|protection-agent\/prepare|prepare|submit)|protocol\/trpc\/venueWallet\.(?:challenge|open))$/;
-    report(`POST ${route.test(pathname) ? pathname : 'other'} returned ${response.status()}`);
+    const [, alias] = endpoint(new URL(response.url()).pathname);
+    report(`POST ${alias} returned ${response.status()}`);
   });
   const wallet = await installTestWallet(page, { privateKey, chainId });
   // Pre-authorise the TEST wallet in Node and remember its rdns in sessionStorage before any proxy traffic,
@@ -873,7 +874,7 @@ function positiveCash(text) {
 // also verify that the visible digits agree with them. Re-read both sides on every attempt.
 async function checkDeskEquity(page, recordVenue, tag) {
   let sample;
-  const mismatch = async () => {
+  const matchesVenue = async () => {
     const [top, sides, summary, footer] = await Promise.all([
       accountShown(page),
       sidesShown(page),
@@ -889,9 +890,9 @@ async function checkDeskEquity(page, recordVenue, tag) {
       shown.total !== null &&
       sameDecimal(shown.total, summary.total);
     sample = { ...shown, live, matches };
-    return live && matches ? null : { shown, summary, live };
+    return live && matches;
   };
-  await expect.poll(mismatch, { timeout: 30_000, message: `Mac Desk matches the exchange at ${tag}` }).toBeNull();
+  await expect.poll(matchesVenue, { timeout: 30_000, message: `Mac Desk matches the exchange at ${tag}` }).toBe(true);
   return sample;
 }
 
@@ -952,12 +953,12 @@ async function phoneHeadline(page) {
 
 // Home can show just the trading account until all holdings have been read.
 // Compare its labelled figure to the cent, rounded half up, without a floating-point tolerance.
-async function checkPhoneEquity(page, recordVenue, tag) {
+async function checkHomeEquity(page, recordVenue, device, tag) {
   let sample;
-  const mismatch = async () => {
+  const matchesVenue = async () => {
     const [heading, shown, summary] = await Promise.all([
-      page.locator('.t-head h1').innerText(),
-      phoneHeadline(page),
+      page.locator(device === 'phone' ? '.t-head h1' : '.hero-sum h2').innerText(),
+      device === 'phone' ? phoneHeadline(page) : page.locator('.hero-sum strong').innerText(),
       venueTotals(recordVenue),
     ]);
     const expected = heading === 'In your trading account' ? summary.equity : summary.total;
@@ -965,10 +966,10 @@ async function checkPhoneEquity(page, recordVenue, tag) {
     const cents = (toUnits(expected) + cent / 2n) / cent;
     const matches =
       /^(Everything you have|What could be read|In your trading account)$/.test(heading) && positiveCash(shown) === cents * cent;
-    sample = { heading, equity: shown, matches };
-    return matches ? null : { heading, shown, summary };
+    sample = { matches };
+    return matches;
   };
-  await expect.poll(mismatch, { timeout: 30_000, message: `Phone Home matches the exchange at ${tag}` }).toBeNull();
+  await expect.poll(matchesVenue, { timeout: 30_000, message: `${device} Home matches the exchange at ${tag}` }).toBe(true);
   return sample;
 }
 
@@ -1055,8 +1056,7 @@ async function selectSpan(sheet, name) {
 }
 
 async function sleepUntil(deadlineMs) {
-  const left = deadlineMs - Date.now();
-  if (left > 0) await dwell(left);
+  while (Date.now() < deadlineMs) await dwell(deadlineMs - Date.now());
 }
 
 async function tryStep(log, label, fn) {
@@ -1065,16 +1065,70 @@ async function tryStep(log, label, fn) {
     log.completed.push(label);
     return true;
   } catch (err) {
-    const msg = err instanceof Error ? err.message.split('\n')[0] : String(err);
-    log.failed.push({ label, error: msg });
-    console.warn(`[wire-bench] step "${label}" failed: ${msg}`);
+    const reason = err?.name === 'TimeoutError' ? 'timeout' : err?.matcherResult ? 'assertion' : 'step error';
+    const line = err?.stack?.match(/next-wire-bench\.pw\.mjs:(\d+):/)?.[1];
+    log.failed.push({ label, reason, line });
+    console.warn(`[wire-bench] step "${label}" failed: ${reason} at line ${line ?? 'unknown'}`);
     return false;
   }
 }
 
-function sumTour(phases) {
+// Both device runs start and end with the same seven positions. Compare the exact venue sizes,
+// and the rows as shown: the desk shows base quantity, the phone shows ticker and direction.
+async function checkPositions(page, recordVenue, phone) {
+  await expect
+    .poll(
+      async () => {
+        const positions = await recordVenue('/positions');
+        if (
+          positions.length !== BENCH_DESK.length ||
+          !BENCH_DESK.every(({ coin, side, size }) =>
+            positions.some(
+              (p) => p.symbol === `${coin}-PERP` && p.side === (side === 'buy' ? 'long' : 'short') && sameDecimal(p.size, String(size)),
+            ),
+          )
+        )
+          return false;
+        const shown = phone
+          ? await page.locator('.trades .ln-row.trade').evaluateAll((rows) =>
+              rows.map((row) => ({
+                market: row.querySelector('.ln b')?.firstChild?.textContent?.trim(),
+                side: row.querySelector('.ln small span')?.textContent?.trim().toLowerCase(),
+              })),
+            )
+          : await positionsShown(page);
+        return (
+          Array.isArray(shown) &&
+          shown.length === positions.length &&
+          positions.every((p) => {
+            const market = p.symbol.split(':').at(-1);
+            return shown.some(
+              (row) =>
+                row.market?.replace(/[▲▼].*$/, '-PERP') === (phone ? market.replace(/-PERP$/, '') : market) &&
+                row.side === p.side &&
+                (phone || (row.size != null && sameDecimal(row.size, p.size) && row.entry != null && sameDecimal(row.entry, p.entryPrice))),
+            );
+          })
+        );
+      },
+      { timeout: 30_000, message: 'All seven seeded positions match the venue' },
+    )
+    .toBe(true);
+}
+
+function report(measured, extra = {}) {
+  const result = { ...measured, ...extra };
+  console.log('WIRE_SCOREBOARD ' + JSON.stringify(result));
+  return result;
+}
+
+function sumPhases(name, phases) {
   const sum = (k) => phases.reduce((acc, p) => acc + (p[k] ?? 0), 0);
   return {
+    phase: name,
+    parts: phases.map((p) => p.phase),
+    requestCount: sum('requestCount'),
+    upgradeRequests: sum('upgradeRequests'),
     durationMs: sum('durationMs'),
     tcpSentBytes: sum('tcpSentBytes'),
     tcpRecvBytes: sum('tcpRecvBytes'),
@@ -1168,9 +1222,24 @@ test.afterAll(async () => {
 
 // ── Benchmark ──
 
-test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393x852)', async ({ browser }) => {
+test('cold Home through 600 seconds of trading on Mac (1440x900) and Phone (393x852)', async ({ browser }) => {
   test.setTimeout(2_100_000);
   const { listed, owner, privateKey, chainId } = benchState;
+  expect(browser.browserType().name(), 'The socket routing rule requires Chromium').toBe('chromium');
+  console.log(
+    'WIRE_INPUTS ' +
+      JSON.stringify({
+        browser: 'chromium',
+        mac: [1440, 900],
+        phone: [393, 852],
+        phoneTouch: true,
+        phoneScale: 3,
+        historyDays: DAYS,
+        tradingMs: SESSION_DURATION_MS,
+        coldCache: true,
+        signedIn: true,
+      }),
+  );
   const scoreboard = {};
   const recordVenue = async (p) => (await venueRecord(owner, p)).value;
   const ltcLong = async (size) =>
@@ -1189,69 +1258,14 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   const macPage = mac.page;
 
   try {
-    // 1. Mac Cold Open Home (empty cache -> /home -> live equity + 5s post-open settle for Times.wake() & ahead('desk'))
-    proxy.reset();
+    // Start before the first navigation in the fresh signed-in context. No warm-up, tour or reload.
+    proxy.begin('mac_cold_open_home');
     await macPage.goto('/home');
-    const macColdEquity = await waitMacHomeLive(macPage);
-    await dwell(5_000);
-    scoreboard.mac_cold_open_home = proxy.snapshot('mac_cold_open_home', { equityShown: macColdEquity });
+    await waitMacHomeLive(macPage);
+    await checkHomeEquity(macPage, recordVenue, 'mac', 'cold open');
+    scoreboard.mac_cold_open_home = report(proxy.cut('mac_home_to_ready'));
     expect(scoreboard.mac_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
 
-    // 2. Mac Warm Reload Home (cache warm -> reload -> live + 3s)
-    proxy.reset();
-    await macPage.reload();
-    const macWarmEquity = await waitMacHomeLive(macPage);
-    await dwell(3_000);
-    scoreboard.mac_warm_reload_home = proxy.snapshot('mac_warm_reload_home', { equityShown: macWarmEquity });
-
-    // 3. Mac Per-Screen Tour (Markets -> Desk -> Money -> Activity -> Account, 5s each)
-    proxy.reset();
-    await macPage.getByRole('tab', { name: 'Markets', exact: true }).click({ timeout: 20_000 });
-    await expect(macPage.getByRole('listbox', { name: 'Markets' }).or(macPage.locator('.markets')).first()).toBeVisible({
-      timeout: 30_000,
-    });
-    await dwell(5_000);
-    scoreboard.mac_tour_markets = proxy.snapshot('mac_tour_markets');
-
-    proxy.reset();
-    await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 20_000 });
-    await waitDeskLive(macPage);
-    await dwell(5_000);
-    scoreboard.mac_tour_desk = proxy.snapshot('mac_tour_desk');
-
-    // Return to Home shell before resetting counters so mac_tour_money measures only Money room navigation.
-    await macPage.getByRole('button', { name: 'Home', exact: true }).click({ timeout: 20_000 });
-    await waitMacHomeLive(macPage);
-    await dwell(500);
-
-    proxy.reset();
-    await macPage.getByRole('tab', { name: 'Money', exact: true }).click({ timeout: 20_000 });
-    await expect(macPage.locator('.money').first()).toBeVisible({ timeout: 30_000 });
-    await dwell(5_000);
-    scoreboard.mac_tour_money = proxy.snapshot('mac_tour_money');
-
-    proxy.reset();
-    await macPage.getByRole('tab', { name: 'Activity', exact: true }).click({ timeout: 20_000 });
-    await expect(macPage.locator('.activity').first()).toBeVisible({ timeout: 30_000 });
-    await dwell(5_000);
-    scoreboard.mac_tour_activity = proxy.snapshot('mac_tour_activity');
-
-    proxy.reset();
-    await macPage.locator('.me > button', { has: macPage.locator('.me-name') }).click({ timeout: 20_000 });
-    await expect(macPage.locator('.you.room').first()).toBeVisible({ timeout: 30_000 });
-    await dwell(5_000);
-    scoreboard.mac_tour_account = proxy.snapshot('mac_tour_account');
-
-    scoreboard.mac_per_screen_tour_total = sumTour([
-      scoreboard.mac_tour_markets,
-      scoreboard.mac_tour_desk,
-      scoreboard.mac_tour_money,
-      scoreboard.mac_tour_activity,
-      scoreboard.mac_tour_account,
-    ]);
-    console.log('WIRE_SCOREBOARD ' + JSON.stringify({ phase: 'mac_per_screen_tour_total', ...scoreboard.mac_per_screen_tour_total }));
-
-    // 4. Mac 10-Minute Active Trading Session (600s real time)
     // Open Desk (BTC-PERP), ensure trading session key is authorised, verify exact equity & 7 positions before clock starts.
     await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 20_000 });
     await waitDeskLive(macPage);
@@ -1263,27 +1277,19 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await expect(ticket.locator('.exposure')).toContainText('BTC already waiting');
     await expect(ticket.locator('.orderAction button.cta')).toBeEnabled();
     await readyToTrade(macPage);
-    await expect
-      .poll(
-        async () => {
-          const shown = await positionsShown(macPage);
-          return Array.isArray(shown) ? shown.length : 0;
-        },
-        { timeout: 30_000, message: 'Mac Desk shows all 7 seeded open positions' },
-      )
-      .toBe(7);
+    await checkPositions(macPage, recordVenue, false);
     await checkDeskEquity(macPage, recordVenue, 'session start');
 
     const macLog = { completed: [], failed: [], liveChecks: 0, tradesExecuted: 0, equitySamples: [] };
-    proxy.reset('mac_10min_active_session');
-    const macStart = Date.now();
+    scoreboard.mac_home_to_ready = report(proxy.cut('mac_10min_active_session'));
+    const macStart = proxy.startedAt;
     const macEnd = macStart + SESSION_DURATION_MS;
     const slotEnd = (i) => macStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
 
     const checkMacFreshness = async (tag) => {
       const sample = await checkDeskEquity(macPage, recordVenue, tag);
       macLog.liveChecks += 1;
-      macLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - macStart) / 1000), ...sample });
+      macLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - macStart) / 1000), matches: sample.matches });
       return sample;
     };
 
@@ -1319,16 +1325,26 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     });
     await sleepUntil(slotEnd(2));
 
-    const hasDogeLimit = async () =>
-      (await recordVenue('/open-orders')).some(
-        (o) => o.symbol === 'DOGE-PERP' && o.side === 'buy' && !o.trigger && sameDecimal(o.price, '0.18'),
+    const hasDogeLimit = async () => {
+      const entries = (await recordVenue('/open-orders')).filter((o) => o.symbol === 'DOGE-PERP' && !o.trigger);
+      return (
+        entries.length === 1 &&
+        entries[0].side === 'buy' &&
+        sameDecimal(entries[0].price, '0.18') &&
+        sameDecimal(entries[0].remaining, '200')
       );
+    };
     // Minute 3 (180-240s): Place resting limit order on DOGE-PERP (price 0.18, stop 0.16)
     const placedLimit = await tryStep(macLog, 'min3_place_doge_limit', async () => {
       await switchDeskMarket(macPage, 'DOGE-PERP');
       await fillTicket(macPage, { market: 'DOGE-PERP', side: 'long', size: '200', price: '0.18', stop: '0.16' });
-      const rev = await review(theTrade(macPage));
+      // review calls allowStops, which checks for exactly one permission submission and no order.
+      const order = theTrade(macPage);
+      await expect(order.stops, 'The limit stop needs an explicit grant').toBeEnabled();
+      const rev = await review(order);
       expect(rev.sends, rev.words).toBe(true);
+      const figures = numbersIn(rev.words);
+      for (const expected of ['200', '0.18', '0.16']) expect(figures.some((n) => sameDecimal(n, expected))).toBe(true);
       await send(theTrade(macPage));
       const res = await answer(theTrade(macPage));
       expect(res.result, res.words).toBe('accepted');
@@ -1362,7 +1378,9 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
         const res = await answer(off);
         expect(res.result, res.words).toBe('accepted');
         await windowsAway(macPage);
-        await expect.poll(hasDogeLimit, { timeout: 30_000 }).toBe(false);
+        await expect
+          .poll(async () => (await recordVenue('/open-orders')).some((o) => o.symbol === 'DOGE-PERP'), { timeout: 30_000 })
+          .toBe(false);
         macLog.tradesExecuted += 1;
       });
     }
@@ -1425,20 +1443,23 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     // Minute 9 (540-600s): Hold on BTC-PERP watching live feed until exact 600s elapsed + final honesty check
     await sleepUntil(macEnd);
-    const macTraffic = proxy.capture();
+    const macTraffic = proxy.cut();
     const finalEquity = await checkMacFreshness('min9_final');
-
-    scoreboard.mac_10min_active_session = proxy.snapshot(
-      'mac_10min_active_session',
-      {
-        actionsCompleted: macLog.completed.length,
-        actionsFailed: macLog.failed,
-        tradesExecuted: macLog.tradesExecuted,
-        liveChecks: macLog.liveChecks,
-        equitySamples: macLog.equitySamples,
-        finalEquityMatchesVenue: finalEquity.matches,
-      },
-      macTraffic,
+    await checkPositions(macPage, recordVenue, false);
+    scoreboard.mac_10min_active_session = report(macTraffic, {
+      actionsCompleted: macLog.completed.length,
+      actionsFailed: macLog.failed,
+      tradesExecuted: macLog.tradesExecuted,
+      liveChecks: macLog.liveChecks,
+      equitySamples: macLog.equitySamples,
+      finalEquityMatchesVenue: finalEquity.matches,
+    });
+    scoreboard.mac_cold_through_trading = report(
+      sumPhases('mac_cold_through_trading', [
+        scoreboard.mac_cold_open_home,
+        scoreboard.mac_home_to_ready,
+        scoreboard.mac_10min_active_session,
+      ]),
     );
 
     expect(macLog.tradesExecuted, 'Mac 10-min session executed real trades').toBeGreaterThanOrEqual(1);
@@ -1465,66 +1486,24 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   const phonePage = phone.page;
 
   try {
-    // 5. Phone Cold Open Home (393x852, empty cache -> /home -> live equity + 5s)
-    proxy.reset();
+    // The phone starts on Home. Its real wallet permission is part of the minute-two review.
+    proxy.begin('phone_cold_open_home');
     await phonePage.goto('/home');
-    const phoneColdEquity = await waitPhoneHomeLive(phonePage);
-    await dwell(5_000);
-    scoreboard.phone_cold_open_home = proxy.snapshot('phone_cold_open_home', { equityShown: phoneColdEquity });
-    expect(scoreboard.phone_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
-
-    // 6. Phone Warm Reload Home (393x852, warm cache -> reload -> live + 3s)
-    proxy.reset();
-    await phonePage.reload();
-    const phoneWarmEquity = await waitPhoneHomeLive(phonePage);
-    await dwell(3_000);
-    scoreboard.phone_warm_reload_home = proxy.snapshot('phone_warm_reload_home', { equityShown: phoneWarmEquity });
-
-    // 7. Phone Per-Screen Tour (Markets -> Coin sheet -> Money -> Activity, 5s each)
-    proxy.reset();
-    await tapPhoneRoom(phonePage, 'Markets');
-    await expect(phonePage.getByRole('region', { name: 'Markets', exact: true })).toBeVisible({ timeout: 20_000 });
-    await dwell(5_000);
-    scoreboard.phone_tour_markets = proxy.snapshot('phone_tour_markets');
-
-    proxy.reset();
-    await selectPhoneCoin(phonePage, 'BTC');
-    await dwell(5_000);
-    scoreboard.phone_tour_coin_sheet = proxy.snapshot('phone_tour_coin_sheet');
-
-    await closePhoneSheets(phonePage);
-    proxy.reset();
-    await tapPhoneRoom(phonePage, 'Money');
-    await dwell(5_000);
-    scoreboard.phone_tour_money = proxy.snapshot('phone_tour_money');
-
-    proxy.reset();
-    await tapPhoneRoom(phonePage, 'Activity');
-    await dwell(5_000);
-    scoreboard.phone_tour_activity = proxy.snapshot('phone_tour_activity');
-
-    scoreboard.phone_per_screen_tour_total = sumTour([
-      scoreboard.phone_tour_markets,
-      scoreboard.phone_tour_coin_sheet,
-      scoreboard.phone_tour_money,
-      scoreboard.phone_tour_activity,
-    ]);
-    console.log('WIRE_SCOREBOARD ' + JSON.stringify({ phase: 'phone_per_screen_tour_total', ...scoreboard.phone_per_screen_tour_total }));
-
-    // 8. Phone 10-Minute Active Trading Session (600s real time)
-    await tapPhoneRoom(phonePage, 'Home');
     await waitPhoneHomeLive(phonePage);
+    await checkHomeEquity(phonePage, recordVenue, 'phone', 'cold open');
+    await checkPositions(phonePage, recordVenue, true);
 
     const phoneLog = { completed: [], failed: [], liveChecks: 0, tradesExecuted: 0, equitySamples: [] };
     const askedPhone = new Set();
-    proxy.reset('phone_10min_active_session');
-    const phoneStart = Date.now();
+    scoreboard.phone_cold_open_home = report(proxy.cut('phone_10min_active_session'));
+    expect(scoreboard.phone_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
+    const phoneStart = proxy.startedAt;
     const phoneEnd = phoneStart + SESSION_DURATION_MS;
     const phoneSlotEnd = (i) => phoneStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
 
     const checkPhoneHome = async (tag) => {
       await waitPhoneHomeLive(phonePage);
-      const sample = await checkPhoneEquity(phonePage, recordVenue, tag);
+      const sample = await checkHomeEquity(phonePage, recordVenue, 'phone', tag);
       phoneLog.liveChecks += 1;
       phoneLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - phoneStart) / 1000), ...sample });
       return sample.matches;
@@ -1644,20 +1623,19 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     // Minute 9 (540-600s): Stay on Phone Home watching live updates until exact 600s elapsed
     await tryStep(phoneLog, 'min9_home_return', () => tapPhoneRoom(phonePage, 'Home'));
     await sleepUntil(phoneEnd);
-    const phoneTraffic = proxy.capture();
+    const phoneTraffic = proxy.cut();
     const phoneFinalFresh = await checkPhoneHome('min9_final');
-
-    scoreboard.phone_10min_active_session = proxy.snapshot(
-      'phone_10min_active_session',
-      {
-        actionsCompleted: phoneLog.completed.length,
-        actionsFailed: phoneLog.failed,
-        tradesExecuted: phoneLog.tradesExecuted,
-        liveChecks: phoneLog.liveChecks,
-        equitySamples: phoneLog.equitySamples,
-        finalEquityMatchesVenue: phoneFinalFresh,
-      },
-      phoneTraffic,
+    await checkPositions(phonePage, recordVenue, true);
+    scoreboard.phone_10min_active_session = report(phoneTraffic, {
+      actionsCompleted: phoneLog.completed.length,
+      actionsFailed: phoneLog.failed,
+      tradesExecuted: phoneLog.tradesExecuted,
+      liveChecks: phoneLog.liveChecks,
+      equitySamples: phoneLog.equitySamples,
+      finalEquityMatchesVenue: phoneFinalFresh,
+    });
+    scoreboard.phone_cold_through_trading = report(
+      sumPhases('phone_cold_through_trading', [scoreboard.phone_cold_open_home, scoreboard.phone_10min_active_session]),
     );
 
     expect(phoneLog.tradesExecuted, 'Phone 10-min session executed real trades').toBeGreaterThanOrEqual(1);
@@ -1672,6 +1650,9 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     Object.entries(scoreboard).map(([name, s]) => [
       name,
       {
+        parts: s.parts,
+        requestCount: s.requestCount,
+        upgradeRequests: s.upgradeRequests,
         durationMs: s.durationMs,
         tcpTotalBytes: s.tcpTotalBytes,
         tcpSentBytes: s.tcpSentBytes,
@@ -1689,11 +1670,13 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   );
   console.log('WIRE_SCOREBOARD_SUMMARY ' + JSON.stringify(compact));
   // Finish measuring both devices before rejecting an incomplete comparison.
-  for (const [run, trades] of [
-    [scoreboard.mac_10min_active_session, 5],
-    [scoreboard.phone_10min_active_session, 2],
+  for (const [run, trades, steps] of [
+    [scoreboard.mac_10min_active_session, 5, 15],
+    [scoreboard.phone_10min_active_session, 2, 10],
   ]) {
+    expect(run.durationMs, 'The live trading clock ran for 600 seconds').toBeGreaterThanOrEqual(SESSION_DURATION_MS);
     expect(run.actionsFailed, `${run.phase} completed every planned step`).toEqual([]);
+    expect(run.actionsCompleted, `${run.phase} completed the full itinerary`).toBe(steps);
     expect(run.tradesExecuted, `${run.phase} verified every trade at the venue`).toBe(trades);
   }
 });
