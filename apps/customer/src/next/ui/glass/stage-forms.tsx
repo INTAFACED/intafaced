@@ -50,6 +50,7 @@ import { Could, TradeCard, Usual } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, onItsWay, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
+import { Fresh, Now } from '../columns/fresh.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -385,7 +386,13 @@ export function TradeForm({
         {when === 'at' ? (
           <Small label={up ? 'At or below' : 'At or above'} dollars value={rest} set={lay} go={go} placeholder={m ? priced(m, mark) : ''} />
         ) : (
-          <small>{mark ? `${priced(m, mark)} now, or press on the chart` : ''}</small>
+          <small>
+            {mark ? (
+              <>
+                {priced(m, mark)} <Now market={market} />, or press on the chart
+              </>
+            ) : null}
+          </small>
         )}
       </div>
       {there ? <Say>The price is there already, so this goes out at once.</Say> : null}
@@ -472,7 +479,7 @@ export function TradeForm({
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {draft || unread ? 'Review' : 'Type how much'}
+        {draft || unread ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
       <TradeCard market={market} a={a} quiet />
@@ -733,7 +740,7 @@ function Exchange({
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {n ? 'Review' : 'Type how much'}
+        {n ? <Fresh market={a?.own}>Review</Fresh> : 'Type how much'}
       </Press>
       {!n ? (
         <Say>
@@ -832,7 +839,7 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
       />
       {wrong ? <Say warn>{wrong}</Say> : null}
       <Press press={go} off={!ready}>
-        {n ? 'Review' : 'Type how much'}
+        {n ? <Fresh market={a?.main}>Review</Fresh> : 'Type how much'}
       </Press>
       {ask && s.gets ? (
         <div className="tells">
@@ -1040,7 +1047,7 @@ function One({
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
-        {action}
+        <Fresh market={market}>{action}</Fresh>
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
