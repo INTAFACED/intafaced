@@ -721,9 +721,16 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.doesNotMatch(step, /continue-on-error/);
   assert.match(step, /FOUND: \$\{\{ steps\.merge\.outputs\.found \}\}/, 'it counts what the merge read');
   const script = step.split('run: |\n')[1];
-  const ends = (reports, shards, { last = null, own = 'success' } = {}) => {
+  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
     const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
-    const said = { SHARDS_RESULT: shards, OWN_RESULT: own, SHARD_COUNT: '3' };
+    const said = {
+      SHARDS_RESULT: shards,
+      OWN_RESULT: own,
+      EARLY_RESULT: early,
+      BUILD_RESULT: build,
+      FIRST_RESULT: first,
+      SHARD_COUNT: '3',
+    };
     const env = { ...process.env, ...said, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
     for (let i = 1; i <= reports; i++) {
       const at = path.join(temp, 'shards', `real-app-journeys-shard-${i}`);
@@ -743,6 +750,12 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.equal(ends(3, 'success', { last: '{"suites":[' }), 1, 'one machine sent half a report');
   assert.equal(ends(3, 'failure'), 1, 'one machine was red');
   assert.equal(ends(3, 'success', { own: 'failure' }), 1, 'the machine with a stack of its own was red');
+  for (const first of ['failure', 'cancelled', 'skipped', ''])
+    assert.equal(ends(3, 'success', { first }), 1, `the first machine sent a report but its result was "${first}"`);
+  assert.equal(ends(3, 'success', { early: 'failure' }), 1, 'the early phone machine was red');
+  assert.equal(ends(3, 'success', { build: 'failure' }), 1, 'the shared build failed even though all machines sent reports');
+  assert.equal(ends(3, 'success', { early: '' }), 1, 'the early result is missing');
+  assert.equal(ends(3, 'success', { build: '' }), 1, 'the build result is missing');
 });
 
 // Catches: a re-run of the served version's checks taking the beta back to an older version.

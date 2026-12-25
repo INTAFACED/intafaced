@@ -1,13 +1,15 @@
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { cmp } from '../../../base/dec';
+import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
+import { LastOrders, LastPositions, LastVisit } from './LastVisit';
 import { SavedHours } from './Snapshot';
-import { FirstSteps } from '../FirstTrade';
+import { later } from '../../columns/later.tsx';
 import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
@@ -28,13 +30,16 @@ import {
   units,
   useAccountScope,
   useFeed,
+  useLast,
   useMarket,
   useOnline,
   usePlug,
   useShell,
-  useWaking,
+  useDisplay,
   val,
 } from '../core';
+
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
 const PositionRow = memo(function PositionRow({
   row: r,
   old,
@@ -43,7 +48,7 @@ const PositionRow = memo(function PositionRow({
 }: {
   row: Position;
   old?: boolean;
-  /** Its stop is on the way. */ coming: boolean;
+  /** Waiting for the current position or its stop. */ coming: boolean;
   stopKeys: ReturnType<typeof useStopKeys>;
 }) {
   const { market, go, popup, review } = useShell(),
@@ -55,6 +60,8 @@ const PositionRow = memo(function PositionRow({
   const near = useNearLiquidation(r);
   const result = stopKeys.result(r, m);
   const p = usePlug(),
+    /** The same cents as beside this trade in Money. */ behind = usePart(p.account, (a) => a.behind?.[r.market] ?? null),
+    margin = (!old && !watching && 'value' in behind && behind.value) || r.margin,
     bare = !old && !watching && m?.kind === 'perp' && stop.status === 'No stop' && !coming,
     habit = useUsual(bare),
     [tabbed, tab] = useState(false);
@@ -118,7 +125,15 @@ const PositionRow = memo(function PositionRow({
             </small>
           )}
         </td>
-        <td className="extra">{cash(r.margin)}</td>
+        <td className="extra">
+          {r.marginMode === 'isolated' && !watching ? (
+            <button title="Add or remove margin" aria-label={'Edit ' + base(r.market) + ' margin'} onClick={() => popup({ margin: r })}>
+              {cash(margin)} <Icon name="edit" size={11} />
+            </button>
+          ) : (
+            cash(margin)
+          )}
+        </td>
         <td>
           <button
             disabled={watching}
@@ -242,7 +257,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     isPositions = type === 'Positions',
     { review, market, popup } = useShell(),
     positions = useFeed(isPositions ? p.positions : NO_POSITIONS),
-    orders = useFeed(p.orders),
+    latestOrders = useFeed(p.orders),
+    orders = useDisplay(latestOrders),
     waits = useWaits();
   const [picks, pick] = useState<string[] | null>(null);
   const toggleOrder = useCallback(
@@ -253,21 +269,24 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
   const watching = p.mode === 'watching',
-    online = useOnline(),
-    quiet = useWaking();
+    online = useOnline();
   const accountScope = useAccountScope(isPositions);
   const previous = useRef<{ plug: typeof p; scope: string; positions: typeof positions } | undefined>(undefined);
   if (accountScope === null || previous.current?.plug !== p || previous.current.scope !== accountScope) previous.current = undefined;
   if (accountScope !== null && (positions.is === 'known' || positions.is === 'old'))
     previous.current = { plug: p, scope: accountScope, positions };
   const retained = previous.current?.positions;
-  const visible = val(positions)
+  const latest = val(positions)
     ? positions
     : retained && (retained.is === 'known' || retained.is === 'old')
       ? { ...retained, is: 'old' as const }
       : positions;
   const { move } = useStopMove(),
     order = isPositions ? (move?.order ?? held) : held;
+  const visible = useDisplay(latest);
+  const openThen = useLast(latest, isPositions ? p.seen?.positions : undefined),
+    restedThen = useLast(latestOrders, isPositions ? undefined : p.seen?.orders),
+    then = isPositions ? openThen : restedThen;
   const visibleList = val(visible);
   const ps = useMemo(() => {
     if (!visibleList) return undefined;
@@ -304,7 +323,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   useLayoutEffect(() => toTop(), [isPositions, missing]);
   const choice = picks?.filter((id) => os?.some((o) => o.id === id));
   const marketOrders = os?.some((o) => o.market === market && !o.closesOnly && !o.waitsFor);
-  const account = useFeed(isPositions ? p.account : NO_ACCOUNT),
+  const account = useDisplay(useFeed(isPositions ? p.account : NO_ACCOUNT)),
     pnl = val(account)?.openProfit;
   const remainder =
     type === 'Positions' &&
@@ -339,7 +358,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           <AfterLine head kind={type === 'Positions' ? 'positions' : 'orders'} />
           <i className="grow" />
           {keep.head}
-          {type === 'Positions' && visible.is === 'old' && !quiet && !!ps?.some((r) => r.stop || r.target) && (
+          {then && <small className="muted">{then.from}</small>}
+          {type === 'Positions' && visible.is === 'old' && !!ps?.some((r) => r.stop || r.target) && (
             <small className="warn">Exits not checked</small>
           )}
           {type === 'Positions' && stopKeys.ready && !move && (
@@ -352,9 +372,13 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               stopKeys.status
             ) : (
               <>
-                <small>Open P&amp;L</small>
-                {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
-                <State of={account} />
+                {!then && (
+                  <>
+                    <small>Open P&amp;L</small>
+                    {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
+                    <State of={account} />
+                  </>
+                )}
                 {!watching && !!ps?.length && (
                   <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
                     Close all
@@ -403,6 +427,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : type === 'Positions' ? (
             ps && !ps.length ? (
               <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />
+            ) : openThen ? (
+              <LastVisit now={visible} none="No positions" table={openThen.value.length > 0 && <LastPositions rows={openThen.value} />} />
             ) : (
               <Buffered of={visible}>
                 {ps?.length ? (
@@ -442,9 +468,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
-                          coming={!os || (comingMarkets?.has(r.market) ?? false)}
-                          row={visible.is === 'known' || quiet ? r : aged(r)}
-                          old={visible.is === 'old' && !quiet}
+                          coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
+                          row={visible.is === 'known' ? r : aged(r)}
+                          old={visible.is === 'old'}
                         />
                       ))}
                     </tbody>
@@ -455,6 +481,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : type === 'Open orders' ? (
             os && !(os.length + waits.length) ? (
               <FirstSteps orders age={<State of={orders} />} />
+            ) : restedThen ? (
+              <LastVisit now={orders} none="No open orders" table={restedThen.value.length > 0 && <LastOrders rows={restedThen.value} />} />
             ) : (
               <Buffered of={orders}>
                 {os && os.length + waits.length ? (

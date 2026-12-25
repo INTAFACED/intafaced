@@ -100,6 +100,27 @@ function doorDeps(
 }
 
 describe('/api/v1/venue/*', () => {
+  // Catches: asking for a fresh setting at confirmation, then dropping that request on the way to the venue.
+  it('the venue can tell a confirmation from an ordinary look at leverage', async () => {
+    const asked: unknown[] = [];
+    const connect = () =>
+      HttpUserVenue.connect({
+        baseUrl: url,
+        timeoutMs: 2000,
+        fetch: (input, init) => {
+          if (String(input).endsWith('/leverage')) asked.push(JSON.parse(String(init?.body)));
+          return fetch(input, init);
+        },
+      });
+    await mount(new UserVenueDoor({ ...doorDeps(), connect }));
+    for (const mode of ['', '&fresh=1', '']) {
+      const answer = await app.inject({ url: `/api/v1/venue/leverage?owner=${owner}&symbol=BTC-PERP${mode}` });
+      expect(answer.statusCode, answer.body).toBe(200);
+    }
+    const ordinary = { account: { owner, subAccount: null, venueId: sim.venue.id }, symbol: 'BTC-PERP' };
+    expect(asked).toEqual([ordinary, { ...ordinary, options: { fresh: true } }, ordinary]);
+  });
+
   // Catches: a venue withdrawal prepared with no second-factor approval; the approval is optional on the wire, so types pass, and no other test sends one without it.
   it('a withdrawal with no step-up approval is refused and prepares nothing; the same one with an approval is prepared', async () => {
     await mount(door('required'));

@@ -20,6 +20,7 @@ import { Lens } from '../glass/parts.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { gainsIn } from '../glass/hero-ink.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -28,6 +29,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { BehindSheet } from './pool.tsx';
 import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
@@ -160,10 +162,11 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  const blank = useBlank(ink);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank], () => {
+  const blank = useBlank(ink),
+    covered = useContext(BehindSheet);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered], () => {
     const cv = ink.current;
-    if (!cv || !w || total === null) return;
+    if (covered || !cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
     cv.width = Math.round(w * s);
     cv.height = Math.round(H * s);
@@ -294,21 +297,23 @@ export function Scrub(): JSX.Element {
       g.restore();
     }
     if (far > 1)
-      for (const side of [0, 1] as const) {
-        const part = moves.map((v, i) => [X(i), yr(v.change)] as const).filter((_, i) => (side ? i >= 20 : i <= 20)),
-          col = side ? UP : DOWN,
-          f = g.createLinearGradient(0, side ? TOP : bottom, 0, mid);
-        f.addColorStop(0, `${col}4a`);
-        f.addColorStop(1, `${col}00`);
+      for (const { up, part } of gainsIn(moves)) {
+        const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN,
+          at = part.map((q) => [X(((q.move + REACH) / (2 * REACH)) * 40), yr(q.change)] as const);
+        if (up !== null) {
+          const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
+          f.addColorStop(0, `${col}4a`);
+          f.addColorStop(1, `${col}00`);
+          g.beginPath();
+          path(at);
+          g.lineTo(at.at(-1)![0], mid);
+          g.lineTo(at[0]![0], mid);
+          g.closePath();
+          g.fillStyle = f;
+          g.fill();
+        }
         g.beginPath();
-        path(part);
-        g.lineTo(part.at(-1)![0], mid);
-        g.lineTo(part[0]![0], mid);
-        g.closePath();
-        g.fillStyle = f;
-        g.fill();
-        g.beginPath();
-        path(part);
+        path(at);
         g.strokeStyle = col;
         g.lineWidth = 1.6;
         g.stroke();

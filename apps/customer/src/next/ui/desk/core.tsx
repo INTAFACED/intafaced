@@ -1,5 +1,6 @@
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
-import { useRef, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
+import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
+import { NOT_YET } from '../../base/known';
 import { useLive, useNow } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
@@ -26,6 +27,7 @@ export type Popup =
   | 'watch'
   | 'account'
   | { edit: Position | Order }
+  | { margin: Position }
   | { receipt: import('./after/receipt').Kept };
 export type Intent = {
   action: string;
@@ -85,6 +87,39 @@ export const useOnline = () =>
     () => navigator.onLine,
     () => true,
   );
+// A room kept by React Activity runs its layout effects again when it becomes visible.
+// One deadline per visit. No clock per symbol and no change to live reads, tickets or reviews.
+const Opening = createContext(false);
+export function DeskEntrance({ children }: { children: ReactNode }) {
+  const [opening, setOpening] = useState(true);
+  const online = useOnline();
+  useLayoutEffect(() => {
+    setOpening(true);
+    const timer = setTimeout(() => setOpening(false), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+  return <Opening.Provider value={opening && online}>{children}</Opening.Provider>;
+}
+export const useOpening = () => useContext(Opening);
+
+const WAITING = { is: 'loading' } as const;
+/** Keep the place empty instead of showing a stale figure without its age.
+ * Once a panel has answered, a loss of freshness is visible immediately. */
+export function useDisplay<T>(read: Known<T>): Known<T> {
+  const opening = useOpening();
+  const answered = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      answered.current = false;
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    if (read.is === 'known' || read.is === 'unknown') answered.current = true;
+  }, [read.is]);
+  return opening && !answered.current && read.is === 'old' ? WAITING : read;
+}
+
 export function useFeed<T>(source: Live<T>) {
   return useLive(source);
 }
@@ -112,6 +147,17 @@ export function usePosition(id: MarketId) {
     pos = val(feed)?.find((x) => x.market === id),
     quiet = useWaking();
   return pos && feed.is === 'old' && !quiet ? aged(pos) : pos;
+}
+/**
+ * What stood here at the last visit (`plug.seen`), for as long as the newest hasn't been read, with `from`, the words for its time, which always
+ * stand beside it. Only for what is drawn: a ticket and a review take the newest itself, and what can be used for a new trade never comes from here.
+ * Null once the newest is there, and on a public account, where one's own figures have no place.
+ */
+export function useLast<T>(now: Known<T>, seen: Live<T> | undefined): { readonly value: T; readonly from: string } | null {
+  const own = usePlug().mode !== 'watching',
+    was = useFeed<T>(own && seen ? seen : NOT_YET);
+  if (val(now) !== undefined || (was.is !== 'known' && was.is !== 'old')) return null;
+  return { value: was.value, from: 'As of ' + (day(was.at) === day(Date.now()) ? clock(was.at) : stamp(was.at)) };
 }
 export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 /** "BTC-PERP", and "XYZ100" instead of the engine's "xyz:XYZ100-PERP". */
@@ -196,14 +242,20 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
 export const useWaking = () => useSyncExternalStore(onAwake, isWaking, isWaking);
 /** `say` is the foot's: where the whole desk is old, it alone says so, and not every figure on it. */
 export function Age({ at, say }: { at: number; say?: boolean }) {
-  const quiet = useWaking(),
-    all = useFeed(usePlug().markets),
+  const all = useFeed(usePlug().markets),
     now = useNow();
-  return quiet || (!say && all.is === 'old') ? null : <span className="warn">{age(at, now)} old</span>;
+  return !say && all.is === 'old' ? null : <span className="warn">{age(at, now)} old</span>;
 }
 export function State({ of: s }: { of: Known<unknown> }) {
-  const online = useOnline();
+  const online = useOnline(),
+    opening = useOpening();
   if (s.is === 'known') return null;
+  if (opening && s.is === 'loading')
+    return (
+      <span className="muted" aria-label="Loading">
+        …
+      </span>
+    );
   if (s.is === 'old') return <Age at={s.at} />;
   return (
     <span className="muted" title={s.is === 'unknown' ? s.why : undefined}>
@@ -307,7 +359,7 @@ export const clock = (at: number) => clockTime(at);
 export const time = (at: number) => clockTime(at, shownZone(), { seconds: true });
 export const stamp = (at: number) => day(at) + ' ' + clock(at);
 /** A panel is read again by itself, so it never asks anybody to do that. */
-const calmly = (why: string) =>
+export const calmly = (why: string) =>
   why
     .replace(/^The service could not be reached\./, 'This can’t be read right now.')
     .replace(/(?:Please )?try again(?: in a (?:moment|minute)| when the connection returns)?\.$/i, 'We keep asking.');
@@ -317,7 +369,7 @@ export function Buffered({ of: s, children }: { of: Known<unknown>; children: Re
     <div className="pending">{s.is === 'unknown' && s.why ? <span className="muted">{calmly(s.why)}</span> : <State of={s} />}</div>
   ) : (
     <>
-      {s.is === 'old' && <State of={s} />}
+      {s.is === 'old' && <Age at={s.at} say />}
       {children}
     </>
   );

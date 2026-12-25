@@ -60,6 +60,24 @@ export const max = (a: Dec, b: Dec): Dec => (cmp(a, b) >= 0 ? a : b);
 export const sign = (a: Dec): -1 | 0 | 1 => cmp(a, '0');
 export const isZero = (a: Dec): boolean => sign(a) === 0;
 
+/** Whole shares which add up to the requested units. Keep the exact remainders, even when two weights differ by a single last digit. */
+export function apportion(parts: readonly Dec[], units: 100 | 1000): bigint[] | null {
+  const weights = parts.map(parse),
+    whole = weights.reduce((sum, w) => sum + w, 0n);
+  if (weights.some((w) => w < 0n)) return null;
+  if (whole === 0n) return weights;
+  const scaled = weights.map((w) => w * BigInt(units)),
+    out = scaled.map((n) => n / whole),
+    rank = scaled.map((n, i) => ({ i, left: n % whole })).sort((a, b) => (a.left > b.left ? -1 : a.left < b.left ? 1 : 0));
+  let remaining = BigInt(units) - out.reduce((a, b) => a + b, 0n);
+  for (const { i } of rank) {
+    if (remaining === 0n) break;
+    out[i]! += 1n;
+    remaining--;
+  }
+  return out;
+}
+
 /** To a multiple of `step`: a size to its size step, a price to its price step. */
 export const toStep = (a: Dec, step: Dec, rounding: Rounding): Dec => {
   const s = parse(step);

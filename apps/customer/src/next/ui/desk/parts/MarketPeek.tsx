@@ -1,4 +1,3 @@
-import { useChange } from '../change';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MarketId } from '../../../plug';
@@ -124,17 +123,12 @@ export function MarketPeek({ id, x, y, root }: { id: MarketId; x: number; y: num
     s = useQuote(id),
     q = val(s),
     [daily] = useBars(id, '1h');
-  const change = useChange(m, q);
   const bars = val(daily)?.slice(-25);
   if (!m) return null;
   return createPortal(
     <div role="tooltip" className="marketPeek" style={{ top: y, left: x }}>
       <Pair name={<b>{called(id)}</b>}>
-        <b>{price(q?.mark, m)}</b>{' '}
-        <span className={tone(change.value, 'percent')}>
-          {pct(change.value)}
-          {change.stock && <small> {change.label} NY</small>}
-        </span>
+        <b>{price(q?.mark, m)}</b> <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
       </Pair>
       <div className="peekCurve">{bars?.length ? <Spark points={bars} fill marker /> : <State of={daily} />}</div>
       {q?.low24h && q.high24h && (

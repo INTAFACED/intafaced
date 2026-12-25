@@ -326,7 +326,7 @@ interface Ground {
   readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
-  readonly in: Pick<PastIn, 'now' | 'has' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
 }
 /** Nearer together than this, a price moves by cents between two reads. */
 const AT_ONCE = 1_000;
@@ -432,6 +432,10 @@ function groundNow(key: string, firstOnly: boolean) {
             const value = dec(one.value);
             return value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO, value }];
           });
+    // a coin that is only known by its name never has a price, and no move of it counts
+    const unpriced = seen.value.gaps.flatMap(({ id, where, asset }) =>
+      where !== null && asset !== null && /^price-(?!.*-unsure$)/.test(id) ? [{ where, asset }] : [],
+    );
     const trades = held.value.map((one): Open => ({
       market: one.symbol,
       size: (one.side === 'short' ? -1n : 1n) * positive(dec(one.size) ?? ZERO),
@@ -461,6 +465,7 @@ function groundNow(key: string, firstOnly: boolean) {
         in: {
           now: time,
           has: counts,
+          unpriced,
           worth: of === 'trading' ? equity : of === 'place' ? sumOf(counts.map((one) => one.value ?? ZERO)) : sub(dec(everything)!, aside),
           moved: counted,
           drift,
@@ -549,7 +554,9 @@ export const pastFor = perKey((key) => {
     );
     if ('why' in past) return { missing: 'unread', why: past.why };
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
-    const left = paper && (partial || on.value.partial || anySilent(get, coins, STEPS[range]));
+    // the first month that is kept begins where the past does: not where a price is missing for a while
+    const early = 'unpriced' in past && pinned?.made.size === 0;
+    const left = paper && (partial || on.value.partial || early || anySilent(get, coins, STEPS[range]));
     return {
       ...on,
       value: {
@@ -704,7 +711,10 @@ const lastDay = perKey((of) =>
     return { ...day, value: changeOf(first, past.moments.at(-1)!, past.note) };
   }),
 );
-/** The coins, each with what it did in the last 24 hours by the same count as the sum of that day, so that the two never say two things. */
+/**
+ * The coins, each with what it did in the last 24 hours by the same count as the sum of that day, so that the two never say two things. Of one that was
+ * sold in part the sum also counts the sale, and the coins that are left say only what they did.
+ */
 export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   const [rows, day] = [answer(get(own)), get(lastDay('everything'))];
   if (!has(rows)) return rows;
@@ -717,7 +727,9 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
   // of a coin that is partly on its way the count is of both parts together
   return {
     ...rows,
-    value: rows.value.map((one) => (count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one)),
+    value: rows.value.map((one) =>
+      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
+    ),
   };
 });
 const changes = perKey((key) =>

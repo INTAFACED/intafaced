@@ -9,7 +9,7 @@
 import type { VenuePosition } from '../../../features/trade/plain';
 import type { Draft } from '../../plug';
 import { paysCents } from '../moves/coin-figures';
-import { compare, dec, sub, ZERO, type Scaled } from './amounts';
+import { compare, dec, SCALE, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
@@ -21,7 +21,7 @@ const FORGOTTEN_MS = 10 * 60_000;
 
 /** One market's part of a review, with what it was judged on. */
 interface Judged {
-  readonly made: { readonly draft: Draft; readonly plan: Plan; readonly owner: string };
+  readonly made: { readonly draft: Draft; readonly plan: Plan; readonly owner: string; readonly stands: number };
   readonly facts: Facts;
 }
 
@@ -119,17 +119,18 @@ function movedIn(was: Judged, is: Judged, wide: boolean): string[] {
   ];
 }
 
-/** What was reviewed here lately, by its owner and its draft. */
+/** Each account behind the same wallet starts with a first look, even when a previous account returns. */
 export function reviewMemory() {
   /** Null: something of ours went out in that market since, so what it changed there is no news. */
   const seen = new Map<string, { readonly at: number; readonly each: Map<string, Judged | null> }>();
-  const keyOf = (owner: string, draft: Draft) => `${owner} ${JSON.stringify(draft)}`;
+  const accountOf = ({ owner, stands }: Judged['made']) => `${owner} ${stands} `;
 
   function changed(
     before: ReadonlyMap<string, Judged | null>,
     each: readonly Judged[],
     turned: readonly Turned[],
     wide: boolean,
+    partial: boolean,
   ): string[] {
     const now = new Map(each.map((one) => [one.made.plan.market, one]));
     const gone = [...before].flatMap(([market, was]) => {
@@ -141,7 +142,7 @@ export function reviewMemory() {
       const was = before.get(market);
       if (was === null) return [];
       const position = positionIn(is.facts);
-      if (!was) return position ? [`This also closes your ${coinOf(market)} ${held(position)} now.`] : [];
+      if (!was) return position ? [`This also ${partial ? 'reduces' : 'closes'} your ${coinOf(market)} ${held(position)} now.`] : [];
       return movedIn(was, is, wide);
     });
     return [...gone, ...others];
@@ -149,21 +150,23 @@ export function reviewMemory() {
 
   return {
     /** What is different now, in words. It then counts as said. */
-    since(owner: string, draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
+    since(draft: Draft, each: readonly Judged[], turned: readonly Turned[] = []): readonly string[] {
       // What is cancelled is named, and nothing about it follows from the account.
       if (draft.do === 'cancel') return [];
       const at = Date.now();
       for (const [key, one] of seen) if (at - one.at > FORGOTTEN_MS) seen.delete(key);
-      const key = keyOf(owner, draft);
+      const key = accountOf(each[0]!.made) + JSON.stringify(draft);
       const before = seen.get(key);
-      const lines = before ? changed(before.each, each, turned, draft.do === 'close all') : [];
+      const partial = draft.do === 'close all' && draft.share !== undefined && (dec(draft.share) ?? SCALE) < SCALE;
+      const lines = before ? changed(before.each, each, turned, draft.do === 'close all', partial) : [];
       if (!before || lines.length > 0) seen.set(key, { at, each: new Map(each.map((one) => [one.made.plan.market, one])) });
       else for (const one of each) if (!before.each.get(one.made.plan.market)) before.each.set(one.made.plan.market, one);
       return lines;
     },
     /** Something left this browser in this market. */
-    sent(owner: string, market: string): void {
-      for (const [key, one] of seen) if (key.startsWith(`${owner} `)) one.each.set(market, null);
+    sent(made: Judged['made']): void {
+      const account = accountOf(made);
+      for (const [key, one] of seen) if (key.startsWith(account)) one.each.set(made.plan.market, null);
     },
   };
 }

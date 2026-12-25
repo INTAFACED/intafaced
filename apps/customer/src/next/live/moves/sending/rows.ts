@@ -35,7 +35,8 @@ export function depositIn(
   if (one?.status === 'credited' || one?.status === 'not_credited') return { in: one };
   const there = has(came) ? came.value.find((each) => each.arrivalId.toLowerCase().split(/[:/]/).includes(tx)) : undefined;
   if (there) return { in: { status: 'credited', seenAt: there.arrivedAt, explorerUrl: one?.explorerUrl ?? null } };
-  return { in: one, unread: !has(coming) && !has(came) };
+  // The first list knows those on their way, the second those that landed. One that neither has is missing only once both were read.
+  return { in: one, unread: one === undefined && !(has(coming) && has(came)) };
 }
 /** From where to where it goes in all, and where it lies until its next step. */
 export function placesOf(one: Pick<Entry, 'kind' | 'into' | 'onward' | 'passed'>): { from: Where; to: Where; rests: Where } {
@@ -127,6 +128,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const mined = one.endedAt !== null || seen.in !== undefined || (one.kind === 'fill' && passed !== null);
   const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
   const late = listed === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
+  const unread = state === 'moving' && seen.unread && now >= since + (one.takes ?? 0) * 1000;
 
   // not everybody is asked who they are: it is a step only for those who were
   const asked = one.is === 'confirm' || one.confirmedAt !== null;
@@ -248,6 +250,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       endedAt: over ? (arrived ?? since) : null,
       state,
       late,
+      ...(unread ? { unread } : {}),
       now: told[state],
       steps: stepsOf(steps, behind, over),
       expected:

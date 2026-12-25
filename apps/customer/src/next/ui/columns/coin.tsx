@@ -1,6 +1,7 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { inCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
@@ -35,12 +36,13 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  waitingOrder,
   when,
   rough,
 } from './kit.tsx';
 import { known } from './trail.ts';
 import { useKept } from './kept.ts';
-import { Why } from './state.tsx';
+import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
 
 const SPANS = [
   ['1D', 'Day'],
@@ -90,13 +92,18 @@ export function useMarks(a: Asset | null): readonly Mark[] {
   const owned = coinsWithStops(plug.owned?.read()),
     orders = known(plug.orders.read()),
     positions = positionsWithExits(plug.positions.read()),
-    key =
-      (orders ?? []).map((o) => o.id + o.price).join() +
-      (positions ?? []).map(marks).join() +
-      (owned ?? []).map(coinMark).join() +
-      a?.id +
-      (alerts?.list.length ?? 0);
-  return useKept([key], () => {
+    here = (market: string) => a?.markets.includes(market),
+    waiting = (orders ?? [])
+      .filter((o) => here(o.market))
+      .map((o) => [o.id, o.price, o.side, o.role, o.size, o.filled].join('|'))
+      .join(),
+    watching = (alerts?.list ?? [])
+      .filter((x) => here(x.market))
+      .map((x) => [x.id, x.price, x.state, x.on].join('|'))
+      .join(),
+    held = (positions ?? []).map(marks).join(),
+    coins = (owned ?? []).map(coinMark).join();
+  return useKept([waiting, held, coins, a?.id, a?.symbol, a?.markets.join(), watching], () => {
     if (!a) return [];
     const p = positions?.find((x) => a.markets.includes(x.market)),
       out: Mark[] = [];
@@ -111,7 +118,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out.push({ price: coin.stop.trigger, word: coinStop(coin) + (p ? `, ${a.symbol} you own` : ''), kind: 'stop', of: coin.market });
     for (const o of orders ?? [])
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
-        out.push({ price: o.price, word: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)}`, kind: o.side });
+        out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
     for (const x of alerts?.list ?? [])
       if (a.markets.includes(x.market) && x.state === 'watching' && !x.on) out.push({ price: x.price, word: 'Alert', kind: 'alert' });
     return out;
@@ -130,6 +137,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     cover = p && currentStop(p),
     stop = cover?.is === 'unread' ? null : p?.stop,
     end = p ? atLiquidation(plug.whatIf, p) : null;
+  const unread = useCoinUnread(a.symbol);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
@@ -147,7 +155,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     <>
       {mine.length ? (
         <>
-          <Part name="You own" a="amount" b="worth" c="24h" />
+          <Part name={unread ? SOME : 'You own'} a="amount" b="worth" c="24h" />
           {mine.map((h) => (
             <Row
               key={h.where}
@@ -155,7 +163,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               to={{ k: 'place', where: h.where }}
               name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
               a={<span data-own>{many(h.amount)}</span>}
-              b={cash(h.value)}
+              b={cash(inCents(h))}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
@@ -392,7 +400,11 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions, plug.orders]}
-            none={`You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`}
+            none={
+              unread
+                ? notKnownOf(unread)
+                : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
+            }
           />
         </>
       ) : null}

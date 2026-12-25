@@ -3,14 +3,14 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { carried } from '../../base/carried.ts';
-import { coversRest } from '../../base/cover.ts';
+import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';
-import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
+import type { Danger, Dec, Draft, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
@@ -69,7 +69,7 @@ export type Page =
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
-  | { k: 'people'; asset?: string }
+  | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
   /** `said`: what was typed for it, where it came from a typed line. */
@@ -318,6 +318,14 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
+export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
+  return risks.filter((d) => {
+    if (isLeft(d) || !d.market || !markets.includes(d.market) || d.draft) return false;
+    if (d.kind === 'no stop') return positions?.some((p) => p.market === d.market && isPart(p));
+    return !['stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind);
+  });
+}
 /** The word on the button that covers the rest of a trade at the price where its stop stands. */
 const COVER = 'Cover it';
 /**
@@ -327,10 +335,7 @@ const COVER = 'Cover it';
 export function leadsTo(plug: Plug, market: MarketId, fix: Draft): { readonly page: Page; readonly covers: boolean } {
   if (fix.do !== 'protect' || fix.stop === 'keep' || fix.stop === 'none' || fix.stop === 'entry')
     return { page: { k: 'sure', draft: fix }, covers: false };
-  return coversRest(
-    known(plug.positions.read())?.find((x) => x.market === market),
-    fix,
-  )
+  return coversRest(currentPosition(plug.positions.read(), market), fix)
     ? { page: { k: 'sure', draft: fix }, covers: true }
     : { page: { k: 'exit', id: idOf(plug, market), market, what: 'stop', at: fix.stop }, covers: false };
 }

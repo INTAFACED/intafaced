@@ -1,0 +1,731 @@
+/**
+ * Bridges INTAFACED's live account/market/money state (`HurtAccount`, `VenueMarket`, `Have`, `Place`, `Bill`)
+ * to the pure BigInt `draft-impact.ts` engine and projects post-draft cross-margin liquidations for `suppose.ts`.
+ *
+ * Caching strategy: builds an immutable `ImpactAccount` memoized on structural book equality + live read identity so
+ * `assessDraftImpact`'s `WeakMap<ImpactAccount, AccountPrep>` stays warm across every typing keystroke (< 2ms at 50 positions).
+ */
+import { coinName } from '@intafaced/contracts/coin-name';
+import { add, dec, str, ZERO } from '../../../data/decimal';
+import { PAR_ASSETS } from '../../../features/money/screen/standing';
+import { MAIN, poolOf, type HurtAccount, type HurtMarket } from '../../../features/trade/risk/hurt';
+import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
+import type { Bill, Draft, DraftImpact, Known, Preview } from '../../plug';
+import type { Gap, Place } from '../../plug/money';
+import type { Have } from '../money/have';
+import type { Depth } from '../orders/cost';
+import { isVenueOrderWorking } from '../orders/order-status';
+import { toImpactBills } from './bills';
+import {
+  assessDraftImpact,
+  formatDec,
+  mmOf,
+  parseDec,
+  SCALE,
+  type ImpactAccount,
+  type ImpactDraft,
+  type ImpactMarket,
+  type ImpactOrder,
+  type ImpactPosition,
+  type MarginTier,
+  type WhatKillsMeResult,
+} from './draft-impact';
+
+type Open = Extract<Draft, { do: 'open' }>;
+type Setting = Pick<VenuePosition, 'leverageBps' | 'marginMode'>;
+export type ImpactVenueMarket = Pick<
+  VenueMarket,
+  | 'symbol'
+  | 'kind'
+  | 'quoteAsset'
+  | 'mark'
+  | 'tickSize'
+  | 'lotSize'
+  | 'minOrderNotional'
+  | 'maxLeverageBps'
+  | 'marginTiers'
+  | 'takerFeeBps'
+  | 'makerFeeBps'
+  | 'funding'
+  | 'listedBy'
+  | 'marginAccount'
+>;
+
+const BPS_DIV = 10_000n;
+const HOUR_SECONDS = 3_600n;
+const MAIN_USDC_POOL = 'shared:USDC';
+
+/** Exact decimal `(venueBps + platformBps) / 10_000`, rounding UP conservatively for fees. */
+function bpsToRateUp(venueBpsStr: string | null | undefined, platformBpsStr: string | null | undefined = null): string | null {
+  const venueScaled = parseDec(venueBpsStr);
+  if (venueScaled === null || venueScaled < 0n) return null;
+  let total = venueScaled;
+  if (platformBpsStr !== null && platformBpsStr !== undefined) {
+    const platScaled = parseDec(platformBpsStr);
+    if (platScaled === null || platScaled < 0n) return null;
+    total += platScaled;
+  }
+  if (total === 0n) return '0';
+  return formatDec((total + BPS_DIV - 1n) / BPS_DIV);
+}
+
+/** Exact conservative max of two optional decimal rates (null if both missing). */
+function maxRate(a: string | null, b: string | null): string | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  const av = parseDec(a);
+  const bv = parseDec(b);
+  if (av === null) return b;
+  if (bv === null) return a;
+  return av >= bv ? a : b;
+}
+
+/** Exact hourly funding rate from venue intervalSeconds (`rate * 3600 / intervalSeconds`), zero floats. */
+function hourlyFundingOf(market: ImpactVenueMarket): string | null {
+  if (market.kind === 'spot') return null;
+  if (!market.funding.known) return null;
+  const { rate, intervalSeconds } = market.funding.value;
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds <= 0) return null;
+  const r = parseDec(rate);
+  if (r === null) return null;
+  if (r === 0n) return '0';
+  const secs = BigInt(Math.round(intervalSeconds));
+  const num = r * HOUR_SECONDS;
+  return formatDec(num / secs);
+}
+
+function tiersFromVenue(market: Pick<HurtMarket, 'marginTiers'>): readonly MarginTier[] | null {
+  const raw = market.marginTiers?.known ? market.marginTiers.value : null;
+  if (!raw || raw.length === 0) return null;
+  const out: MarginTier[] = [];
+  for (const t of raw) {
+    const rate = parseDec(t.maintenanceRate);
+    const ded = t.maintenanceDeduction === undefined && raw.length === 1 ? 0n : parseDec(t.maintenanceDeduction);
+    if (rate === null || ded === null) return null;
+    out.push({
+      lowerBound: t.fromNotional,
+      maxLeverage: Math.max(1, Math.floor(t.maxLeverageBps / 10_000)),
+      maintenanceRate: formatDec(rate),
+      maintenanceDeduction: formatDec(ded),
+    });
+  }
+  return out;
+}
+
+function dexOf(market: Pick<HurtMarket, 'listedBy'>): string {
+  return market.listedBy.known && market.listedBy.value.kind === 'hip3' ? market.listedBy.value.name : '';
+}
+
+function collateralOf(market: Pick<HurtMarket, 'marginAccount'>): string {
+  return market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
+}
+
+function mapVenueMarket(m: ImpactVenueMarket, book: Depth | null, platformFeeBps: string | null): ImpactMarket {
+  const dex = dexOf(m);
+  const isSpot = m.kind === 'spot';
+  return {
+    symbol: m.symbol,
+    kind: isSpot ? 'spot' : 'perp',
+    dex,
+    collateralAsset: isSpot ? m.quoteAsset : collateralOf(m),
+    mark: m.mark.known ? m.mark.value : null,
+    tickSize: m.tickSize,
+    lotSize: m.lotSize,
+    minOrderNotional: m.minOrderNotional ?? null,
+    maxLeverage: isSpot ? 1 : m.maxLeverageBps !== null ? Math.max(1, Math.floor(m.maxLeverageBps / 10_000)) : null,
+    tiers: isSpot ? null : tiersFromVenue(m),
+    takerFeeRate: m.takerFeeBps.known ? bpsToRateUp(m.takerFeeBps.value, platformFeeBps) : null,
+    makerFeeRate: m.makerFeeBps.known ? bpsToRateUp(m.makerFeeBps.value, platformFeeBps) : null,
+    hourlyFundingRate: hourlyFundingOf(m),
+    crossWithdrawalFloorRate: !isSpot && dex === '' ? '0.1' : '0',
+    book: book ? { bids: book.bids, asks: book.asks } : null,
+  };
+}
+
+function mapHurtMarket(m: HurtMarket, fallbackSymbol?: string): ImpactMarket {
+  const dex = dexOf(m);
+  const isSpot = !m.symbol.endsWith('-PERP');
+  return {
+    symbol: fallbackSymbol ?? m.symbol,
+    kind: isSpot ? 'spot' : 'perp',
+    dex,
+    collateralAsset: collateralOf(m),
+    mark: m.mark.known ? m.mark.value : null,
+    tickSize: m.tickSize,
+    lotSize: '0.000001',
+    minOrderNotional: null,
+    maxLeverage: null,
+    tiers: isSpot ? null : tiersFromVenue(m),
+    takerFeeRate: null,
+    makerFeeRate: null,
+    hourlyFundingRate: null,
+    crossWithdrawalFloorRate: !isSpot && dex === '' ? '0.1' : '0',
+    book: null,
+  };
+}
+
+function mapPositions(positions: readonly VenuePosition[]): readonly ImpactPosition[] {
+  return positions.map((p): ImpactPosition => ({
+    symbol: p.symbol,
+    side: p.side,
+    size: p.size,
+    entryPrice: p.entryPrice,
+    markPrice: p.markPrice,
+    marginMode: p.marginMode,
+    leverage: Math.max(1, Math.floor(p.leverageBps / 10_000)),
+    margin: p.margin,
+    unrealisedPnl: p.unrealisedPnl,
+    isolatedEquity: null,
+    liquidationPrice: p.liquidationPrice.known
+      ? { known: true, value: p.liquidationPrice.value }
+      : p.liquidationPrice.none
+        ? { known: false, none: true }
+        : { known: false },
+  }));
+}
+
+function mapOrders(account: HurtAccount): readonly ImpactOrder[] {
+  const out: ImpactOrder[] = [];
+  const posSizeBySymbol = new Map(account.positions.map((p) => [p.symbol, p.size]));
+  for (const o of account.orders ?? []) {
+    if (!isVenueOrderWorking(o.status)) continue;
+    const trig = o.trigger ?? null;
+    // Already-triggered or failed triggers are no longer resting protection.
+    if (trig && trig.state !== 'waiting') continue;
+    const isTrig = trig !== null;
+    const kind: ImpactOrder['kind'] = isTrig ? (trig.role === 'take_profit' ? 'target' : 'stop') : 'limit';
+    const reliability: ImpactOrder['reliability'] = isTrig && o.type === 'limit' ? 'exchange_limit' : 'exchange_market';
+    const remDec = parseDec(o.remaining);
+    const remaining = isTrig && o.reduceOnly && remDec === 0n ? (posSizeBySymbol.get(o.symbol) ?? o.remaining) : o.remaining;
+    // Only pass USD-denominated locks as dollar margin (never pass a locked spot coin quantity such as BTC as dollars).
+    const lockedIsUsd = o.lockedAsset === '' || PAR_ASSETS.has(coinName(o.lockedAsset));
+    out.push({
+      id: o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.side}:${o.price}`,
+      symbol: o.symbol,
+      side: o.side,
+      kind,
+      remaining,
+      price: o.price,
+      triggerPrice: trig ? trig.price : null,
+      reduceOnly: o.reduceOnly,
+      reliability,
+      lockedMargin: lockedIsUsd && o.locked && o.locked !== '0' ? o.locked : null,
+      ...(o.waitsForEntry ? { waitsForEntry: true } : {}),
+    });
+  }
+  for (const p of account.protections ?? []) {
+    if (p.restsOn !== 'engine' || p.status !== 'armed') continue;
+    const trigPx = p.currentTrigger ?? p.triggerPrice;
+    if (trigPx === null) continue;
+    out.push({
+      id: `server:${p.id}`,
+      symbol: p.symbol,
+      side: p.side,
+      kind: p.role === 'take_profit' ? 'target' : 'stop',
+      remaining: p.quantity,
+      price: p.limitPrice ?? trigPx,
+      triggerPrice: trigPx,
+      reduceOnly: true,
+      reliability: 'server',
+      lockedMargin: '0',
+    });
+  }
+  return out;
+}
+
+/**
+ * Reconstruct exact `shared:USDC` pool cross equity from Hyperliquid's `crossAvailable` (`E_pool - sumCrossMM`).
+ * Returns `null` if `crossAvailable` is unknown or any main-USDC cross position lacks tiers/mark.
+ */
+function mainPoolCrossEquityOf(account: HurtAccount, marketsBySymbol: ReadonlyMap<string, ImpactMarket>): string | null {
+  if (account.mode !== 'standard' && account.mode !== 'unified') return null;
+  const avail = parseDec(account.crossAvailable);
+  if (avail === null) return null;
+  let mmSum = 0n;
+  for (const p of account.positions) {
+    if (p.marginMode !== 'cross') continue;
+    const mkt = marketsBySymbol.get(p.symbol);
+    const isMainUsdc = account.mode === 'unified' ? (mkt?.collateralAsset ?? 'USDC') === 'USDC' : (mkt?.dex ?? '') === '';
+    if (!isMainUsdc) continue;
+    const sz = parseDec(p.size);
+    const mk = parseDec(p.markPrice) ?? (mkt?.mark ? parseDec(mkt.mark) : null);
+    if (sz === null || sz <= 0n || mk === null || mk <= 0n || !mkt?.tiers || mkt.tiers.length === 0) {
+      return null;
+    }
+    const ntl = (sz * mk + SCALE - 1n) / SCALE;
+    mmSum += mmOf(mkt.tiers, ntl);
+  }
+  return formatDec(avail + mmSum);
+}
+
+/** Whether a gap leaves outside cash (wallet/spending dollars) uncertain. Ignores unpriced volatile altcoins. */
+function blocksOutsideCash(g: Gap): boolean {
+  if (g.aside || g.where === 'trading') return false;
+  if (g.id === 'spending' || g.id.startsWith('wallet') || g.id.startsWith('leaves-')) return true;
+  if (g.asset !== null && PAR_ASSETS.has(coinName(g.asset))) return true;
+  return false;
+}
+
+/**
+ * Fresh, exact, cash-only outside balance from the unrounded `Have` snapshot (wallet + spending par dollars only).
+ * Rejects stale (`old`), silent (`stands`), unread places, and volatile non-par coins (e.g. ETH).
+ */
+export function safeOutsideCashFromHave(have: Known<Have> | null): string | null {
+  if (!have || have.is !== 'known' || have.value.stands) return null;
+  const { places, holdings, gaps } = have.value;
+  if (gaps.some(blocksOutsideCash)) return null;
+
+  const mayLeaveByWhere = new Map<'wallet' | 'spending', bigint>();
+  for (const p of places) {
+    if (p.aside || p.where === 'trading') continue;
+    if (p.read !== 'known') return null;
+    const leaves = dec(p.mayLeave);
+    if (leaves === null) return null;
+    mayLeaveByWhere.set(p.where, add(mayLeaveByWhere.get(p.where) ?? ZERO, leaves));
+  }
+
+  const parByWhere = new Map<'wallet' | 'spending', bigint>();
+  for (const h of holdings) {
+    if (h.aside || h.onItsWay || h.where === 'trading') continue;
+    if (!PAR_ASSETS.has(coinName(h.asset))) continue;
+    const v = dec(h.value);
+    if (v === null) return null;
+    parByWhere.set(h.where, add(parByWhere.get(h.where) ?? ZERO, v));
+  }
+
+  let total = ZERO;
+  for (const [where, mayLeave] of mayLeaveByWhere) {
+    const par = parByWhere.get(where) ?? ZERO;
+    const usable = par < mayLeave ? par : mayLeave;
+    if (usable > ZERO) total = add(total, usable);
+  }
+  return str(total);
+}
+
+/**
+ * Fallback outside cash helper when only `places` and `gaps` are supplied (e.g. unit tests).
+ * Returns `null` when places or gaps are unread, any non-trading place is not `known` (`old`/`unknown`), or a cash gap exists.
+ */
+export function safeOutsideCashOf(places: readonly Place[] | null, gaps: readonly Gap[] | null): string | null {
+  if (places === null || gaps === null) return null;
+  if (gaps.some(blocksOutsideCash)) return null;
+  let total = ZERO;
+  for (const p of places) {
+    if (p.aside || p.where === 'trading') continue;
+    if (p.read !== 'known') return null;
+    const v = dec(p.mayLeave);
+    if (v === null) return null;
+    total = add(total, v);
+  }
+  return str(total);
+}
+
+/** Extract aggregate open-orders margin hold from the `trading` place when fresh and known (`stuck` with `why: 'orders'`). */
+export function openOrdersMarginHoldOf(places: readonly Place[] | null): string | null {
+  if (places === null) return null;
+  const trading = places.find((p) => p.where === 'trading' && !p.aside);
+  if (!trading || trading.read !== 'known') return null;
+  const ordersStuck = trading.stuck.find((s) => s.why === 'orders');
+  return ordersStuck ? ordersStuck.amount : null;
+}
+
+/** Structural comparison for order-book snapshots so fresh `depth()` wrappers still hit the WeakMap memo. */
+function sameBook(a: Depth | null, b: Depth | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.bids.length !== b.bids.length || a.asks.length !== b.asks.length) return false;
+  for (let i = 0; i < a.bids.length; i += 1) {
+    if (a.bids[i]!.price !== b.bids[i]!.price || a.bids[i]!.size !== b.bids[i]!.size) return false;
+  }
+  for (let i = 0; i < a.asks.length; i += 1) {
+    if (a.asks[i]!.price !== b.asks[i]!.price || a.asks[i]!.size !== b.asks[i]!.size) return false;
+  }
+  return true;
+}
+
+export interface LiveImpactInputs {
+  readonly account: HurtAccount;
+  readonly venueMarkets: readonly ImpactVenueMarket[] | null;
+  readonly tradingWithdrawable: string | null;
+  readonly openOrdersMarginHold?: string | null;
+  readonly safeOutsideCash: string | null;
+  readonly platformFeeBps?: string | null;
+  readonly bills: readonly Bill[];
+  readonly draftBook: Depth | null;
+  readonly draftMarketId: string;
+  readonly now: number;
+}
+
+interface MemoEntry {
+  readonly account: HurtAccount;
+  readonly venueMarkets: readonly ImpactVenueMarket[] | null;
+  readonly tradingWithdrawable: string | null;
+  readonly openOrdersMarginHold: string | null;
+  readonly safeOutsideCash: string | null;
+  readonly platformFeeBps: string | null;
+  readonly bills: readonly Bill[];
+  readonly draftBook: Depth | null;
+  readonly draftMarketId: string;
+  readonly dayBucket: number;
+  readonly built: ImpactAccount;
+}
+
+let lastMemo: MemoEntry | null = null;
+
+/** Build (or reuse from single-slot memo) an `ImpactAccount` so `draft-impact.ts`'s `WeakMap` cache hits on every keystroke. */
+export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
+  const dayBucket = Math.floor(inputs.now / 60_000);
+  const aggHold = inputs.openOrdersMarginHold ?? null;
+  const platBps = inputs.platformFeeBps ?? null;
+  if (
+    lastMemo &&
+    lastMemo.account === inputs.account &&
+    lastMemo.venueMarkets === inputs.venueMarkets &&
+    lastMemo.tradingWithdrawable === inputs.tradingWithdrawable &&
+    lastMemo.openOrdersMarginHold === aggHold &&
+    lastMemo.safeOutsideCash === inputs.safeOutsideCash &&
+    lastMemo.platformFeeBps === platBps &&
+    lastMemo.bills === inputs.bills &&
+    lastMemo.draftMarketId === inputs.draftMarketId &&
+    lastMemo.dayBucket === dayBucket &&
+    sameBook(lastMemo.draftBook, inputs.draftBook)
+  ) {
+    return lastMemo.built;
+  }
+
+  const marketsBySymbol = new Map<string, ImpactMarket>();
+  if (inputs.venueMarkets) {
+    for (const vm of inputs.venueMarkets) {
+      const book = vm.symbol === inputs.draftMarketId ? inputs.draftBook : null;
+      marketsBySymbol.set(vm.symbol, mapVenueMarket(vm, book, platBps));
+    }
+  }
+  for (const hm of inputs.account.markets ?? []) {
+    if (!marketsBySymbol.has(hm.symbol)) {
+      marketsBySymbol.set(hm.symbol, mapHurtMarket(hm));
+    }
+  }
+
+  const mainEq = mainPoolCrossEquityOf(inputs.account, marketsBySymbol);
+  const poolCrossEquity: Record<string, string | null> = {};
+  if (mainEq !== null) poolCrossEquity[MAIN_USDC_POOL] = mainEq;
+
+  const built: ImpactAccount = {
+    mode: inputs.account.mode,
+    poolCrossEquity,
+    tradingWithdrawable: inputs.tradingWithdrawable,
+    ...(aggHold !== null ? { openOrdersMarginHold: aggHold } : {}),
+    safeOutsideCash: inputs.safeOutsideCash,
+    cashReserve: '0',
+    positions: mapPositions(inputs.account.positions),
+    orders: mapOrders(inputs.account),
+    markets: [...marketsBySymbol.values()],
+    bills: toImpactBills(inputs.bills, inputs.now),
+  };
+  lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, dayBucket, built };
+  return built;
+}
+
+interface FeeOverrideMemo {
+  readonly base: ImpactAccount;
+  readonly symbol: string;
+  readonly taker: string | null;
+  readonly maker: string | null;
+  readonly built: ImpactAccount;
+}
+let lastFeeOverride: FeeOverrideMemo | null = null;
+
+function withDraftFeeRates(base: ImpactAccount, symbol: string, taker: string | null, maker: string | null): ImpactAccount {
+  const cur = base.markets.find((m) => m.symbol === symbol);
+  if (!cur || (cur.takerFeeRate === taker && cur.makerFeeRate === maker)) return base;
+  if (
+    lastFeeOverride &&
+    lastFeeOverride.base === base &&
+    lastFeeOverride.symbol === symbol &&
+    lastFeeOverride.taker === taker &&
+    lastFeeOverride.maker === maker
+  ) {
+    return lastFeeOverride.built;
+  }
+  const built: ImpactAccount = {
+    ...base,
+    markets: base.markets.map((m) => (m.symbol === symbol ? { ...m, takerFeeRate: taker, makerFeeRate: maker } : m)),
+  };
+  lastFeeOverride = { base, symbol, taker, maker, built };
+  return built;
+}
+
+function unknownImpact(reason: string, withdrawableBefore: string | null): DraftImpact {
+  return {
+    status: 'unknown',
+    unknownReasons: [reason],
+    withdrawableBefore,
+    withdrawableAfter: null,
+    tradesInDanger: [],
+    billsInDanger: [],
+    smallestCut: {
+      is: 'unknown',
+      maxSafeSize: null,
+      minCutBase: null,
+      minCutQuote: null,
+      belowMinOrder: false,
+      why: reason,
+    },
+  };
+}
+
+function toPlugImpact(res: WhatKillsMeResult): DraftImpact {
+  return {
+    status: res.status,
+    unknownReasons: res.unknownReasons,
+    withdrawableBefore: res.withdrawableBefore,
+    withdrawableAfter: res.withdrawableAfter,
+    tradesInDanger: res.tradesInDanger.map((t) => ({
+      market: t.symbol,
+      side: t.side,
+      liqBefore: t.liqBefore.is === 'price' ? t.liqBefore.price : null,
+      liqAfter: t.liqAfter.is === 'price' ? t.liqAfter.price : null,
+      roomBefore: t.roomBefore,
+      roomAfter: t.roomAfter,
+      reasons: t.reasons,
+    })),
+    billsInDanger: res.billsInDanger.map((b) => ({
+      id: b.id,
+      name: b.name,
+      amount: b.amount,
+      dueDays: b.dueDays,
+      shortfallBefore: b.shortfallBefore,
+      shortfallAfter: b.shortfallAfter,
+      beforeLiquidation: b.beforeLiquidation,
+    })),
+    smallestCut: res.smallestCut,
+  };
+}
+
+/** Run `assessDraftImpact` for a live `open` draft and return `DraftImpact` to attach to `Preview`. */
+export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: Preview, setting: Setting | null): DraftImpact | undefined {
+  const size = parseDec(preview.size);
+  if (size === null || size <= 0n) return undefined;
+
+  // Trigger/stop entries hold zero margin on the venue until triggered, so modeling them as resting margin locks raises false bill alarms.
+  if (draft.when !== undefined) {
+    return unknownImpact('Conditional entry orders take margin only when their trigger price is reached.', inputs.tradingWithdrawable);
+  }
+
+  const held = inputs.account.positions.find((p) => p.symbol === draft.market) ?? null;
+  const venueMarket = inputs.venueMarkets?.find((m) => m.symbol === draft.market) ?? null;
+  const isSpot = venueMarket ? venueMarket.kind === 'spot' : !draft.market.endsWith('-PERP');
+  if (!isSpot && !held && !setting) {
+    return unknownImpact('Margin mode is unread for this market.', inputs.tradingWithdrawable);
+  }
+  const marginMode: 'cross' | 'isolated' = isSpot ? 'cross' : (held?.marginMode ?? setting!.marginMode);
+  const rawLev =
+    draft.leverage !== undefined
+      ? Number(draft.leverage)
+      : held
+        ? Math.floor(held.leverageBps / 10_000)
+        : setting
+          ? Math.floor(setting.leverageBps / 10_000)
+          : Number.NaN;
+  const leverage = isSpot ? 1 : rawLev;
+
+  let impactAccount = buildImpactAccount(inputs);
+  const draftMktInAcc = impactAccount.markets.find((m) => m.symbol === draft.market);
+  if (draftMktInAcc) {
+    // On spot buys where the fee is paid in the received base coin, USD cash outflow is the exact notional without double-charging fee in USD.
+    const spotBuyFeeInBase =
+      isSpot && draft.side === 'long' && preview.arrives !== undefined && !PAR_ASSETS.has(coinName(preview.arrives.asset));
+    if (spotBuyFeeInBase) {
+      impactAccount = withDraftFeeRates(impactAccount, draft.market, '0', '0');
+    } else {
+      const feeDec = dec(preview.fee);
+      const valDec = dec(preview.value);
+      const previewRate = feeDec !== null && valDec !== null && valDec > ZERO ? str((feeDec * SCALE + valDec - 1n) / valDec) : null;
+      if (previewRate !== null) {
+        // Reconcile with Preview's total fee (includes platform/builder fee and taker/maker classification even without depth).
+        const nextTaker = maxRate(draftMktInAcc.takerFeeRate, previewRate);
+        const nextMaker = maxRate(draftMktInAcc.makerFeeRate, previewRate);
+        impactAccount = withDraftFeeRates(impactAccount, draft.market, nextTaker, nextMaker);
+      }
+    }
+  }
+
+  // Evaluate filled consequences for both market orders and limit orders so impact agrees with dangersAfter and catches crossing limits without depth.
+  const impactDraft: ImpactDraft = {
+    symbol: draft.market,
+    side: draft.side,
+    size: preview.size!,
+    kind: draft.kind,
+    limitPrice: draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
+    leverage,
+    marginMode,
+    stop: draft.stop === 'none' ? null : draft.stop,
+    target: draft.target === 'none' ? null : draft.target,
+    assumeFilled: true,
+  };
+
+  const raw = assessDraftImpact(impactAccount, impactDraft);
+  const out = toPlugImpact(raw);
+  if (inputs.account.orders === null) {
+    const reason = 'Open orders could not be read.';
+    return {
+      ...out,
+      status: out.status === 'danger' ? 'danger' : 'unknown',
+      unknownReasons: out.unknownReasons.includes(reason) ? out.unknownReasons : [...out.unknownReasons, reason],
+      smallestCut:
+        out.smallestCut.is === 'unknown'
+          ? out.smallestCut
+          : { is: 'unknown', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false, why: reason },
+    };
+  }
+  return out;
+}
+
+interface CrossProjResult {
+  readonly liqsBySymbol: ReadonlyMap<string, VenuePosition['liquidationPrice']>;
+  readonly crossAvailable: string | null;
+}
+
+interface CrossProjMemo {
+  readonly account: HurtAccount;
+  readonly market: string;
+  readonly side: Open['side'];
+  readonly size: string | null;
+  readonly price: string | null;
+  readonly fee: string | null;
+  readonly value: string | null;
+  readonly margin: string | null;
+  readonly marginMode: Setting['marginMode'];
+  readonly leverageBps: number;
+  readonly result: CrossProjResult;
+}
+let lastCrossProj: CrossProjMemo | null = null;
+
+/**
+ * Project exact post-draft liquidation prices for every OTHER open cross-margin position in the same shared pool,
+ * plus exact post-draft `crossAvailable` (`spareAfter`), for `suppose.ts`.
+ * Works for BOTH cross AND isolated drafts (an isolated open/add also draws its initial margin + fee from shared USDC).
+ */
+export function projectCrossAfter(account: HurtAccount, draft: Open, then: Preview, mine: Setting): CrossProjResult {
+  if (
+    lastCrossProj &&
+    lastCrossProj.account === account &&
+    lastCrossProj.market === draft.market &&
+    lastCrossProj.side === draft.side &&
+    lastCrossProj.size === then.size &&
+    lastCrossProj.price === then.price &&
+    lastCrossProj.fee === then.fee &&
+    lastCrossProj.value === then.value &&
+    lastCrossProj.margin === then.margin &&
+    lastCrossProj.marginMode === mine.marginMode &&
+    lastCrossProj.leverageBps === mine.leverageBps
+  ) {
+    return lastCrossProj.result;
+  }
+
+  const liqsBySymbol = new Map<string, VenuePosition['liquidationPrice']>();
+  const marketsBySymbol = new Map<string, ImpactMarket>();
+  for (const hm of account.markets ?? []) {
+    marketsBySymbol.set(hm.symbol, mapHurtMarket(hm));
+  }
+  const mainEq = mainPoolCrossEquityOf(account, marketsBySymbol);
+  const poolCrossEquity: Record<string, string | null> = {};
+  if (mainEq !== null) poolCrossEquity[MAIN_USDC_POOL] = mainEq;
+
+  const draftMkt = marketsBySymbol.get(draft.market);
+  const feeDec = dec(then.fee);
+  const valDec = dec(then.value);
+  const feeRate = feeDec !== null && valDec !== null && valDec > ZERO ? str((feeDec * SCALE + valDec - 1n) / valDec) : null;
+  if (draftMkt) {
+    marketsBySymbol.set(draft.market, {
+      ...draftMkt,
+      takerFeeRate: feeRate,
+      makerFeeRate: feeRate,
+    });
+  }
+
+  const impactAccount: ImpactAccount = {
+    mode: account.mode,
+    poolCrossEquity,
+    tradingWithdrawable: null,
+    safeOutsideCash: null,
+    cashReserve: '0',
+    positions: mapPositions(account.positions),
+    orders: mapOrders(account),
+    markets: [...marketsBySymbol.values()],
+    bills: [],
+  };
+
+  const leverage = Math.max(1, Math.floor(mine.leverageBps / 10_000));
+  const impactDraft: ImpactDraft = {
+    symbol: draft.market,
+    side: draft.side,
+    size: then.size!,
+    kind: 'limit',
+    limitPrice: then.price!,
+    leverage,
+    marginMode: mine.marginMode,
+    assumeFilled: true,
+  };
+
+  const res = assessDraftImpact(impactAccount, impactDraft);
+  for (const t of res.otherTrades) {
+    if (t.marginMode !== 'cross') continue;
+    if (t.liqAfter.is === 'price') {
+      liqsBySymbol.set(t.symbol, { known: true, value: t.liqAfter.price });
+    } else if (t.liqAfter.is === 'none') {
+      liqsBySymbol.set(t.symbol, { known: false, none: true });
+    } else {
+      liqsBySymbol.set(t.symbol, { known: false });
+    }
+  }
+
+  // Recompute exact post-draft crossAvailable (main pool spare after fee + adverse fill + deltaMM or isolated margin draw).
+  let crossAvailable: string | null = null;
+  const draftHurtMkt = account.markets?.find((m) => m.symbol === draft.market) ?? null;
+  const draftPool = poolOf({ symbol: draft.market, side: draft.side, marginMode: 'cross' }, draftHurtMkt, account.mode);
+  if (draftPool !== MAIN) {
+    crossAvailable = account.crossAvailable;
+  } else if (account.crossAvailable !== null) {
+    const availBefore = parseDec(account.crossAvailable);
+    const held = account.positions.find((p) => p.symbol === draft.market) ?? null;
+    const sizeAdded = parseDec(then.size);
+    const fillPx = parseDec(then.price);
+    const fee = parseDec(then.fee);
+    if (availBefore !== null && sizeAdded !== null && fillPx !== null && fee !== null) {
+      if (mine.marginMode === 'isolated') {
+        const isoMargin = parseDec(then.margin) ?? ((sizeAdded * fillPx + SCALE - 1n) / SCALE + BigInt(leverage) - 1n) / BigInt(leverage);
+        crossAvailable = formatDec(availBefore - fee - isoMargin);
+      } else if (draftMkt?.tiers && draftMkt.tiers.length > 0) {
+        const markPx = parseDec(held?.markPrice ?? (draftHurtMkt?.mark.known ? draftHurtMkt.mark.value : null));
+        if (markPx !== null && markPx > 0n) {
+          const oldAbs = held ? (parseDec(held.size) ?? 0n) : 0n;
+          const newAbs = oldAbs + sizeAdded;
+          const ds = draft.side === 'long' ? sizeAdded : -sizeAdded;
+          const num = ds * (markPx - fillPx);
+          const rawFill = num >= 0n ? num / SCALE : -((-num + SCALE - 1n) / SCALE);
+          const fillDelta = rawFill < 0n ? rawFill : 0n;
+          const oldMM = oldAbs > 0n ? mmOf(draftMkt.tiers, (oldAbs * markPx + SCALE - 1n) / SCALE) : 0n;
+          const newMM = mmOf(draftMkt.tiers, (newAbs * markPx + SCALE - 1n) / SCALE);
+          crossAvailable = formatDec(availBefore - fee + fillDelta - (newMM - oldMM));
+        }
+      }
+    }
+  }
+
+  const result: CrossProjResult = { liqsBySymbol, crossAvailable };
+  lastCrossProj = {
+    account,
+    market: draft.market,
+    side: draft.side,
+    size: then.size,
+    price: then.price,
+    fee: then.fee,
+    value: then.value,
+    margin: then.margin,
+    marginMode: mine.marginMode,
+    leverageBps: mine.leverageBps,
+    result,
+  };
+  return result;
+}

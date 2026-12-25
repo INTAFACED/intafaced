@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { add, dec, str, sumOf } from '../../../data/decimal';
-import { haveOf, type Coin, type Have, type Network, type Seen, type Trading } from './have';
+import { haveOf, lacksPlace, lacksTrading, type Coin, type Have, type Network, type Seen, type Trading } from './have';
 import type { Answer } from '../store';
 
 const NOW = Date.parse('2026-12-24T01:00:00Z');
@@ -168,6 +168,26 @@ describe('everything a person has', () => {
   });
 
   // Catches: "Your wallet on Base Sepolia couldn’t be read" over play money, and the same said once for each test network.
+  // Catches: "one coin and dollars" and shares of 99.9% beside the last whole sum, worked out from a wallet alone while trading didn't answer
+  // (25 Dec 2026).
+  it('says that its list lacks trading, unless what trading said before still stands in it', () => {
+    const silent = haveOf(seen({ trading: failed }), NOW);
+    expect(silent.holdings.some((one) => one.where === 'trading')).toBe(false);
+    expect(lacksTrading(silent)).toBe(true);
+    expect(lacksTrading({ ...silent, stands: { since: NOW, everything: '1', without: ['trading'] } })).toBe(false);
+    expect(lacksTrading(haveOf(seen(), NOW))).toBe(false);
+    // a network that nobody can read never holds the whole list back
+    expect(lacksTrading(haveOf(seen({ wallet: [network('Arbitrum', failed)] }), NOW))).toBe(false);
+  });
+
+  // Catches: "Everything you have $9,924.78" on the next page, after the wallet's $40.60 couldn't be read once on the page before.
+  it('says that a place is missing from its sum, which is then no sum to keep for the next visit', () => {
+    expect(lacksPlace(haveOf(seen(), NOW))).toBe(false);
+    for (const one of [{ trading: failed }, { wallet: [network('Arbitrum', failed)] }, { spending: failed }, { between: failed }])
+      expect(lacksPlace(haveOf(seen(one), NOW))).toBe(true);
+    expect(lacksPlace(haveOf(seen({ copied: true, wallet: [network('Arbitrum', failed)] }), NOW))).toBe(false);
+  });
+
   it('names no test network over play money', () => {
     const wallet = [network('Base Sepolia', failed, { play: true }), network('Other Sepolia', failed, { play: true })];
     expect(haveOf(seen({ wallet }), NOW).gaps.map((one) => one.words)).toEqual(['Your wallet couldn’t be read']);

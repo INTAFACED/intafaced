@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
@@ -68,7 +69,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
   const positions = useKnown(source.positions),
-    holdings = useKnown(seenOf(source).holdings),
+    seenHoldings = useKnown(seenOf(source).holdings),
+    // The copy's balance and its price forecast cover the same holdings.
+    holdings = useMemo(() => seenHoldings && countedIn(seenHoldings), [seenHoldings]),
     account = useKnown(seenOf(source).account);
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);

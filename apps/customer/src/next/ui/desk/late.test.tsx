@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Hold, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import { still } from '../../base/known';
 import { Engine, Shell } from './core';
 import { Review } from './Review';
 
@@ -37,6 +38,14 @@ let stood: { stop: string; makes: string } | null | undefined = null;
 const sent: string[] = [];
 /** How long the exchange takes to answer what was sent. Until then the engine holds the market, with words for whoever comes back later. */
 let answers = 0;
+/** What the account says once it was read after the answer, and how long that takes. Null: it says what it said before. */
+let reads: { after: number; shows: Partial<Position> } | null = null;
+let kept: Known<readonly Position[]>;
+const readers = new Set<() => void>();
+const read = (is: 'known' | 'old', some: Partial<Position> = {}) => {
+  kept = { is, value: [{ ...position, ...some }], at: is === 'known' ? Date.now() : 0 };
+  for (const tell of readers) tell();
+};
 let held: Known<readonly Hold[]> = { is: 'known', value: [], at: 0 };
 const watching = new Set<() => void>();
 const holds = (value: readonly Hold[]) => {
@@ -47,12 +56,14 @@ const plug = partial<Plug>({
   mode: 'test',
   // A slow exchange makes what the page knows old, and the engine reads it again for each review and before each send.
   account: live({}, 'old') as never,
-  positions: live([position], 'old'),
+  positions: { read: () => kept, watch: (tell) => (readers.add(tell), () => readers.delete(tell)) },
   orders: live([], 'old'),
   markets: live([]),
   holds: { read: () => held, watch: (tell) => (watching.add(tell), () => watching.delete(tell)) },
   who: live({ as: 'person', name: null, blocked: null }) as never,
   quote: () => quote,
+  preview: () => ({ problems: [] }) as never,
+  whatIf: () => ({ equity: null, openProfit: '0', free: null, positions: [] }),
   async review(draft) {
     asked += 1;
     const id = `review ${asked}`;
@@ -85,7 +96,8 @@ const plug = partial<Plug>({
       await sleep(answers);
       holds([]);
     }
-    return { result: 'accepted', filled: '0.001', price: '50000', orders: ['a'], protected: false };
+    if (reads) setTimeout(read, reads.after, 'known', reads.shows);
+    return { result: 'accepted', filled: '0.001', price: '50000', orders: ['a'], protected: !!reads };
   },
 });
 const close: Draft = { do: 'close', kind: 'market', market: 'BTC-PERP', share: '1' };
@@ -93,12 +105,12 @@ const stop = { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' 
 const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.001' }, stop: 'none' } as Draft;
 
 let root: Root;
-const show = (draft: Draft) =>
+const show = (draft: Draft, account = plug, dismiss = () => {}) =>
   act(async () =>
     root.render(
-      <Engine.Provider value={plug}>
+      <Engine.Provider value={account}>
         <Shell.Provider value={{ review: () => {}, popup: () => {}, tell: () => {}, market: 'BTC-PERP' } as never}>
-          <Review draft={draft} close={() => {}} accepted={() => {}} />
+          <Review draft={draft} close={dismiss} accepted={() => {}} />
         </Shell.Provider>
       </Engine.Provider>,
     ),
@@ -119,7 +131,8 @@ beforeEach(() => {
   });
   localStorage.clear();
   fresh();
-  [takes, refuses, asked, sent.length, stood, answers] = [0, null, 0, 0, null, 0];
+  [takes, refuses, asked, sent.length, stood, answers, reads] = [0, null, 0, 0, null, 0, null];
+  read('old');
   holds([]);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
@@ -138,6 +151,59 @@ const pass = async (ms: number, each: () => void = () => {}) => {
 const said = () => document.querySelector('dialog')?.textContent ?? '';
 const go = () => document.querySelector<HTMLButtonElement>('dialog button.primary')!;
 const press = () => act(async () => go().click());
+
+const withCopy = (now: Live<unknown>) => ({ ...plug, copy: partial<NonNullable<Plug['copy']>>({ now: now as never }) });
+const withWallet = (wallets: Live<unknown>) => ({ ...plug, person: partial<NonNullable<Plug['person']>>({ wallets: wallets as never }) });
+const copied = withCopy(live({ made: { copied: 1, address: 'TEST' } }));
+const loading = still<never>({ is: 'loading' });
+const unknown = still<never>({ is: 'unknown', why: 'Offline' });
+
+// Catches: Close disappearing when a late read caught up or went away for a moment.
+test.each([
+  ['copy arriving', withCopy(loading), copied],
+  ['copy temporarily unavailable', copied, withCopy(unknown)],
+  ['wallet opening', withWallet(live({ used: null, made: { address: 'BUILT IN' } })), withWallet(live({ used: 'TEST' }))],
+  ['wallet arriving', withWallet(loading), withWallet(live({ used: 'TEST' }))],
+  ['wallet disconnecting', withWallet(live({ used: 'TEST' })), withWallet(live({ used: null, made: { address: 'OTHER' } }))],
+  ['forgetting the address', copied, withCopy(live({ made: { copied: 1, address: null } }))],
+] as const)('a late account read keeps Close available: %s', async (_, first, next) => {
+  const dismiss = vi.fn();
+  await show(close, first, dismiss);
+  await pass(1000);
+  await show(close, next, dismiss);
+  await pass(1000);
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(go().disabled).toBe(false);
+  await press();
+  await pass(500);
+  expect(sent).toHaveLength(1);
+});
+
+test('a different account cannot take away an order receipt after submission', async () => {
+  const dismiss = vi.fn();
+  await show(close, withCopy(live({ at: 'none' })), dismiss);
+  await pass(1000);
+  await press();
+  await pass(500);
+  expect(sent).toHaveLength(1);
+  await show(close, copied, dismiss);
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(said()).toContain('Receipt');
+});
+
+// Catches: a review renewing in the same window after a different account replaces the one that opened it.
+test('an account switch retires the review before its next automatic price check', async () => {
+  const dismiss = vi.fn();
+  await show(close, withCopy(live({ at: 'none' })), dismiss);
+  await pass(1000);
+  expect(go()).toBeTruthy();
+  await show(close, copied, dismiss);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(go()).toBeNull();
+  await pass(31_000);
+  expect(asked).toBe(1);
+  expect(sent).toEqual([]);
+});
 
 // Catches: a confirmation that says all markets for one, or just "edit exits" when it will remove protection.
 test.each([
@@ -255,4 +321,42 @@ test('a stop is not sent where nobody can say what stood there before', async ()
   await pass(1_000);
   expect(said()).toContain('Waiting for fresh data');
   expect(go().disabled).toBe(true);
+});
+
+const armed = { orderId: 's', kind: 'stop', trigger: '49000', covers: '0.001', state: 'armed', rests: 'exchange' } as const;
+// Catches: an amber "Stop · Unconfirmed" or "Check exits" for a moment on every order that went well, because the answer is there before the account was read again.
+test.each([
+  ['an order', { ...buy, stop: '49000' } as Draft, 'Trade filled'],
+  ['a changed stop', stop, 'Exit change accepted'],
+])('until the account was read again the receipt of %s is calm, and says nothing about the stop', async (_, draft, title) => {
+  reads = { after: 1500, shows: { guards: [armed], guardsRead: 'known' } };
+  await show(draft);
+  await pass(1000);
+  await press();
+  await pass(1000);
+  expect(said()).toContain(title);
+  expect(said()).toContain('StopChecking');
+  expect(document.querySelector('.receipt .warn')).toBeNull();
+  expect(said()).not.toContain('Active');
+  await pass(1000);
+  expect(said()).toContain(title);
+  expect(said()).toContain('49,000 · Active');
+});
+// Catches: that calm staying for good, so that nobody hears that the stop was never seen.
+test('a stop that nobody can read is not left at "Checking"', async () => {
+  await show(stop);
+  await pass(1000);
+  await press();
+  await pass(6000);
+  expect(said()).toContain('Check exits');
+  expect(document.querySelector('.receipt .warn')?.textContent).toBe('Unconfirmed');
+});
+// Catches: a stop that isn't there waiting behind that calm.
+test('a stop that was read and is gone is said at once', async () => {
+  reads = { after: 100, shows: { guards: [], guardsRead: 'known' } };
+  await show({ ...buy, stop: '49000' } as Draft);
+  await pass(1000);
+  await press();
+  await pass(500);
+  expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop/i);
 });

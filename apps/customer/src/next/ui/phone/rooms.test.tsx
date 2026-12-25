@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 /** Phone Activity, money moves and receipts. TEST figures. */
-import { act, type ReactNode } from 'react';
+import { Activity, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Dec, Draft, Known, Live, Outcome, Plug, Position, Preview, Trade } from '../../plug.ts';
+import type { Account, Dec, Draft, Known, Live, Market, Outcome, Plug, Position, Preview, Quote, Trade } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
-import type { Activity, ActivityAsk, Day, Drawn, Line, Money, MoneyPreview, Way, Where } from '../../plug/money.ts';
+import type { Asset, Board } from '../../plug/markets.ts';
+import type { Activity as ActivityData, ActivityAsk, Day, Drawn, Line, Money, MoneyPreview, Way, Where } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LineIs } from '../columns/lists.tsx';
 import { Done } from '../columns/sure.tsx';
@@ -13,18 +14,19 @@ import { topUpRows } from '../columns/top-up.ts';
 import { ShiftForm } from './forms.tsx';
 import { Opens } from './opens.ts';
 import { ActivityRoom } from './rooms.tsx';
+import { MarketsList } from './room-markets.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const partial = <T,>(some: Partial<T>): T => some as T;
-function cell<T>(value?: T): Live<T> & { set(next: T): void } {
+function cell<T>(value?: T): Live<T> & { set(next: T, is?: 'old' | 'known'): void } {
   let now: Known<T> = value === undefined ? { is: 'loading' } : { is: 'known', value, at: 0 };
   const all = new Set<() => void>();
   return {
     read: () => now,
     watch: (tell) => (all.add(tell), () => all.delete(tell)),
-    set(next) {
-      now = { is: 'known', value: next, at: 0 };
+    set(next, is = 'known') {
+      now = { is, value: next, at: 0 };
       all.forEach((tell) => tell());
     },
   };
@@ -66,7 +68,10 @@ beforeEach(() => {
     activity = ({ what = 'all' }: ActivityAsk = {}): ReturnType<Money['activity']> => {
       const of = { trades: ['trade'], money: ['withdrawal', 'transfer'], funding: ['funding'], all: null }[what],
         own = lines.filter((l) => !of || of.includes(l.what)),
-        is = all.get(what) ?? { ...cell(partial<Activity>({ lines: own, gaps: [], more: false })), older: () => Promise.resolve(false) };
+        is = all.get(what) ?? {
+          ...cell(partial<ActivityData>({ lines: own, gaps: [], more: false })),
+          older: () => Promise.resolve(false),
+        };
       all.set(what, is);
       return is;
     },
@@ -111,6 +116,33 @@ test('money that only moved has no sum, and funding is the sum of its payments',
   expect(sums()).toEqual(['−$0.25']);
 });
 
+// Catches: a remembered empty month or a break-even close inviting someone to make a first trade.
+test('the phone checks the whole history before saying no trade has ended yet', () => {
+  const zero = { ...day(0, '0'), lost: 0 },
+    empty: Drawn = { days: [zero], weeks: [], lines: [], trades: [], untold: [], more: false, gaps: [] },
+    lead = () => box.querySelector('.lead-in')?.textContent;
+  act(() => drawn.set(empty, 'old'));
+  expect(lead()).toContain('Checking your trades');
+  act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(60) }] }));
+  expect(lead()).toContain('No trade ended in 30 days');
+  act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(0) }] }));
+  expect(lead()).toContain('no longer lists every trade');
+  act(() =>
+    drawn.set({
+      ...empty,
+      days: [{ ...zero, won: 1 }],
+      trades: [partial<Trade>({ id: 'win', closedAt: noon(0), result: '1' })],
+      untold: [{ market: 'ETH-PERP', at: noon(0) }],
+    }),
+  );
+  expect(lead()).toContain('1 won');
+  expect(lead()).toContain('some trades missing');
+  read([zero], [partial<Trade>({ id: 'flat', closedAt: noon(0), result: '0' })]);
+  expect(lead()).toContain('Closed trades broke even');
+  read([zero]);
+  expect(lead()).toContain('No trade has ended yet');
+});
+
 // Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
 test('a sum that came from closed parts says that no trade ended in full', () => {
   const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
@@ -123,6 +155,66 @@ test('a sum that came from closed parts says that no trade ended in full', () =>
   read([closed('0')], [partial<Trade>({ id: 'TEST', closedAt: noon(60), result: '5' })]);
   expect(box.textContent).toContain('No trade ended in 30 days');
   expect(box.textContent).not.toContain('yet');
+});
+
+// Catches: <Activity> re-show or sort change shrinking MarketsList back to 14 rows and clamping saved scroll position.
+test('phone MarketsList expands 14 -> 40 on first mount and never shrinks back to 14 on Activity re-show or sort change', () => {
+  const frames: FrameRequestCallback[] = [];
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancel = globalThis.cancelAnimationFrame;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.push(cb);
+    return frames.length;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const assets: Asset[] = Array.from({ length: 60 }, (_, i) =>
+    partial<Asset>({ id: `A${i}`, symbol: `A${i}`, name: `Asset ${i}`, group: 'crypto', main: `A${i}-PERP`, markets: [`A${i}-PERP`] }),
+  );
+  const markets: Market[] = assets.map((a) =>
+    partial<Market>({ id: a.main, base: a.symbol, quote: 'USD', kind: 'perp', group: 'crypto', open: true, priceStep: () => '0.01' }),
+  );
+  const quotes = Object.fromEntries(assets.map((a) => [a.main, partial<Quote>({ mark: '100', change24h: '0.02' })]));
+  const board = partial<Board>({ rows: {} });
+  const mPlug = partial<Plug>({
+    markets: cell(markets),
+    quotes: cell(quotes),
+    watchlist: cell<readonly string[]>([]),
+    daily: partial<NonNullable<Plug['daily']>>({ assets: cell(assets), board: cell(board), paths: () => cell({}) }),
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  const mRoot = createRoot(host);
+  const draw = (mode: 'visible' | 'hidden') =>
+    act(() =>
+      mRoot.render(
+        <HouseIs.Provider value={partial<House>({ plug: mPlug, open: () => {} })}>
+          <Activity mode={mode}>
+            <MarketsList at={-1} />
+          </Activity>
+        </HouseIs.Provider>,
+      ),
+    );
+  const count = () => host.querySelectorAll('.row').length;
+  try {
+    draw('visible');
+    expect(count()).toBe(14);
+    act(() => {
+      for (const fn of frames.splice(0)) fn(16);
+    });
+    expect(count()).toBe(40);
+    // Hiding and revealing via <Activity> must keep 40 rows without shrinking to 14.
+    draw('hidden');
+    draw('visible');
+    expect(count()).toBe(40);
+    // Changing sort resets to 40 (never 14).
+    const upTab = [...host.querySelectorAll<HTMLElement>('[role=tab]')].find((el) => el.textContent === 'Up')!;
+    act(() => upTab.click());
+    expect(count()).toBe(40);
+  } finally {
+    act(() => mRoot.unmount());
+    host.remove();
+    vi.stubGlobal('requestAnimationFrame', origRaf);
+    vi.stubGlobal('cancelAnimationFrame', origCancel);
+  }
 });
 
 function show(page: ReactNode, data: Partial<Plug>) {
@@ -147,14 +239,14 @@ test('Activity follows the named trade, then the trade open at the time of an un
     trade = (id: string, openedAt: number, closedAt: number) =>
       partial<Trade>({ id, market, openedAt, closedAt, size: '1', side: 'long', entry: '99', exit: '100', result: '1' }),
     trades = cell([trade('second', at, at + 60_000), trade('first', at - 60_000, at)]),
-    activity = { ...cell<Activity>(), older: async () => false },
+    activity = { ...cell<ActivityData>(), older: async () => false },
     open = show(<LineIs id={piece.id} />, {
       positions: cell([partial<Position>({ market, openedAt: at + 120_000 })]),
       money: partial<Money>({ activity: () => activity, trades }),
       deal: () => cell<Deal>(),
     });
   const visit = (item: Line, id: string | null) => {
-    act(() => activity.set(partial<Activity>({ lines: [item] })));
+    act(() => activity.set(partial<ActivityData>({ lines: [item] })));
     const link = box.querySelector<HTMLButtonElement>('button[data-id="deal"]');
     expect(link).not.toBeNull();
     open.mockClear();
@@ -164,7 +256,7 @@ test('Activity follows the named trade, then the trade open at the time of an un
   visit({ ...piece, trade: 'first' }, 'first');
   visit({ ...piece, at: at + 30_000 }, 'second');
   visit({ ...piece, at: at + 130_000 }, null);
-  act(() => activity.set(partial<Activity>({ lines: [{ ...piece, at: at + 90_000 }] })));
+  act(() => activity.set(partial<ActivityData>({ lines: [{ ...piece, at: at + 90_000 }] })));
   expect(box.querySelector('button[data-id="deal"]')).toBeNull();
 });
 

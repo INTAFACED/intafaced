@@ -156,6 +156,8 @@ interface WrittenChange {
   readonly fundings: readonly string[];
 }
 const NO_BODIES: readonly string[] = [];
+/** A committed fill is a snapshot. The next list can carry the same row, including its wire representation. */
+const fillFromDisk = (body: string): UserVenueFill => Object.freeze(thaw<UserVenueFill>(body));
 const fillInOrder = (prev: UserVenueFill, next: UserVenueFill): boolean => prev.filledAt.getTime() <= next.filledAt.getTime();
 const fundingInOrder = (prev: UserVenueFundingPayment, next: UserVenueFundingPayment): boolean => {
   const prevAt = prev.periodAt.getTime();
@@ -501,8 +503,7 @@ export class PracticeStore {
   }
 
   pastFills(no: number, since: number): readonly UserVenueFill[] {
-    const all = () =>
-      this.rows('SELECT body FROM past_fills WHERE account = ? ORDER BY seq', no).map((r) => thaw<UserVenueFill>(text(r, 'body')));
+    const all = () => this.rows('SELECT body FROM past_fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
     return this.pastFillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
@@ -585,11 +586,7 @@ export class PracticeStore {
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);
     if (committed.fills.length > 0 && this.fillLists.has(no)) {
-      this.fillLists.append(
-        no,
-        committed.fills.map((body) => thaw<UserVenueFill>(body)),
-        fillInOrder,
-      );
+      this.fillLists.append(no, committed.fills.map(fillFromDisk), fillInOrder);
     }
     if (committed.fundings.length > 0 && this.fundingLists.has(no)) {
       this.fundingLists.append(
@@ -774,8 +771,7 @@ export class PracticeStore {
   }
 
   fills(no: number, since: number): readonly UserVenueFill[] {
-    const all = () =>
-      this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => thaw<UserVenueFill>(text(r, 'body')));
+    const all = () => this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => fillFromDisk(text(r, 'body')));
     return this.fillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
@@ -799,6 +795,13 @@ export class PracticeStore {
   arrived(owner: string, id: string): boolean {
     const sql = 'SELECT 1 FROM arrivals JOIN accounts ON no = account WHERE id = ? AND (owner = ? OR owner LIKE ?)';
     return this.row(sql, id, owner, `${owner}${SET_ASIDE}%`) !== undefined;
+  }
+
+  /** What came to the accounts of this person that don't stand here now. */
+  arrivedElsewhere(owner: string): string[] {
+    // behind the sign stand only digits, and ":" comes right after them: so the index on the owner finds them
+    const sql = 'SELECT id FROM accounts JOIN arrivals ON account = no WHERE owner > ? AND owner < ? ORDER BY at, id';
+    return this.rows(sql, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`).map((r) => text(r, 'id'));
   }
 
   withdrawals(no: number): Withdrawn[] {

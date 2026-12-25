@@ -1,14 +1,12 @@
-import { useChange } from './change';
 import { dollars } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Market, Step, Draft, Plug } from '../../plug';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
 import { pageSize } from '../../base/size';
 import {
   base,
-  mostTraded,
   cash,
   costs,
   makes,
@@ -28,6 +26,7 @@ import {
   val,
 } from './core';
 import { asMeant } from './parts/plan';
+import { Answer } from './Answer';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
 import { parts, useBench, useDesk } from './boxes/Boxes';
@@ -44,7 +43,6 @@ import { cap } from '../../base/keys.ts';
 function PriceCard({ m, open }: { m: Market; open: () => void }) {
   const quote = useQuote(m.id),
     q = val(quote);
-  const change = useChange(m, q);
   const [range, set] = useState('1D');
   const [s] = useBars(m.id, ({ '1D': '1h', '1W': '4h', '1M': '1d', '1Y': '1w' } as Record<string, Step>)[range]!);
   const series = val(s)?.slice(-({ '1D': 25, '1W': 43, '1M': 31, '1Y': 53 } as Record<string, number>)[range]!);
@@ -63,7 +61,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
             {price(q?.mark, m)} <State of={quote} />
           </strong>
           <span>
-            <span className={tone(change.value, 'percent')}>{pct(change.value)}</span> {change.stock ? change.label + ' NY' : 'past day'}
+            <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span> past day
           </span>
           <small>
             {m.kind === 'perp' ? 'Perpetual' : 'Spot'} · {m.quote}
@@ -75,31 +73,8 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
   );
 }
 
-export function useLook() {
-  const p = usePlug(),
-    { go } = useShell(),
-    [message, set] = useState(''),
-    [busy, wait] = useState(false);
-  async function look(address: string | null) {
-    if (!p.look || busy) return;
-    if (address != null && !/^0x[0-9a-f]{40}$/i.test(address)) {
-      set('Enter a public address starting with 0x.');
-      return;
-    }
-    wait(true);
-    set('');
-    try {
-      const result = await p.look(address);
-      if ('refused' in result) set(result.words);
-      else go('desk', mostTraded(p));
-    } catch {
-      set('Check the public address and try again.');
-    } finally {
-      wait(false);
-    }
-  }
-  return { look, message, busy };
-}
+import { AGAIN, useDeskReader, useLook } from './look-up';
+export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
   return (
     <span className="hotkeys" aria-hidden>
@@ -276,9 +251,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
             ))}
           </div>
         ))}
-        {!s.rows.length && (
-          <div className="pending">{s.loading ? 'Searching…' : <button onClick={() => c.type('')}>No matches · Clear search</button>}</div>
-        )}
+        {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
       <div className="commandFoot">
@@ -322,19 +295,6 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
       )}
     </>
   );
-}
-/** Opens ⌘K and does the last thing again; money goes to its review. */
-export const AGAIN = '\u0000again';
-/** Keep the command history and undo for this account. A paste belongs to
- * the complete command until it is cleared, including on reopening. */
-export function useDeskReader() {
-  const p = usePlug(),
-    pasted = useRef(false);
-  return useMemo(() => {
-    const reader: Plug = Object.create(p);
-    reader.say = (line, here, how) => (pasted.current ? p.say(line, null, { pasted: true }) : p.say(line, here, how));
-    return { reader, pasted };
-  }, [p]);
 }
 /** The rooms beside the desk, with the words that lead to them. */
 const ROOMS = [

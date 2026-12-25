@@ -11,9 +11,24 @@ import { isSame, type Row } from './sending/rows';
 import { UNVERIFIED } from './sending/send';
 import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
 
+/** The browser records the reversal. Only the network knows the fee, and only for this leg of the move. */
+function ownMove({ move, tx }: Row, listed: () => readonly Move[]): Move {
+  if (!tx || move.state !== 'came back' || move.now.where !== 'wallet' || move.also) return move;
+  const paid = listed().filter(
+    (m) =>
+      m.state === 'came back' &&
+      m.from.where === 'wallet' &&
+      m.asset === move.asset &&
+      m.proof?.value.toLowerCase() === tx.toLowerCase() &&
+      m.also,
+  );
+  const also = paid.length === 1 ? paid[0]?.also : null;
+  return also ? { ...move, also } : move;
+}
+
 /** Open ones first, then the newest. */
 export function together(listed: readonly Move[], own: readonly Row[]): Move[] {
-  return [...own.map((one) => one.move), ...listed.filter(({ id }) => !own.some((one) => isSame(one, id)))].sort(
+  return [...own.map((one) => ownMove(one, () => listed)), ...listed.filter(({ id }) => !own.some((one) => isSame(one, id)))].sort(
     (a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt,
   );
 }
@@ -62,7 +77,13 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
     live<Move | null>(account.whose, (get) => {
       const own = answer(get(rows));
       const mine = has(own) ? own.value.find((row) => isSame(row, id)) : undefined;
-      if (mine) return map(own, () => mine.move);
+      if (mine)
+        return map(own, () =>
+          ownMove(mine, () => {
+            const listed = answer(get(money.moves));
+            return has(listed) ? listed.value : [];
+          }),
+        );
       return has(own) ? answer(get(money.move(id))) : own;
     }),
   );

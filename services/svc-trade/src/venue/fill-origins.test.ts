@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import {
+  encodeVenueWire,
   lastingWire,
+  venueWireText,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
@@ -59,5 +61,28 @@ describe('what the order of a fill was', () => {
     expect((await withOrigins(before, account, kept)).value).toBe(first.value);
     const after = await withOrigins(venueWith(lastingWire([listed('stop', 'stop')])), account, kept);
     expect(after.value.map((one) => one.origin)).toEqual(['stop']);
+  });
+
+  // Catches: yesterday's label or amount in the JSON after an order is relabelled, falls off the list or belongs to another account.
+  it('writes exactly the current fills and origins when a trade extends the history', async () => {
+    const first = { ...fill('one'), amount: 1234567890123456789n, filledAt: new Date(1) };
+    const next = { ...fill('two'), origin: 'liquidation' as const, filledAt: new Date(2) };
+    const read = async (rows: UserVenueFill[], orders: UserVenueOrderRecord[], owner = '0x01') => {
+      const history = { ...fills, account: owner, value: lastingWire(orders) };
+      const answer = await withOrigins(
+        { orderHistory: async () => history },
+        { ...account, owner },
+        { ...history, value: lastingWire(rows) },
+      );
+      expect(venueWireText(answer)).toBe(JSON.stringify(encodeVenueWire(answer)));
+      return answer;
+    };
+    const start = await read([first], [listed('one', 'user')]);
+    const extended = await read([first, next], [listed('one', 'user'), listed('two', 'stop')]);
+    expect(extended.value.map((row) => row.origin)).toEqual(['user', 'liquidation']);
+    expect((await read([first, next], [listed('one', 'stop')])).value[0]?.origin).toBe('stop');
+    expect((await read([first, next], [])).value[0]?.origin).toBeUndefined();
+    await read([{ ...first, amount: 1n }], [listed('one', 'user')], '0x02');
+    expect(venueWireText(start)).toBe(JSON.stringify(encodeVenueWire(start)));
   });
 });

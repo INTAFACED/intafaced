@@ -3,7 +3,7 @@
  * On the Mac and the phone it is the last line under the trades. Each house gives it its own measures.
  */
 import type { JSX } from 'react';
-import { add } from '../../base/dec.ts';
+import { add, cmp } from '../../base/dec.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import type { Dec, Draft, MarketId, Outcome, Position, Told } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -78,9 +78,12 @@ export function leftOpen(
   if (draft.do !== 'close all' || out.result === 'refused' || !open) return null;
   // Without a single answer nobody says which of them were lost, so every answer has to be here first.
   if (out.result === 'unanswered' && waits) return null;
-  const parts = out.result === 'accepted' ? (out.parts ?? []) : [],
+  const partial = draft.share !== undefined && cmp(draft.share, '1') < 0,
+    parts = out.result === 'accepted' ? (out.parts ?? []) : [],
     stayed = (id: MarketId): boolean => {
       if (parts.some((x) => x.market === id && x.state === 'done')) return false;
+      // A partial close that already filled some of its size cannot safely reapply the original share without over-closing.
+      if (partial && parts.some((x) => x.market === id && x.filled !== undefined)) return false;
       const later = told.filter((x) => x.market === id);
       return later.length ? later.every((x) => !x.reached) : parts.filter((x) => x.market === id).every((x) => x.state === 'refused');
     },
@@ -88,7 +91,7 @@ export function leftOpen(
       .map((p) => p.market)
       .filter((id) => (draft.only ? draft.only.includes(id) : !draft.except?.includes(id)))
       .filter(stayed);
-  return only.length ? { do: 'close all', only } : null;
+  return only.length ? { do: 'close all', only, ...(draft.share ? { share: draft.share } : {}) } : null;
 }
 export function useLeftOpen(draft: Draft, out: Outcome, since: number | undefined): ReturnType<typeof leftOpen> {
   const plug = usePlug(),

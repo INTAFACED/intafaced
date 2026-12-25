@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
+import { tradeHistory } from '../../base/ended.ts';
+import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
 import { sinceWhen } from '../columns/rest.tsx';
@@ -41,7 +43,9 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
-  const fresh = !!days && !!trades && !trades.length && !days.some((d) => Number(d.booked));
+  // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
+  const history = tradeHistory(now),
+    fresh = history === 'none' && !!days && days.every((d) => isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = beganAt(days, trades),
@@ -54,8 +58,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
       list = (trades ?? []).filter((t) => t.closedAt >= from && t.closedAt < to),
       by = new Map<string, Trade[]>();
-    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt))
-      by.set(keyDay(t.closedAt), [...(by.get(keyDay(t.closedAt)) ?? []), t]);
+    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt)) {
+      const k = keyDay(t.closedAt);
+      const bucket = by.get(k);
+      if (bucket) bucket.push(t);
+      else by.set(k, [t]);
+    }
     return {
       from,
       to,
@@ -108,9 +116,11 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>
         <div className={`activity${fresh ? ' fresh' : ''}`} ref={box}>
-          <Lead read={!!days} days={shown} trades={s.trades} name={name} left={left} />
+          <Lead history={history} read={!!days} days={shown} trades={s.trades} name={name} left={left} />
           <Days
             s={s}
+            left={left}
+            checking={history === 'checking'}
             why={uncounted ? <p className="words">{uncounted}</p> : days ? null : <Why what="Your days" of={[plug.seen?.activity]} />}
             turn={
               s.more || page ? (
