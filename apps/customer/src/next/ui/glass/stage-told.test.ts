@@ -26,7 +26,7 @@ import type {
 } from '../../plug.ts';
 import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { countedOf } from '../sheet/rows.ts';
+import { countedOf, uncountedWords } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -563,6 +563,11 @@ it('counts a move of everything only once the account, the trades and the coins 
   expect(withGaps(live([]))).toBe('all');
   const gap = { id: 'trading', where: 'trading', words: 'Your trading account couldn’t be read' };
   expect(countedOf({ ...all, money: partial<NonNullable<Plug['money']>>({ gaps: live([gap as never]) }) })).toBe('unread');
+  // Catches: "Your trades can't be read right now" beside those trades, when only the newest prices were missing (25 Dec 2026).
+  const old = { ...live([]), read: () => ({ is: 'old' as const, value: [], at: 0 }) };
+  expect(uncountedWords({ ...all, positions: old })).toContain('Waiting for the newest figures');
+  expect(uncountedWords({ ...all, positions: none('unknown') })).toContain('can’t be read right now');
+  expect(uncountedWords({ ...all, positions: none('loading') })).toContain('Reading your trades');
 });
 
 // Catches: a coin with a stop or a waiting sale told as falling or rising past it, a waiting buy told as "nothing changes for you", and "falls to 0" told
