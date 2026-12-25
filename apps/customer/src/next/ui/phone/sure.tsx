@@ -440,7 +440,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       <div className="hold-box nodrag">
         {r && state === 'read' && must.missing ? <p className="s-waits">{must.missing}</p> : null}
         {retry && !bad && !(step && !r) ? (
-          <button type="button" className="s-again" onClick={() => void retry.start()}>
+          <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {retry.words}
           </button>
         ) : null}
