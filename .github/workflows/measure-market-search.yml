@@ -1,0 +1,45 @@
+name: Compare market search answers and processing time
+on:
+  push:
+    branches: [measure/market-search-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Run checks against the application change alone
+        shell: bash
+        run: |
+          set -eo pipefail
+          cp market-replay.txt "$RUNNER_TEMP/compare.test.ts"
+          git update-ref refs/remotes/origin/main HEAD~2
+          git checkout -q --detach HEAD~1
+          git rev-parse HEAD
+          git config user.name "Measure"
+          git config user.email "measure@example.invalid"
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm check | tee "$RUNNER_TEMP/check.txt"
+          grep '✔ 1 file(s)' "$RUNNER_TEMP/check.txt"
+          git diff --exit-code
+          cd apps/customer
+          node_modules/.bin/vitest run src/next/live/markets/markets.test.ts src/next/base/command/rows.test.ts src/next/base/command/command.test.ts src/next/base/command/buy.test.ts
+      - name: Compare both implementations on the same inputs
+        shell: bash
+        run: |
+          dir=apps/customer/src/next/live/markets
+          git show "HEAD^:$dir/assets.ts" > "$dir/before-search.ts"
+          cp "$RUNNER_TEMP/compare.test.ts" "$dir/compare.test.ts"
+          cd apps/customer
+          node_modules/.bin/vitest run src/next/live/markets/compare.test.ts

@@ -1,0 +1,50 @@
+import {it,expect} from 'vitest'
+import {find as left} from './before-search'
+import {find as right} from './assets'
+import {NAMES, NAMED, SAID, ALSO, GROUPS} from './words'
+import {deepStrictEqual} from 'node:assert'
+const names = {...NAMES,...NAMED,BTC:'Bitcoin',ETH:'Ethereum',STX:'Stacks','xyz:STX':'Seagate',NVDA:'Nvidia',SP500:'S&P 500',HYNIX:'SK Hynix',XYZ:'Ångström & Société', EMPTY:null}
+const symbols = [...new Set([...Object.keys(names), ...SAID.keys(), ...Object.values(ALSO)])]
+const assets = Array.from({length:335},(_,i)=>{
+  const id=symbols[i]??'FIXTURE'+i
+  return Object.freeze({id,symbol:id.split(':').at(-1),name:names[id]??(i%7===0?null:'Example market '+i), group:id==='STX'?'crypto':id==='xyz:STX'?'stock':Object.values(GROUPS)[i%Object.keys(GROUPS).length]})
+})
+const base=['','  ','&','/!','btc','satoshi','S&P 500','sk hynix','stx','STX USDC','AI chips','crypto','coin','apple','café','ether','bitcoin','bitcon','buy bitcoin','short BTC','s&p','new york','hi there','USD','coin the','the stock','buy sell long short','bitcoin bitcoin','é','Éther','angström & societe','!!','🔥','AI UNKNOWN','stocks semiconductors','shares companies apple','apple apple','unknown words never found','missing SYMBOL BTC']
+const tags=[...SAID.values()].flatMap(a=>a.map(x=>x.word))
+const texts=[...new Set([...base,...Object.keys(ALSO),...Object.keys(GROUPS),...tags,...symbols,...Object.values(names).filter(Boolean)])]
+for(let i=0;i<250;i++)texts.push(texts[i%texts.length]+' '+texts[(i*37+5)%texts.length])
+const workloads={one:['b','bi','bit','bitc','bitcoin','eth','btc','stx','xbt','chips','stocks','nvidia'],phrase:['AI chips','sk hynix','s&p 500','US shares','new york','buy US stocks','gold miners','stocks tesla','samsung electronics'],typed:[]}
+for(const text of [...workloads.phrase,'buy bitcoin','Nvidia','ether'])for(let i=1;i<=text.length;i++)workloads.typed.push(text.slice(0,i))
+it('checks ordering, assets, limits and explanations before timing',()=>{
+ let total=0, nonempty=0, explanations=0, matches=0
+ expect(assets.some(a=>a.id==='xyz:STX')).toBe(true)
+ expect(assets.some(a=>a.id==='STX')).toBe(true)
+ for(const list of [assets,assets.toReversed()]){
+  for(const [i,text] of [...texts,...workloads.typed].entries()){
+    const most=i%17===0?1:i%9===0?40:8
+    const before=left(list,text,most), after=right(list,text,most)
+    deepStrictEqual(after,before)
+    if(after.length)nonempty++
+    for(const [j,f] of after.entries()){if(f.why)explanations++;matches++;if(f.asset!==before[j].asset)throw Error('identity')}
+    total++
+  }
+ }
+ for(const most of [-1,0,1,6,8,99,Infinity])for(const x of base)deepStrictEqual(right(assets,x,most),left(assets,x,most))
+ console.log('CHECKED',total,nonempty,matches,explanations,'extra',base.length*7)
+ expect(nonempty).toBeGreaterThan(300)
+ expect(explanations).toBeGreaterThan(0)
+ for(const [type,work] of Object.entries(workloads)){
+   let matchCount
+   for(const fn of [left,right,right,left]){
+     for(const s of work)fn(assets,s,8)
+     const count=1000
+     const cpu=process.cpuUsage(),start=performance.now()
+     let n=0
+     for(let j=0;j<count;j++)n+=fn(assets,work[j%work.length],8).length
+     const ms=performance.now()-start,used=process.cpuUsage(cpu)
+     if(matchCount===undefined)matchCount=n
+     expect(n).toBe(matchCount)
+     console.log('RUN',type,fn===left?'before':'after',count,((used.user+used.system)/1000).toFixed(2),ms.toFixed(2),n)
+   }
+ }
+},90000)
