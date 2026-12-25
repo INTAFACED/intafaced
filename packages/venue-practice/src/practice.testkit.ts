@@ -94,9 +94,12 @@ function cleanupOnExit(dir: string): void {
 export function world(
   over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
 ): World {
-  const ownDir = over.path ? null : mkdtempSync(join(tmpdir(), 'practice-'));
-  if (ownDir) cleanupOnExit(ownDir);
-  const path = over.path ?? join(ownDir!, 'accounts.sqlite');
+  let path = over.path;
+  if (!path) {
+    const ownDir = mkdtempSync(join(tmpdir(), 'practice-'));
+    cleanupOnExit(ownDir);
+    path = join(ownDir, 'accounts.sqlite');
+  }
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
