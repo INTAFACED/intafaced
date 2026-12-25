@@ -50,7 +50,8 @@
   /* Under the hand the plates light up one after another, as the desk will; the chart stays the brightest. */
   & rect {
     fill: #e9efed;
-    opacity: var(--o);
+    /* At rest it is as quiet as the rail above it: a white plate would lead in every room. */
+    opacity: calc(var(--o) * 0.56);
     transition: opacity 0.16s calc(var(--i) * 30ms);
   }
   & .d-on rect {

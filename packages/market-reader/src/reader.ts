@@ -26,7 +26,7 @@ import {
   type Subscription,
 } from './door.js';
 import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
-import { FUNDINGS_PER_READ, InfoLine } from './info.js';
+import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
@@ -344,6 +344,11 @@ export class MarketReader {
       messages: this.messages,
       restarts: this.restarts,
     };
+  }
+
+  /** What was asked at the exchange since this was last called. */
+  line(): LineReport {
+    return this.info.report();
   }
 
   /** The reader of public accounts asks at the same internet address, so what it asks waits in this line and is counted here. */

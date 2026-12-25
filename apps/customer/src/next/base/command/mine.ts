@@ -1,4 +1,5 @@
-/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, never an amount to pay out. */
+/** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never an amount to pay out. */
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import type { Live, MarketId, Plug, Time } from '../../plug.ts';
 
 /** `line`: a whole trade with blanks, "long {market} risk {amount} stop 1%". `row`: the id of anything the box can find. */
@@ -106,7 +107,7 @@ export class Mine {
       points = this.points(id) + 1;
     const uses = {
       ...this.kept.uses,
-      [id]: { points, at: this.now(), texts: text ? [text, ...was.filter((x) => x !== text)].slice(0, 3) : was },
+      [id]: { points, at: this.now(), texts: text && !isPersonalText(text) ? [text, ...was.filter((x) => x !== text)].slice(0, 3) : was },
     };
     const ids = Object.keys(uses);
     if (ids.length > 300) delete uses[ids.reduce((a, b) => (uses[a]!.at <= uses[b]!.at ? a : b))];
@@ -136,7 +137,7 @@ export class Mine {
 
   recent(text: string): void {
     const t = text.trim();
-    if (t.length < 2 || /0x|withdraw|send/i.test(t)) return;
-    this.set({ recent: [t, ...this.kept.recent.filter((x) => x !== t)].slice(0, 30) });
+    if (t.length < 2 || /0x|withdraw|send/i.test(t) || isPersonalText(t)) return;
+    this.set({ recent: [t, ...this.kept.recent.filter((x) => x !== t && !isPersonalText(x))].slice(0, 30) });
   }
 }

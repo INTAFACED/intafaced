@@ -24,7 +24,6 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
-import { ALL_ROOMS, betaMayPass } from '../ci/phase.mjs';
 
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
@@ -613,11 +612,6 @@ const CHECKED = [
   [host.CI_BUILD, 'success'],
   ['Tests (1/4)', 'success'],
   ['Rust', 'skipped'],
-  ['Money rooms (2/6)', 'success'],
-  ['Money rooms (3/6)', 'success'],
-  ['Money rooms (4/6)', 'failure'],
-  ['Perp desk frame (1/14)', null],
-  ['Money browser checks', 'failure'],
 ];
 const jobsAs = (rows) => rows.map(([name, conclusion]) => ({ name, conclusion }));
 const but = (rows, name, conclusion) => rows.map((row) => (row[0] === name ? [name, conclusion] : row));
@@ -636,7 +630,7 @@ test('until the launch a version is ready once its short walks and fast checks p
   const without = (name) => WALKED.filter(([job]) => job !== name);
   assert.equal(await ready(without(host.SHORT_WALK), CHECKED), null, "the new front's walk never started");
   assert.equal(await ready(without('Short walk (another)'), CHECKED), 'c', 'a walk this version no longer has');
-  for (const name of [host.CI_FIRST, host.CI_BUILD, 'Tests (1/4)', 'Money rooms (2/6)', 'Money rooms (3/6)'])
+  for (const name of [host.CI_FIRST, host.CI_BUILD, 'Tests (1/4)'])
     for (const ended of ['failure', 'timed_out', null])
       assert.equal(await ready(WALKED, but(CHECKED, name, ended)), null, `${name} ${ended}`);
   assert.equal(await ready(WALKED, CHECKED.slice(0, 1)), null, 'the rest of CI is not even there yet');
@@ -683,12 +677,6 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   const ci = Object.values(read('ci.yml'));
   const named = (name) => ci.find((job) => job.name === name);
   assert.ok(named(host.CI_FIRST) && named(host.CI_BUILD));
-  // Main runs each room on its own, and the two that a pull request waits for hold the beta back too.
-  const rooms = ALL_ROOMS.map((part) => named('Money rooms (${{ matrix.part }}/6)').name.replace('${{ matrix.part }}', part));
-  assert.deepEqual(
-    rooms.filter((name) => !betaMayPass(name)),
-    ['Money rooms (2/6)', 'Money rooms (3/6)'],
-  );
   // None waits for more than the first job, so none is started so late that its absence could be missed.
   const first = Object.entries(read('ci.yml')).find(([, job]) => job.name === host.CI_FIRST)[0];
   assert.deepEqual([named(host.CI_BUILD).needs].flat(), [first]);

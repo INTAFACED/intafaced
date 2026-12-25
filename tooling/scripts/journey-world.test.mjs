@@ -22,7 +22,9 @@ const run = (dir) => spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encod
 
 test('every real journey file declares at least what it changes, and the CLI passes', () => {
   const rows = scan(REAL);
-  assert.ok(rows.length > 100, `found ${rows.length} journey files`);
+  const onDisk = fs.readdirSync(JOURNEY_DIR).filter((f) => f.endsWith('.pw.mjs'));
+  assert.ok(onDisk.length > 0);
+  assert.equal(rows.length, onDisk.length);
   const bad = rows.filter((r) => r.error || r.declared === null || r.missing.length);
   assert.deepEqual(
     bad.map((r) => `${r.file}: ${r.error ?? r.missing.join(',')}`),

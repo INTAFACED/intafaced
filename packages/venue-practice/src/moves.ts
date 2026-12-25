@@ -59,7 +59,7 @@ export const arrivesOf = (w: Withdrawn): Amount => {
 
 /** What is wrong with a withdrawal whatever the account holds, or null. */
 export function withdrawalProblem(amount: Amount, destination: string, toMoney: (a: Amount) => Amount): string | null {
-  if (!/^0x[0-9a-f]{40}$/i.test(destination)) return 'practice dollars go to a wallet address';
+  if (!/^0x[0-9a-f]{40}$/i.test(destination)) return 'dollars go to a wallet address';
   if (toMoney(amount) !== amount) return 'a withdrawal has at most 6 decimal places';
   if (compare(amount, WITHDRAWAL_FEE) <= 0) return `a withdrawal is more than its fee of ${formatAmount(WITHDRAWAL_FEE)}`;
   return null;

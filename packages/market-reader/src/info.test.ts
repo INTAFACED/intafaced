@@ -52,3 +52,17 @@ it('the past of a copied account comes before what nobody waits for, and leaves 
   expect(past).toBe(20);
   line.close();
 });
+
+// Catches: a reading that waited fifteen seconds in our own line, and nothing that says so but "the exchange didn't answer".
+it('says what each turn asked in the last minute, and how long somebody waited in it', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  for (let i = 0; i < 20; i += 1) void line.room(20, 'past');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(line.report()).toMatchObject({ past: { asked: 17, weight: 340, waitedMs: 0 }, person: { asked: 0, weight: 0 }, waiting: 0 });
+  await vi.advanceTimersByTimeAsync(60_000);
+  const { past } = line.report();
+  expect(past).toMatchObject({ asked: 3, weight: 60 });
+  expect(past.waitedMs).toBeGreaterThan(58_000);
+  expect(line.report().past).toEqual({ asked: 0, weight: 0, waitedMs: 0 });
+  line.close();
+});

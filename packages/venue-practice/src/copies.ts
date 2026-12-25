@@ -40,7 +40,11 @@ export interface CopiesDeps {
   /** The address behind a borrowed book, or null when it is gone. */
   readonly bookOf: (id: string) => string | null;
   readonly warn: (message: string) => void;
+  /** How long each step of a reading took. Whose account it is never stands there. */
+  readonly took?: Took;
 }
+/** A line for the log of how long something took. */
+export type Took = (what: 'copy' | 'past', line: Readonly<Record<string, number | string | null>>) => void;
 
 /** External: the exchange answers one internet address about at most ten people at a time. */
 const READ_AT_ONCE = 5;
@@ -245,6 +249,8 @@ export class AccountCopies {
   }
 
   private async run(job: Job): Promise<void> {
+    const { now, took } = this.deps;
+    const began = now();
     try {
       const looked = within<AccountReadFailure | null>(LOOK_MS, this.look(job), () => 'no_answer');
       job.failure = await looked.finally(() => {
@@ -253,8 +259,10 @@ export class AccountCopies {
       });
       job.state = job.failure ? 'failed' : 'done';
       this.next();
+      const read = now();
+      if (!job.failure) await this.besides(job);
+      took?.('copy', { failure: job.failure, waitedMs: began - job.askedAt, readMs: read - began, besidesMs: now() - read });
       if (job.failure) return;
-      await this.besides(job);
       // Another address took its place, or they took the copy back: then this one is nobody's wish any more.
       if (!job.visitor && this.jobs.get(job.owner) === job) this.take(job, null);
     } catch (error) {

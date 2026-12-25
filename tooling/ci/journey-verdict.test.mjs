@@ -9,10 +9,11 @@ import {
   journeysAt,
   passedSteps,
   readReport,
+  stepsOf,
 } from './journey-verdict.mjs';
-import { launchFiles } from '../scripts/journey-shards.mjs';
+import { JOURNEY_DIR, launchFiles } from '../scripts/journey-shards.mjs';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,31 +197,40 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
   assert.deepEqual([again('1$').status, again('1$').passed.runs['7'].passed], [1, ['J-b-01#1']], 'one about money did not pass');
 });
 
-// Catches: a launch step, or the reason one waits, leaving the list unseen.
-test('the launch list: 73 journeys, eight of them after the launch, each step numbered once and marked money or not, and four that wait on Hyperliquid', () => {
-  const journeys = journeysAt(fileURLToPath(new URL('../..', import.meta.url)));
+// Catches: a walk whose title names two steps proving only the first, so main says the other has no walk.
+test('a title proves every step it begins with, and none it only mentions', () => {
+  for (const [title, ...steps] of [
+    ['J-a-01 #3 and #5 only the price', 'J-a-01#3', 'J-a-01#5'],
+    ['J-a-01 #4–6 a refusal', 'J-a-01#4', 'J-a-01#5', 'J-a-01#6'],
+    ['J-a-01 #3 and J-b-02 #9 a trade', 'J-a-01#3', 'J-b-02#9'],
+    ['J-a-01 #1 and 2 more', 'J-a-01#1'],
+    ['J-a-01 #12 as J-b-02 #4 says', 'J-a-01#12'],
+    ['J-a-01, part of #2: the sum'],
+  ])
+    assert.deepEqual(stepsOf(title), steps, title);
+  const two = 'J-a-01 #1 and #2 both';
+  assert.deepEqual(onMain(report(ok(two))).untested, []);
+  assert.deepEqual(readReport(report(bad(two))).states, { 'J-a-01#1': 'failed', 'J-a-01#2': 'failed' });
+  assert.equal(onMain(report(retried('J-bank-05 #2 and #1 paid', BANK)), { list: LIST }).failed.length, 1, 'one of the two is about money');
+});
+
+// Catches: a step on the list that no walk is titled with, which main would only say after the merge.
+test('every step on the list has a walk, once, and says whether it is about money', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const journeys = journeysAt(root);
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
+  assert.equal(new Set(steps.map((s) => s.key)).size, steps.length);
+  assert.ok(steps.length > 0 && steps.every((s) => typeof s.money === 'boolean'));
+  const dir = join(root, JOURNEY_DIR);
+  const walked = new Set(
+    launchFiles(readdirSync(dir).filter((f) => f.endsWith('.pw.mjs'))).flatMap((f) => {
+      const text = readFileSync(join(dir, f), 'utf8');
+      const id = /^const J = '([^']+)'/m.exec(text)?.[1];
+      return [...text.matchAll(/^\s*test\(\s*(['"`])((?:\\.|(?!\1).)*)\1/gm)].flatMap((m) => stepsOf(m[2].replaceAll('${J}', id)));
+    }),
+  );
   assert.deepEqual(
-    [journeys.length, new Set(journeys.map((j) => j.id)).size, steps.length, new Set(steps.map((s) => s.key)).size],
-    [73, 73, 556, 556],
+    steps.map((s) => s.key).filter((key) => !walked.has(key)),
+    [],
   );
-  assert.ok(steps.every((s) => typeof s.money === 'boolean'));
-  assert.deepEqual(
-    steps.filter((s) => s.waits).map((s) => s.key),
-    ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'],
-  );
-  const later = journeys.filter((j) => j.after === 'launch');
-  assert.equal(
-    later.map((j) => j.id).join(' '),
-    'J-agents-01 J-agents-02 J-agents-08 J-agents-21 J-developer-03 J-developer-05 J-p2p-21 J-wallet-27',
-  );
-  assert.equal(steps.length - later.flatMap((j) => j.steps).length, 487, 'the steps the launch counts');
-  // People can still open those rooms, so main plans their walks, and one that fails, or a step without one, is red.
-  for (const { id, steps: own } of later) {
-    const file = `${id}.pw.mjs`;
-    assert.deepEqual(launchFiles([file]), [file]);
-    const [first, ...rest] = own.map((s) => `${id} #${s.n}`);
-    const got = judgeMain({ report: report(bad(first, file), ...rest.slice(1).map((t) => ok(t, file))), planned: [file], journeys: later });
-    assert.deepEqual([got.failed.map((r) => r.walk), got.untested.includes(`${id}#${own[1].n}`)], [[first], true]);
-  }
 });

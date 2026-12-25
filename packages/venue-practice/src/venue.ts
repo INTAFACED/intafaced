@@ -123,7 +123,7 @@ import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
 import { BorrowedBooks, type BookReads } from './books.js';
-import { AccountCopies, type AddressReads, type Standing } from './copies.js';
+import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
@@ -156,6 +156,8 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
   readonly addresses?: PublicReads | null;
+  /** Hears how long each step of a copy took. */
+  readonly took?: Took;
 }
 
 const DAY_MS = 86_400_000;
@@ -198,9 +200,9 @@ const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
   all: Number.POSITIVE_INFINITY,
 };
 
-const STAYS = 'practice money goes to a wallet on the TEST chain and back, and nowhere else';
-const NO_CHAIN = 'practice money stays in your practice account here: no TEST chain stands behind it';
-const ONE_ACCOUNT = 'practice trading has one account for each person';
+const STAYS = 'this isn’t real money: it goes to a wallet and back, and nowhere else';
+const NO_CHAIN = 'this isn’t real money, so it stays in your account here';
+const ONE_ACCOUNT = 'each person has one account here';
 const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = {
   usd_send: STAYS,
   sub_account_transfer: STAYS,
@@ -211,9 +213,9 @@ const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = 
   staking_delegate: STAYS,
   create_sub_account: ONE_ACCOUNT,
   move_position: ONE_ACCOUNT,
-  set_account_mode: 'a practice account has one mode',
-  set_position_mode: 'a practice account holds one position in each market',
-  amend_order: 'a practice order is changed by replacing it',
+  set_account_mode: 'an account here has one mode',
+  set_position_mode: 'an account here holds one position in each market',
+  amend_order: 'an order here is changed by replacing it',
 };
 
 const PRICE_RULE =
@@ -296,6 +298,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
           bookOf: (id) => books?.addressOf(id) ?? null,
+          took: options.took,
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -315,6 +318,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
             const now = s.used ? null : this.riskIn(s);
             return now && madeOf(s, now.equity);
           },
+          took: options.took,
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -481,7 +485,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const most = depthOf(depth);
     const m = this.readable(symbol);
     if (!m) {
-      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
+      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} isn’t traded here` });
       return () => {};
     }
     const tell = (refusal: VenueRefusal | null) => (refusal ? listener.onRefusal(refusal) : listener.onBook(this.bookOf(m, most, symbol)));
@@ -493,7 +497,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   watchTrades(symbol: string, listener: VenueTradesListener): () => void {
     const m = this.readable(symbol);
     if (!m) {
-      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
+      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} isn’t traded here` });
       return () => {};
     }
     const tell = (prints: readonly VenuePrint[], refusal: VenueRefusal | null) =>
@@ -848,7 +852,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (signer.role !== 'agent') return;
     const agent = state.agents.get(signer.address.toLowerCase());
     if (!agent || (agent.validUntil !== null && agent.validUntil <= this.clock()))
-      this.refuse('signer_not_authorised', 'this trading session is not approved on your practice account, or has ended');
+      this.refuse('signer_not_authorised', 'this trading session is not approved on your account, or has ended');
   }
 
   /** What is wrong with an action whatever happens next. What depends on the account or the price is judged when it arrives. */
@@ -858,8 +862,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     switch (intent.kind) {
       case 'withdraw': {
         if (!this.paysOn) this.refuse('not_offered', NO_CHAIN);
-        if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} leaves the practice account: sell a coin first`);
-        if (intent.route) this.refuse('not_offered', `practice money leaves only on ${this.paysOn.network}`);
+        if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} leaves your account: sell a coin first`);
+        if (intent.route) this.refuse('not_offered', `this isn’t real money, so it leaves only on ${this.paysOn.network}`);
         const problem = withdrawalProblem(intent.amount, intent.destination, toMoney);
         if (problem) this.refuse('venue_rejected', problem);
         return;
@@ -929,7 +933,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'revoke_agent':
         return;
       default:
-        this.refuse('not_offered', `${intent.kind} is not offered in practice`);
+        this.refuse('not_offered', `${intent.kind} is not offered here`);
     }
   }
 
@@ -1076,10 +1080,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
         const { leaves } = this.riskNow(tx.state);
         if (leaves < ZERO)
-          this.refuse(
-            'insufficient_balance',
-            `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your practice money can leave`,
-          );
+          this.refuse('insufficient_balance', `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your money can leave`);
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
       }
       case 'approve_builder_fee':
@@ -1100,13 +1101,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'revoke_agent': {
         const address = intent.agentAddress.toLowerCase();
         this.checkRemoval(tx.state.no);
-        if (!tx.state.agents.has(address)) this.refuse('venue_rejected', 'this trading session is not open on your practice account');
+        if (!tx.state.agents.has(address)) this.refuse('venue_rejected', 'this trading session is not open on your account');
         this.retire(tx, address);
         this.removals.set(tx.state.no, tx.now.getTime() + REMOVAL_MS);
         return this.accepted(null);
       }
       default:
-        return this.refuse('not_offered', `${intent.kind} is not offered in practice`);
+        return this.refuse('not_offered', `${intent.kind} is not offered here`);
     }
   }
 
@@ -1127,7 +1128,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const live = tx.state.orders.get(cloid);
     if (live && live.order.symbol === symbol) return live;
     const gone = this.known(tx, cloid);
-    if (!gone || gone.order.symbol !== symbol) return this.refuse('unknown_order', 'there is no such order on your practice account');
+    if (!gone || gone.order.symbol !== symbol) return this.refuse('unknown_order', 'there is no such order on your account');
     return this.refuse('order_final', `the order is already ${gone.order.status}`);
   }
 
@@ -1170,7 +1171,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     s.settings.set(m.symbol, { x, mode: intent.marginMode });
     tx.dirty = true;
     if (x < before.x && this.risk(s).free < ZERO)
-      this.refuse('insufficient_balance', `${x}x needs more margin than the practice money you have free`);
+      this.refuse('insufficient_balance', `${x}x needs more margin than the money you have free`);
     return { m, x };
   }
 

@@ -19,3 +19,9 @@ it('says when trading opens again after the own limit for a day, and never shows
   expect(said(message)).not.toMatch(/\d{4}-\d\d|[TZ]\d|\.\d{3}/);
   expect(said('Wait until 2026-12-24T14:00:00Z')).toMatch(/^Wait until \d\d:\d\d( on .+)?\.$/);
 });
+
+// Catches: "Practice could not be read just now", our own exchange's name in the middle of a refusal.
+it('calls our own exchange the exchange in what a service says', () => {
+  expect(said('Practice could not be read just now')).toBe('The exchange could not be read just now.');
+  expect(said('SOL is not listed on Practice')).toBe('SOL is not listed on the exchange.');
+});

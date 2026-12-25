@@ -13,28 +13,29 @@ const journeys = (files, over) => [...journeysRun(pick(files, over))].sort();
 const every = [...new Set(CRITICAL.flatMap((flow) => flow.journeys))].sort();
 
 const orders = [
-  'J-bank-31',
-  'J-cex-spot-01',
-  'J-cex-spot-05',
-  'J-derivatives-01',
-  'J-derivatives-02',
-  'J-derivatives-04',
-  'J-derivatives-33',
-  'J-derivatives-35',
+  'next-exits-venue.pw.mjs',
+  'next-flat-venue.pw.mjs',
+  'next-front-venue.pw.mjs',
+  'next-loss-venue.pw.mjs',
+  'next-rest-venue.pw.mjs',
+  'next-spot-venue.pw.mjs',
+  'next-waiting-venue.pw.mjs',
 ];
+const ownWallet = ['next-boundaries-venue.pw.mjs', 'next-pending-venue.pw.mjs', 'next-transfers-venue.pw.mjs'];
+const signIn = ['next-codes.pw.mjs', 'next-door.pw.mjs', 'next-front-venue.pw.mjs', 'next-key.pw.mjs', 'next-locks.pw.mjs'];
 const next = 'next-front-venue.pw.mjs';
 
 // Catches: a change to money, sign-in or trading code merging without the walks that prove those work, and one to the new front
 // alone waiting for walks that never open it.
 test('a change waits for the walks of the critical flows it touches', () => {
   for (const [file, ...wanted] of [
-    ['services/svc-identity/src/index.ts', 'J-identity-01', 'J-identity-02', next],
-    ['apps/customer/src/features/money/move/Withdraw.tsx', 'J-wallet-09', 'J-wallet-24'],
-    ['crates/svc-bank/src/ramps.rs', 'J-wallet-01'],
-    ['crates/svc-ledger/src/lib.rs', 'J-derivatives-01', 'J-derivatives-04', 'J-portfolio-01', 'J-wallet-01'],
-    ['services/svc-trade/src/spot/place.ts', ...orders, next],
-    ['services/svc-trade/src/a-new-room/door.ts', ...orders, next],
-    ['apps/customer/src/features/session/page-session.ts', 'J-identity-01', 'J-identity-02', next],
+    ['services/svc-identity/src/index.ts', ...signIn],
+    ['packages/venue-contracts/src/a.ts', ...[...orders, ...ownWallet].sort()],
+    ['crates/svc-bank/src/ramps.rs', 'next-loop-venue.pw.mjs', 'next-spending-venue.pw.mjs'],
+    ['crates/svc-ledger/src/lib.rs', 'next-held-venue.pw.mjs', 'next-profit-venue.pw.mjs', 'next-spending-venue.pw.mjs'],
+    ['services/svc-trade/src/spot/place.ts', ...orders],
+    ['services/svc-trade/src/a-new-room/door.ts', ...orders],
+    ['apps/customer/src/features/session/page-session.ts', ...signIn],
     ['apps/customer/src/next/live/orders/engine.ts', next],
     ['apps/customer/src/next/boot.tsx', next],
     ['apps/customer/src/next/ui/desk/Review.tsx', next],
@@ -42,15 +43,15 @@ test('a change waits for the walks of the critical flows it touches', () => {
     ['apps/customer/src/app/next-door.ts', next],
     ['apps/customer/tests/real-app/next-front.mjs', next],
     ['apps/customer/src/next/ui/desk/desk.css'],
-    ['apps/customer/tests/real-app/desk.mjs', 'J-cex-spot-01'],
-    ['tooling/scripts/local-stack-services/ledger.mjs', 'J-cex-spot-01'],
+    ['apps/customer/tests/real-app/desk.mjs', next],
+    ['tooling/scripts/local-stack-services/ledger.mjs', next],
     ['docs/a.md'],
     ['services/svc-trade/src/spot/place.test.ts'],
     ['apps/customer/src/features/charts/ChartPanel.tsx'],
   ])
     assert.deepEqual(journeys([file]), wanted, file);
   const both = ['apps/customer/src/next/boot.tsx', 'services/svc-trade/src/spot/place.ts'];
-  assert.deepEqual(journeys(both), [...orders, next], 'a change to more than the new front keeps the walks of the rest');
+  assert.deepEqual(journeys(both), orders, 'a change to more than the new front keeps the walks of the rest');
   assert.deepEqual(journeys(null), every, 'files that could not be listed touch every flow');
   assert.deepEqual(journeys([]), every);
   assert.deepEqual(journeys(Array(3000).fill('docs/a.md')), every, 'a list GitHub cut off');
@@ -64,7 +65,7 @@ test('a very wide change waits for every launch walk', () => {
   assert.deepEqual(pick(files(WIDE_FILES)), launch);
   assert.deepEqual(pick(files(WIDE_FILES - 1)), []);
   assert.deepEqual(pick(files(WIDE_FILES, '.test.tsx')), [], 'unit tests are no product');
-  assert.ok(launch.length < here.length, 'the walks of later journeys keep waiting');
+  assert.deepEqual(launch, here);
 });
 
 // Catches: a flow that starts part of a journey, whose other proven steps then count as missing and hold a good change.
@@ -81,13 +82,12 @@ test('a listed journey exists and runs whole', () => {
     }
 });
 
-test('a change runs the walks it edits, their recordings too, and those of the steps its title claims', () => {
-  assert.deepEqual(pick([`${JOURNEY_DIR}rooms-fit.pw.mjs`]), ['rooms-fit.pw.mjs']);
-  assert.deepEqual(pick([`${JOURNEY_DIR}J-p2p-21.pw.mjs`]), ['J-p2p-21.pw.mjs']);
+test('a change runs the walks it edits, and those of the steps its title claims', () => {
+  assert.deepEqual(pick([`${JOURNEY_DIR}next-idle.pw.mjs`]), ['next-idle.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}J-ops-console-28.pw.mjs`]), ['J-ops-console-28.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-gone-01.pw.mjs`]), [], 'a walk it deletes cannot run');
-  assert.deepEqual(journeys(['packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json']), ['J-derivatives-01']);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 a dispute (#1-3)' }), []);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-p2p: J-p2p-21 #1-3 a dispute' }), ['J-p2p-21.pw.mjs']);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-ops: J-ops-console-28 a dispute (#1-3)' }), []);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-ops: J-ops-console-28 #1-3 a dispute' }), ['J-ops-console-28.pw.mjs']);
 });
 
 // Catches: the owner's switch doing nothing (project-state#5091).
