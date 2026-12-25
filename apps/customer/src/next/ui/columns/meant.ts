@@ -1,5 +1,5 @@
 /** A press does what the button said to the person who pressed it. */
-import { useEffect, useRef, useState, type AriaAttributes, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type AriaAttributes, type KeyboardEvent, type MouseEvent } from 'react';
 
 /** About as long as somebody needs to see that the words are other ones, and to hold back a finger that is on its way. */
 export const SEEN = 400;
@@ -8,13 +8,15 @@ interface Meant {
   'aria-disabled': AriaAttributes['aria-disabled'];
   /** It only waits until its new words were seen, so it keeps the look of a button that can be pressed. */
   'data-fresh': '' | undefined;
+  onKeyDown(e: KeyboardEvent): void;
   onPointerDown(): void;
   onClick(e: MouseEvent): void;
 }
 /**
  * For a button that stands still while what it does becomes something else: it says "Review" and, once the page has read what is missing, "Agree
  * to the fee". A finger on its way to the first one asked the wallet for the second (#17797). `does` names what a press does now, and changes
- * only with that; an amount in its words isn't part of it. `fresh`: it has just taken the place of another button.
+ * only with that. Also key the button by this action. A press can pick its target before pointerdown (#17918).
+ * An amount in its words isn't part of it. `fresh`: it has just taken the place of another button.
  */
 export function useMeant(does: string, off: boolean, act: () => void, fresh = false): Meant {
   const [seen, see] = useState(fresh ? null : does),
@@ -28,6 +30,9 @@ export function useMeant(does: string, off: boolean, act: () => void, fresh = fa
   return {
     'aria-disabled': off || waits || undefined,
     'data-fresh': waits && !off ? '' : undefined,
+    onKeyDown(e) {
+      if (e.repeat && e.key === 'Enter') e.preventDefault();
+    },
     onPointerDown() {
       down.current = does;
     },
