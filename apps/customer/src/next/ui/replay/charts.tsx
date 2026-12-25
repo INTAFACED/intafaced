@@ -378,7 +378,7 @@ export function LiveTapeChart({
           const ey = yOf(toPixel(e.price ?? '0'));
           const isLiq = e.what === 'liquidation';
           const fill = isLiq ? RISK : e.track === 'B' ? UP : MUTED;
-          const tag = isLiq ? (e.track === 'A' ? 'A LIQ' : 'B LIQ') : e.what === 'stop' ? 'B STOP' : e.what === 'target' ? 'B TP' : e.track;
+          const tag = isLiq ? `${e.track} LIQ` : e.what === 'stop' ? `${e.track} STOP` : e.what === 'target' ? `${e.track} TP` : e.track;
           return (
             <g key={`ev-${i}`}>
               <circle cx={ex} cy={ey} r="4.2" fill={fill} stroke="#0c0d0e" strokeWidth="1.4" />
@@ -412,6 +412,7 @@ export function DualEquityChart({
   startMs,
   endMs,
   identical,
+  baselineLabel,
   changedLabel,
 }: {
   readonly baselineFrames: readonly ReplayFrame[];
@@ -420,6 +421,7 @@ export function DualEquityChart({
   readonly startMs: number;
   readonly endMs: number;
   readonly identical: boolean;
+  readonly baselineLabel: string;
   readonly changedLabel: string;
 }) {
   const w = 520;
@@ -475,7 +477,7 @@ export function DualEquityChart({
           <strong>Both accounts</strong> · Same axis
         </span>
         <span className="rp-legend">
-          <span className="rp-leg-a">── Do nothing</span>
+          <span className="rp-leg-a">── {baselineLabel}</span>
           <span className="rp-leg-b" style={{ color: lineBColor }}>
             ━ {changedLabel}
           </span>

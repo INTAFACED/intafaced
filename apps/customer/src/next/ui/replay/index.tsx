@@ -147,17 +147,19 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
 
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
-      if (!replay || !scenario || running) return;
+      if (!replay || !scenario) return { ok: false as const, words: 'No replay scenario is loaded.' };
+      if (running) return { ok: false as const, words: 'A replay run is already in progress.' };
       setRunning(true);
       setError('');
       const res = await replay.run({ scenarioId: scenario.id, decisionB, decisionA });
       setRunning(false);
       if (!res.ok) {
         setError(res.words);
-        return;
+        return { ok: false as const, words: res.words };
       }
       setLastDecision(decisionB);
       setResult(res.value);
+      return { ok: true as const };
     },
     [replay, scenario, running],
   );
@@ -418,9 +420,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                   className="rp-btn rp-btn-quiet"
                   disabled={running}
                   onClick={() => void runDecision(null, null)}
-                  title="Prove two identical decisions end in identical $0.00 receipts"
+                  title="Prove two identical decisions end in identical receipts"
                 >
-                  {running ? 'Running…' : 'Prove identical ($0.00)'}
+                  {running ? 'Running…' : 'Prove identical'}
                 </button>
               </div>
             </div>

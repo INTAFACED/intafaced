@@ -307,6 +307,7 @@ export function OutcomeView({
           startMs={result.startMs}
           endMs={result.endMs}
           identical={result.identical}
+          baselineLabel={result.baseline.label}
           changedLabel={result.changed.label}
         />
       </div>
@@ -354,7 +355,7 @@ export function OutcomeView({
           <div>
             <span className="rp-k">Net difference (B − A)</span>
             <strong className={deltaTone(result.differenceCents)}>{signedUsd(result.differenceCents)}</strong>
-            <small className="rp-dim">{result.identical ? 'Identical receipts' : 'Exact to $0.01'}</small>
+            <small className="rp-dim">{result.identical ? 'Identical receipts' : 'Exact to the cent'}</small>
           </div>
         </div>
 
@@ -441,7 +442,7 @@ export function OutcomeView({
           </button>
           {!result.identical ? (
             <button type="button" className="rp-btn" disabled={running} onClick={onProveIdentical}>
-              Prove identical ({lastDecision === null ? 'Do nothing × 2' : 'Same decision × 2'} → $0.00)
+              Prove identical ({lastDecision === null ? 'Do nothing × 2' : 'Same decision × 2'})
             </button>
           ) : null}
         </div>

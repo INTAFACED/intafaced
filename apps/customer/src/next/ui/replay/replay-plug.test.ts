@@ -90,6 +90,7 @@ describe('createReplayPlug', () => {
     const received: ReplayDecision[] = [];
     const onDecision = vi.fn(async (d: ReplayDecision) => {
       received.push(d);
+      return { ok: true as const };
     });
     const plug = createReplayPlug({ scenario: SAMPLE, onDecision });
 
@@ -99,6 +100,11 @@ describe('createReplayPlug', () => {
       expect(oneMin.value.length).toBe(2);
       for (const bar of oneMin.value) expect(bar.t).toBeLessThan(START_MS);
     }
+
+    // Quotes carry fresh wall-clock read time so Desk Review never marks historical scenarios stale
+    const q = plug.quote('BTC-PERP').read();
+    expect(q.is).toBe('known');
+    if (q.is === 'known') expect(Date.now() - q.at).toBeLessThan(5_000);
 
     // Stop on the wrong side of mark is rejected at review
     const bad = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49500', target: 'keep' });
@@ -119,6 +125,45 @@ describe('createReplayPlug', () => {
       targetAction: 'keep',
       targetPrice: null,
     });
+
+    // Open and flip review cleanly, while unsupported trigger/post-only entries are stopped
+    const flip = await plug.review({ do: 'flip', market: 'BTC-PERP' });
+    expect('refused' in flip).toBe(false);
+    const triggerOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      when: '49300',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(triggerOpen.problems.some((p) => p.weight === 'stops')).toBe(true);
+    const postOnlyOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'limit',
+      price: '49100',
+      lasts: 'maker only',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(postOnlyOpen.problems.some((p) => p.weight === 'stops')).toBe(true);
+
+    // A failed replay run surfaces as refused from send rather than a false accepted receipt
+    const failingPlug = createReplayPlug({
+      scenario: SAMPLE,
+      onDecision: async () => ({ ok: false, words: 'Replay expired.' }),
+    });
+    const revFail = await failingPlug.review({ do: 'close all' });
+    expect('refused' in revFail).toBe(false);
+    if (!('refused' in revFail)) {
+      const failOut = await failingPlug.send(revFail);
+      expect(failOut).toEqual({ result: 'refused', code: 'replay.failed', words: 'Replay expired.' });
+    }
 
     // Withdraw is refused cleanly
     const wd = await plug.review({ do: 'withdraw', asset: 'USDC', amount: '100', to: '0x1111111111111111111111111111111111111111' });

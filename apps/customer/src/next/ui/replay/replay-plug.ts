@@ -64,6 +64,34 @@ function still<T>(value: T, at: number): Live<T> {
   return { read: () => known, watch: () => () => undefined };
 }
 
+/** Keeps `at` within the desk's 15-second freshness window without breaking useSyncExternalStore referential stability. */
+function fresh<T>(value: T): Live<T> {
+  let snap: Extract<Known<T>, { is: 'known' }> = { is: 'known', value, at: Date.now() };
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const tick = () => {
+    snap = { is: 'known', value, at: Date.now() };
+    for (const cb of listeners) cb();
+  };
+  return {
+    read: () => snap,
+    watch: (cb) => {
+      listeners.add(cb);
+      if (timer === null) {
+        if (Date.now() - snap.at > 4_000) snap = { is: 'known', value, at: Date.now() };
+        timer = setInterval(tick, 5_000);
+      }
+      return () => {
+        listeners.delete(cb);
+        if (listeners.size === 0 && timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+      };
+    },
+  };
+}
+
 function toChartCandles(raw: readonly ReplayCandle[], startMs: number, step: Step): readonly Candle[] {
   const pre = raw.filter((c) => c.openMs < startMs).sort((a, b) => a.openMs - b.openMs);
   const bucketMs = STEP_MS[step];
@@ -163,6 +191,8 @@ export function draftToDecision(
         ...(draft.targetTo !== undefined ? { targetAction: 'set', targetPrice: draft.targetTo } : {}),
       };
     case 'open': {
+      if (draft.when !== undefined) return { error: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.' };
+      if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in ten-minute replay.' };
       const size = preview.size;
       if (!size || cmp(size, '0') <= 0) return { error: 'Enter a size above zero.' };
       const lev = draft.leverage ? Math.round(Number(draft.leverage)) : null;
@@ -217,9 +247,11 @@ export function draftToDecision(
   }
 }
 
+export type ReplayDecisionOutcome = { readonly ok: true } | { readonly ok: false; readonly words: string };
+
 export interface ReplayPlugOptions {
   readonly scenario: ReplayScenarioPublic;
-  readonly onDecision: (decision: ReplayDecision) => Promise<void> | void;
+  readonly onDecision: (decision: ReplayDecision) => Promise<ReplayDecisionOutcome>;
 }
 
 /**
@@ -272,8 +304,8 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       funding: null,
     };
     quotesRecord[m.symbol] = q;
-    quoteLives.set(m.symbol, still(q, at));
-    bookLives.set(m.symbol, still(syntheticLevels(m), at));
+    quoteLives.set(m.symbol, fresh(q));
+    bookLives.set(m.symbol, fresh(syntheticLevels(m)));
     printLives.set(m.symbol, still([], at));
   }
 
@@ -532,6 +564,20 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
         return baseEmpty;
       }
+      if (draft.when !== undefined) {
+        problems.push({
+          field: 'price',
+          words: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.',
+          weight: 'stops',
+        });
+      }
+      if (draft.lasts && draft.lasts !== 'rests') {
+        problems.push({
+          field: 'price',
+          words: 'Only standard resting limit orders are offered in ten-minute replay.',
+          weight: 'stops',
+        });
+      }
       const pos = posByMarket.get(draft.market);
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
       const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
@@ -674,13 +720,13 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
 
   return {
     mode: 'practice',
-    who: still(who, at),
-    markets: still(markets, at),
-    quotes: still(quotesRecord, at),
+    who: fresh(who),
+    markets: fresh(markets),
+    quotes: fresh(quotesRecord),
     quote(market: MarketId) {
       return (
         quoteLives.get(market) ??
-        still(
+        fresh(
           quotesRecord[scenario.primaryMarket] ?? {
             mark: '0',
             last: null,
@@ -694,12 +740,11 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
             openInterest: null,
             funding: null,
           },
-          at,
         )
       );
     },
     book(market: MarketId) {
-      return bookLives.get(market) ?? still({ bids: [], asks: [] }, at);
+      return bookLives.get(market) ?? fresh({ bids: [], asks: [] });
     },
     prints(market: MarketId) {
       return printLives.get(market) ?? still([], at);
@@ -713,7 +758,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       candleCache.set(key, live);
       return live;
     },
-    account: still(account, at),
+    account: fresh(account),
     worth: () => still([], at),
     change: () =>
       still(
@@ -729,9 +774,9 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         },
         at,
       ),
-    holdings: still(holdings, at),
-    positions: still(positions, at),
-    orders: still(orders, at),
+    holdings: fresh(holdings),
+    positions: fresh(positions),
+    orders: fresh(orders),
     fills: still<readonly Fill[]>([], at),
     events: still([], at),
     dangers: still(dangers, at),
@@ -762,7 +807,10 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         return { result: 'refused', code: 'replay.unsealed', words: 'Review this decision again before running.' };
       }
       underway?.left();
-      await onDecision(decision);
+      const res = await onDecision(decision);
+      if (!res.ok) {
+        return { result: 'refused', code: 'replay.failed', words: res.words };
+      }
       return {
         result: 'accepted',
         filled: reviewed.preview.size ?? '0',
