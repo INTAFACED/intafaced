@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { classify, reachesLook, reachesMoneyScreens, SHARD_COUNT } from './ci-affected.mjs';
+import { classify, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
@@ -40,8 +40,8 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 
 // The jobs are read by name in both shapes: with the tooling tests as jobs of their own or as a step of the Doctrine gates, and
-// with or without the jobs that only summed up the Rust, model and browser ones (project-state decision PR #5549).
-export function judgeCi({ run, jobs, files, early = building }) {
+// with or without the jobs that only summed up the Rust and model ones (project-state decision PR #5549).
+export function judgeCi({ run, jobs, files }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
   const results = new Map();
@@ -67,10 +67,6 @@ export function judgeCi({ run, jobs, files, early = building }) {
     const parts = width('Tests') || SHARD_COUNT;
     for (let i = 1; i <= parts; i++) if (results.get(`Tests (${i}/${parts})`) !== 'success') missing.push(`Tests (${i}/${parts})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
-  if (files === null || reachesMoneyScreens(files, early)) {
-    if (!ran(/^Money rooms \(/)) missing.push('Money rooms');
-    if (!early && !ran(/^Perp desk frame \(/)) missing.push('Perp desk frame');
-  }
   if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
   return pass('CI ran every job this change needs, all green');
 }

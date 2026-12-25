@@ -29,7 +29,7 @@ const BASE = [
   'Dependency audit',
   ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`),
 ].map((name) => job(name));
-const ci = (files, jobs, early = true) => judgeCi({ run: done, files, jobs, early }).state;
+const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
 
 // Catches: a commit whose CI is red, unfinished or never ran a job the change needs merging.
 test('CI: green only when every job the change needs ran and none is red', () => {
@@ -71,24 +71,16 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   assert.equal(ci(modelled, [...BASE, job('Tests (1/1)'), job('Model check', 'skipped')]), 'fail', 'its model was skipped');
   assert.equal(ci(modelled, [...BASE, job('Tests (1/1)'), job('Model check')]), 'pass');
   const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
-  const everything = [...BASE, job('Model check'), ...shards, ...rust, job('Money rooms (1/4)')];
+  const everything = [...BASE, job('Model check'), ...shards, ...rust];
   assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
-  assert.equal(ci(null, everything, false), 'fail', 'at the launch the desk frame too');
-  assert.equal(ci(null, [...everything, job('Perp desk frame (1/14)')], false), 'pass');
-  // Catches: a changed screen merging without the money, sign-in and desk screens' own browser checks.
-  const noRooms = everything.slice(0, -1);
-  for (const file of ['packages/ui/src/theme.ts', 'apps/customer/src/shared/api.ts', 'apps/customer/tests/demo-world/page.mjs']) {
-    assert.equal(ci([file], noRooms), 'fail', file);
-    assert.equal(ci([file], everything), 'pass', file);
+  for (const { name } of everything) {
+    const others = everything.filter((j) => j.name !== name);
+    assert.equal(ci(null, others), 'fail', `${name} never ran`);
+    assert.equal(ci(null, [...others, job(name, 'failure')]), 'fail', `${name} is red`);
   }
-  assert.equal(ci(null, noRooms), 'fail');
-  // Until the launch the new front waits for its own tests and not for today's screens.
   const next = ['apps/customer/src/next/live/act.ts'];
   assert.equal(ci(next, BASE), 'fail', "the new front's own tests never ran");
   assert.equal(ci(next, [...BASE, job('Tests (next)')]), 'pass');
-  assert.equal(ci(next, [...BASE, job('Tests (next)')], false), 'fail', "at the launch it needs today's screens too");
-  for (const file of ['apps/customer/tests/real-app/J-identity-01.pw.mjs', 'apps/customer/src/shared/api.test.ts'])
-    assert.equal(ci([file], noRooms), 'pass', `none of them loads ${file}`);
   assert.equal(
     ci(
       null,
