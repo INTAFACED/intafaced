@@ -515,7 +515,7 @@ function OrderTicket({ m }: { m: Market }) {
                       : 'Trades in steps of ' + m.sizeStep + ' ' + m.base + '. Size rounds down.')
                   }
                 >
-                  {reason}　
+                  {reason + '　'}
                 </small>
               )}
               {cash(v.value)}

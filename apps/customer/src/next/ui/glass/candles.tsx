@@ -353,11 +353,11 @@ export const Candles = memo(function Candles({
         g.fillStyle = tint('t2', 0.62);
         g.fillText(word, X, Y);
       }
-    // Four orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
+    // Three orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
     const names = namesOf(
       tags.map((q) => ({ at: q.at, kind: q.bright ? 'new' : q.kind, word: q.out ? '' : q.word })),
       19,
-      4,
+      3,
     );
     tags.forEach((q, i) => {
       const Y = place[i]!,
