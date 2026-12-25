@@ -4,7 +4,6 @@ export const PROFILES = Object.freeze({
     'ledger',
     'identity',
     'trade',
-    'pay',
     'bank',
     'ops',
     'notify',

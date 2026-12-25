@@ -345,32 +345,17 @@ console.log('local-test-stack: 6 refusal checks passed');
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const envs = localTestServiceEnvs();
-  const bank = envs.find((service) => service.name === 'bank');
-  const pay = envs.find((service) => service.name === 'pay');
-  assert.equal(bank.env.PAY_URL, `http://127.0.0.1:${pay.env.HTTP_PORT}`);
-  console.log('local-test-stack: bank reads deposit custody from the stack svc-pay');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const bankEnv = () => localTestServiceEnvs().find((service) => service.name === 'bank').env;
-  const before = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-  try {
-    delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    const on = bankEnv();
-    assert.ok(on.PAY_URL);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'off';
-    const off = bankEnv();
-    assert.equal('PAY_URL' in off, false);
-    const { PAY_URL: _payUrl, ...rest } = on;
-    assert.deepEqual(off, rest);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'OFF';
-    assert.throws(bankEnv, /LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "OFF"/);
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    else process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = before;
+  const edge = envs.find((service) => service.name === 'edge');
+  const off = (edge.env.EDGE_UPSTREAMS_OFF ?? '').split(',').map((s) => s.trim());
+  assert.ok(off.includes('PAY_URL'), 'edge keeps PAY_URL disabled via EDGE_UPSTREAMS_OFF after svc-pay removal');
+  assert.equal('PAY_URL' in edge.env, false);
+  for (const name of ['bank', 'identity', 'ops', 'agents']) {
+    const svc = envs.find((service) => service.name === name);
+    assert.equal('PAY_URL' in svc.env, false, `${name} must not wire PAY_URL`);
   }
-  console.log('local-test-stack: bank can start with deposit custody unset');
+  const identity = envs.find((service) => service.name === 'identity');
+  assert.equal('IDENTITY_CLOSURE_PAY_URL' in identity.env, false);
+  console.log('local-test-stack: svc-pay is unwired and disabled at edge via EDGE_UPSTREAMS_OFF');
 }
 
 {

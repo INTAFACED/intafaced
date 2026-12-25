@@ -335,10 +335,9 @@ services:
       LEDGER_URL: http://svc-ledger:4001
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
-      # svc-p2p is retired (project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
-      # /api/p2p stays on svc-edge's kill-switch surface and refuses as unwired in every APP_ENV.
-      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL
-      PAY_URL: http://svc-pay:4006
+      # svc-p2p and svc-pay are retired (project-state#5641, project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
+      # /api/p2p and /api/pay stay on svc-edge's kill-switch surface and refuse as unwired in every APP_ENV.
+      EDGE_UPSTREAMS_OFF: ${EDGE_UPSTREAMS_OFF:-},P2P_URL,PAY_URL
       PROTOCOL_URL: http://svc-protocol:4012
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
@@ -460,11 +459,6 @@ services:
       # Unset, those doors refuse (check unavailable); they never read as "nothing open".
       IDENTITY_CLOSURE_BANK_URL: http://svc-bank:4009
       IDENTITY_CLOSURE_TRADE_URL: http://svc-trade:4004
-      IDENTITY_CLOSURE_PAY_URL: http://svc-pay:4006
-      # Claim merchant email invites once the mailbox is confirmed. Unset leaves
-      # them pending. No depends_on svc-pay: pay already waits for identity, and
-      # a down pay must not block sign-in. The next confirmed session retries.
-      PAY_URL: http://svc-pay:4006
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4002']
     healthcheck: *healthcheck
@@ -691,26 +685,7 @@ services:
       default:
       front: { ipv4_address: 172.30.0.13 }
 
-  # ── Phase 3 · PAY + P2P ────────────────────────────────────
-
-  svc-pay:
-    <<: *app
-    container_name: intafaced-svc-pay
-    command: ['node', 'services/svc-pay/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-pay.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-pay
-      HTTP_PORT: '4006'
-      DATABASE_URL: postgres://svc_pay:${SVC_PAY_DB_PASSWORD:-svc_pay}@postgres:5432/intafaced
-      IDENTITY_URL: http://svc-identity:4002
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4006']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: *needs-schema
-      svc-identity:
-        condition: service_healthy
+  # ── Phase 3 · P2P ──────────────────────────────────────────
 
   # ── Phase 5 · SURFACES ─────────────────────────────────────
 
@@ -761,7 +736,6 @@ services:
       # Portfolio values read svc-trade public REST. env.ts defaults to
       # http://localhost:4004, which is unreachable inside compose.
       TRADE_URL: http://svc-trade:4004
-      PAY_URL: http://svc-pay:4006
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # `none` means this deployment has NO CARD PROGRAMME, and every card
       # procedure refuses `bank.no_card_issuer` by name. The only other value is
@@ -906,9 +880,6 @@ services:
       # Scanner live spot tickers (`GET /api/v1/tickers`). Unset locally stays
       # dark (`no_live_tickers`). Compose pins trade on the fleet network.
       TRADE_URL: http://svc-trade:4004
-      # Merchant approval-rate watch (`GET /internal/agents/merchant-watch-metrics`).
-      # Unset locally stays dark (`no_live_metrics`). Compose pins pay on fleet.
-      PAY_URL: http://svc-pay:4006
       # Support agent live KB/ticket desk. Unset locally stays dark (`no_live_kb`).
       SUPPORT_URL: http://svc-support:4017
       # A business team's members for team agents (`POST /internal/agents/team-membership`).
@@ -1186,7 +1157,6 @@ services:
       # the second-founder approval wiring.
       IDENTITY_URL: http://svc-identity:4002
       BANK_URL: http://svc-bank:4009
-      PAY_URL: http://svc-pay:4006
       NOTIFY_URL: http://svc-notify:4015
       # Reconciliation alerts read the ledger's settled evaluations through LEDGER_URL. Blank repeat → a repeat failure
       # still counts and its notice reads ops.alert_repeat_unset.

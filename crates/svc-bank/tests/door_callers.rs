@@ -30,8 +30,7 @@ const SERVICES: [&str; 15] = [
 ];
 
 /// Written out by hand, not read from the code: a service added to a call has to be added here too.
-const SERVICE_CALLS: [(&str, &[&str]); 3] = [
-    ("ramps.destinations.sendable", &["svc-pay"]),
+const SERVICE_CALLS: [(&str, &[&str]); 2] = [
     ("safety.transferSent", &["svc-support"]),
     ("spaces.ownedAccounts", &["svc-tax"]),
 ];

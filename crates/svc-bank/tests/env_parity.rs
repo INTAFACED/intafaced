@@ -60,7 +60,6 @@ fn bank_env_loads_base_and_refuses_bad_ports_batch_sizes_urls_secrets_options_an
         (&[("S2S_AUTH_MODE", "bad")], "S2S_AUTH_MODE"),
         (&[("LEDGER_URL", "not-a-url")], "LEDGER_URL"),
         (&[("IDENTITY_URL", "not-a-url")], "IDENTITY_URL"),
-        (&[("PAY_URL", "not-a-url")], "PAY_URL"),
         (&[("TRADE_URL", "not-a-url")], "TRADE_URL"),
         // In production posture, dev database credentials (bank:bank) must be refused
         (

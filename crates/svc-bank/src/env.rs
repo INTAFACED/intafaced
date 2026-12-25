@@ -257,7 +257,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     };
     o.url("LEDGER_URL", Some("http://localhost:4001"));
     o.url("IDENTITY_URL", None);
-    o.url("PAY_URL", None);
     o.string("TOKEN_ASSET_ID", "IFC");
     o.switch("SCHEDULED_TRANSFERS_ENABLED", true);
     o.batch("TRANSFER_BATCH_SIZE", 1, 10_000, true);

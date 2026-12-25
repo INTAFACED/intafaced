@@ -10,7 +10,7 @@
  *
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
- *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
+ *   svc-trade · svc-bank · the services behind the Customer's
  *   More door and Notifications (svc-support,
  *   -notify, -agents, -tax) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
@@ -146,7 +146,6 @@ import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
-import pay from './local-stack-services/pay.mjs';
 import protocol from './local-stack-services/protocol.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
@@ -237,7 +236,7 @@ const INVITATION_ORIGIN = `http://${HOST}:${PORTS.invitation}`;
 const APEX_ORIGIN = `http://${HOST}:${PORTS.apex}`;
 const DB_NAME = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
-const SCHEMAS = ['identity', 'ledger', 'trade', 'pay', 'bank', 'agents', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
+const SCHEMAS = ['identity', 'ledger', 'trade', 'bank', 'agents', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
 const STREAM_PREFIX = 'LOCAL_TEST';
 const MIN_FREE_GB = 14;
 
@@ -406,7 +405,6 @@ export const S2S_SERVICES = [
   'svc-ledger',
   'svc-notify',
   'svc-ops',
-  'svc-pay',
   'svc-protocol',
   'svc-support',
   'svc-tax',
@@ -1093,7 +1091,6 @@ const BACKEND_PKGS = [
   'svc-edge',
   'svc-identity',
   'svc-trade',
-  'svc-pay',
   'svc-notify',
   'svc-support',
   'svc-ops',
@@ -1947,7 +1944,6 @@ const EDGE_UPSTREAMS = {
   IDENTITY_URL: 'identity',
   TRADE_URL: 'trade',
   BANK_URL: 'bank',
-  PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
   AGENTS_URL: 'agents',
   NOTIFY_URL: 'notify',
@@ -1958,7 +1954,7 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
 };
 
-const SERVICES = [ledger, identity, trade, pay, bank, support, ops, notify, agents, tax, protocol, indexer, ws, edge];
+const SERVICES = [ledger, identity, trade, bank, support, ops, notify, agents, tax, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
@@ -3926,7 +3922,7 @@ async function cmdStart(flags) {
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
-  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'pay', 'notify', 'support', 'tax', 'ops', 'ws']);
+  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'notify', 'support', 'tax', 'ops', 'ws']);
   const bootstrapIdentity =
     on('identity') &&
     has('identity') &&
