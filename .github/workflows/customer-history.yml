@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slot: [0, 1, 2, 3, 4, 5, 6, 7]
+        slot: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -90,7 +90,9 @@ jobs:
           cases=historic(base)
           work=Path('apps/customer')
           slot=int(os.environ['SLOT'])
-          tasks=list(sorted(cases))[slot::8]
+          # All public observations with an unclassified diagnostic in run 51748051652.
+          unclassified=['0b50d820f796c24988e3e789', '278e8282d92cde5d347a36dd', '3e21a0a98cc511d4a9665494', '3eb557c2a4989d141324343b', '4554d5e52a59bac19a3155ba', '4947829597d5d637b374b998', '516aa73d1c57497d147c0e1a', '5be39a445fef5a8c4b9584b4', '5c29de183c4beea8d284c733', '86bd0adc0bd7f2454529cef4', '96bcfb6adf8d26b49f1229bf', '9b183a9ad4ad99d576368f1f', 'a8a6cacb350c2b8cfbbc4d80', 'aa938024483e59eccf4bcd91', 'ae7fb0869aa515e6e7a809fd', 'b89e744be31e187b95b574f4', 'bb8a616dac0b7a91a120e1ad', 'ccd861aa5db622d66707a90d', 'ccef9715edc2e43cc978d20e', 'd277297e6abdb39c580fed94', 'de10d749a36f3abe60f7545e', 'e62cc6ba9e3a149a7a1823ae', 'e96933aed9ab55c4e02ba6a9', 'ed4ff179dc420a74d86aefe5', 'ee6a71185433cd39fc4e4ade', 'eedbc8c246dea8d43dfa51df']
+          tasks=[s for s in sorted(cases) if hashlib.sha256(s.encode()).hexdigest()[:24] in unclassified][slot::6]
           assert tasks
           tmp=Path(os.environ['RUNNER_TEMP'])
           def fingerprint(t):
@@ -123,19 +125,33 @@ jobs:
            if re.search(r'unhandled (?:error|rejection)|worker exited|heap out of memory',out+err,re.I):return ('bad-worker',code)
            if code==0 and d['success'] and d['numPassedTests']>0 and not d['numFailedTests']:return ('clean',len(checks))
            failed=[(r['name'],a) for r in rows for a in r['assertionResults'] if a['status']=='failed']
-           def assertion(a):
-            msg=' '.join(a['failureMessages'])
-            return re.search('AssertionError|expected |toEqual|toBe\\b|snapshot .*mismatch',msg,re.I) and not re.search('timed out|timeout|heap out|unhandled|worker (?:exit|crash)|cannot find module',msg,re.I)
-           matching=[fingerprint(p+a['fullName']) for p,a in failed if assertion(a)]
+           def classify(a):
+            msg=' '.join(a.get('failureMessages',[]))
+            first=msg.strip().split('\n')[0]
+            if re.search(r'timed out|^timeout|heap out|unhandled|worker (?:exit|crash)|cannot find module|^RangeError|^ReferenceError|^TypeError|^SyntaxError',first,re.I):return 'runtime'
+            if re.search(r'^(?:AssertionError|AssertionError \[|Error: expect|expected\b|expect\(|Snapshot .*mismatch)|\bAssertionError:',first,re.I):return 'assertion'
+            if re.search(r'\bat (?:assert|expect)\b|@vitest/expect|node_modules/chai/',msg) and re.search(r'expected|assertion|expect\(',msg,re.I):return 'assertion'
+            return 'other'
+           matching=[fingerprint(p+a['fullName']) for p,a in failed if classify(a)=='assertion']
            if code==1 and matching:return ('test',sorted(matching))
-           return ('bad-assertion',len(failed))
+           if failed:return ('bad-'+classify(failed[0][1]),len(failed))
+           return ('bad-status',code)
           def types(files):
            code,out,err=run(['node','../../tooling/scripts/tsc.mjs','--noEmit','--pretty','false'],work)
            if not code:return ('clean',0)
            errors=re.findall(r'([^\s()]+)\(\d+,\d+\): error TS(\d+):',out+err)
-           hits=[n for f,n in errors if int(n)>=2000 and any(p.endswith(f) for p in files)]
+           hits=[]
+           for f,n in errors:
+            if int(n)<2000:continue
+            location=work/f
+            if any(p.endswith(f) for p in files):hits.append(fingerprint(f+n));continue
+            if not location.is_file() or not f.startswith('src/next/'):continue
+            for imp in re.findall(r"""from\s+['"](\.[^'"]+)['"]""",location.read_text()):
+             path=(location.parent/imp).resolve()
+             if any(path in (Path(p).resolve(),Path(p).resolve().with_suffix('')) for p in files):
+              hits.append(fingerprint(f+n));break
            if code in (1,2) and hits:return ('type',sorted(hits))
-           return ('bad-type',len(errors))
+           return ('bad-dependent' if errors else 'bad-type',len(errors))
           def lint(files):
            h=base
            if files:
@@ -179,7 +195,10 @@ jobs:
             if kind=='test':
              again,proof=test(paths)
              if again=='test' and set(proof).intersection(evidence):qualified.append((ms,kind))
-            if kind in ('type','lint'):qualified.append((ms,kind))
+            if kind=='type':
+             again,proof=types(list(edits))
+             if again=='type' and set(proof).intersection(evidence):qualified.append((ms,kind))
+            if kind=='lint':qualified.append((ms,kind))
            for name,(current,_) in edits.items():Path(name).write_bytes(current)
            assert not git('status','--porcelain','-uno')
            print('OBS',json.dumps([fingerprint(sha),min(qualified) if qualified else None,max(x[2] for x in rv),[x[0] for x in rv]]),flush=True)
