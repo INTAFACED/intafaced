@@ -79,6 +79,8 @@ export interface Elsewhere {
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
+  /** Permissions the exchange hasn't answered yet. A form waits only for the ones it needs. */
+  readonly unread: readonly Allow[];
   /** Something about this wallet was never answered yet, so nobody can say that it may trade. */
   readonly unsure: boolean;
   /** Null: not answered yet, or no wallet is here to ask about, so nobody can say that there is none. */
@@ -274,10 +276,11 @@ export function createAccess(person: Person, wallet: Wallet) {
       what,
       words: what === 'fee' ? feeFirst(status()).words : ALLOW[what],
     }));
+    const unread = ALL.filter((what) => has[what] === null);
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({
       is: 'known',
-      value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given, elsewhere },
+      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere },
       at: Date.now(),
     });
   }
@@ -348,7 +351,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (!mine || !userId)
       return now.set({
         is: 'known',
-        value: { wallet: wallet.address(), missing: [], unsure: true, given: null, elsewhere: null },
+        value: { wallet: wallet.address(), missing: [], unread: ALL, unsure: true, given: null, elsewhere: null },
         at: Date.now(),
       });
     const who = whose(userId, mine);
