@@ -1829,6 +1829,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     });
   });
 
+  describe('accountSummary: what a trade may use beside what the venue keeps back for each position', () => {
+    const held = (coin: string, type: 'cross' | 'isolated', leverage: number, marginUsed: string, positionValue: string) => ({
+      type: 'oneWay',
+      position: { coin, szi: '1', marginUsed, positionValue, unrealizedPnl: '0', entryPx: '1', leverage: { type, value: leverage } },
+    });
+    const stateOf = (cross: Record<string, string>, withdrawable: string, ...assetPositions: unknown[]) => ({
+      marginSummary: cross,
+      crossMarginSummary: cross,
+      crossMaintenanceMarginUsed: '0',
+      withdrawable,
+      assetPositions,
+      time: NOW,
+    });
+    const read = async (state: unknown, mode = 'default', spot: unknown = { balances: [] }) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => state as never;
+      fake.info.spotClearinghouseState = () => spot as never;
+      fake.info.userAbstraction = () => mode;
+      const { free, withdrawable } = (await venueWith(fake).accountSummary(account)).value;
+      return { free, withdrawable };
+    };
+    // Kept back: 3000 for the 3x coin and 4000, a tenth, for BTC at 40x, together 7000. Margin in use: 3000 + 1000.
+    const alt = held('SOL', 'cross', 3, '3000', '9000');
+    const btc = held('BTC', 'cross', 40, '1000', '40000');
+    const mixed = { accountValue: '10000', totalNtlPos: '49000', totalMarginUsed: '4000' };
+
+    // Catches: a tenth of all positions together, where the high margin of one hides the tenth kept back for another, so the desk
+    // offers 3900 of the 6000 this account may use; both are valid amounts of it.
+    it('one coin at 3x beside BTC at 40x: the tenth kept back for BTC may still be traded', async () => {
+      expect(await read(stateOf(mixed, '3000', alt, btc))).toEqual({ free: a('6000'), withdrawable: a('3000') });
+      // 500 that resting orders hold stays out.
+      expect(await read(stateOf(mixed, '2500', alt, btc))).toEqual({ free: a('5500'), withdrawable: a('2500') });
+    });
+
+    // Catches: a tenth also counted for a position with margin of its own, so the desk offers 2000 that resting orders hold.
+    it('a position with margin of its own adds nothing to what may be traded', async () => {
+      const cross = { accountValue: '10000', totalNtlPos: '9000', totalMarginUsed: '3000' };
+      const isolated = held('BTC', 'isolated', 40, '500', '20000');
+      expect(await read(stateOf(cross, '4000', alt, isolated))).toEqual({ free: a('4000'), withdrawable: a('4000') });
+    });
+
+    // Catches: the futures state's own `withdrawable` added to what may leave the one balance, which counts the same 500 twice:
+    // that balance's `hold` is the state's value less its `withdrawable`, here 8500 - 500.
+    it('one balance: what may leave it is its total less the hold, and the futures withdrawable is not added', async () => {
+      const state = stateOf({ ...mixed, accountValue: '8500' }, '500', alt, btc);
+      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8000', entryNtl: '0' }] };
+      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('12000') });
+    });
+  });
+
   // Catches: a lock with no word of the position that holds it (#16668).
   it('balances: the lock names the positions behind it and a tenth of their value when that is more', async () => {
     const position = (coin: string, szi: string, marginUsed: string, positionValue: string) => ({
