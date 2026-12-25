@@ -12,6 +12,8 @@ import {
   base,
   called,
   cash,
+  costs,
+  makes,
   clock,
   day,
   Icon,
@@ -34,7 +36,8 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/Shared';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
-import { add, cmp, mul, toPixel } from '../../base/dec';
+import { add, cmp, mul, sub, toPixel } from '../../base/dec';
+import { dollars, noLess } from '../../base/dollars';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { triesAgain } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
@@ -133,8 +136,9 @@ function Details({ sealed }: { sealed: Reviewed }) {
       {v.moves && <Moves list={v.moves} />}
       {v.feeParts && (
         <>
-          <Pair name="Exchange fee">{cash(v.feeParts.venue)}</Pair>
-          <Pair name="Our fee">{cash(v.feeParts.platform)}</Pair>
+          <Pair name="Exchange fee">{costs(v.feeParts.venue)}</Pair>
+          {/* What is left of the whole fee, so that the two come to it as it is written. */}
+          <Pair name="Our fee">{cash(sub(noLess(add(v.feeParts.venue, v.feeParts.platform)), noLess(v.feeParts.venue)))}</Pair>
         </>
       )}
       {(d.do === 'open' ||
@@ -351,7 +355,7 @@ function Confirm({
     return () => window.removeEventListener('keydown', on);
   }, []);
   const priced = d.do === 'open' || d.do === 'close' || d.do === 'flip';
-  const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : cash(v.fee);
+  const fee = d.do === 'open' && !v.price ? 'Unknown until fill' : costs(v.fee);
   /** An open trade counts from now, and what it makes from its entry stands under that. */
   const told = (what: 'stop' | 'target', or: string) => (aheadAt(v, what) === null ? or : ' · from now');
   const since = (what: 'stop' | 'target') => {
@@ -359,7 +363,7 @@ function Confirm({
     return (
       made !== null && (
         <Pair name="From entry">
-          <span className={tone(made)}>{cash(made, true)}</span>
+          <span className={tone(made)}>{makes(made)}</span>
         </Pair>
       )
     );
@@ -368,11 +372,11 @@ function Confirm({
     <>
       {sealed.changed?.map((change, i) => (
         <p className="warn" key={i}>
-          {change}
+          {dollars(change)}
         </p>
       ))}
       <p className="statement" ref={said} tabIndex={-1}>
-        {sealed.words}
+        {dollars(sealed.words)}
       </p>
       {swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
@@ -390,7 +394,7 @@ function Confirm({
       {usual && <UsualLine of={usual} m={m} tab={tab} take={() => instead({ stop: usual.price })} />}
       {no && (
         <p className="warn" role="alert">
-          {no}
+          {dollars(no)}
         </p>
       )}
       {d.do === 'withdraw' && (
@@ -406,7 +410,7 @@ function Confirm({
           <>
             {stays && (
               <Pair name={(several ? 'Stops' : 'Stop ' + price(stays)) + (part ? ' · what it covers' : told('stop', ' · est.'))}>
-                <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
             {at !== 'keep' && !stays && (
@@ -422,9 +426,9 @@ function Confirm({
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
                 ) : adds ? (
-                  <span className={tone(v.ownIfStop)}>{cash(v.ownIfStop, true)}</span>
+                  <span className={tone(v.ownIfStop)}>{makes(v.ownIfStop)}</span>
                 ) : atStop(v) != null ? (
-                  <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+                  <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
                 ) : (
@@ -435,17 +439,17 @@ function Confirm({
             {d.stop !== 'none' && since('stop')}
             {near && (
               <Pair name={STOP_SAYS.opened(price(v.price))}>
-                <span className={tone(near)}>{cash(near, true)}</span>
+                <span className={tone(near)}>{makes(near)}</span>
               </Pair>
             )}
             {reach && (
               <Pair name={STOP_SAYS.reach(price(reach.price))}>
-                <span className={tone(reach.makes)}>{cash(reach.makes, true)}</span>
+                <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
               <Pair name={several || !stands || cmp(stands, at!) !== 0 ? 'Whole position at its stops' : 'Whole position'}>
-                <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
             {part && (adds || stays) && (
@@ -466,9 +470,9 @@ function Confirm({
                 {d.target === 'none' ? (
                   'Remove'
                 ) : d.do === 'open' && v.ownIfTarget != null ? (
-                  <span className={tone(v.ownIfTarget)}>{cash(v.ownIfTarget, true)}</span>
+                  <span className={tone(v.ownIfTarget)}>{makes(v.ownIfTarget)}</span>
                 ) : atTarget(v) != null ? (
-                  <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
+                  <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
                 ) : (
@@ -489,12 +493,12 @@ function Confirm({
                   : 'Stop'
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span> : <span className="warn">No stop</span>}
+              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">No stop</span>}
             </Pair>
             {left.stop && since('stop')}
             {left.target && (
               <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
-                <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
+                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Pair>
             )}
           </>
@@ -549,12 +553,12 @@ function Confirm({
         .filter((x) => !(part && x.field === 'stop' && sealed.words.includes(x.words)))
         .map((problem, i) => (
           <p key={i} className="warn">
-            {problem.words}
+            {dollars(problem.words)}
           </p>
         ))}
       {held && (
         <p className="warn" role="alert">
-          {held.words}
+          {dollars(held.words)}
         </p>
       )}
       {eligible && !awake && (
@@ -625,7 +629,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
     !orders.value.some((o) => o.market === told.market);
   return (
     <div className="receipt" role="status">
-      <p className="statement">{told.words}</p>
+      <p className="statement">{dollars(told.words)}</p>
       {bare && <p className="warn">You have no position and no order in {base(told.market)}.</p>}
       {pos && status && (
         <div className="facts">
@@ -686,7 +690,7 @@ function Receipt({
   if (out.result !== 'accepted')
     return (
       <div className="receipt" role="alert">
-        <p className="statement">{out.words}</p>
+        <p className="statement">{dollars(out.words)}</p>
         <p>
           {out.result === 'unanswered'
             ? 'Check Positions and Open orders.'
@@ -830,7 +834,7 @@ function Receipt({
         </p>
       )}
       {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
-        <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>
+        <p>{dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}</p>
       )}
       {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
       {less && (
@@ -880,7 +884,7 @@ function Receipt({
         <div className="facts">
           {out.parts.map((r, i) => (
             <p key={i} className={r.state === 'done' ? '' : 'warn'}>
-              {r.words}
+              {dollars(r.words)}
             </p>
           ))}
         </div>
@@ -891,7 +895,7 @@ function Receipt({
             <Pair name={called(r.market)}>
               <span className={r.state === 'done' ? 'pos' : 'warn'}>{r.state}</span>
             </Pair>
-            <p>{r.words}</p>
+            <p>{dollars(r.words)}</p>
           </div>
         ))
       )}
@@ -1037,7 +1041,7 @@ function Cleared({
                   </span>
                 )}
               </Pair>
-              <p className="warn">{r.words}</p>
+              <p className="warn">{dollars(r.words)}</p>
             </div>
           );
         })}
@@ -1068,21 +1072,21 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
   return (
     <div className="receipt" role="alert">
       <h2 className="warn">Your {base(pos.market)} has no stop</h2>
-      {filled && <p className="statement">{filled}</p>}
+      {filled && <p className="statement">{dollars(filled)}</p>}
       <div className="facts">
         <Pair name="Open position">
           {units(pos.size)} {base(pos.market)} {pos.side}
         </Pair>
         {there && (
           <Pair name={'If filled at ' + price(stop)}>
-            <span className={tone(there)}>{cash(there, true)}</span>
+            <span className={tone(there)}>{makes(there)}</span>
           </Pair>
         )}
         {without && (
           <Pair name={'Without · ' + base(pos.market) + (pos.side === 'long' ? ' −' : ' +') + by + '%'}>
             <span className={tone(ifClosed(without))}>
               {without.ends === 'liquidation' ? 'Liquidated · ' : then?.unsure ? 'Liquidation can’t be ruled out · ' : ''}
-              {cash(ifClosed(without), true)}
+              {makes(ifClosed(without))}
             </span>
           </Pair>
         )}
@@ -1139,7 +1143,7 @@ function NotYet({ why, close, again }: { why: Refused; close: () => void; again:
   return (
     <>
       <p className="statement" role="alert">
-        {why.again ? triesAgain(why.words) : why.words}
+        {dollars(why.again ? triesAgain(why.words) : why.words)}
       </p>
       {why.again ? (
         <button className="primary" onClick={again}>
@@ -1506,7 +1510,7 @@ function EditPosition({ r }: { r: Position }) {
       {!stop && active.trigger && <small className="warn">This position will have no stop.</small>}
       {atStop(trial) != null && (
         <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
-          <b className={tone(atStop(trial))}>{cash(atStop(trial), true)}</b>
+          <b className={tone(atStop(trial))}>{makes(atStop(trial))}</b>
         </Pair>
       )}
       {wider && (

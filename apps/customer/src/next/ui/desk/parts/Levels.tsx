@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
-import { cash, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
+import { makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
@@ -122,7 +122,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
           >
             <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
             <span>{price(r.value, m)}</span>
-            <span className={tone(r.profit)}>{r.profit != null ? cash(r.profit, true) : pos ? 'Unknown' : ''}</span>
+            <span className={tone(r.profit)}>{r.profit != null ? makes(r.profit) : pos ? 'Unknown' : ''}</span>
           </button>
         ))}
       {pos ? (
@@ -216,12 +216,12 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
       </Pair>
       {current && (
         <Pair name="Current exits">
-          <span className={tone(chosen[0])}>{cash(chosen[0], true)}</span>
+          <span className={tone(chosen[0])}>{makes(chosen[0])}</span>
         </Pair>
       )}
       {draft && (
         <Pair name="With this order">
-          <span className={tone(chosen[1])}>{cash(chosen[1], true)}</span>
+          <span className={tone(chosen[1])}>{makes(chosen[1])}</span>
         </Pair>
       )}
       <svg
@@ -233,7 +233,7 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
         aria-valuemin={-5}
         aria-valuemax={5}
         aria-valuenow={step / 10}
-        aria-valuetext={shift + ' at ' + price(level, m) + ', estimated ' + cash(chosen[index], true)}
+        aria-valuetext={shift + ' at ' + price(level, m) + ', estimated ' + makes(chosen[index])}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           position(e);

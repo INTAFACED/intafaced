@@ -3,6 +3,7 @@ import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import { farTold } from '../../base/distance.ts';
+import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { heldIn, type Held } from '../../base/held.ts';
@@ -657,10 +658,7 @@ export const useOnce = <T,>(make: () => T): T => useState(make)[0];
  * a word, and no line ends between a minus and its figure.
  */
 export const plain = (w: string): string =>
-  w
-    .replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 ')
-    .replace(/(\d[\d,]*(?:\.\d+)?)\s*USDC\b/g, '$$$1')
-    .replace(/\$[\d,]+\.\d(?!\d)/g, (x) => `${x}0`)
+  dollars(w.replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 '))
     .replace(/≈ ?(?=[−$\d])/g, 'about ')
     .replace(/−(?=[$\d])/g, '−\u2060')
     .replace(/, Reduce only\b/, '. It can only make your trade smaller');

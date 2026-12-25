@@ -3,13 +3,14 @@
  * better than it is, and what something costs never smaller.
  */
 import { abs, add, cmp, isDec, places, round } from '../../base/dec.ts';
+import { noBetter, noLess } from '../../base/dollars.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
 type Of = Dec | null | undefined;
-export const makes = (of: Of): string => cash(of && round(of, 2, 'floor'), true);
-export const gets = (of: Of): string => cash(of && round(of, 2, 'floor'));
-export const costs = (of: Of): string => cash(of && round(of, 2, 'ceil'));
+export const makes = (of: Of): string => cash(of && noBetter(of), true);
+export const gets = (of: Of): string => cash(of && noBetter(of));
+export const costs = (of: Of): string => cash(of && noLess(of));
 /** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
 export const exact = (x: Dec, plus = false): string => {
   const n = places(x);

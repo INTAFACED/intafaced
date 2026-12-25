@@ -5,6 +5,7 @@ import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
 import { add, cmp, round, sub } from '../../base/dec';
+import { noBetter, noLess } from '../../base/dollars';
 export { useNow };
 import type { Account, Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec } from '../../plug';
 
@@ -184,6 +185,10 @@ export const cash = (v: Numeric, signed = false) =>
       : typeof v === 'string'
         ? money(v, { plus: signed }).replace(/^(−|\+)?/, '$1$$')
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
+/** What a trade would make, in the cents of the sentence above it. What it did make is `cash`. */
+export const makes = (v: Dec | null | undefined) => cash(v && noBetter(v), true);
+/** What something would cost, in the cents of the sentence above it. */
+export const costs = (v: Dec | null | undefined) => cash(v && noLess(v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */
 export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
   of == null ? <>{cash(of)}</> : <data value={of}>{cash(says)}</data>;

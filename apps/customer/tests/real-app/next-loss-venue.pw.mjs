@@ -60,7 +60,7 @@ async function limit(page, amount, words) {
   await box.getByRole('combobox').fill('day limit ' + amount);
   await box
     .getByRole('option')
-    .filter({ hasText: 'Day limit ' + amount + ' USDC' })
+    .filter({ hasText: 'Day limit $' + amount })
     .click(wait);
   await expect(box).toContainText(words, wait);
   // An immediate second press is deliberately ignored while the review opens.
@@ -88,7 +88,7 @@ test('J-derivatives-35 #6 tightening a day limit holds the next order now, even 
   await mark('3000');
   await openToTrade(page, who, privateKey);
   expect(await rule()).toMatchObject({ active: null, pending: null });
-  await limit(page, '100', 'When today’s loss reaches 100 USDC, new trades wait until tomorrow 00:00.');
+  await limit(page, '100', 'When today’s loss reaches $100, new trades wait until tomorrow 00:00.');
   await expect.poll(rule, wait).toMatchObject({ active: { limit: '100', mode: 'blocking' }, pending: null });
   await fillTicket(page, { market, side: 'long', size: '0.2', stop: '2550' });
   await trade(theTrade(page), ['0.2', '2550']);
@@ -111,7 +111,7 @@ test('J-derivatives-35 #6 tightening a day limit holds the next order now, even 
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) orders++;
   });
-  await limit(page, '50', 'You lost ' + cash(loss) + ' USDC today, so new trades stop now, until tomorrow 00:00.');
+  await limit(page, '50', 'You lost $' + cash(loss) + ' today, so new trades stop now, until tomorrow 00:00.');
   const held = {
     active: { limit: '50', mode: 'blocking' },
     today: { loss: before.today.loss, reached: true, resetsAt: before.today.resetsAt },
@@ -119,13 +119,13 @@ test('J-derivatives-35 #6 tightening a day limit holds the next order now, even 
   await expect.poll(rule, wait).toMatchObject({ ...held, pending: null });
   const blocked = page.getByRole('button', { name: 'Day limit reached · opens tomorrow 00:00' });
   await expect(blocked).toBeVisible(wait);
-  await limit(page, '300', 'Until then your limit of 50 USDC holds.');
+  await limit(page, '300', 'Until then your limit of $50 holds.');
   await expect.poll(rule, wait).toMatchObject({ ...held, pending: { terms: { limit: '300', mode: 'blocking' } } });
   await expect(blocked).toBeVisible(wait);
   await fillTicket(page, { market, side: 'long', size: '0.2', stop: '2550' });
   const attempt = await review(theTrade(page));
   expect(attempt.sends, attempt.words).toBe(false);
-  expect(attempt.words).toContain('You lost ' + cash(loss) + ' USDC today. Your own limit is 50 USDC.');
+  expect(attempt.words).toContain('You lost $' + cash(loss) + ' today. Your own limit is $50.');
   expect(attempt.words).toContain('tomorrow 00:00');
   expect(orders).toBe(0);
   expect(await record(owner, '/open-orders')).toEqual([]);
@@ -146,7 +146,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   const positions = () => record(owner, '/positions');
   const orders = () => record(owner, '/open-orders');
   const trades = async () => (await record(owner, '/order-history')).map((h) => h.order).filter((o) => !o.trigger);
-  await limit(page, '50', 'When today’s loss reaches 50 USDC, new trades wait until tomorrow 00:00.');
+  await limit(page, '50', 'When today’s loss reaches $50, new trades wait until tomorrow 00:00.');
   await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550', target: '3600' });
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   await trade(theTrade(page), ['0.4', '2550', '3600']);

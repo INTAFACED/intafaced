@@ -234,7 +234,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
         <>
           <div className="fct">
             <span>If you’re wrong there, {pct(FIRST_RISK, 0, false)} of what you trade with</span>
-            <b className="down">{cash(x.risk && mul(x.risk, '-1', 'half-up'), true)}</b>
+            <b className="down">{makes(x.risk && mul(x.risk, '-1', 'half-up'))}</b>
           </div>
           <div className="fct">
             <span>So your {x.side} is</span>
@@ -309,7 +309,7 @@ function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or
   if (!x.row && market && x.mark && cmp(x.stop, x.mark) !== 0)
     all.push({
       word: `${x.side === 'long' ? 'Long' : 'Short'}, wrong here`,
-      ...(x.fresh?.size ? { says: `${many(x.fresh.size, 5)} ${a.symbol}, ${cash(x.risk && mul(x.risk, '-1', 'half-up'), true)}` } : {}),
+      ...(x.fresh?.size ? { says: `${many(x.fresh.size, 5)} ${a.symbol}, ${makes(x.risk && mul(x.risk, '-1', 'half-up'))}` } : {}),
       page: { k: 'trade', id: a.id, market, side: x.side, stop: x.stop, risk: '' },
       main: true,
     });

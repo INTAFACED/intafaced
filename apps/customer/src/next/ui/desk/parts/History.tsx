@@ -7,6 +7,7 @@ import {
   called,
   Buffered,
   cash,
+  makes,
   clock,
   day,
   price,
@@ -19,6 +20,7 @@ import {
   useShell,
   val,
 } from '../core';
+import { dollars } from '../../../base/dollars';
 import { booked, listed } from '../../columns/cents.ts';
 import { FirstSteps } from '../FirstTrade';
 import { usePlayed, Picture, Why } from '../after';
@@ -196,7 +198,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
               <td data-own>{units(r.size)}</td>
               <td>{price(r.entry)}</td>
               <td>{price(r.exit)}</td>
-              <td>{r.said ? cash(r.said.amount, true) : r.said === null ? <span className="muted">No stop</span> : null}</td>
+              <td>{r.said ? makes(r.said.amount) : r.said === null ? <span className="muted">No stop</span> : null}</td>
               <td className={tone(r.result)}>{cash(r.result, true)}</td>
               <td>
                 <Why trade={r} />
@@ -218,7 +220,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           cols={['Activity', 'Amount', 'Status', 'Time']}
           row={(e) => (
             <tr key={e.id}>
-              <td>{e.words}</td>
+              <td>{dollars(e.words)}</td>
               <td className={tone(e.amount)}>{e.amount === null ? cash(null) : listed(e.what, e.amount, true)}</td>
               <td>{e.state}</td>
               <td>
