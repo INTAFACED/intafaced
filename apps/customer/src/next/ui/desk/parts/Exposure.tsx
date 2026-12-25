@@ -18,7 +18,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
     known = stock && usListed.has(m.base) && !!session.next;
   const exchange = stock && (!known || !session.open);
   const row = positions.is === 'known' ? positions.value.find((r) => r.market === id) : undefined;
-  const side = d?.do === 'open' && !d.closesOnly ? d.side : null;
+  const side = (d?.do === 'open' && !d.closesOnly) || d?.do === 'ladder' ? d.side : null;
   const pending =
     side && orders.is === 'known'
       ? orders.value.filter(
