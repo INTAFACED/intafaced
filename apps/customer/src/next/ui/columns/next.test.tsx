@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Known, Order, Owned, Plug, Position } from '../../plug.ts';
+import type { Account, Known, Order, Owned, Plug, Position } from '../../plug.ts';
 import type { Alert, Alerts, Asset, MarketsPart } from '../../plug/markets.ts';
 import { asked, useAskedTime } from '../glass/asked.tsx';
 import { useLines as glassLines } from '../glass/home.tsx';
@@ -43,6 +43,8 @@ test.each([
       positions,
       owned,
       daily,
+      account: cell<Account>(),
+      who: cell(known({ as: 'person' as const, name: null, blocked: null })),
       quotes: cell(known({})),
       markets: none,
       events: none,
