@@ -2012,11 +2012,16 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
   await waitUntilMarketsAndWsReady(primary.token);
   seedTradePostgres({ pgActions, stateDir });
 
-  const measure = async (width, height) => {
+  const dir = '/tmp/intafaced-real-app/results/desk-ticket';
+  fs.mkdirSync(dir, { recursive: true });
+  const measure = async (width, height, take = '') => {
     const { context, page } = await createArmContext(browser, { primary, chainId: TEST_CHAIN_ID, viewport: { width, height } });
     try {
       await page.goto(ORIGIN + '/home', { waitUntil: 'domcontentloaded' });
       await waitHomeLive(page, false);
+      if (take === 'control') {
+        await page.addStyleTag({ content: '.summit .orderForm[data-market-estimate] > .sizing { min-height: 0 !important; }' });
+      }
       await page.waitForTimeout(1200);
       await page.evaluate(() => {
         window.tickets = [];
@@ -2025,6 +2030,7 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
             shots = [];
           let last, first;
           window.tickets.push(shots);
+          window.ticketOrigin = t;
           const frame = () => {
             const el = document.querySelector('.summit .orderAction .cta');
             const seen = el && el.getClientRects().length;
@@ -2036,6 +2042,8 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
                 estimate = form.querySelector('.sizing');
               const now = {
                 y: rect(el),
+                floor: estimate && getComputedStyle(estimate).minHeight,
+                draft: form.hasAttribute('data-market-estimate'),
                 allow: el.textContent.includes('Allow trading'),
                 top: estimate && rect(estimate),
                 height: estimate && h(estimate),
@@ -2065,6 +2073,14 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
       });
       for (let i = 0; i < 2; i++) {
         await page.getByRole('button', { name: 'Open the desk' }).click();
+        if (i === 0 && take) {
+          const end = Date.now() + 2600;
+          while (Date.now() < end) {
+            const ms = await page.evaluate(() => Math.round(performance.now() - window.ticketOrigin));
+            await page.screenshot({ path: path.join(dir, take + '-' + String(ms).padStart(4, '0') + '.jpg'), quality: 92 });
+            await page.waitForTimeout(25);
+          }
+        }
         await page.waitForFunction((i) => window.tickets[i]?.done, i);
         if (i === 0) await page.locator('.summit .topbar button[aria-label="Home"]').click();
       }
@@ -2072,9 +2088,10 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
       for (const arm of arms) {
         const pos = arm.map((r) => r.y),
           shift = Math.max(...pos) - Math.min(...pos);
-        console.log('TICKET_POSITION', width, height, 'shift', shift, JSON.stringify(arm.slice(0, 9)));
+        console.log('TICKET_POSITION', take || 'measured', width, height, 'shift', shift, JSON.stringify(arm.slice(0, 9)));
         expect(pos.length).toBeGreaterThan(0);
         expect(arm.at(-1).n).toBeGreaterThan(0);
+        if (take !== 'control') expect.soft(shift).toBe(0);
       }
       return arms;
     } finally {
@@ -2088,7 +2105,8 @@ test(`Measure the initial order estimate while the first depth and fees arrive`,
     [1710, 980],
   ])
     all.push({ w, h, visits: await measure(w, h) });
-  const dir = '/tmp/intafaced-real-app/results/desk-ticket';
-  fs.mkdirSync(dir, { recursive: true });
+  for (const take of ['control', 'reserved']) {
+    all.push({ take, visits: await measure(1710, 980, take) });
+  }
   fs.writeFileSync(path.join(dir, 'placement.json'), JSON.stringify(all, null, 2));
 });
