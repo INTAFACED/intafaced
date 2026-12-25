@@ -1,5 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
+import { workerApproverSessions } from './worker-approvers.mjs';
 import { toUnits } from './stack.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { ledgerView, doorCalls } from './venue-door.mjs';
@@ -97,9 +98,7 @@ async function historyRows(page, who, base, fills, ledger) {
   await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
   await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
   await expect(cells.nth(8)).toHaveText('by hand', wait);
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const sessions = await gates.approverSessions(ctx);
+  const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);
   expect(fees.some(([amount]) => amount > 0n)).toBe(true);

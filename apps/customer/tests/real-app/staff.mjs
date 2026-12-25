@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
+import { makeContext, nextTotpStep } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { totpNow } from '../../../../tooling/scripts/local-founder-seed.mjs';
 import { LOCAL_TEST_DEVICE_KEY, localTestAdminDeviceCookie } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { ADMIN, assertAdminUp } from './admin.mjs';
@@ -83,13 +83,11 @@ async function identity(edge, procedure, input, token) {
   return data && typeof data === 'object' && 'json' in data ? data.json : data;
 }
 
-/** A code from a step after the last one this member spent, waiting for the next window when needed. */
+/** A code from a step after the last one this member spent (up to one step ahead, matching identity's TOTP skew window), waiting when both are spent. */
 async function freshCode(member) {
-  let step = Math.floor(Date.now() / STEP_MS);
-  while (step <= Number(member.lastStep ?? 0)) {
+  let step;
+  while ((step = nextTotpStep(member.lastStep, Math.floor(Date.now() / STEP_MS))) === null)
     await new Promise((resolve) => setTimeout(resolve, 1_000));
-    step = Math.floor(Date.now() / STEP_MS);
-  }
   member.lastStep = step;
   return totpNow(member.totpSecret, new Date(step * STEP_MS));
 }
