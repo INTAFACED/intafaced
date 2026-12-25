@@ -57,6 +57,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
+  FIRST_JOURNEY: J-home-ia-11-compose.pw.mjs
 
 jobs:
   touch:
@@ -195,7 +196,14 @@ jobs:
           n=0 matrix=() own=() early=()
           while IFS= read -r files; do
             n=$((n + 1))
-            if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
+            stack=$(bash tooling/ci/journey-shard.sh stack "$files")
+            if [ -z "$JOURNEYS_TARGET" ] && [ "$n" = 1 ]; then
+              # A full run started this machine already. A different plan must never count its result.
+              if [ "$stack" != own ] || [ "$files" != "$FIRST_JOURNEY" ]; then
+                echo "::error::the first shard differs from the walk already started ($FIRST_JOURNEY)"
+                exit 1
+              fi
+            elif [ "$stack" = own ]; then
               own+=("$n")
             elif [[ "$WARM" = true ]]; then
               early+=("$n")
@@ -664,10 +672,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.own) }}
-    env:
+    env: &own-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-    steps:
+    steps: &own-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -742,7 +750,11 @@ jobs:
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          if [ "$GITHUB_JOB" = first ]; then
+            files=$FIRST_JOURNEY
+          else
+            files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          fi
           bash tooling/ci/journey-shard.sh shard "$files"
       - name: Keep the shard's report
         if: always()
@@ -780,9 +792,23 @@ jobs:
             ${{ runner.temp }}/compose-rust/digest
           key: ${{ steps.images.outputs.key }}
 
+  # On full runs start Compose while the planner reads the previous runs (project-state decision PR #5649).
+  first:
+    name: Journeys (shard 1 of full run, its own stack)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.journeys == ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        shard: [1]
+    env: *own-env
+    steps: *own-steps
+
   scoreboard:
     name: Real-app journeys
-    needs: [touch, plan, build, journeys, early, own]
+    needs: [touch, plan, build, journeys, early, own, first]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
@@ -849,13 +875,14 @@ jobs:
           SHARDS_RESULT: ${{ needs.plan.outputs.matrix == '[]' && 'success' || needs.journeys.result }}
           EARLY_RESULT: ${{ needs.plan.outputs.early == '[]' && 'success' || needs.early.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          FIRST_RESULT: ${{ needs.touch.outputs.target != '' && 'success' || needs.first.result }}
           OWN_RESULT: ${{ needs.plan.outputs.own == '[]' && 'success' || needs.own.result }}
           SHARD_COUNT: ${{ needs.plan.outputs.count }}
           FOUND: ${{ steps.merge.outputs.found }}
         run: |
           red=0
-          if [ "$BUILD_RESULT" != success ] || [ "$SHARDS_RESULT" != success ] || [ "$EARLY_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
-            echo "::error::build or journey runner failure ($BUILD_RESULT, $SHARDS_RESULT, $EARLY_RESULT, $OWN_RESULT); see the jobs"
+          if [ "$FIRST_RESULT" != success ] || [ "$BUILD_RESULT" != success ] || [ "$SHARDS_RESULT" != success ] || [ "$EARLY_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
+            echo "::error::build or journey runner failure ($BUILD_RESULT, $SHARDS_RESULT, $EARLY_RESULT, $OWN_RESULT, $FIRST_RESULT); see the jobs"
             red=1
           fi
           found=${FOUND:-0} # empty when the merge could not read them
