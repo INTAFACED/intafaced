@@ -7,7 +7,7 @@
 #
 #   journey-shard.sh stack "<journey files>"     prints `own` when every one brings up a stack of its own (a `// Stack: own`
 #                                                line), so none is started beside it, else `shared`
-#   journey-shard.sh start                       starts the stack (LOCAL_STACK_TEST_MARKETS)
+#   journey-shard.sh start [--no-admin]          starts the stack (LOCAL_STACK_TEST_MARKETS); --no-admin skips the founder console
 #   journey-shard.sh markets                     opens the TEST markets
 #   journey-shard.sh content                     loads the TEST content
 #   journey-shard.sh images                      starts building the images a stack of its own is made of, and does not wait
@@ -25,8 +25,16 @@ case "${1:-}" in
     ;;
 
   start)
+    shift
     df -h /
-    node tooling/scripts/local-test-stack.mjs start
+    if [ "${1:-}" = --no-admin ] && [ "$#" -eq 1 ]; then
+      node tooling/scripts/local-test-stack.mjs start --no-admin
+    elif [ "$#" -eq 0 ]; then
+      node tooling/scripts/local-test-stack.mjs start
+    else
+      echo "usage: journey-shard.sh start [--no-admin]" >&2
+      exit 2
+    fi
     ;;
 
   # A fresh stack opens its TEST markets after the TEST gates enrolled the founders and published the terms
