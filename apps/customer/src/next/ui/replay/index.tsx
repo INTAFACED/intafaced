@@ -1,0 +1,734 @@
+/**
+ * Both futures room — lives inside Home's Night liquid glass (`ui/glass`) on desktop
+ * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
+ */
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { ProductProps } from '../../base/house';
+import { still } from '../../base/known';
+import { useLive } from '../../base/use-live';
+import type { Live, Plug } from '../../plug';
+import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
+import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../../plug/replay';
+import { Face } from '../columns/kit';
+import { Pane as GlassPane } from '../glass/pool';
+import { Pane as PhonePane } from '../phone/pool';
+import { T0CandleChart } from './charts';
+import { coinOf, deltaTone, px, quantity, signedUsd, utcClock, utcDateTime, utcDateWindow } from './format';
+import { MobileTicket } from './mobile-ticket';
+import { OutcomeView } from './outcome';
+import { rememberReplay } from './recent';
+import { createReplayPlug } from './replay-plug';
+import './replay.css';
+
+const Desktop = lazy(() => import('../desk'));
+
+const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
+const EMPTY_BOOKS: readonly BorrowedBook[] = [];
+const NO_BOOKS: Live<readonly BorrowedBook[]> = still({ is: 'known', value: EMPTY_BOOKS, at: 0 });
+const NO_COPY: Live<CopyNow> = still({ is: 'known', value: { at: 'none' }, at: 0 });
+const NO_WALLETS: Live<{ used: string | null }> = still({ is: 'known', value: { used: null }, at: 0 });
+
+function shortAddr(addr: string): string {
+  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+}
+
+export function ReplayRoom({
+  plug,
+  back,
+  phone,
+  leave,
+  onDeskOpen,
+}: {
+  readonly plug: Plug;
+  readonly back: () => void;
+  readonly phone: boolean;
+  readonly leave?: ProductProps['leave'];
+  readonly onDeskOpen?: (open: boolean) => void;
+}) {
+  const replay = plug.replay;
+  const booksState = useLive(plug.copy?.books ?? NO_BOOKS);
+  const copyState = useLive(plug.copy?.now ?? NO_COPY);
+  const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
+  const books = 'value' in booksState ? booksState.value : EMPTY_BOOKS;
+  const booksRef = useRef(books);
+  booksRef.current = books;
+  const hasBooks = books.length > 0;
+
+  const accountTarget = useMemo<{ readonly kind: 'copied' | 'read' | 'own' | 'borrowed'; readonly address: string | null } | null>(() => {
+    if ('value' in copyState) {
+      const now = copyState.value;
+      if (now.at === 'copied') return { kind: now.made.address ? 'copied' : 'borrowed', address: now.made.address };
+      if (now.at === 'read') return { kind: now.found.address ? 'read' : 'borrowed', address: now.found.address };
+    }
+    if ('value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used)) {
+      return { kind: 'own', address: walletsState.value.used };
+    }
+    return null;
+  }, [copyState, walletsState]);
+  const targetKey = accountTarget ? `${accountTarget.kind}:${accountTarget.address ?? ''}` : 'none';
+  const targetRef = useRef(accountTarget);
+  targetRef.current = accountTarget;
+
+  const [summaries, setSummaries] = useState<readonly ReplayScenarioSummary[]>([]);
+  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(null);
+  const [ownAccount, setOwnAccount] = useState<boolean>(false);
+  const [selectedSymbol, setSelectedSymbol] = useState<string>('BTC-PERP');
+  const [result, setResult] = useState<ReplayRunResult | null>(null);
+  const [lastDecision, setLastDecision] = useState<ReplayDecision>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [lookingUp, setLookingUp] = useState<boolean>(false);
+  const [running, setRunning] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
+  const [addrWarn, setAddrWarn] = useState<string>('');
+  const [infoOpen, setInfoOpen] = useState<boolean>(false);
+  const [addressDraft, setAddressDraft] = useState<string>('');
+  const selectedByVisitor = useRef(false);
+  const loadedTargetKey = useRef<string | null>(null);
+  const prevTargetKey = useRef<string>(targetKey);
+  const requestGen = useRef(0);
+  const sending = useRef(false);
+
+  // Close "What is estimated" disclosure sheet on Escape
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setInfoOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [infoOpen]);
+
+  const loadScenario = useCallback(
+    async (scenarioId: string) => {
+      if (!replay || sending.current || lookingUp) return;
+      const gen = ++requestGen.current;
+      selectedByVisitor.current = true;
+      setLoading(true);
+      setError('');
+      setResult(null);
+      setInfoOpen(false);
+      const res = await replay.scenario(scenarioId);
+      if (requestGen.current !== gen) return;
+      setLoading(false);
+      if (!res.ok) {
+        setError(res.words);
+        return;
+      }
+      setOwnAccount(false);
+      setScenario(res.value);
+      setSelectedSymbol(res.value.primaryMarket);
+    },
+    [replay, lookingUp],
+  );
+
+  const loadFromAddress = useCallback(
+    async (raw: string, isOwn = false) => {
+      if (!replay || lookingUp || sending.current) return;
+      const trimmed = raw.trim();
+      if (!ADDRESS_RE.test(trimmed)) {
+        setAddrWarn('Use only a public 0x address (42 characters). Never paste a private key or recovery words.');
+        return;
+      }
+      const gen = ++requestGen.current;
+      setAddrWarn('');
+      setError('');
+      selectedByVisitor.current = true;
+      setScenario(null);
+      setResult(null);
+      setInfoOpen(false);
+      setLoading(false);
+      setLookingUp(true);
+      const res = await replay.fromAddress({ address: trimmed });
+      if (requestGen.current !== gen) return;
+      setLookingUp(false);
+      if (!res.ok) {
+        setError(res.words);
+        return;
+      }
+      if (!res.value.ok) {
+        setError(res.value.words);
+        return;
+      }
+      setOwnAccount(isOwn);
+      setResult(null);
+      setInfoOpen(false);
+      setAddressDraft('');
+      setScenario(res.value.scenario);
+      setSelectedSymbol(res.value.scenario.primaryMarket);
+      rememberReplay(trimmed, { startMs: res.value.scenario.startMs, endMs: res.value.scenario.endMs });
+    },
+    [replay, lookingUp],
+  );
+
+  // Never show a sample first when the person's own, read, or copied account exists.
+  // Keyed by targetKey so switching accounts on Home (including phone <Activity>) clears the previous replay cleanly.
+  useEffect(() => {
+    if (prevTargetKey.current !== targetKey) {
+      prevTargetKey.current = targetKey;
+      loadedTargetKey.current = null;
+      selectedByVisitor.current = false;
+      requestGen.current += 1;
+      setScenario(null);
+      setResult(null);
+      setLastDecision(null);
+      setOwnAccount(false);
+      setError('');
+      setInfoOpen(false);
+    }
+
+    if (loadedTargetKey.current === targetKey || selectedByVisitor.current) return;
+    if (!replay) {
+      loadedTargetKey.current = targetKey;
+      setLoading(false);
+      setError('Ten-minute replay is unavailable right now.');
+      return;
+    }
+    try {
+      sessionStorage.removeItem('intafaced.replay.autoCopied');
+    } catch {
+      // storage unavailable
+    }
+
+    let alive = true;
+    const gen = ++requestGen.current;
+    setLoading(true);
+    void (async () => {
+      const list = await replay.scenarios();
+      if (!alive || requestGen.current !== gen) return;
+      if (list.ok) setSummaries(list.value);
+      if (selectedByVisitor.current) {
+        setLoading(false);
+        return;
+      }
+
+      if (!list.ok) {
+        loadedTargetKey.current = targetKey;
+        setLoading(false);
+        setError(list.words);
+        return;
+      }
+
+      const target = targetRef.current;
+      if (target?.address) {
+        setLookingUp(true);
+        const from = await replay.fromAddress({ address: target.address });
+        if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
+        loadedTargetKey.current = targetKey;
+        setLookingUp(false);
+        setLoading(false);
+        if (!from.ok) {
+          setError(from.words);
+        } else if (!from.value.ok) {
+          // Account lacks enough history: say so in one sentence and offer nothing empty.
+          setError(from.value.words);
+        } else {
+          setOwnAccount(target.kind === 'own');
+          setScenario(from.value.scenario);
+          setSelectedSymbol(from.value.scenario.primaryMarket);
+          rememberReplay(target.address, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
+        }
+        return;
+      }
+
+      const currentBooks = booksRef.current;
+      if (target?.kind === 'borrowed' && currentBooks.length > 0) {
+        setLookingUp(true);
+        let lastWords = 'This account does not have a complete ten-minute window to replay right now.';
+        for (const book of currentBooks.slice(0, 3)) {
+          const from = await replay.fromAddress({ book: book.id });
+          if (!alive || requestGen.current !== gen || selectedByVisitor.current) return;
+          if (from.ok && from.value.ok) {
+            loadedTargetKey.current = targetKey;
+            setLookingUp(false);
+            setLoading(false);
+            setOwnAccount(false);
+            setScenario(from.value.scenario);
+            setSelectedSymbol(from.value.scenario.primaryMarket);
+            return;
+          }
+          if (!from.ok) lastWords = from.words;
+          else if (!from.value.ok) lastWords = from.value.words;
+        }
+        loadedTargetKey.current = targetKey;
+        setLookingUp(false);
+        setLoading(false);
+        setError(lastWords);
+        return;
+      }
+
+      // No own, read, or copied account: wait for a public address or recorded pick (no unsolicited sample flash when they came to paste).
+      if (target?.kind !== 'borrowed') loadedTargetKey.current = targetKey;
+      setLoading(false);
+    })();
+    return () => {
+      alive = false;
+      requestGen.current += 1;
+      setLookingUp(false);
+      setLoading(false);
+    };
+  }, [replay, targetKey, hasBooks]);
+
+  const runDecision = useCallback(
+    async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
+      if (!replay || !scenario) return { ok: false as const, words: 'No replay scenario is loaded.' };
+      if (loading || lookingUp) return { ok: false as const, words: 'Wait for the replay to finish loading.' };
+      if (sending.current) return { ok: false as const, words: 'A replay run is already in progress.' };
+      const gen = requestGen.current;
+      sending.current = true;
+      setRunning(true);
+      setError('');
+      setInfoOpen(false);
+      const res = await replay
+        .run({ scenarioId: scenario.id, decisionB, decisionA })
+        .catch(() => ({ ok: false as const, words: 'The replay did not finish. Try again.' }))
+        .finally(() => {
+          sending.current = false;
+          setRunning(false);
+        });
+      if (requestGen.current !== gen) return { ok: false as const, words: 'Replay target changed.' };
+      if (!res.ok) {
+        setError(res.words);
+        return { ok: false as const, words: res.words };
+      }
+      if (res.value.scenarioId !== scenario.id) {
+        const words = 'This receipt belongs to a different replay. Load the account again.';
+        setError(words);
+        return { ok: false as const, words };
+      }
+      if (scenario.address) {
+        rememberReplay(scenario.address, {
+          startMs: res.value.startMs,
+          endMs: res.value.endMs,
+          ...(res.value.traderChangeBeforeFunding !== undefined ? { traderChangeBeforeFunding: res.value.traderChangeBeforeFunding } : {}),
+        });
+      }
+      setLastDecision(decisionB);
+      setResult(res.value);
+      return { ok: true as const };
+    },
+    [replay, scenario, loading, lookingUp],
+  );
+
+  // Isolated Plug for our real Summit <Desktop> on Mac — never touches the user's real account.
+  const replayPlug = useMemo(() => {
+    if (!scenario) return null;
+    return createReplayPlug({
+      scenario,
+      onDecision: (decision) => runDecision(decision, null),
+    });
+  }, [scenario, runDecision]);
+
+  const deskAt = useMemo(() => (scenario ? { room: 'desk' as const, market: selectedSymbol } : undefined), [scenario, selectedSymbol]);
+  const handleDeskHere = useCallback((v: { readonly market?: string }) => {
+    if (v.market) setSelectedSymbol(v.market);
+  }, []);
+  const handleDeskLeave = useCallback(
+    (to: Parameters<NonNullable<ProductProps['leave']>>[0]) => {
+      if (to.room === 'home') back();
+      else leave?.(to);
+    },
+    [back, leave],
+  );
+
+  const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
+  const activeMarket = useMemo(
+    () => scenario?.markets.find((m) => m.symbol === selectedSymbol) ?? scenario?.markets[0] ?? null,
+    [scenario, selectedSymbol],
+  );
+  const activeLead = useMemo(
+    () => scenario?.leadCandles.find((s) => s.symbol === selectedSymbol)?.candles ?? [],
+    [scenario, selectedSymbol],
+  );
+
+  const handlePaste = (text: string) => {
+    const trimmed = text.trim();
+    if (!ADDRESS_RE.test(trimmed)) {
+      setAddrWarn('Use only a public 0x address (42 characters). Never paste a private key or recovery words.');
+      return;
+    }
+    setAddrWarn('');
+    setAddressDraft(trimmed);
+    void loadFromAddress(trimmed, false);
+  };
+
+  const titleLead = ownAccount ? 'Your costliest ten minutes' : scenario?.source === 'recorded' ? scenario.title : 'Costliest ten minutes';
+  const windowLabel = scenario ? (result ? utcDateWindow(result.startMs, result.endMs) : utcDateTime(scenario.startMs)) : '';
+  const addrSuffix = scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
+
+  const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
+
+  const disclosureModal = infoOpen ? (
+    <div
+      className="rp-modal-back"
+      role="dialog"
+      aria-modal="true"
+      aria-label="What is estimated"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setInfoOpen(false);
+      }}
+    >
+      <div className="rp-modal float">
+        <div className="rp-modal-head">
+          <h2>What is estimated</h2>
+          <button type="button" className="x" onClick={() => setInfoOpen(false)} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="rp-modal-body">
+          <p className="rp-modal-note">
+            Both versions start from the same positions at the opening mark and run through the same one-minute prices. Neither version
+            touches any live account or copies later trades.
+          </p>
+          <p className="rp-modal-note">
+            Simulated fills assume unlimited depth at the modeled bid or ask; actual slippage is unknown. Stops fill at the trigger within a
+            modeled minute or at the opening quote after a gap.
+          </p>
+          {allGaps.length > 0 ? (
+            <ul className="rp-modal-list">
+              {allGaps.map((g, i) => (
+                <li key={i}>{g}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          {scenario ? (
+            <div className="rp-modal-sec">
+              <div className="rp-modal-sec-row">
+                <div>
+                  <b>Verify identical runs</b>
+                  <small>Run the same decision twice to verify zero drift.</small>
+                </div>
+                <button
+                  type="button"
+                  className="press quiet"
+                  disabled={running}
+                  onClick={() => void runDecision(result ? lastDecision : null, result ? lastDecision : null)}
+                >
+                  {running ? 'Running…' : 'Prove identical'}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {summaries.length > 0 ? (
+            <form
+              className="rp-modal-sec"
+              autoComplete="off"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadFromAddress(addressDraft, false);
+              }}
+            >
+              <label className="rp-modal-field">
+                <span>Try another public Hyperliquid address</span>
+                <div className="rp-modal-input-row">
+                  <input
+                    type="text"
+                    data-open=""
+                    value={addressDraft}
+                    placeholder="0x…"
+                    autoCorrect="off"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      handlePaste(e.clipboardData.getData('text/plain'));
+                    }}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAddressDraft(v);
+                      if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) handlePaste(v);
+                      else setAddrWarn('');
+                    }}
+                  />
+                  <button type="submit" className="press quiet" disabled={lookingUp || running || !addressDraft.trim()}>
+                    {lookingUp ? 'Finding…' : 'Load'}
+                  </button>
+                </div>
+              </label>
+              {addrWarn ? (
+                <p className="down rp-sm" role="alert">
+                  {addrWarn}
+                </p>
+              ) : null}
+            </form>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const deskVisible = !phone && !!scenario && !result && !!replayPlug && !loading && !lookingUp;
+  useEffect(() => {
+    onDeskOpen?.(deskVisible);
+    return () => onDeskOpen?.(false);
+  }, [deskVisible, onDeskOpen]);
+
+  // =========================================================================
+  // DESKTOP PICK-A-DECISION: Real Summit Desk stays Desk, ONE quiet line above it
+  // =========================================================================
+  if (deskVisible && scenario && replayPlug) {
+    const deskScreen = (
+      <div className="rp-desk-screen">
+        <header className="rp-desk-quiet">
+          <div className="rp-quiet-left">
+            <button type="button" className="back-to" onClick={back}>
+              ← Home
+            </button>
+            <span className="rp-quiet-crumb">
+              <b>{titleLead}</b> · {windowLabel}
+              {addrSuffix}
+            </span>
+            <span className="rp-quiet-sep">·</span>
+            <span className="dim">The next ten minutes are hidden</span>
+          </div>
+          <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
+            What is estimated
+          </button>
+        </header>
+
+        {error ? (
+          <div className="rp-desk-err" role="alert">
+            <span>{error}</span>
+            <button type="button" className="rp-link-quiet" onClick={() => setError('')}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+
+        <div className="rp-desk-host" aria-label="Trade desk before the ten minutes unfold">
+          <Suspense fallback={<div className="rp-state-msg">Opening the desk…</div>}>
+            <Desktop
+              key={scenario.id}
+              plug={replayPlug}
+              version={1}
+              bolder={false}
+              at={deskAt}
+              here={handleDeskHere}
+              leave={handleDeskLeave}
+            />
+          </Suspense>
+        </div>
+        {disclosureModal}
+      </div>
+    );
+    return typeof document !== 'undefined' ? createPortal(deskScreen, document.body) : deskScreen;
+  }
+
+  // =========================================================================
+  // HOME / PHONE GLASS ROOM (Loading, Error, Picker, Phone T0, Race, Receipt)
+  // =========================================================================
+  const WrapPane = phone ? PhonePane : GlassPane;
+  const wrapRadius = phone ? 14 : 12;
+
+  return (
+    <div className={phone ? 'rp-ph-room' : 'rp-glass-room'}>
+      {/* One quiet room line */}
+      <div className={phone ? 'rp-ph-top' : 'rp-quiet-top'}>
+        <div className="rp-quiet-left">
+          <button type="button" className="back-to" onClick={back}>
+            ← Home
+          </button>
+          {!phone && scenario ? (
+            <span className="rp-quiet-crumb">
+              <b>{titleLead}</b> · {windowLabel}
+              {addrSuffix}
+            </span>
+          ) : null}
+          {phone && scenario ? <span className="dim rp-sm">{windowLabel.replace(' UTC', '')}</span> : null}
+        </div>
+        {scenario ? (
+          <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
+            What is estimated
+          </button>
+        ) : null}
+      </div>
+
+      {/* Loading / Looking up */}
+      {lookingUp || loading ? (
+        <WrapPane className="rp-state-pane" r={wrapRadius}>
+          <div className="rp-state-inner" role="status">
+            <h2>{lookingUp ? 'Finding the costliest ten minutes…' : 'Opening replay…'}</h2>
+            <p className="dim">Checking positions, fills and one-minute prices across open markets.</p>
+          </div>
+        </WrapPane>
+      ) : error && !scenario ? (
+        /* Account without enough history: one honest sentence and nothing empty */
+        <WrapPane className="rp-state-pane" r={wrapRadius}>
+          <div className="rp-state-inner">
+            <p className="rp-state-sentence" role="alert">
+              {error}
+            </p>
+            <div className="rp-state-actions">
+              <button type="button" className="press quiet" onClick={back}>
+                Back to Home
+              </button>
+              {summaries.length > 0 ? (
+                <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
+                  Try another public address
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </WrapPane>
+      ) : !scenario ? (
+        /* Direct visit with no own/read/copied account: paste any public Hyperliquid address or pick a recorded session */
+        <WrapPane className="rp-state-pane" r={wrapRadius}>
+          <div className="rp-picker">
+            <h1>Live ten minutes twice</h1>
+            <p className="dim">
+              Paste any public Hyperliquid address to find its costliest ten minutes, change one decision, and watch both futures run
+              through the same market.
+            </p>
+            <form
+              className="rp-picker-form"
+              autoComplete="off"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadFromAddress(addressDraft, false);
+              }}
+            >
+              <input
+                type="text"
+                data-open=""
+                aria-label="Paste any public Hyperliquid 0x address"
+                placeholder="Paste public 0x address…"
+                value={addressDraft}
+                autoCorrect="off"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  handlePaste(e.clipboardData.getData('text/plain'));
+                }}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setAddressDraft(v);
+                  if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) handlePaste(v);
+                  else setAddrWarn('');
+                }}
+              />
+              <button type="submit" className="press" disabled={lookingUp || !addressDraft.trim()}>
+                Read address
+              </button>
+            </form>
+            {addrWarn ? (
+              <p className="down rp-sm" role="alert">
+                {addrWarn}
+              </p>
+            ) : null}
+            {summaries.length > 0 ? (
+              <div className="rp-picker-recorded">
+                <span className="dim rp-sm">Or try a recorded session</span>
+                <div className="rp-picker-list">
+                  {summaries.map((s) => (
+                    <button key={s.id} type="button" className="press quiet" onClick={() => void loadScenario(s.id)}>
+                      {s.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </WrapPane>
+      ) : result ? (
+        /* Race & Receipt inside Home / Phone Night liquid glass */
+        <OutcomeView
+          phone={phone}
+          ownAccount={ownAccount}
+          scenario={scenario}
+          result={result}
+          lastDecision={lastDecision}
+          running={running}
+          onTryAgain={() => setResult(null)}
+        />
+      ) : (
+        /* Phone Pick-a-Decision (before running) inside ui/phone Night liquid glass */
+        <div className="rp-ph-stack">
+          <PhonePane className="rp-ph-pane" r={14}>
+            <div className="rp-eyebrow">{titleLead}</div>
+            <h1 className="rp-ph-sent">Change one decision. The next ten minutes are hidden.</h1>
+            {activeMarket ? (
+              <T0CandleChart
+                symbol={activeMarket.symbol}
+                leadCandles={activeLead}
+                position={activePosition}
+                markPrice={activeMarket.markPrice}
+                startMs={scenario.startMs}
+              />
+            ) : null}
+            {activePosition ? (
+              <div className="rp-ph-pos">
+                <div className="rp-ph-pos-top">
+                  <span className="rp-ph-mkt-id">
+                    <Face of={coinOf(activePosition.symbol)} />
+                    <b className={activePosition.side === 'long' ? 'up' : 'down'}>
+                      {activePosition.side === 'long' ? 'Long' : 'Short'} {quantity(activePosition.size)} {coinOf(activePosition.symbol)}
+                    </b>
+                  </span>
+                  <span className="dim rp-sm">
+                    {activePosition.leverage}× {activePosition.marginMode} · {utcClock(scenario.startMs)} UTC
+                  </span>
+                </div>
+                <div className="rp-ph-pair" style={{ paddingTop: 8 }}>
+                  <div>
+                    <div className="dim rp-sm">Entry / Mark</div>
+                    <div className="rp-pair-val">
+                      {px(activePosition.entryPrice)} / {px(activePosition.markPrice)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="dim rp-sm">Open P&amp;L</div>
+                    <div className={`rp-pair-val ${deltaTone(activePosition.unrealisedPnl)}`}>
+                      {signedUsd(activePosition.unrealisedPnl)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </PhonePane>
+
+          {scenario.positions.length > 1 ? (
+            <div className="rp-ph-swipe" role="tablist" aria-label="Open positions">
+              {scenario.positions.map((p) => (
+                <button
+                  key={p.symbol}
+                  type="button"
+                  role="tab"
+                  className="rp-ph-chip"
+                  aria-selected={selectedSymbol === p.symbol}
+                  onClick={() => setSelectedSymbol(p.symbol)}
+                >
+                  <Face of={coinOf(p.symbol)} />
+                  <span className="rp-chip-sym">{coinOf(p.symbol)}</span>
+                  <span className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <PhonePane className="rp-ph-pane" r={14}>
+            <MobileTicket
+              key={`${scenario.id}:${selectedSymbol}`}
+              scenario={scenario}
+              selectedSymbol={selectedSymbol}
+              running={running}
+              onSelectSymbol={setSelectedSymbol}
+              onRun={(d) => void runDecision(d, null)}
+            />
+          </PhonePane>
+        </div>
+      )}
+
+      {disclosureModal}
+    </div>
+  );
+}
+
+export default ReplayRoom;

@@ -3,6 +3,7 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
+import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Order, Position, Time } from '../plug';
 import type { RestOrder, Rules } from '../plug/rest';
@@ -71,14 +72,14 @@ export function entries(orders: readonly Order[], positions: readonly Position[]
     if (names(o.market).spot) return o.side === 'buy';
     const held = positions.find((p) => p.market === o.market);
     const against = held && (held.side === 'long' ? 'sell' : 'buy') === o.side;
-    return !against || cmp(sub(o.size, o.filled), held.size) > 0;
+    return !against || cmp(waitingSize(o), held.size) > 0;
   });
 }
 /** "buy 0.1 BTC at 44,310" */
 export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' | 'price' | 'trigger'>, names: Names): string {
   const m = names(o.market);
   const p = o.price ?? o.trigger;
-  return `${o.side} ${coins(sub(o.size, o.filled))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
+  return `${o.side} ${coins(waitingSize(o))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
 }
 /** What stays open. A position without a whole stop is always named: that is what somebody has to know before they leave. */
 function staysOpen(all: readonly Position[], names: Names): string {

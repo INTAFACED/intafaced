@@ -81,7 +81,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
             ? `Closed${by}`
             : `Closed ${half ? 'half' : 'a part'}${by}`,
     all = s.asked?.size,
-    rest = all && cmp(all, s.size) > 0 ? sub(all, s.size) : null,
+    rest = s.asked?.remaining ?? (all && cmp(all, s.size) > 0 ? sub(all, s.size) : null),
     left = rest && (s.state === 'waits' ? `${big(b, rest)} still waits` : `the other ${big(b, rest)} didn’t fill`),
     slow = s.sentAt !== undefined && s.at - s.sentAt > 60_000 && `sent ${day(s.sentAt)}, ${hour(s.sentAt)}`;
   return {

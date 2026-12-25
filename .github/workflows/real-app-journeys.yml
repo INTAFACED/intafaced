@@ -299,13 +299,27 @@ jobs:
           tar -cf "$RUNNER_TEMP/stack-build/outputs.tar" -T "$RUNNER_TEMP/outputs.txt"
           jq 'with_entries(select(.key | startswith("admin") | not))' "$RUNNER_TEMP/stack-state/build-stamp.json" > "$RUNNER_TEMP/stack-build/build-stamp.json"
           du -sh "$RUNNER_TEMP/stack-build"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload the run's build
+        id: upload-build
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-build
           path: ${{ runner.temp }}/stack-build
           retention-days: 1
           if-no-files-found: error
           compression-level: 1
+      # @actions/artifact CreateArtifact does not retry a transient ECONNRESET; re-uploading the packed tar never re-runs a build or walk.
+      - name: Upload the run's build (retry transport)
+        if: steps.upload-build.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-build
+          path: ${{ runner.temp }}/stack-build
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+          overwrite: true
 
       # The short walk and the beta take these same pages. Built here while node_modules and dist/ are warm; a missing artifact stops the walks.
       - name: Build the beta's pages
@@ -316,6 +330,7 @@ jobs:
           rm -rf apps/customer/dist apps/invitation/dist
           node tooling/beta/beta-host.mjs fronts "$RUNNER_TEMP/beta"
       - name: Upload the beta's pages
+        id: upload-beta-fronts
         if: github.event_name != 'pull_request' && steps.beta-fronts.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -325,6 +340,17 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           compression-level: 1
+      - name: Upload the beta's pages (retry transport)
+        if: github.event_name != 'pull_request' && steps.beta-fronts.outcome == 'success' && steps.upload-beta-fronts.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta/fronts
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 1
+          overwrite: true
 
       # The console's build holds generated keys, so it never goes into the public artifact above.
       - name: Pack the founder console
@@ -626,7 +652,9 @@ jobs:
 
       # Apart from the pictures: the verdict reads every shard's report, and the pictures are nearly all of the size.
       - name: Keep the shard's report
+        id: keep-report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-shard-${{ matrix.shard }}
@@ -634,11 +662,32 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           compression-level: 1
+      # @actions/artifact CreateArtifact does not retry a transient ECONNRESET; re-uploading the same report.json never re-runs a walk.
+      - name: Keep the shard's report (retry transport)
+        if: always() && steps.keep-report.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-shard-${{ matrix.shard }}-retry
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 1
       - name: Keep the shard's pictures
+        id: keep-pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-pictures-${{ matrix.shard }}
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 1
+      - name: Keep the shard's pictures (retry transport)
+        if: always() && steps.keep-pictures.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-pictures-${{ matrix.shard }}-retry
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
@@ -775,7 +824,9 @@ jobs:
           fi
           bash tooling/ci/journey-shard.sh shard "$files"
       - name: Keep the shard's report
+        id: keep-report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-shard-${{ matrix.shard }}
@@ -783,11 +834,31 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           compression-level: 1
+      - name: Keep the shard's report (retry transport)
+        if: always() && steps.keep-report.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-shard-${{ matrix.shard }}-retry
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 1
       - name: Keep the shard's pictures
+        id: keep-pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-pictures-${{ matrix.shard }}
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 1
+      - name: Keep the shard's pictures (retry transport)
+        if: always() && steps.keep-pictures.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-pictures-${{ matrix.shard }}-retry
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
@@ -861,8 +932,20 @@ jobs:
           echo '{"suites":[],"errors":[],"stats":{"expected":0,"unexpected":0}}' > "$RUNNER_TEMP/journeys/report.json"
           echo "Nothing to run: this pull request touches no critical flow (tooling/ci/critical-flows.mjs). Main runs every launch journey after the merge." >> "$GITHUB_STEP_SUMMARY"
       - name: Download the shards
+        id: download-shards
         if: env.NOTHING != 'true'
-        timeout-minutes: 20
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: real-app-journeys-shard-*
+          path: ${{ runner.temp }}/shards
+      - name: Clear partial shard downloads before transport retry
+        if: env.NOTHING != 'true' && steps.download-shards.outcome == 'failure'
+        run: rm -rf "$RUNNER_TEMP/shards"
+      - name: Download the shards (retry transport)
+        if: env.NOTHING != 'true' && steps.download-shards.outcome == 'failure'
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: real-app-journeys-shard-*
@@ -919,7 +1002,20 @@ jobs:
         run: node tooling/ci/journey-verdict.mjs --report "$RUNNER_TEMP/journeys/report.json" --fetch --failed-out "$RUNNER_TEMP/journeys/failed.json" --passed-out "$RUNNER_TEMP/journeys/pass-history.json"
 
       - name: Keep the report
+        id: keep-verdict-report
         if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys
+          path: |
+            ${{ runner.temp }}/journeys/report.json
+            ${{ runner.temp }}/journeys/failed.json
+          if-no-files-found: warn
+          compression-level: 1
+      # No overwrite: if attempt 1 finalized failed.json on GitHub before its response dropped, never delete prior money-failure evidence.
+      - name: Keep the report (retry transport)
+        if: always() && steps.keep-verdict-report.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys

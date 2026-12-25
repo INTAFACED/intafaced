@@ -6,13 +6,11 @@ import { createRequire } from 'node:module';
 const SERVICES = [
   ['svc-identity', 'identity'],
   ['svc-trade', 'trade'],
-  ['svc-p2p', 'p2p'],
   ['svc-protocol', 'protocol'],
   ['svc-indexer', 'indexer'],
   ['svc-notify', 'notify'],
   ['svc-support', 'support'],
   ['svc-ops', 'ops', 'src/db/migrate.ts'],
-  ['svc-quant', 'quant'],
 ];
 
 const host = process.env.POSTGRES_HOST ?? 'postgres';

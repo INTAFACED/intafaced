@@ -58,7 +58,7 @@ export function mapRefreshResult(result: ApiResult<Session>): RefreshOutcome {
 }
 
 /** A refusal of this moment, such as too many requests from one address. It says nothing about the person who asks. */
-export const RETRYABLE_4XX: ReadonlySet<number | undefined> = new Set([408, 409, 423, 425, 429]);
+const RETRYABLE_4XX: ReadonlySet<number | undefined> = new Set([408, 409, 423, 425, 429]);
 
 function definiteRefusal(result: Extract<ApiResult<Session>, { ok: false }>): boolean {
   if (result.reason === 'not_mounted' || result.reason === 'not_supported') return true;

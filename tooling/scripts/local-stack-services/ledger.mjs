@@ -1,3 +1,4 @@
+import { profileOff } from '../local-stack-profile.mjs';
 import { STATEMENT_RAILS, railStatementEnv } from '../local-test-rail-statements.mjs';
 
 function outsideSnapshot() {
@@ -21,8 +22,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     ...(fastRecon() ? { LEDGER_RECON_EVALUATION_SETTLE_SECONDS: '1' } : {}),
     IDENTITY_URL: urlOf('identity'),
     ...outsideSnapshot(),
-    ...Object.fromEntries(STATEMENT_RAILS.map((rail) => [railStatementEnv(rail), `${urlOf('rail-statements')}/statement`])),
-    LEDGER_RECONCILE_REPORT_VENUE_URL: `${urlOf('rail-statements')}/report`,
-    LEDGER_RECONCILE_REPORT_PARTNER_URL: `${urlOf('rail-statements')}/report`,
+    ...(!profileOff('rail-statements') && {
+      ...Object.fromEntries(STATEMENT_RAILS.map((rail) => [railStatementEnv(rail), `${urlOf('rail-statements')}/statement`])),
+      LEDGER_RECONCILE_REPORT_VENUE_URL: `${urlOf('rail-statements')}/report`,
+      LEDGER_RECONCILE_REPORT_PARTNER_URL: `${urlOf('rail-statements')}/report`,
+    }),
   }),
 });

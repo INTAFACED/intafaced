@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { judgeMain, readReport } from './journey-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -153,5 +154,96 @@ test('a report cut off halfway, or the same walk from two shards: red, and nothi
     assert.notEqual(r.status, 0);
     assert.equal(r.found, '');
     assert.equal(r.merged, null);
+  }
+});
+
+test('a shard report uploaded under -retry merges once; duplicate identical shard + shard-retry counts as one shard, and conflicting bytes fail red', () => {
+  const onlyRetry = runStep(1, (shards) => put(join(shards, 'real-app-journeys-shard-1-retry'), ONE));
+  assert.equal(onlyRetry.status, 0, onlyRetry.err);
+  assert.equal(onlyRetry.found, 'found=1\n');
+  assert.equal(onlyRetry.merged.suites.length, 1);
+
+  const bothIdentical = runStep(2, (shards) => {
+    put(join(shards, 'real-app-journeys-shard-1'), ONE);
+    put(join(shards, 'real-app-journeys-shard-1-retry'), ONE);
+  });
+  assert.equal(bothIdentical.status, 0, bothIdentical.err);
+  // Shard 1 + shard 1-retry must count as 1 of 2 (never hiding missing shard 2!).
+  assert.equal(bothIdentical.found, 'found=1\n');
+
+  const conflicting = runStep(1, (shards) => {
+    put(join(shards, 'real-app-journeys-shard-1'), ONE);
+    put(join(shards, 'real-app-journeys-shard-1-retry'), report(1, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'unexpected']])]));
+  });
+  assert.notEqual(conflicting.status, 0);
+  assert.equal(conflicting.found, '');
+  assert.equal(conflicting.merged, null);
+});
+
+test('artifact transport retries in real-app-journeys.yml only wrap artifact transfers and never weaken walk or verdict steps', () => {
+  const workflow = parse(readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8'));
+  const retrySteps = [];
+  for (const [jobName, job] of Object.entries(workflow.jobs)) {
+    const steps = job.steps ?? [];
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (step['continue-on-error'] === true) {
+        const run = String(step.run ?? '');
+        assert.doesNotMatch(
+          run,
+          /journey-shard\.sh\s+(start|markets|content|shard|journeys)|journey-verdict\.mjs|csp-report/,
+          `${jobName}: "${step.name}" must never set continue-on-error on a walk, stack, CSP, or verdict step`,
+        );
+      }
+      if (typeof step.name === 'string' && step.name.endsWith('(retry transport)')) {
+        retrySteps.push(`${jobName}:${step.name}`);
+        const uses = String(step.uses ?? '');
+        const isUpload = uses.startsWith('actions/upload-artifact@');
+        const isDownload = uses.startsWith('actions/download-artifact@');
+        assert.ok(isUpload || isDownload, `${jobName}:${step.name} must be an artifact transfer step`);
+        if (step.with?.name !== 'beta-fronts') {
+          assert.equal(step['continue-on-error'], undefined, `${jobName}:${step.name} must stay strict so a second failure stays red`);
+        }
+        const match = /steps\.([a-z0-9-]+)\.outcome == 'failure'/.exec(String(step.if ?? ''));
+        assert.ok(match, `${jobName}:${step.name} must run only when the first transfer step failed`);
+        const first = steps.slice(0, i).find((s) => s.id === match[1]);
+        assert.ok(first, `${jobName}:${step.name} references missing step id ${match[1]}`);
+        assert.equal(first['continue-on-error'], true, `${jobName}:${first.name} must allow the retry step to run`);
+        assert.equal(first.uses, step.uses, `${jobName}:${step.name} must match its first transfer action`);
+        if (String(first.if ?? '').includes('always()')) {
+          assert.match(String(step.if ?? ''), /always\(\)/, `${jobName}:${step.name} must preserve always() from ${first.name}`);
+        }
+        if (jobName === 'scoreboard' && isUpload) {
+          assert.equal(
+            step.with?.overwrite,
+            undefined,
+            'final verdict report retry must not overwrite/delete finalized money-failure evidence',
+          );
+        } else if (isUpload && String(first.with?.name ?? '').startsWith('real-app-journeys-shard-')) {
+          assert.equal(
+            step.with?.name,
+            `${first.with.name}-retry`,
+            'shard report retry must use distinct -retry name (upload-artifact#839)',
+          );
+        } else if (isUpload && String(first.with?.name ?? '').startsWith('real-app-journeys-pictures-')) {
+          assert.equal(
+            step.with?.name,
+            `${first.with.name}-retry`,
+            'shard pictures retry must use distinct -retry name (upload-artifact#839)',
+          );
+        }
+      }
+    }
+  }
+  for (const required of [
+    "build:Upload the run's build (retry transport)",
+    "journeys:Keep the shard's report (retry transport)",
+    "journeys:Keep the shard's pictures (retry transport)",
+    "own:Keep the shard's report (retry transport)",
+    "own:Keep the shard's pictures (retry transport)",
+    'scoreboard:Download the shards (retry transport)',
+    'scoreboard:Keep the report (retry transport)',
+  ]) {
+    assert.ok(retrySteps.includes(required), `missing retry step ${required}`);
   }
 });

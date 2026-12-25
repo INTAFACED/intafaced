@@ -8,6 +8,7 @@
  * ends the hold, and is never the one that goes out.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { composing } from './keys.ts';
 
 export const HOLD = 650;
 /** Pictures further apart than this: the page stood still between them. */
@@ -165,13 +166,7 @@ export function useHold(off: boolean, go: () => void): Holding {
     };
     frame = requestAnimationFrame(tick);
   };
-  useEffect(
-    () => () => {
-      now.current?.end();
-      now.current = null;
-    },
-    [],
-  );
+  useEffect(() => () => stop(), []);
   // A review that is read again, or refused, while it is held is no longer the one that was looked at.
   useEffect(() => {
     if (off) stop();
@@ -193,7 +188,7 @@ export function useHold(off: boolean, go: () => void): Holding {
       onLostPointerCapture: stop,
       onBlur: stop,
       onKeyDown: (e) => {
-        if (key(e) && !e.repeat) start(e.timeStamp);
+        if (!composing(e.nativeEvent) && !e.defaultPrevented && key(e) && !e.repeat) start(e.timeStamp);
       },
       onKeyUp: (e) => {
         if (key(e)) now.current?.left(e.timeStamp);

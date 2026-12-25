@@ -119,8 +119,10 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await page.getByRole('tab', { name: 'Send', exact: true }).click(wait);
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
-  await to.press('Enter');
-  await page.getByRole('textbox', { name: /^Amount/ }).fill('4.27');
+  await expect(to).toBeHidden();
+  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  await expect(amount).toBeFocused();
+  await amount.fill('4.27');
   await expect(page.getByText('Dollars in your wallet', { exact: true }).locator('..')).toContainText('$100.00', wait);
   await button(/^Review\b/).click(wait);
   await expect(page.getByRole('heading', { name: 'Send to this address' })).toBeVisible(wait);

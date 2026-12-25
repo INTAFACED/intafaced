@@ -6,8 +6,6 @@ import { GET as operatorToolsGet, POST as operatorToolsPost } from './operator-t
 import { GET as bankOpsGet } from './bank-ops/route.js';
 import { GET as bankOpsCustomerGet } from './bank-ops/customer/route.js';
 import { GET as bankOpsTransferGet } from './bank-ops/transfer/route.js';
-import { GET as p2pOpsGet } from './p2p-ops/route.js';
-import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -38,9 +36,6 @@ const routes = [
   ['GET /api/bank-ops', bankOpsGet, 'GET'],
   ['GET /api/bank-ops/customer', bankOpsCustomerGet, 'GET'],
   ['GET /api/bank-ops/transfer', bankOpsTransferGet, 'GET'],
-  ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
-  ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
-  ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
   ['GET /api/identity-ops/keys', identityKeysGet, 'GET'],
   ['POST /api/identity-ops/keys', identityKeysPost, 'POST'],
 ] as const;

@@ -2,7 +2,18 @@
  * The phone, a product of its own. A dark liquid scrolls with the page and quiet glass lies in it; one dock floats under the thumb; whatever is
  * touched comes up as a sheet of glass from below and is thrown down again. It shares its material with the desktop, never its pages.
  */
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  Activity,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -33,15 +44,19 @@ import './narrow.css';
 const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
 const MoneyRoom = later<object>(() => import('./room-money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) => m.ActivityRoom));
+const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
+  import('../replay/index.tsx').then((m) => m.ReplayRoom),
+);
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom };
+type PhoneRoom = Room | 'replay';
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom };
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
 const OPENS = '.ph .room :is(button, [role=button]):not([type=submit], .to-door)';
-const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
+const nearRoom = (r: PhoneRoom): void => (r === 'home' ? undefined : LATER[r].near());
 
 let ids = 1;
 /** Pages that are rooms here: they are walked to, not laid over the one you are in. */
@@ -51,8 +66,8 @@ const roomOf = (p: Any): Room | null =>
 /** One step of the browser's history: how many steps it lies over the first, the room that stands there, and the coin or the account laid over it. */
 interface Step {
   phone: number;
-  first: Room;
-  room: Room;
+  first: PhoneRoom;
+  room: PhoneRoom;
   over: Over | null;
 }
 /** What is laid over a room and has an address of its own. */
@@ -62,7 +77,7 @@ const stepAt = (state: unknown): Step | null => {
   return typeof s?.phone === 'number' && s.first ? s : null;
 };
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
-function begin(at: Visit | undefined): { room: Room; page: Page | null; first: Room; have: number } {
+function begin(at: Visit | undefined): { room: PhoneRoom; page: Page | null; first: PhoneRoom; have: number } {
   const kept = stepAt(history.state);
   // A press that was on its way leads to its trade, which says what became of it.
   if (kept) {
@@ -70,16 +85,17 @@ function begin(at: Visit | undefined): { room: Room; page: Page | null; first: R
       there = over?.k === 'deal' && over.market === pressed?.market;
     return { room: kept.room, page: pressed && !there ? pressed : over, first: kept.first, have: kept.phone };
   }
-  const room = at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' ? at.room : 'home';
+  const room: PhoneRoom =
+    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here.
   const page = at?.room === 'desk' && at.market ? ({ k: 'coin', id: at.market } as const) : pageAt(at);
   return { room, page, first: room, have: 0 };
 }
 
-export default function Phone({ plug, at, leave, out, href, elsewhere, under = false }: ProductProps): JSX.Element {
+export default function Phone({ plug, at, leave, out, href, elsewhere, under = false, scope = 0 }: ProductProps): JSX.Element {
   const [begun] = useState(() => begin(at)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
-    [room, walk] = useState<Room>(begun.room),
+    [room, walk] = useState<PhoneRoom>(begun.room),
     box = useRef<HTMLDivElement>(null),
     scene = useRef<HTMLDivElement>(null);
   const live = stack.filter((x) => !x.out);
@@ -142,7 +158,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       history.go(h.want - h.have);
       return;
     }
-    const put = (phone: number, room: Room, over: Over | null, on: boolean): void => {
+    const put = (phone: number, room: PhoneRoom, over: Over | null, on: boolean): void => {
       const step: Step = { phone, first, room, over },
         url = href?.(
           over?.k === 'coin'
@@ -219,7 +235,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const now = useRef(room);
   now.current = room;
   const visit = useCallback(
-    (r: Room): void => {
+    (r: PhoneRoom): void => {
       if (leave && elsewhere?.({ room: r })) {
         leave({ room: r });
         return;
@@ -268,8 +284,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     () => open({ k: 'taken' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
-  const times = useMemo(() => new Times(plug), [plug]);
+  const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
+    times.open();
     times.line.reach('week');
     return () => times.close();
   }, [times]);
@@ -282,7 +299,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       open: (_lane, at, _id, page) => open(page, at),
       desk: () => {},
       home: () => visit('home'),
-      ...(leave ? { leave } : {}),
+      leave: (to) => (to.room === 'replay' ? visit('replay') : leave?.(to)),
       ...(out ? { out } : {}),
       ...(href ? { href } : {}),
       finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
@@ -336,19 +353,52 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   };
 
   // Mount rooms on first visit and keep visited ones alive in hidden <Activity>, avoiding 3 unused rooms + coin icon storms on cold boot.
-  const [visited, setVisited] = useState<readonly Room[]>(() => [room]);
+  // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
+  const [visited, setVisited] = useState<{ scope: number; rooms: readonly PhoneRoom[] }>(() => ({ scope, rooms: [room] }));
+  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
   useEffect(() => {
-    setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
-  }, [room]);
-  const mounted = visited.includes(room) ? visited : [...visited, room];
+    setVisited((prev) => {
+      if (prev.scope !== scope) return { scope, rooms: [room] };
+      return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
+    });
+  }, [scope, room]);
+  // Once a non-Home room is already open (phone_later loaded), pre-mount sibling Money/Activity rooms inside hidden <Activity> (0 effects/subscriptions while hidden) so their first tap is instant.
+  useEffect(() => {
+    if (room === 'home' || under) return;
+    const rooms = visited.scope === scope ? visited.rooms : [room];
+    const rest = (['money', 'activity'] as const).filter((r) => !rooms.includes(r));
+    if (!rest.length) return;
+    let dead = false;
+    const t = setTimeout(() => {
+      void Promise.all(rest.map((r) => LATER[r].prefetch())).then(
+        () => {
+          if (dead) return;
+          startTransition(() =>
+            setVisited((prev) => {
+              if (prev.scope !== scope) return prev;
+              const add = rest.filter((r) => !prev.rooms.includes(r));
+              return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
+            }),
+          );
+        },
+        () => undefined,
+      );
+    }, 80);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [room, under, scope, visited]);
+
+  const covered = live.length > 0 || under;
 
   return (
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
-            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
-              <Pool held={live.length > 0} name={room} over={over}>
+            <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
+              <Pool held={covered} name={room} over={over}>
                 {mounted.map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
@@ -358,6 +408,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MarketsRoom />
                       ) : r === 'money' ? (
                         <MoneyRoom />
+                      ) : r === 'replay' ? (
+                        <ReplayRoom plug={plug} back={() => visit('home')} phone leave={leave} />
                       ) : (
                         <ActivityRoom />
                       )}
@@ -365,18 +417,22 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                   </Activity>
                 ))}
               </Pool>
-              <Pin room={room} up={() => visit(room)} />
-              <Dock
-                plug={plug}
-                open={open}
-                under={under}
-                covered={live.length > 0 || asks}
-                here={hereOf(live.at(-1)?.page, plug)}
-                room={room}
-                visit={visit}
-                near={nearRoom}
-                box={box}
-              />
+              {room !== 'replay' ? (
+                <>
+                  <Pin room={room} up={() => visit(room)} />
+                  <Dock
+                    plug={plug}
+                    open={open}
+                    under={under}
+                    covered={covered || asks}
+                    here={hereOf(live.at(-1)?.page, plug)}
+                    room={room}
+                    visit={visit}
+                    near={nearRoom}
+                    box={box}
+                  />
+                </>
+              ) : null}
             </div>
             {SheetIs ? (
               stack.map((x, i) => {
@@ -392,7 +448,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                     close={() => shutId(x.id)}
                     stay={() => stay(x.id)}
                     gone={() => gone(x.id)}
-                    top={x.out || x.id === live.at(-1)?.id}
+                    top={!under && (x.out || x.id === live.at(-1)?.id)}
                     under={() => behind(x.id)}
                   />
                 );

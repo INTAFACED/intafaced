@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
+import { userVenueReads } from './user-venue-calls.js';
 import { pastPricesOf } from './past-prices.js';
 import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from './replay.js';
@@ -239,6 +240,8 @@ describe('user-venue wire', () => {
       difference: n('341.87'),
       differenceCents: n('341.87'),
       receipt: [{ key: 'price', label: 'Price & exit', detail: 'Stop exited early', amount: n('341.87'), cents: n('341.87') }],
+      priceByMarket: [{ symbol: 'BTC-PERP', pricePnlA: n('-649.8'), pricePnlB: n('-268.2') }],
+      traderChangeBeforeFunding: n('-712.45'),
       identical: false,
       actualEvents: [],
       gaps: scenario.gaps,
@@ -308,5 +311,17 @@ describe('user-venue wire', () => {
     for (const other of [text.replace(',"asOf"', ',"more":true,"asOf"'), text.replace('"venueId"', '"figures":[],"venueId"')])
       expect(isLastingWire(readVenueAnswer<typeof answer>(other).value)).toBe(false);
     expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
+  });
+
+  // Catches: USER_VENUE_READS.orderHistory dropping `{ fresh: true }` over HTTP so svc-trade receives cached history when requesting a fresh read.
+  it('forwards the optional fresh flag on orderHistory through userVenueReads (project-state#5683)', async () => {
+    const calls: { path: string; body: Record<string, unknown> }[] = [];
+    const reads = userVenueReads(async (path, body) => {
+      calls.push({ path, body });
+      return { venueId: 'practice', value: [], asOf: new Date(0) };
+    });
+    const account = { venueId: 'practice', owner: '0x1111111111111111111111111111111111111111', subAccount: null };
+    await reads.orderHistory(account, { fresh: true });
+    expect(calls).toEqual([{ path: '/order-history', body: { account, opts: { fresh: true } } }]);
   });
 });

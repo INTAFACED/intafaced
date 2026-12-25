@@ -128,7 +128,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     if (!last) return { went: false, words: `Nobody can say yet what became of ${words}. Look at your orders.` };
     if (last.status === 'filled') return { went: false, words: `${capital(words)} filled before it could be cancelled.` };
     if (!isVenueOrderFinal(last.status)) return { went: false, words: `Still waits: ${words}.${why ? ` ${why}` : ''}` };
-    const more = compare(dec(last.filled) ?? ZERO, dec(order.filled) ?? ZERO) > 0;
+    const more = typeof order.filled === 'string' && compare(dec(last.filled) ?? ZERO, dec(order.filled) ?? ZERO) > 0;
     return { went: true, words: more ? `Part of ${words} filled before it was cancelled.` : null };
   }
 

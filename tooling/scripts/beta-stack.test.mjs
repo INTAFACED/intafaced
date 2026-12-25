@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
 import { buildCommand } from './build-scope.mjs';
 import { edgeUpstreamsOff, profileOff, stackProfile } from './local-stack-profile.mjs';
+import ledgerDef from './local-stack-services/ledger.mjs';
 import { anvilArgs } from './local-test-chain.mjs';
+import { STATEMENT_RAILS, railStatementEnv } from './local-test-rail-statements.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const desk = { LOCAL_STACK_PROFILE: 'launch-desk' };
@@ -14,7 +16,49 @@ const offOnBeta = (name) => profileOff(name, desk);
 
 test('a misspelled profile starts nothing, and Edge is told which services the beta leaves off', () => {
   assert.throws(() => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }), /all or one of launch-desk/);
+  assert.deepEqual(edgeUpstreamsOff({ TRADE_URL: 'trade', P2P_URL: 'p2p' }, desk), ['P2P_URL']);
   assert.deepEqual(edgeUpstreamsOff({ TRADE_URL: 'trade', BANK_URL: 'bank' }, { LOCAL_STACK_PROFILE: 'phone-desk' }), ['BANK_URL']);
+});
+
+const ledgerEnv = () =>
+  ledgerDef({
+    c: () => ({}),
+    secrets: {},
+    dbUrl: (db) => `postgres://127.0.0.1/${db}`,
+    urlOf: (n) => `http://127.0.0.1/${n}`,
+    PORTS: { ledger: 4001 },
+  }).env();
+
+test('launch-desk leaves tax and rail sources off while all and unprofiled walks keep them', () => {
+  const saved = process.env.LOCAL_STACK_PROFILE;
+  try {
+    for (const env of [desk, { LOCAL_STACK_PROFILE: 'all' }, {}]) {
+      if (env.LOCAL_STACK_PROFILE === undefined) delete process.env.LOCAL_STACK_PROFILE;
+      else process.env.LOCAL_STACK_PROFILE = env.LOCAL_STACK_PROFILE;
+      const off = env === desk;
+      assert.equal(profileOff('tax'), off);
+      assert.equal(profileOff('rail-statements'), off);
+      assert.deepEqual(edgeUpstreamsOff({ TAX_URL: 'tax', TRADE_URL: 'trade' }), off ? ['TAX_URL'] : []);
+
+      const ledger = ledgerEnv();
+      const sources = Object.entries(ledger).filter(([key]) => /^LEDGER_RECONCILE_(RAIL|REPORT)_/.test(key));
+      const base = 'http://127.0.0.1/rail-statements';
+      assert.deepEqual(
+        Object.fromEntries(sources),
+        off
+          ? {}
+          : {
+              ...Object.fromEntries(STATEMENT_RAILS.map((rail) => [railStatementEnv(rail), `${base}/statement`])),
+              LEDGER_RECONCILE_REPORT_VENUE_URL: `${base}/report`,
+              LEDGER_RECONCILE_REPORT_PARTNER_URL: `${base}/report`,
+            },
+      );
+      assert.equal(ledger.LEDGER_RECONCILE_OPEN_ITEMS_CRYPTO_NATIVE_URL, undefined);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.LOCAL_STACK_PROFILE;
+    else process.env.LOCAL_STACK_PROFILE = saved;
+  }
 });
 
 test('the beta runs every service the walks use (#13674)', async () => {
@@ -87,11 +131,10 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
-  assert.ok((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').includes('PAY_URL'));
+  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['P2P_URL', 'PAY_URL']);
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {
-  const ledgerDef = (await import('./local-stack-services/ledger.mjs')).default;
   const opsDef = (await import('./local-stack-services/ops.mjs')).default;
   const readEnvs = (overrides) => {
     const saved = {
@@ -103,13 +146,7 @@ test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_F
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      const ledger = ledgerDef({
-        c: () => ({}),
-        secrets: {},
-        dbUrl: (db) => `postgres://127.0.0.1/${db}`,
-        urlOf: (n) => `http://127.0.0.1/${n}`,
-        PORTS: { ledger: 4001 },
-      }).env();
+      const ledger = ledgerEnv();
       const ops = opsDef({
         c: () => ({}),
         secrets: {},

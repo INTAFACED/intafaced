@@ -82,4 +82,49 @@ it('offers again only what surely stayed open', () => {
   const lost: Outcome = { result: 'unanswered', words: '' };
   expect(leftOpen(all, lost, open, [], true)).toBeNull();
   expect(leftOpen(but, lost, open, [{ market: 'SOL', reached: true }], false)).toEqual({ do: 'close all', only: ['BTC', 'ETH'] });
+  // Catches: retrying unclosed legs of a partial close-all dropping `share` and closing 100%, or reapplying `share` to a partially filled leg and over-closing.
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, out, open, [], true)).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
+  const halfFilled: Outcome = {
+    result: 'accepted',
+    filled: '1',
+    price: null,
+    orders: [],
+    protected: true,
+    parts: [
+      { market: 'BTC', words: 'BTC long 0.2 closed', state: 'done' },
+      { market: 'ETH', words: 'ETH short: only 0.5 of 1 closed. The rest is still open.', state: 'refused', filled: '0.5' },
+    ],
+  };
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, halfFilled, open, [], true)).toBeNull();
+  // A market refused with zero filled (even if its message contains "only") is still offered to retry.
+  const zeroFilled: Outcome = {
+    result: 'accepted',
+    filled: '0.2',
+    price: null,
+    orders: [],
+    protected: true,
+    parts: [
+      { market: 'BTC', words: 'BTC long 0.2 closed', state: 'done' },
+      { market: 'ETH', words: 'ETH only lets you cancel orders right now.', state: 'refused' },
+    ],
+  };
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, zeroFilled, open, [], true)).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
+  // Unanswered partial close-all with no later non-reach proof must not re-offer the same share (would over-close if the first half filled).
+  const lostPartial: Outcome = { result: 'unanswered', words: 'The answer never arrived.' };
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, lostPartial, open, [], false)).toBeNull();
+  expect(
+    leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, lostPartial, open, [{ market: 'ETH', reached: false }], false),
+  ).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
 });

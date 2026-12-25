@@ -1,7 +1,8 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
 import { breakevenAt, fillChainFrom, fundingMatchesTrade, netIfClosedAt } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
-import { dollarFee, feeForNext } from '../trades-of';
+import { perObject } from '../store';
+import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
 
@@ -75,62 +76,25 @@ function inOrder(held: Amount | null, moment: readonly (Deal | null)[]): Deal[] 
   return chains.length === 1 ? chains[0]! : null;
 }
 
-const fillsBySymbolCache = new WeakMap<readonly VenueFill[], ReadonlyMap<string, readonly VenueFill[]>>();
-const EMPTY_FILLS: readonly VenueFill[] = [];
-function fillsForSymbol(fills: readonly VenueFill[], symbol: string): readonly VenueFill[] {
-  let by = fillsBySymbolCache.get(fills);
-  if (!by) {
-    const grouped = new Map<string, VenueFill[]>();
-    for (const one of fills) {
-      const list = grouped.get(one.symbol);
-      if (list) list.push(one);
-      else grouped.set(one.symbol, [one]);
-    }
-    by = grouped;
-    fillsBySymbolCache.set(fills, by);
-  }
-  return by.get(symbol) ?? EMPTY_FILLS;
-}
-
-const paymentsBySymbolCache = new WeakMap<readonly VenueFundingPayment[], ReadonlyMap<string, readonly VenueFundingPayment[]>>();
-const EMPTY_PAYMENTS: readonly VenueFundingPayment[] = [];
-function paymentsForSymbol(payments: readonly VenueFundingPayment[], symbol: string): readonly VenueFundingPayment[] {
-  let by = paymentsBySymbolCache.get(payments);
-  if (!by) {
-    const grouped = new Map<string, VenueFundingPayment[]>();
-    for (const one of payments) {
-      const list = grouped.get(one.symbol);
-      if (list) list.push(one);
-      else grouped.set(one.symbol, [one]);
-    }
-    by = grouped;
-    paymentsBySymbolCache.set(payments, by);
-  }
-  return by.get(symbol) ?? EMPTY_PAYMENTS;
-}
+const fillsBySymbol = perObject((rows: readonly VenueFill[]) => groupRows(rows, (one) => one.symbol));
+const paymentsBySymbol = perObject((rows: readonly VenueFundingPayment[]) => groupRows(rows, (one) => one.symbol));
 
 interface WalkedSymbol {
   readonly open: Readonly<Open> | null;
   readonly held: Amount | null;
 }
-const walkedByInputs = new WeakMap<readonly VenueFill[], WeakMap<readonly VenueFundingPayment[], Map<string, WalkedSymbol>>>();
+/** A fresh list of either kind changes the result. The same pair can serve every open position. */
+const walkedByInputs = perObject((_fills: readonly VenueFill[]) =>
+  perObject((_payments: readonly VenueFundingPayment[]) => new Map<string, WalkedSymbol>()),
+);
 
 function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): WalkedSymbol {
-  let byPayments = walkedByInputs.get(fills);
-  if (!byPayments) {
-    byPayments = new WeakMap();
-    walkedByInputs.set(fills, byPayments);
-  }
-  let bySymbol = byPayments.get(payments);
-  if (!bySymbol) {
-    bySymbol = new Map();
-    byPayments.set(payments, bySymbol);
-  }
+  const bySymbol = walkedByInputs(fills)(payments);
   const cached = bySymbol.get(symbol);
   if (cached) return cached;
 
   const fillMoments = new Map<number, (Deal | null)[]>();
-  for (const one of fillsForSymbol(fills, symbol)) {
+  for (const one of fillsBySymbol(fills).get(symbol) ?? []) {
     const time = Date.parse(one.filledAt);
     const list = fillMoments.get(time);
     if (list) list.push(dealOf(one));
@@ -143,7 +107,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
     readonly samples: number;
     readonly paid: Amount;
   }[] = [];
-  for (const one of paymentsForSymbol(payments, symbol)) {
+  for (const one of paymentsBySymbol(payments).get(symbol) ?? []) {
     const amount = dec(one.amount);
     if (amount === null) {
       const invalid: WalkedSymbol = { open: null, held: null };

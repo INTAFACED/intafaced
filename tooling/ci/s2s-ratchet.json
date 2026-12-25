@@ -32,10 +32,6 @@
       "sign": 1,
       "caller": 0
     },
-    "services/svc-quant/src/studio/scope.ts": {
-      "sign": 0,
-      "caller": 2
-    },
     "services/svc-trade/src/router.ts": {
       "sign": 0,
       "caller": 2

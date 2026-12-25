@@ -1,6 +1,6 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
 import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
@@ -299,14 +299,15 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
   );
 }
 /** What it costs, apart from the network: moving money, and trading with it. */
-export function Costs(): JSX.Element {
+export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
     fees = useKnown(plug.money?.fees),
     ways = useKnown(plug.money?.ways) ?? [],
     [box, { h }] = useSize<HTMLDivElement>(),
     all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
-    /** They stand below where every line has its height, or not at all. */
-    moving = h >= ((fees?.trading.length ?? 0) + 2 + all.length) * 27 + 104 ? all : [],
+    /** They stand below where every line has its height (leaving room for `under` when present), or not at all. */
+    avail = under ? Math.max(0, h - 140) : h,
+    moving = avail >= ((fees?.trading.length ?? 0) + 2 + all.length) * 27 + 104 ? all : [],
     /** Two ways between the same places: then the network tells them apart. */ twice = (x: (typeof moving)[number]): boolean =>
       moving.some((y) => y !== x && y.from === x.from && y.to === x.to),
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
@@ -375,6 +376,7 @@ export function Costs(): JSX.Element {
           ) : null}
         </div>
       </Pane>
+      {under}
     </div>
   );
 }

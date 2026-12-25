@@ -37,7 +37,7 @@ Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another s
 
 ## 5. A service is put together in one place
 
-A service makes its stores and clients once, when it starts, in `services/<service>/src/index.ts`. Copy `services/svc-quant/src/index.ts`, or `crates/svc-tax/src/service.rs` for Rust.
+A service makes its stores and clients once, when it starts, in `services/<service>/src/index.ts`. Copy `services/svc-ops/src/index.ts`, or `crates/svc-tax/src/service.rs` for Rust.
 
 Never let a module install itself by being imported: whatever it adds is applied there, where a reader can see it. Nothing checks this yet.
 

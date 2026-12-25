@@ -219,6 +219,9 @@ export interface ReplayRunResult {
   readonly difference: Amount;
   readonly differenceCents: Amount;
   readonly receipt: readonly ReplayReceiptLine[];
+  /** Price and exit P&L since the opening mark, excluding liquidation, fees and funding. */
+  readonly priceByMarket?: readonly { readonly symbol: string; readonly pricePnlA: Amount; readonly pricePnlB: Amount }[];
+  readonly traderChangeBeforeFunding?: Amount;
   readonly identical: boolean;
   /** What the real public address actually executed during [startMs, endMs], revealed only after running. */
   readonly actualEvents: readonly ReplayEvent[];

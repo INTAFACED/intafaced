@@ -2,7 +2,6 @@ import * as React from 'react';
 import { cn } from './cn.js';
 import { type Density, DEFAULT_DENSITY } from './density.js';
 import { type AsOf, asOfIso, formatAsOf } from './freshness.js';
-import { UNKNOWN } from './numbers.js';
 
 export interface KeyValueItem {
   key?: string;
@@ -72,7 +71,7 @@ export function KeyValue({
               {item.value == null ? (
                 <>
                   <span aria-hidden="true" className="text-fg-2">
-                    {UNKNOWN}
+                    —
                   </span>
                   <span className="sr-only">{unknownLabel}</span>
                 </>
