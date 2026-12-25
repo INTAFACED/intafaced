@@ -28,7 +28,23 @@ const LOG = path.join(TRIES, 'last.log');
 const MOST = 8;
 const BRANCH = 'refs/beta-try/branch';
 const MAIN = 'refs/beta-try/main';
-const ENV = { PATH: process.env.PATH, HOME: os.homedir(), LANG: 'en_US.UTF-8' };
+const DEFAULT_WORKER_CAP = '2';
+const WORKER_CAP_VARS = ['PNPM_MAX_WORKERS', 'ROLLDOWN_WORKER_THREADS', 'RAYON_NUM_THREADS', 'TOKIO_WORKER_THREADS', 'GOMAXPROCS'];
+
+/** Clean minimal env for preview builds: keeps zero secrets while preserving shared caches and worker caps (project-state#5643). */
+export function buildEnv(env = process.env, home = os.homedir()) {
+  const out = {
+    PATH: env.PATH ?? '',
+    HOME: home,
+    LANG: 'en_US.UTF-8',
+    TURBO_CACHE_DIR: env.TURBO_CACHE_DIR?.trim() || path.join(home, '.cache', 'intafaced', 'turbo'),
+  };
+  for (const key of WORKER_CAP_VARS) out[key] = env[key]?.trim() || DEFAULT_WORKER_CAP;
+  if (env.SCCACHE_DIR?.trim()) out.SCCACHE_DIR = env.SCCACHE_DIR.trim();
+  return out;
+}
+
+const ENV = buildEnv();
 
 function run(cmd, args, { cwd = BUILD, env = ENV, ok = [0] } = {}) {
   const began = Date.now();
@@ -105,7 +121,8 @@ function build(branch, beta) {
   fs.appendFileSync(LOG, `# pnpm install ${installed ? 'ran' : 'skipped (dependencies unchanged)'}\n`);
   if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== packages) {
     fs.rmSync(stamp, { force: true });
-    pnpm('--filter', '@intafaced/customer^...', 'build');
+    // Restore unchanged workspace packages from the shared TURBO_CACHE_DIR instead of rebuilding every dependency (project-state#5643).
+    pnpm('exec', 'turbo', 'run', 'build', '--concurrency=2', '--filter=@intafaced/customer^...');
     fs.writeFileSync(stamp, packages);
   }
   fs.rmSync(NEXT, { recursive: true, force: true });
