@@ -7,6 +7,7 @@ import { base, cash, makes, price, tone, usePlug, useShell, useStored } from '..
 import { nudge } from '../look/number';
 import { coverage, lessAtStop, movable } from '../protection';
 import { stopPrice } from './plan';
+import { cap, ENTER } from '../../../base/keys';
 
 type Move = { row: Position; price: string; order: string[] };
 const StopContext = createContext<{ move: Move | null; set: (m: Move | null) => void }>({ move: null, set: () => {} });
@@ -103,7 +104,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
         <small className="warn">{dollars(problem)}</small>
       ) : (
         <>
-          <small>↑ ↓ Step ⇧ ×10</small>
+          <small>↑ ↓ Step {cap('shift')} ×10</small>
           {row.breakEven && onSide(row, row.breakEven) && (
             <small>
               <kbd>E</kbd> Break-even
@@ -111,7 +112,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
           )}
           {more && <small className="warn">{more.less ? cash(more.less) + ' more at risk' : 'Wider stop'}</small>}
           <small>
-            <kbd>↵</kbd> Review
+            <kbd>{ENTER}</kbd> Review
           </small>
         </>
       )}

@@ -61,12 +61,13 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner.tsx';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
+import { ENTER, keys } from '../../base/keys.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk' | 'door' | 'replay'): void;
+  room(r: Room | 'desk' | 'door'): void;
   here(): MarketId | null;
 }
 
@@ -101,16 +102,6 @@ export function useCommand({ plug, go, room, here }: Props) {
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
     places.push({
-      id: 'replay',
-      title: 'Both futures',
-      also: 'replay ten minutes live twice hyperliquid worst decision',
-      kind: 'room',
-      go: () => {
-        if (looking) return;
-        now.current.room('replay');
-      },
-    });
-    places.push({
       id: 'colours',
       title: 'Colours',
       also: 'colors tones themes look dark light corners',
@@ -136,7 +127,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
         else if (v.market) to(coinOf(plug, v.market));
         else if (looking) return;
-        else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
+        else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'door') now.current.room('door');
@@ -867,7 +858,7 @@ export function Palette({
             ) : s.ghost ? (
               <kbd>Tab</kbd>
             ) : null}
-            <kbd>{s.open ? 'Esc' : '⌘K'}</kbd>
+            <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
         {s.open && (move === null || !home) ? (
@@ -888,7 +879,7 @@ export function Palette({
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
-                      <kbd>↵</kbd>
+                      <kbd>{ENTER}</kbd>
                     </button>
                   )}
                 </div>
@@ -972,7 +963,7 @@ export function Palette({
                           onClick={() => take(on)}
                         >
                           {on.verb ?? verb(on, plug)}
-                          <kbd>↵</kbd>
+                          <kbd>{ENTER}</kbd>
                         </button>
                         {on.more.length ? (
                           <div>
@@ -985,7 +976,7 @@ export function Palette({
                                 onClick={() => to(p)}
                               >
                                 {w}
-                                {i || on.more.length > 2 ? null : <kbd>⌘↵</kbd>}
+                                {i || on.more.length > 2 ? null : <kbd>{keys('mod+enter')}</kbd>}
                               </button>
                             ))}
                           </div>

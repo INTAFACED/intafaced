@@ -10,6 +10,7 @@ import { boxOf } from './store';
 import type { Id } from './layout';
 import { Pop } from './Pop';
 import { away } from './window';
+import { keys } from '../../../base/keys';
 
 export const LINKS = [1, 2, 3, 4, 5, 6] as const;
 /** Its number and its colour: boxes with the same one change market together. The number stands before a coin's name and is no amount of it. */
@@ -216,7 +217,7 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
               <button data-start onClick={act(() => store.fill(id))}>
                 <Icon name="expand" size={13} />
                 {now.full === id ? 'Back to the desk' : 'Fill the desk'}
-                <kbd>⌥ ↵</kbd>
+                <kbd>{keys('alt enter')}</kbd>
               </button>
               <button
                 onClick={act(() => {
@@ -224,17 +225,17 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
                 })}
               >
                 <Icon name="plus" size={13} />
-                Duplicate<kbd>⌥ D</kbd>
+                Duplicate<kbd>{keys('alt D')}</kbd>
               </button>
               <button onClick={act(() => away(bench, id, name))}>
                 <Icon name="north" size={13} />
-                Own window<kbd>⌥ O</kbd>
+                Own window<kbd>{keys('alt O')}</kbd>
               </button>
             </>
           )}
           <button onClick={act(() => store.close([id], name))}>
             <Icon name="close" size={13} />
-            Close<kbd>⌥ W</kbd>
+            Close<kbd>{keys('alt W')}</kbd>
           </button>
           {!bar && (
             <>

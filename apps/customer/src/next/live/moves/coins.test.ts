@@ -463,6 +463,34 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(tab.coins.swap(ask).draft).not.toBeNull();
   });
 
+  // Catches: Review appears between permission answers. An empty missing list can mean either allowed or still being checked.
+  it('waits only for the permissions needed by each side, then offers the right step', () => {
+    const { coins } = w.tab();
+    const buy = () => coins.swap({ from: 'USDC', to: 'BTC', give: '100' });
+    const sell = () => coins.swap({ from: 'BTC', to: 'USDC', give: 'all' });
+    const checking = { field: 'account', weight: 'stops', reading: true };
+
+    w.state.unread = ['trading'];
+    expect(buy()).toMatchObject({ draft: null, problems: [checking] });
+    expect(sell()).toMatchObject({ draft: null, problems: [checking] });
+
+    w.state.unread = ['fee'];
+    expect(buy().draft).not.toBeNull();
+    expect(sell()).toMatchObject({ draft: null, problems: [checking] });
+    expect(coins.preview(selling('1')).problems).toMatchObject([checking]);
+    w.state.missing = ['trading'];
+    expect(sell()).toMatchObject({ draft: null, problems: [checking] });
+
+    w.state.unread = ['stops'];
+    w.state.missing = ['trading', 'fee'];
+    expect(sell().problems).toMatchObject([{ next: { words: 'trading and fee' } }]);
+    w.state.missing = ['fee'];
+    expect(sell().problems).toMatchObject([{ next: { words: 'fee' } }]);
+    w.state.missing = [];
+    expect(sell().draft).toEqual(selling('1'));
+    expect(coins.preview(selling('1')).problems).toEqual([]);
+  });
+
   it('never opens a wallet from a review, and offers the step where one is needed', async () => {
     const tab = w.tab();
     w.state.quote = 'no connection';

@@ -26,6 +26,15 @@ export function pnpmInstallArgs(env = process.env) {
   ];
 }
 
+/** Caps pnpm's internal worker-thread pool (which ignores --child-concurrency) while preserving an explicit PNPM_MAX_WORKERS override. */
+export function pnpmInstallEnv(env = process.env) {
+  return {
+    ...env,
+    CI: '1',
+    PNPM_MAX_WORKERS: env.PNPM_MAX_WORKERS || String(localJobs(env) ?? DEFAULT_CHILD_CONCURRENCY),
+  };
+}
+
 export function parseRustToolchain(toml) {
   const stripped = toml.replace(/#[^\n]*/g, '');
   const channel = /^\s*channel\s*=\s*["']([^"']+)["']/m.exec(stripped)?.[1] ?? null;
@@ -109,7 +118,7 @@ async function main() {
   child = spawn('nice', ['-n', '10', 'pnpm', ...pnpmInstallArgs()], {
     cwd: worktree,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, CI: '1' },
+    env: pnpmInstallEnv(),
   });
   let tail = '';
   for (const [from, to] of [

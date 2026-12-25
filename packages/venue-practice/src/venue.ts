@@ -1,5 +1,5 @@
 import type { RealRecord } from '@intafaced/address-reader';
-import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
   VENUE_BOOK_FIGURES,
@@ -140,6 +140,7 @@ import {
   BUILDER_FEE_CAP_BPS,
   crossesTrigger,
   waitingName,
+  isolatedMarginLimits,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
   PracticeEngine,
@@ -201,8 +202,6 @@ const MOST_CANDLES = 5_000;
 const PAST_WAITS_MS = 300;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
-/** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
-const REMOVAL_FLOOR = parseAmount('0.1');
 
 const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
   day: DAY_MS,
@@ -234,7 +233,7 @@ const PRICE_RULE =
 const FEE_RULE = 'Closing a position this way costs the ordinary trading fee, and nothing on top.';
 const STALE_RULE = 'While the live prices are away you can only cancel, and nothing is filled.';
 const REMOVAL_RULE =
-  "Margin can be taken out while what stays is at least the larger of the position's value over its leverage and a tenth of its value.";
+  'You can take out only posted margin. The position must keep at least the larger of its value divided by its leverage and a tenth of its value.';
 
 const LISTING_KEPT_MS = 1_000;
 /** Keeps the downstream marks stream alive during quiet stretches before its 10-second silence cut-off. */
@@ -1440,7 +1439,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
     const positions = (now?.positions ?? [])
       .map((p) => this.viewOf(p))
-      .map(({ symbol, side, margin }) => ({ symbol, side, margin }))
+      .map(({ symbol, side, margin }) => ({ symbol, side, margin: atLeastZero(margin) }))
       .sort((a, b) => a.symbol.localeCompare(b.symbol));
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
     const coins = [...s.coins]
@@ -1464,7 +1463,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       free,
       // the fee comes out of what arrives
       ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
-      usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
+      usedMargin: isolated.reduce((sum, p) => add(sum, atLeastZero(p.position.margin)), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
       crossAvailable: { known: true, value: sub(r.crossValue, r.crossMaintenance) },
@@ -1620,15 +1619,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const r = this.risk(s);
     const p = r.positions.find((each) => each.symbol === symbol);
     if (!p || p.mode !== 'isolated') return this.refuse('venue_rejected', `no isolated position is open on ${symbol}`);
-    const { margin } = p.position;
-    const minimumMargin = max(p.initial, mul(abs(p.value), REMOVAL_FLOOR, 'ceil'));
     return {
       symbol,
       side: p.position.size > ZERO ? 'long' : 'short',
       size: abs(p.position.size),
-      margin,
-      minimumMargin,
-      removable: toMoney(min(margin, atLeastZero(sub(add(margin, p.unrealised), minimumMargin)))),
+      margin: p.position.margin,
+      ...isolatedMarginLimits(p),
       free: atLeastZero(r.free),
       asset: ASSET,
       liquidationPrice: p.liquidation,

@@ -558,6 +558,47 @@ describe('an answer that is missing', () => {
     stop();
   });
 
+  // Catches: `idempotency.in_progress` classified as `refused` and dropping the active hold, letting a duplicate order go out while the first request is still running.
+  it('keeps the market held when our service says the same action is already in progress', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.holdsMarket = true;
+    w.state.settle = false;
+    w.venue.submit.mockResolvedValueOnce({
+      ok: false as const,
+      reason: 'refused' as const,
+      code: 'idempotency.in_progress',
+      message: 'already running',
+    });
+    const made = await reviewed(tab);
+    expect(await tab.send(made)).toMatchObject({ result: 'unanswered', words: expect.stringContaining('no answer yet') });
+    expect(tab.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(w.venue.release).not.toHaveBeenCalled();
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.held' });
+
+    const reloaded = w.tab();
+    const stop = startIn(reloaded);
+    expect(reloaded.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+    w.state.settle = true;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    stop();
+
+    w.state.settle = false;
+    w.venue.prepare.mockResolvedValueOnce({
+      ok: false as const,
+      reason: 'error' as const,
+      code: 'idempotency.in_progress',
+      message: 'already running',
+    });
+    const second = await reviewed(reloaded);
+    expect(await reloaded.send(second)).toMatchObject({ result: 'unanswered', words: expect.stringContaining('no answer yet') });
+    expect(reloaded.holds.read()).toMatchObject({ is: 'known', value: [{ market: 'ETH-PERP' }] });
+    expect(w.venue.release).not.toHaveBeenCalled();
+    expect(await reloaded.review(buy())).toMatchObject({ refused: 'next.held' });
+  });
+
   it('stays held while the exchange itself is silent, and ends only when its own deadline for the signature is over', async () => {
     const w = world();
     const tab = w.tab();

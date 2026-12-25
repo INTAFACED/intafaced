@@ -9,7 +9,6 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
-import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
@@ -149,6 +148,8 @@ export interface Account {
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
+  separateDollars?: Dec;
 }
 
 export type Side = 'long' | 'short';
@@ -1121,6 +1122,4 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
-  /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
-  replay?: ReplayPart;
 }

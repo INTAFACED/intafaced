@@ -47,6 +47,7 @@ import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
+import { keys } from '../../../base/keys.ts';
 
 /** `step` is what a set-up or ⌘K may already say (`ChartChosen` in parts.ts). */
 export interface ChartChoice {
@@ -663,7 +664,7 @@ function Draw({
           <hr />
           <button type="button" onClick={() => stage?.undo()}>
             <Icon name="history" size={14} />
-            Undo<small>⌘ Z</small>
+            Undo<small>{keys('mod Z')}</small>
           </button>
           {count > 0 && (
             <button

@@ -24,6 +24,7 @@ import {
 } from './core';
 import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { shifted, stopPrice } from './parts/plan';
+import { keys } from '../../base/keys';
 
 /** Each choice is a preview of the actual ticket. Selecting a row changes only its draft stop. */
 function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
@@ -159,7 +160,7 @@ function MarketStudy({
         )}
         <i className="grow" />
         <button onClick={() => popup('search')}>
-          Find a market <kbd>⌘ K</kbd>
+          Find a market <kbd>{keys('mod K')}</kbd>
         </button>
         {swap}
       </div>

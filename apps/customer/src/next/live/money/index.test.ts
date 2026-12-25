@@ -260,6 +260,65 @@ describe('whose money it is', () => {
     expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: '11.13', forCoins: { all: '0', free: '0' } } });
   });
 
+  // Catches: replacing each DEX with main equity, or counting collateral twice or as withdrawable. All three produce valid amounts.
+  it('counts each separate futures balance once at its own price and keeps the main withdrawal limit even with debt', async () => {
+    const owner = w.owner.read().address!;
+    account(owner, 'ann', '10');
+    const key = `perps-account-summary:${owner}`;
+    const main = { asset: 'USDC-PERP', equity: '10', free: '7', usedMargin: '3', withdrawable: '6' };
+    const rows = [
+      { dex: 'one', asset: 'USDC', equity: '3.000000000000000001' },
+      { dex: 'two', asset: 'USDC', equity: '-18' },
+      { dex: 'three', asset: 'PURR', equity: '2' },
+    ];
+    w.answers.set(key, ok({ ...main, dexEquity: { known: true, value: rows } }));
+    w.answers.set(
+      `b:${owner}`,
+      ok([
+        { asset: 'USDC-PERP', free: '7', locked: '3', total: '10' },
+        { asset: 'USDC', free: '5', locked: '0', total: '5' },
+      ]),
+    );
+    w.tickers = { 'PURR-USDC': { mark: '4', last: '4', changePct: '0' } };
+    const money = await import('./index');
+    const total = '8.000000000000000001';
+    expect(money.ownAccount.read()).toMatchObject({
+      value: {
+        equity: '10',
+        free: '7',
+        withdrawable: '6',
+        marginUsed: '3',
+        inTrading: total,
+        separateDollars: '-14.999999999999999999',
+        everything: total,
+        forCoins: { all: '5', free: '5' },
+      },
+    });
+    expect(money.holdings.read()).toMatchObject({
+      value: [
+        { asset: 'USDC', amount: '0.000000000000000001' },
+        { asset: 'PURR', amount: '2', value: '8' },
+      ],
+    });
+    expect(money.places.read()).toMatchObject({
+      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]),
+    });
+    expect(money.mayLeave.read()).toMatchObject({ value: '6' });
+
+    // Catches: the last successful read turning into an apparently complete main-only total on a missing DEX or spot price.
+    const { totalOf } = await import('../../base/total');
+    for (const dexEquity of [{ known: false }, { known: true, value: [{ dex: 'three', asset: 'UNPRICED', equity: '2' }] }]) {
+      w.readings.get(key)!.set(ok({ ...main, dexEquity }));
+      const now = money.ownAccount.read();
+      expect(now).toMatchObject({ value: { inTrading: null, free: '7', withdrawable: '6' } });
+      expect('value' in now && totalOf(now.value)).toBeNull();
+      expect(money.have.read()).toMatchObject({
+        value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ where: 'trading' })]) },
+      });
+      expect(money.mayLeave.read()).toMatchObject({ value: '6' });
+    }
+  });
+
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
     account('0xann', 'ann', '1');

@@ -734,6 +734,8 @@ export interface UserVenueAccountSummary {
    * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
    */
   readonly whole?: MaybeKnown<Amount>;
+  /** Separate futures accounts outside `equity` and every trading and withdrawal limit. Unknown if any configured account couldn't be read. */
+  readonly dexEquity?: MaybeKnown<readonly { readonly dex: string; readonly asset: string; readonly equity: Amount }[]>;
   /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
   readonly free: Amount;
   readonly usedMargin: Amount;
