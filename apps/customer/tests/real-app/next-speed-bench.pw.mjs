@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { nextVenue } from './next-venue.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 import { testDeposit, testVenue, testVenueMinuteHasRoom } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import { openToTrade, readyToTrade, fillTicket, allowStops, theTrade } from './next-front.mjs';
@@ -189,7 +190,11 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   const rooms = async (device) => {
     for (const room of ['Markets', 'Money', 'Activity', 'Home']) {
       await time(device + ' ' + room, async () => {
-        await page.locator('nav.rail,nav.rooms').getByRole('button', { name: room, exact: true }).click({ timeout: 4000 });
+        await page
+          .locator('nav.rail,nav.rooms')
+          .locator('button')
+          .filter({ has: page.locator('small', { hasText: new RegExp('^' + room + '$') }) })
+          .click({ timeout: 4000 });
         const panel = page.locator('.' + room.toLowerCase() + ':visible').first();
         await panel.waitFor({ state: 'visible', timeout: 6000 });
         if (room === 'Home') await home();
@@ -274,9 +279,19 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   });
   if (!failures.includes('Review setup')) {
     await time('Review to Confirm enabled', async () => {
+      const start = performance.now();
       await theTrade(page).button.click();
       const confirm = page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / });
-      await expect(confirm).toBeVisible({ timeout: 10000 });
+      await confirm.waitFor({ state: 'visible', timeout: 10000 });
+      record('Review visible', performance.now() - start);
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll('dialog.review .confirmFoot button:enabled')].some((b) =>
+            b.textContent.trim().startsWith('Confirm '),
+          ),
+        null,
+        { timeout: 10000 },
+      );
       await expect(confirm).toBeEnabled({ timeout: 10000 });
     });
     await time('Dismiss review', async () => {
@@ -398,12 +413,34 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
 
   await testVenueMinuteHasRoom();
   await time('Reopen wallet after reload', async () => {
+    const seen = [];
+    const observe = (res) => {
+      const path = new URL(res.url()).pathname;
+      if (res.request().method() === 'POST' && path.startsWith('/api/v1/venue/'))
+        seen.push([path.includes('session') ? 'session' : 'other', res.status()]);
+    };
+    page.on('response', observe);
     try {
+      // Wait for this document's session answer, as in next-front-venue.
+      const connect = ticket.getByRole('button', { name: 'Open your wallet', exact: true });
+      if (await connect.isVisible()) await connect.click();
+      const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
+      await page.waitForRequest(
+        async (request) => {
+          if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
+          const response = await request.response();
+          return (
+            response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && (status === 200 || status === 304))
+          );
+        },
+        { timeout: 30000 },
+      );
       await readyToTrade(page);
     } catch (e) {
       const text = await ticket.innerText();
       console.log(
         'SETUP_RESULT',
+        JSON.stringify(seen),
         [
           'Open your wallet',
           'Allow trading',
@@ -416,10 +453,23 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
           'too many',
           'another tab',
           'permission',
+          'already in use',
+          'already allowed',
+          'did not take',
+          'session',
+          'not connected',
+          'turned it down',
+          'still checking',
+          'failed',
+          'not allowed',
+          'exceeded',
+          'connect the wallet',
           'already',
         ].filter((x) => text.toLowerCase().includes(x.toLowerCase())),
       );
       throw e;
+    } finally {
+      page.off('response', observe);
     }
   });
   await wake('Desktop', book);
