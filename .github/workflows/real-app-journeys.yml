@@ -547,6 +547,9 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           bash tooling/ci/journey-shard.sh shard "$files"
 
+      - name: Compare fresh WebKit tabs on the same site
+        if: steps.shard.outputs.phone == 'true'
+        run: node tooling/scripts/webkit-comparison.mjs
       - name: No Content-Security-Policy violation (the production policy)
         if: (success() || failure()) && steps.shard.outputs.stack == 'shared'
         run: node tooling/scripts/local-test-stack.mjs csp-report --fail
