@@ -251,6 +251,92 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     expect(actions.keptSignature('order:aborted-sign')).toBeUndefined();
   });
 
+  // Catches: resend() with a reloaded signature returning unknown on unreadable prepare without recording lost state or keeping the signature.
+  it('after reload, resend() with a kept signature keeps unknown state and signature when prepare fails (project-state#5683)', async () => {
+    const keptSig = { digest: `0x${'cd'.repeat(32)}`, signature: '0xreloaded', signedBy: OWNER };
+    unreadPrepare(page(502));
+    const first = await actions.resend(order('order:reload-lost'), { signature: keptSig });
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: null, nonce: null });
+    expect(actions.keptSignature('order:reload-lost')).toEqual(keptSig);
+
+    // A later run() or resend() while the gateway is still returning 502 must stay unknown, never PREPARE_UNREAD.
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:reload-lost'))).toEqual(first);
+    unreadPrepare(page(502));
+    expect(await actions.resend(order('order:reload-lost'))).toEqual(first);
+
+    // When a subsequent resend() prepares cleanly and submit returns sent:false (edge.not_sent), preserve the real clientOrderId & nonce!
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const refined = await actions.resend(order('order:reload-lost'));
+    expect(refined).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+  });
+
+  // Catches: declined wallet connection during resend() after a proven-unsent refusal falsely recording unknown in lost.
+  it('resend() after a before-send submit refusal returns wallet_failed on declined connect without marking unknown (project-state#5683)', async () => {
+    replies.push(
+      json(503, { code: 'ExchangeNotAvailable', message: LIMIT_WORDS, intafacedCode: 'trade.daily_loss_unreadable', sent: false }),
+    );
+    const refused = await actions.run(order('order:unsent-connect-fail'));
+    expect(refused).toMatchObject({ kind: 'refused', code: 'trade.daily_loss_unreadable' });
+
+    // Wallet connection fails on resend: must report wallet_failed and NOT record unknown in lost!
+    unreadPrepare(
+      json(403, { code: 'WalletExpired', intafacedCode: 'trade.wallet_connection_expired', message: 'TEST connection expired' }),
+    );
+    connect.mockResolvedValueOnce({ ok: false, detail: 'TEST connect declined' });
+    const declined = await actions.resend(order('order:unsent-connect-fail'));
+    expect(declined).toEqual({ kind: 'wallet_failed', message: 'TEST connect declined' });
+
+    // A later unreadable prepare must still say PREPARE_UNREAD (not a false unknown from the declined connect).
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:unsent-connect-fail'))).toMatchObject({
+      kind: 'refused',
+      code: 'trade.venue_prepare_unread',
+    });
+  });
+
+  // Catches: sendPrepared() returning unknown without recording lost state so a later unreadable prepare downgrades it to refused.
+  it('sendPrepared() records unknown state and clears it once a definite outcome arrives (project-state#5683)', async () => {
+    const prepared = {
+      actionKey: 'order:prepared-lost',
+      prepared: {
+        venueId: 'hl',
+        signer: { role: 'owner' as const, address: OWNER },
+        nonce: '7',
+        venueClientOrderId: '0xcloid',
+        typedData,
+        digest: `0x${'cd'.repeat(32)}`,
+      },
+      reused: false,
+      signed: false,
+      lastOutcome: null,
+    };
+    replies.push(page(502));
+    const first = await actions.sendPrepared(prepared, { intent: order('order:prepared-lost') });
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:prepared-lost'))).toEqual(first);
+
+    // Also covers already-signed unanswered prepared responses (signed: true, lastOutcome: null).
+    const signedUnanswered = await actions.sendPrepared(
+      { ...prepared, actionKey: 'order:prepared-signed-lost', signed: true, lastOutcome: null },
+      { intent: order('order:prepared-signed-lost') },
+    );
+    expect(signedUnanswered).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:prepared-signed-lost'))).toEqual(signedUnanswered);
+
+    // Once a definite outcome arrives through sendPrepared(), lost state clears cleanly.
+    const settled = await actions.sendPrepared(
+      { ...prepared, actionKey: 'order:prepared-signed-lost', signed: true, lastOutcome: { ...accepted, definite: true, accepted: true } },
+      { intent: order('order:prepared-signed-lost') },
+    );
+    expect(settled).toMatchObject({ kind: 'outcome', outcome: { accepted: true }, reused: true });
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:prepared-signed-lost'))).toMatchObject({ kind: 'refused', code: 'trade.venue_prepare_unread' });
+  });
+
   // Catches: run() or sendPrepared() resending an order whose prior attempt returned indefinite { definite: false } (HTTP 200) and downgrading it to refused when the gateway returns edge.not_sent.
   it('after an indefinite HTTP 200 outcome, edge.not_sent on a retry through run() keeps the order unknown (project-state#5683)', async () => {
     replies.push(json(200, { actionKey: 'order:lost-then-not-sent', outcome: { definite: false, reason: 'timeout' }, readBack: null }));

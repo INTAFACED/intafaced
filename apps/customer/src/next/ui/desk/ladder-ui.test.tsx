@@ -161,7 +161,6 @@ async function margin(leverage: string, mode: 'Cross' | 'Isolated' = 'Cross') {
   const toggle = (newState: 'open' | 'closed') =>
     act(async () => void panel.dispatchEvent(Object.assign(new Event('toggle'), { newState })));
   await toggle('open');
-  await pass(100);
   await press(mode);
   await act(async () => input('Leverage')!.focus());
   await type('Leverage', leverage);
@@ -247,6 +246,7 @@ describe('the ticket', () => {
     expect(document.querySelector('form')!.dataset.marketEstimate).toBe('stop');
     await press('limit');
     expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
+    expect(document.querySelector('form')!.dataset.limitEstimate).toBe('stop');
     const rest = labels();
     expect(rest).toEqual(['Limit price', 'Size', 'Stop price']);
     expect(document.querySelector('.rungCount')).toBeNull();
@@ -260,6 +260,7 @@ describe('the ticket', () => {
       await press('+ Ladder');
       expect(labels(), name).toEqual(['From', 'To', 'Size', 'Stop price']);
       expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
+      expect(document.querySelector('form')!.dataset.limitEstimate).toBeUndefined();
       await type('From', '49100');
       await press('+', document.querySelector('[aria-label="One order more"]')!);
       expect(last(), name).toMatchObject({ do: 'ladder', from: '49100', count: 4 });

@@ -444,6 +444,7 @@ function OrderTicket({ m }: { m: Market }) {
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-market-estimate={marketEstimate ? (withStop ? 'stop' : 'quote') : undefined}
+        data-limit-estimate={rests && !t.ladder && m.kind === 'perp' ? (withStop ? 'stop' : 'quote') : undefined}
         data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {

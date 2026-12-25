@@ -1,14 +1,17 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
 import { dec, str, type Scaled } from '../../../data/decimal';
-import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
+import type { Bill, Danger, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
+import type { Gap, Place } from '../../plug/money';
 import type { Leaving } from '../../plug/waits';
-import { account, leaveBps, positions, readFills, risked, whose } from '../account';
+import { account, leaveBps, orNull, ownListing, positions, readFills, risked, summary, whose, withdrawable } from '../account';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import type { After } from '../act';
-import { markets, quote } from '../market';
+import type { Have } from '../money/have';
+import { depth, markets, quote } from '../market';
 import { cell } from '../cell';
 import { derive, has, live, map, type Get } from '../store';
-import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
 import { atPrice, supposed } from './suppose';
 
@@ -58,9 +61,18 @@ export interface RiskDeps {
   readonly preview: (draft: Draft) => Preview;
   /** The leverage and margin a new trade there would use. Null: not read yet. */
   readonly setting: (market: MarketId, draft: Draft) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+  /** Upcoming bills over the next 45 days for this account. */
+  readonly bills?: Live<readonly Bill[]>;
+  /** Full unrounded money snapshot, used to count fresh exact cash-only outside balances without rounding or volatile coins. */
+  readonly have?: Live<Have>;
+  /** Places where money lies (fallback when `have` is omitted in tests). */
+  readonly places?: Live<readonly Place[]>;
+  readonly gaps?: Live<readonly Gap[]>;
+  /** Platform (builder) fee in bps when known from venue status. */
+  readonly platformFeeBps?: () => string | null;
 }
 
-export function createRisk({ holds, preview, setting }: RiskDeps) {
+export function createRisk({ holds, preview, setting, bills, have, places, gaps, platformFeeBps }: RiskDeps) {
   const around = (get: Get, own: Around['account']): Around => {
     const waiting = valueOf(get(holds));
     const all = valueOf(get(markets));
@@ -99,11 +111,50 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     const made = supposed(own.value, draft, then, setting(draft.market, draft));
     return made && { account: made, sums: then.after };
   };
+  const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
+    if (draft.do !== 'open') return undefined;
+    const own = risked.read();
+    if (!has(own)) return undefined;
+    const sum = orNull(summary(reading));
+    const leaves = sum ? withdrawable(reading, sum) : null;
+    const readHave = have ? have.read() : null;
+    const outside = have
+      ? safeOutsideCashFromHave(readHave)
+      : safeOutsideCashOf(places ? valueOf(places.read()) : null, gaps ? valueOf(gaps.read()) : null);
+    const aggOrderHold =
+      readHave && readHave.is === 'known' && !readHave.value.stands
+        ? openOrdersMarginHoldOf(readHave.value.places)
+        : openOrdersMarginHoldOf(places ? valueOf(places.read()) : null);
+    const activeBills = bills ? (valueOf(bills.read()) ?? []) : [];
+    const venueMarkets = orNull(ownListing.read());
+    return assessLiveDraft(
+      {
+        account: own.value,
+        venueMarkets,
+        tradingWithdrawable: leaves,
+        openOrdersMarginHold: aggOrderHold,
+        safeOutsideCash: outside,
+        platformFeeBps: platformFeeBps ? platformFeeBps() : null,
+        bills: activeBills,
+        draftBook: depth(draft.market),
+        draftMarketId: draft.market,
+        now: Date.now(),
+      },
+      draft,
+      then,
+      setting(draft.market, draft),
+    );
+  };
+  const withImpact = (draft: Draft, then: Preview): Preview => {
+    const impact = impactFor(draft, then);
+    return impact ? { ...then, impact } : then;
+  };
   return {
     dangers,
     leaving,
     walkAway,
     after,
+    withImpact,
     /**
      * A stop that may only fill past the price where the exchange closes the trade by force never fills there. What goes then is all that stands behind the
      * trade, the figure that is also said where it has no stop, and never more than that. An order that waits for its price has made nothing until it goes
@@ -131,8 +182,11 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
       const own = risked.read();
       if (!has(own)) return [];
       const base = around(reading, own.value);
-      const then = after(draft);
-      return then && draft.do === 'open' ? dangersAfter(base, then.account, draft.market) : dangersOf(base);
+      if (draft.do !== 'open') return dangersOf(base);
+      const thenPreview = preview(draft);
+      const impact = impactFor(draft, thenPreview);
+      const made = supposed(own.value, draft, thenPreview, setting(draft.market, draft));
+      return made ? dangersAfter(base, made, draft.market, impact) : [...billDangersOf(impact), ...dangersOf(base)];
     },
   };
 }
