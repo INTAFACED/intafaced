@@ -5,9 +5,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
-import type { Activity, Line, Money } from '../../plug/money.ts';
+import type { Activity, Day, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { NOTHING, RoomIs, type Kind, type Lamp } from './activity-look.ts';
+import { Lead } from './activity-best.tsx';
+import { NOTHING, RoomIs, midnight, plusDays, type Kind, type Lamp, type Room } from './activity-look.ts';
 import { List } from './activity-list.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,6 +76,54 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(() => act(() => root.unmount()));
+
+// Catches: Enter on an unread chart and a keyboard selection following a row number into the wrong day after a refresh.
+test('a day can be opened only while it is there, by keyboard or pointer', () => {
+  let opened: number | undefined;
+  const room: Room = { look: NOTHING, lamp, put: ({ span }) => void (opened = span?.from) };
+  const today = midnight(Date.now());
+  const all = Array.from({ length: 6 }, (_, i): Day => ({
+    at: plusDays(today, i - 5),
+    closed: '1',
+    funding: '0',
+    fees: '0',
+    booked: '1',
+    cents: '1',
+    soFar: String(i + 1),
+    won: 0,
+    lost: 0,
+  }));
+  const show = (days: Day[]) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({}) })}>
+          <RoomIs.Provider value={room}>
+            <Lead read={!!days.length} days={days} trades={new Map()} name="What trading made" left={[]} />
+          </RoomIs.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+  const slider = () => box.querySelector<HTMLElement>('[role="slider"]')!;
+  const press = (key: string) => act(() => void slider().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+  show([]);
+  expect(box.querySelector('.a-course')).not.toBeNull();
+  expect(slider()).toBeNull();
+  show(all);
+  press('ArrowLeft');
+  expect(slider().getAttribute('aria-valuenow')).toBe('5');
+  show(all.slice(2));
+  expect(slider().getAttribute('aria-valuenow')).toBe('3');
+  press('Enter');
+  expect(opened).toBe(all[4]!.at);
+  show(all.slice(0, 4));
+  expect(slider().getAttribute('aria-valuenow')).toBe('4');
+  press(' ');
+  expect(opened).toBe(all[3]!.at);
+  act(() => slider().click());
+  expect(opened).toBe(all[0]!.at);
+  show([]);
+  expect(slider()).toBeNull();
+});
 
 // Catches: a tall screen that stops at "Earlier" less than half-way down, because the next lines came while the last reading still ran (#17933).
 test('a list reads on until its room is full, page after page', async () => {
