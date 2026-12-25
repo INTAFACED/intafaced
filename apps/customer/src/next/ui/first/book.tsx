@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { coinIn } from '../sheet/rows.ts';
-import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import { countedIn } from '../../base/total.ts';
+import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import { Past } from './history.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -40,8 +40,16 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
   const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
   const line = useContext(HouseIs).times?.line;
-  const move = useQuestion(line);
+  const ask = useQuestion(line);
   const source = first.active ? (read ?? (live ? plug : null)) : plug;
+  // The search line asks about what stands on this page, also while that is somebody else's account.
+  useLayoutEffect(() => {
+    if (!line) return;
+    line.shows = source;
+    return () => {
+      line.shows = null;
+    };
+  }, [line, source]);
   if (!source)
     return (
       <div className="ft-first">
@@ -52,7 +60,7 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
       </div>
     );
   return (
-    <Scenario plug={source} move={move} back={() => line?.now()}>
+    <Scenario plug={source} ask={ask} back={() => line?.now()}>
       {first.active ? (
         <Reading first={first} source={source} onChoose={onChoose}>
           {children}
@@ -68,7 +76,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
   const positions = useKnown(source.positions),
-    holdings = useKnown(seenOf(source).holdings),
+    seenHoldings = useKnown(seenOf(source).holdings),
+    // The copy's balance and its price forecast cover the same holdings.
+    holdings = useMemo(() => seenHoldings && countedIn(seenHoldings), [seenHoldings]),
     account = useKnown(seenOf(source).account);
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
@@ -102,9 +112,12 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   // Pin the trade once the account is readable. A tick may update its loss, never
   // replace the sentence or the stop somebody is editing with another trade's.
   const [asset, select] = useState<string>();
-  const focus = trades.find((p) => p.market === asset) ?? ranked[0]?.trade;
-  const symbol = focus ? baseOf(source, focus.market) : null;
-  const every = !!typed || all || !focus;
+  const pinned = trades.find((p) => p.market === asset) ?? ranked[0]?.trade;
+  // A question about one price is about their trade in it, and the pinned one comes back after it.
+  const one = typed?.only;
+  const focus = one ? trades.find((p) => one.markets.includes(p.market)) : pinned;
+  const symbol = one ? one.symbol : focus ? baseOf(source, focus.market) : null;
+  const every = typed ? !one : all || !focus;
   const distance = move ?? (focus ? against(focus, DEFAULT_MOVE) : -DEFAULT_MOVE);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
@@ -119,7 +132,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const parts = [source.positions, source.holdings, seenOf(source).account, source.orders].map((s) => s.read());
   const ready = there && parts.every((s) => s.is === 'known');
   const late = there && !ready ? Math.min(...parts.flatMap((s) => (s.is === 'old' ? [s.at] : []))) : null;
-  const market = focus?.market;
+  const market = pinned?.market;
   useEffect(() => {
     if (ready && market !== asset) select(market);
   }, [ready, market, asset]);
@@ -141,7 +154,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const calc = useMemo(() => {
     if (!there || empty || !positions || !holdings) return null;
 
-    const affected = every ? positions : focus ? [focus] : [];
+    const affected = every ? positions : one ? positions.filter((p) => one.markets.includes(p.market)) : focus ? [focus] : [];
     const quotes = known(source.quotes.read());
     const byId = new Map(markets?.map((m) => [m.id, m]));
     const own = withWaits(
@@ -161,7 +174,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
         })
       : [];
     return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
-  }, [there, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
+  }, [there, empty, every, positions, holdings, orders, owned, markets, focus, one, symbol, source]);
   const answer = typed ? typed.result?.answer : calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
   // Keep owned coins in the balance chart and separate from the per-trade comparison.
@@ -622,7 +635,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 {every ? 'Move ' + symbol + ' only' : 'Move all prices'}
               </button>
             ) : null}
-            {project ? <b>{every ? question((move ?? 0) / 100) : symbol + ' ' + mark(move ?? 0)}</b> : null}
+            {project ? <b>{every ? question({ move: (move ?? 0) / 100 }) : symbol + ' ' + mark(move ?? 0)}</b> : null}
           </div>
         )}
       </header>
@@ -774,7 +787,19 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             ) : null}
           </>
         ) : (
-          <p>{typed.result ? 'No open trades at those prices.' : 'Reading your prices and trades…'}</p>
+          <p>
+            {!typed.result ? (
+              'Reading your prices and trades…'
+            ) : typed.only ? (
+              <>
+                No open trade in {typed.only.symbol}. {snapshot ? 'What is owned of it' : 'What you own of it'}{' '}
+                {cmp(typed.result.parts.coins, '0') < 0 ? 'loses' : 'gains'}{' '}
+                <b className={tone(typed.result.parts.coins)}>{cash(abs(typed.result.parts.coins))}</b>.
+              </>
+            ) : (
+              'No open trades at those prices.'
+            )}
+          </p>
         )}
       </div>
     );

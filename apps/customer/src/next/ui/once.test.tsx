@@ -3,18 +3,22 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
+import type { Draft, Holding, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
-import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
+import type { Money, MoneyDraft, MoneyPreview, SaleAsk, Way } from '../plug/money.ts';
 import type { SharedTrade } from '../plug/shared.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
+import { still } from '../base/known.ts';
 import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
+import { TradeForm as MacTrade } from './glass/stage-forms.tsx';
+import { TradeForm as PhoneTrade } from './phone/forms.tsx';
+import { Opens } from './phone/opens.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -198,6 +202,136 @@ const hold = async () => {
   } else await act(async () => (on.click(), on.click()));
 };
 
+// A reduction must reach review as a close. The order engine refuses an opposite open, even with closesOnly.
+function trading(held: 'short' | 'long', price = '', tiny = false) {
+  const market = 'ETH-PERP',
+    position = partial<Position>({
+      market,
+      side: held,
+      size: tiny ? '0.01' : '2',
+      entry: '59',
+      mark: tiny ? '60000' : '60',
+      value: tiny ? '600' : '120',
+      leverage: '5',
+      guardsRead: 'known',
+      guards: [],
+      stop: null,
+      target: null,
+    }),
+    quote = live(partial<Quote>({ mark: '60', bid: '60', ask: '60' })),
+    checked: Draft[] = [],
+    source: Plug = {
+      ...plug,
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          quote: 'USDC',
+          kind: 'perp',
+          priceStep: () => '0.01',
+          sizeStep: tiny ? '0.00001' : '0.01',
+          maxLeverage: 10,
+        }),
+      ]),
+      positions: live([position]),
+      candles: () => ({ ...live([]), older: async () => false }),
+      account: live({ ...free, openProfit: '0', withdrawable: '1000' }),
+      quote: () => quote,
+      preview: () => ({ ...order, value: '59.95', price: price || '60' }) as never,
+      review: async (draft) => {
+        checked.push(draft);
+        return review({ draft, preview: order }) as never;
+      },
+    };
+
+  const page = { k: 'trade', id: 'ETH', market, side: held === 'long' ? 'short' : 'long', ...(price ? { at: price } : {}) } as const;
+  const click = (label: string) =>
+    act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click());
+  const show = (phone: boolean, amount: string, extra: Partial<Plug> = {}, risk?: string) =>
+    act(async () =>
+      root.render(
+        inHouse(
+          phone ? (
+            <Opens.Provider
+              value={(p) => {
+                if (p?.k === 'sure') checked.push(p.draft);
+              }}
+            >
+              <PhoneTrade at={0} page={{ ...page, amount, ...(risk ? { risk } : {}) }} />
+            </Opens.Provider>
+          ) : (
+            <MacTrade {...page} amount={amount} />
+          ),
+          { ...source, ...extra },
+        ),
+      ),
+    );
+  return { click, show, checked, position, market };
+}
+
+for (const phone of [false, true]) {
+  const where = phone ? 'phone' : 'Mac';
+  test.each([
+    ['short', 'Half', '', '', '0.5'],
+    ['long', 'Quarter', '', '70.01', '0.25'],
+    ['short', '', '55', '55', '0.5'],
+    ['long', '', '126', '70', '0.9'],
+    ['short', '', '120', '', '1'],
+    ['short', '', '599.99999999999999', '', '0.999'],
+  ] as const)(`${where} reduces a %s by %s%s at %s`, async (held, choice, amount, price, share) => {
+    const { click, show, checked, market } = trading(held, price, share === '0.999');
+    await show(phone, amount);
+    if (choice) {
+      await click(choice);
+      if (!phone) expect(box.querySelector<HTMLInputElement>('[data-main]')!.value).toBe('59.95');
+    }
+    await click('Review');
+    await pass(200);
+    expect(checked).toEqual([{ do: 'close', market, share, ...(price ? { kind: 'limit', price } : { kind: 'market' }) }]);
+    expect(sent).toEqual([]);
+  });
+  test(`${where} keeps a close on an older read and never converts a picked share into a new trade`, async () => {
+    const { show, click, position, checked } = trading('long');
+    await show(phone, '');
+    await click('Half');
+    const was = { is: 'old', value: [position], at: 100000 } as const;
+    await show(phone, '', { positions: { read: () => was, watch: () => () => {} } });
+    expect(box.textContent).toContain('you had a long');
+    expect([...box.querySelectorAll('button')].find((b) => b.textContent === 'Half')!.getAttribute('aria-pressed')).toBe('true');
+    await show(phone, '', { positions: live([]) });
+    expect(box.querySelector<HTMLInputElement>('input')!.value).toBe('');
+    if (phone) await click('Review');
+    else expect(box.textContent).toContain('Type how much');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} cannot offer a flip above the whole trade`, async () => {
+    const { show, click, checked } = trading('short', '55');
+    await show(phone, '110.01');
+    expect(box.textContent).toContain('close your short first');
+    await click('Review');
+    expect(checked).toEqual([]);
+  });
+  test(`${where} can still open the wallet before any trade is read`, async () => {
+    const { show, click, checked } = trading('long');
+    const start = vi.fn(async () => {});
+    const next = { words: 'Open your wallet', start };
+    const waiting = { is: 'unknown', why: 'Connect a wallet to see it.' } as const;
+    await show(phone, '100', {
+      positions: { read: () => waiting, watch: () => () => {} },
+      preview: () => ({ ...order, problems: [{ weight: 'stops', field: 'account', words: 'Open it first', next }] }) as never,
+    });
+    await click(next.words);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(checked).toEqual([]);
+  });
+}
+test('a loss on the phone is not a request to close that many dollars', async () => {
+  const { show, click, checked } = trading('short');
+  await show(true, '', {}, '60');
+  await click('Review');
+  expect(checked).toEqual([]);
+});
+
 // Catches: the next permission on the account offered as the way to fix an order below the minimum.
 test.each(PAGES)('%s: only the refusal that needs permission offers it', async (_, page) => {
   const next = { words: 'Allow stops', start: async () => undefined };
@@ -329,6 +463,50 @@ test.each<[string, JSX.Element]>([
   expect(sent).toHaveLength(1);
 });
 
+// A wallet send keeps the typed digits (#18064), costs gas even with zero fee (#18168), and leaves the wallet once (#17623).
+test.each<[string, (draft: MoneyDraft) => JSX.Element]>([
+  ['the Mac', (draft) => <MacMoney draft={draft} />],
+  ['the phone', (draft) => <PhoneSureMoney draft={draft} at={0} />],
+])('money on %s: the amount, network cost and remaining balance through a send', async (_, page) => {
+  const amount = '25.0001',
+    draft: MoneyDraft = { do: 'send', asset: 'USDC', amount, from: 'wallet', to: 'TEST' },
+    preview = partial<MoneyPreview>({
+      amount,
+      arrives: amount,
+      fee: '0',
+      problems: [],
+      way: partial<Way>({ from: 'wallet', to: 'somebody', asset: 'USDC', legs: 1 }),
+    }),
+    gas = { asset: 'ETH', amount: '0.000001', worth: '0.0016' },
+    money: Money = {
+      ...plug.money!,
+      preview: () => preview,
+      review: async (d) => review({ draft: d, preview: { ...preview, gas }, steps: [], must: [] }) as never,
+    };
+  const wallet = async (balance: string) => {
+    const holdings = live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: balance })]);
+    await act(async () => root.render(inHouse(page(draft), { ...plug, money, holdings })));
+  };
+  await wallet('100');
+  await pass(700);
+  expect(box.textContent).toContain('Leaves$25.0001');
+  expect(box.textContent).toContain('FeeLess than $0.01');
+  expect(box.textContent).toContain('Arrives$25.0001');
+  expect(button()!.textContent).toContain('Hold to send $25.0001');
+
+  // The balance follows the wallet until the press. The next reading already includes this send.
+  expect(box.textContent).toMatch(/Dollars in your wallet\$100\.00.*\$75\.00/);
+  await wallet('125');
+  const reviewed = /Dollars in your wallet\$125\.00.*\$100\.00/;
+  expect(box.textContent).toMatch(reviewed);
+  expect(sent).toHaveLength(0);
+  await hold();
+  expect(sent).toHaveLength(1);
+  await wallet('99.9999');
+  expect(box.textContent).toMatch(reviewed);
+  expect(box.textContent).not.toContain('$75.00');
+});
+
 // Catches: "Reading the rules…" and "Hold to move –" without an amount for as long as the exchange was silent, and nothing to press (the beta, 25 Dec 2026).
 test.each<[string, JSX.Element]>([
   ['the Mac', inHouse(<MacMoney draft={move} />)],
@@ -387,4 +565,101 @@ test('a real no takes the review away at once, also while its time isn’t over'
   expect(box.textContent).toContain('This market is closed.');
   await hold();
   expect(sent).toHaveLength(0);
+});
+
+// Catches: a review automatically renewing on a different copy while the page and the signed-in wallet stayed the same.
+const screens: readonly [string, JSX.Element][] = [
+  ['Mac order', <MacOrder draft={close} />],
+  ['phone order', <PhoneSure draft={close} at={0} />],
+  ['order beside another page', <Sure draft={close} />],
+  ['Mac transfer', <MacMoney draft={move} />],
+  ['phone transfer', <PhoneSureMoney draft={move} at={0} />],
+  ['Mac sale', <MacSale ask={ask} />],
+  ['phone sale', <PhoneSureSell ask={ask} at={0} />],
+];
+test.each(screens)('%s keeps a late read but never renews an unsent review for another account', async (_, page) => {
+  const draw = async (now: Live<unknown>) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: now as never });
+    await act(async () => root.render(inHouse(page, { ...plug, copy })));
+    await pass(700);
+  };
+  const one = live({ at: 'copied', made: { copied: 1, address: 'TEST' } });
+  await draw(still({ is: 'loading' }));
+  await draw(one);
+  await draw(still({ is: 'unknown', why: 'Offline' }));
+  await draw(live({ at: 'copied', made: { copied: 1, address: null } }));
+  await draw(one);
+  expect(reviews).toBe(1);
+  expect(box.textContent).not.toContain('account changed');
+  await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
+  await pass(35_000);
+  await hold();
+  expect(reviews).toBe(1);
+  expect(sent).toEqual([]);
+  expect(box.textContent).toContain('account changed');
+  await draw(one);
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.
+test.each(PAGES)('%s stops renewing after a wallet switch even while the copy is unavailable', async (_, page) => {
+  const draw = async (used: string) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: still({ is: 'loading' }) });
+    const person = partial<NonNullable<Plug['person']>>({ wallets: live({ used }) as never });
+    await act(async () => root.render(page(close, { ...plug, copy, person })));
+    await pass(700);
+  };
+  await draw('TEST A');
+  await draw('test a');
+  expect(box.textContent).not.toContain('account changed');
+  await draw('TEST B');
+  expect(box.textContent).toContain('account changed');
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: the exchange's first answer, which says that this is play money and that a copy can stand here, taken for another account.
+test.each(screens)('%s stays while the exchange only now says what it is', async (_, page) => {
+  const draw = async (some: Partial<Plug>) => {
+    await act(async () => root.render(inHouse(page, { ...plug, ...some })));
+    await pass(700);
+  };
+  const copy = (now: Live<unknown>) => partial<NonNullable<Plug['copy']>>({ now: now as never });
+  await draw({ mode: 'test' });
+  await draw({ mode: 'practice', copy: copy(still({ is: 'loading' })) });
+  await draw({ mode: 'practice', copy: copy(live({ at: 'copied', made: { copied: 1, address: 'TEST' } })) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ mode: 'practice', copy: copy(live({ at: 'none' })) });
+  expect(box.textContent).toContain('account changed');
+});
+
+// A keyboard can use Enter to finish a character. The amount and the limit must wait for a separate press.
+test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after composition ends', async (selector) => {
+  const { show, checked } = trading('short', '55');
+  await show(false, '55');
+  const field = box.querySelector<HTMLInputElement>(selector)!;
+  const enter = (options: KeyboardEventInit) =>
+    act(async () => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...options }));
+    });
+  await enter({ isComposing: true });
+  await enter({ isComposing: false, keyCode: 229 });
+  await enter({ repeat: true });
+  await pass(200);
+  expect(checked).toEqual([]);
+  await enter({});
+  await pass(200);
+  expect(checked).toEqual([{ do: 'close', market: 'ETH-PERP', kind: 'limit', price: '55', share: '0.5' }]);
+  const back = (init: KeyboardEventInit) =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init })));
+  const form = () => field.closest<HTMLElement>('.form')!;
+  expect(form().hidden).toBe(true);
+  for (const init of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    back(init);
+    expect(form().hidden).toBe(true);
+  }
+  back({});
+  expect(form().hidden).toBe(false);
+  expect(sent).toEqual([]);
 });

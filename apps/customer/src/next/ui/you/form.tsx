@@ -6,6 +6,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type JSX } from 'reac
 import { openAgainAt } from '../../base/open-again.ts';
 import type { Answer, Ask, PersonHere, Proof, Secret } from '../../plug/person.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
+import { pressedEnter } from '../columns/meant.ts';
 import { useOn } from '../columns/kept.ts';
 import { useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
@@ -336,15 +337,18 @@ function Prove({
       className="y-prove"
       ref={box}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-        e.preventDefault();
         // What is held is never sent by a key that is only pressed.
-        if (!e.repeat && !deed.grave) send();
+        if (e.target instanceof HTMLInputElement && pressedEnter(e) && !deed.grave) send();
       }}
     >
       {ask.sentTo ? <p className="y-say">We sent a code to {ask.sentTo}.</p> : null}
       {ask.setup ? <Setup of={ask.setup} phone={phone} /> : null}
       {ask.because && !wrong ? <Wrongly of={{ words: ask.because }} /> : null}
+      {ask.next && !wrong ? (
+        <p className="y-say" role="status">
+          {ask.next}
+        </p>
+      ) : null}
       {typed ? (
         how === 'authenticator' || fresh ? (
           <Digits label={fresh ? 'The 6 digits it shows now' : 'The 6 digits of your authenticator'} wrong={!!wrong} />

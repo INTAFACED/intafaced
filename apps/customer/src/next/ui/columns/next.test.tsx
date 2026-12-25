@@ -101,7 +101,7 @@ test.each([
     act(() => orders.set(known([])));
     act(() => alerts.set(known(partial<Alerts>({ list: [] }))));
     expect(empty()).toBe(false);
-    const coin = partial<Owned>({ asset: 'ETH', market: 'ETH-USDC', stopsRead: 'unknown' });
+    const coin = partial<Owned>({ asset: 'ETH', market: 'ETH-USDC', size: '1', value: '3400', cost: null, stopsRead: 'unknown' });
     act(() => owned.set(known([coin])));
     expect(empty()).toBe(false);
     act(() => owned.set(known([])));

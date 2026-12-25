@@ -2,6 +2,8 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Press } from '../glass/stage-parts.tsx';
+import { Go, type Step } from './kit.tsx';
 import { SEEN, useMeant } from './meant.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -63,4 +65,45 @@ test('once its words were there to be read, it does what they say, by finger and
   up();
   up(0);
   expect(did).toEqual(['Review', 'Agree to the fee', 'Agree to the fee']);
+});
+
+// Catches: a press targeted before a new permission appeared, but delivered after the guard timed out (#17918).
+// A hook test starting at pointerdown cannot see what happened to the old button.
+test.each([
+  { room: 'Columns', Action: Go },
+  { room: 'Glass', Action: Press },
+])('$room keeps a delayed press on its original action', ({ Action }) => {
+  const press = vi.fn(),
+    start = vi.fn(async () => {}),
+    show = (step?: Step) => {
+      act(() =>
+        root.render(
+          <Action press={press} step={step}>
+            Review
+          </Action>,
+        ),
+      );
+      return one();
+    },
+    tap = (button: HTMLButtonElement) =>
+      act(() => {
+        button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+  const review = show();
+  review.focus();
+  const grant = show({ words: 'Agree to the fee', start });
+  expect(document.activeElement).toBe(grant);
+  pass(SEEN);
+  tap(review);
+  expect(start).not.toHaveBeenCalled();
+  tap(grant);
+  expect(start).toHaveBeenCalledOnce();
+  const back = show();
+  expect(document.activeElement).toBe(back);
+  pass(SEEN);
+  tap(grant);
+  expect(press).not.toHaveBeenCalled();
+  tap(back);
+  expect(press).toHaveBeenCalledOnce();
 });

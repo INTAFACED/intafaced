@@ -1,7 +1,7 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
-import { coversRest } from '../../../base/cover.ts';
+import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -34,7 +34,7 @@ import {
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
 import './waits.css';
-import { ENTER } from '../../../base/keys.ts';
+import { composing, ENTER } from '../../../base/keys.ts';
 
 const none: Live<readonly Wait[]> = still({ is: 'known', value: [], at: 0 });
 const LENGTH = { '5m': '5 min', '15m': '15 min', '1h': 'Hour', '4h': '4 h', '1d': 'Day' } as const;
@@ -274,6 +274,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
       if (
         (e.key !== 'Enter' && e.key !== 'Escape') ||
         e.defaultPrevented ||
+        composing(e) ||
         e.repeat ||
         e.metaKey ||
         e.ctrlKey ||
@@ -331,7 +332,7 @@ export function LeavingLine() {
     read = useFeed<Leaving | null>(source ?? nothing),
     l = val(read),
     all = useFeed(p.dangers),
-    open = val(useFeed(p.positions));
+    open = useFeed(p.positions);
   // Whoever asks gets an answer, also while there is none yet.
   if (!l)
     return source && read.is !== 'known' ? (
@@ -359,13 +360,10 @@ export function LeavingLine() {
         </p>
       )}
       <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no stop\.$/, '') : l.words}</p>
-      {d && !there && p.mode !== 'watching' && (
+      {d && !there && canOfferFix(open, d) && p.mode !== 'watching' && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
-            ? coversRest(
-                open?.find((x) => x.market === d.market),
-                d,
-              )
+            ? coversRest(currentPosition(open, d.market), d)
               ? `Cover all of ${base(d.market)}`
               : `${d.do === 'protect' ? 'Review a stop' : 'Review closing half'} for ${base(d.market)}`
             : 'Review cancelling'}
@@ -382,7 +380,7 @@ export function RiskList() {
   const p = usePlug(),
     { review, go } = useShell(),
     s = useFeed(p.dangers),
-    open = val(useFeed(p.positions)),
+    open = useFeed(p.positions),
     draft = useSyncExternalStore(ticketDraft.watch, ticketDraft.read);
   const list: readonly Danger[] | undefined = val(s) && draft && p.mode !== 'watching' && p.dangersWith ? p.dangersWith(draft) : val(s);
   // The card says once that a stop's figure is an estimate; on six lines the same words hide the figures.
@@ -418,15 +416,9 @@ export function RiskList() {
                       ),
                     )}
                   </button>
-                  {d.fix && p.mode !== 'watching' && (
+                  {d.fix && canOfferFix(open, d.fix) && p.mode !== 'watching' && (
                     <button className="minor" onClick={() => review(d.fix!)}>
-                      {fixes(
-                        d.fix,
-                        coversRest(
-                          open?.find((x) => x.market === d.market),
-                          d.fix,
-                        ),
-                      )}
+                      {fixes(d.fix, coversRest(currentPosition(open, d.market), d.fix))}
                     </button>
                   )}
                 </div>

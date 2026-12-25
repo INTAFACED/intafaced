@@ -1,6 +1,7 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Account, Danger, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command } from './command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -48,6 +49,34 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
   });
 
 afterEach(() => vi.unstubAllGlobals());
+
+// Catches: a command row kept open while a partial stop changed or its read went stale.
+it('offers to cover the rest only at a confirmed price and leaves Close available', () => {
+  const p = { ...ethPos, stop: { ...ethPos.stop!, covers: '0.25' } };
+  const row = partial<Row>({ thing: { is: 'position', position: p, market: ETH } });
+  const actions = (is: 'old' | 'known', trigger = '1400') => {
+    const positions: Live<readonly Position[]> = {
+      ...live([p]),
+      read: () => ({ is, value: [{ ...p, stop: { ...p.stop, trigger } }], at: 0 }),
+    };
+    const seen = partial<Seen>({
+      plug: basePlug({ positions }),
+      mine: partial<Seen['mine']>({ points: () => 0 }),
+      host: { here: () => ETH.id, open: () => undefined },
+    });
+    const options = actsOf(seen, row);
+    const danger = partial<Danger>({
+      market: ETH.id,
+      kind: 'no stop',
+      fix: { do: 'protect', market: ETH.id, stop: trigger, target: 'keep' },
+    });
+    const warning = partial<Row>({ thing: { is: 'danger', danger, market: ETH } });
+    expect(actsOf(seen, warning).some((a) => a.id === 'fix')).toBe(is === 'known');
+    expect(options.some((a) => a.id === 'close' && !a.off)).toBe(true);
+    return options.some((a) => a.id === 'cover');
+  };
+  expect([actions('known', '1400.0'), actions('old'), actions('known', '1420')]).toEqual([true, false, false]);
+});
 
 // Catches: "take profit off eth", "stop out eth" and "alert close eth" leaking into "Close half" or other market orders
 // because NOW overrode WAITS and ALSO.half included "take profit".

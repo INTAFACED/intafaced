@@ -10,6 +10,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import { NOTHING, feesPlace } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -51,7 +52,10 @@ import {
   pageAt,
   type Page,
 } from '../columns/trail.ts';
+import { unreadHere } from '../columns/can.ts';
+import { SOME } from '../columns/state.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -61,7 +65,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner-state.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
-import { ENTER, keys } from '../../base/keys.ts';
+import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -626,7 +630,7 @@ export function Palette({
     [own, pick] = useState<{ text: string; i: number } | null>(null),
     blank = !s.text.trim(),
     times = useContext(HouseIs).times;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -678,9 +682,12 @@ export function Palette({
     }
   };
   // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
-  const answer = s.open && !blank && !!on?.sum && !on.off,
+  const asks = useAskedMove(times?.line.shows ?? plug, s.open ? s.text : ''),
+    // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
+    shows = home && !!asks?.only,
+    answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
-    move = answer ? whatIf(s.text) : null,
+    move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
@@ -705,15 +712,15 @@ export function Palette({
     go(p);
   };
   const take = (e: Entry | undefined): void => {
+    if (move !== null) {
+      stays.current = home;
+      shut();
+      return;
+    }
     if (!e) return;
     if (e.say) {
       cmd.c.type(e.say);
       field.current?.focus();
-      return;
-    }
-    if (move !== null && answer) {
-      stays.current = home;
-      shut();
       return;
     }
     if (!steady(e)) return;
@@ -726,7 +733,7 @@ export function Palette({
   };
   const onPress = useEffectEvent((e: KeyboardEvent): void => {
     // The door lies over this page: what is typed there is no word for this line.
-    if (e.isComposing || field.current?.closest('[inert]')) return;
+    if (composing(e) || field.current?.closest('[inert]')) return;
     const el = document.activeElement,
       mine = el === field.current,
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
@@ -816,7 +823,8 @@ export function Palette({
               <input
                 ref={field}
                 value={s.text}
-                placeholder={`Search, or say it: “${suggestion}”`}
+                data-open=""
+                placeholder={placeholder}
                 aria-label="Search or say what to do"
                 role="combobox"
                 aria-autocomplete="list"
@@ -829,6 +837,8 @@ export function Palette({
                   if (!cmd.c.read().open) {
                     pick(null);
                     cmd.c.open();
+                    // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                    if (cmd.c.read().text) cmd.c.type('');
                   }
                 }}
                 onChange={(e) => {
@@ -1043,6 +1053,7 @@ function CoinLook({
     f = useKnown(plug.daily?.board)?.rows[id],
     p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
     has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+  useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
   return (
@@ -1070,7 +1081,7 @@ function CoinLook({
       {has.length ? (
         <dl className="mine">
           <Pair
-            name={`You own ${many(
+            name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(
               has.reduce<Dec>((n, h) => add(n, h.amount), '0'),
               4,
             )}`}

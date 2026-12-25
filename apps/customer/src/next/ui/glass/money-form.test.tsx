@@ -4,18 +4,21 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
-import type { Live, Plug } from '../../plug.ts';
-import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement } from '../../plug/money.ts';
+import type { Known, Live, Plug, Who } from '../../plug.ts';
+import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
-import { MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
+import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
+import { Opens } from '../phone/opens.ts';
+import { PhoneSureMoney } from '../phone/sure.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
+import { MoneyIn } from './stage-money.tsx';
 import type { RoomProps } from './stage.tsx';
 
 // The picture is drawn on a canvas, and nothing here is about it.
-vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: () => null }));
+vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -63,9 +66,12 @@ test.each([
       money = partial<Money>({
         preview: () => preview,
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', lines: 1 }) })), {
-            older: async () => false,
-          }),
+          Object.assign(
+            live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 1 }) })),
+            {
+              older: async () => false,
+            },
+          ),
         moves: live([move]),
         move: () => just,
         people: live([]),
@@ -101,7 +107,9 @@ test.each([
   },
 );
 
-const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<Place>({ where: 'wallet', read, value })],
+const wallet = (read: Place['read'], value = '0'): readonly Place[] => [
+    partial<Place>({ where: 'wallet', read, value, mayLeave: value, stuck: [], at: 0 }),
+  ],
   unread: readonly Gap[] = [
     partial<Gap>({
       id: 'wallet-Base',
@@ -114,6 +122,33 @@ const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<
   ];
 
 // Catches: "Move" turning into "Add money" by itself because a wallet that couldn't be read counted as an empty one, also after the person chose "Move".
+// Catches: Add showing only the wallet while the list of outside routes hasn't answered (#17392).
+test('adding money distinguishes a slow route list, an unreadable list and no route', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const show = (ways: Money['ways']) => {
+    const plug = partial<Plug>({ money: partial<Money>({ ways }), holdings: live([]), account: live({}) as never });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Form t={partial<Till>({ mode: 'add' })} set={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return box.textContent;
+  };
+  try {
+    expect(show({ read: () => ({ is: 'loading' }), watch: () => () => {} })).toMatch(/Reading the ways to add money/);
+    const unread = { is: 'unknown', why: 'unavailable' } as const;
+    expect(show({ read: () => unread, watch: () => () => {} })).toMatch(/can’t be read/);
+    const old = { is: 'old', value: [], at: 1 } as const;
+    expect(show({ read: () => old, watch: () => () => {} })).toMatch(/Checking the ways to add money/);
+    expect(show(live([]))).toMatch(/No way to add money from outside/);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 test('only a wallet that was read and holds nothing begins with adding money, and never under a hand', () => {
   const box = document.createElement('div');
   let root = createRoot(box);
@@ -126,7 +161,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         statements: live([]),
         years: live([]),
         activity: () =>
-          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0' }) })), {
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
           }),
         places: live(places),
@@ -168,8 +203,150 @@ test('only a wallet that was read and holds nothing begins with adding money, an
 
   anew();
   expect(show(wallet('known', '12'))).toBe('Move');
+  const share = (): string | null | undefined => box.querySelector('.m-keys small')?.textContent;
+  expect(share()).toContain('100.0%, can leave');
+  const over = (): string | null | undefined => box.querySelector('.m-all h2')?.textContent;
+  expect(over()).toBe('All your money');
+  // Catches: "100.0%, can leave" beside the wallet while another place can't be read (seen on the Mac, 25 Dec 2026)
+  show(wallet('known', '12'), unread);
+  expect(box.querySelector('.m-keys b')?.textContent).toBe('$12.00');
+  expect(share()).not.toContain('%');
+  expect(over()).toBe('What could be read');
   expect(show(wallet('known'))).toBe('Move');
   act(() => root.unmount());
+});
+
+// Catches: a form that says only that the wallet is empty, while the money lies in trading (seen on the Mac, 25 Dec 2026); a move that brings
+// the fee too little; one that is offered again while the first is on its way; and one into a wallet that can't pay the network, where it
+// would lie and go nowhere.
+test('a send from an empty wallet offers the move that is missing, and only where it is all that is missing', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    empty = 'Your wallet holds no USDC that can be sent.',
+    box = document.createElement('div'),
+    opened = vi.fn();
+  const none = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false });
+  let arrive = (): void => {};
+  /** Read only once the page stands there already, as after a reload. */
+  const later = <T,>(value: T): Live<T> => {
+    const heard = new Set<() => void>();
+    let now: Known<T> = { is: 'loading' };
+    arrive = () => {
+      now = { is: 'known', value, at: 0 };
+      for (const tell of heard) tell();
+    };
+    return { read: () => now, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  };
+  const onWay = partial<Move>({
+    id: 'm',
+    kind: 'withdraw',
+    amount: '6',
+    fee: '1',
+    arrives: '5',
+    from: { where: 'trading' },
+    startedAt: 0,
+    state: 'moving',
+    now: { where: 'trading', words: 'TEST' },
+    steps: [],
+    needs: null,
+  });
+  const plugOf = ({ dry = null, coming = false, lies = null }: { dry?: string | null; coming?: boolean; lies?: string | null }): Plug => {
+    const way = partial<Way>({ asset: 'USDC', network: 'Test', off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
+      out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '100', fee: '1', dry },
+      pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: lies, fee: '0' },
+      stop = (words: string) => partial<MoneyPreview>({ problems: [{ field: 'amount', words, weight: 'stops' }] }),
+      money = partial<Money>({
+        ways: later(lies ? [out, pays] : [out]),
+        people: live([]),
+        gaps: live([]),
+        activity: () => none,
+        moves: live(coming ? [partial<Move>({ ...onWay, endedAt: null, asset: 'USDC', to: { where: 'wallet' } })] : []),
+        preview: (d) =>
+          d.do === 'send' ? stop(empty) : cmp(d.amount, '100') > 0 ? stop('Less may leave.') : partial<MoneyPreview>({ problems: [] }),
+        review: async () => ({ refused: 'TEST', words: empty }),
+      });
+    return partial<Plug>({
+      money,
+      who: live(partial<Who>({ as: 'person' })),
+      markets: live([]),
+      holdings: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    });
+  };
+  const show = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
+    const root = createRoot(box);
+    opened.mockClear();
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: plugOf(how), open: opened })}>
+          <MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />
+        </HouseIs.Provider>,
+      ),
+    );
+    act(() => arrive());
+    // new words on the button are seen before a press on them counts
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
+    });
+    const go = box.querySelector<HTMLButtonElement>('.m-go')!,
+      said = { typed: box.querySelector<HTMLInputElement>('.m-amount input')?.value, words: box.textContent, go: go.textContent };
+    act(() => go.click());
+    act(() => root.unmount());
+    return said;
+  };
+  /** The same on the phone, where the sentence leads straight to the review. */
+  const phone = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
+    const root = createRoot(box);
+    opened.mockClear();
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: plugOf(how) })}>
+          <Opens.Provider value={opened}>
+            <PhoneSureMoney draft={{ do: 'send', asset: 'USDC', amount, from: 'wallet', to }} at={3} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(box.querySelector('.lead')?.textContent).toBe(empty);
+    });
+    act(() => arrive());
+    const offer = box.querySelector<HTMLButtonElement>('.s-again'),
+      said = { words: box.textContent, go: offer?.textContent };
+    act(() => offer?.click());
+    act(() => root.unmount());
+    return said;
+  };
+  const page = (amount: string) => expect.objectContaining({ k: 'shift', from: 'trading', to: 'wallet', amount });
+
+  const whole = await show('5', {});
+  expect(whole.typed).toBe('5');
+  expect(whole.words).toContain('0x5290');
+  expect(whole.words).toContain(empty);
+  expect(whole.go).toContain('Move $6.00 from trading first');
+  expect(opened).toHaveBeenLastCalledWith('stage', 0, 'first', page('6'), undefined);
+
+  expect((await phone('5', {})).go).toBe('Move $6.00 from trading first');
+  expect(opened).toHaveBeenLastCalledWith(page('6'), 3);
+
+  // only what is missing, to the last digit
+  expect((await show('5.005', { lies: '2' })).go).toContain('Move $4.005 from trading first');
+  expect(opened).toHaveBeenLastCalledWith('stage', 0, 'first', page('4.005'), undefined);
+
+  for (const [amount, how, words] of [
+    ['5', { dry: 'ETH' }, 'Your wallet needs $5.00 and a little ETH on Test first.'],
+    ['5', { coming: true }, 'Money is on its way to your wallet.'],
+    ['100', {}, empty],
+  ] as const) {
+    const held = await show(amount, how);
+    expect(held.words).toContain(words);
+    expect(held.go).toContain('Review');
+    expect(opened).not.toHaveBeenCalled();
+    const there = await phone(amount, how);
+    expect(there.words).toContain(words);
+    expect(there.go).toBeUndefined();
+  }
 });
 
 // Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Draft, Plug, Position, Refused, Reviewed } from '../../../plug';
-import { base, usePlug, useShell } from '../core';
+import { base, usePlug, useShell, val } from '../core';
 import { steady } from './steady';
 
 export type RowHold = { position: Position; share: '0.5' | '1'; signal: AbortSignal; cancel: () => void };
@@ -42,13 +42,15 @@ export function RowExit({ position, share }: { position: Position; share: RowHol
     const controller = new AbortController(),
       signal = controller.signal,
       options = { signal, capture: true };
-    // Start the read-only review immediately so both a quick click and a 300 ms hold skip the initial wait.
-    const prefetched = p.review(draft, 'lasts');
-    void prefetched.catch(() => {});
-    const entry = { key: `${position.market}|${share}`, at: Date.now(), promise: prefetched };
-    warmByPlug.set(p, entry);
+    // Start the read-only review immediately so both a quick click and a 300 ms hold skip the initial wait. Not where it may answer with what became of an
+    // earlier order: that is said only once, and a hand that leaves early wouldn't have seen it.
+    const told = share === '1' ? undefined : p.told?.read(),
+      tells = !!told && !!val(told)?.some((one) => one.reached && one.market === position.market);
+    const entry = tells ? null : { key: `${position.market}|${share}`, at: Date.now(), promise: p.review(draft, 'lasts') };
+    void entry?.promise.catch(() => {});
+    if (entry) warmByPlug.set(p, entry);
     const dropWarm = () => {
-      if (warmByPlug.get(p) === entry) warmByPlug.delete(p);
+      if (entry && warmByPlug.get(p) === entry) warmByPlug.delete(p);
     };
     const cancel = () => controller.abort();
     const abandon = () => {

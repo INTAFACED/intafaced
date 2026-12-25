@@ -3,7 +3,18 @@ import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { testVenue, venueAccount, venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
-import { readyToTrade, fillTicket, openToTrade, review, theTrade, send, answer, windowsAway, expectFront } from './next-front.mjs';
+import {
+  readyToTrade,
+  fillTicket,
+  openToTrade,
+  review,
+  theTrade,
+  send,
+  answer,
+  windowsAway,
+  expectFront,
+  ticketLeverage,
+} from './next-front.mjs';
 const run = nextVenue('daily');
 const market = 'ETH-PERP';
 // Catches a definite venue refusal presented as lost, retried automatically or answered by a generic message.
@@ -23,14 +34,14 @@ test('J-derivatives-29 #10 the daily action limit names the refusal and consumes
   try {
     // This permission is first needed on a waiting order. Finish it before putting the account at the limit.
     await fillTicket(page, { market, side: 'long', price: '2900', size: '0.1', stop: '2800' });
-    await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+    await ticketLeverage(page, '5');
     await readyToTrade(page);
     await set('unified', 50000);
     const mode = await read('/account-mode');
     expect(mode).toMatchObject({ mode: 'unified', actions: { dailyLimit: 50000, usedToday: 50000 } });
     const initial = await read('/balances');
     await fillTicket(page, { market, side: 'long', price: '2900', size: '0.1', stop: '2800' });
-    await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+    await ticketLeverage(page, '5');
     const act = theTrade(page);
     const seen = await review(act);
     expect(seen.sends, seen.words).toBe(true);

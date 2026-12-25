@@ -64,6 +64,23 @@ const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where a
 export const hasLeft = (m: Move): boolean =>
   m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
+/** The exchange keeps its quote even on a failed withdrawal. A wallet can still have paid the network separately. */
+type MoveAmount = readonly [name: string, value: string | null, arrival?: true];
+export function moveAmounts(m: Move): MoveAmount[] {
+  const facts: MoveAmount[] = [];
+  if (m.state === 'came back' || m.state === 'stopped') {
+    facts.push(['Amount', sumIn(m.asset, m.amount)]);
+    if (m.also) facts.push(['Fee', sumIn(m.also.asset, m.also.amount)]);
+    else if (m.from.where === 'trading' && m.now.where === 'trading') facts.push(['Fee', 'None']);
+    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', 'The network’s own']);
+    return facts;
+  }
+  if (m.from.where !== 'outside') facts.push([hasLeft(m) ? 'Left' : 'Leaves', sumIn(m.asset, m.amount)], ['Fee', feeOf(m)]);
+  const name = m.state === 'arrived' ? 'Arrived' : m.state === 'not credited' ? 'Credited' : 'Arrives';
+  facts.push([name, m.arrives === null ? null : sumIn(m.asset, m.arrives), true]);
+  return facts;
+}
+
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
     to = endWords(m.to),

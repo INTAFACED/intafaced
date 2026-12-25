@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
+import { tradeHistory } from '../../base/ended.ts';
 import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
@@ -43,7 +44,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
   // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
-  const history = now.is !== 'known' ? 'checking' : now.value.trades.length || now.value.untold.length ? 'some' : 'none',
+  const history = tradeHistory(now),
     fresh = history === 'none' && !!days && days.every((d) => isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
@@ -57,8 +58,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
       list = (trades ?? []).filter((t) => t.closedAt >= from && t.closedAt < to),
       by = new Map<string, Trade[]>();
-    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt))
-      by.set(keyDay(t.closedAt), [...(by.get(keyDay(t.closedAt)) ?? []), t]);
+    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt)) {
+      const k = keyDay(t.closedAt);
+      const bucket = by.get(k);
+      if (bucket) bucket.push(t);
+      else by.set(k, [t]);
+    }
     return {
       from,
       to,

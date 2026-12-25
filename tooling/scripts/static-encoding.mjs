@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
 const brotli = promisify(zlib.brotliCompress);
+const unpack = promisify(zlib.brotliDecompress);
 const gzip = promisify(zlib.gzip);
 
 const TEXT = new Set(['.js', '.mjs', '.css', '.json', '.svg', '.txt', '.html', '.webmanifest', '.wasm']);
@@ -12,6 +13,40 @@ const MIN_BYTES = 1024;
 const BROTLI_STATIC = 5;
 const GZIP_STATIC = 6;
 const DEFAULT_MAX_CACHE_BYTES = 16 * 1024 * 1024;
+const LARGE_SCRIPT = 64 * 1024;
+
+/** The runner packs the large scripts once, alongside the originals in the beta build. */
+export async function packScripts(dir) {
+  const scripts = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.js'));
+  const packed = await Promise.allSettled(
+    scripts.map(async ({ name }) => {
+      const file = path.join(dir, name);
+      if (fs.statSync(file).size < LARGE_SCRIPT) return;
+      const raw = fs.readFileSync(file);
+      const body = await brotli(raw, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length },
+      });
+      if (body.length >= raw.length) return;
+      fs.writeFileSync(`${file}.br`, body);
+      return true;
+    }),
+  );
+  return packed.filter((one) => one.status === 'fulfilled' && one.value).length;
+}
+
+/** Only a byte-for-byte match may replace the normal encoding, even after a partial build swap. */
+async function packedScript(file, raw) {
+  try {
+    const copy = `${file}.br`;
+    const stat = fs.lstatSync(copy, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size >= raw.length) return null;
+    const body = fs.readFileSync(copy);
+    const { engine, buffer } = await unpack(body, { info: true, maxOutputLength: raw.length });
+    return engine.bytesWritten === body.length && buffer.equals(raw) ? body : null;
+  } catch {
+    return null;
+  }
+}
 
 function compressible(file, size) {
   return TEXT.has(path.extname(file).toLowerCase()) && size >= MIN_BYTES;
@@ -64,12 +99,18 @@ export function encodedFiles({ maxCacheBytes = DEFAULT_MAX_CACHE_BYTES } = {}) {
   const kept = new Map();
   let cachedBytes = 0;
 
-  const encode = (body, encoding) =>
-    encoding === 'br'
+  const encode = async (file, encoding) => {
+    const body = fs.readFileSync(file);
+    if (encoding === 'br' && body.length >= LARGE_SCRIPT && file.endsWith('.js')) {
+      const packed = await packedScript(file, body);
+      if (packed) return packed;
+    }
+    return encoding === 'br'
       ? brotli(body, {
           params: { [zlib.constants.BROTLI_PARAM_QUALITY]: BROTLI_STATIC, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
         })
       : gzip(body, { level: GZIP_STATIC });
+  };
 
   const drop = (key) => {
     const prev = kept.get(key);
@@ -101,7 +142,7 @@ export function encodedFiles({ maxCacheBytes = DEFAULT_MAX_CACHE_BYTES } = {}) {
       kept.set(key, entry);
     } else {
       drop(key);
-      entry = { sig, body: encode(fs.readFileSync(file), encoding), bytes: 0 };
+      entry = { sig, body: encode(file, encoding), bytes: 0 };
       kept.set(key, entry);
       entry.body.then(
         (buf) => {
