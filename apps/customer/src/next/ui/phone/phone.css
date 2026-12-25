@@ -3750,6 +3750,9 @@ body {
   backdrop-filter: none;
   background: rgb(var(--g2));
 }
+.ph:has(.page[data-stalled]) .sh[data-page='exit'] button.go {
+  pointer-events: none;
+}
 .ph:has(.page[data-stalled]) .lensed {
   display: none;
 }
