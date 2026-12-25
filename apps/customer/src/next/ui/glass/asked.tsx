@@ -94,15 +94,18 @@ export function useAskedTime(plug: Plug, text: string): Known<unknown> {
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
   // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
-  const source = made
-    ? plug.change(made, 'everything')
-    : paid
-      ? feesOver(plug, paid)
-      : asksToWalk(t)
-        ? (plug.walkAway ?? plug.leaving)
-        : /\bif\b/i.test(t)
-          ? plug.money?.gaps
-          : undefined;
+  const source =
+    !made && !paid && /\balerts?\b/i.test(t)
+      ? plug.daily?.alerts
+      : made
+        ? plug.change(made, 'everything')
+        : paid
+          ? feesOver(plug, paid)
+          : asksToWalk(t)
+            ? (plug.walkAway ?? plug.leaving)
+            : /\bif\b/i.test(t)
+              ? plug.money?.gaps
+              : undefined;
   return useLive<unknown>(source ?? NEVER);
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
