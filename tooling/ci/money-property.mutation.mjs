@@ -10,6 +10,7 @@ const PKG = join(ROOT, 'packages', 'ledger-client');
 const SRC = join(PKG, 'src', 'money.ts');
 const SUITE = 'src/money.property.test.ts';
 const SUITE_IMPORT = /from\s+(['"])\.\/money(?:\.js|\.ts)?\1/g;
+const PRECISION_ERROR = 'throw new MoneyError(`Amount "${input}" has ${frac.length} decimal places; the ledger carries ${DECIMALS}`);';
 
 const MUTANTS = [
   {
@@ -50,9 +51,15 @@ const MUTANTS = [
   },
   {
     name: 'parseAmount: over-precision truncated instead of refused',
+    guards: 'surplus digits must never disappear silently',
+    find: PRECISION_ERROR,
+    replace: 'return parseScaled(text.slice(0, dot + 1 + DECIMALS));',
+  },
+  {
+    name: 'parseAmount: over-precision throws the wrong error',
     guards: 'MoneyError specifically, not merely "something threw"',
-    find: 'throw new MoneyError(`Amount "${input}" has ${frac.length} decimal places; the ledger carries ${DECIMALS}`);',
-    replace: 'frac = frac.slice(0, DECIMALS);',
+    find: PRECISION_ERROR,
+    replace: 'throw new TypeError("over-precision");',
   },
 ];
 
