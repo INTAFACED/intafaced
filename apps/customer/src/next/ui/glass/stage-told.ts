@@ -3,6 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { carried } from '../../base/carried.ts';
+import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
@@ -18,7 +19,7 @@ import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { isLeft } from '../columns/left.ts';
-import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { countedOf, ifAll, readNow } from '../sheet/rows.ts';
 import { onTheWay, ownAt } from './sums.tsx';
@@ -755,16 +756,12 @@ function walkAway(plug: Plug, t: string): Asked | null {
   if (!l) return no;
   const w = l.walk;
   if (!w) return read('Your account is still being read', [l.words], next, MINE);
-  const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null;
+  const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null,
+    to = fix && leadsTo(plug, fix.market, fix);
   return read(
     w.words,
     [w.line],
-    fix
-      ? [
-          `Set a stop for ${baseOf(plug, fix.market)}`,
-          { k: 'exit', id: idOf(plug, fix.market), market: fix.market, what: 'stop', at: fix.stop as Dec },
-        ]
-      : next,
+    fix ? [to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a stop for ${baseOf(plug, fix.market)}`, to!.page] : next,
     'For the next 24 hours, from your own account as it is now.',
   );
 }
@@ -825,8 +822,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? (Number(p.stop.trigger) - toPixel(p.mark)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1)
           : null,
     /** Its stop closes all of it. `partly`: only a part, or nothing because it is closed by force before that, so no sum counts it as safe. */ held =
-      all.filter((p) => p.stop && p.stop.covers === undefined),
-    partly = all.filter((p) => p.stop?.covers !== undefined),
+      all.filter((p) => coverOf(p).is === 'whole'),
+    partly = all.filter((p) => /part|late/.test(coverOf(p).is)),
     /** No stop, and that was read. `dark`: its stop couldn't be read, so nobody says it has none. */
     bare = all.filter(isWithout),
     dark = all.filter((p) => !p.stop && !p.fired && p.guardsRead !== 'known'),
@@ -846,6 +843,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
   const unsure = all.length ? null : notSure('trades', plug.positions);
   if (unsure) return unsure;
+  /** The first of which one press covers the rest. */
+  const rest = partly.map((p) => ({ market: p.market, draft: coverAll(p) })).find((x) => x.draft);
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
@@ -866,7 +865,10 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...firing.map(({ p, goes }): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}, its stop fired`, text: goes, good: false })),
       ...partly.map((p): Line => ({
         words: `${baseOf(plug, p.market)} ${p.side}`,
-        text: cmp(p.stop!.covers!, '0') > 0 ? `its stop closes only ${pct(p.stop!.covers!, 0, false)}` : 'closed by force before its stop',
+        text: ((c) =>
+          c.is === 'part' ? `${openPart(c, p.size, baseOf(plug, p.market), many)} has no stop` : 'closed by force before its stop')(
+          coverOf(p),
+        ),
         good: false,
       })),
       // a price can fall to nothing and no further, and rise without end
@@ -928,7 +930,9 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             what: 'stop',
           },
         ]
-      : ['What comes next', { k: 'next' }],
+      : rest
+        ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
+        : ['What comes next', { k: 'next' }],
     `Counted from the price of now${held.length && held.every((p) => atStops.has(p.market)) ? ', with the fee of leaving' : ''}. In a fast market a stop can fill a little worse.`,
   );
 }

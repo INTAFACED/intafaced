@@ -83,6 +83,17 @@ describe('what stands open', () => {
     expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
+  // Catches: "Your BTC short has a stop" over a trade of which almost everything has none (seen on the beta).
+  it('says of a stop for a part how much of the trade it covers, and leads to covering the rest', () => {
+    const stop = { orderId: '1', trigger: '52000', result: null, open: null, covers: '0.05', bare: '1.9' };
+    const [first] = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop }] }));
+    expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop, at 52,000.']);
+    expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
+    expect(first?.figures[0]).toMatchObject({ name: 'Without a stop', amount: '85500' });
+    const { orderId, trigger, result, open: made } = stop;
+    const whole = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop: { orderId, trigger, result, open: made } }] }));
+    expect(whole.some((one) => one.id === 'part stop')).toBe(false);
+  });
   // Catches: an account that opens with the $5 a tiny trade can cost, and is silent about the large one. A margin that is shared takes the others along.
   it('puts a trade that can cost only its own small margin after what the large ones can cost', () => {
     const large = { ...short, value: '90000' } as Position;

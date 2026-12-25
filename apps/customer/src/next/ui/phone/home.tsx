@@ -1,3 +1,4 @@
+import { isPart } from '../../base/cover.ts';
 import { whyFirst } from '../../base/who.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
@@ -856,6 +857,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             cash(x.profit),
             pct(x.share, 1),
             x.stop?.trigger ?? '',
+            x.stop?.covers ?? '',
             x.fired ? 'fired' : (x.guardsRead ?? ''),
           ].join('|'),
         )
@@ -907,7 +909,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   return (
     <Swipe
       acts={[
-        [p.stop ? 'Stop' : 'Set stop', { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' }, isWithout(p) ? 'warn' : ''],
+        [
+          p.stop ? 'Stop' : 'Set stop',
+          { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
+          isWithout(p) || isPart(p) ? 'warn' : '',
+        ],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],
       ]}

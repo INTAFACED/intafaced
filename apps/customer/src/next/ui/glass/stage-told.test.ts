@@ -211,7 +211,12 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
-  expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
+  expect(asked(partly, risk, false)?.lines[0]?.text).toBe('0.6 of 1 BTC has no stop');
+  // Catches: an answer that names the hole and leads somewhere else than to what fills it.
+  expect(asked(partly, risk, false)?.page).toEqual([
+    'Cover all of BTC',
+    { k: 'sure', draft: { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' } },
+  ]);
   // Catches: "Your BTC long has no stop" while the exchange still sells the rest of the stop that fired.
   const fired: Position = {
     ...trade('BTC-PERP', 'long', null),

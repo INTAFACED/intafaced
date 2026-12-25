@@ -45,6 +45,7 @@ const long = (market: string, more: Partial<Position> = {}) =>
   partial<Position>({
     market,
     side: 'long',
+    size: '1',
     leverage: '5',
     profit: '-3',
     stop: null,
@@ -118,7 +119,7 @@ describe('questions about the own account', () => {
     expect(told('are my positions protected?')).toMatchObject({
       title: 'Not fully protected: BTC, ETH',
       lines: [
-        { words: 'BTC long, stop at $90', text: 'Covers 10.9%', bad: true },
+        { words: 'BTC long, stop at $90', text: '0.89001 of 1 BTC has no stop', bad: true },
         { text: 'Liquidation comes first', bad: true },
         { amount: '-5' },
       ],

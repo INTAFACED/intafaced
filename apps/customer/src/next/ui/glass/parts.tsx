@@ -1,4 +1,5 @@
 /** The small pieces of the glass: a switch whose lens flows to what is chosen, a drawn line, a trade on its way from stop to target. */
+import { coverOf, shareCovered } from '../../base/cover.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
@@ -149,6 +150,17 @@ function alike(a: string, b: string): boolean {
       S && T ? Math.abs(T - S) : Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02) * 2;
   return Math.abs(now - was) < far * 0.0025 && now > e === was > e;
 }
+/** What the left end says of it: how its stops were read, and "part 6%" where they close only that much. */
+function saidOf(p: Position): string {
+  const c = coverOf(p);
+  return c.is === 'part'
+    ? `part ${shareCovered(c, p.size)}`
+    : c.is === 'late'
+      ? 'part Late,'
+      : c.is === 'fired'
+        ? 'fired'
+        : (p.guardsRead ?? '');
+}
 /** A trade between the two prices that end it. The bead is the price of now, or of the moment the line stands at; the notch is where they got in. */
 export const Track = memo(function Track({
   id,
@@ -164,17 +176,7 @@ export const Track = memo(function Track({
     m = useMarket(id),
     k = usePart(plug.positions, (all) => {
       const p = all.find((x) => x.market === id),
-        next = p
-          ? [
-              p.side,
-              p.entry,
-              p.mark,
-              p.stop?.trigger ?? '',
-              p.target?.trigger ?? '',
-              !p.stop && p.fired ? 'fired' : (p.guardsRead ?? ''),
-              p.size,
-            ].join('|')
-          : '';
+        next = p ? [p.side, p.entry, p.mark, p.stop?.trigger ?? '', p.target?.trigger ?? '', saidOf(p), p.size].join('|') : '';
       return alike(held.current, next) ? held.current : (held.current = next);
     });
   const then = useAt((t) => {
@@ -190,7 +192,16 @@ export const Track = memo(function Track({
         ? [would.side, px, px, would.stop ?? '', would.target ?? '', '', would.size].join('|')
         : ''
       : would && now_
-        ? [would.side, p_[1], p_[2], would.stop ?? '', would.target ?? '', p_[5], p_[6]].join('|')
+        ? [
+            would.side,
+            p_[1],
+            p_[2],
+            would.stop ?? '',
+            would.target ?? '',
+            // a stop that is typed is for all of it
+            p_[5]?.startsWith('part') && (would.stop !== p_[3] || would.size !== p_[6]) ? 'known' : p_[5],
+            p_[6],
+          ].join('|')
         : now_;
   if (!s) return null;
   const [side, entry, mark, stop, target, read, size] = s.split('|') as [Position['side'], Dec, Dec, Dec, Dec, string, Dec];
@@ -200,6 +211,8 @@ export const Track = memo(function Track({
     S = Number(stop) || null,
     T = Number(target) || null,
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
+  /** Its stop closes only this much of it, or comes after the liquidation. */
+  const part = read.startsWith('part ') ? read.slice(5) : '';
   const a = S ?? now - up * reach,
     b = T ?? now + up * reach,
     at = (v: number): number => Math.max(0, Math.min(100, ((v - a) / (b - a || 1)) * 100)),
@@ -211,12 +224,18 @@ export const Track = memo(function Track({
     xe = at(e);
   return (
     <span className={`track${then || projected ? ' moved' : ''}${away ? ' away' : ''}`} title={`In at ${priced(m, entry)}`}>
-      <i className={`rail${S ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
+      <i className={`rail${S && !part ? '' : ' open-l'}${T ? '' : ' open-r'}`} />
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
-      <small className={S ? '' : 'warn'}>
-        {S ? priced(m, stop) : read === 'unknown' || read === 'old' ? 'Stop not known' : read === 'fired' ? 'Stop fired' : 'No stop'}
+      <small className={S && !part ? '' : 'warn'}>
+        {S
+          ? `${part ? `${part} at ` : ''}${priced(m, stop)}`
+          : read === 'unknown' || read === 'old'
+            ? 'Stop not known'
+            : read === 'fired'
+              ? 'Stop fired'
+              : 'No stop'}
       </small>
       <small>{T ? priced(m, target) : read === 'unknown' || read === 'old' ? 'Target not known' : 'No target'}</small>
     </span>

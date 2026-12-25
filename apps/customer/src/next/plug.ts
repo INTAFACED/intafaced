@@ -168,6 +168,8 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
+  /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
+  bare?: Dec;
 }
 /**
  * Every stop and target that belongs to a position, also the ones that don't protect it yet. Only `armed` protects.

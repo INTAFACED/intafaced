@@ -1,4 +1,5 @@
 /** One trade on the Mac: its picture at the left, and at the right everything that happened to it, from the press on. The same address while it is on its way, open and over. */
+import { coverAll } from '../../base/cover.ts';
 import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
@@ -97,6 +98,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
     go = useGo(),
     house = useContext(HouseIs),
     coin = coinOf(house.plug, market),
+    all = p ? coverAll(p) : null,
     name = coin.k === 'coin' ? coin.id : b;
   if (!d) return <Why what="This trade" of={[t.live]} />;
   const act = (w: string, press: () => void): JSX.Element => (
@@ -110,6 +112,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
         <nav className="s-do" aria-label="What you can do">
           {act('Close half', () => go({ k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }))}
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
+          {all ? act('Cover all of it', () => go({ k: 'sure', draft: all })) : null}
           {act(p.stop ? 'Move stop' : 'Set stop', () => go({ k: 'exit', id: name, market, what: 'stop' }))}
           {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
