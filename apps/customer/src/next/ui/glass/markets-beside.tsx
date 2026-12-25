@@ -4,6 +4,7 @@ import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
 import { Moved, hour, pct, tone, useSize } from '../columns/kit.tsx';
 
 const LEFT = 22,
+  /** The figures of the scale stand before the lines begin. */ BEGIN = LEFT + 54,
   /** The names stand here, behind the end of their lines. */ RIGHT = 148,
   HEAD = 34,
   FOOT = 24,
@@ -35,7 +36,7 @@ export function layBeside(ways: readonly Way[], w: number, h: number, now: numbe
     far = Math.max(0.0005, ...all) - Math.min(-0.0005, ...all),
     hi = Math.max(0.0005, ...all) + far * 0.05,
     lo = Math.min(-0.0005, ...all) - far * 0.05,
-    X = (t: number): number => LEFT + Math.min(1, Math.max(0, t)) * (right - LEFT),
+    X = (t: number): number => BEGIN + Math.min(1, Math.max(0, t)) * (right - BEGIN),
     Y = (v: number): number => HEAD + ((hi - v) / (hi - lo)) * (base - HEAD);
   const lines: Lying[] = ways
     .filter((x) => x.path.length > 1)
@@ -57,6 +58,7 @@ export function layBeside(ways: readonly Way[], w: number, h: number, now: numbe
   for (let i = 1; i < lines.length; i++) lines[i]!.say = Math.max(lines[i]!.say, lines[i - 1]!.say + TALL);
   for (let i = lines.length - 1, under = base; i >= 0; i--, under -= TALL) lines[i]!.say = Math.min(lines[i]!.say, under);
   const step = [0.001, 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find((s) => (hi - lo) / s <= 5) ?? 1,
+    places = step >= 0.01 ? 0 : step === 0.0025 ? 2 : 1,
     levels: { v: number; y: number }[] = [];
   for (let n = Math.ceil(lo / step); n * step <= hi; n++) levels.push({ v: n * step, y: Y(n * step) });
   const hours: { at: number; x: number }[] = [],
@@ -65,9 +67,9 @@ export function layBeside(ways: readonly Way[], w: number, h: number, now: numbe
   for (let at = from.getTime(); at < now; at += 3_600_000)
     if (new Date(at).getHours() % 6 === 0) {
       const x = X(1 - (now - at) / DAY);
-      if (at > now - DAY && x > LEFT + 14 && x < right - 14) hours.push({ at, x });
+      if (at > now - DAY && x > BEGIN + 14 && x < right - 14) hours.push({ at, x });
     }
-  return { lines, levels, hours, base, right };
+  return { lines, levels, places, hours, base, right };
 }
 
 export const Beside = memo(function Beside({
@@ -122,7 +124,7 @@ export const Beside = memo(function Beside({
           <div aria-hidden>
             {laid.levels.map((l) => (
               <span key={l.v} className={`level${Math.abs(l.v) < 1e-9 ? ' none' : ''}`} style={{ top: l.y, width: laid.right - LEFT }}>
-                <b>{Math.abs(l.v) < 1e-9 ? 'a day ago' : pct(String(l.v), Math.abs(l.v * 100) % 1 > 0.001 ? 2 : 0)}</b>
+                <b>{Math.abs(l.v) < 1e-9 ? 'a day ago' : pct(String(l.v), laid.places)}</b>
               </span>
             ))}
             {laid.hours.map((x) => (
