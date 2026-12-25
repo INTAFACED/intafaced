@@ -620,6 +620,9 @@ jobs:
           retention-days: 7
           compression-level: 1
 
+      - name: Deliberate failure after a complete report
+        if: github.job == 'early'
+        run: exit 23
       - name: Stack logs on failure
         if: always()
         env:
