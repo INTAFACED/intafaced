@@ -268,6 +268,7 @@ const typed: SayDeps = {
   orders: account.orders,
   holdings: money.holdings,
   watchlist,
+  trades,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();

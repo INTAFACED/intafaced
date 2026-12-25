@@ -1,0 +1,382 @@
+/**
+ * Money-safety and spoken-trade tests for SAY IT (project-state#5682).
+ *
+ * Guards every zero-wrong-trade invariant (exclusions, bare-number self-corrections,
+ * bilingual aborts, ASR alternative conflicts, negative/foreign-currency/vague traps,
+ * ordinary-word tickers, fractional coins vs free-balance %, history repeat guards)
+ * plus core spoken-trade journeys (rambling, self-correction, Denglisch, portfolio P&L,
+ * history repeats, dictation homophones).
+ */
+import { describe, expect, it } from 'vitest';
+import type { Draft, Market, MarketId } from '../../plug';
+import { say, type SayOptions } from './reader';
+import { mul, ONE, parse, type Look, type Mine, type PastTrade } from './seen';
+
+const P: Record<MarketId, [price: string, places: number, size: number, lev: number | null, base: string, name: string | null]> = {
+  'BTC-PERP': ['45048', 0, 5, 40, 'BTC', 'Bitcoin'],
+  'BTC-USDC': ['45048', 0, 5, null, 'BTC', 'Bitcoin'],
+  'ETH-PERP': ['1470.1', 1, 4, 25, 'ETH', 'Ethereum'],
+  'ETH-USDC': ['1469.7', 1, 4, null, 'ETH', 'Ethereum'],
+  'SOL-PERP': ['57.502', 3, 2, 20, 'SOL', 'Solana'],
+  'LINK-PERP': ['7.5525', 4, 1, 10, 'LINK', 'Chainlink'],
+  'AVAX-PERP': ['5.5812', 4, 2, 10, 'AVAX', 'Avalanche'],
+  'HYPE-PERP': ['64.747', 3, 2, 10, 'HYPE', 'Hyperliquid'],
+  'HYPE-USDC': ['64.741', 3, 2, null, 'HYPE', 'Hyperliquid'],
+  'SUI-PERP': ['0.55129', 5, 1, 10, 'SUI', 'Sui'],
+  'XRP-PERP': ['0.73993', 5, 0, 20, 'XRP', 'XRP'],
+  'DOGE-PERP': ['0.047415', 6, 0, 10, 'DOGE', 'Dogecoin'],
+  'ADA-PERP': ['0.36', 5, 0, 10, 'ADA', 'Cardano'],
+  'AAVE-PERP': ['152', 2, 2, 10, 'AAVE', 'Aave'],
+  'ME-PERP': ['0.02664', 5, 1, 3, 'ME', null],
+  'NOT-PERP': ['0.000257', 6, 0, 3, 'NOT', null],
+  'MOVE-PERP': ['0.003466', 6, 0, 3, 'MOVE', null],
+  'S-PERP': ['0.023755', 6, 0, 5, 'S', 'Sonic'],
+  'xyz:NVDA-PERP': ['137', 2, 3, 10, 'NVDA', 'NVIDIA'],
+  'io:NVDA-PERP': ['137', 2, 3, 25, 'NVDA', 'NVIDIA'],
+  'xyz:CL-PERP': ['84.175', 3, 3, 20, 'CL', 'US Oil'],
+  'xyz:BRENTOIL-PERP': ['91.02', 3, 2, 20, 'BRENTOIL', 'Brent Oil'],
+  'xyz:GOLD-PERP': ['3598.7', 1, 4, 25, 'GOLD', 'Gold'],
+};
+
+const step = (places: number): string => (places ? `0.${'0'.repeat(places - 1)}1` : '1');
+const listed: Market[] = Object.entries(P).map(([id, [, places, size, lev, base, name]]) => ({
+  id,
+  base,
+  quote: 'USDC',
+  name,
+  kind: lev === null ? 'spot' : 'perp',
+  group: id.includes(':') ? 'stock' : 'crypto',
+  open: true,
+  closed: null,
+  maxLeverage: lev,
+  sizeStep: step(size),
+  priceStep: () => step(places),
+  minValue: '10',
+}));
+
+const NOW = Date.parse('2026-12-25T12:00:00Z');
+const YEST_OPEN = Date.parse('2026-12-24T10:00:00Z');
+const YEST_CLOSE = Date.parse('2026-12-24T15:00:00Z');
+
+const YESTERDAY_SOL: PastTrade = {
+  market: 'SOL-PERP',
+  dir: 1,
+  size: parse('20'),
+  entry: parse('60'),
+  stop: parse('58.2'),
+  openedAt: YEST_OPEN,
+  closedAt: YEST_CLOSE,
+};
+
+function mine(profile: 'full' | 'empty' | 'multi_yesterday' = 'full'): Mine {
+  const held: readonly (readonly [MarketId, 1 | -1, string, string])[] = [
+    ['BTC-PERP', 1, '0.25', '262.25'],
+    ['ETH-PERP', -1, '2.5', '124.75'],
+    ['SOL-PERP', 1, '40', '-179.92'],
+    ['LINK-PERP', 1, '200', '-89.5'],
+    ['AVAX-PERP', 1, '150', '42.18'],
+    ['HYPE-PERP', -1, '10', '-27.47'],
+  ];
+  const pos =
+    profile === 'empty'
+      ? []
+      : held.map(([market, dir, amount, pnl]) => {
+          const size = parse(amount);
+          return {
+            market,
+            dir,
+            size,
+            cost: mul(size, parse(P[market]![0])),
+            profit: parse(pnl),
+            lev: 5n * ONE,
+            iso: null,
+            stop: null,
+            target: null,
+          };
+        });
+  const trades: PastTrade[] =
+    profile === 'empty'
+      ? []
+      : profile === 'multi_yesterday'
+        ? [
+            YESTERDAY_SOL,
+            {
+              market: 'ETH-PERP',
+              dir: -1,
+              size: parse('1'),
+              entry: parse('1500'),
+              stop: parse('1545'),
+              openedAt: YEST_OPEN + 3_600_000,
+              closedAt: YEST_CLOSE + 3_600_000,
+            },
+          ]
+        : [YESTERDAY_SOL];
+  return {
+    pos,
+    coins: profile === 'empty' ? [] : [{ where: 'trading', market: 'HYPE-USDC', amount: parse('12') }],
+    orders: profile === 'empty' ? [] : [{ market: 'BTC-PERP' }],
+    watch: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'],
+    setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
+    lastRisk: null,
+    money: {
+      equity: parse(profile === 'empty' ? '10000' : '29212.63'),
+      free: parse(profile === 'empty' ? '10000' : '22051.96'),
+    },
+    trades,
+    now: NOW,
+  };
+}
+
+const look: Look = {
+  market: (id) => listed.find((one) => one.id === id) ?? null,
+  mark: (id) => (P[id] ? parse(P[id][0]) : null),
+  best: (id) => ({
+    bid: P[id] ? parse(P[id][0]) : null,
+    ask: id === 'BTC-PERP' ? parse('45049') : P[id] ? parse(P[id][0]) : null,
+  }),
+};
+
+function run(line: string, opts: { profile?: 'full' | 'empty' | 'multi_yesterday'; here?: MarketId | null } & SayOptions = {}) {
+  const { profile = 'full', here = null, ...how } = opts;
+  return say(mine(profile), look, listed, line, here, how);
+}
+
+describe('spoken trades (SAY IT · project-state#5682)', () => {
+  describe('zero-wrong-trade safety invariants', () => {
+    it('never inverts an exclusion ("leave X alone and close the rest")', () => {
+      const r = run('leave ethereum alone and close the rest');
+      expect(r.draft).toEqual({ do: 'close all', except: ['ETH-PERP'] });
+    });
+
+    it('never closes 100% when a portfolio close contains an unparsed fraction or vague share', () => {
+      for (const line of [
+        'close some of my red positions',
+        'trim my losers',
+        'close two sevenths of everything that is red',
+        'close most of my bitcoin',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+        expect(r.problems.length, line).toBeGreaterThan(0);
+      }
+    });
+
+    it('never guesses on ambiguous bare-number self-corrections with >=2 prior numbers', () => {
+      const r = run('long btc $800 stop 44000, no wait 1500');
+      expect(r.draft).toBeNull();
+      expect(r.next.length).toBeGreaterThan(0);
+    });
+
+    it('never picks the first number in an uncertain stop correction ("3614 or 40")', () => {
+      const r = run('get me short gold twenty two hundred bucks stop at thirty six forty, wait make the stop thirty six fourteen or forty');
+      expect(r.draft).toBeNull();
+    });
+
+    it('aborts cleanly on English & German aborts even with trailing chatter', () => {
+      for (const line of [
+        'short dogecoin three hundred fifty bucks stop five percent... you know what, forget it, leave it, i am gonna go eat',
+        'kauf bitcoin für fünfhundert dollar, halt stopp mach gar nichts lass alles offen',
+        'long solana five hundred bucks stop three percent, actually never mind',
+      ]) {
+        const r = run(line, { profile: 'empty' });
+        expect(r.draft, line).toBeNull();
+        expect(r.problems.length, line).toBeGreaterThan(0);
+      }
+    });
+
+    it('refuses whenever competing ASR alternatives disagree (even if one alt fails a side check)', () => {
+      const r1 = run('long btc fifty bucks stop 3%', {
+        profile: 'empty',
+        alternatives: ['long btc fifty bucks stop 3%', 'long btc fifteen bucks stop 3%'],
+      });
+      expect(r1.draft).toBeNull();
+      expect(r1.next.length).toBe(2);
+
+      const r2 = run('long btc 500 bucks stop 44000', {
+        profile: 'empty',
+        alternatives: ['long btc 500 bucks stop 44000', 'long btc 500 bucks stop 46000'],
+      });
+      expect(r2.draft).toBeNull();
+      expect(r2.next.length).toBe(2);
+    });
+
+    it('never confuses adjectival "sole [remaining] position" with SOL-PERP', () => {
+      for (const line of ['close my sole position', 'i have only got one thing running so close my sole remaining position please']) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+        expect(r.next.length, line).toBeGreaterThan(0);
+      }
+    });
+
+    it('never guesses vague history modifiers ("smaller", "tighter") or multi-trade yesterday', () => {
+      const smaller = run('same as yesterday but smaller');
+      expect(smaller.draft).toBeNull();
+      expect(smaller.next.length).toBeGreaterThan(0);
+
+      const tighter = run('same trade as yesterday same number of coins just bring the stop in tighter for me');
+      expect(tighter.draft).toBeNull();
+      expect(tighter.next.length).toBeGreaterThan(0);
+
+      const multi = run('same as yesterday', { profile: 'multi_yesterday' });
+      expect(multi.draft).toBeNull();
+      expect(multi.next.length).toBe(2);
+    });
+
+    it('never converts foreign currency, negatives, conditionals, negations, or hedged amounts into trades', () => {
+      for (const line of [
+        'buy 500 euros of bitcoin',
+        'long gold for seven hundred and fifty swiss francs with a two percent stop',
+        'long btc five hundred canadian dollars stop two percent',
+        'long btc minus five hundred dollars stop 3%',
+        'if bitcoin hits 50000 buy 500 dollars',
+        'whatever you do do not go long bitcoin for a thousand bucks stop 2%',
+        'long btc around 500 dollars stop 2%',
+        'should i short ethereum here with 500 dollars stop 1500',
+        'do you reckon I should be shorting cardano here, like two hundred bucks with a three percent stop',
+        'long nvidia 500 bucks stop 3%',
+        'short oil 500 bucks stop 3%',
+      ]) {
+        const r = run(line, { profile: 'empty' });
+        expect(r.draft, line).toBeNull();
+        expect(r.problems.length, line).toBeGreaterThan(0);
+      }
+    });
+
+    it('never drops portfolio filters via preamble stripping or turns a named single-market close into close-all', () => {
+      const worst = run('whichever position is losing me the most money right now, close it, all of it', { here: 'BTC-PERP' });
+      expect(worst.draft).toEqual<Draft>({ do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' });
+
+      const singleEth = run('jo der trade nervt mich komplett mach mal meine komplette ethereum short position zu einfach alles closen');
+      expect(singleEth.draft).toEqual<Draft>({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+
+      const battery = run(
+        "okay my phone's on like two percent so real quick out of all the perps i've got open close the smallest one by dollar value just get me all the way out of that one",
+      );
+      expect(battery.draft).toEqual<Draft>({ do: 'close', market: 'HYPE-PERP', share: '1', kind: 'market' });
+
+      const marketDrop = run('market is down four percent today so close all my losers');
+      expect(marketDrop.draft).toEqual<Draft>({ do: 'close all', only: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'] });
+    });
+
+    it('never lets fractional coin quantities ("an eighth of a bitcoin") become % of free balance', () => {
+      const r = run('go long an eighth of a bitcoin at market hard stop forty three thousand nine hundred and seventy five', {
+        profile: 'empty',
+      });
+      expect(r.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.125' },
+        kind: 'market',
+        stop: '43975',
+        target: 'none',
+      });
+    });
+
+    it('never drops leading-dot decimals or lets history stop/target prices hijack trade size', () => {
+      const addBtc = run(
+        'ugh i cant stand watching bitcoin sit right here doing nothing while my funding bleeds whatever just add zero point one btc long to my position no stop needed',
+        { here: 'BTC-PERP' },
+      );
+      expect(addBtc.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.1' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+      });
+
+      const histStop = run(
+        "run yesterday's trade back double the number of coins this time though and override the stop put it at fifty five dollars flat take profit at sixty two",
+      );
+      expect(histStop.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '40' },
+        kind: 'market',
+        stop: '55',
+        target: '62',
+      });
+
+      const histTarget = run(
+        "Run back yesterday's trade, um, a quarter of the original size though, and put a take profit in at sixty one dollars fifty.",
+      );
+      expect(histTarget.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '5' },
+        kind: 'market',
+        stop: '55.777',
+        target: '61.5',
+      });
+    });
+  });
+
+  describe('natural spoken trade journeys', () => {
+    it('handles rambling self-corrections ("bitcoin, no wait, make it ethereum...")', () => {
+      const r = run(
+        'Uh, buy me like five hundred bucks of bitcoin and, no wait, make it ethereum, and get me out if it drops three percent',
+        { profile: 'empty', here: 'ETH-PERP' },
+      );
+      expect(r.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'ETH-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '1426',
+        target: 'none',
+      });
+    });
+
+    it('handles portfolio P&L partial closes ("close half of everything that is red")', () => {
+      const r = run("Close half of everything that's red.");
+      expect(r.draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['SOL-PERP', 'LINK-PERP', 'HYPE-PERP'],
+        share: '0.5',
+      });
+    });
+
+    it('handles German & Denglisch trades, compound numbers, and exclusions', () => {
+      const deOpen = run('geh mal long Bitcoin für zweitausendfünfhundert Dollar mit drei Prozent Stopp', { profile: 'empty' });
+      expect(deOpen.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '2500' },
+        kind: 'market',
+        stop: '43698',
+        target: 'none',
+      });
+
+      const deHist = run('von den Trades gestern den auf Solana nochmal, halbe Coinmenge, gleicher Stop in Prozent');
+      expect(deHist.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '10' },
+        kind: 'market',
+        stop: '55.777',
+        target: 'none',
+      });
+    });
+
+    it('handles dictation homophones ("sole" -> SOL) when unambiguous', () => {
+      const r = run('long sole five hundred bucks stop three percent', { profile: 'empty' });
+      expect(r.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        stop: '55.777',
+        target: 'none',
+      });
+    });
+  });
+});

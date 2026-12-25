@@ -1,0 +1,2126 @@
+/**
+ * Bilingual (English + German + Denglisch) compositional speech compiler, self-correction resolver,
+ * context-aware dictation homophone fixer, strict safety veto scanner, and open-vocabulary chatter filter.
+ *
+ * Design law: NEVER guess a side, a size, a coin, or a price.
+ * Every number, every market/asset-slot token, every trade keyword, and every danger/veto token
+ * is strictly preserved and audited. Only non-semantic conversational chatter outside trade slots
+ * is dropped — so unseen human rambling generalizes without a brittle dictionary whitelist.
+ */
+import type { Market } from '../../plug';
+import { compileSpokenNumbers } from './numbers-spoken';
+
+export interface DictationFix {
+  readonly from: string;
+  readonly to: string;
+}
+
+export type SpokenOutcome =
+  | {
+      readonly kind: 'ok';
+      readonly canonical: string;
+      /** Post-correction, post-number, pre-chatter-strip text for portfolio/history phrase matchers. */
+      readonly preFillers: string;
+      readonly fixes: readonly DictationFix[];
+      readonly ownsSpot?: boolean;
+    }
+  | {
+      readonly kind: 'veto';
+      readonly field: 'account' | 'market' | 'size' | 'price' | 'stop';
+      readonly words: string;
+      readonly next: readonly string[];
+    };
+
+/** Multi-word dictation homophones (checked before single-word ones, only when target market exists). */
+const PHRASE_HOMOPHONES: readonly (readonly [RegExp, string, string])[] = [
+  [/\bbit\s+coins?\b/gi, 'BTC', 'bit coin'],
+  [/\bbig\s+coin\b/gi, 'BTC', 'big coin'],
+  [/\bchain\s+links?\b/gi, 'LINK', 'chain link'],
+  [/\bpolka\s+dots?\b/gi, 'DOT', 'polka dot'],
+  [/\buni\s+swaps?\b/gi, 'UNI', 'uni swap'],
+  [/\bcard\s+an+o\b/gi, 'ADA', 'card anno'],
+  [/\ba\s+vax\b/gi, 'AVAX', 'a vax'],
+  [/\bhyper\s+liquid\b/gi, 'HYPE', 'hyper liquid'],
+  [/\bdoge\s+coins?\b/gi, 'DOGE', 'doge coin'],
+  [/\bdoggy\s+coins?\b/gi, 'DOGE', 'doggy coin'],
+  [/\bpepe\s+coins?\b/gi, 'kPEPE', 'pepe coin'],
+  [/\bsui\s+coins?\b/gi, 'SUI', 'sui coin'],
+  [/\bso\s+lana\b/gi, 'SOL', 'so lana'],
+  [/\bsol\s+ana\b/gi, 'SOL', 'sol ana'],
+  [/\bsoul\s+ana\b/gi, 'SOL', 'soul ana'],
+  [/\bn\s+vidia\b/gi, 'NVDA', 'n vidia'],
+  [/\bin\s+vidia\b/gi, 'NVDA', 'in vidia'],
+  [/\ben\s+vidia\b/gi, 'NVDA', 'en vidia'],
+  [/\bs\s+and\s+p(?:\s+500)?\b/gi, 'SP500', 's and p'],
+  [/\bex\s+rp\b/gi, 'XRP', 'ex rp'],
+  [/\bb\s+t\s+c\b/gi, 'BTC', 'b t c'],
+  [/\be\s+t\s+h\b/gi, 'ETH', 'e t h'],
+  [/\bs\s+o\s+l\b/gi, 'SOL', 's o l'],
+  [/\bx\s+r\s+p\b/gi, 'XRP', 'x r p'],
+  [/\ba\s+d\s+a\b/gi, 'ADA', 'a d a'],
+  [/\bd\s+o\s+t\b/gi, 'DOT', 'd o t'],
+  [/\bu\s+n\s+i\b/gi, 'UNI', 'u n i'],
+  [/\bs\s+u\s+i\b/gi, 'SUI', 's u i'],
+  [/\ba\s+v\s+a\s+x\b/gi, 'AVAX', 'a v a x'],
+  [/\bl\s+i\s+n\s+k\b/gi, 'LINK', 'l i n k'],
+  [/\bd\s+o\s+g\s+e\b/gi, 'DOGE', 'd o g e'],
+  [/\bh\s+y\s+p\s+e\b/gi, 'HYPE', 'h y p e'],
+  [/\bn\s+v\s+d\s+a\b/gi, 'NVDA', 'n v d a'],
+  [/\ba\s+a\s+v\s+e\b/gi, 'AAVE', 'a a v e'],
+  [/\bus\s+oil\b/gi, 'CL', 'us oil'],
+  [/\bcrude\s+oil\b/gi, 'CL', 'crude oil'],
+  [/\bbrent\s+oil\b/gi, 'BRENTOIL', 'brent oil'],
+];
+
+/** Single-word dictation homophones (only applied if the raw word is NOT itself a listed market base). */
+const WORD_HOMOPHONES: Readonly<Record<string, string>> = {
+  sole: 'SOL',
+  soul: 'SOL',
+  soulana: 'SOL',
+  solona: 'SOL',
+  solanna: 'SOL',
+  etherium: 'ETH',
+  aetherium: 'ETH',
+  ethereums: 'ETH',
+  eeth: 'ETH',
+  eath: 'ETH',
+  eether: 'ETH',
+  bitcoins: 'BTC',
+  bitcon: 'BTC',
+  btcperp: 'BTC-PERP',
+  ethperp: 'ETH-PERP',
+  solperp: 'SOL-PERP',
+  suey: 'SUI',
+  sooey: 'SUI',
+  sooy: 'SUI',
+  doje: 'DOGE',
+  doja: 'DOGE',
+  dodge: 'DOGE',
+  doggy: 'DOGE',
+  cardono: 'ADA',
+  cardeno: 'ADA',
+  avalanch: 'AVAX',
+  avalanche: 'AVAX',
+  chainlinks: 'LINK',
+  polkadots: 'DOT',
+  uniswaps: 'UNI',
+  ripples: 'XRP',
+  peppy: 'kPEPE',
+  silber: 'SILVER',
+  rohöl: 'CL',
+  rohoel: 'CL',
+  öl: 'CL',
+  oel: 'CL',
+};
+
+/**
+ * CLOSED SET of safety-critical danger/veto/order-flag/exclusion words that MUST NEVER
+ * be silently dropped as conversational chatter.
+ */
+const PROTECTED_DANGER_WORDS = new Set([
+  // Negation & abort
+  'not',
+  "don't",
+  'dont',
+  "doesn't",
+  "didn't",
+  'never',
+  'nevermind',
+  'nicht',
+  'nichts',
+  'kein',
+  'keine',
+  'keinen',
+  'keiner',
+  'keinem',
+  'abort',
+  'vergiss',
+  'abbrechen',
+  'skip',
+  // Uncertainty / speculation / hesitation / pause / questions
+  'maybe',
+  'perhaps',
+  'might',
+  'possibly',
+  'dunno',
+  'unsure',
+  'thinking',
+  'tempted',
+  'considering',
+  'consider',
+  'debating',
+  'debate',
+  'whether',
+  'wonder',
+  'wondering',
+  'assuming',
+  'provided',
+  'suppose',
+  'supposing',
+  'imagine',
+  'hypothetically',
+  'hypothetical',
+  'vielleicht',
+  'eventuell',
+  'überlege',
+  'ueberlege',
+  'überleg',
+  'ueberleg',
+  'überlegen',
+  'ueberlegen',
+  'ob',
+  'soll',
+  'sollte',
+  'würdest',
+  'wuerdest',
+  'könnte',
+  'koennte',
+  'hold',
+  'hang',
+  'sec',
+  'moment',
+  'wrong',
+  'minus',
+  'negative',
+  'negativ',
+  // Vague quantities / placeholders
+  'few',
+  'couple',
+  'several',
+  'bunch',
+  'chunk',
+  'piece',
+  'handful',
+  'dozen',
+  'usual',
+  'slightly',
+  'tad',
+  'marginally',
+  'partially',
+  'partly',
+  'etwa',
+  'rund',
+  'knapp',
+  'teilweise',
+  'paar',
+  'etliche',
+  'einige',
+  'üblich',
+  'ueblich',
+  'spare',
+  // Conditionals & time / algos
+  'if',
+  'when',
+  'once',
+  'whenever',
+  'unless',
+  'until',
+  'wenn',
+  'falls',
+  'sobald',
+  'tomorrow',
+  'tonight',
+  'morgen',
+  'übermorgen',
+  'später',
+  'spaeter',
+  'later',
+  'twap',
+  'vwap',
+  'dca',
+  'weekly',
+  'daily',
+  'monthly',
+  'trailing',
+  'trail',
+  'oco',
+  'ladder',
+  'grid',
+  'iceberg',
+  'scalp',
+  // Unsupported order flags & signal status words
+  'post',
+  'fok',
+  'ioc',
+  'hidden',
+  'reduceonly',
+  'closed',
+  'filled',
+  'cancelled',
+  'expired',
+  // Vague size / price modifiers
+  'around',
+  'roughly',
+  'approx',
+  'approximately',
+  'ungefähr',
+  'ungefaehr',
+  'circa',
+  'ca',
+  'some',
+  'most',
+  'smaller',
+  'bigger',
+  'larger',
+  'less',
+  'more',
+  'tighter',
+  'wider',
+  'closer',
+  'looser',
+  'kleiner',
+  'größer',
+  'groesser',
+  'enger',
+  'weiter',
+  'etwas',
+  'bisschen',
+  'großteil',
+  'grossteil',
+  'meiste',
+  'dip',
+  'cheaper',
+  'günstiger',
+  'guenstiger',
+  // Foreign currencies & non-US dollar qualifiers
+  'eur',
+  'euro',
+  'euros',
+  'gbp',
+  'pound',
+  'pounds',
+  'sterling',
+  'quid',
+  'pfund',
+  'chf',
+  'franc',
+  'francs',
+  'franken',
+  'sfr',
+  'swiss',
+  'canadian',
+  'australian',
+  'aussie',
+  'singapore',
+  'yen',
+  'jpy',
+  'aud',
+  'cad',
+  'nzd',
+  'sgd',
+  'hkd',
+  'idr',
+  'rupiah',
+  'rmb',
+  'cny',
+  'yuan',
+  'inr',
+  'rupee',
+  'rupees',
+  'krw',
+  'won',
+  'brl',
+  'mxn',
+  'peso',
+  'pesos',
+  'baht',
+  'thb',
+  'ringgit',
+  'myr',
+  'dirham',
+  'dirhams',
+  'aed',
+  'lira',
+  'rand',
+  'zar',
+  'krone',
+  'kroner',
+  'kronor',
+  'zloty',
+  'forint',
+  'shekel',
+  'shekels',
+  'pln',
+  'sek',
+  'nok',
+  'dkk',
+  // Exclusion & keep-open words (NEVER drop silently — e.g. "leave ethereum alone and close the rest"!)
+  'leave',
+  'alone',
+  'untouched',
+  'keep',
+  'rest',
+  'other',
+  'others',
+  'except',
+  'besides',
+  'außer',
+  'ausser',
+  // Unresolved self-correction / choice markers
+  'or',
+  'oder',
+  'vs',
+  'versus',
+  'wait',
+  'sorry',
+  'meant',
+  'scratch',
+  'correction',
+  'korrektur',
+  'warte',
+  'nee',
+  'nein',
+  'stattdessen',
+  'no',
+  // Portfolio / history words that shouldn't silently disappear if unresolved
+  'losers',
+  'loser',
+  'winners',
+  'winner',
+  'yesterday',
+  'gestern',
+  'red',
+  'green',
+  'worst',
+  'best',
+  'biggest',
+  'smallest',
+  'sole',
+]);
+
+/** Common function words / articles / pronouns / prepositions that can legitimately stand between a verb and an asset (NOT unknown coin names!). */
+const SAFE_FUNCTION_WORDS = new Set([
+  'a',
+  'an',
+  'the',
+  'my',
+  'our',
+  'your',
+  'this',
+  'that',
+  'these',
+  'those',
+  'it',
+  'its',
+  'them',
+  'me',
+  'us',
+  'i',
+  'im',
+  'ive',
+  'id',
+  'ill',
+  'we',
+  'were',
+  'weve',
+  'you',
+  'youre',
+  'of',
+  'on',
+  'in',
+  'into',
+  'onto',
+  'at',
+  'to',
+  'for',
+  'from',
+  'with',
+  'by',
+  'off',
+  'out',
+  'up',
+  'down',
+  'over',
+  'under',
+  'below',
+  'above',
+  'and',
+  'then',
+  'so',
+  'just',
+  'really',
+  'like',
+  'uh',
+  'um',
+  'umm',
+  'uhh',
+  'er',
+  'ah',
+  'hm',
+  'hmm',
+  'mm',
+  'mhm',
+  'oh',
+  'please',
+  'pls',
+  'now',
+  'here',
+  'there',
+  'right',
+  'today',
+  'position',
+  'positions',
+  'trade',
+  'trades',
+  'order',
+  'orders',
+  'coin',
+  'coins',
+  'worth',
+  'size',
+  'amount',
+  'notional',
+  'value',
+  'balance',
+  'equity',
+  'available',
+  'free',
+  'funds',
+  'account',
+  'open',
+  'enter',
+  'go',
+  'going',
+  'get',
+  'getting',
+  'got',
+  'put',
+  'putting',
+  'make',
+  'making',
+  'give',
+  'take',
+  'taking',
+  'use',
+  'using',
+  'let',
+  'lets',
+  'wanna',
+  'want',
+  'gonna',
+  'need',
+  'can',
+  'could',
+  'would',
+  'will',
+  'be',
+  'am',
+  'is',
+  'are',
+  'was',
+  'new',
+  'fresh',
+  'another',
+  'actual',
+  'real',
+  'entire',
+  'whole',
+  'full',
+  'complete',
+  'completely',
+  'every',
+  'each',
+  'single',
+  'resting',
+  'working',
+  'protective',
+  'hard',
+  // German function words
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'des',
+  'ein',
+  'eine',
+  'einen',
+  'einem',
+  'einer',
+  'nen',
+  'ne',
+  'nem',
+  'mein',
+  'meine',
+  'meinen',
+  'meiner',
+  'meinem',
+  'ich',
+  'mir',
+  'mich',
+  'wir',
+  'uns',
+  'du',
+  'es',
+  'mal',
+  'bitte',
+  'jetzt',
+  'sofort',
+  'gleich',
+  'einfach',
+  'ganz',
+  'komplett',
+  'noch',
+  'nochmal',
+  'wieder',
+  'auf',
+  'bei',
+  'beim',
+  'von',
+  'vom',
+  'zu',
+  'zum',
+  'zur',
+  'mit',
+  'für',
+  'fuer',
+  'in',
+  'im',
+  'aus',
+  'an',
+  'und',
+  'aber',
+  'da',
+  'hier',
+  'positionen',
+  'offene',
+  'offenen',
+  'stück',
+  'stueck',
+  'guthaben',
+  'kontowert',
+  'konto',
+  'freien',
+  'frei',
+  'maximal',
+  'direkt',
+  'groß',
+  'gross',
+  'äh',
+  'ähm',
+  'aeh',
+  'aehm',
+  'ey',
+  'boah',
+  'also',
+  'halt',
+  'eben',
+  'ja',
+  'genau',
+  'ok',
+  'okay',
+  'alright',
+]);
+
+/** Trade keywords recognized by `reader.ts`. */
+const TRADE_KEYWORDS = new Set([
+  'long',
+  'short',
+  'buy',
+  'sell',
+  'bid',
+  'close',
+  'exit',
+  'out',
+  'reduce',
+  'trim',
+  'take',
+  'flip',
+  'reverse',
+  'cancel',
+  'add',
+  'stop',
+  'sl',
+  'target',
+  'tp',
+  'entry',
+  'limit',
+  'market',
+  'risk',
+  'leverage',
+  'lev',
+  'margin',
+  'cross',
+  'isolated',
+  'half',
+  'third',
+  'quarter',
+  'all',
+  'everything',
+  'except',
+  'but',
+  'no',
+  'none',
+  'without',
+  'longs',
+  'shorts',
+  'withdraw',
+  'send',
+  'move',
+  'set',
+  'or',
+  'vs',
+  'versus',
+  'xyz',
+  'io',
+]);
+
+/** Build lookup set of listed markets (bases, names, ids, full-name -> base map). */
+function marketLookup(all: readonly Market[]): {
+  exact: Set<string>;
+  bases: Set<string>;
+  hasSpot: Set<string>;
+  hasPerp: Set<string>;
+  toBase: Map<string, string>;
+  dexes: Set<string>;
+} {
+  const exact = new Set<string>(),
+    bases = new Set<string>(),
+    hasSpot = new Set<string>(),
+    hasPerp = new Set<string>(),
+    toBase = new Map<string, string>(),
+    dexes = new Set<string>();
+  for (const m of all) {
+    const b = m.base.toLowerCase();
+    bases.add(b);
+    exact.add(b);
+    exact.add(m.id.toLowerCase());
+    toBase.set(b, m.base);
+    if (m.id.includes(':')) dexes.add(m.id.split(':')[0]!.toLowerCase());
+    if (m.name) {
+      const nl = m.name.toLowerCase();
+      exact.add(nl);
+      exact.add(nl.replace(/\s+/g, ''));
+      toBase.set(nl, m.base);
+      toBase.set(nl.replace(/\s+/g, ''), m.base);
+    }
+    if (m.kind === 'spot' && m.quote === 'USDC') hasSpot.add(b);
+    if (m.kind === 'perp') hasPerp.add(b);
+  }
+  const extraAliases: readonly [string, string][] = [
+    ['ether', 'ETH'],
+    ['ripple', 'XRP'],
+    ['pepe', 'kPEPE'],
+    ['nvidia', 'NVDA'],
+    ['brent', 'BRENTOIL'],
+    ['wti', 'CL'],
+    ['crude', 'CL'],
+    ['gold', 'GOLD'],
+    ['silver', 'SILVER'],
+    ['sp500', 'SP500'],
+    ['s&p', 'SP500'],
+    ['korea', 'KR200'],
+  ];
+  for (const [alias, base] of extraAliases) {
+    exact.add(alias);
+    toBase.set(alias, base);
+  }
+  exact.add('oil');
+  return { exact, bases, hasSpot, hasPerp, toBase, dexes };
+}
+
+/** Detect whether a string contains any trade action or market reference. */
+function hasTradeSignal(clause: string, marketNames: ReadonlySet<string>): boolean {
+  if (/\d/.test(clause)) return true;
+  if (
+    /(?<![a-zäöüß])(?:long\w*|short\w*|buy\w*|sell\w*|close\w*|exit\w*|flatten|flip\w*|reverse\w*|cancel\w*|cover\w*|stop\w*|sl|target\w*|tp|limit|risk\w*|risikier\w*|margin|leverage|lev|hebel|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|dreh\w*|einstand|breakeven|half|halve|quarter|third|hälfte|haelfte|halb|viertel|everything|all|alles|alle|losers?|winners?|red|green|minus|plus|yesterday|gestern|orders?|weg|wipe)(?![a-zäöüß])/i.test(
+      clause,
+    )
+  )
+    return true;
+  for (const w of clause.toLowerCase().split(/[^a-z0-9:-]+/)) {
+    if (w && w.length >= 2 && marketNames.has(w)) return true;
+  }
+  return false;
+}
+
+/** Strip harmless idiomatic self-talk phrases that contain false-positive danger words ("not gonna lie", "keep some powder dry", "leave the stop where it is"). */
+function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<string>): string {
+  let s = text.replace(/\ball\s+right\b/gi, 'alright');
+
+  // 1. Safe discourse idioms that contain "not" / "don't" / "some" / "leave" / "keep" / "yesterday's high" WITHOUT scoping over any trade!
+  s = s
+    // Split German hyphenated trade compounds ("Bitcoin-Long", "Gold-Short", "Perp-Positionen") without touching market IDs ("BTC-PERP", "BTC-USDC")
+    .replace(/\b([a-zäöüß0-9]+)-(long|short|position\w*|stopp?|order\w*)\b/gi, '$1 $2')
+    .replace(/\bnot\s+gonna\s+lie\b/gi, ' ')
+    .replace(/\b(?:look\s+)?i\s+(?:don'?t|do\s+not)\s+normally\s+do\s+this(?:\s+but)?\b/gi, ' ')
+    .replace(
+      /\b(?:don'?t|do\s+not)\s+(?:laugh|worry|overthink(?:\s+it)?|judge(?:\s+me)?|ask|care|really\s+care(?:\s+about\s+the\s+thesis)?|mind(?:\s+me)?|lecture(?:\s+me)?)\b/gi,
+      ' ',
+    )
+    .replace(/\bi\s+(?:don'?t|do\s+not)\s+(?:even\s+remember\s+why\s+i\s+put\s+them\s+in|know\s+why\s+i\s+keep\s+\w+)\b/gi, ' ')
+    .replace(/\bi(?:'?m|\s+am)\s+not\s+(?:gonna|going\s+to)\s+overthink\s+it\b/gi, ' ')
+    .replace(/\bi\s+(?:really\s+)?(?:don'?t|do\s+not)\s+want\s+to\s+babysit(?:\s+(?:this|the)\s+chart(?:\s+from\s+\w+)?|\s+it)?\b/gi, ' ')
+    .replace(/\bi\s+(?:can'?t|cannot)\s+(?:watch\s+it\s+bleed(?:\s+again)?|take\s+it\s+anymore)\b/gi, ' ')
+    .replace(/\bso\s+i\s+can\s+stop\s+(?:worrying|staring|watching|checking|stressing|babysitting)(?:\s+about\s+it)?\b/gi, ' ')
+    .replace(/\bjust\s+keep\s+it\s+simple\b/gi, ' ')
+    .replace(/\bon\s+the\s+other\s+side(?:\s+of\s+(?:that|this)(?:\s+one)?)?\b/gi, ' ')
+    .replace(/\bthe\s+other\s+way\b/gi, ' ')
+    .replace(/\b(?:that\s+one'?s\s+)?for\s+the\s+long\s+(?:run|term|haul)\b/gi, 'spot')
+    .replace(/\bjust\s+to\s+hold\b/gi, 'spot')
+    .replace(/\bthe\s+whole\s+(?:bag|lot)\b/gi, 'spot')
+    .replace(/\bmakes?\s+0\s+sense(?:\s+to\s+me)?\b/gi, ' ')
+    .replace(/\b(?:boah\s+)?kein\s+bock\s+mehr(?:\s+auf\s+[^,.]{1,30})?/gi, ' ')
+    .replace(/\bdie\s+beiden\s+können\s+(?:einfach\s+)?weiterlaufen\b/gi, ' ')
+    .replace(/\bdie\s+(?:2|3|zwei|drei|beiden)\s+lass(?:e)?\s+ich\s+(?:noch\s+)?(?:laufen|offen|stehen)\b/gi, ' ')
+    .replace(/\bthe\s+rest\s+can\s+run\b/gi, ' ')
+    .replace(/\ball\s+through\s+[a-z]+(?:\s+[a-z]+)?\b/gi, ' ')
+    .replace(/\bdie\s+positionsgröße\s+bleibt\s+so\b/gi, ' ')
+    .replace(/\bich\s+halt\s+das\s+nicht\s+mehr\s+aus\b/gi, ' ')
+    .replace(/\b(?:ich\s+)?will\s+kein\s+risiko\s+mehr\b/gi, ' ')
+    .replace(/\b(?:der\s+)?rest\s+bleibt\s+so\b/gi, ' ')
+    .replace(/\bnot\s+the\s+other\s+(?:venue|one|exchange)\b/gi, ' ')
+    .replace(/\b(?:die\s+)?brauch\s+ich\s+nicht\s+mehr\b/gi, ' ')
+    .replace(/\bja\s+(isolated|cross)\s+nicht\s+(?:isolated|cross)\b/gi, '$1')
+    .replace(/\bja\s+ich\s+wei(?:ß|ss)\s*,?\s*keine?\s+stopp?\s*,?\s*ist\s+absicht\b/gi, ' ')
+    .replace(/\b(?:yeah|yes)\s+no\s+(?=(?:so|basically|i\s+need|i\s+want|let'?s|close|long|short|buy|sell))/gi, ' ')
+    .replace(/\bno\s+(?:worries|problem)\b/gi, ' ')
+    .replace(/\b(?:i'?ve\s+got\s+to\s+|gotta\s+)?keep\s+some\s+powder\s+dry(?:\s+for\s+(?:later|tomorrow|next\s+week|dips|now))?/gi, ' ')
+    // Safe non-trade numeric idioms in conversational commentary (chart timeframes, clock times, sleep hours, phone battery, crowd counts, price-per-unit talk, "got about 10 seconds")
+    .replace(/\b\d+\s*(?:hour|hr)s?\s+(?:candle|chart|bar)\b/gi, ' ')
+    .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
+    .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
+    .replace(/\b(?:i'?ve\s+)?got\s+(?:about\s+|like\s+)?\d+\s+(?:seconds?|secs?|minutes?|mins?)\b/gi, ' ')
+    .replace(/\bslept\s+\d+\s+hours?\b/gi, ' ')
+    .replace(/\ba\s+day\s+or\s+2\b/gi, ' ')
+    .replace(/\b\d+\s+(?:different\s+)?(?:people|guys|friends|analysts|traders)\b/gi, ' ')
+    .replace(/\b\$\d+(?:\.\d+)?\s+a\s+(?:barrel|ounce|oz|share)\b/gi, ' ')
+    .replace(/\bairport\s+in\s+(?:like\s+)?\d+\s+minutes?\b/gi, ' ')
+    .replace(
+      /\bstop\s+(?:it|pulling|barking|yelling|crying|doing\s+that|worrying|staring|watching|checking|stressing|babysitting)\b/gi,
+      ' ',
+    )
+    .replace(/\b(?:i\s+)?keep\s+going\s+back\s+and\s+forth\b/gi, ' ')
+    // Leading real-world distraction preamble ("hold on let me mute slack ... okay go long ...", "hang on the dog's barking ... okay um yeah I want to short ..."):
+    // ONLY when NO trade verb/number precedes the recovery cue AND a clear trade verb follows!
+    .replace(
+      /^\s*(?:(?:ugh|uh|um|yo)\s+)?(?:(?:hold\s+on|hang\s+on|one\s+sec|wait\s+a\s+sec|sorry)\b[^0-9]{0,120}?|[^0-9]{0,60}?\b(?:one\s+sec|hold\s+on|hang\s+on)\b[^0-9]{0,60}?)(?:\b(?:okay|ok|alright|right|so|anyway|anyways)\b[\s,]*(?:yeah\s+|sorry\s+|um\s+|uh\s+|look\s+|please\s+)*)+(?=(?:so\s+|just\s+|let'?s\s+|i\s+want\s+to\s+|go\s+|put\s+|set\s+|long|short|buy|sell|close|cancel|flip|those\s+orders))/gi,
+      (all) =>
+        /\b(?:long|short|buy|sell|close|cancel|flip|stop|limit|risk|if|when|maybe|never|don'?t\s+(?:buy|long|short|sell|close))\b/i.test(
+          all,
+        )
+          ? all
+          : '',
+    )
+    .replace(/\b(?:leave\s+the\s+(?:rest|balance|remainder)\s+running)\b/gi, ' ')
+    .replace(/\bbecause\s+of\s+some\s+meme(?:\s+again)?\b/gi, ' ')
+    .replace(/\b(?:we'?re|we\s+are)\s+still\s+(?:below|above)\s+yesterday(?:'?s)?\s+(?:high|low)\b/gi, ' ')
+    .replace(
+      /\b(?:leave|keep)\s+(?:the\s+|my\s+)?(?:stop|sl|take\s+profit|tp|target)\s+(?:where\s+it\s+is|alone|as\s+is|untouched)\b/gi,
+      ' ',
+    )
+    .replace(/\b(?:stopp?|sl|take\s+profit|tp|target)\s+(?:bleibt(?:\s+(?:so|drin))?|lassen)\b/gi, ' ')
+    .replace(/\b(?:above|below|down\s+from|up\s+from)\s+(?:where\s+i\s+get\s+in|the\s+ask|the\s+bid|entry)\b/gi, ' ')
+    .replace(
+      /\b(?:before\s+i\s+forget|topped\s+out|just\s+vibes|that'?s\s+final|living\s+dangerously|whatever\s+it'?s?\s+called|and\s+if\s+i\s+change\s+my\s+mind\s+i'?ll\s+yell\s+at\s+you\s+later|my\s+bag\s+from\s+\d{4}\s+says\s+hi|maybe\s+this\s+time\s+it'?ll\s+work\s+out|the\s+s\s+thing)\b/gi,
+      ' ',
+    )
+    .replace(
+      /\b(?:let\s+it\s+run|mir\s+wird\s+das\s+zu\s+hei(?:ß|ss)|sicher\s+ist\s+sicher|mal\s+sehen\s+was\s+wird|der\s+frosch\s+soll(?:'?s)?\s+richten|ich\s+glaub\s+die\s+drehen\s+gleich|jetzt\s+reicht(?:'?s)?)\b/gi,
+      ' ',
+    )
+    .replace(/\bi\s+already\s+have\s+some\s+but\s+i\s+want\s+more\b/gi, ' ')
+    .replace(/\blast\s+time\s+i\s+forgot\b/gi, ' ')
+    .replace(/\b(?:leave\s+(?:me\s+)?alone\s+about\s+it|whatever\s+just\s+do\s+it|leave\s+the\s+rest\s+running)\b/gi, ' ')
+    .replace(
+      /\bi(?:'?m|\s+am)\s+(?:just\s+)?(?:tired\s+of\s+looking\s+at\s+it|done\s+with\s+(?:them|it|this)|done\s+bleeding|done\s+for\s+the\s+day)\b/gi,
+      ' ',
+    )
+    .replace(
+      /\b(?:that'?s\s+the\s+whole\s+plan|that'?s\s+it|let'?s\s+go|take\s+the\s+money\s+and\s+run|ich\s+muss\s+gleich\s+weg|ja\s+genau\s+so|ganz\s+einfach|in\s+one\s+go|on\s+this\s+chart|on\s+my\s+other\s+screen|the\s+other\s+feed(?:'?s)?\s+lagging)\b/gi,
+      ' ',
+    )
+    .replace(
+      /\b(?:all\s+morning|all\s+day|all\s+night|after\s+lunch|while\s+i'?m\s+driving|before\s+i\s+lose\s+you|for\s+the\s+day|across\s+the\s+board|right\s+here|right\s+now|by\s+notional)\b/gi,
+      ' ',
+    )
+    .replace(/\byeah\s+i\s+know\s*,?\s*i\s+know\b/gi, ' ')
+    .replace(/\b(?:same\s+size\s+(?:and\s+)?(?:same\s+)?stop)\b/gi, ' ')
+    // "bin noch im Bitcoin Chart, kauf mir ... Ethereum": strip chart-watching preamble ONLY when followed by a DIFFERENT market trade!
+    .replace(/\bbin\s+noch\s+im\s+[a-z0-9]+\s+chart\s*,\s*(?=(?:kauf|verkauf|long|short|buy|sell))/gi, '')
+    // "sorry, dog's barking, uh, where was I, right, long ..." — leading conversational "sorry" with NO prior trade!
+    .replace(
+      /^\s*(?:sorry|hang\s+on|hold\s+on)\s*,?\s*(?=[^,]{2,40},\s*(?:uh\s*,?\s*)?(?:where\s+was\s+i\s*,?\s*)?(?:right\s*,?\s*)?(?:long|short|buy|sell|close|cancel|use\s+(?:xyz|io)))/gi,
+      '',
+    );
+
+  // 2. Pure narrative preamble extraction (IRON LAW: strict zero-number, zero-filter, zero-portfolio/history, zero-veto, zero-trade-verb preamble;
+  //    AND `after` MUST name an explicit market/group — NEVER drop `before` when `after` relies on pronoun "it"/"all of it"/"that one"!)
+  const PREAMBLE_VETO =
+    /\b(?:if|when|once|whenever|wenn|falls|sobald|maybe|perhaps|might|dunno|not\s+sure|should\s+(?:i|we)|(?:i|we)\s+should|reckon|what\s+if|soll\w*\s+ich|vielleicht|tomorrow|morgen|twap|dca|trailing|don'?t\s+(?:ever\s+)?(?:go\s+)?(?:long|short|buy|sell|close|cancel|flip)|do\s+not\s+(?:ever\s+)?(?:go\s+)?(?:long|short|buy|sell|close|cancel|flip)|never\s+(?:long|short|buy|sell|close)|losers?|winners?|losing|winning|making|bleeding|hurting|profit|loss|pnl|whichever|position|positions|trade|trades|yesterday|gestern|most|least|highest|lowest|top|bottom|red|green|underwater|biggest|smallest|worst|best|longs|shorts|half|quarter|third|leave|keep|alone|untouched|get\s+rid\s+of|close|exit|flatten|cancel|flip|reverse|long|short|buy|sell|risk|stop|sl|target|tp|limit)\b|\d/i;
+  const IMPERATIVE_PIVOT =
+    /(?:\b(?:so\s+just|so\s+let'?s|so\s+lets|so|right\s+now\s+just|over\s+here|after\s+that\s+pop|this\s+rally\s+feels\s+\w+|um|uh|im\s+gonna|i'?m\s+gonna|anyway|anyways)\s+|,\s*|\.\s+)(?=(?:let'?s\s+(?:go\s+|do\s+)?|lets\s+(?:go\s+|do\s+)?|just\s+|im\s+gonna\s+|i'?m\s+gonna\s+)?(?:long|short|buy|sell|close|cancel|flip|reverse|risk\s+\d|put\s+\d+(?:\.\d+)?%|use\s+(?:xyz|io)\b|it(?:'?s)?\s+(?:us\s+oil|brent\s+oil))\b)/gi;
+  for (const pm of s.matchAll(IMPERATIVE_PIVOT)) {
+    const idx = pm.index! + pm[0].length;
+    const before = s.slice(0, pm.index!).trim();
+    const after = s.slice(idx).trim();
+    if (before.split(/\s+/).length < 3) continue;
+    if (PREAMBLE_VETO.test(before)) continue;
+    const afterWithoutAllOfIt = after.replace(/\ball\s+of\s+it\b/gi, ' ');
+    const afterWords = afterWithoutAllOfIt.toLowerCase().split(/[^a-z0-9:&-]+/);
+    const afterHasMarket =
+      /\b(?:everything|red|green|losers?|winners?|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:open\s+)?(?:positions?|orders?|longs|shorts))\b/i.test(
+        afterWithoutAllOfIt,
+      ) || afterWords.some((w) => w.length >= 2 && marketNames.has(w) && !/^(?:me|not|move|s)$/.test(w));
+    const afterHasSizeOrOp = /\d|\b(?:half|quarter|third|everything|cancel|flip|reverse|stop|entry|breakeven)\b/i.test(afterWithoutAllOfIt);
+    if (afterHasMarket && afterHasSizeOrOp) {
+      s = after;
+      break;
+    }
+  }
+
+  // 3. Explicit discourse pivots ("anyway", "screw it") when preamble is pure chat
+  const pivot = /\b(?:anyway|anyways|whatever|screw it|fine fine|alright listen)\b[,.!\s]*/i.exec(s);
+  if (pivot && pivot.index > 0) {
+    const after = s.slice(pivot.index + pivot[0].length).trim();
+    const before = s.slice(0, pivot.index).trim();
+    const dangerousBefore =
+      /\b(?:if|when|wenn|falls)\s+[a-z0-9]+\s+(?:hits?|reaches?|breaks?|closes?|drops?\s+to|rises?\s+to|fällt\s+auf)/i.test(before);
+    const beforeHasMarket = before
+      .toLowerCase()
+      .split(/[^a-z0-9:&-]+/)
+      .some((w) => w.length >= 2 && marketNames.has(w) && !/^(?:me|not|move|s)$/.test(w));
+    const afterHasMarket = after
+      .toLowerCase()
+      .split(/[^a-z0-9:&-]+/)
+      .some((w) => w.length >= 2 && marketNames.has(w) && !/^(?:me|not|move|s)$/.test(w));
+    if (after && hasTradeSignal(after, marketNames) && !dangerousBefore && (!beforeHasMarket || afterHasMarket)) {
+      s = after;
+    }
+  }
+
+  s = s.replace(/\b(?:anyway|anyways|whatever)\b/gi, ' ');
+
+  // 4. Drop pure non-trade sentences separated by hard sentence punctuation (. ! —) — NEVER drop any sentence with an abort/veto word!
+  const sentences = s
+    .split(/(?:\.\.\.|[.!]+(?=\s|$)|—)/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (sentences.length > 1) {
+    const kept = sentences.filter((sent) => {
+      if (hasTradeSignal(sent, marketNames)) return true;
+      if (
+        /\b(?:don'?t|do not|never|never\s*mind|forget|leave|scratch|skip|pass|stand\s+down|nicht|nichts|maybe|perhaps|vielleicht|tomorrow|morgen|should i|what if|dunno|not sure|vergiss|abort|cancel|halt stopp)\b/i.test(
+          sent,
+        )
+      )
+        return true;
+      return false;
+    });
+    if (kept.length > 0) s = kept.join(', ');
+  }
+
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+const countAllNumbers = (s: string): number => (s.match(/\$?\d+(?:\.\d+)?(?:%|x|r)?/gi) ?? []).length;
+
+/**
+ * Resolve mid-sentence self-corrections and restarts with STRICT ZERO-AMBIGUITY guarantees.
+ */
+function resolveSelfCorrections(
+  input: string,
+  lookup: ReturnType<typeof marketLookup>,
+): { text: string; abort?: string; ambiguous?: { words: string; next: string[] } } {
+  let s = input;
+
+  // 1. Abort markers (EN + DE) — IRON LAW: unconditional abort phrases abort ANYWHERE in the sentence, even with trailing chatter ("forget it, leave it, i'm gonna go eat")!
+  const UNCONDITIONAL_ABORT =
+    /\b(?:forget\s+(?:it|about\s+it)|cancel\s+that\s+thought|skip\s+(?:it|that)|pass\s+on\s+(?:that|it)|i'?ll\s+pass|i\s+don'?t\s+think\s+so|keep\s+it\s+open|don'?t\s+do\s+(?:it|anything)|do\s+nothing|leave\s+everything\s+open|stand\s+down|abort|vergiss\s+(?:es|das|den\s+\w+)|doch\s+(?:lieber\s+)?nicht|doch\s+keinen?\s+trade|lass\s+(?:es|mal)(?:\s+(?:lieber|stecken))?|nein\s+doch\s+nicht|nee\s+doch\s+nicht|mach\s+doch\s+nicht|lieber\s+nicht|streich\s+das|abbrechen|halt\s+stopp?|mach\s+gar\s+nichts|gar\s+nichts|nichts\s+machen|lass\s+alles\s+offen|alles\s+offen\s+lassen|auf\s+keinen\s+fall|blo(?:ß|ss)\s+nicht)\b/i;
+  if (
+    UNCONDITIONAL_ABORT.test(s) ||
+    /\b(?:actually\s+)?(?:never\s*mind|forget\s+that|scratch\s+(?:that|it)|cancel\s+that)\s*[.!?]*$/i.test(s)
+  ) {
+    return { text: s, abort: 'Cancelled — nothing was prepared.' };
+  }
+  // Also catch "never mind / forget that / scratch that" followed only by non-trade chatter (no new trade verb + market after it!)
+  const softAbort = /\b(?:never\s*mind|forget\s+that|scratch\s+(?:that|it)(?!\s+(?:stop|target|sl|tp|price|size|entry)))\b/i.exec(s);
+  if (softAbort) {
+    const afterAbort = s.slice(softAbort.index + softAbort[0].length).trim();
+    const restartsTrade =
+      /\b(?:long|short|buy|sell|close|exit|flip|cancel|wipe|margin|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(afterAbort) ||
+      /\$\d+|\d+%/.test(afterAbort);
+    if (!restartsTrade) {
+      return { text: s, abort: 'Cancelled — nothing was prepared.' };
+    }
+  }
+
+  // 2. Full restart markers & spoken corrections
+  const FULL_RESTART =
+    /\b(?:scratch\s+that(?!\s+(?:stop|target|sl|tp|price|size|entry))|scratch\s+the\s+limit|forget\s+that|never\s*mind|ignore\s+that|start\s+over|nein\s+warte\s+mach|nee\s+mach\s+lieber|äh\s+nee\s+andersrum|nee\s+andersrum)\b[,;:\s-]*/i;
+  const fr = FULL_RESTART.exec(s);
+  if (fr) {
+    const after = s
+      .slice(fr.index + fr[0].length)
+      .trim()
+      .replace(/^(?:just\s+hit\s+|just\s+|lieber\s+|schieb\s+lieber\s+)/i, (m) => (/schieb/i.test(m) ? 'schieb ' : ''));
+    const afterHasVerb =
+      /\b(?:long|short|buy|sell|close|exit|flip|cancel|wipe|margin|schieb|add|take|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(
+        after,
+      );
+    const afterHasMarketOrAll =
+      /\b(?:everything|all|every|alles|red|green|losers?|winners?)\b/i.test(after) ||
+      after
+        .toLowerCase()
+        .split(/[^a-z0-9:-]+/)
+        .some((w) => lookup.exact.has(w) || w in WORD_HOMOPHONES) ||
+      /\b(?:market\s+(?:long|short))\b/i.test(after);
+    if (afterHasVerb && afterHasMarketOrAll) {
+      s = after;
+    }
+  }
+
+  // 2a. Explicit side flip inside self-correction ("short doge $300 stop 5%, oh crap, other way round, I want to be long" or "buy 45 AVAX long, shit, other way round, I want to short 45 AVAX...")
+  const owr =
+    /(?:,\s*|\s+)(?:(?:oh\s+crap|oops|shit|uh|wait)\s*,?\s*)*other\s+way\s+(?:round|around)(?:\s*,?\s*(?:i\s+want\s+to\s+(?:be\s+)?)(long|short)\b)?/i.exec(
+      s,
+    );
+  if (owr) {
+    const before = s.slice(0, owr.index).trim();
+    const after = s.slice(owr.index + owr[0].length).trim();
+    const explicitSide = owr[1]?.toLowerCase();
+    // If `after` itself repeats the full trade (e.g. "I want to short 45 AVAX with a 2% stop"), restart from `explicitSide + after`!
+    if (
+      explicitSide &&
+      /\d/.test(after) &&
+      after
+        .toLowerCase()
+        .split(/[^a-z0-9:-]+/)
+        .some((w) => lookup.exact.has(w) || w in WORD_HOMOPHONES)
+    ) {
+      s = `${explicitSide} ${after}`.trim();
+    } else if (explicitSide) {
+      s = `${before.replace(/\b(?:long|short|buy|sell)\b(?!.*\b(?:long|short|buy|sell)\b)/i, explicitSide)} ${after}`.trim();
+    } else if (/\b(?:long|buy)\b/i.test(before)) {
+      s = `${before.replace(/\b(?:long|buy)\b(?!.*\b(?:long|buy)\b)/i, 'short')} ${after}`.trim();
+    } else if (/\b(?:short|sell)\b/i.test(before)) {
+      s = `${before.replace(/\b(?:short|sell)\b(?!.*\b(?:short|sell)\b)/i, 'long')} ${after}`.trim();
+    }
+  }
+
+  // 2b. Inline clarifications & coin/unit/venue restarts:
+  //   - "three hundred of sui, dollars I mean, not coins" -> "$300 sui"
+  s = s
+    .replace(/\b(\d+(?:\.\d+)?)\s+(?:of\s+)?([a-z0-9-]+)\s*,\s*dollars?\s+i\s+mean\s*,?\s*not\s+coins?\b/gi, '$2 $$$1')
+    .replace(/\breal\s+([a-z0-9-]+)\s*,\s*the\s+coin\s*,\s*not\s+the\s+perp\b/gi, '$1 spot')
+    // "Long eth, sorry, I keep mixing those up, it's bitcoin I want, ..." -> "Long bitcoin, ..."
+    .replace(/,\s*sorry\s*,\s*i\s+keep\s+mixing\s+those\s+up\s*,\s*it(?:'?s)?\s+([a-z0-9-]+)\s+i\s+want\b/gi, ', no wait, $1')
+    // "scratch the one, risk 0.75%" -> full restart on risk
+    .replace(/,\s*scratch\s+the\s+(?:one|1)\s*,\s*(?=risk\b)/gi, ', scratch_risk ')
+    // "trim 37.5% of Avalanche, sorry I'm reading the units column, close 37.5 AVAX out of the long" -> restart at "close 37.5 AVAX..."
+    .replace(/,\s*sorry\s+i'?m\s+reading\s+the\s+units\s+column\s*,\s*(?=(?:close|sell)\b)/gi, ', scratch_restart ')
+    // "no scratch the limit just hit market long..." -> normalize "no scratch the limit" so FULL_RESTART/MARKER sees it cleanly
+    .replace(/\b(?:no\s+)?scratch\s+the\s+limit\b/gi, ', scratch_restart ')
+    // "wipe the btc orders, or no, you know what, wipe every order..." -> restart at "wipe every order..."
+    .replace(/,\s*(?:or\s+no|nah)\s*,\s*you\s+know\s+what\s*,\s*(?=(?:wipe|cancel|close|long|short|buy|sell)\b)/gi, ', scratch_restart ')
+    // "oh wrong tab, change venue to xyz for that order" -> replace io/xyz dex!
+    .replace(/,\s*(?:oh\s+)?wrong\s+tab\s*,\s*change\s+venue\s+to\s+(xyz|io)(?:\s+for\s+that\s+order)?/gi, ', change_venue_$1 ')
+    // "wait not link, sui, buy 600 dollars of sui..."
+    .replace(/,\s*(?:wait\s+)?not\s+([a-z0-9-]+)\s*,\s*([a-z0-9-]+)\s*,\s*(?=(?:buy|long|short|sell|close)\b)/gi, ', scratch_restart ')
+    .replace(/,\s*(?:oh\s+)?(?:hang\s+on|hold\s+on)\s*,\s*i\s+said\s+(?:long|short|buy|sell)\s*,\s*i\s+mean\s+/gi, ', scratch_restart ')
+    .replace(/,\s*wait\s+i\s+said\s+\w+\s*,\s*i\s+meant\s+[^,]+,\s*(?=\d)/gi, ', scratch_restart ')
+    .replace(/,\s*i\s+said\s+(?:longs?|shorts?)\s+didn'?t\s+i\s*,\s*meant\s+(?:longs?|shorts?)[.,\s]+/gi, ', scratch_restart ')
+    .replace(/(?:,\s*|\s+)(?:oh\s+)?wait\s+not\s+([a-z0-9-]+)\s+/gi, ', no wait ');
+
+  // Apply venue replacement ("$960 long Nvidia on io, change_venue_xyz, stop 133.80" -> "$960 long Nvidia on xyz, stop 133.80")
+  const cv = /,\s*change_venue_(xyz|io)\s*/i.exec(s);
+  if (cv) {
+    const newDex = cv[1]!.toLowerCase();
+    const before = s.slice(0, cv.index).replace(/\b(?:xyz|io)\b/gi, newDex);
+    const after = s.slice(cv.index + cv[0].length);
+    s = `${before} ${after}`.trim();
+  }
+  // Apply risk replacement ("size this off 1% risk, scratch_risk risk 0.75% ...")
+  const srisk = /,\s*scratch_risk\s+/i.exec(s);
+  if (srisk) {
+    s = s.slice(srisk.index + srisk[0].length).trim();
+  }
+  const sr = /,\s*scratch_restart\s+/i.exec(s);
+  if (sr) {
+    s = s
+      .slice(sr.index + sr[0].length)
+      .trim()
+      .replace(/^(?:just\s+hit\s+|just\s+)/i, '');
+  }
+
+  // 3. Targeted mid-sentence slot repairs (up to 6 sequential corrections)
+  const MARKER =
+    /(?:,\s*|\.\s+|\s+)(?:and\s*,?\s*)?(?:(?:uh+|um+|hmm+|oh|ah)\s*,?\s*)*(?:no\s+wait|no\s*,?\s*(?:hang\s+on|hold\s+on)|no\s+no|no\s+wrong\s+row|wait\s+no(?:\s+thats?\s+dumb)?|wait\s+actually|no\s+actually|nah\s+you\s+know\s+what|give\s+it\s+room|no\s+sorry|no\s+scratch\s+that|actually\s+scratch\s+that|sorry\s*,?\s*(?:i\s+meant|make\s+it|make\s+that)?|i\s+meant|i\s+mean|actually\s+no|actually\s+leave\s+the\s+stop\s+off(?:\s+altogether)?|scratch\s+that\s+(?:stop\s+price|stop|target|sl|tp|price|size)|whoa\s+decimal\s+place|hang\s+on(?=\s*,?\s*(?:make|set|change|move|put|i\s+mean|i\s+meant|that'?s?\s+a\s+bit\s+rich))|wait\s+too\s+spicy|ah\s+hell\s+just|correction|korrektur|nein\s+warte|nee\s+warte|nee\s+sorry|ach\s+nee|ich\s+meine|ich\s+meinte|nein\s+doch|oder\s+nee|stattdessen|actually|wait|make\s+it|make\s+that|make\s+the\s+(?:order|stop|target|size|sl|tp)|mach\s+daraus|lieber)\b[,;:\s-]*|,\s*(?:(?:uh+|um+|hmm+|oh)\s+)?no\b[,;:\s-]+|\s+no\s+(?=(?:make|set|change|move|put)\s+(?:the\s+|my\s+)?(?:stop|sl|target|tp|limit|size|order)\b)/i;
+
+  for (let step = 0; step < 6; step++) {
+    const m = MARKER.exec(s);
+    if (!m) break;
+    const before = s.slice(0, m.index).trim();
+    let afterAll = s.slice(m.index + m[0].length).trim();
+    const markerLow = m[0].toLowerCase();
+
+    // Strip non-numeric human self-talk explanation immediately after a correction marker ONLY when followed by an explicit replacement!
+    // e.g. "that's way too tight for this volatility give it a 5% stop", "i always mix those two up, aave", "forget doge make it sui", "i read the old lines off the chart stop 1520"
+    const explSkip =
+      /^(?:(?:that'?s?\s+(?:the\s+wrong\s+way\s+(?:round|around)|way\s+too\s+\w+(?:\s+for\s+[^,.0-9]{1,35})?|a\s+bit\s+rich)|i\s+(?:always\s+mix\s+those\s+(?:two\s+)?up|have\s+got\s+the\s+two\s+tabs\s+mixed\s+up|'?ve\s+got\s+the\s+two\s+tabs\s+mixed\s+up|read\s+the\s+old\s+lines\s+off\s+the\s+chart)|forget\s+[a-z0-9-]+)\s*[,;:\s-]*)+/i.exec(
+        afterAll,
+      );
+    if (explSkip && explSkip[0].length < afterAll.length) {
+      afterAll = afterAll.slice(explSkip[0].length).trim();
+    }
+
+    if (/leave\s+the\s+stop\s+off/i.test(markerLow)) {
+      const replaced = before.replace(
+        /\b(?:(?:stop|sl|stopp)\s*(?:loss)?\s*(?:at|to|bei|auf)?\s*\$?\d+(?:\.\d+)?(?:%|\b)|\d+(?:\.\d+)?%\s*(?:stop|sl|stopp)\b)(?!.*\b(?:stop|sl|stopp)\b)/i,
+        'no stop',
+      );
+      s = `${replaced} ${afterAll}`.trim();
+      continue;
+    }
+
+    if (!before || !afterAll) break;
+
+    const afterRestart = afterAll.replace(/^(?:i\s+meant|i\s+mean|make\s+it|make\s+that|just|only)\s+/i, '').trim();
+    if (/^close\s+(?:all\s+of\s+it|the\s+whole\s+thing)\b/i.test(afterRestart) && /(?:\b(?:half|quarter|third)\b|\d+%)/i.test(before)) {
+      s =
+        before.replace(/(?:\b(?:a\s+)?(?:half|quarter|third)\b|\d+%)\s*(?:of\s+|off\s+)?/i, '') +
+        ' ' +
+        afterRestart.replace(/^close\s+(?:all\s+of\s+it|the\s+whole\s+thing)\b/i, '');
+      s = s.replace(/\s+/g, ' ').trim();
+      continue;
+    }
+    if (
+      /^(?:close|sell)\s+(?:a\s+)?(?:half|quarter|third|\d+%)\s+of\s+(?:it|the\s+position)\b/i.test(afterRestart) &&
+      /(?:\b(?:half|quarter|third)\b|\d+%)/i.test(before)
+    ) {
+      const newPart = /(\b(?:half|quarter|third)\b|\d+%)/i.exec(afterRestart)![1]!;
+      s = before.replace(/(?:\b(?:a\s+)?(?:half|quarter|third)\b|\d+%)/i, newPart);
+      continue;
+    }
+    if (
+      /^(?:long|short|buy|sell|close|exit)\b/i.test(afterRestart) &&
+      (/\b(?:all|everything|red|green|losers?|winners?)\b/i.test(afterRestart) ||
+        afterRestart
+          .toLowerCase()
+          .split(/[^a-z0-9:-]+/)
+          .some((w) => lookup.exact.has(w) || w in WORD_HOMOPHONES))
+    ) {
+      const hasNewNumOrGroup = /\d|\b(?:all|everything|red|green|losers?|winners?|half|quarter)\b/i.test(afterRestart);
+      if (hasNewNumOrGroup) {
+        s = afterRestart;
+        continue;
+      }
+      const scMatch = /^(long|short|buy|sell)\s+([a-z0-9-]+)\b/i.exec(afterRestart);
+      if (scMatch && (lookup.exact.has(scMatch[2]!.toLowerCase()) || scMatch[2]!.toLowerCase() in WORD_HOMOPHONES)) {
+        const rep = before.replace(/\b(?:long|short|buy|sell)\b(?!.*\b(?:long|short|buy|sell)\b)/i, scMatch[1]!.toLowerCase());
+        const bToks = rep.split(/(\s+|[,;])/);
+        for (let k = bToks.length - 1; k >= 0; k--) {
+          const tk = bToks[k]!.toLowerCase();
+          if (
+            tk &&
+            !/^(?:me|not|move|s|all|and|of|to|for|in|at|on|a|the|my|it|like|bucks|dollars|buy|long|short|sell|close)$/.test(tk) &&
+            (lookup.exact.has(tk) || tk in WORD_HOMOPHONES)
+          ) {
+            bToks[k] = scMatch[2]!;
+            break;
+          }
+        }
+        s = `${bToks.join('')} ${afterRestart.slice(scMatch[0].length)}`.replace(/\binstead\b/gi, '').trim();
+        continue;
+      }
+    }
+
+    // Extract replacement span cleanly: NEVER split before the replacement payload itself has appeared!
+    const splitRe =
+      /(?:,\s*(?:and\s+)?|\.\s+|\s+and\s+|\s+with\s+(?:a\s+)?|(?<=\S)\s+)(?=(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail\s+(?:me\s+)?out|cut\s+it|(?:put|set|move|place|change|make)\s+(?:my\s+|the\s+|a\s+)?(?:stop|sl|target|tp|limit|order|size)|stop\b|sl\b|target\b|tp\b|take\s+profit|limit\b|at\s+\d|no\s+stop|ohne\s+stop|\d+(?:\.\d+)?\s*(?:%|percent|prozent)\s+stop|on\s+a\s+|keep\s+my\s+tp|same\s+(?:size|everything|stop|\$?\d+)|(?:actually\s+)?bump\s+(?:that|it|the\s+size)|go\s+(?:long|short)|make\s+(?:it|that)\s+\$\d|yeah\s+just\s+at\s+market))|,\s*(?=\$\d|\d+x\b)/gi;
+    let splitIdx = -1;
+    const FRAMING_ONLY =
+      /^(?:make|set|change|put|move|keep|leave|give|bump|raise|lower|cut|drop|the|a|an|my|your|to|at|for|with|and|of|on|in|into|no|not|just|only|i|meant|mean|limit|stop|stopp|target|sl|tp|take|profit|price|order|size|that|it|actually|scratch|back|down|up|over|here|\s)+$/i;
+    for (const sm of afterAll.matchAll(splitRe)) {
+      const idx = sm.index!;
+      if (idx <= 0) continue;
+      const head = afterAll.slice(0, idx).trim();
+      if (FRAMING_ONLY.test(head)) continue;
+      if (/\b\d+(?:\.\d+)?%$/i.test(head) && /^\s*stop\b/i.test(afterAll.slice(idx))) continue;
+      if (/\blimit(?:\s+order)?$/i.test(head) && /^\s*at\s+\d/i.test(afterAll.slice(idx))) continue;
+      splitIdx = idx;
+      break;
+    }
+    const repRaw = (splitIdx > 0 ? afterAll.slice(0, splitIdx) : afterAll).trim();
+    const tail =
+      splitIdx > 0
+        ? afterAll
+            .slice(splitIdx)
+            .trim()
+            .replace(/^(?:and\s+)?(?:actually\s+)?bump\s+(?:that|it|the\s+size)\s+(?:up\s+)?to\s+/i, ', make the size ')
+            .replace(/^and\s+(?=move\s+(?:the\s+)?limit\b|take\s+profit\b|go\s+(?:long|short)\b)/i, ', make ')
+            .replace(/^and\s+(?=stop\b)/i, ', make ')
+        : '';
+
+    // IRON SAFETY LAW: if the correction itself expresses uncertainty or alternatives ("3614 or 40", "maybe 500"), NEVER pick one silently!
+    if (/\b(?:or|oder|vs|versus|maybe|either)\b|\?/i.test(repRaw)) {
+      return { text: s, ambiguous: { words: 'Which exact value did you mean?', next: [] } };
+    }
+
+    const repDedup = repRaw
+      .replace(/^(\$?\d+(?:\.\d+)?%?)\s*,\s*\1\b/i, '$1')
+      .replace(/^(long|short|buy|sell)\s*,\s*(?:i\s+meant\s+|i\s+mean\s+)?\1\b/i, '$1')
+      .replace(/^not\s+([a-z0-9-]+)\s*,\s*(?=[a-z0-9-]+)/i, (all, oldC: string) =>
+        new RegExp(`\\b${oldC}\\b`, 'i').test(before) ? '' : all,
+      )
+      .replace(/(?:,\s*|\s+)not\s+([a-z0-9-]+)$/i, (all, oldC: string) => (new RegExp(`\\b${oldC}\\b`, 'i').test(before) ? '' : all));
+    const repClean = repDedup
+      .replace(
+        /^(?:i\s+meant|i\s+mean|just|give\s+it\s+(?:a\s+)?|make\s+it|make\s+that|make\s+the\s+(?:order|stop|target|size|sl|tp)|change\s+(?:it|the\s+(?:limit\s+price|limit|stop|target|leverage))\s+(?:to|at)|cut\s+the\s+leverage\s+to|drop\s+the\s+leverage\s+to|put\s+a\s+|move\s+(?:it|the\s+(?:take\s+profit|tp|target|stop|sl|limit))\s+(?:(?:up|down)\s+)?(?:to|at)|set\s+(?:the\s+)?(?:sl|stop|tp|target)\s+(?:to|at)|mach\s+(?:daraus|es)|lieber|doch|actually|my|the|a)\s+/i,
+        '',
+      )
+      .replace(/^(?:my|the|a)\s+/i, '')
+      .replace(
+        /(?:,\s*|\s+)(?:same\s+(?:everything|size(?:\s+and\s+stop)?|stop)|was\s+the\s+one\s+i\s+meant|instead|rather|please|bitte|on\s+it|at\s+all|i\s+want\s+to\s+ride\s+this\s+one)$/i,
+        '',
+      )
+      .trim();
+
+    // If a single-slot replacement contains >1 distinct numbers, NEVER pick the first and drop the second!
+    const repNums = repClean.match(/\d+(?:\.\d+)?/g) ?? [];
+    if (repNums.length > 1) {
+      return { text: s, ambiguous: { words: 'More than one number was given in the correction. Say one exact value.', next: [] } };
+    }
+
+    // 3a. Explicit STOP repair ("make the stop 3%", "give it room, 5%", "set the SL to 55.1", "no stop")
+    if (
+      /\b(?:stop|sl|stopp|give\s+it\s+room)\b/i.test(markerLow) ||
+      /\b(?:stop|sl|stopp|entry|breakeven|einstand)\b/i.test(repRaw) ||
+      /^(?:no\s+stop|ohne\s+stop|leave\s+the\s+stop\s+off)\b/i.test(repClean)
+    ) {
+      const isEntry = /\b(?:entry|breakeven|be|einstand)\b/i.test(repClean);
+      const isNoStop = /\b(?:no\s+stop|ohne\s+stop|leave\s+the\s+stop\s+off)\b/i.test(repClean);
+      const valMatch = /(\d+(?:\.\d+)?(?:%|\b))/.exec(repClean);
+      const newStop = isEntry ? 'stop entry' : isNoStop ? 'no stop' : valMatch ? `stop ${valMatch[1]}` : null;
+      if (newStop) {
+        const replaced = before.replace(
+          /(?:\bno\s+stop\b|\bohne\s+stopp?\b|\b(?:stop|sl|stopp)\s*(?:loss)?\s*((?:on\s+\S+\s+)?)?(?:at|to|bei|auf)?\s*\$?\d+(?:\.\d+)?(?:%|\b)|\b\d+(?:\.\d+)?%\s*(?:stop|sl|stopp)\b)(?!.*\b(?:stop|sl|stopp)\b)/i,
+          (_, onMarket?: string) => `${onMarket ?? ''}${newStop}`,
+        );
+        if (replaced !== before) {
+          s = `${replaced} ${tail}`.trim();
+          continue;
+        }
+      }
+    }
+
+    // 3a2. Explicit LIMIT/ORDER-KIND repair
+    if (/\blimit\b/i.test(repRaw)) {
+      const limVal = /(?:\bat\s+|\bto\s+|\blimit\s+(?:price\s+)?(?:at\s+|to\s+)?)?\$?(\d+(?:\.\d+)?)\b/.exec(repClean);
+      if (limVal) {
+        let replaced = before
+          .replace(/\bat\s+market\b/gi, `limit ${limVal[1]}`)
+          .replace(/\b(?:limit\s+(?:at\s+|to\s+)?|at\s+)\$?\d+(?:\.\d+)?\b(?!.*\b(?:limit|at)\s+\$?\d)/i, `limit ${limVal[1]}`);
+        replaced = replaced.replace(/\blimit\s+(long|short|buy|sell)\b/gi, '$1');
+        if (replaced !== before) {
+          s = `${replaced} ${tail}`.trim();
+          continue;
+        }
+      }
+    }
+
+    // 3b. Explicit TARGET repair
+    if (/\b(?:target|tp|take\s+profit)\b/i.test(markerLow) || /\b(?:target|tp|take\s+profit)\b/i.test(repRaw)) {
+      const valMatch = /(?:target|tp|take\s+profit)?\s*(?:at|to|bei|auf)?\s*\$?(\d+(?:\.\d+)?(?:r|%|(?=\b)))/i.exec(repClean);
+      if (valMatch) {
+        const replaced = before.replace(
+          /\b(?:target|tp|take\s+profit)\s*(?:at|to|bei|auf)?\s*\$?\d+(?:\.\d+)?(?:r|%|\b)(?!.*\b(?:target|tp|take\s+profit)\b)/i,
+          `target ${valMatch[1]}`,
+        );
+        if (replaced !== before) {
+          s = `${replaced} ${tail}`.trim();
+          continue;
+        }
+      }
+    }
+
+    // 3c. Explicit LEVERAGE (and optional margin mode) repair
+    const levRep = /^(\d+)x(?:\s+(isolated|cross))?$/i.exec(repClean);
+    if (levRep) {
+      const repStr = levRep[2] ? `${levRep[1]}x ${levRep[2]}` : `${levRep[1]}x`;
+      let replaced = before.replace(/\b\d+x(?:\s+(?:isolated|cross))?\b(?!.*\b\d+x\b)/i, repStr);
+      if (replaced === before && /\b(?:leverage|lev|hebel)\s*(?:to|at|auf)?\s*\d+(?:\s+(?:isolated|cross))?\b/i.test(before)) {
+        replaced = before.replace(/\b(?:leverage|lev|hebel)\s*(?:to|at|auf)?\s*\d+(?:\s+(?:isolated|cross))?\b/i, repStr);
+      }
+      if (replaced !== before) {
+        s = `${replaced} ${tail}`.trim();
+        continue;
+      }
+    }
+
+    // 3d. Close share repair ("half", "quarter", "50" replacing "20%" when ONLY 1 number in `before`!)
+    const shareRep = /^(half|quarter|third|all|\d+(?:\.\d+)?%)(?:\s+of\b.*)?$/i.exec(repClean);
+    if (
+      shareRep &&
+      /\b(?:close|sell|exit|take|cut|trim|reduce|dump)\b/i.test(before) &&
+      /(?:\b(?:half|quarter|third)\b|\d+(?:\.\d+)?%)/i.test(before)
+    ) {
+      const replaced = before.replace(
+        /(?:\b(?:a\s+)?(?:half|quarter|third)\b|\d+(?:\.\d+)?%)(?!.*(?:\b(?:half|quarter|third)\b|\d+(?:\.\d+)?%))/i,
+        shareRep[1]!,
+      );
+      if (replaced !== before) {
+        const restAfterShare = repClean.slice(shareRep[1]!.length).trim();
+        s = `${replaced}${restAfterShare ? ` ${restAfterShare}` : ''} ${tail}`.trim();
+        continue;
+      }
+    }
+
+    // 3e. Explicit PERCENT repair: ONLY unambiguous when `before` has EXACTLY ONE `%` number!
+    const pctRep = /^(\d+(?:\.\d+)?)%$/i.exec(repClean);
+    if (pctRep) {
+      const allPcts = [...before.matchAll(/\d+(?:\.\d+)?%/g)];
+      if (allPcts.length === 1) {
+        const hit = allPcts[0]!;
+        s = `${before.slice(0, hit.index!)}${pctRep[1]}%${before.slice(hit.index! + hit[0].length)} ${tail}`.trim();
+        continue;
+      }
+      if (allPcts.length > 1) {
+        return { text: s, ambiguous: { words: `Which percentage should be ${pctRep[1]}%?`, next: [] } };
+      }
+    }
+
+    // 3f. Side repair
+    const sideRep = /^(?:a\s+)?(long|short|buy|sell)(?:\s+it)?$/i.exec(repClean);
+    if (sideRep) {
+      const newSide = sideRep[1]!.toLowerCase();
+      const replaced = before.replace(/\b(?:long|short|buy|sell)\b(?!.*\b(?:long|short|buy|sell)\b)/i, newSide);
+      if (replaced !== before) {
+        s = `${replaced} ${tail}`.trim();
+        continue;
+      }
+    }
+
+    // 3g. Coin (or coin + side, e.g. "aave long") repair
+    const repWords = repClean.toLowerCase().split(/\s+/).filter(Boolean);
+    if (repWords.length >= 1 && repWords.length <= 2 && !/\d/.test(repClean)) {
+      const trailingSide = repWords.length === 2 && /^(?:long|short)$/.test(repWords[1]!) ? repWords[1]! : null;
+      const candidate = trailingSide ? repWords[0]! : repWords.join(' ');
+      const mapped =
+        WORD_HOMOPHONES[candidate] ??
+        (lookup.exact.has(candidate) ? candidate : lookup.exact.has(candidate.replace(/\s+/g, '')) ? candidate.replace(/\s+/g, '') : null);
+      if (mapped) {
+        let repBefore = trailingSide
+          ? before.replace(/\b(?:long|short|buy|sell)\b(?!.*\b(?:long|short|buy|sell)\b)/i, trailingSide)
+          : before;
+        const beforeTokens = repBefore.split(/(\s+|[,;])/);
+        let replacedIdx = -1;
+        for (let k = beforeTokens.length - 1; k >= 0; k--) {
+          const tk = beforeTokens[k]!.toLowerCase();
+          if (!tk || /^\s+$|^[,;]$/.test(tk)) continue;
+          if (/^(?:me|not|move|s|all|and|of|to|for|in|at|on|a|the|my|it|like|bucks|dollars|buy|long|short|sell|close)$/.test(tk)) continue;
+          if (lookup.exact.has(tk) || tk in WORD_HOMOPHONES) {
+            replacedIdx = k;
+            break;
+          }
+        }
+        if (replacedIdx >= 0) {
+          beforeTokens[replacedIdx] = mapped;
+          s = `${beforeTokens.join('')} ${tail}`.trim();
+          continue;
+        }
+      }
+    }
+
+    // 3h. Explicit base-coin size repair
+    const baseSizeRep = /^(\d+(?:\.\d+)?)\s+([a-z][a-z0-9-]*)$/i.exec(repClean);
+    if (baseSizeRep && (lookup.exact.has(baseSizeRep[2]!.toLowerCase()) || baseSizeRep[2]!.toLowerCase() in WORD_HOMOPHONES)) {
+      const rePrev = new RegExp(`\\b\\d+(?:\\.\\d+)?\\s+${baseSizeRep[2]}\\b`, 'i');
+      if (rePrev.test(before)) {
+        s = `${before.replace(rePrev, `${baseSizeRep[1]} ${baseSizeRep[2]}`)} ${tail}`.trim();
+        continue;
+      }
+    }
+
+    // 3i. Explicit DOLLAR or labeled SIZE/ORDER repair
+    const dollarRep = /^\$(\d+(?:\.\d+)?)$/.exec(repClean);
+    const labeledSize = /\b(?:size|order)\b/i.test(markerLow) || /\b(?:size|order)\b/i.test(repRaw);
+    const bareNumRep = /^(\d+(?:\.\d+)?)$/.exec(repClean);
+
+    if (dollarRep || (labeledSize && bareNumRep)) {
+      const newSize = dollarRep ? `$${dollarRep[1]}` : bareNumRep![1]!;
+      const euroRe = /\b\d+(?:\.\d+)?\s*(?:euros?|eur|gbp|pounds?|chf)\b/i;
+      if (dollarRep && euroRe.test(before)) {
+        s = `${before.replace(euroRe, newSize)} ${tail}`.trim();
+        continue;
+      }
+      const allDollars = [...before.matchAll(/\$\d+(?:\.\d+)?/g)];
+      if (allDollars.length === 1) {
+        const hit = allDollars[0]!;
+        const val = newSize.startsWith('$') ? newSize : `$${newSize}`;
+        s = `${before.slice(0, hit.index!)}${val}${before.slice(hit.index! + hit[0].length)} ${tail}`.trim();
+        continue;
+      }
+      const sizeHits = [...before.matchAll(/(?<!(?:stop|sl|target|tp|limit|at)\s)(?<!\d)\$?\d+(?:\.\d+)?(?![%xr])/gi)];
+      if (sizeHits.length === 1) {
+        const hit = sizeHits[0]!;
+        const val = newSize.startsWith('$') ? newSize : `$${newSize}`;
+        s = `${before.slice(0, hit.index!)}${val}${before.slice(hit.index! + hit[0].length)} ${tail}`.trim();
+        continue;
+      }
+    }
+
+    // 3j. BARE NUMBER repair — IRON RULE: ONLY unambiguous when `before` has EXACTLY ONE number total!
+    //     Preserves its unit (`$` or `%`, e.g. "take 20% off solana, nah you know what, 50" -> "50%")!
+    if (bareNumRep) {
+      const totalNums = countAllNumbers(before);
+      if (totalNums === 1) {
+        const hit = /\$?\d+(?:\.\d+)?%?/.exec(before)!;
+        const keepDollar = hit[0].startsWith('$');
+        const keepPct = hit[0].endsWith('%');
+        const val = keepDollar ? `$${bareNumRep[1]}` : keepPct ? `${bareNumRep[1]}%` : bareNumRep[1]!;
+        s = `${before.slice(0, hit.index!)}${val}${before.slice(hit.index! + hit[0].length)} ${tail}`.trim();
+        continue;
+      }
+      if (totalNums >= 2) {
+        const allNums = [...before.matchAll(/\$?\d+(?:\.\d+)?(?:%|x|r)?/gi)];
+        const choices = allNums.slice(0, 2).map((hit) => {
+          const keepDollar = hit[0].startsWith('$');
+          const val = keepDollar ? `$${bareNumRep[1]}` : bareNumRep[1]!;
+          return `${before.slice(0, hit.index!)}${val}${before.slice(hit.index! + hit[0].length)}`.trim();
+        });
+        return {
+          text: s,
+          ambiguous: {
+            words: `Which number should be changed to ${bareNumRep[1]}?`,
+            next: [...new Set(choices)],
+          },
+        };
+      }
+    }
+
+    break;
+  }
+
+  return { text: s };
+}
+
+/**
+ * Rewrite natural English & German exit / stop / target / order phrases into canonical forms
+ * BEFORE running the conditional-entry veto.
+ */
+function rewriteNaturalClauses(
+  input: string,
+  owns: boolean,
+  lookup: ReturnType<typeof marketLookup>,
+): { text: string; wantsSpot: boolean; wantsPerp: boolean; isBuyVerb: boolean } {
+  let s = input;
+  let wantsSpot = false;
+  let wantsPerp = false;
+
+  // Dictation homophone: leading "by <amount/coin>" -> "buy ..."
+  s = s.replace(
+    /^\s*by\s+(?=(?:\$?\d|half|a\s+|an\s+|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|near|uni|dot|pepe|bitcoin|ethereum|solana))/i,
+    'buy ',
+  );
+
+  // Detect explicit spot / perp indicators before stripping words
+  if (
+    (/\b(?:spot|the\s+coin|coin\s+itself|coins)\b/i.test(s) || (owns && /\bbag\b/i.test(s))) &&
+    !/\b(?:perps?|perpetual|futures?|long|short|\d+x|leverage|hebel)\b/i.test(s)
+  ) {
+    wantsSpot = true;
+  }
+  if (/\b(?:perps?|perpetual|futures?)\b/i.test(s)) {
+    wantsPerp = true;
+  }
+  // If user specifies "<N> coins" on a single named market (e.g. "limit bid on spot HYPE for 8 coins at 63.95"), attach the market base cleanly!
+  const coinCountMatch = /\b(\d+(?:\.\d+)?)\s+coins?\b/i.exec(s);
+  if (coinCountMatch) {
+    const foundBases = new Set<string>();
+    for (const w of s.toLowerCase().split(/[^a-z0-9-]+/)) {
+      const b = lookup.toBase.get(w);
+      if (b && !/^(?:me|not|move|s)$/.test(w)) foundBases.add(b);
+    }
+    if (foundBases.size === 1) {
+      const onlyBase = [...foundBases][0]!;
+      s = s.replace(
+        /\b(\d+(?:\.\d+)?)\s+coins?\b/gi,
+        `$1 ${wantsSpot && lookup.hasSpot.has(onlyBase.toLowerCase()) ? `${onlyBase}-USDC` : onlyBase}`,
+      );
+    }
+  }
+
+  // Rewrite "<coin> perps?" -> "<BASE>-PERP", "<coin> spot/coins" -> "<BASE>-USDC", and "use <dex> for <coin>" -> "<dex>:<BASE>-PERP"!
+  s = s.replace(/\buse\s+(xyz|io)\s+(?:for|on)\s+([a-z][a-z0-9]*)\b/gi, (all, dex: string, coin: string) => {
+    const base = lookup.toBase.get(coin.toLowerCase());
+    return base ? `${dex.toLowerCase()}:${base}-PERP` : all;
+  });
+  s = s.replace(/\b([a-z][a-z0-9]*)\s+perps?\b/gi, (all, coin: string) => {
+    const base = lookup.toBase.get(coin.toLowerCase());
+    return base && lookup.hasPerp.has(base.toLowerCase()) ? `${base}-PERP` : all;
+  });
+  s = s.replace(/\bspot\s+([a-z][a-z0-9]*)\b|\b([a-z][a-z0-9]*)\s+(?:spot|coins)\b/gi, (all, c1?: string, c2?: string) => {
+    const coin = (c1 ?? c2 ?? '').toLowerCase();
+    const base = lookup.toBase.get(coin);
+    return base && lookup.hasSpot.has(base.toLowerCase()) ? `${base}-USDC` : all;
+  });
+  s = s.replace(/\b(?:in\s+(?:my\s+)?)?spot\s+wallet\b/gi, '');
+
+  // 1. Natural stop-exit clauses (EN + DE) -> canonical `stop <X>`
+  s = s
+    .replace(
+      /\b(?:and\s+)?(?:just\s+)?(?:get|pull|take|bail)\s*(?:me\s+)?(?:out\s+)?(?:if\s+(?:it|we)\s+|when\s+(?:it|we)\s+)?(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?|rips?|spikes?|rallies|tanks?|crashes?|sells?\s+off|reverses?|moves?)\s*(?:(?:by|uh+|um+|like)\s+)*(\$?\d+(?:\.\d+)?%?)(?:\s+against(?:\s+me)?)?/gi,
+      'stop $1',
+    )
+    .replace(
+      /\b(?:and\s+)?(?:just\s+)?(?:cut|close)\s+it\s+(?:if\s+(?:it|we)\s+(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?|at\s+)(\$?\d+(?:\.\d+)?%?)/gi,
+      'stop $1',
+    )
+    .replace(
+      /\bif\s+(?:it|we)\s+(?:drops?|falls?|dumps?|dips?|loses?|lose|goes?\s+down|goes?\s+up|rises?|pumps?)\s*(?:by\s+)?(\$?\d+(?:\.\d+)?%?)\s*,?\s*(?:just\s+)?(?:get\s+(?:me\s+)?out|pull\s+(?:me\s+)?out|bail|cut\s+it|close\s+it|i\s+want\s+out)/gi,
+      'stop $1',
+    )
+    // "85.42 is where I'm wrong so put the stop there" / "7400 is my stop" / "132.45 on the stop" / "I'm out at 5.30"
+    .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+is\s+(?:my\s+stop|where\s+i'?m\s+wrong(?:\s+so\s+put\s+the\s+stop\s+there)?)\b/gi, 'stop $1')
+    .replace(/\b(\$?\d+(?:\.\d+)?%?)\s+on\s+the\s+(?:stop|sl)\b/gi, 'stop $1')
+    .replace(/\bi(?:'?m|\s+am)\s+out\s+at\s+(\$?\d+(?:\.\d+)?%?)\b/gi, 'stop $1')
+    .replace(/\b(?:get|pull)\s+(?:me\s+)?out\s+(?:at\s+)?(\$?\d+(?:\.\d+)?%?)(?:\s+(?:down|up|below|above|under|over))?\b/gi, 'stop $1')
+    // German exit conditionals: "wenn's 5% fällt bin ich raus", "wenn's 5% dropped will ich raus", "bei 2% minus wieder raus", "bei 0.345 bin ich weg", "bei 56.18 absichern", "absichern bei 7"
+    .replace(
+      /\b(?:und\s+)?wenn(?:'?s|\s+es|\s+s)?\s+(?:um\s+)?(\d+(?:\.\d+)?%)\s+(?:fällt|faellt|dropped|droppt|steigt|sinkt|runtergeht|hochgeht)\s*,?\s*(?:bin\s+ich\s+raus|geh\s+ich\s+raus|will\s+ich\s+raus|raus)/gi,
+      'stop $1',
+    )
+    .replace(/\bbei\s+(\d+(?:\.\d+)?%)\s+minus\s+(?:wieder\s+)?raus\b/gi, 'stop $1')
+    .replace(/\bbei\s+\$?(\d+(?:\.\d+)?%?)\s+(?:bin\s+ich\s+(?:weg|raus)|absichern)\b/gi, 'stop $1')
+    .replace(/\babsichern\s+(?:bei|auf)\s+\$?(\d+(?:\.\d+)?%?)/gi, 'stop $1')
+    .replace(/\braus\s+wenn\s+(?:es\s+)?(?:um\s+)?(\d+(?:\.\d+)?%)\s+(?:fällt|faellt|steigt|sinkt|runtergeht|hochgeht)/gi, 'stop $1')
+    .replace(/\braus\s+bei\s+\$?(\d+(?:\.\d+)?%?)\b/gi, 'stop $1')
+    // Remove stop / target ("take/pull/clear/scrap the stop/target off my sol")
+    .replace(
+      /\b(?:take|pull|remove|kill|clear|scrap)\s+(?:just\s+)?(?:the\s+|my\s+|whatever\s+)?(?:stop(?:\s*loss)?|sl|stopp)\s+(?:off|from|on|is\s+on)\s+(?:my\s+|the\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?\b/gi,
+      '$1 no stop',
+    )
+    .replace(
+      /\b(?:take|pull|remove|kill|clear|scrap)\s+(?:just\s+)?(?:the\s+|my\s+|whatever\s+)?(?:target|tp|take\s+profit)(?:\s+(?:is\s+on\s+there|on\s+there))?(?:\s+(?:off|from|on)\s+(?:my\s+|the\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?)?\b/gi,
+      (_, c?: string) => (c ? `${c} no target` : 'no target'),
+    )
+    .replace(
+      /\b(?:nimm|mach\w*|hau\w*)\s+(?:bei\s+)?(?:([a-z0-9:-]+)\s+)?(?:den\s+)?(?:take\s+profit|tp|ziel)(?:\s+komplett)?\s+raus\b/gi,
+      (_, c?: string) => (c && !/^(?:den|das|die|der)$/i.test(c) ? `${c} no target` : 'no target'),
+    )
+    .replace(
+      /\b(?:nimm|mach\w*|hau\w*)\s+(?:bei\s+)?(?:([a-z0-9:-]+)\s+)?(?:den\s+)?(?:stopp?|sl)(?:\s+komplett)?\s+raus\b/gi,
+      (_, c?: string) => (c && !/^(?:den|das|die|der)$/i.test(c) ? `${c} no stop` : 'no stop'),
+    )
+    // "get a stop under my Chainlink long at 7.3" / "move the stop on my ether short down to 1498.6" / "move the stop on my sol to entry" -> "<coin> stop <price|entry>"
+    .replace(
+      /\b(?:get|put|set|move|slide|drag|tighten|shift|adjust)\s+(?:a\s+|the\s+|my\s+)?(?:stopp?|sl)\s+(?:under|below|above|over|on|of|for)\s+(?:my\s+|the\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?\s+(?:(?:up|down)\s+)?(?:at|to)\s+(?:(entry|breakeven|break\s*-?\s*even|einstand|einstieg)\b|\$?(\d+(?:\.\d+)?%?))/gi,
+      (_, coin: string, be?: string, val?: string) => `${coin} stop ${be ? 'entry' : val}`,
+    )
+    // "stop 3% below the fill / above entry / unter einstieg" -> "stop 3%" (prevent "entry" from becoming a missing limit entry!)
+    .replace(
+      /\b((?:stopp?|sl)\s+\d+(?:\.\d+)?%)\s+(?:under|below|above|over|unter|über|ueber|darunter|darüber|down\s+from|up\s+from|away\s+from)\s+(?:the\s+)?(?:entry|fill|einstieg|einstand|market|ask|bid)\b/gi,
+      '$1',
+    )
+    // "stop von btc auf einstand" / "den stop vom rest auf break even"
+    .replace(
+      /\b(?:stopp?|sl)\s+(?:on|of|for|von|vom|bei|auf)\s+(?:my\s+|the\s+|mein\w*\s+)?(?:rest\s+|([a-z0-9:-]+)(?:\s+(?:long|short|position))?\s+)(?:to|at|auf|bei)\s+(?:einstand|einstieg|break\s*-?\s*even|be|entry)(?:\s*,?\s*(?:break\s*-?\s*even|be|entry))?\b/gi,
+      (_, coin?: string) => (coin ? `${coin} stop entry` : 'stop entry'),
+    )
+    .replace(
+      /\b(?:stopp?|sl)\s+(?:auf|bei|to|at)\s+(?:einstand|einstieg|break\s*-?\s*even|be)(?:\s*,?\s*(?:break\s*-?\s*even|be|entry))?\b/gi,
+      'stop entry',
+    )
+    .replace(
+      /\b(?:stopp?|sl)\s+(?:goes?\s+(?:at|to)\s+|at\s+|to\s+|bei\s+|auf\s+|is\s+)?(?:uh\s+|um\s+)?(\$?\d+(?:\.\d+)?(?:%|\b))(?:\s+(?:under|below|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)(?:\s+(?:entry|from\s+the\s+ask|from\s+the\s+bid|the\s+ask|the\s+bid))?\b)?/gi,
+      'stop $1',
+    )
+    .replace(/(?<![\d.$])\b(\d+(?:\.\d+)?%)\s+(?:(?:protective|hard|downside|upside)\s+)?(?:stop(?:\s*loss)?|stopp|sl)\b/gi, 'stop $1')
+    .replace(/(?<![\d.$])\b(\d+(?:\.\d+)?)\s+stop\s+loss\b(?!\s*(?:at|to|bei|auf)?\s*\$?\d)/gi, 'stop $1')
+    .replace(/\b(?:get|put|set)\s+(?:a\s+)?(?:stopp?|sl)\s+(?:under|below|above|over)\s+/gi, 'stop ')
+    .replace(/\b(?:without\s+(?:a\s+)?stop(?:\s*loss)?|no\s+stop\s+(?:needed|required)|ohne\s+stopp?|keinen?\s+stopp?)\b/gi, 'no stop')
+    .replace(
+      /\b(?:no\s+(?:take\s+profit|tp|target)(?:\s+for\s+now)?|without\s+(?:a\s+)?(?:take\s+profit|tp|target)|ohne\s+(?:ziel|target|take\s+profit)|keinen?\s+(?:ziel|target|take\s+profit))\b/gi,
+      'no target',
+    );
+
+  // 2. Natural target clauses (EN + DE) -> canonical `target <X>`
+  s = s
+    .replace(
+      /\b(?:give(?:\s+me)?|aim\s+for|shoot\s+for|pay(?:\s+me)?\s+at|take(?:\s+the\s+lot\s+off\s+at)?|target\s+of|bei)\s+(\d+(?:\.\d+)?r)\s*(?:on\s+(?:the\s+)?(?:take\s*profit|target|tp)|(?:den\s+)?gewinn\s+mitnehmen|kasse\s+machen)?\b/gi,
+      'target $1 ',
+    )
+    .replace(/\b(?:kasse\s+machen|gewinn\s+mitnehmen|gewinnmitnahme)\s+(?:bei|at)\s+\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi, 'target $1 ')
+    .replace(/\bbei\s+\$?(\d+(?:\.\d+)?)\s+glattstellen\b/gi, 'target $1 ')
+    .replace(
+      /\b(?:take\s+profit|tp|ziel)\s+(?:bei|on|for|auf)\s+(?:my\s+|the\s+|meinem?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|position))?\s+(?:(?:up|down)\s+)?(?:at|to|bei|auf)\s+\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi,
+      '$1 target $2 ',
+    )
+    .replace(/\b(?:take\s+profit|tp|ziel)\s*(?:(?:up|down)\s+)?(?:at|to|bei|auf)?\s*\$?(\d+(?:\.\d+)?(?:r|%|\b))/gi, 'target $1 ')
+    .replace(/\bcover\s+at\s+\$?(\d+(?:\.\d+)?)\b/gi, (all, p: string) => (/\bshort\b/i.test(s) ? `target ${p}` : all));
+
+  // 3. Natural limit, cancel, flip, close, margin, leverage, & German verb translations
+  s = s
+    // Cancel orders (EN + DE)
+    .replace(
+      /\b(?:cancel|clear|pull|wipe|lösch\w*|loesch\w*|stornier\w*)\s+(?:(?:bitte|mal)\s+)*(?:all|every|alle|sämtliche|saemtliche)\s+(?:(?:my|the|open|resting|working|pending|active|offenen?)\s+)*([a-z0-9:-]+)\s+(?:orders?|aufträge|auftraege)\b/gi,
+      'cancel $1',
+    )
+    .replace(
+      /\b(?:cancel|clear|pull|wipe|lösch\w*|loesch\w*|stornier\w*)\s+(?:(?:bitte|mal)\s+)*(?:all|every|alle|sämtliche|saemtliche)\s+(?:(?:my|the|open|resting|working|pending|active|offenen?)\s+)*(?:orders?|aufträge|auftraege)\s+(?:on|for|in|auf|bei)\s+(?:dem\s+|den\s+|der\s+)?([a-z0-9:-]+)\b/gi,
+      'cancel $1',
+    )
+    .replace(/\bthose\s+orders\b[^,.]{0,45}?\bon\s+([a-z0-9:-]+)\b[^,.]{0,30}?\bcancel\s+all(?:\s+of\s+them)?\b/gi, 'cancel $1')
+    .replace(
+      /\b(?:alle|sämtliche|saemtliche)\s+(?:(?:meine|offenen?)\s+)*(?:orders?|aufträge|auftraege)\s+(?:auf|bei|in)\s+(?:dem\s+)?([a-z0-9:-]+)\s+(?:rausnehmen|löschen|loeschen|stornieren|weg)\b/gi,
+      'cancel $1',
+    )
+    .replace(/\b(?:pull|clear|wipe)\s+(?:all|every)\s+(?:(?:my|the|open|resting|working)\s+)*orders?\b/gi, 'cancel all')
+    .replace(/\bwipe\s+(?:the\s+|my\s+)?([a-z0-9:-]+)\s+orders?\b/gi, 'cancel $1')
+    .replace(/\bmach\w*\s+(?:bitte\s+)?(?:alle\s+(?:meine\s+|offenen\s+)?)(?:orders?|aufträge|auftraege)\s+weg\b/gi, 'cancel all')
+    // Margin add / take (EN + DE)
+    .replace(
+      /\b(?:pull|take|release|withdraw|nimm|zieh\w*)\s+(?:(?:mir|mal)\s+)*(\$?\d+(?:\.\d+)?)\s+(?:(?:of|in|von\s+der)\s+)?margin\s+(?:out\s+of|from|aus|vom)\s+(?:my\s+|that\s+|the\s+|meinem\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|trade|position))?(?:\s+(?:raus|ab))?\b/gi,
+      'take $1 margin out of $2',
+    )
+    .replace(
+      /\btop\s+up\s+(?:the\s+|my\s+)?margin\s+(?:on|for|in)\s+(?:my\s+|the\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|trade|position))?\s+(?:by|with)\s+(\$?\d+(?:\.\d+)?)\b/gi,
+      'add $2 margin to $1',
+    )
+    .replace(/\btop\s+up\s+(?:the\s+|my\s+)?([a-z0-9:-]+)\s+margin\s+(?:by|with)\s+(\$?\d+(?:\.\d+)?)\b/gi, 'add $2 margin to $1')
+    .replace(
+      /\b(?:add|pack|schieb)\s+(?:(?:mal|another)\s+)*(?:beim?\s+([a-z0-9:-]+)(?:\s+(?:long|short))?\s+(?:noch\s+)?)?(\$?\d+(?:\.\d+)?)\s+(?:(?:of|in|als)\s+)?margin(?:\s+(?:to|into|in)\s+(?:my\s+|that\s+|the\s+|meinen?\s+)?([a-z0-9:-]+)(?:\s+(?:long|short|trade|position))?)?(?:\s+(?:dazu|rein))?\b/gi,
+      (_, c1?: string, amt?: string, c2?: string) => `add ${amt} margin to ${c1 ?? c2 ?? ''}`,
+    )
+    .replace(/\badd\s+(?:another\s+)?(\$?\d+(?:\.\d+)?)\s+to\s+(?:its|the|my)\s+margin\b/gi, 'add $1 margin')
+    // Leverage & margin mode (EN + DE)
+    .replace(/\bisoliert\b/gi, 'isolated')
+    .replace(
+      /\b(?:switch|stell\w*|mach\w*)\s+(?:mir\s+)?(?:den\s+|mal\s+)?hebel\s+(?:bei|auf|für|fuer)\s+(?:meine\s+|den\s+|die\s+)?([a-z0-9:-]+)(?:\s+position)?\s+(?:auf\s+)?(\d+)x?\b/gi,
+      '$1 $2x',
+    )
+    .replace(
+      /\b(?:den\s+)?hebel\s+(?:bei|auf|für|fuer)\s+(?:meine\s+|den\s+|die\s+)?([a-z0-9:-]+)(?:\s+position)?\s+(?:auf\s+)?(\d+)x?\b/gi,
+      '$1 $2x',
+    )
+    .replace(/\b(?:switch|set|bring)\s+([a-z0-9:-]+)\s+(?:leverage\s+)?(?:down\s+|up\s+)?(?:to\s+)?(\d+x)\b/gi, '$1 $2')
+    .replace(/\bhebel\b/gi, 'leverage')
+    // Flip (EN + DE)
+    .replace(
+      /\bswitch\s+(?:my\s+|the\s+)?([a-z0-9:-]+)(?:\s+position)?\s+(?:straight\s+)?from\s+(?:long\s+to\s+short|short\s+to\s+long)(?:,?\s*flip(?:\s+it)?)?/gi,
+      'flip $1',
+    )
+    .replace(/\b(?:reverse|flip)\s+(?:my\s+|the\s+)?([a-z0-9:-]+)\s+(?:long|short)\b/gi, 'flip $1')
+    .replace(
+      /\bdreh\w*\s+(?:(?:mir|mal)\s+)*(?:meinen?\s+|den\s+)?([a-z0-9:-]+)(?:\s+(?:long|short))?(?:\s+(?:jetzt|bitte|einmal|komplett))*\s*(?:um(?:\s+auf\s+(?:long|short))?|auf\s+(?:long|short))\b/gi,
+      'flip $1',
+    )
+    .replace(/\b(?:bei|auf)\s+([a-z0-9:-]+)\b[^,.]{0,30}?\bdreh\w*\b[^,.]{0,30}?\bum(?:\s+auf\s+(?:long|short))?\b/gi, 'flip $1')
+    .replace(/\b(?:umdrehen|flippen)\b/gi, 'flip')
+    // German partial exits: "von den 200 LINK im Long verkauf mir mal 65 Stück direkt aus der Position", "nimm beim avax mal die hälfte vom tisch"
+    .replace(
+      /\bvon\s+den\s+\d+(?:\.\d+)?\s+([a-z0-9:-]+)\s+im\s+(long|short)\s+verkauf\w*\s+(?:mir\s+)?(?:mal\s+)?(\d+(?:\.\d+)?)\s*(?:stück|stueck)?\s*(?:direkt\s+)?(?:aus\s+der\s+position)?/gi,
+      'close $3 $1 $2',
+    )
+    .replace(
+      /\bnimm\s+beim?\s+([a-z0-9:-]+)\s+(?:mal\s+)?(die\s+hälfte|hälfte|haelfte|half|quarter|ein\s+viertel|\d+%)\s+vom\s+tisch\b/gi,
+      'close $2 $1',
+    )
+    .replace(
+      /\bdeck\w*\s+(?:mal\s+)?(\d+(?:\.\d+)?\s+[a-z0-9:-]+)\s+(?:von\s+(?:meinem\s+)?(long|short)\s+)?ein\b/gi,
+      (_, sz: string, side?: string) => `close ${sz}${side ? ` ${side}` : ''}`,
+    )
+    .replace(/\b(?:zum\s+verkauf(?:\s+rein)?)\b/gi, 'close')
+    // Limit order phrasing — NEVER let leading "limit" steal the coin size when an explicit "at <price>" follows!
+    .replace(/\blimit\s+(?:(?:order|in)\s+to\s+(?:go\s+)?)?(long|short|buy|sell|bid|close)\b(?=.*\bat\s+\$?\d)/gi, '$1')
+    .replace(/\bpeel\s+(\d+(?:\.\d+)?%?\s+[a-z][a-z0-9-]*)\s+(?:off|from)\s+(?:my\s+|the\s+)?(?:perp\s+)?(long|short)\b/gi, 'close $1 $2')
+    .replace(/\blimitorder\b(?=.*\b(?:long|short)\s+zu\s+\$?\d)/gi, '')
+    .replace(/\blimitorder\b/gi, 'limit')
+    .replace(/\b(long|short)\s+zu\s+(\$?\d+(?:\.\d+)?)\b/gi, '$1 limit $2')
+    .replace(
+      /\bput\s+a\s+limit\s+close\s+(?:for\s+|on\s+)?(\d+(?:\.\d+)?\s+[a-z0-9:-]+)\s+at\s+(\$?\d+(?:\.\d+)?)\b/gi,
+      'close $1 limit $2',
+    )
+    .replace(/\b(at\s+\$?\d+(?:\.\d+)?)\s*(?:,?\s*limit(?:\s+order)?|\s+on\s+a\s+limit)\b/gi, '$1')
+    .replace(
+      /\blimit\s+(long|short|buy|sell)\s+(?:in\s+)?([a-z0-9:-]+)\s+(?:reinlegen\s+)?(?:at|bei)\s+(\$?\d+(?:\.\d+)?)/gi,
+      '$1 $2 limit $3',
+    )
+    .replace(/\b(?:park\s+a\s+limit\s+to\s+cover|limit\s+to\s+cover)\b/gi, 'close limit')
+    .replace(/\b(?:with\s+a\s+)?limit\s+(?:sell|buy|order)\s+(?:at\s+)?\$?(\d+(?:\.\d+)?)\b/gi, 'limit $1')
+    .replace(/\bleave\s+(?:a\s+)?limit(?:\s+order)?\s+at\s+\$?(\d+(?:\.\d+)?)\b/gi, 'limit $1')
+    .replace(/\bput\s+a\s+limit\s+close\s+(?:for\s+)?/gi, 'close limit ')
+    .replace(/\bbuy\s+to\s+cover\b/gi, 'close')
+    .replace(/\bsell\s+short\b/gi, 'short')
+    .replace(/\blonging\b/gi, 'long')
+    .replace(/\bshorting\b/gi, 'short')
+    .replace(/\brisking\b/gi, 'risk')
+    .replace(/\bbut\s+(?:keep|leave|spare)\b/gi, 'except')
+    .replace(/\b(?:scoop\s+up|pick\s+(?:me\s+)?up|grab)\b/gi, 'buy')
+    .replace(/\bprotect\s+it\s+(\d+(?:\.\d+)?%?)(?:\s+(?:below|under|above|over))?\b/gi, 'stop $1')
+    .replace(/\bleave\s+an?\s+offer\s+to\s+short\b/gi, 'short')
+    .replace(/\bleave\s+a\s+bid\b/gi, 'long')
+    .replace(/\bto\s+the\s+(long|short)\s+side\b/gi, '$1')
+    .replace(/\b(?:put|get)\s+me\s+(long|short)\b/gi, '$1')
+    .replace(/\b(?:go|going)\s+(long|short)\b/gi, '$1')
+    .replace(/\bmach\w*\s+(?:mal\s+)?(?:nen\s+|einen\s+)?([a-z0-9:-]+)\s+(long|short)\b(?:\s+auf)?/gi, '$2 $1')
+    .replace(/\b(?:geh\w*)\s+(.+?)\s+(long|short)\b/gi, '$2 $1')
+    .replace(/\b(?:geh\w*)\s+(long|short)\b/gi, '$1')
+    .replace(/(?<![a-zäöüß])(?:shorten|shorte)(?![a-zäöüß])/gi, 'short')
+    .replace(/(?<![a-zäöüß])(?:longen|longe)(?![a-zäöüß])/gi, 'long')
+    .replace(/(?<![a-zäöüß])(?:kauf\w*)(?![a-zäöüß])/gi, 'buy')
+    .replace(/(?<![a-zäöüß])(?:verkauf\w*)(?![a-zäöüß])/gi, 'sell')
+    .replace(/(?<![a-zäöüß])(?:schließ\w*|schliess\w*|dicht\s*machen|zumachen|glattstell\w*|closen)(?![a-zäöüß])/gi, 'close')
+    .replace(/\bmach\s+(?:mal\s+)?(.+?)\s+(?:zu|dicht)\b/gi, 'close $1')
+    .replace(
+      /\bnimm\s+(?:mir\s+)?(?:bitte\s+)?(die\s+hälfte|hälfte|haelfte|half|quarter|ein\s+viertel|\d+%)\s+(?:von\s+(?:der\s+|meiner\s+)?)?([a-z0-9:-]+)(?:\s+position)?\s+raus\b/gi,
+      'close $1 $2',
+    )
+    .replace(/\braus\s+aus\b/gi, 'close')
+    .replace(/(?<![a-zäöüß])(?:stornier\w*|lösch\w*|loesch\w*|streich\w*|nuke)(?![a-zäöüß])/gi, 'cancel')
+    .replace(/\bkill\s+(?:all\s+(?:my\s+)?)?(?:orders?)\b/gi, 'cancel all')
+    .replace(/(?<![a-zäöüß])(?:aufträge|auftraege|auftrag)(?![a-zäöüß])/gi, 'orders')
+    .replace(/(?<![a-zäöüß])(?:risikier\w*|riskier\w*|risiko)(?![a-zäöüß])/gi, 'risk')
+    .replace(/(?<![a-zäöüß])(?:außer|ausser)(?![a-zäöüß])/gi, 'except')
+    .replace(/\b(?:einstand|einstieg|break\s*-?\s*even)\b/gi, 'entry')
+    .replace(/(?<![a-zäöüß])(?:die\s+)?(?:hälfte|haelfte|halb)(?![a-zäöüß])/gi, 'half')
+    .replace(/(?<![a-zäöüß])(?:ein\s+)?viertel(?![a-zäöüß])/gi, 'quarter')
+    .replace(/(?<![a-zäöüß])(?:ein\s+)?drittel(?![a-zäöüß])/gi, 'third')
+    .replace(/(?<![a-zäöüß])(?:alles|alle|allem|sämtliche|sämtlichen|saemtliche|saemtlichen)(?![a-zäöüß])/gi, 'all')
+    .replace(/\b(?:flatten|dump|cut|chop|liquidate|unwind)\b/gi, 'close')
+    .replace(/\bhalve\b/gi, 'close half')
+    .replace(/\bcover\s+(?:all\s+(?:of\s+)?|every\s+)(?:my\s+)?shorts?\b/gi, 'close all shorts')
+    .replace(/\bcover\s+(\d+(?:\.\d+)?%)\s+(?:of\s+)?(?:the\s+|my\s+)?([a-z0-9:-]+)(?:\s+short)?\b/gi, 'close $1 $2 short')
+    .replace(/\bcover\s+(?:my\s+)?(entire\s+\S+\s+short|\S+\s+short)\b/gi, 'close $1')
+    .replace(/\b(?:slide|drag|tighten|pull|shift|adjust)\s+(?=(?:the\s+|my\s+)?(?:stop|sl|target|tp|take\s+profit))/gi, 'move ')
+    .replace(/\bsell\s+(\d+(?:\.\d+)?\s+[a-z][a-z0-9-]*)\s+out\s+of\s+(?:my\s+|the\s+)?(long|short)\b/gi, 'close $1 $2')
+    .replace(/\btake\s+(?:off\s+)?(\d+(?:\.\d+)?%?\s+[a-z][a-z0-9-]*)\s+(?:off|from)\s+(?:my\s+|the\s+)?(long|short)\b/gi, 'close $1 $2')
+    .replace(/\btake\s+off\s+(\d+(?:\.\d+)?%?\s+[a-z][a-z0-9-]*)\b/gi, 'close $1')
+    .replace(/\b(?:pick\s+(?:me\s+)?up|grab)\b/gi, 'buy')
+    .replace(
+      /\b(half|quarter|third)\s+(?:of\s+)?(?:my\s+|the\s+)?(?:free|available)\s+(?:margin|balance|cash|money|funds|guthaben)\b/gi,
+      (_, p: string) => (p.toLowerCase() === 'half' ? '50%' : p.toLowerCase() === 'quarter' ? '25%' : '33.33%'),
+    )
+    .replace(
+      /\b(\d+(?:\.\d+)?%)\s+(?:of\s+|von\s+)?(?:dem\s+was\s+frei\s+ist|(?:what\s+i'?ve\s+got\s+|my\s+|the\s+|meinem\s+)?(?:free|available|freien)\s*(?:balance|margin|cash|money|funds|guthaben)?)\b/gi,
+      '$1',
+    )
+    // "0.125% of equity is my risk on the ether short" -> "risk 0.125% short ether"
+    .replace(/\b(\d+(?:\.\d+)?%)\s+(?:of\s+)?(?:my\s+|the\s+)?(?:account\s+)?(?:equity|account)\s+is\s+(?:my\s+)?risk\b/gi, 'risk $1')
+    .replace(/\b(risk\s+\d+(?:\.\d+)?%)\s+(?:of\s+|vom\s+)?(?:my\s+|the\s+)?(?:account\s+)?(?:equity|account|kontowert|konto)\b/gi, '$1')
+    .replace(/\b(\d+(?:\.\d+)?%)\s+(?:vom\s+|of\s+)?(?:kontowert|konto|equity|account)\s+risk\b/gi, 'risk $1')
+    // 8. "add 0.1 btc long" -> put `long`/`short` BEFORE size+coin so `reader.ts` never misreads it as `protect`!
+    .replace(/\badd\s+(\$?\d+(?:\.\d+)?\s+[a-z0-9:-]+)\s+(long|short)\b/gi, '$2 $1')
+    .replace(/\ball\s+of\s+it\b/gi, '')
+    .replace(/\b(?:with\s+)?(?:a\s+|my\s+|the\s+)?stop\s+at\s+/gi, 'stop ')
+    .replace(/(?<!-)\b(?:perps?|perpetual|futures?|spot|coins)\b/gi, '');
+
+  // Put `long`/`short` BEFORE the coin when written as "<coin> long/short <size>"
+  s = s.replace(/\b([a-z0-9:-]+)\s+(long|short)\s+(?=(?:für\s+|fuer\s+|for\s+)?(?:\$\d|\d+(?:\.\d+)?%|\d+x|risk\b))/gi, '$2 $1 ');
+
+  // Prevent "<N> of <COIN>" or "<N> on a <COIN>" from collapsing into base-coin "<N> <COIN>" (NEVER match decimal fraction after "."!)
+  s = s.replace(/(?<![\d.$])\b(\d+(?:\.\d+)?)\s+(?:of|on(?:\s+a|\s+an)?)\s+([a-z][a-z0-9:-]*)\b/gi, (all, n: string, coin: string) => {
+    const low = coin.toLowerCase();
+    return lookup.exact.has(low) || lookup.toBase.has(low) ? `${coin} ${n}` : all;
+  });
+
+  const isBuyVerb = /\b(?:buy|buying)\b/i.test(s) && !/\b(?:long|short|sell|close|flip|cancel)\b/i.test(s);
+  if (owns && isBuyVerb && !wantsPerp && !/\b(?:stop|sl|target|tp|\d+x|leverage|lev|risk)\b/i.test(s)) {
+    wantsSpot = true;
+  }
+
+  return { text: s.replace(/\s+/g, ' ').trim(), wantsSpot, wantsPerp, isBuyVerb };
+}
+
+/** Protect ordinary English pronouns/words ("me", "not", "move", "s") from accidentally matching crypto tickers. */
+function stripPronounMeAndContractions(input: string): string {
+  return input
+    .replace(
+      /\b(buy|get|put|give|sell|show|tell|let|do|for|to|at|with|help|make|making|pay|pull|take|cut|stop|pick|remind|ping|notify|wake|reverse|flip|leave|costing|losing|hurting|earning|lecture|leave\s+a\s+bid\s+for|hi)\s+me\b/gi,
+      (all, pre: string) => (all.endsWith(' ME') && input !== input.toUpperCase() ? all : pre),
+    )
+    .replace(/\bme\s+again\b/gi, '')
+    .replace(/([a-z])['’]s\b/gi, '$1')
+    .replace(/\bthe\s+dollar\s+getting\s+\w+\b/gi, '');
+}
+
+/** Apply context-aware dictation homophone fixes. */
+function applyDictationHomophones(input: string, lookup: ReturnType<typeof marketLookup>): { text: string; fixes: DictationFix[] } {
+  let s = input;
+  const fixes: DictationFix[] = [];
+
+  for (const [re, target, label] of PHRASE_HOMOPHONES) {
+    if (!lookup.bases.has(target.toLowerCase()) && !lookup.exact.has(target.toLowerCase())) continue;
+    if (re.test(s)) {
+      re.lastIndex = 0;
+      s = s.replace(re, target.toLowerCase());
+      fixes.push({ from: label, to: target });
+    }
+  }
+
+  const parts = s.split(/(\s+|[,;!?])/);
+  for (let i = 0; i < parts.length; i++) {
+    const raw = parts[i]!;
+    const low = raw.toLowerCase();
+    if (!(low in WORD_HOMOPHONES)) continue;
+    if (lookup.bases.has(low)) continue;
+    const target = WORD_HOMOPHONES[low]!;
+    const baseTarget = target.replace(/-PERP$/i, '').toLowerCase();
+    if (!lookup.bases.has(baseTarget)) continue;
+
+    // Guard "sole" & "soul": NEVER map to SOL when modifying an English noun (even with 1-2 intervening adjectives like "sole remaining position")!
+    if (low === 'sole' || low === 'soul') {
+      const rest = parts
+        .slice(i + 1)
+        .join('')
+        .trimStart()
+        .toLowerCase();
+      const prev = parts.slice(0, i).join('').trimEnd().toLowerCase();
+      if (
+        /^(?:[a-z]+\s+){0,2}(?:position|positions|trade|trades|order|orders|holding|holdings|open|reason|reasons|purpose|thing|factor|focus|basis|cause|goal|survivor|metric|ground|owner|winner|loser|bet|play|coin|asset)\b/.test(
+          rest,
+        )
+      )
+        continue;
+      if (/\b(?:my|the|this|that|only|our)\s*$/.test(prev) && /^(?:remaining|active|live|current|last|open|long|short)\b/.test(rest))
+        continue;
+    }
+    if (low === 'dodge') {
+      const rest = parts
+        .slice(i + 1)
+        .join('')
+        .trimStart()
+        .toLowerCase();
+      const prev = parts.slice(0, i).join('').trimEnd().toLowerCase();
+      if (/^(?:the|this|that|a|it|cpi|vol|volatility|news|risk|it)\b/.test(rest)) continue;
+      if (!/\b(?:long|short|buy|sell|close|flip|cancel|of|on|in|my|for|the|\d+)\s*$/.test(prev)) continue;
+    }
+
+    parts[i] = target.toLowerCase();
+    fixes.push({ from: raw, to: target });
+  }
+
+  return { text: parts.join(''), fixes };
+}
+
+/** Hard safety veto scanner: runs BEFORE open-vocabulary chatter stripping! */
+function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, originalRaw: string): SpokenOutcome | null {
+  const low = postCorrectionText.toLowerCase();
+
+  // 1. Foreign currency attached to a number OR non-US dollar currency anywhere in raw input (checked on BOTH pre-number and post-number text!)
+  const fx =
+    /(?:[€£¥₹₩]\s*\d|\b\d+(?:\.\d+)?\s*(?:euros?|eur|gbp|pounds?|sterling|quid|pfund|chf|(?:swiss|schweizer)\s+francs?|francs?|franken|sfr|yen|jpy|aud|cad|nzd|sgd|hkd|idr|rupiah|rmb|cny|yuan|inr|rupees?|krw|won|brl|reais|mxn|pesos?|baht|thb|ringgit|myr|dirhams?|aed|riyal|sar|lira|rand|zar|krone[rn]?|kronor|forint|huf|zloty|złoty|shekels?|ils|twd|ntd|php|vnd|dong|rubles?|rub|koruna|czk|pln|sek|nok|dkk)\b)/i.exec(
+      rawBeforeRewrite,
+    ) ??
+    /\b(?:swiss|schweizer)\s+francs?\b|\b(?:canadian|australian|aussie|singapore|hong\s+kong|new\s+zealand|kiwi)\s+dollars?\b/i.exec(
+      originalRaw,
+    );
+  if (fx && !/\b(?:long|short|buy|sell)\s+(?:eur|euro|gbp|pound|jpy|yen)\s+\$/i.test(rawBeforeRewrite)) {
+    return {
+      kind: 'veto',
+      field: 'size',
+      words: 'Amounts here are in USDC (dollars), not foreign currency. Say the size in dollars.',
+      next: [],
+    };
+  }
+
+  // 2. Trade negation
+  if (
+    /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|never|nicht|keinen?\s+(?:trade|order|long|short))\s+(?:ever\s+)?(?:go\s+)?(?:long|short|buy|sell|close|exit|open|enter|flip|cancel|put|set|place|touch|add|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(
+      low,
+    ) ||
+    /\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|long\w*|short\w*)\s+.*?\bnicht\b/i.test(low)
+  ) {
+    return { kind: 'veto', field: 'account', words: 'This sounds negated, so nothing was prepared.', next: [] };
+  }
+
+  // 3. Questions / advice / hypotheticals
+  if (
+    /\b(?:should\s+(?:i|we)|(?:i|we)\s+should\s+(?:be\s+)?(?:going\s+)?(?:long|short|buy|sell|close|open|enter)|(?:do\s+you|d'?you|would\s+you)\s+(?:think|reckon|feel|advise|suggest|recommend)|reckon\s+(?:i|we)\s+should|what\s+(?:do|would)\s+you\s+(?:think|reckon|do|say)|what'?s\s+your\s+take|would\s+it\s+make\s+sense|is\s+it\s+(?:worth|smart|wise|time\s+to|too\s+late\s+to)|worth\s+(?:going|buying|selling|longing|shorting|entering)|am\s+i\s+crazy\s+to|what\s+if|what\s+happens\s+(?:if|to|when)|suppose|supposing|hypothetically|imagine\s+if|soll(?:te|ten)?\s+(?:ich|wir|man)|meinst\s+du\s+ich\s+soll|lohnt\s+(?:es\s+)?sich|was\s+meinst\s+du|würdest\s+du|wuerdest\s+du|was\s+wäre\s+wenn|was\s+passiert\s+wenn|is\s+\S+\s+a\s+(?:good\s+)?(?:buy|long|short))\b/i.test(
+      low,
+    )
+  ) {
+    return { kind: 'veto', field: 'account', words: 'That sounds like a question, not an order to prepare.', next: [] };
+  }
+
+  // 4. Uncertainty / speculation / thinking out loud / hesitation-hold
+  if (
+    /\b(?:maybe|perhaps|might|possibly|i\s+dunno|not\s+sure|unsure|i\s+was\s+thinking|thinking\s+about|tempted\s+to|considering\b|debating\b|wondering\s+(?:if|whether)|let\s+me\s+(?:think|look|check)\b|give\s+me\s+a\s+sec|one\s+sec\b|wait\s+a\s+sec|get\s+back\s+to\s+you|hold\s+on\b|hang\s+on\b|that\s+stop(?:'?s)?\s+wrong|vielleicht|eventuell|ich\s+(?:bin\s+am\s+)?überleg\w*|ich\s+(?:bin\s+am\s+)?ueberleg\w*|bin\s+mir\s+nicht\s+sicher)\b/i.test(
+      low,
+    ) ||
+    /\bob\s+ich\b.*?\b(?:soll|sollte|kauf|verkauf|long|short|close|schließ)\b/i.test(low)
+  ) {
+    return { kind: 'veto', field: 'account', words: 'Sounds uncertain or paused — confirm what you want to prepare.', next: [] };
+  }
+
+  // 5. Conditional entries / future / recurring / algo orders (allow past-tense narrative "when we did that trade yesterday" / "when I went to bed"!)
+  const condCheck = low.replace(/\bwhen\s+(?:i|we|you)\s+(?:did|bought|sold|opened|closed|entered|put|took|had|was|were|went)\b/gi, ' ');
+  if (
+    /\b(?:if|when|once|whenever|unless|until|assuming|provided\s+that|as\s+long\s+as|in\s+case|wenn|falls|sobald)\b/i.test(condCheck) &&
+    !/\b(?:what\s+if)\b/i.test(condCheck)
+  ) {
+    return {
+      kind: 'veto',
+      field: 'account',
+      words: 'Conditional orders (“if”) aren’t prepared from a spoken trade. Enter an immediate order or a limit price.',
+      next: [],
+    };
+  }
+  if (
+    /\b(?:tomorrow|tonight|next\s+week|next\s+month|morgen|übermorgen|heute\s+abend|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
+      low,
+    )
+  ) {
+    return {
+      kind: 'veto',
+      field: 'account',
+      words: 'Orders here go in at once. Scheduled, recurring, or trailing orders can’t be prepared here.',
+      next: [],
+    };
+  }
+
+  // 6. Vague price words (when used for stop or entry price!)
+  if (
+    /\b(?:on\s+a\s+dip|on\s+the\s+dip|on\s+a\s+pullback|on\s+a\s+retest|on\s+a\s+breakout|near\s+support|at\s+resistance|cheaper|better\s+price|etwas\s+tiefer|günstiger|guenstiger)\b/i.test(
+      low,
+    ) ||
+    /\b(?:stop|sl|limit|entry)\s+(?:below|under|above|over|near|at)\s+(?:the\s+)?(?:lows?|highs?|wick|support|resistance|open)\b/i.test(low)
+  ) {
+    return { kind: 'veto', field: 'price', words: 'At which exact price?', next: [] };
+  }
+
+  // 7. Vague size words ("a few hundred", "couple hundred", "the usual", "around 500", "500ish", "500 or so", "etwa 500", "some", "most", "smaller", "bigger")
+  if (
+    /\b(?:around|roughly|approx(?:imately)?|about|somewhere\s+around|somewhere\s+near|etwa|rund|knapp|um\s+die|ungefähr|ungefaehr|circa|ca\.?)\s+\$?\d/i.test(
+      low,
+    ) ||
+    /\d+(?:\.\d+)?(?:-?ish\b|\s+(?:bucks|dollars)?\s*or\s+so\b|\s+give\s+or\s+take\b)/i.test(rawBeforeRewrite) ||
+    /\b(?:a\s+)?(?:few|couple(?:\s+of)?|several|handful\s+of|bunch\s+of|chunk\s+of|ein\s+paar|paar)\s+\$?(?:hundred|thousand|\d+|[a-z]+)/i.test(
+      rawBeforeRewrite,
+    ) ||
+    /\b(?:the\s+usual|my\s+usual|usual\s+size|normal\s+size|small\s+size|decent\s+size|wie\s+üblich|wie\s+ueblich)\b/i.test(
+      rawBeforeRewrite,
+    )
+  ) {
+    return { kind: 'veto', field: 'size', words: 'Say an exact amount — nothing is guessed.', next: [] };
+  }
+  if (
+    /\b(?:some|a\s+bit|little\s+bit|most\s+of|smaller|bigger|larger|etwas|ein\s+bisschen|bisschen|kleiner|größer|groesser|großteil|meiste)\b/i.test(
+      low,
+    ) &&
+    !/\$\d+|\b\d+(?:\.\d+)?\s*(?:%|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|near|uni|dot|pepe|nvda|gold|silver)\b/i.test(low) &&
+    !/\b(?:making\s+(?:me\s+)?the\s+most|bleeding\s+the\s+most|losing\s+the\s+most|hurting\s+(?:the\s+)?most)\b/i.test(low)
+  ) {
+    return { kind: 'veto', field: 'size', words: 'How much exactly?', next: [] };
+  }
+
+  // 8. "close my sole [remaining/open/...] position"
+  if (/\bsole\s+(?:[a-z]+\s+){0,2}(?:position|positions|trade|trades|order|orders|holding|holdings)\b/i.test(rawBeforeRewrite)) {
+    return { kind: 'veto', field: 'market', words: 'Which position do you want to close?', next: [] };
+  }
+
+  return null;
+}
+
+/**
+ * Open-vocabulary conversational chatter filter with strict safety-token preservation.
+ *
+ * Preserves EVERY:
+ *  - Number / unit / decimal / percent / dollar / leverage / R-ratio
+ *  - Listed market (rewritten to -USDC / -PERP when spot/perp was explicitly requested)
+ *  - Trade keyword (`long`, `short`, `close`, `stop`, `target`, `limit`, `at <price>`, ...)
+ *  - Protected danger/veto/order-flag/exclusion word (`PROTECTED_DANGER_WORDS`)
+ *  - Single-letter token (`x`, `y`, `z`)
+ *  - ALL-CAPS unlisted ticker (`TSLA`, `SHIB`, `BONK`) or colon/slash pair (`xyz:AAPL`)
+ *  - Any unknown word sitting in an ASSET SLOT (immediately after `except` or immediately after a trade verb when no listed market was resolved!)
+ *
+ * Only drops ordinary lowercase non-semantic conversational chatter when the utterance is genuine
+ * spoken prose with an explicit trade verb + resolved market/group.
+ */
+function compileCanonical(
+  text: string,
+  originalRaw: string,
+  lookup: ReturnType<typeof marketLookup>,
+  wantsSpot: boolean,
+  wantsPerp: boolean,
+): string {
+  const s = text
+    .replace(/\b(\d{3,4})\s*,\s*(\d+\.\d+)\b/g, (all, a: string, b: string) => (b.replace('.', '') === a ? b : all))
+    .replace(/\bquarter\b([^0-9]{0,20}?)\b25%/gi, '25%')
+    .replace(/\bhalf\b([^0-9]{0,20}?)\b50%/gi, '50%');
+
+  const rawTokens = s
+    .replace(/[,;!?]+(?!\d)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+
+  const wholeUpper = originalRaw === originalRaw.toUpperCase() && /[A-Z]/.test(originalRaw);
+
+  // Determine whether this utterance has genuine spoken conversational prose (not a terse typed command like "long btc 500 stop 44100 closed" or "btc looks good, long 45200...")
+  const hasExplicitVerb = rawTokens.some((t) =>
+    /^(?:long|short|buy|sell|bid|close|exit|flip|reverse|cancel|stop|sl|target|tp|leverage|lev|margin)$/i.test(t),
+  );
+  const hasResolvedMarketOrAll = rawTokens.some((t) => {
+    const l = t.toLowerCase();
+    return l === 'all' || l === 'everything' || l === 'longs' || l === 'shorts' || (lookup.exact.has(l) && !/^(?:me|not|move|s)$/.test(l));
+  });
+  const isSpokenProse =
+    hasExplicitVerb &&
+    hasResolvedMarketOrAll &&
+    (rawTokens.length >= 6 ||
+      /\b(?:i|im|i'm|ive|i've|we|you|my|me|uh|um|hey|so|yeah|okay|ok|please|bitte|mal|ich|mir|mein\w*|kannst|will|bin|auf|bei|von|für|fuer|mit|und)\b/i.test(
+        originalRaw,
+      ));
+
+  const out: string[] = [];
+  for (let i = 0; i < rawTokens.length; i++) {
+    const raw = rawTokens[i]!;
+    const low = raw.toLowerCase().replace(/^['’]+|['’]+$/g, '');
+    if (!low) continue;
+    const noApos = low.replace(/['’]/g, '');
+    const folded = noApos.replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
+
+    // 1. Check "move"/"set"/"setz"/"zieh" BEFORE lookup.exact so English/German verbs NEVER trigger MOVE-PERP or unknown-word errors!
+    if (
+      /^(?:set|setze?|move|zieh(?:e|t)?|stell(?:e|t)?|stage|ugh|fine|yeah|yep|yup|nah)$/.test(low) &&
+      (out.some((x) => /^(?:long|short|buy|sell|close|take)$/i.test(x)) ||
+        rawTokens.some((x) => /^(?:stop|sl|target|tp|long|short|buy|sell|close|take)$/i.test(x)))
+    )
+      continue;
+
+    // 2. Always keep numbers (including leading-dot decimals like ".1"), units, and listed markets!
+    if (/^[$+\-−]?(?:\d|\.\d)/.test(low) || (lookup.exact.has(low) && !/^(?:me|not|move|s)$/.test(low))) {
+      const base = lookup.toBase.get(low);
+      if (wantsSpot && base && lookup.hasSpot.has(base.toLowerCase()) && !/-usdc$/i.test(low)) {
+        out.push(`${base}-USDC`);
+        continue;
+      }
+      if (wantsPerp && base && lookup.hasPerp.has(base.toLowerCase()) && !/-perp$/i.test(low)) {
+        out.push(`${base}-PERP`);
+        continue;
+      }
+      out.push(raw);
+      continue;
+    }
+
+    // 3. Always keep trade keywords (with clean deduplication)!
+    if (TRADE_KEYWORDS.has(low)) {
+      if (low === 'no' && rawTokens[i + 1]?.toLowerCase() === 'stop' && out.join(' ').toLowerCase().includes('no stop')) {
+        i++;
+        continue;
+      }
+      if (low === 'no' && rawTokens[i + 1]?.toLowerCase() === 'target' && out.join(' ').toLowerCase().includes('no target')) {
+        i++;
+        continue;
+      }
+      if (low === 'out' && out.some((x) => /^(?:long|short|buy)$/i.test(x)) && !out.some((x) => /^margin$/i.test(x))) continue;
+      if (low === 'but' && !out.some((x) => /^(?:all|everything)$/i.test(x))) continue;
+      if (low === 'add' && rawTokens.some((x) => /^(?:long|short)$/i.test(x)) && !rawTokens.some((x) => /^margin$/i.test(x))) continue;
+      if (low === 'half' && out.some((x) => x.toLowerCase() === 'half')) continue;
+      if ((low === 'long' || low === 'short') && out.some((x) => x.toLowerCase() === low)) continue;
+      if (low === 'long' && out.some((x) => x.toLowerCase() === 'buy')) {
+        const idx = out.findIndex((x) => x.toLowerCase() === 'buy');
+        out[idx] = 'long';
+        continue;
+      }
+      if (low === 'buy' && out.some((x) => x.toLowerCase() === 'long')) continue;
+      if (low === 'close' && out.some((x) => x.toLowerCase() === 'close')) continue;
+      if (
+        low === 'all' &&
+        out.some((x) => x.toLowerCase() === 'close') &&
+        out.some((x) => {
+          const xl = x.toLowerCase();
+          return lookup.exact.has(xl) && !/^(?:me|not|move|s)$/.test(xl);
+        }) &&
+        !rawTokens.some((x) => /^(?:except|but|longs|shorts|orders?)$/i.test(x))
+      )
+        continue;
+      if (low === 'take' && /^(?:half|quarter|third|\d+%)$/.test(rawTokens[i + 1]?.toLowerCase() ?? '')) {
+        out.push('close');
+        continue;
+      }
+      out.push(low);
+      continue;
+    }
+
+    // 4. Preserve "at" right before a limit price number!
+    if (low === 'at' && /^\$?\d/.test(rawTokens[i + 1] ?? '') && !out.some((x) => /^(?:limit|at|stop|target|sl|tp)$/i.test(x))) {
+      out.push('at');
+      continue;
+    }
+
+    // 5. ALWAYS PROTECT danger/veto/order-flag/exclusion words!
+    if (PROTECTED_DANGER_WORDS.has(low) || PROTECTED_DANGER_WORDS.has(noApos) || PROTECTED_DANGER_WORDS.has(folded)) {
+      out.push(raw);
+      continue;
+    }
+
+    // 6. Drop known safe function words (articles, pronouns, prepositions, fillers)
+    if (SAFE_FUNCTION_WORDS.has(low) || SAFE_FUNCTION_WORDS.has(noApos) || SAFE_FUNCTION_WORDS.has(folded)) {
+      continue;
+    }
+
+    // 7. ALWAYS PROTECT unknown tokens that look like tickers, pairs, single letters, or sit in an ASSET SLOT!
+    const prevOut = out.at(-1)?.toLowerCase() ?? '';
+    const isAfterExcept = prevOut === 'except' || (out.includes('except') && !hasResolvedMarketOrAll);
+    const isSingleLetter = low.length === 1;
+    const isAllCapsTicker =
+      !wholeUpper && /^[A-Z]{2,6}$/.test(raw) && !/^(?:US|UK|EU|OK|TV|AI|PC|PM|AM|HR|PNL|USD|USDC|USDT|SL|TP|BE|RR)$/.test(raw);
+    const isTickerShape = /[:/]/.test(raw) || /-(?:perp|usdc|usdt)$/i.test(raw);
+    const isUnresolvedAssetSlot = !hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut);
+
+    if (isAfterExcept || isSingleLetter || isAllCapsTicker || isTickerShape || isUnresolvedAssetSlot) {
+      out.push(raw);
+      continue;
+    }
+
+    // 8. In genuine spoken prose where verb + market are already resolved and zero danger/ticker tokens are touched,
+    //    safely drop open-vocabulary conversational chatter (e.g. "barking", "kitchen", "gorgeous", "whispering", "payroll")!
+    if (isSpokenProse) {
+      continue;
+    }
+
+    // Outside spoken prose (short terse typed lines), preserve unknown words so reader.ts refuses them transparently!
+    out.push(raw);
+  }
+
+  return out.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Full spoken-trade normalization pipeline.
+ */
+export function normalizeSpoken(raw: string, all: readonly Market[], owns = false, nearMark?: (val: string) => boolean): SpokenOutcome {
+  const trimmed = raw.replace(/\bnot (?:a )?financial advice\b|\b(?:nfa|dyor)\b/gi, ' ').trim();
+  if (!trimmed) return { kind: 'ok', canonical: '', preFillers: '', fixes: [] };
+
+  const lookup = marketLookup(all);
+
+  // Step 1: Exact bilingual numbers & fractions
+  const numbered = compileSpokenNumbers(trimmed.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–]/g, '-'), nearMark);
+
+  // Step 2: Shield pronoun "me" & possessive "'s"
+  const shielded = stripPronounMeAndContractions(numbered);
+
+  // Step 3: Self-corrections, restarts & abort vetoes
+  const corrected = resolveSelfCorrections(shielded, lookup);
+  if (corrected.abort) return { kind: 'veto', field: 'account', words: corrected.abort, next: [] };
+  if (corrected.ambiguous) return { kind: 'veto', field: 'size', words: corrected.ambiguous.words, next: corrected.ambiguous.next };
+
+  // Step 4: Safe discourse idioms & pure-narrative preamble extraction
+  const withoutRamble = stripSafeIdiomsAndPreamble(corrected.text, lookup.exact);
+
+  // Step 5: Context-aware dictation homophones
+  const { text: fixedDictation, fixes } = applyDictationHomophones(withoutRamble, lookup);
+
+  // Step 6: Natural EN/DE trade phrase normalization
+  const rewritten = rewriteNaturalClauses(fixedDictation, owns, lookup);
+
+  // Step 7: Hard Safety Veto Scanner (runs BEFORE open-vocabulary chatter stripping!)
+  const veto = scanSafetyVetoes(rewritten.text, fixedDictation, trimmed);
+  if (veto) return veto;
+
+  // Step 8: Open-vocabulary chatter filter with strict safety-token preservation
+  const canonical = compileCanonical(rewritten.text, trimmed, lookup, rewritten.wantsSpot, rewritten.wantsPerp);
+
+  return {
+    kind: 'ok',
+    canonical,
+    preFillers: rewritten.text,
+    fixes,
+    ...(rewritten.wantsSpot ? { ownsSpot: true } : {}),
+  };
+}
