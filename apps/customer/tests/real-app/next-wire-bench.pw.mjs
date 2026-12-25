@@ -17,7 +17,7 @@ import { DAY, HOUR, live, MINUTE, Past } from '../../../../tooling/beta/active-a
 import { COINS_HELD, LIVED_ROUTE, moneySteps, ROUND_TRIPS } from '../../../../tooling/beta/active-account-money.mjs';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
-import { api, pause, restartService, ROOT, stopService } from './stack.mjs';
+import { api, fromUnits, pause, restartService, ROOT, stopService, toUnits } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { sameDecimal, venueInfo, venueRecord } from './venue.mjs';
 import {
@@ -33,6 +33,7 @@ import {
   readyToTrade,
   review,
   send,
+  sidesShown,
   theTrade,
   walletPress,
   windowsAway,
@@ -667,7 +668,7 @@ async function startWireProxy() {
     reset() {
       phase = freshPhase();
     },
-    snapshot(name, extra = {}) {
+    capture() {
       const p = phase;
       const durationMs = Date.now() - p.startedAt;
       const tcpSentBytes = totalTcpSent() - p.baseSent;
@@ -683,8 +684,7 @@ async function startWireProxy() {
       }));
       const topByWireBytes = [...allEndpoints].sort((a, b) => b.wireBytes - a.wireBytes).slice(0, 15);
       const topByRequestCount = [...allEndpoints].sort((a, b) => b.count - a.count || b.wireBytes - a.wireBytes).slice(0, 15);
-      const result = {
-        phase: name,
+      return {
         durationMs,
         tcpSentBytes,
         tcpRecvBytes,
@@ -710,8 +710,10 @@ async function startWireProxy() {
         },
         topByWireBytes,
         topByRequestCount,
-        ...extra,
       };
+    },
+    snapshot(name, extra = {}, measured = this.capture()) {
+      const result = { phase: name, ...measured, ...extra };
       console.log('WIRE_SCOREBOARD ' + JSON.stringify(result));
       return result;
     },
@@ -782,6 +784,58 @@ async function prepareBenchContext(browser, { viewport, authCookies, privateKey,
   return { ctx, page, wallet };
 }
 
+// The TEST wallet holds only this practice account. Its headline includes the spot coins,
+// while /account-summary counts futures equity (already including open profit) alone.
+async function venueTotals(recordVenue) {
+  const [summary, balances, markets] = await Promise.all([
+    recordVenue('/account-summary'),
+    recordVenue('/balances'),
+    recordVenue('/markets'),
+  ]);
+  const unit = toUnits('1');
+  let total = toUnits(summary.equity);
+  for (const row of balances) {
+    if (row.asset === summary.asset || toUnits(row.total) === 0n) continue;
+    const mark = markets.find((m) => m.symbol === `${row.asset}-USDC`)?.mark;
+    if (!mark?.known || toUnits(mark.value) <= 0n) throw new Error(`No spot mark for ${row.asset}`);
+    // Round the value of each positive holding half up at the venue's 18 decimal places.
+    total += (toUnits(row.total) * toUnits(mark.value) + unit / 2n) / unit;
+  }
+  return { equity: summary.equity, total: fromUnits(total) };
+}
+
+function positiveCash(text) {
+  if (!/^\$\d{1,3}(?:,\d{3})*\.\d{2}$/.test(text)) return null;
+  const value = toUnits(text.slice(1).replaceAll(',', ''));
+  return value > 0n ? value : null;
+}
+
+// Match the full <data> amounts, including the separate futures row. The shared readers
+// also verify that the visible digits agree with them. Re-read both sides on every attempt.
+async function checkDeskEquity(page, recordVenue, tag) {
+  let sample;
+  const mismatch = async () => {
+    const [top, sides, summary, footer] = await Promise.all([
+      accountShown(page),
+      sidesShown(page),
+      venueTotals(recordVenue),
+      page.locator('footer.foot').innerText(),
+    ]);
+    const shown = { equity: sides.futures, total: top.equity };
+    const live = footer.includes('Live prices');
+    const matches =
+      shown.equity !== null &&
+      toUnits(shown.equity) >= toUnits('0.005') &&
+      sameDecimal(shown.equity, summary.equity) &&
+      shown.total !== null &&
+      sameDecimal(shown.total, summary.total);
+    sample = { ...shown, live, matches };
+    return live && matches ? null : { shown, summary, live };
+  };
+  await expect.poll(mismatch, { timeout: 30_000, message: `Mac Desk matches the exchange at ${tag}` }).toBeNull();
+  return sample;
+}
+
 async function waitMacHomeLive(page) {
   await expectFront(page, 'next');
   // Fallback if wallet did not auto-connect immediately.
@@ -791,7 +845,7 @@ async function waitMacHomeLive(page) {
     .poll(
       async () => {
         const text = (await heroFig.textContent().catch(() => '')) ?? '';
-        if (/\$[\d,]+\.\d{2}/.test(text)) return text.trim();
+        if (positiveCash(text.trim())) return text.trim();
         if (await openBtn.isVisible().catch(() => false)) await openWallet(page).catch(() => {});
         return null;
       },
@@ -808,29 +862,55 @@ async function waitPhoneHomeLive(page) {
   await expectFront(page, 'next');
   await expect(page.locator('html')).toHaveAttribute('data-phone', '');
   const openBtn = walletPress(page);
-  const readEquity = async () => {
-    const roll = page.locator('.t-fig [role="img"]').first();
-    const label = await roll.getAttribute('aria-label').catch(() => null);
-    if (label && /\$[\d,]+\.\d{2}/.test(label)) return label.trim();
-    const raw =
-      (await page
-        .locator('.t-fig')
-        .first()
-        .textContent()
-        .catch(() => '')) ?? '';
-    if (/\$[\d,]+\.\d{2}/.test(raw)) return raw.trim();
-    if (await openBtn.isVisible().catch(() => false)) await openWallet(page, 'tap').catch(() => {});
-    return null;
-  };
   let equity = null;
   await expect
-    .poll(async () => (equity = await readEquity()), {
-      timeout: 60_000,
-      intervals: [500],
-      message: 'Phone Home displays live equity with $ and cents',
-    })
+    .poll(
+      async () => {
+        equity = await phoneHeadline(page);
+        if (positiveCash(equity)) return equity;
+        if (await openBtn.isVisible()) await openWallet(page, 'tap');
+        return null;
+      },
+      {
+        timeout: 60_000,
+        intervals: [500],
+        message: 'Phone Home displays live equity with $ and cents',
+      },
+    )
     .not.toBeNull();
   return equity;
+}
+
+async function phoneHeadline(page) {
+  return page
+    .locator('.t-fig')
+    .first()
+    .evaluateAll(([figure]) => {
+      const roll = figure?.querySelector('[role="img"]');
+      return (roll?.getAttribute('aria-label') ?? figure?.textContent ?? '').trim();
+    });
+}
+
+// Home can show just the trading account until all holdings have been read.
+// Compare its labelled figure to the cent, rounded half up, without a floating-point tolerance.
+async function checkPhoneEquity(page, recordVenue, tag) {
+  let sample;
+  const mismatch = async () => {
+    const [heading, shown, summary] = await Promise.all([
+      page.locator('.t-head h1').innerText(),
+      phoneHeadline(page),
+      venueTotals(recordVenue),
+    ]);
+    const expected = heading === 'In your trading account' ? summary.equity : summary.total;
+    const cent = toUnits('0.01');
+    const cents = (toUnits(expected) + cent / 2n) / cent;
+    const matches =
+      /^(Everything you have|What could be read|In your trading account)$/.test(heading) && positiveCash(shown) === cents * cent;
+    sample = { heading, equity: shown, matches };
+    return matches ? null : { heading, shown, summary };
+  };
+  await expect.poll(mismatch, { timeout: 30_000, message: `Phone Home matches the exchange at ${tag}` }).toBeNull();
+  return sample;
 }
 
 async function waitDeskLive(page) {
@@ -1092,16 +1172,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
         { timeout: 30_000, message: 'Mac Desk shows all 7 seeded open positions' },
       )
       .toBe(7);
-    const startSummary = await recordVenue('/account-summary');
-    await expect
-      .poll(
-        async () => {
-          const shown = await accountShown(macPage);
-          return shown.equity !== null && sameDecimal(shown.equity, startSummary.equity);
-        },
-        { timeout: 30_000, message: 'Mac Desk equity matches exchange record at session start' },
-      )
-      .toBe(true);
+    await checkDeskEquity(macPage, recordVenue, 'session start');
 
     const macLog = { completed: [], failed: [], liveChecks: 0, tradesExecuted: 0, equitySamples: [] };
     proxy.reset();
@@ -1110,20 +1181,10 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     const slotEnd = (i) => macStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
 
     const checkMacFreshness = async (tag) => {
-      const footText = await macPage
-        .locator('footer.foot')
-        .innerText()
-        .catch(() => '');
-      const shown = await accountShown(macPage).catch(() => ({ equity: null, free: null }));
-      const ok = footText.includes('Live prices') && shown.equity !== null;
-      if (ok) macLog.liveChecks += 1;
-      macLog.equitySamples.push({
-        tag,
-        atSec: Math.round((Date.now() - macStart) / 1000),
-        equity: shown.equity,
-        live: footText.includes('Live prices'),
-      });
-      return ok;
+      const sample = await checkDeskEquity(macPage, recordVenue, tag);
+      macLog.liveChecks += 1;
+      macLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - macStart) / 1000), ...sample });
+      return sample;
     };
 
     // Minute 0 (0-60s): BTC-PERP -> ETH-PERP market switch + freshness check
@@ -1253,22 +1314,25 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     // Minute 9 (540-600s): Hold on BTC-PERP watching live feed until exact 600s elapsed + final honesty check
     await sleepUntil(macEnd);
-    const macFinalFresh = await checkMacFreshness('min9_final');
-    const macEndSummary = await recordVenue('/account-summary');
-    const macEndShown = await accountShown(macPage);
+    const macTraffic = proxy.capture();
+    const finalEquity = await checkMacFreshness('min9_final');
 
-    scoreboard.mac_10min_active_session = proxy.snapshot('mac_10min_active_session', {
-      actionsCompleted: macLog.completed.length,
-      actionsFailed: macLog.failed,
-      tradesExecuted: macLog.tradesExecuted,
-      liveChecks: macLog.liveChecks,
-      equitySamples: macLog.equitySamples,
-      finalEquityMatchesVenue: macEndShown.equity !== null && sameDecimal(macEndShown.equity, macEndSummary.equity),
-    });
+    scoreboard.mac_10min_active_session = proxy.snapshot(
+      'mac_10min_active_session',
+      {
+        actionsCompleted: macLog.completed.length,
+        actionsFailed: macLog.failed,
+        tradesExecuted: macLog.tradesExecuted,
+        liveChecks: macLog.liveChecks,
+        equitySamples: macLog.equitySamples,
+        finalEquityMatchesVenue: finalEquity.matches,
+      },
+      macTraffic,
+    );
 
     expect(macLog.tradesExecuted, 'Mac 10-min session executed real trades').toBeGreaterThanOrEqual(1);
-    expect(macFinalFresh, 'Mac Desk remained live with exact equity at 600s').toBe(true);
-    expect(macEndShown.equity, 'Mac Desk equity present at 600s').not.toBeNull();
+    expect(finalEquity.live, 'Mac Desk remained live with exact equity at 600s').toBe(true);
+    expect(finalEquity.equity, 'Mac Desk equity present at 600s').not.toBeNull();
   } finally {
     await mac.ctx.close();
   }
@@ -1349,10 +1413,11 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     const phoneSlotEnd = (i) => phoneStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
 
     const checkPhoneHome = async (tag) => {
-      const eq = await waitPhoneHomeLive(phonePage).catch(() => null);
-      if (eq) phoneLog.liveChecks += 1;
-      phoneLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - phoneStart) / 1000), equity: eq });
-      return eq !== null;
+      await waitPhoneHomeLive(phonePage);
+      const sample = await checkPhoneEquity(phonePage, recordVenue, tag);
+      phoneLog.liveChecks += 1;
+      phoneLog.equitySamples.push({ tag, atSec: Math.round((Date.now() - phoneStart) / 1000), ...sample });
+      return sample.matches;
     };
 
     // Minute 0 (0-60s): Home live check -> open BTC coin sheet -> inspect chart spans
@@ -1472,15 +1537,21 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     // Minute 9 (540-600s): Stay on Phone Home watching live updates until exact 600s elapsed
     await tryStep(phoneLog, 'min9_home_return', () => tapPhoneRoom(phonePage, 'Home'));
     await sleepUntil(phoneEnd);
+    const phoneTraffic = proxy.capture();
     const phoneFinalFresh = await checkPhoneHome('min9_final');
 
-    scoreboard.phone_10min_active_session = proxy.snapshot('phone_10min_active_session', {
-      actionsCompleted: phoneLog.completed.length,
-      actionsFailed: phoneLog.failed,
-      tradesExecuted: phoneLog.tradesExecuted,
-      liveChecks: phoneLog.liveChecks,
-      equitySamples: phoneLog.equitySamples,
-    });
+    scoreboard.phone_10min_active_session = proxy.snapshot(
+      'phone_10min_active_session',
+      {
+        actionsCompleted: phoneLog.completed.length,
+        actionsFailed: phoneLog.failed,
+        tradesExecuted: phoneLog.tradesExecuted,
+        liveChecks: phoneLog.liveChecks,
+        equitySamples: phoneLog.equitySamples,
+        finalEquityMatchesVenue: phoneFinalFresh,
+      },
+      phoneTraffic,
+    );
 
     expect(phoneLog.tradesExecuted, 'Phone 10-min session executed real trades').toBeGreaterThanOrEqual(1);
     expect(phoneFinalFresh, 'Phone Home remained live with exact equity at 600s').toBe(true);
