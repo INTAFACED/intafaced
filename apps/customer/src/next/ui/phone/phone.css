@@ -3744,6 +3744,15 @@ body {
     background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
   }
 }
+/* When several frames in a row stall, use the same solid glass as reduced transparency. */
+.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .lensed {
+  display: none;
+}
 @media (prefers-reduced-transparency: reduce) {
   .ph .float::before,
   .ph .sh::before {
