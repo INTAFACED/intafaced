@@ -723,6 +723,7 @@ jobs:
           done < "$stage/packages.list"
       - name: Journeys on their own stack (this shard)
         env:
+          COMPOSE_BAKE: 'true'
           LOCAL_STACK_TEST_MARKETS: 'off'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
