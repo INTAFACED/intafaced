@@ -75,10 +75,12 @@ export function currentStop(p: Position | Held): Cover {
 export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
   const previous = p?.[what]?.trigger;
   const cover = p && what === 'stop' ? currentStop(p) : null;
-  const stale = !!previous && cover?.is === 'unread';
+  // A coin's target is one of its orders: what is known of its stop says nothing about it.
+  const stale = !!previous && (what === 'stop' ? cover?.is === 'unread' : !p?.coin && p?.read !== 'known');
   const part = cover?.is === 'part' ? cover : null;
   const changed = !!price && (!previous || !!part || cmp(price, previous) !== 0);
-  const action = changed || !previous ? 'Review' : stale ? 'Stop not checked' : `Your ${what} stands here`;
+  const action =
+    changed || !previous ? 'Review' : stale ? `${what === 'stop' ? 'Stop' : 'Target'} not checked` : `Your ${what} stands here`;
   return { part, changed, action, now: stale ? undefined : previous };
 }
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */

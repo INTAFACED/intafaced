@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { Exit, Guard, Position } from '../plug.ts';
 import { coverAll, coverOf, coversRest, isPart, shareCovered } from './cover.ts';
 import { isWithout } from './fired.ts';
-import { aged, exitChange, heldIn } from './held.ts';
+import { aged, exitChange, heldIn, type Held } from './held.ts';
 
 const exit = (more: Partial<Exit> = {}): Exit => ({ orderId: '1', trigger: '158.8', result: null, open: null, ...more });
 const short = (more: Partial<Position> = {}): Position =>
@@ -20,6 +20,15 @@ it('offers the same price for the rest only while the partial stop is confirmed'
     expect(edit(p)).toEqual({ now: undefined, part: null, changed: false, action: 'Stop not checked' });
   }
   expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Your stop stands here' });
+});
+// Catches: "Your target stands here" from what was read last. A coin's target is one of its orders, and those are read apart from its stop.
+it('says that a target stands only while it is read', () => {
+  const edit = (h: Held) => exitChange(h, 'target', '140').action;
+  const trade = (p: Position) => heldIn(part.market, { positions: [p], owned: null })!;
+  const aims = short({ target: exit({ trigger: '140' }) });
+  expect(edit(trade(aims))).toBe('Your target stands here');
+  expect(edit(trade(aged(aims)))).toBe('Target not checked');
+  expect(edit({ ...trade(aims), coin: true, read: 'unknown' })).toBe('Your target stands here');
 });
 
 it('tells a part as a part, to the last digit', () => {
