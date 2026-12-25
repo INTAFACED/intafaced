@@ -1797,19 +1797,20 @@ describe('isolated position with negative posted margin', () => {
 
 describe('client order id uniqueness, replace_order, and opposite-side margin holds (project-state#5683)', () => {
   // Catches: placeOrderDirect returning an already-canceled or unrelated historical order as accepted: true when a new nonce reuses a cloid.
-  it('refuses a new signed order that reuses the clientOrderKey of an existing or canceled order', async () => {
+  it('never accepts a new signed order that reuses the clientOrderKey of an existing or canceled order', async () => {
     const w = btc();
     const reusedKey = key('dup-cloid');
     const first = order('buy', { amount: '0.05', price: '99000', clientOrderKey: reusedKey });
     expect(taken(await send(w, ann, first))).toBe(true);
-    // Reusing the same clientOrderKey under a new nonce while live must be refused (never accepted with old order).
+    // Reusing the same clientOrderKey under a new nonce while live reports already_submitted (matching Hyperliquid: never accepted with old order, never definite refusal).
     const secondWhileLive = await send(w, ann, order('sell', { amount: '0.01', price: '105000', clientOrderKey: reusedKey }));
-    expect(refusal(secondWhileLive)).toBe('venue_rejected');
+    expect(secondWhileLive).toEqual({ definite: false, reason: 'already_submitted' });
+    expect(await openOf(w, ann)).toHaveLength(1);
 
-    // Cancel the first order; reusing its clientOrderKey after cancel must STILL be refused (never return the canceled order as accepted: true).
+    // Cancel the first order; reusing its clientOrderKey after cancel must STILL not return accepted: true with the canceled order.
     expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: reusedKey }))).toBe(true);
     const afterCancel = await send(w, ann, order('buy', { amount: '0.05', price: '99000', clientOrderKey: reusedKey }));
-    expect(refusal(afterCancel)).toBe('venue_rejected');
+    expect(afterCancel).toEqual({ definite: false, reason: 'already_submitted' });
     expect(await openOf(w, ann)).toHaveLength(0);
   });
 
@@ -1832,7 +1833,7 @@ describe('client order id uniqueness, replace_order, and opposite-side margin ho
     expect(await openOf(w, ann)).toHaveLength(1);
     expect(f((await openOf(w, ann))[0]!.price)).toBe('99000');
 
-    // A replacement whose clientOrderKey collides with another historical order must also be refused atomically without cancelling the original.
+    // A replacement whose clientOrderKey collides with another historical order must roll back cleanly without cancelling the original.
     const otherKey = key('rep-other');
     expect(taken(await send(w, ann, order('buy', { amount: '0.02', price: '98000', clientOrderKey: otherKey })))).toBe(true);
     expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: otherKey }))).toBe(true);
@@ -1842,14 +1843,14 @@ describe('client order id uniqueness, replace_order, and opposite-side margin ho
       venueClientOrderId: origId,
       order: order('buy', { amount: '0.05', price: '99500', clientOrderKey: otherKey }),
     });
-    expect(refusal(collideReplace)).toBe('venue_rejected');
+    expect(collideReplace).toEqual({ definite: false, reason: 'already_submitted' });
     expect(await openOf(w, ann)).toHaveLength(1);
     expect(f((await openOf(w, ann))[0]!.price)).toBe('99000');
   });
 
   // Catches: non-reduceOnly opposite-side limit orders bypassing riskNow().free when amount <= closable,
   // allowing unlimited unbacked opposite-side resting orders with zero free margin.
-  it('enforces margin holds on multiple non-reduceOnly opposite-side orders once the position size is already covered', async () => {
+  it('enforces margin holds on multiple non-reduceOnly opposite-side orders and triggered non-reduceOnly closes once position size is covered', async () => {
     const w = btc();
     // 10,000 USDC at 20x leverage -> buy 1.8 BTC (~9,000 initial margin, ~1,000 free margin).
     expect(taken(await send(w, ann, market('buy', { amount: '1.8', price: '101000' })))).toBe(true);
@@ -1861,16 +1862,48 @@ describe('client order id uniqueness, replace_order, and opposite-side margin ho
     // (10,800 margin > ~10,000 total equity) -> MUST be refused!
     expect(refusal(await send(w, ann, market('sell', { amount: '1.8', price: '99000' })))).toBe('insufficient_balance');
     expect(await openOf(w, ann)).toHaveLength(1);
+
+    // A non-reduceOnly triggered sell sized <= closable that would expose the same resting 1.8 BTC @ 120,000 limit sell
+    // must ALSO fail margin check when triggered instead of bypassing ifCarried.
+    const trigKey = key('trig-expose');
+    expect(
+      taken(
+        await send(w, ann, {
+          ...market('sell', { amount: '1.8', price: '98000', clientOrderKey: trigKey }),
+          trigger: { price: a('99500'), source: 'mark', role: 'stop_loss' },
+        }),
+      ),
+    ).toBe(true);
+    w.live('BTC', { bid: '99400', ask: '99410' });
+    const trigOrder = (
+      await w.venue.orderByClientId(
+        ann.account,
+        (await openOf(w, ann)).length === 1
+          ? ((await w.venue.orderHistory(ann.account)).value.find((r) => r.order.trigger)?.order.venueClientOrderId ?? '')
+          : '',
+      )
+    ).value;
+    expect(trigOrder).toMatchObject({ status: 'rejected', cancelReason: 'margin' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('1.8');
+    expect(await openOf(w, ann)).toHaveLength(1);
   });
 
-  // Control: an underwater account with no exposed opposite-side resting order can still close via a non-reduceOnly order <= closable.
-  it('still allows a non-reduceOnly close up to position size when free margin is negative and no order hold increases', async () => {
+  // Control: an underwater account can still partially close (staying negative free margin) and can also reduce risk
+  // even when a partial close exposes a small portion of a resting opposite-side limit order while strictly improving free margin.
+  it('still allows underwater non-reduceOnly partial closes when free margin stays negative and either no hold grows or free margin strictly improves', async () => {
     const w = btc();
     expect(taken(await send(w, ann, market('buy', { amount: '1.8', price: '101000' })))).toBe(true);
     // Push mark down to 96,500 so unrealized PnL (~-6,300) drives free margin negative while staying above liquidation.
     w.live('BTC', { bid: '96499', ask: '96501' });
     expect((await w.venue.balances(ann.account)).value[0]!.free).toBe(ZERO);
-    expect(taken(await send(w, ann, market('sell', { amount: '1.8', price: '96000' })))).toBe(true);
-    expect(await positionOf(w, ann)).toBeNull();
+    // 1) Underwater partial close with no resting order: free margin stays negative after closing 0.5 BTC, yet allowed.
+    expect(taken(await send(w, ann, market('sell', { amount: '0.5', price: '96000' })))).toBe(true);
+    expect(f((await positionOf(w, ann))!.size)).toBe('1.3');
+    expect((await w.venue.balances(ann.account)).value[0]!.free).toBe(ZERO);
+
+    // 2) Underwater partial close that exposes part of a resting sell (0.9 BTC @ 120,000) while strictly improving free margin.
+    expect(taken(await send(w, ann, order('sell', { amount: '0.9', price: '120000' })))).toBe(true);
+    expect(taken(await send(w, ann, market('sell', { amount: '0.6', price: '96000' })))).toBe(true);
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.7');
   });
 });

@@ -143,6 +143,7 @@ import {
   isolatedMarginLimits,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
+  DuplicateClientOrderIdError,
   PracticeEngine,
   toMoney,
   type Market,
@@ -1279,8 +1280,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           return this.act(tx, prepared.intent, prepared.nonce);
         });
       } catch (error) {
-        if (!(error instanceof VenueRefusalError)) throw error;
-        outcome = this.refused(error.refusal);
+        if (error instanceof DuplicateClientOrderIdError) {
+          outcome = { definite: false, reason: 'already_submitted' };
+        } else if (error instanceof VenueRefusalError) {
+          outcome = this.refused(error.refusal);
+        } else {
+          throw error;
+        }
       }
       tx.action = { nonce: prepared.nonce, digest, outcome };
       return outcome;
