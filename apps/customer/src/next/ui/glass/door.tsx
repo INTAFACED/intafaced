@@ -29,8 +29,9 @@ export function Door({
   go(): void;
   /** The hand is on its way: the desk may get ready. */ near(): void;
 }): JSX.Element {
-  const [on, set] = useState(false);
-  const warm = useRef<(() => void) | null>(null);
+  const [on, set] = useState(false),
+    warm = useRef<(() => void) | null>(null),
+    took = useRef(false);
   const come = (): void => {
     set(true);
     near();
@@ -71,12 +72,35 @@ export function Door({
         type="button"
         className="door"
         aria-label="Open the desk"
-        onClick={go}
         onPointerDown={press}
+        onMouseDown={(e) => {
+          took.current = false;
+          if (
+            e.button ||
+            (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
+          )
+            return;
+          e.preventDefault();
+          took.current = true;
+          go();
+        }}
+        onClick={(e) => {
+          if (e.detail === 0 || !took.current) go();
+          took.current = false;
+        }}
         onPointerEnter={come}
-        onPointerLeave={() => set(false)}
+        onPointerLeave={() => {
+          took.current = false;
+          set(false);
+        }}
+        onPointerCancel={() => {
+          took.current = false;
+        }}
         onFocus={come}
-        onBlur={() => set(false)}
+        onBlur={() => {
+          took.current = false;
+          set(false);
+        }}
       >
         <DoorFace on={on} />
       </button>
