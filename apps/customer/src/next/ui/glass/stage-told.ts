@@ -3,7 +3,6 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { alertStateLabel } from '../../base/alerts.ts';
-import { carried } from '../../base/carried.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -23,6 +22,7 @@ import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, price
 import { hadWords } from '../columns/state.tsx';
 import { sharesOf, shareText } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
+import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -1160,42 +1160,67 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 /** Somebody he sent money to. */
 function person(plug: Plug, t: string): Asked | null {
-  if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
-    const no = notRead('people', plug.money?.people);
-    if (no) return no;
-    const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
-    return say(
-      all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
-      upTo(
-        MOST,
-        all,
-        (p) =>
+  const everyone = /^who\b.*\b(send|sent|pay|paid)\b/.test(t);
+  if (!everyone && !/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
+  const money = plug.money,
+    people = known(money?.people.read()) ?? [],
+    meant = everyone ? [] : whoIn(people, t),
+    p = meant.length === 1 ? meant[0] : undefined;
+  if (!everyone && !p?.name) return null;
+  const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
+  if (!money || no) return no ?? null;
+  const history = money.activity?.({ what: 'money' }).read(),
+    moves = money.moves?.read(),
+    partial = history?.is !== 'known' || !!history.value.coming?.length || !!history.value.gaps?.length || moves?.is !== 'known',
+    all = (known(moves) ?? []).filter((m) => m.to.where === 'somebody' && (!p || m.to.address.toLowerCase() === p.address.toLowerCase())),
+    pending = all.filter((m) => m.state === 'asking' || m.state === 'moving' || m.state === 'needs you'),
+    open = pending.find((m) => m.state === 'asking') ?? pending[0],
+    sent = all.filter((m) => m.state === 'arrived'),
+    showing = p ? [p] : people.filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0)),
+    incomplete = partial || sent.length !== sum(showing.map((x) => x.times));
+  const check = open && outcomeOf(open),
+    waiting = check
+      ? [says(check.lead, check.figure), ...(pending.length > 1 ? [says('Other payments to check', String(pending.length - 1))] : [])]
+      : [],
+    next: readonly [string, Page] = open
+      ? ['Check the payment', { k: 'move', id: open.id }]
+      : incomplete
+        ? ACTIVITY
+        : p
+          ? [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }]
+          : ['Send money', { k: 'people' }];
+  const lines = p
+    ? sent.slice(0, 4).map((m) => {
+        const { lead, figure } = outcomeOf(m);
+        return says(m.arrives === null ? `${day(m.startedAt)}, ${lead}` : day(m.startedAt), figure);
+      })
+    : upTo(
+        MOST - waiting.length,
+        showing,
+        (one) =>
           says(
-            p.name ?? `${p.address.slice(0, 6)}…${p.address.slice(-4)}`,
-            `${p.times === 1 ? 'once' : `${p.times} times`}${p.lastSent ? `, last on ${day(p.lastSent)}` : ''}`,
+            one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`,
+            incomplete
+              ? 'Paid'
+              : `${one.times === 1 ? 'once' : `${one.times} times`}${one.lastSent ? `, last on ${day(one.lastSent)}` : ''}`,
           ),
         (more) => says(`${more} people`, ''),
-      ),
-      ['Send money', { k: 'people' }],
+      );
+  if (incomplete)
+    return say(
+      p ? `Payments to ${p.name}` : 'Your payments',
+      [...waiting, ...lines],
+      next,
+      'The payment history is incomplete. Check Activity before sending again.',
     );
-  }
-  if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
-    p = meant.length === 1 ? meant[0] : undefined;
-  if (!p?.name) return null;
-  const sent = (known(plug.money?.moves.read()) ?? []).filter(
-    (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',
-  );
-  return say(
-    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
-    [
-      ...sent
-        .slice(0, 4)
-        .map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(carried(m), false) : `${many(carried(m))} ${m.asset}`)),
-      ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
-    ],
-    [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],
-  );
+  const title = p
+    ? p.times
+      ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}`
+      : `No confirmed payments to ${p.name} yet`
+    : showing.length
+      ? `You sent money to ${showing.length === 1 ? 'one person' : `${showing.length} people`}`
+      : 'No confirmed payments yet';
+  return say(title, [...waiting, ...lines], next);
 }
 
 /** "What happened while I was away": the sum of the card on Home. */
