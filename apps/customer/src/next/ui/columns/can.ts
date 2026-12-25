@@ -65,6 +65,19 @@ export function staysHome(plug: Plug): string | null {
     : null;
 }
 
+/**
+ * Whether nobody knows how much of a coin lies in a place, because it, a network or that coin wasn't read. Asked where nothing of it is
+ * listed: then it is no zero.
+ */
+export const isUnread = (plug: Plug, where: Where, asset: string): boolean =>
+  (known(plug.money?.gaps.read()) ?? []).some(
+    (g) =>
+      g.where === where &&
+      g.amount === null &&
+      /^(trading|spending)$|^wallet-/.test(g.id) &&
+      (g.coins ? g.coins.includes(asset) : g.asset === null || g.asset === asset),
+  );
+
 /** Whether some of this coin can be sold from here: what lies in trading, and what lies in the wallet only where the engine sells from there. */
 export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): boolean =>
   all.some(

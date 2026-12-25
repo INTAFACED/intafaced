@@ -175,6 +175,22 @@ describe('everything a person has', () => {
     expect(haveOf(seen({ wallet: some }), NOW).gaps.map((one) => one.words)).toEqual(['USDC in your wallet couldn’t be read']);
   });
 
+  // Catches: "$0.00" and "Nothing lies here yet" for a wallet with 300 dollars, because its network answered and the nine coins on it didn't.
+  it('knows no empty wallet while a coin or a network of it isn’t read', () => {
+    const of = (...wallet: Network[]) => at(haveOf(seen({ wallet }), NOW), 'wallet').read;
+    const nine = ['USDC', 'ETH', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    expect(of(network('Base', read([]), { unread: nine }))).toBe('unknown');
+    expect(of(network('Base', read([])), network('Arbitrum', failed))).toBe('unknown');
+    expect(of(network('Base', read([])))).toBe('known');
+    // what was read of it stands, and the line under the total names the rest
+    expect(of(network('Base', read([coin('USDC', '5')]), { unread: ['ETH'] }))).toBe('known');
+    const alone = haveOf(
+      seen({ trading: read(trading({ coins: [], leaves: '0' })), wallet: [network('Base', read([]), { unread: nine })] }),
+      NOW,
+    );
+    expect(alone.everything).toBeNull();
+  });
+
   // Catches: one network that doesn't answer for five coins filling the line under the sum with five sentences, right across the next panel.
   it('names many unread coins of one network as one gap', () => {
     const have = haveOf(seen({ wallet: [network('Base', read([]), { unread: ['A', 'B', 'C'] })] }), NOW);

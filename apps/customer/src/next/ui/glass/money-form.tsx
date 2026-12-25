@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
-import { PASTE, isOut, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import { PASTE, isOut, isUnread, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -184,12 +184,15 @@ function Lands({
         </Fact>
       ) : null;
     }
-    const before = all.filter((h) => h.asset === d.asset && h.where === where && !h.onItsWay).reduce<Dec>((a, h) => add(a, h.amount), '0'),
+    const lies = all.filter((h) => h.asset === d.asset && h.where === where && !h.onItsWay),
+      before = lies.reduce<Dec>((a, h) => add(a, h.amount), '0'),
       moved = side === 'from' ? v?.amount : v?.arrives,
       after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
     return (
       <Fact key={side} name={`${usd(d.asset) ? 'Dollars' : d.asset} in ${AT[where]}`}>
-        {after ? (
+        {!lies.length && isUnread(plug, where, d.asset) ? (
+          'Not read'
+        ) : after ? (
           <>
             <i>{sumOf(d.asset, before)}</i> {sumOf(d.asset, after)}
           </>
@@ -436,7 +439,9 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
             </button>
           ))}
         </div>
-        <small>{side === 'from' ? (most ? `${cash(most)} can go` : '') : p ? cash(p.value) : ''}</small>
+        <small>
+          {side === 'from' ? (most ? `${cash(most)} can go` : '') : p ? (p.read === 'unknown' ? 'Not read' : cash(p.value)) : ''}
+        </small>
       </div>
     );
   };
@@ -477,7 +482,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
         set={(text) => set({ text })}
       />
       {bad ? <Trouble>{bad.words}</Trouble> : null}
-      {way?.off ? <Trouble>{way.off.words}</Trouble> : null}
+      {way?.off && way.off.words !== bad?.words ? <Trouble>{way.off.words}</Trouble> : null}
       <div className="m-facts">
         <Lands d={{ asset: 'USDC', from: t.from, to: t.to }} v={v?.way ? v : null} />
         <Costs way={way} v={v} />

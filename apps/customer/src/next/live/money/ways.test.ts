@@ -5,7 +5,7 @@ import { leads } from '../../ui/columns/can';
 import type { Page } from '../../ui/columns/trail';
 import type { Plug } from '../../plug';
 import type { Money } from '../../plug/money';
-import type { Coin } from './have';
+import type { Coin, Network } from './have';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 
@@ -46,6 +46,33 @@ it('names the coin a person sends, never the balance the exchange credits', () =
     dangers: ['Less than 5 USDC is never credited and doesn’t come back.'],
   });
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
+});
+
+// Catches: "$0.00 can go" and "No USDC in your wallet can leave now." for dollars that lie there, because nobody could read them.
+it('says that the dollars in a wallet can’t be read, and never that there are none', () => {
+  const out = (coins: Network['coins'], unread: readonly string[] = []) =>
+    waysOf({
+      address: '0xme',
+      exchange: 'Hyperliquid',
+      route: { value: route as never, at: 1 },
+      networks: [{ chainId: 421614, name: 'Test', coins, unread, gas: 'ETH' }],
+      leaves: '10',
+      stays: false,
+      dollar: 'USDC',
+      terms: { missing: 'loading' },
+      spending: null,
+      into: null,
+    }).find((one) => one.id === 'wallet-trading-USDC');
+  const none = { value: [], at: 1 };
+  expect(out(none, ['USDC', 'ETH'])).toMatchObject({ most: null, off: { words: 'The USDC in your wallet can’t be read right now.' } });
+  expect(out({ missing: 'unread', why: 'No answer.' })).toMatchObject({
+    most: null,
+    off: { words: 'Your wallet can’t be read right now.' },
+  });
+  // it stands there still, so the press that leads to it stays
+  expect(out(none, ['USDC'])?.off).not.toHaveProperty('closed');
+  expect(out(none, ['ETH'])).toMatchObject({ most: '0', off: { words: 'No USDC in your wallet can leave now.', closed: true } });
+  expect(out({ missing: 'loading' })).toBeUndefined();
 });
 
 // Catches: real dollars sent to an address where they are lost, because nothing on the page says any more that this money isn't real.
