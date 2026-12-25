@@ -20,6 +20,7 @@ interface Pool {
   add(el: HTMLElement, look: Look): () => void;
 }
 const PoolIs = createContext<Pool>({ stir: () => {}, add: () => () => {} });
+export const BehindSheet = createContext(false);
 
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1100;
@@ -43,8 +44,14 @@ export function Pool({
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     sizes = useRef<ResizeObserver | null>(null),
     hear = useRef(over),
-    [bare, setBare] = useState(false);
+    heldRef = useRef(held),
+    [bare, setBare] = useState<'unavailable' | 'stalled' | null>(null),
+    [seen, setSeen] = useState(!held);
   hear.current = over;
+  heldRef.current = held;
+  useEffect(() => {
+    if (!held) setSeen(true);
+  }, [held]);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);
@@ -72,12 +79,15 @@ export function Pool({
     let l: Liquid | null = null,
       still = 0;
     try {
-      l = new Liquid(ink.current!, seed ? Number(seed) : null);
+      if (seen && !bare) l = new Liquid(ink.current!, seed ? Number(seed) : null, () => setBare('stalled'));
     } catch {
-      setBare(true);
+      setBare('unavailable');
     }
     made.current = shown.liquid = l;
-    l?.tone(look.read());
+    if (l) {
+      l.held = heldRef.current;
+      l.tone(look.read());
+    }
     // Its sizes are read when they change, never while it scrolls.
     let high = view.clientHeight,
       wide = long.offsetWidth,
@@ -91,7 +101,7 @@ export function Pool({
       },
       place = (): void => l?.place(view.scrollTop, high, wide, tall);
     // Where the panes stand is asked while something moves, and once a second for whatever nobody told.
-    let last = 0;
+    let last = -Infinity;
     if (l)
       l.measure = () => {
         const now = performance.now();
@@ -168,7 +178,7 @@ export function Pool({
       l?.close();
       made.current = shown.liquid = null;
     };
-  }, [pool]);
+  }, [pool, bare, seen]);
   useEffect(
     () =>
       look.watch(() => {
@@ -198,9 +208,9 @@ export function Pool({
   return (
     <PoolIs.Provider value={pool}>
       <div className="room" ref={box} data-room={name}>
-        <div className={`page${bare ? ' bare' : ''}`} ref={page}>
+        <div className={`page${bare || !seen ? ' bare' : ''}`} ref={page} data-stalled={bare === 'stalled' || undefined}>
           <canvas ref={ink} className="pool" aria-hidden />
-          {children}
+          <BehindSheet.Provider value={held}>{children}</BehindSheet.Provider>
         </div>
       </div>
     </PoolIs.Provider>

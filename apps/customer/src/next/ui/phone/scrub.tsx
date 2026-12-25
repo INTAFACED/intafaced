@@ -29,6 +29,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { BehindSheet } from './pool.tsx';
 import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
@@ -161,10 +162,11 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  const blank = useBlank(ink);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank], () => {
+  const blank = useBlank(ink),
+    covered = useContext(BehindSheet);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered], () => {
     const cv = ink.current;
-    if (!cv || !w || total === null) return;
+    if (covered || !cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
     cv.width = Math.round(w * s);
     cv.height = Math.round(H * s);
