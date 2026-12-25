@@ -10,6 +10,7 @@ import { Past } from './history.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
+import { Holds } from '../columns/holds.tsx';
 import { useNow, usePart } from '../../base/use-live.ts';
 import { isOwn } from './own.ts';
 import { Opens } from '../phone/opens.ts';
@@ -606,6 +607,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
         <p role="status">Waiting for prices…</p>
       )}
       {record ? <p className="ft-note">{record.words}</p> : null}
+      {phone ? <Holds name="line" waits={!knownLine && !empty} /> : null}
     </div>
   );
 }
@@ -728,6 +730,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
       <Acceptance />
+      <Holds name={phone ? 'warning-phone' : 'warning'} waits={!ready && !empty} />
     </div>
   );
 }

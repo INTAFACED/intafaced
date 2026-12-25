@@ -6,6 +6,8 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { useUnsure } from '../../base/prices.ts';
+import { Holds, useExpected } from '../columns/holds.tsx';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -157,6 +159,8 @@ function GlassBody({
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
+  const expected = useExpected(),
+    unsure = useUnsure(plug);
   const has = known(seenOf(plug).holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
@@ -182,7 +186,7 @@ function GlassBody({
     few = waits || (holdings !== null && coins.length < 5),
     quiet = waits || (positions !== null && next.length < 5);
   return (
-    <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
+    <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
         <Pane
           className={first.copy ? 'hero ft-entry' : 'hero'}
@@ -237,9 +241,10 @@ function GlassBody({
                 <Balance />
               </Pane>
             ) : null}
-            {trades.length ? (
+            {trades.length || expected ? (
               <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
                 <TradeRisks repairs={repairs} onLead={onLead} />
+                <Holds name="risks" waits={unsure} />
               </Pane>
             ) : null}
             {!reading?.snapshot ? (
@@ -256,6 +261,13 @@ function GlassBody({
       </div>
       {vast ? <Movers /> : null}
       <div className="mid">
+        {expected && !visits ? (
+          <Pane className="trades" label="Open trades">
+            <Title>Open trades</Title>
+            <p className="words">Reading your trades…</p>
+            <Holds name="trades" waits />
+          </Pane>
+        ) : null}
         {trades.length ? (
           <Pane className="trades" label="Open trades">
             <Title more={<Sum />}>Open trades</Title>
@@ -266,10 +278,11 @@ function GlassBody({
               {!reading ? <Coming1 /> : null}
             </div>
             {!reading ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
+            <Holds name="trades" waits={false} />
           </Pane>
         ) : null}
         <Tiles
-          many={!trades.length ? 9 : tall ? (vast ? 15 : 12) : 8}
+          many={!trades.length && !expected ? 9 : tall ? (vast ? 15 : 12) : 8}
           begins={
             waits ||
             (!reading && !first.previewing && !first.visible && positions !== null && holdings !== null && !coins.length && !trades.length)

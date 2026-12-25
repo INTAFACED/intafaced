@@ -495,9 +495,10 @@ const plug: Plug = {
   owned,
   seen,
   money: withMoves(moneyWith(sending.money), sending),
-  /** Only play money can be a copy. */
+  /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
-    return practice() ? copied : undefined;
+    const last = access.status() ? null : copied.seen.read();
+    return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
   positions: account.positions,
   orders: account.orders,

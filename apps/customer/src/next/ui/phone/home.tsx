@@ -1,5 +1,6 @@
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
+import { Holds, useExpected } from '../columns/holds.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
@@ -324,7 +325,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
-    [every, showEvery] = useState(false);
+    [every, showEvery] = useState(false),
+    expected = useExpected(),
+    unsure = useUnsure(plug);
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
       (a, b) => worthOf(holdings!, b.asset) - worthOf(holdings!, a.asset),
@@ -384,9 +387,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
-      {!visits && !first.previewing && trades.length ? (
+      {!visits && !first.previewing && (trades.length || expected) ? (
         <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
           <TradeRisks repairs={repairs} />
+          <Holds name="risks-phone" waits={unsure} />
         </Pane>
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
@@ -401,6 +405,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">They can’t be read right now. They may still be open.</p>
         </Pane>
       ) : null}
+      {expected && !visits && !fresh ? (
+        <Pane className="trades" label="Open trades">
+          <Title>Open trades</Title>
+          <p className="words">Reading your trades…</p>
+          <Holds name="trades-phone" waits />
+        </Pane>
+      ) : null}
       {trades.length || fresh ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, trades)}px` } as CSSProperties}>
           <Title more={<Sum />}>Open trades</Title>
@@ -412,6 +423,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Rest of={trades.slice(MOST).map((p) => p.market)} open={every} turn={() => showEvery(!every)} />
           ) : null}
           {!reading ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          <Holds name="trades-phone" waits={false} />
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
