@@ -165,9 +165,10 @@ async function buildAndServeMinifiedCustomer() {
     const good = zlib.brotliCompressSync(source);
     fs.writeFileSync(target+'.br',good);
     expect((await encodedFiles().read(target,'br')).body.equals(good)).toBe(true);
-    for(const bad of [Buffer.from('broken'),zlib.brotliCompressSync(Buffer.alloc(source.length)),zlib.brotliCompressSync(Buffer.alloc(source.length+1))]) {
+    for(const bad of [Buffer.from('broken'),Buffer.concat([good,Buffer.from('extra')]),zlib.brotliCompressSync(Buffer.alloc(source.length)),zlib.brotliCompressSync(Buffer.alloc(source.length+1))]) {
       fs.writeFileSync(target+'.br',bad);
       const answer = await encodedFiles().read(target, 'br');
+      expect(answer.body.equals(bad)).toBe(false);
       expect(answer.encoding).toBe('br');
       expect(zlib.brotliDecompressSync(answer.body).equals(source)).toBe(true);
     }
