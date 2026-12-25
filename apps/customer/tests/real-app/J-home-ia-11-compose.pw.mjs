@@ -86,6 +86,25 @@ function compose(args, env, { timeout = 120_000 } = {}) {
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
   if (['up', 'run', 'down'].includes(args[0])) {
+    const names = new Map();
+    for (const line of out.split('\n')) {
+      const hit = /^#(\d+) (.*)$/.exec(line);
+      if (!hit) continue;
+      const [, no, text] = hit;
+      const stage = [
+        /pnpm install/,
+        /turbo run build/,
+        /COPY --from=build/,
+        /COPY --from=foundry/,
+        /load build context/,
+        /exporting to image/,
+        /RUN cargo/,
+        /FROM .*foundry/,
+        /COPY \. \./,
+      ].findIndex((pattern) => pattern.test(text));
+      if (stage >= 0) names.set(no, stage);
+      if (names.has(no) && /^(CACHED|DONE [\d.]+s)$/.test(text)) console.log('COMPOSE build ' + names.get(no) + ' ' + text);
+    }
     console.log(
       'COMPOSE stage ' +
         args[0] +

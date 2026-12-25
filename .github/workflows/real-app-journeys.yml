@@ -647,7 +647,10 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          docker events --filter type=container --filter label=com.docker.compose.project=intafaced-tester-journey --format '{{.TimeNano}} {{.Action}} {{index .Actor.Attributes "com.docker.compose.service"}}' | grep --line-buffered -E '^[0-9]+ (die|start|kill|create|health_status: healthy) [a-z0-9-]+$' > "$RUNNER_TEMP/status-only" &
           bash tooling/ci/journey-shard.sh shard "$files"
+          awk 'NR==1 {at=$1} {print "COMPOSE event", int(($1-at)/1000000), $2, $NF}' "$RUNNER_TEMP/status-only"
+          grep -E '^#[0-9]+ DONE [0-9.]+s$' "$RUNNER_TEMP/image-Dockerfile.log" | tail -6
       - name: Keep the shard's report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
