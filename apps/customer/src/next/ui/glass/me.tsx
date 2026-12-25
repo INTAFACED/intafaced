@@ -26,7 +26,8 @@ export function Me({
   /** Prefetch hook when hovered or focused. */ near?: () => void;
 }): JSX.Element | null {
   const [on, set] = useState(false),
-    box = useRef<HTMLDivElement>(null);
+    box = useRef<HTMLDivElement>(null),
+    took = useRef(false);
   useEffect(() => {
     if (!on) return;
     const away = (e: PointerEvent): void => {
@@ -52,7 +53,35 @@ export function Me({
     return (
       <div className="me">
         <Eye />
-        <button type="button" onClick={account} onPointerEnter={near} onFocus={near}>
+        <button
+          type="button"
+          onPointerEnter={near}
+          onFocus={near}
+          onPointerLeave={() => {
+            took.current = false;
+          }}
+          onPointerCancel={() => {
+            took.current = false;
+          }}
+          onBlur={() => {
+            took.current = false;
+          }}
+          onMouseDown={(e) => {
+            took.current = false;
+            if (
+              e.button ||
+              (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
+            )
+              return;
+            e.preventDefault();
+            took.current = true;
+            account();
+          }}
+          onClick={(e) => {
+            if (e.detail === 0 || !took.current) account();
+            took.current = false;
+          }}
+        >
           <span className="me-name">{called}</span>
           <NewMark />
         </button>

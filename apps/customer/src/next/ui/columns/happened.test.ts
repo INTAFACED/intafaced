@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Line } from '../../plug/money.ts';
 import { paidOn, rowsOf } from './happened.ts';
 
@@ -49,4 +49,32 @@ it('shows every hour, and every payment, to who asks for funding alone', () => {
   const alone = lines.filter((l) => l.what === 'funding');
   expect(rowsOf(alone, 'hour')).toHaveLength(2 + 25 - 1);
   expect(rowsOf(alone, 'each')).toHaveLength(alone.length);
+});
+
+describe('rowsOf per-market trade-close funding index', () => {
+  it('drops funding within 60s of a same-market closed trade and keeps other markets and older funding', () => {
+    const day = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const closed = line('trade', day, 'BTC-PERP', 'BTC long closed');
+    const nearSame = line('funding', day - 30_000, 'BTC-PERP', 'Funding');
+    const nearOther = line('funding', day - 30_000, 'ETH-PERP', 'Funding');
+    const farSame = line('funding', day - 3_600_000, 'BTC-PERP', 'Funding');
+    const rows = rowsOf([closed, nearSame, nearOther, farSame], 'day', false);
+    expect(rows.map((r) => r.of.map((x) => x.id))).toEqual([[closed.id], [nearOther.id, farSame.id]]);
+  });
+
+  it('keeps near-close funding in hour and each modes', () => {
+    const day = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const closed = line('trade', day, 'BTC-PERP', 'BTC long closed');
+    const nearSame = line('funding', day - 10_000, 'BTC-PERP', 'Funding');
+    expect(rowsOf([closed, nearSame], 'hour', false).map((r) => r.of.map((x) => x.id))).toEqual([[closed.id], [nearSame.id]]);
+    expect(rowsOf([closed, nearSame], 'each', false).map((r) => r.of.map((x) => x.id))).toEqual([[closed.id], [nearSame.id]]);
+  });
+
+  it('matches marketless closes and funding within 60s identically to named markets', () => {
+    const day = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const closed: Line = { ...line('trade', day, '', 'Position closed'), market: null };
+    const near: Line = { ...line('funding', day - 10_000, '', 'Funding'), market: null };
+    const far: Line = { ...line('funding', day - 120_000, '', 'Funding'), market: null };
+    expect(rowsOf([closed, near, far], 'day', false).map((r) => r.of.map((x) => x.id))).toEqual([[closed.id], [far.id]]);
+  });
 });
