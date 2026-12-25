@@ -5,35 +5,23 @@ export type ArtifactName =
   | 'AccountFactory'
   | 'SmartAccount'
   | 'SessionKeyLib'
-  | 'SovereignToken'
-  | 'TokenFactory'
   | 'ConstantProductPool'
   | 'PoolFactory'
   | 'LiquidityPool'
   | 'LiquidityFactory'
   | 'LiquidityRouter'
   | 'FailClosedOracle'
-  | 'IsolatedLendingMarket'
   | 'SovereignRouter'
-  | 'LaunchLpLock'
-  | 'LaunchVesting'
-  | 'DeployerReputation'
   | 'SovereignVenue'
   | 'SovereignEscrow'
   | 'EscrowJudge'
   | 'MockERC20'
   | 'MockERC20Dec'
-  | 'LendingSameTxRoundTrip'
-  | 'ReenteringBorrowToken'
-  | 'PasskeyOwner'
   | 'PqAccount'
   | 'PqAccountFactory'
   | 'PqSignatureVerifier'
   | 'TestCoreWriter'
-  | 'P256'
   | 'EntryPointGetUserOpHash'
-  | 'MemeLaunch'
-  | 'FairLaunch'
   | 'ScopedPaymaster'
   | 'FeeTokenRelay'
   | 'ClaimLinkEscrow'
@@ -41,7 +29,6 @@ export type ArtifactName =
   | 'TestPlainToken'
   | 'TestResetToken'
   | 'TestWrappedNative'
-  | 'TestBridgeToken'
   | 'SovereignPermit'
   | 'SovereignRouterV2';
 
@@ -89,16 +76,6 @@ export function loadArtifact(name: ArtifactName): ContractArtifact {
  * placeholders for them inside the runtime code and the constructor splices the
  * real values in, so the bytes on chain genuinely differ from the compiler's
  * `deployedBytecode` — by exactly the immutables and nothing else.
- *
- * `SovereignToken` has three (`decimals`, `totalSupply`, `initialHolder`), so a
- * byte-equality check rejects every legitimately launched token. This was
- * written the obvious way first and caught by deploying one and looking at the
- * diff: `12` where the artefact had `00` was `decimals = 18`.
- *
- * The failure mode of getting this wrong is not a broken feature, it is a
- * DISHONEST one — a "verified against the audited template" badge that is
- * permanently false would train everyone to ignore it, which is worse than not
- * having it.
  *
  * So the immutable ranges are masked on BOTH sides and everything else must
  * match byte for byte. What that still catches is the whole point: a factory

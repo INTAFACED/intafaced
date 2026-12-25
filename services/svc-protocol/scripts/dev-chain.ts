@@ -59,10 +59,8 @@ export const DEV_RECEIPT_POLL_MS = 50;
  * External: Wrap a transport so `eth_estimateGas` returns twice the estimate.
  *
  * The node estimates against a block stamped with the wall clock, but instant mining then stamps the real block a
- * second later whenever the clock ticks in between. Contracts that do more work once the timestamp has moved (the
- * lending market's `accrue()` runs only when the timestamp changed) then need more gas than the estimate, and
- * viem sends exactly the estimate, so the transaction runs out of gas and is mined as reverted. Headroom is
- * refunded, so it costs nothing on a disposable chain.
+ * second later whenever the clock ticks in between. Contracts that do more work once the timestamp has moved
+ * may then need more gas than viem estimated. Unused gas is refunded.
  */
 export function withGasHeadroom(base: Transport): Transport {
   return (params) => {
@@ -250,29 +248,6 @@ export async function deployAccountSuite(clients: DevChainClients, entryPoint: A
 
 export function accountFactoryAt(clients: DevChainClients, address: Address) {
   return getContract({ address, abi: loadArtifact('AccountFactory').abi, client: clients.publicClient });
-}
-
-export async function deployTokenFactory(clients: DevChainClients): Promise<{ factory: Address; tx: Hex }> {
-  const { publicClient, walletClient } = clients;
-  const account = walletClient.account;
-  if (!account) throw new Error('deployTokenFactory needs a wallet client with an account');
-
-  const artifact = loadArtifact('TokenFactory');
-  const tx = await walletClient.deployContract({
-    abi: artifact.abi,
-    bytecode: artifact.bytecode,
-    account,
-    chain: walletClient.chain,
-  });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: tx });
-  if (receipt.status !== 'success' || !receipt.contractAddress) {
-    throw new Error(`TokenFactory deployment failed: ${tx}`);
-  }
-  return { factory: receipt.contractAddress, tx };
-}
-
-export function tokenFactoryAt(clients: DevChainClients, address: Address) {
-  return getContract({ address, abi: loadArtifact('TokenFactory').abi, client: clients.publicClient });
 }
 
 export async function deployPoolFactory(clients: DevChainClients): Promise<{ factory: Address; tx: Hex }> {

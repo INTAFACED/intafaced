@@ -1,14 +1,11 @@
 import { getAddress as toChecksum, getContractAddress, isAddress, type Address, type Hex } from 'viem';
 import { computeAccountAddress, DEFAULT_USER_SALT } from '../src/accounts/address.js';
-import { computeTokenAddress, DEFAULT_TOKEN_SALT } from '../src/launch/address.js';
-import { parseTokenParams } from '../src/launch/params.js';
 import { loadArtifact } from '../src/chain/artifacts.js';
 import {
   accountFactoryAt,
   assertDisposableChain,
   deployAccountSuite,
   deployPoolFactory,
-  deployTokenFactory,
   devChainClients,
   DEV_CHAIN_ID,
   devRpcUrl,
@@ -42,7 +39,6 @@ if (clients.deployer.toLowerCase() !== PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS.toLowe
 const expected = {
   implementation: getContractAddress({ from: clients.deployer, nonce: 0n }),
   factory: getContractAddress({ from: clients.deployer, nonce: 1n }),
-  tokenFactory: getContractAddress({ from: clients.deployer, nonce: 2n }),
   poolFactory: getContractAddress({ from: clients.deployer, nonce: 3n }),
 };
 
@@ -105,56 +101,6 @@ if (mismatches > 0) {
   process.exit(1);
 }
 
-const existingTokenFactoryCode = await publicClient.getCode({ address: expected.tokenFactory });
-let tokenFactory: Address;
-
-if (existingTokenFactoryCode && existingTokenFactoryCode !== '0x') {
-  console.log('\nTokenFactory already deployed at the deterministic address — reusing, not redeploying');
-  tokenFactory = expected.tokenFactory;
-} else {
-  const launch = await deployTokenFactory(clients);
-  console.log(`\nTokenFactory   ${launch.factory}  tx ${launch.tx}`);
-  tokenFactory = launch.factory;
-}
-
-const tokenCases = [
-  { name: 'Sovereign One', symbol: 'SOV', decimals: 18, totalSupply: '1000000', note: '18dp, whole supply' },
-  { name: 'Zero Decimals', symbol: 'ZED', decimals: 0, totalSupply: '21000000', note: '0dp' },
-  { name: 'Ünïcödé Tökén', symbol: 'ÜNÏ', decimals: 8, totalSupply: '1234.5678', note: 'multi-byte name, fractional supply' },
-].map((c) => ({
-  note: c.note,
-  params: parseTokenParams({
-    name: c.name,
-    symbol: c.symbol,
-    decimals: c.decimals,
-    totalSupply: c.totalSupply,
-    recipient: PUBLIC_ANVIL_DEV_ACCOUNT_0_ADDRESS,
-  }),
-}));
-
-console.log('\nCREATE2 cross-check — TypeScript derivation vs the TokenFactory itself:');
-let tokenMismatches = 0;
-for (const { params, note } of tokenCases) {
-  const offChain = computeTokenAddress({ factory: tokenFactory, creator: clients.deployer, params });
-  const onChain = (await publicClient.readContract({
-    address: tokenFactory,
-    abi: loadArtifact('TokenFactory').abi,
-    functionName: 'getAddress',
-    args: [clients.deployer, DEFAULT_TOKEN_SALT, params],
-  })) as Address;
-  const agree = offChain.toLowerCase() === onChain.toLowerCase();
-  if (!agree) tokenMismatches += 1;
-  console.log(`  ${agree ? 'OK  ' : 'FAIL'} ${offChain}  ${agree ? '==' : '!='} ${onChain}   ${note}`);
-}
-
-if (tokenMismatches > 0) {
-  console.error(
-    `\n${tokenMismatches} MISMATCH(ES) on the token factory. Stop. A token address shown to a creator is not where the ` +
-      `factory would deploy; anything sent there by an early buyer is unreachable. Do not wire this address anywhere.`,
-  );
-  process.exit(1);
-}
-
 const existingPoolFactoryCode = await publicClient.getCode({ address: expected.poolFactory });
 let poolFactory: Address;
 
@@ -162,6 +108,19 @@ if (existingPoolFactoryCode && existingPoolFactoryCode !== '0x') {
   console.log('\nPoolFactory already deployed at the deterministic address — reusing, not redeploying');
   poolFactory = expected.poolFactory;
 } else {
+  // Preserve the pool factory's nonce-3 address on fresh and previously seeded disposable chains.
+  // Nonce 2 used to deploy a retired contract. Consume it only if it is still unused.
+  if ((await publicClient.getTransactionCount({ address: clients.deployer })) === 2) {
+    const hash = await clients.walletClient.sendTransaction({
+      account: clients.walletClient.account!,
+      chain: clients.walletClient.chain,
+      to: clients.deployer,
+      value: 0n,
+      nonce: 2,
+    });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success') throw new Error(`Could not reserve dev nonce 2: ${hash}`);
+  }
   const amm = await deployPoolFactory(clients);
   console.log(`\nPoolFactory    ${amm.factory}  tx ${amm.tx}`);
   poolFactory = amm.factory;
@@ -215,7 +174,6 @@ console.log(`PROTOCOL_CHAIN_ID=${chainId}`);
 console.log(`PROTOCOL_RPC_URL=${rpcUrl}`);
 console.log(`PROTOCOL_FACTORY_ADDRESS=${toChecksum(deployed.factory)}`);
 console.log(`PROTOCOL_IMPLEMENTATION_ADDRESS=${toChecksum(deployed.implementation)}`);
-console.log(`PROTOCOL_TOKEN_FACTORY_ADDRESS=${toChecksum(tokenFactory)}`);
 console.log(`PROTOCOL_AMM_FACTORY_ADDRESS=${toChecksum(poolFactory)}`);
 console.log(
   `\nNo EntryPoint and no bundler on this chain, so relayUserOperation still refuses. ` +
