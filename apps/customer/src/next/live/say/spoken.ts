@@ -149,6 +149,17 @@ const PROTECTED_DANGER_WORDS = new Set([
   'keinem',
   'abort',
   'scrap',
+  'avoid',
+  'avoiding',
+  'refrain',
+  'refraining',
+  'regret',
+  'regretting',
+  'forbid',
+  'prevent',
+  'vermeide',
+  'vermeiden',
+  'bereue',
   'vergiss',
   'abbrechen',
   'skip',
@@ -2291,6 +2302,12 @@ function scanSafetyVetoes(
     /\bnot\s+(?:longing|shorting|buying|selling|closing|exiting|opening|entering|repeating|running|copying|flipping|canceling|cancelling)\b/i.test(
       negScan,
     ) ||
+    /\b(?:avoid\w*|refrain\w*(?:\s+from)?|quit(?:ting)?|regret\w*|hate[ds]?|hating|resist\w*|forbid\w*|prevent\w*|oppos\w*(?:\s+of)?|instead\s+of|rather\s+than|stop(?:ping)?(?=\s+(?:going\s+)?(?:long|short|buy|sell|trad|open|enter|clos))|vermeid\w*|bereu\w*|hass\w*|statt|anstatt)\s+(?:ever\s+)?(?:going\s+)?(?:long\w*|short\w*|buy\w*|sell\w*|open\w*|enter\w*|clos\w*|exit\w*|flip\w*|revers\w*|cancel\w*|trad\w*|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(
+      negScan,
+    ) ||
+    /\b(?:avoid\w*|refrain\w*(?:\s+from)?|quit(?:ting)?|regret\w*|hate[ds]?|hating|resist\w*|forbid\w*|prevent\w*|oppos\w*(?:\s+of)?|instead\s+of|rather\s+than|stop(?:ping)?(?=\s+(?:going\s+)?(?:long|short|buy|sell|trad|open|enter|clos))|vermeid\w*|bereu\w*|hass\w*|statt|anstatt)\s+(?:ever\s+)?(?:going\s+)?(?:long\w*|short\w*|buy\w*|sell\w*|open\w*|enter\w*|clos\w*|exit\w*|flip\w*|revers\w*|cancel\w*|trad\w*|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i.test(
+      rawBeforeRewrite,
+    ) ||
     /\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|long\w*|short\w*|closen|wie\s+gestern|trade\s+von\s+gestern)\b[^.!?]*\bnicht\b/i.test(
       negScan,
     ) ||
@@ -2906,6 +2923,11 @@ function compileCanonical(
       (/^(?:long|short|buy|sell|close|flip|reverse|cancel)$/.test(prevOut) &&
         /^(?:long|short|buy|sell|close|flip|reverse|cancel|the|my|a|an|this|that|of|on|in|for|into|out)$/i.test(prevRawLow)) ||
       (/^(?:of|on|into)$/i.test(prevRawLow) && (prevOut.startsWith('$') || /^\d+(?:\.\d+)?$/.test(prevOut)));
+    // NEVER drop an unrecognized word standing immediately before a trade verb ("avoid longing btc", "dread shorting eth", "postpone closing sol")!
+    const next2RawLow = (rawTokens[i + 2] ?? '').toLowerCase();
+    const isBeforeTradeVerb =
+      /^(?:long|short|buy|sell|bid|close|exit|flip|reverse|cancel)$/.test(nextRawLow) ||
+      (/^(?:from|of|to|on|into)$/.test(nextRawLow) && /^(?:long|short|buy|sell|bid|close|exit|flip|reverse|cancel)$/.test(next2RawLow));
     // NEVER drop an unknown word sitting unpunctuated immediately beside a resolved market name ("bitcoin cash", "ethereum classic", "wrapped bitcoin", "staked eth")!
     const isMarketAdjacent =
       (isResolvedMarketTok(prevRaw) || isResolvedMarketTok(rawTokens[i + 1] ?? '')) &&
@@ -2926,6 +2948,7 @@ function compileCanonical(
       isAllCapsTicker ||
       isTickerShape ||
       isUnresolvedAssetSlot ||
+      isBeforeTradeVerb ||
       isMarketAdjacent ||
       isPossessivePosActionSlot
     ) {

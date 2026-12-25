@@ -1063,17 +1063,17 @@ export function resolveHistoryTrade(
       lowForAction,
     );
   const hasExplicitRepeat =
-    /\b(?:same\s+(?:(?:trade|thing|one|long|short|position)\s+)?(?:as|from|i\s+did)\s+(?:yesterday|my\s+last|last)|same\s+trade\b|repeat|again|back\s+on|back\s+into|run\s+(?:[a-z']+\s+){0,3}back|re-?enter|copy|nochmal|wie\s+gestern|gleichen\s+trade|noch\s+einmal)\b/.test(
+    /\b(?:same\s+(?:(?:trade|thing|one|long|short|position)\s+)?(?:as|from|i\s+did)\s+(?:yesterday|my\s+last|last)|same\s+trade\b|like\s+yesterday|repeat|again|back\s+on|back\s+into|run\s+(?:[a-z']+\s+){0,3}back|run\s+yesterday|do\s+(?:yesterday|my\s+last)|re-?enter|copy|yesterday\s+worked|one\s+more\s+time|noch\s*mal|wie\s+gestern|gleichen\s+trade|noch\s+einmal)\b/.test(
+      low,
+    ) ||
+    /^(?:(?:uh+|um+|hey|so|okay|ok|yo|please|bitte)\s*,?\s*)*(?:the\s+exact\s+)?(?:yesterday(?:'?s)?\s+(?:[a-z]+\s+){0,2}(?:trade|long|short)|trade\s+i\s+did\s+yesterday)\s*(?:,?\s*(?:but|with)\b)/.test(
       low,
     );
-  if (
-    targetsOpenPos ||
-    (!hasExplicitRepeat &&
-      /\b(?:flip\w*|revers\w*|invert\w*|dreh\w*|cut|chop|halve|trim|reduce|shave|move|raise|lower|tighten|widen|trail\w*|breakeven|break\s+even|remove|delete|clear|drop|pull|margin|leverage|hebel|take[- ]?profit|put\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit)|set\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit))\b/.test(
-        lowForAction,
-      ))
-  ) {
+  if (targetsOpenPos) {
     return stopResult('account', 'Do you want to repeat yesterday’s trade, or change an open position?');
+  }
+  if (!hasExplicitRepeat) {
+    return stopResult('account', 'Do you want to repeat yesterday’s trade? Say “same as yesterday” or “repeat yesterday’s trade”.');
   }
 
   if (s.trades === undefined) {
