@@ -1,5 +1,6 @@
 /** The account on the phone: one tall sheet from the name, with a sheet above it for every change. */
 import type { JSX } from 'react';
+import { chosenName } from '../../base/named.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Act } from '../columns/trail.ts';
 import { useOpens } from '../phone/opens.ts';
@@ -66,7 +67,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
   );
   return (
     <div className="sh-body you phone">
-      <h2 className="y-name">{me?.handle ?? 'Your account'}</h2>
+      <h2 className="y-name">{chosenName(me?.handle) ?? 'Your account'}</h2>
       <Safe go={go} />
       {broken ? trouble : null}
       <Stranger />

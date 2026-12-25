@@ -73,6 +73,8 @@ const money = (v: bigint | null | undefined) => (v === null || v === undefined ?
 export async function composeVenueStatement(src: VenueStatementSource, range: { from: Date; to: Date }) {
   const { venue, account } = src;
   const name = venue.venue.displayName;
+  // Whoever is handed the file sees only the file, so every line of it says what this money is.
+  const source = venue.venue.practice ? 'INTAFACED (not real money)' : name;
   if (!venue.orderHistory) throw new Incomplete(`${name} keeps no order history`);
   const orders = (await venue.orderHistory(account)).value
     .filter((r) => inRange(r.placedAt, range))
@@ -117,7 +119,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       record: 'order',
       id: o.venueClientOrderId ?? o.venueOrderId ?? '',
       time: placedAt.toISOString(),
-      source: name,
+      source,
       market: o.symbol,
       side: o.side,
       type: o.type,
@@ -133,7 +135,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       record: 'trade',
       id: f.fillId,
       time: f.filledAt.toISOString(),
-      source: name,
+      source,
       market: f.symbol,
       side: f.side,
       type: f.role,
@@ -150,7 +152,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       record: 'liquidation',
       id: part.partId,
       time: part.liquidatedAt.toISOString(),
-      source: name,
+      source,
       market: l.symbol,
       side: l.side,
       status: l.state,
@@ -189,7 +191,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       },
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
-  for (const m of movements) row({ ...m.cells, time: m.at.toISOString(), source: name });
+  for (const m of movements) row({ ...m.cells, time: m.at.toISOString(), source });
   return {
     csv: `${out.join('\n')}\n`,
     orders: orders.length,

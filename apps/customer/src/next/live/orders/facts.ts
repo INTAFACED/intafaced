@@ -41,6 +41,8 @@ export interface Facts {
   readonly owed: readonly OwedExit[] | null;
   readonly summary: VenueAccountSummary | null;
   readonly leverage: VenueLeverage | null;
+  /** The money or the leverage above is missing only because it couldn't be read just now. */
+  readonly moneyUnread?: true;
   /** The rule of the person's own that is met now: the day's loss, a pause after a loss, or being done. One that only warns stops nothing. */
   readonly ownRule: Rules['met'];
   /** Their rules couldn't be read. Our service checks them once more before an order goes out, so this is said and stops nothing here. */
@@ -247,6 +249,7 @@ export async function readFacts(
     orders: valueOf(orders) ?? [],
     summary: valueOf(summary),
     leverage: leverage && valueOf(leverage),
+    ...(summary.ok && (!leverage || leverage.ok) ? {} : { moneyUnread: true as const }),
     ...coinsIn(balances, mode, market),
     saidAt: Math.min(...[positions, orders].map((one) => (one.ok ? Date.parse(one.data.asOf) : 0))),
     at: Date.now(),

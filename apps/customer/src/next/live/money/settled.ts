@@ -7,7 +7,7 @@
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { ALL_HERE, NONE_YET } from '../copy/words';
-import { derive, has, type Get, type Store } from '../store';
+import { derive, has, type Answer, type Get, type Store } from '../store';
 import { tradingReads } from './lists';
 
 interface Stands {
@@ -39,13 +39,17 @@ function say(next: Omit<Stands, 'whose'>): void {
   last = { ...next, whose: account.holder(now) };
   for (const tell of watchers) tell();
 }
+/** Since when everything is on the page: the part that came last only counts once the funding was read again. */
+const onPage = ({ from, grew }: Pick<Stands, 'from' | 'grew'>, read: Answer<unknown>): Time =>
+  grew && !(has(read) && read.at !== grew.before) ? grew.from : from;
 /** `from`: since then everything that happened is with our service. */
 export function pastComes(from: Time): void {
   if (from === last.from) return;
   // what is on the page stays right while something older comes, so nothing of it starts anew
   const more = from < last.from && last.from !== NONE_YET;
   const read = paid(now);
-  if (more) say({ ...last, from, grew: { from: last.grew?.from ?? last.from, before: has(read) ? read.at : null } });
+  // what an earlier part made whole stays whole while the next one is read
+  if (more) say({ ...last, from, grew: { from: onPage(last, read), before: has(read) ? read.at : null } });
   else say({ ...last, turn: last.turn + 1, from, grew: null });
 }
 /** Another account stands here now, or its past has come. Everything is read again after this. */
@@ -59,9 +63,7 @@ const since: Store<Time> = derive((get) => {
   if (whose !== account.holder(get)) return ALL_HERE;
   if (from === NONE_YET) return NONE_YET;
   if (before && reads(get).some((one, i) => (has(one) ? one.at === before[i] : one.missing === 'loading'))) return NONE_YET;
-  if (!grew) return from;
-  const read = paid(get);
-  return has(read) && read.at !== grew.before ? from : grew.from;
+  return grew ? onPage({ from, grew }, paid(get)) : from;
 });
 /** Everything that happened since then is on this page. */
 export const isHere = (get: Get, from: Time): boolean => get(since) <= from;

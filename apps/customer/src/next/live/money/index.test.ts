@@ -530,6 +530,21 @@ describe('whose money it is', () => {
     paid.set({ ...was, at: Date.now() + 1 } as never);
     expect([day(), month()]).toEqual(['known', true]);
 
+    // Catches: the week that has just become whole going back to dots while the funding of the month before it is read.
+    const week = () => isHere((one) => one.read(), then.beganBy('1W'));
+    const readAgain = (after: number) => paid.set({ ...was, at: Date.now() + after } as never);
+    pastComes(Date.now() - 2 * 86_400_000);
+    // after everything was here less of it can't be: that is another copy, and nothing of it is known before its lists are read
+    expect([day(), week()]).toEqual(['known', false]);
+    pastComes(Date.now() - 9 * 86_400_000);
+    expect([day(), week()]).toEqual(['known', false]);
+    readAgain(2);
+    expect([week(), month()]).toEqual([true, false]);
+    pastComes(Date.now() - 40 * 86_400_000);
+    expect([week(), month()]).toEqual([true, false]);
+    readAgain(3);
+    expect([week(), month()]).toEqual([true, true]);
+
     // somebody else, or another wallet, waits for nobody's past
     pastComes(NONE_YET);
     expect(day()).toBe('loading');
@@ -839,6 +854,33 @@ describe('whose money it is', () => {
     if (!('value' in now)) throw new Error(now.is);
     expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
     expect(now.value.at(-1)!.start).toBe('0');
+  });
+  // Catches: a statement of money that isn't real handed to somebody who can't know it, and one of real money that says it isn't.
+  it('says in a file that the money isn’t real, exactly where it isn’t', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const listed = money.statements.read();
+    if (!('value' in listed)) throw new Error(listed.is);
+    const month = listed.value[0]!.id;
+    const texts = async () => {
+      const files = await Promise.all([money.file({ activity: {} }), money.file({ statement: month })]);
+      return files.map((one) => ('text' in one ? one.text : one.refused));
+    };
+    const its = 'It isn’t real money.';
+    for (const text of await texts()) {
+      expect(text).toContain('USD');
+      expect(text).not.toContain(its);
+    }
+    const venue = { id: 'practice', displayName: 'Practice', practice: true };
+    w.venueSays.set({ value: { venue, chainId: 84532, deposit: null }, at: 1 });
+    for (const text of await texts()) {
+      expect(text.trimEnd().split('\r\n').at(-1)).toContain(its);
+      expect(text).not.toContain('Practice');
+    }
+    w.venueSays.set({ missing: 'unread', why: 'No answer.' });
+    expect(await texts()).toEqual(['money.unread', 'money.unread']);
   });
   it('shows the lines it has and names what is missing, but books no day from half a list', async () => {
     account('0xann', 'ann', '1020.5');

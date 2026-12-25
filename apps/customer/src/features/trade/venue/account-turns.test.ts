@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountChanged, accountStanding, accountTurn, ofStandingAccount } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
-import { attachRead, forgetLastAnswers, readAhead, readFreshAnswer, readSnapshot, type Load } from './shared-read';
+import { attachRead, forgetLastAnswers, readAhead, readFreshAnswer, readSnapshot, reloadAccountReads, type Load } from './shared-read';
 
 type Answer = { venueId: string; account?: string; asOf: string; value: readonly string[] };
 const OWNER = `0x${'a1'.repeat(20)}`;
@@ -144,6 +144,29 @@ describe('another account comes to stand behind an address', () => {
     follow(NEWEST, there.load(OWNER), EVERY_MS);
     await vi.advanceTimersByTimeAsync(10);
     expect(readFreshAnswer(WHOLE, SELDOM_MS)).toBeNull();
+  });
+
+  // Catches: a copied account's own figures waiting behind the whole market list and the person's sign-in devices, which no copy changes (25 Dec 2026).
+  it('and what is about it is read again at once, and nothing else', async () => {
+    const there = exchange();
+    const asked: string[] = [];
+    const counted =
+      (key: string): Load<Answer> =>
+      (signal) => {
+        asked.push(key);
+        return there.load(OWNER)(signal);
+      };
+    // a person's own rules name who they are first
+    const about = [WHOLE, `next-day-loss:ann:${OWNER}`];
+    for (const key of [...about, 'venue-markets', 'next-devices:ann', `f:${OTHER}`]) follow(key, counted(key), SELDOM_MS);
+    await vi.advanceTimersByTimeAsync(10);
+    asked.length = 0;
+    there.trade('late');
+    reloadAccountReads(OWNER.toUpperCase());
+    // what stands on the page stays until the answer is there
+    expect(rowsOf(WHOLE)).toEqual(['1:xrp', '1:sol']);
+    await vi.advanceTimersByTimeAsync(10);
+    expect([asked, rowsOf(WHOLE)]).toEqual([about, ['1:xrp', '1:sol', '1:late']]);
   });
 
   it('never happens where an exchange has one account for each address', async () => {

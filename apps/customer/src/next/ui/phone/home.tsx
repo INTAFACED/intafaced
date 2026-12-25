@@ -1,6 +1,5 @@
 import { splitNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
-import { whyFirst } from '../../base/who.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
@@ -594,13 +593,13 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         </p>
       </Pane>
     );
-  const signIn = who?.next ? (
+  // What an order needs besides the wallet is asked in its review.
+  const signIn = who?.next?.wallet ? (
     <Line
       className="need"
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
-      {...(whyFirst(who) ? { sub: whyFirst(who) } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;
