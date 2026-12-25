@@ -9,7 +9,8 @@ import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
-import { secs, sumOf, type Plan } from './money-form.tsx';
+import { sumIn } from '../columns/outcome.ts';
+import { secs, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 
@@ -50,7 +51,7 @@ function sentence(w: Road): [string, string] {
 }
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
 const sum = (m: Move): string => {
-  const t = sumOf(m.asset, carried(m));
+  const t = sumIn(m.asset, carried(m));
   return t.length > 10 ? t.replace(/\.00$/, '') : t;
 };
 const left = (ms: number): string =>
@@ -77,7 +78,7 @@ const state = (m: Move): string =>
 function told(m: Move): [string, string] {
   const to = m.to.where === 'somebody' ? ((m.to as { name: string | null }).name ?? 'somebody') : NAMES[m.to.where];
   return [
-    sumOf(m.asset, carried(m)),
+    sumIn(m.asset, carried(m)),
     m.needs
       ? `to ${to} waits for ${m.needs.what === 'code' ? 'your code' : m.needs.what === 'signature' ? 'your signature' : 'you'}`
       : m.state === 'arrived'

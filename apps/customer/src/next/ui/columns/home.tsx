@@ -2,6 +2,7 @@
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import type { Move } from '../../plug/money.ts';
 import { leads } from './can.ts';
+import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -875,7 +876,7 @@ export function Made({
     <span className="old">{coin}</span>
   ) : amount ? (
     <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
-      {cash(amount, what !== 'transfer')}
+      {listed(what, amount, what !== 'transfer')}
     </span>
   ) : (
     <></>

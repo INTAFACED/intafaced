@@ -19,6 +19,7 @@ import {
   useShell,
   val,
 } from '../core';
+import { listed } from '../../columns/cents.ts';
 import { FirstSteps } from '../FirstTrade';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
@@ -218,7 +219,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           row={(e) => (
             <tr key={e.id}>
               <td>{e.words}</td>
-              <td className={tone(e.amount)}>{cash(e.amount, true)}</td>
+              <td className={tone(e.amount)}>{e.amount === null ? cash(null) : listed(e.what, e.amount, true)}</td>
               <td>{e.state}</td>
               <td>
                 {day(e.at)} · {clock(e.at)}

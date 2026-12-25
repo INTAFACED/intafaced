@@ -11,7 +11,6 @@ import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
 import { PASTE, isOut, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
-import { exact } from '../columns/cents.ts';
 import {
   Face,
   Sign,
@@ -127,13 +126,15 @@ const payFrom = (plug: Plug, t: Till): Where => {
   return all.includes(t.pay) ? t.pay : (all[0] ?? 'wallet');
 };
 
-/** The picture's part of it: what leaves where, and where it lands. */
+/** What was typed to its last digit. All there is changes with every price, so that one stands in cents until it is sent. */
+const typedIn = (d: MoneyDraft, x: Dec | null | undefined): string => (x && d.amount !== 'all' ? sumIn(d.asset, x) : sumOf(d.asset, x));
+/** The picture's part of it: what leaves where, and where it lands, as the review will write it. */
 export interface Plan {
   from: Where | 'outside';
   to: Where | 'somebody' | null;
   asset: string;
-  leaves: Dec | null;
-  lands: Dec | null;
+  leaves: string | null;
+  lands: string | null;
 }
 export function planOf(plug: Plug, t: Till, d: MoneyDraft | null): Plan {
   if (t.mode === 'add' && !d) return { from: 'outside', to: 'wallet', asset: 'USDC', leaves: null, lands: null };
@@ -145,8 +146,8 @@ export function planOf(plug: Plug, t: Till, d: MoneyDraft | null): Plan {
       from: d.from,
       to: d.do === 'send' ? 'somebody' : d.to,
       asset: d.asset,
-      leaves: ok ? v.amount : null,
-      lands: ok ? v.arrives : null,
+      leaves: ok && v.amount ? typedIn(d, v.amount) : null,
+      lands: ok && v.arrives ? typedIn(d, v.arrives) : null,
     };
   return t.mode === 'send'
     ? { from: payFrom(plug, t), to: t.who ? 'somebody' : null, asset: t.asset, leaves: null, lands: null }
@@ -500,11 +501,11 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
   return (
     <>
       <Fact name="Costs" title={way.feeWords}>
-        {fee === null ? way.feeWords : !isZero(fee) ? sumOf(way.asset, fee) : 'Nothing'}
+        {fee === null ? way.feeWords : !isZero(fee) ? sumIn(way.asset, fee) : 'Nothing'}
       </Fact>
       {v?.arrives ? (
         <Fact name="Arrives">
-          <strong>{usd(way.asset) ? exact(v.arrives) : sumOf(way.asset, v.arrives)}</strong>
+          <strong>{sumIn(way.asset, v.arrives)}</strong>
         </Fact>
       ) : null}
       <Fact name="Takes about">
@@ -811,7 +812,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     ask = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
     sum = (x: Dec | null | undefined): string => sumOf(draft.asset, x),
-    typed = (x: Dec | null | undefined): string => (usd(draft.asset) && x && draft.amount !== 'all' ? exact(x) : sum(x));
+    typed = (x: Dec | null | undefined): string => typedIn(draft, x);
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;
     once.current = true;
@@ -866,7 +867,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       {v ? (
         <div className="m-facts">
           <Fact name="Leaves">{typed(v.amount)}</Fact>
-          <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Fact>
+          <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sumIn(draft.asset, v.fee) : 'Nothing'}</Fact>
           <Fact name="Arrives">
             <strong>{typed(v.arrives)}</strong>
           </Fact>
@@ -1009,7 +1010,7 @@ export function Waits({ m }: { m: Move }): JSX.Element {
         </b>
         <small>
           From {endWords(m.from)} to {endWords(m.to)}
-          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumOf(m.asset, m.fee)} fee` : ''}
+          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumIn(m.asset, m.fee)} fee` : ''}
         </small>
       </button>
       {need.what === 'code' ? (

@@ -46,6 +46,7 @@ import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
+import { sumIn } from '../columns/outcome.ts';
 import { costs, exact, gets, makes } from './cents.ts';
 import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
@@ -1797,7 +1798,7 @@ function MoneyFacts({
     m = useMarket(v?.risk?.market);
   return (
     <div className="facts">
-      <Fact name="Fee">{!v ? '–' : v.fee === null ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None'}</Fact>
+      <Fact name="Fee">{!v ? '–' : v.fee === null ? 'Not known' : !isZero(v.fee) ? sumIn(asset, v.fee) : 'None'}</Fact>
       <Fact name="Arrives">{v?.arrives ? <b>{usd ? exact(v.arrives) : sum(v.arrives)}</b> : '–'}</Fact>
       {[v?.amount ? lies(plug, asset, from, neg(v.amount)) : null, v?.arrives && to ? lies(plug, asset, to, v.arrives) : null].map((x) =>
         x ? (

@@ -3,6 +3,7 @@ import { type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import type { Dec, MarketId } from '../../plug.ts';
+import { listed } from './cents.ts';
 import { SoonRow, soon } from './home.tsx';
 import {
   Away,
@@ -177,7 +178,7 @@ export function Between({ to, name }: { to: string; name: string | null }): JSX.
           to={{ k: 'line', id: l.id }}
           face={<Sign of="person" />}
           name={l.words}
-          b={l.amount ? <span className={tone(l.amount)}>{cash(l.amount, true)}</span> : ''}
+          b={l.amount ? <span className={tone(l.amount)}>{listed(l.what, l.amount, true)}</span> : ''}
           c={day(l.at)}
         />
       ))}

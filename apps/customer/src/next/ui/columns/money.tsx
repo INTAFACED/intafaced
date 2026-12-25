@@ -43,7 +43,7 @@ import {
   useStep,
   when,
 } from './kit.tsx';
-import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
+import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
 import { baseOf, coinOf, known, type Page } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -644,8 +644,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
       if (typeof x === 'object' && 'code' in x) void sign(money, id);
     }
   };
-  const usd = m.asset === 'USDC',
-    sum = (x: string | null): string => (x === null ? 'Not known' : usd ? cash(x) : `${many(x, 8)} ${m.asset}`),
+  const sum = (x: Dec | null): string => (x === null ? 'Not known' : sumIn(m.asset, x)),
     need = m.endedAt ? null : m.needs,
     o = outcomeOf(m);
   return (
