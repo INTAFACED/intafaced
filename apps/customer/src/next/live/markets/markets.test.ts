@@ -152,6 +152,15 @@ describe('the whole market at once', () => {
     reads.days.read = () => ({ missing: 'unread', why: 'The past prices could not be read.' });
     const live = part();
     expect(valueOf(live.board.read()).rows['BTC']).toMatchObject({ day: '0.03', week: null });
+    // Catches: "No day here can be compared with a usual one yet" about days that are still being read (25 Dec 2026).
+    expect(valueOf(live.board.read()).without).toBe('unread');
+    expect(
+      valueOf(
+        shelf(THREE, { 'BTC-PERP': quote('110') })
+          .part()
+          .board.read(),
+      ).without,
+    ).toBeUndefined();
     expect(live.facts('BTC').read()).toEqual({ is: 'unknown', why: 'No candles.' });
     reads.quotes.set({ is: 'unknown', why: 'The prices could not be read.' });
     expect(live.board.read().is).toBe('old');
