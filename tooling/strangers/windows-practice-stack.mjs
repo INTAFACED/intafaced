@@ -14,6 +14,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import edgeDef from '../scripts/local-stack-services/edge.mjs';
 import identityDef from '../scripts/local-stack-services/identity.mjs';
+import indexerDef from '../scripts/local-stack-services/indexer.mjs';
+import notifyDef from '../scripts/local-stack-services/notify.mjs';
 import protocolDef from '../scripts/local-stack-services/protocol.mjs';
 import tradeDef from '../scripts/local-stack-services/trade.mjs';
 import wsDef from '../scripts/local-stack-services/ws.mjs';
@@ -45,7 +47,7 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
 };
 
-const ACTIVE_SERVICES = new Set(['identity', 'protocol', 'trade', 'ws', 'edge']);
+const ACTIVE_SERVICES = new Set(['identity', 'protocol', 'trade', 'indexer', 'notify', 'ws', 'edge']);
 const OFF_UPSTREAMS = Object.entries(EDGE_UPSTREAMS)
   .filter(([, svc]) => !ACTIVE_SERVICES.has(svc))
   .map(([k]) => k);
@@ -258,7 +260,7 @@ END $$;
     ],
     { env: pgEnv },
   );
-  const schemas = ['identity', 'trade', 'protocol'];
+  const schemas = ['identity', 'trade', 'protocol', 'indexer', 'notify'];
   for (const s of schemas) {
     const setupSql = `
 DO $$ BEGIN
@@ -286,7 +288,7 @@ function dbUrl(user, secrets) {
 
 function runMigrations(secrets) {
   const tsxBin = path.join(REPO, 'node_modules', '.bin', IS_WIN ? 'tsx.cmd' : 'tsx');
-  for (const s of ['identity', 'protocol', 'trade']) {
+  for (const s of ['identity', 'protocol', 'trade', 'indexer', 'notify']) {
     const cwd = path.join(REPO, 'services', `svc-${s}`);
     const script = path.join(cwd, 'scripts', 'migrate.ts');
     console.log(`[win-stack] migrating svc-${s}...`);
@@ -343,6 +345,7 @@ async function startAnvilAndSeed(stateDir) {
     rpcUrl,
     gateUrl: rpcUrl,
     chainId: TEST_CHAIN_ID,
+    usdToken: seeded?.tokens?.USD?.address ?? seeded?.usdToken ?? null,
     ...seeded,
   };
   fs.writeFileSync(recordFile, JSON.stringify(chain, null, 2));
@@ -402,7 +405,7 @@ async function main() {
       port: PORTS['test-wallet-provider'],
       appEnv: 'dev',
       origins: [`http://${HOST}:${PORTS.customer}`, `http://localhost:${PORTS.customer}`],
-      rpc: chain?.rpcUrl ?? null,
+      rpcUrl: chain?.rpcUrl ?? null,
       stateFile: path.join(stateDir, 'test-wallet-provider.json'),
       noPasskey: true,
     });
@@ -531,6 +534,8 @@ async function main() {
     { name: 'identity', def: identityDef(deps), port: PORTS.identity },
     { name: 'protocol', def: protocolDef(deps), port: PORTS.protocol },
     { name: 'trade', def: tradeDef(deps), port: PORTS.trade },
+    { name: 'indexer', def: indexerDef(deps), port: PORTS.indexer },
+    { name: 'notify', def: notifyDef(deps), port: PORTS.notify },
     { name: 'ws', def: wsDef(deps), port: PORTS.ws },
   ];
 
