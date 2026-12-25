@@ -77,6 +77,7 @@ import {
   EXCHANGE_AWAY,
   feeFirst,
   MOVE_UNFINISHED,
+  STOPPED,
   TRADING_FIRST,
   clock,
   coinOf,
@@ -272,7 +273,6 @@ interface Note {
   (proof: Proof, asked?: Asked): void;
   readonly over: AbortSignal;
 }
-const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
 /**
  * How long a press may take before anything of it has left, counted from the press and never from its review: whoever pressed in time isn't told
