@@ -617,12 +617,36 @@ function isFaultEvent(event: FlightEvent): event is FlightFaultEvent {
   return event.kind === 'fault';
 }
 
+const UNCAUGHT_PREFIX_RE = /^Uncaught\s+/i;
+const NAMED_ERROR_PREFIX_RE = /^([A-Za-z_$][\w$]*Error|DOMException):\s*(.*)$/;
+
+function normalizeFaultSignature(fault: FlightFaultEvent): { readonly name: string; readonly message: string } {
+  let name = fault.name.trim();
+  let message = fault.message.replace(/\s+/g, ' ').trim();
+  message = message.replace(UNCAUGHT_PREFIX_RE, '').trim();
+
+  const embedded = NAMED_ERROR_PREFIX_RE.exec(message);
+  if (embedded) {
+    const [, embeddedName, rest] = embedded;
+    if (embeddedName && (name === '' || name === 'Error' || name === 'UnhandledRejection' || name === embeddedName)) {
+      name = embeddedName;
+      message = (rest ?? '').trim();
+    }
+  } else if (name !== '' && message.startsWith(`${name}:`)) {
+    message = message.slice(name.length + 1).trim();
+  }
+
+  return { name: name || 'Error', message };
+}
+
 function faultReasonKey(fault: FlightFaultEvent): string {
-  return `${fault.faultKind}:${fault.name.trim()}:${fault.message.trim()}`;
+  const sig = normalizeFaultSignature(fault);
+  return `${fault.faultKind}:${sig.name}:${sig.message}`;
 }
 
 function formatFaultSummary(fault: FlightFaultEvent): string {
-  return `${fault.faultKind} ${fault.name}: ${fault.message}`;
+  const sig = normalizeFaultSignature(fault);
+  return `${fault.faultKind} ${sig.name}: ${sig.message}`;
 }
 
 export interface ComputeVerdictInput {
