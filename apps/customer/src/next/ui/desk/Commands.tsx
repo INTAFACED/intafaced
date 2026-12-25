@@ -201,7 +201,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
   });
   const voiceStatus =
     voice.state.status === 'listening'
-      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) — nothing sends until you confirm`
+      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) · nothing sends alone`
       : voice.state.notice;
   const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
   const match = s.rows.find(

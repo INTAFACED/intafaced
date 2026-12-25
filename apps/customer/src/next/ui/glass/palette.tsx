@@ -281,8 +281,13 @@ function found(
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
   const clear = groups.some((g) => understood(g.rows)),
+    spokenLine = groups
+      .flatMap((g) => g.rows)
+      .some(
+        (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
+      ),
     told = asked(plug, text, clear),
-    forms = told || clear ? [] : formsOf(plug, text),
+    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -579,7 +584,7 @@ export function Palette({
   });
   const voiceHint =
     voice.state.status === 'listening'
-      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) — nothing sends until you confirm`
+      ? `Listening on-device (${voice.state.lang === 'de-DE' ? 'DE' : 'EN'}) · nothing sends alone`
       : voice.state.notice;
   const hintText = voiceHint ?? s.hint;
   useFirstLine(plug, (text) => {

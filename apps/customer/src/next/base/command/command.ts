@@ -211,6 +211,8 @@ export class Command {
 
   // ---- being read
   read = (): State => this.s;
+  /** True while the current line came from on-device speech capture. */
+  isSpoken = (): boolean => this.spoken;
   watch = (f: () => void): (() => void) => {
     this.on.add(f);
     return () => void this.on.delete(f);
