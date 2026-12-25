@@ -1,4 +1,3 @@
-import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it } from 'vitest';
 import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Account, Dec } from '../../plug';
@@ -82,6 +81,7 @@ function seenOf(seed: number): Seen & { readonly equity: Dec; readonly other: De
     name: () => null,
   };
 }
+const partial = <T>(some: Partial<T>): T => some as T;
 const cents = (of: Scaled) => roundScaled(of, 2);
 const sum = (all: readonly (Dec | null | undefined)[]) => sumOf(all.map((one) => dec(one) ?? ZERO));
 const lies = (all: Pick<Have, 'holdings'>, where: Where) => all.holdings.filter((one) => one.where === where && !one.onItsWay);
