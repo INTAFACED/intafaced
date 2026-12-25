@@ -183,8 +183,8 @@
     },
     "TRADE_CONVERT_ACCEPT_WINDOW_MS": {
       "service": "trade",
-      "value": "15000",
-      "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price."
+      "value": "30000",
+      "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price. As long as a review lasts in the app: at 15 seconds a person who read it first was refused."
     },
     "TRADE_HISTORY_BOOK_INTERVAL_MS": {
       "service": "trade",
