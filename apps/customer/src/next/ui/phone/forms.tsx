@@ -38,6 +38,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useSaleBalance,
   useStep,
   type Step,
 } from '../columns/kit.tsx';
@@ -860,12 +861,20 @@ export function SwapForm({
     buys = way === 'buy',
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null);
-  const here = (useKnown(plug.holdings) ?? []).find((h) => h.asset === a?.symbol && h.where === 'trading')?.amount ?? '0';
+  const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
     n = good(text);
   const give: Dec | 'all' | null =
-    share === '1' ? 'all' : share && base ? (buys ? round(mul(base, share, 'floor'), 2, 'floor') : mul(base, share, 'floor')) : n;
+    share && !buys && here === null
+      ? null
+      : share === '1'
+        ? 'all'
+        : share && base
+          ? buys
+            ? round(mul(base, share, 'floor'), 2, 'floor')
+            : mul(base, share, 'floor')
+          : n;
   const m = useMarket(a?.own),
     mark = known(useLive(a?.own ? plug.quote(a.own) : NEVER))?.mark,
     [kind, when] = useState<When>(first ? 'at' : 'now'),
@@ -940,15 +949,7 @@ export function SwapForm({
         off={!ready}
         step={stepOf(trouble)}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
-        note={
-          buys ? (
-            <>You can use {cash(buysWith(account))}</>
-          ) : (
-            <>
-              You have {many(here)} {a?.symbol}
-            </>
-          )
-        }
+        note={buys ? <>You can use {cash(buysWith(account))}</> : balance}
         answer={
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
         }
