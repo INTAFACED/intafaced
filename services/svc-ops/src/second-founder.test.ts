@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import type { ActionApproval, ActionApprovalConsumeInput, RestoreService } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
+import { RESTORE_SERVICES } from '@intafaced/contracts/ops-restore-watermarks';
 import { ConsoleModeDesk } from './console-mode/desk.js';
 import type { ConsoleModeStore, ModeState } from './console-mode/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
@@ -129,8 +130,7 @@ async function reversalDesk(approver: string) {
 
 async function restoreDesk(approver: string) {
   const stamps = createMemoryRestoreStore();
-  const services: RestoreService[] = ['ledger', 'identity', 'bank', 'pay'];
-  for (const service of services) {
+  for (const service of RESTORE_SERVICES) {
     await stamps.append(`stamp-${service}`, `fp-${service}`, {
       service,
       kind: 'joint',
