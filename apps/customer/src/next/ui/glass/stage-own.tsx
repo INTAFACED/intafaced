@@ -9,7 +9,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
-import { sharesOf } from '../columns/home.tsx';
+import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
   Off,
@@ -202,7 +202,8 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     coin = coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NOT_YET))?.find((x) => x.asset === a.symbol),
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
-    holdings = useKnown(plug.holdings);
+    holdings = useKnown(plug.holdings),
+    part = useShares().find((x) => x.id === a.symbol);
   if (!holdings) return null;
   const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay);
   if (!mine.length) return null;
@@ -210,14 +211,15 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
     made = sum((h) => h.day),
-    share = worth && made ? gainOf(worth, made) : null,
-    all = sharesOf(plug),
-    whole = all.reduce((n, x) => n + x.v, 0),
-    part = whole ? ((all.find((x) => x.id === a.symbol)?.v ?? 0) / whole) * 100 : 0;
+    share = worth && made ? gainOf(worth, made) : null;
   return (
     <Group
       name="You own"
-      more={part >= 0.1 && !mine.some((h) => h.aside) ? `${part.toFixed(1)}% of everything you have` : ''}
+      more={
+        part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
+          ? `${shareText(part)} of everything you have`
+          : ''
+      }
       className="has"
     >
       <div className="g-lead">

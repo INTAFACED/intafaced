@@ -4,7 +4,8 @@ import type { Account, Holding, Live, Plug } from '../../plug.ts';
 import { readNow } from '../sheet/rows.ts';
 import { dollars } from '../sheet/figures.ts';
 import { besideOf } from './beside.tsx';
-import { sharesOf } from './home.tsx';
+import type { Gap, Money, Place } from '../../plug/money.ts';
+import { sharesOf, shareText } from './home.tsx';
 
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const has = (asset: string, where: Holding['where'], value: string | null, more: Partial<Holding> = {}): Holding => ({
@@ -67,6 +68,33 @@ test('a coin split over two places keeps all digits and needs both readings', ()
   const zero = coin(has('ETH', 'trading', '0', { day: '0' }));
   expect(dollars(zero.value)).toBe('$0.00');
   expect(zero.day).toBe('0');
+});
+
+// Catches: the last tenth and the collapsed remainder drifting when two balances look identical at drawing precision.
+test('only complete, counted values share the last tenth, including the combined remainder', () => {
+  const all = [
+      has('A', 'trading', '10000000000000000'),
+      has('B', 'trading', '10000000000000000'),
+      has('C', 'trading', '10000000000000000'),
+      has('C', 'wallet', '0.005'),
+      has('D', 'wallet', null),
+    ],
+    show = (id: string, read: Place['read'] = 'known') =>
+      sharesOf({ ...page(all), money: partial<Money>({ places: live([partial<Place>({ read })]), gaps: live([partial<Gap>({ id })]) }) });
+  const last = page([has('A', 'wallet', '600'), has('B', 'trading', '400')]);
+  const remembered = {
+    ...last,
+    holdings: {
+      ...last.holdings,
+      read: () => ({ is: 'old' as const, value: [has('A', 'wallet', '600'), has('B', 'trading', '400')], at: 0 }),
+    },
+  };
+  expect(sharesOf(remembered).map((x) => shareText(x))).toEqual(['60.0%', '40.0%']);
+  const parts = show('price-wallet-D-unsure');
+  expect(parts[0]).toMatchObject({ id: 'C', value: '10000000000000000.005', tenths: 334n });
+  expect(shareText(...parts.slice(1))).toBe('66.6%');
+  for (const rows of [show('price-wallet-D'), show('price-wallet-D-unsure', 'old')])
+    expect(rows.map((x) => shareText(x))).toEqual(['–', '–', '–']);
 });
 
 // Catches: their own money gone from Home without a word.

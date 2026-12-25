@@ -1,6 +1,6 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { madeBy, madeUntil } from '../../base/made.ts';
-import { isZero, toPixel } from '../../base/dec.ts';
+import { add, cmp, isZero, round, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
@@ -8,8 +8,8 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
-import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { booked, centsTo, listed } from '../columns/cents.ts';
+import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -188,10 +188,14 @@ export function Everything(): JSX.Element {
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
     { places, gaps, byPlace } = usePlaces();
-  useLive(plug.holdings);
+  useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
-    sum = parts.reduce((n, x) => n + x.v, 0) || 1,
+    values = parts.flatMap((p) => (p.value === null ? [] : [p.value])),
+    cents =
+      a?.everything && values.length === parts.length && parts.every((p) => p.tenths !== null) && cmp(add(...values), a.everything) === 0
+        ? centsTo(values, round(a.everything, 2, 'half-up'))
+        : null,
     why = !c
       ? []
       : (
@@ -246,15 +250,15 @@ export function Everything(): JSX.Element {
       </Group>
       <Group name="What it is made of" more="share">
         <div className="l-made">
-          {parts.map((x) => (
+          {parts.map((x, i) => (
             <button key={x.id} type="button" disabled={x.id === 'USDC'} onClick={() => go({ k: 'coin', id: x.id })}>
               <Face of={x.id} />
               <span>{x.name}</span>
               <i className="l-bar" style={{ '--of': shadeOf(x.id, parts) } as CSSProperties}>
-                <b style={{ width: `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
+                <b style={{ width: x.tenths === null ? 0 : `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
               </i>
-              <em>{cash(x.v.toFixed(2))}</em>
-              <small>{((x.v / sum) * 100).toFixed(1)}%</small>
+              <em>{cash(cents?.[i] ?? x.value)}</em>
+              <small>{shareText(x)}</small>
             </button>
           ))}
         </div>
