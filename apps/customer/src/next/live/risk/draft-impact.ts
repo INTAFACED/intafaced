@@ -2,18 +2,22 @@
  * Real-time order danger engine ("WHAT KILLS ME"):
  * While typing an order, computes in exact BigInt arithmetic (zero floats):
  *   1. Exact post-draft liquidation price, distance, and stop invalidation of every OTHER open position
- *      (including cross-margin contagion across standard and unified Hyperliquid accounts).
+ *      (including cross-margin contagion across standard and unified Hyperliquid accounts), plus immediate
+ *      self-liquidation of the drafted order itself.
  *   2. Exact 45-day bill safety (Due Line) using Hyperliquid's real withdrawal-hold rules (10% floor on
- *      main DEX, IM floor elsewhere, unclamped deficit math), catching bill breaches long before liquidation.
- *   3. Exact simultaneous multi-market crash walk with reliable stops, resting limits, and funding carry.
- *   4. Exact smallest cut to the drafted order (in whole lotSize steps) that keeps every other trade and
- *      every upcoming bill safe.
+ *      main DEX, IM floor elsewhere, unclamped deficit math, open-order margin holds, and conservative
+ *      live funding carry over each bill's horizon), catching bill breaches long before liquidation.
+ *   3. Simultaneous multi-market crash walk with reliable market stops/targets (filled at trigger price
+ *      charging taker fee, without invented future book slippage), resting limits (charging maker fee and
+ *      releasing their locked margin upon fill), and funding carry.
+ *   4. Smallest cut to the drafted order (in whole lotSize steps) that keeps every trade and bill safe.
  *
  * All rounding is conservative (never rounded to the platform's or user's advantage):
  *   - Fees, initial margin, maintenance margin, withdrawal holds, long liquidations, and min cut round UP.
- *   - Short liquidations, room-to-liquidation, funding carry, and maxSafeSize round DOWN.
+ *   - Short liquidations, room-to-liquidation, funding carry, hold releases, and maxSafeSize round DOWN.
  *   - Anything that cannot be determined (portfolio margin, missing tiers/marks/withdrawable/outside cash,
- *     book depth too thin, mixed margin modes) is reported honestly as `unknown`, never guessed.
+ *     empty or thin order book, malformed inputs, mixed margin modes) is reported honestly as `unknown`,
+ *     never guessed, while never masking concrete known dangers.
  */
 
 export type Dec = string;
@@ -192,14 +196,14 @@ const MAX_EXACT_SCAN_STEPS = 1000n;
 const MAIN_USDC_POOL = 'shared:USDC';
 
 export function parseDec(raw: Dec | null | undefined): bigint | null {
-  if (raw === null || raw === undefined) return null;
+  if (raw === null || raw === undefined || typeof raw !== 'string') return null;
   const s = raw.trim();
   if (!s) return null;
   const neg = s.startsWith('-');
   const u = neg ? s.slice(1) : s.startsWith('+') ? s.slice(1) : s;
-  if (!/^\d+(?:\.\d+)?$/.test(u)) return null;
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(u)) return null;
   const dot = u.indexOf('.');
-  const whole = dot === -1 ? u : u.slice(0, dot);
+  const whole = dot === -1 ? u : u.slice(0, dot) || '0';
   const frac = dot === -1 ? '' : u.slice(dot + 1);
   if (frac.length > 18) {
     // Preserve truncation only beyond 1e-18 (sub-attodollar); exact for all <=18 dp inputs.
@@ -208,6 +212,10 @@ export function parseDec(raw: Dec | null | undefined): bigint | null {
   }
   const scaled = BigInt(whole) * SCALE + BigInt(frac.padEnd(18, '0'));
   return neg && scaled !== 0n ? -scaled : scaled;
+}
+
+function isValidLev(lev: number): boolean {
+  return typeof lev === 'number' && Number.isFinite(lev) && Number.isInteger(lev) && lev >= 1;
 }
 
 export function formatDec(v: bigint): Dec {
@@ -276,15 +284,17 @@ interface ParsedMarket {
   readonly dex: string;
   readonly collateralAsset: string;
   readonly mark: bigint | null;
-  readonly tickSize: bigint;
-  readonly lotSize: bigint;
+  readonly tickSize: bigint | null;
+  readonly lotSize: bigint | null;
   readonly minOrderNotional: bigint | null;
   readonly maxLeverage: number | null;
   readonly tiers: readonly ParsedTier[] | null;
   readonly takerFeeRate: bigint | null;
   readonly makerFeeRate: bigint | null;
   readonly hourlyFundingRate: bigint | null;
-  readonly crossWithdrawalFloorRate: bigint;
+  readonly crossWithdrawalFloorRate: bigint | null;
+  readonly hasBook: boolean;
+  readonly bookMalformed: boolean;
   readonly bids: readonly ParsedBookLevel[] | null;
   readonly asks: readonly ParsedBookLevel[] | null;
 }
@@ -329,7 +339,9 @@ interface ParsedBill {
   readonly name: string;
   readonly amount: bigint;
   readonly dueDays: number;
-  readonly cumulativeNeeded: bigint;
+  readonly checkDay: number;
+  readonly cumAmount: bigint;
+  readonly cumulativeNeeded: bigint | null;
 }
 
 interface LiqCalc {
@@ -385,11 +397,20 @@ function calcLiq(
   tiers: readonly ParsedTier[] | null,
   signedSize: bigint,
   mark: bigint | null,
-  step: bigint,
+  step: bigint | null,
   poolEquity: bigint | null,
   totalPoolMM: bigint,
 ): LiqCalc {
-  if (poolEquity === null || !tiers || tiers.length === 0 || mark === null || mark <= 0n || signedSize === 0n || step <= 0n) {
+  if (
+    poolEquity === null ||
+    !tiers ||
+    tiers.length === 0 ||
+    mark === null ||
+    mark <= 0n ||
+    signedSize === 0n ||
+    step === null ||
+    step <= 0n
+  ) {
     return { state: { is: 'unknown' }, price: null, liquidatedNow: false, room: null };
   }
   const spare = poolEquity - totalPoolMM;
@@ -497,7 +518,7 @@ function affectsMainUsdcWithdrawable(mode: ImpactAccount['mode'], market: Parsed
 function posHoldAt(absSize: bigint, price: bigint, leverage: number, floorRate: bigint): bigint {
   if (absSize <= 0n || price <= 0n) return 0n;
   const ntl = mulCeil(absSize, price);
-  const im = divCeil(ntl, BigInt(Math.max(1, leverage)));
+  const im = divCeil(ntl, BigInt(Math.max(1, Math.trunc(leverage))));
   const fl = mulCeil(ntl, floorRate);
   return im > fl ? im : fl;
 }
@@ -560,12 +581,14 @@ interface AccountPrep {
   readonly orders: readonly ParsedOrder[];
   readonly ordersBySymbol: ReadonlyMap<string, readonly ParsedOrder[]>;
   readonly bills: readonly ParsedBill[];
-  readonly reserve: bigint;
+  readonly reserve: bigint | null;
   readonly safeOutsideCash: bigint | null;
   readonly pools: ReadonlyMap<string, BaselinePool>;
   readonly liqBeforeByIndex: readonly LiqCalc[];
   readonly wBase: WithdrawableBase;
   readonly modeUnknownReason: string | null;
+  readonly inputUnknownReasons: readonly string[];
+  readonly malformedBillReasons: readonly string[];
 }
 
 const prepCache = new WeakMap<ImpactAccount, AccountPrep>();
@@ -573,6 +596,11 @@ const prepCache = new WeakMap<ImpactAccount, AccountPrep>();
 function prepareAccount(account: ImpactAccount): AccountPrep {
   const cached = prepCache.get(account);
   if (cached) return cached;
+
+  const inputUnknownReasons: string[] = [];
+  const malformedBillReasons: string[] = [];
+  const invalidPosPools = new Set<string>();
+  let anyInvalidCrossPosPool = false;
 
   const marketsBySymbol = new Map<string, ParsedMarket>();
   for (const m of account.markets) {
@@ -583,7 +611,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
       for (const t of m.tiers) {
         const rate = parseDec(t.maintenanceRate);
         const deduction = parseDec(t.maintenanceDeduction);
-        if (rate === null || deduction === null) {
+        if (rate === null || deduction === null || rate < 0n || rate >= SCALE) {
           ok = false;
           break;
         }
@@ -591,34 +619,48 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
       }
       if (ok) tiers = parsed;
     }
+    let bookMalformed = false;
     const parseLevels = (levels: readonly BookLevel[] | undefined): ParsedBookLevel[] | null => {
       if (!levels) return null;
       const out: ParsedBookLevel[] = [];
       for (const lv of levels) {
         const p = parseDec(lv.price);
         const s = parseDec(lv.size);
-        if (p !== null && p > 0n && s !== null && s > 0n) out.push({ price: p, size: s });
+        if (p === null || p <= 0n || s === null || s <= 0n) {
+          bookMalformed = true;
+        } else {
+          out.push({ price: p, size: s });
+        }
       }
       return out;
     };
+    const hasBook = m.book !== null && m.book !== undefined;
+    const bids = hasBook ? parseLevels(m.book!.bids) : null;
+    const asks = hasBook ? parseLevels(m.book!.asks) : null;
+    const rawTick = parseDec(m.tickSize);
+    const rawLot = parseDec(m.lotSize);
+    const rawFloor = parseDec(m.crossWithdrawalFloorRate);
+    const rawMark = parseDec(m.mark);
     const pm: ParsedMarket = {
       raw: m,
       symbol: m.symbol,
       kind: m.kind,
       dex: m.dex,
       collateralAsset: m.collateralAsset,
-      mark: parseDec(m.mark),
-      tickSize: parseDec(m.tickSize) ?? 1n,
-      lotSize: parseDec(m.lotSize) ?? 1n,
+      mark: rawMark !== null && rawMark > 0n ? rawMark : null,
+      tickSize: rawTick !== null && rawTick > 0n ? rawTick : null,
+      lotSize: rawLot !== null && rawLot > 0n ? rawLot : null,
       minOrderNotional: parseDec(m.minOrderNotional),
       maxLeverage: m.maxLeverage,
       tiers,
       takerFeeRate: parseDec(m.takerFeeRate),
       makerFeeRate: parseDec(m.makerFeeRate),
       hourlyFundingRate: parseDec(m.hourlyFundingRate),
-      crossWithdrawalFloorRate: parseDec(m.crossWithdrawalFloorRate) ?? 0n,
-      bids: m.book ? parseLevels(m.book.bids) : null,
-      asks: m.book ? parseLevels(m.book.asks) : null,
+      crossWithdrawalFloorRate: rawFloor !== null && rawFloor >= 0n ? rawFloor : null,
+      hasBook,
+      bookMalformed,
+      bids,
+      asks,
     };
     marketsBySymbol.set(m.symbol, pm);
   }
@@ -626,20 +668,30 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   const orders: ParsedOrder[] = [];
   const ordersBySymbolMut = new Map<string, ParsedOrder[]>();
   for (const o of account.orders) {
-    const rem = parseDec(o.remaining) ?? 0n;
-    const px = parseDec(o.price) ?? 0n;
-    const trig = parseDec(o.triggerPrice);
+    const remParsed = parseDec(o.remaining);
+    const pxParsed = parseDec(o.price);
+    const trigParsed = o.triggerPrice !== null ? parseDec(o.triggerPrice) : null;
+    const lockParsed = o.lockedMargin !== null ? parseDec(o.lockedMargin) : null;
+    if (!o.waitsForEntry) {
+      if (remParsed === null || remParsed < 0n || pxParsed === null || pxParsed < 0n) {
+        inputUnknownReasons.push(`Working order ${o.id} on ${o.symbol} has unreadable size or price.`);
+        continue;
+      }
+      if (o.lockedMargin !== null && (lockParsed === null || lockParsed < 0n)) {
+        inputUnknownReasons.push(`Working order ${o.id} on ${o.symbol} has unreadable locked margin.`);
+      }
+    }
     const po: ParsedOrder = {
       id: o.id,
       symbol: o.symbol,
       side: o.side,
       kind: o.kind,
-      remaining: rem,
-      price: px,
-      triggerPrice: trig,
+      remaining: remParsed !== null && remParsed >= 0n ? remParsed : 0n,
+      price: pxParsed !== null && pxParsed >= 0n ? pxParsed : 0n,
+      triggerPrice: trigParsed,
       reduceOnly: o.reduceOnly,
       reliability: o.reliability,
-      lockedMargin: parseDec(o.lockedMargin),
+      lockedMargin: lockParsed !== null && lockParsed >= 0n ? lockParsed : null,
       waitsForEntry: o.waitsForEntry === true,
     };
     orders.push(po);
@@ -655,11 +707,45 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   const posBySymbol = new Map<string, ParsedPosition>();
   for (let i = 0; i < account.positions.length; i += 1) {
     const p = account.positions[i]!;
-    const absSize = parseDec(p.size) ?? 0n;
-    if (absSize <= 0n) continue;
     const market = marketsBySymbol.get(p.symbol) ?? null;
-    const mark = parseDec(p.markPrice) ?? market?.mark ?? null;
     const poolKey = poolKeyFor(account.mode, p.marginMode, p.symbol, p.side, market);
+    const parsedSize = parseDec(p.size);
+    if (parsedSize === null || parsedSize < 0n) {
+      inputUnknownReasons.push(`Position size for ${p.symbol} is unreadable.`);
+      invalidPosPools.add(poolKey);
+      if (p.marginMode === 'cross' && !market) anyInvalidCrossPosPool = true;
+      continue;
+    }
+    if (parsedSize === 0n) continue;
+    if (!isValidLev(p.leverage)) {
+      inputUnknownReasons.push(`Position leverage for ${p.symbol} is invalid.`);
+      invalidPosPools.add(poolKey);
+      if (p.marginMode === 'cross' && !market) anyInvalidCrossPosPool = true;
+    }
+    const rawPosMark = parseDec(p.markPrice);
+    const mark = (rawPosMark !== null && rawPosMark > 0n ? rawPosMark : null) ?? market?.mark ?? null;
+
+    let isoEqParsed: bigint | null = null;
+    let marginParsed = parseDec(p.margin);
+    let upnlParsed = parseDec(p.unrealisedPnl);
+    if (p.marginMode === 'isolated') {
+      if (p.isolatedEquity !== undefined && p.isolatedEquity !== null) {
+        isoEqParsed = parseDec(p.isolatedEquity);
+        if (isoEqParsed === null) {
+          inputUnknownReasons.push(`Isolated equity for ${p.symbol} is unreadable.`);
+          invalidPosPools.add(poolKey);
+        }
+      } else if (marginParsed === null || upnlParsed === null) {
+        inputUnknownReasons.push(`Isolated margin or P&L for ${p.symbol} is unreadable.`);
+        invalidPosPools.add(poolKey);
+      } else {
+        isoEqParsed = marginParsed + upnlParsed;
+      }
+    } else {
+      if (p.isolatedEquity !== undefined && p.isolatedEquity !== null) isoEqParsed = parseDec(p.isolatedEquity);
+    }
+    if (marginParsed === null) marginParsed = 0n;
+    if (upnlParsed === null) upnlParsed = 0n;
 
     // Collect valid-side armed reliable stops for this position
     const symOrders = ordersBySymbolMut.get(p.symbol) ?? [];
@@ -680,15 +766,15 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
       raw: p,
       symbol: p.symbol,
       side: p.side,
-      signedSize: p.side === 'long' ? absSize : -absSize,
-      absSize,
+      signedSize: p.side === 'long' ? parsedSize : -parsedSize,
+      absSize: parsedSize,
       entryPrice: parseDec(p.entryPrice) ?? mark ?? 0n,
       mark,
       marginMode: p.marginMode,
-      leverage: Math.max(1, p.leverage),
-      margin: parseDec(p.margin) ?? 0n,
-      unrealisedPnl: parseDec(p.unrealisedPnl) ?? 0n,
-      isolatedEquity: p.isolatedEquity !== undefined && p.isolatedEquity !== null ? parseDec(p.isolatedEquity) : null,
+      leverage: isValidLev(p.leverage) ? p.leverage : 1,
+      margin: marginParsed,
+      unrealisedPnl: upnlParsed,
+      isolatedEquity: isoEqParsed,
       liqKnown: p.liquidationPrice.known ? parseDec(p.liquidationPrice.value) : null,
       liqNone: !p.liquidationPrice.known && p.liquidationPrice.none === true,
       market,
@@ -721,10 +807,11 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   const pools = new Map<string, BaselinePool>();
   for (const [key, members] of membersByPool) {
     const shared = !key.startsWith('own:');
+    const poolHasInvalid = invalidPosPools.has(key) || (shared && anyInvalidCrossPosPool);
     let totalMM = 0n;
-    let missingDataCount = 0;
+    let missingDataCount = poolHasInvalid ? 1 : 0;
     for (const m of members) {
-      if (!m.market || !m.market.tiers || m.mark === null || m.mark <= 0n) {
+      if (!m.market || !m.market.tiers || m.mark === null || m.mark <= 0n || m.market.tickSize === null) {
         missingDataCount += 1;
       } else {
         totalMM += mmOfParsed(m.market.tiers, mulCeil(m.absSize, m.mark));
@@ -735,7 +822,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     let equity: bigint | null = null;
     if (!shared) {
       const m = members[0]!;
-      equity = m.isolatedEquity !== null ? m.isolatedEquity : m.margin + m.unrealisedPnl;
+      equity = poolHasInvalid ? null : m.isolatedEquity;
     } else if (modeSupported && allHaveData) {
       if (explicit !== null) {
         equity = explicit;
@@ -743,7 +830,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
         // Fallback: derive consistent spare from exchange liquidation prices
         const candidates: { spare: bigint; coarse: bigint }[] = [];
         for (const m of members) {
-          if (m.liqKnown === null || m.mark === null || !m.market?.tiers) continue;
+          if (m.liqKnown === null || m.mark === null || !m.market?.tiers || m.market.tickSize === null) continue;
           const mmAt = mmOfParsed(m.market.tiers, mulCeil(m.absSize, m.liqKnown));
           const mmSelf = mmOfParsed(m.market.tiers, mulCeil(m.absSize, m.mark));
           const pnlToAt = divFloor(m.signedSize * (m.liqKnown - m.mark), SCALE);
@@ -784,7 +871,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
       shared,
       members,
       equity: allHaveData ? equity : null,
-      explicitEquity: explicit,
+      explicitEquity: poolHasInvalid ? null : explicit,
       missingDataCount,
       totalMM,
       unknownEquity: !allHaveData || equity === null,
@@ -795,16 +882,17 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   if (modeSupported) {
     for (const [key, val] of Object.entries(account.poolCrossEquity)) {
       if (!pools.has(key) && key.startsWith('shared:')) {
+        const poolHasInvalid = invalidPosPools.has(key) || anyInvalidCrossPosPool;
         const eq = parseDec(val);
         pools.set(key, {
           key,
           shared: true,
           members: [],
-          equity: eq,
-          explicitEquity: eq,
-          missingDataCount: 0,
+          equity: poolHasInvalid ? null : eq,
+          explicitEquity: poolHasInvalid ? null : eq,
+          missingDataCount: poolHasInvalid ? 1 : 0,
           totalMM: 0n,
-          unknownEquity: eq === null,
+          unknownEquity: poolHasInvalid || eq === null,
         });
       }
     }
@@ -812,36 +900,49 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
 
   const liqBeforeByIndex: LiqCalc[] = positions.map((p) => {
     const pool = pools.get(p.poolKey)!;
-    if (pool.unknownEquity || !p.market || !p.market.tiers || p.mark === null) {
+    if (pool.unknownEquity || !p.market || !p.market.tiers || p.mark === null || p.market.tickSize === null) {
       return { state: { is: 'unknown' }, price: null, liquidatedNow: false, room: null };
     }
     return calcLiq(p.market.tiers, p.signedSize, p.mark, p.market.tickSize, pool.equity, pool.totalMM);
   });
 
-  // Withdrawable base reconciliation (Fix #1: unclamped raw withdrawable!)
+  // Withdrawable base reconciliation (unclamped raw withdrawable + openOrdersMarginHold!)
   const w0 = parseDec(account.tradingWithdrawable);
+  if (account.tradingWithdrawable !== null && w0 === null) {
+    inputUnknownReasons.push('Trading withdrawable cash is unreadable.');
+  }
   let sumPosHoldBefore = 0n;
-  let hasUnknownMarkInPool = false;
+  let hasUnknownMarkInPool = invalidPosPools.has(MAIN_USDC_POOL) || anyInvalidCrossPosPool;
   for (const p of positions) {
     if (p.marginMode !== 'cross') continue;
     if (p.poolKey !== MAIN_USDC_POOL) continue;
-    if (!p.market || p.mark === null || p.mark <= 0n) {
+    if (!p.market || p.mark === null || p.mark <= 0n || p.market.crossWithdrawalFloorRate === null) {
       hasUnknownMarkInPool = true;
     } else {
       sumPosHoldBefore += posHoldAt(p.absSize, p.mark, p.leverage, p.market.crossWithdrawalFloorRate);
     }
   }
-  let orderHold = 0n;
+  let sumOrderLocks = 0n;
   for (const o of orders) {
     if (o.waitsForEntry || o.lockedMargin === null || o.lockedMargin <= 0n) continue;
     const m = marketsBySymbol.get(o.symbol);
-    if (m && affectsMainUsdcWithdrawable(account.mode, m)) orderHold += o.lockedMargin;
+    if (m && affectsMainUsdcWithdrawable(account.mode, m)) sumOrderLocks += o.lockedMargin;
+  }
+  let orderHold = sumOrderLocks;
+  if (account.openOrdersMarginHold !== undefined && account.openOrdersMarginHold !== null) {
+    const aggHold = parseDec(account.openOrdersMarginHold);
+    if (aggHold === null || aggHold < 0n) {
+      inputUnknownReasons.push('Open orders margin hold is unreadable.');
+      hasUnknownMarkInPool = true;
+    } else {
+      orderHold = maxBig(sumOrderLocks, aggHold);
+    }
   }
   const mainPool = pools.get(MAIN_USDC_POOL);
   const eqBefore =
     modeSupported && mainPool && !mainPool.unknownEquity
       ? mainPool.equity
-      : modeSupported && MAIN_USDC_POOL in account.poolCrossEquity
+      : modeSupported && !invalidPosPools.has(MAIN_USDC_POOL) && !anyInvalidCrossPosPool && MAIN_USDC_POOL in account.poolCrossEquity
         ? parseDec(account.poolCrossEquity[MAIN_USDC_POOL])
         : null;
 
@@ -870,15 +971,49 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     hasUnknownMarkInPool,
   };
 
-  // Exposed bills sorted by (dueDays asc, amount asc, id asc)
-  const reserve = parseDec(account.cashReserve) ?? 0n;
-  const exposedRaw: { id: string; name: string; amount: bigint; dueDays: number }[] = [];
+  // Validate cashReserve and safeOutsideCash
+  let reserve: bigint | null = 0n;
+  if (account.cashReserve !== undefined) {
+    const r = parseDec(account.cashReserve);
+    if (r === null || r < 0n) {
+      inputUnknownReasons.push('Cash reserve is unreadable.');
+      reserve = null;
+    } else {
+      reserve = r;
+    }
+  }
+  let safeOutsideCash: bigint | null = null;
+  if (account.safeOutsideCash !== null) {
+    const s = parseDec(account.safeOutsideCash);
+    if (s === null || s < 0n) {
+      inputUnknownReasons.push('Safe outside cash is unreadable.');
+    } else {
+      safeOutsideCash = s;
+    }
+  }
+
+  // Exposed bills sorted by (dueDays asc, amount asc, id asc); overdue (< 0) checked at day 0, malformed flagged!
+  const exposedRaw: { id: string; name: string; amount: bigint; dueDays: number; checkDay: number }[] = [];
   for (const b of account.bills) {
     if (b.locked) continue;
-    if (b.dueDays < 0 || b.dueDays > MAX_BILL_DAYS) continue;
+    if (typeof b.dueDays !== 'number' || !Number.isFinite(b.dueDays)) {
+      malformedBillReasons.push(`Bill "${b.name || b.id}" has an unreadable due date.`);
+      continue;
+    }
+    const rawDueDays = Math.trunc(b.dueDays);
+    if (rawDueDays > MAX_BILL_DAYS) continue;
     const amt = parseDec(b.amount);
-    if (amt === null || amt <= 0n) continue;
-    exposedRaw.push({ id: b.id, name: b.name, amount: amt, dueDays: b.dueDays });
+    if (amt === null || amt <= 0n) {
+      malformedBillReasons.push(`Bill "${b.name || b.id}" has an unreadable amount.`);
+      continue;
+    }
+    exposedRaw.push({
+      id: b.id,
+      name: b.name,
+      amount: amt,
+      dueDays: rawDueDays,
+      checkDay: rawDueDays < 0 ? 0 : rawDueDays,
+    });
   }
   exposedRaw.sort((a, b) => {
     if (a.dueDays !== b.dueDays) return a.dueDays - b.dueDays;
@@ -889,7 +1024,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   let cum = 0n;
   for (const b of exposedRaw) {
     cum += b.amount;
-    bills.push({ ...b, cumulativeNeeded: cum + reserve });
+    bills.push({ ...b, cumAmount: cum, cumulativeNeeded: reserve !== null ? cum + reserve : null });
   }
 
   const prep: AccountPrep = {
@@ -901,11 +1036,13 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
     ordersBySymbol: ordersBySymbolMut,
     bills,
     reserve,
-    safeOutsideCash: parseDec(account.safeOutsideCash),
+    safeOutsideCash,
     pools,
     liqBeforeByIndex,
     wBase,
     modeUnknownReason,
+    inputUnknownReasons,
+    malformedBillReasons,
   };
   prepCache.set(account, prep);
   return prep;
@@ -950,6 +1087,17 @@ function priceDraft(market: ParsedMarket, draft: ImpactDraft, q: bigint): Priced
         crossing: false,
       };
     }
+    if (market.hasBook && market.bookMalformed) {
+      return {
+        ok: false,
+        reason: 'Order book contains unreadable levels.',
+        fillPrice: null,
+        notional: null,
+        fee: null,
+        executesNow: false,
+        crossing: false,
+      };
+    }
     let crossing = false;
     if (buys && market.asks && market.asks.length > 0 && lp >= market.asks[0]!.price) crossing = true;
     if (!buys && market.bids && market.bids.length > 0 && lp <= market.bids[0]!.price) crossing = true;
@@ -963,8 +1111,30 @@ function priceDraft(market: ParsedMarket, draft: ImpactDraft, q: bigint): Priced
     return { ok: true, reason: null, fillPrice: lp, notional, fee, executesNow, crossing };
   } else {
     let fillPrice: bigint | null = null;
-    const sideBook = buys ? market.asks : market.bids;
-    if (sideBook && sideBook.length > 0) {
+    if (market.hasBook) {
+      if (market.bookMalformed) {
+        return {
+          ok: false,
+          reason: 'Order book contains unreadable levels.',
+          fillPrice: null,
+          notional: null,
+          fee: null,
+          executesNow: true,
+          crossing: true,
+        };
+      }
+      const sideBook = buys ? market.asks : market.bids;
+      if (!sideBook || sideBook.length === 0) {
+        return {
+          ok: false,
+          reason: 'Order book side is empty.',
+          fillPrice: null,
+          notional: null,
+          fee: null,
+          executesNow: true,
+          crossing: true,
+        };
+      }
       let rem = q;
       let quoteSum = 0n;
       for (let i = 0; i < sideBook.length && rem > 0n; i += 1) {
@@ -1027,9 +1197,14 @@ interface PoolCrashOutcome {
   readonly equityAtCrashEnd: bigint | null;
   readonly mmAtCrashEnd: bigint;
   readonly holdAtCrashEnd: bigint; // USDC withdrawal hold at crash end (for MAIN_USDC_POOL)
+  readonly holdUnknown: boolean;
+  readonly preExistingHoldReleased: bigint;
+  readonly draftHoldReleased: bigint;
   readonly dailyCarry: bigint | null; // null if unknown funding on surviving open position
   readonly hasOpenSurviving: boolean;
-  /** True ONLY when crash move itself could not be evaluated (missing equity or missing tiers). */
+  /** True when walked with initialEquity = 0n solely for isolated drains/hold releases on an empty cross pool. */
+  readonly deltaOnly?: boolean;
+  /** True ONLY when crash move itself could not be evaluated (missing equity, tiers, or fill fee rate). */
   readonly moveUnknown: boolean;
   /** True when carry over horizonDays > 0 could not be evaluated due to unknown funding rate on a surviving position. */
   readonly carryUnknown: boolean;
@@ -1040,15 +1215,26 @@ interface CrashEvent {
   readonly tau: bigint;
   readonly symbol: string;
   readonly id: string;
+  readonly kind: 'limit' | 'stop' | 'target';
   readonly price: bigint;
   readonly buys: boolean;
   readonly size: bigint; // 0n means whole position for reduceOnly
+  readonly origSize: bigint;
+  readonly lockedMargin: bigint;
   readonly reduceOnly: boolean;
   /** Optional draft-limit overrides when a resting draft order fills during a crash. */
   readonly draftLeverage?: number;
-  readonly draftFee?: bigint;
   /** True if this order belongs to an isolated market funded by this shared pool (tracks isoLeft, drains IM+fee on opens). */
   readonly isolatedDrainOnly?: boolean;
+  readonly isDraftResting?: boolean;
+  readonly isDraftStop?: boolean;
+}
+
+function crashFeeRateOf(mkt: ParsedMarket | undefined, kind: 'limit' | 'stop' | 'target'): bigint | null {
+  if (!mkt) return null;
+  const raw = kind === 'limit' ? mkt.makerFeeRate : mkt.takerFeeRate;
+  if (raw === null) return null;
+  return raw > 0n ? raw : 0n;
 }
 
 function dailyCarryOf(signedSize: bigint, price: bigint, hourlyRate: bigint): bigint {
@@ -1061,8 +1247,8 @@ function dailyCarryOf(signedSize: bigint, price: bigint, hourlyRate: bigint): bi
 interface ExtraCrashOrder {
   readonly order: ParsedOrder;
   readonly draftLeverage?: number;
-  readonly draftFee?: bigint;
   readonly isolatedDrainOnly?: boolean;
+  readonly isDraftResting?: boolean;
 }
 
 function buildCrashEventsForOrders(
@@ -1099,13 +1285,16 @@ function buildCrashEventsForOrders(
       tau,
       symbol: o.symbol,
       id: o.id,
+      kind: o.kind,
       price: trigPx,
       buys: o.side === 'buy',
       size: o.remaining,
+      origSize: o.remaining,
+      lockedMargin: o.lockedMargin !== null && o.lockedMargin > 0n ? o.lockedMargin : 0n,
       reduceOnly: o.reduceOnly,
       ...(extra?.draftLeverage !== undefined ? { draftLeverage: extra.draftLeverage } : {}),
-      ...(extra?.draftFee !== undefined ? { draftFee: extra.draftFee } : {}),
       ...(extra?.isolatedDrainOnly ? { isolatedDrainOnly: true } : {}),
+      ...(extra?.isDraftResting ? { isDraftResting: true } : {}),
     });
   };
   for (let i = 0; i < orders.length; i += 1) pushOrderEvent(orders[i]!);
@@ -1144,6 +1333,9 @@ function walkPoolCrash(
       equityAtCrashEnd: null,
       mmAtCrashEnd: 0n,
       holdAtCrashEnd: 0n,
+      holdUnknown: false,
+      preExistingHoldReleased: 0n,
+      draftHoldReleased: 0n,
       dailyCarry: null,
       hasOpenSurviving: initialLegs.some((l) => l.left !== 0n),
       moveUnknown: true,
@@ -1172,6 +1364,8 @@ function walkPoolCrash(
 
   let equity = initialEquity;
   let moveUnknown = false;
+  let preExistingHoldReleased = 0n;
+  let draftHoldReleased = 0n;
 
   const priceAtTau = (l: SimLeg, tau: bigint): bigint => {
     if (tau === 0n) return l.mark;
@@ -1232,6 +1426,8 @@ function walkPoolCrash(
       break;
     }
 
+    const evMkt = marketsBySymbol.get(ev.symbol);
+
     // Apply fill at ev.tau
     if (ev.isolatedDrainOnly) {
       const st = isoLeftBySymbol.get(ev.symbol) ?? { left: 0n, leverage: Math.max(1, ev.draftLeverage ?? 1) };
@@ -1241,14 +1437,32 @@ function walkPoolCrash(
       if (reqIso > 0n) {
         const closesIso = againstIso ? minBig(heldAbsIso, reqIso) : 0n;
         const opensIso = ev.reduceOnly ? 0n : reqIso - closesIso;
+        const filledIso = closesIso + opensIso;
         const signIso = ev.buys ? 1n : -1n;
         if (closesIso > 0n) st.left += signIso * closesIso;
         if (opensIso > 0n) {
           if (st.left === 0n && ev.draftLeverage !== undefined) st.leverage = Math.max(1, ev.draftLeverage);
           const lev = Math.max(1, st.leverage);
-          const im = divCeil(mulCeil(opensIso, ev.price), BigInt(lev));
-          equity -= im + (ev.draftFee ?? 0n);
+          const openNotional = mulCeil(opensIso, ev.price);
+          const im = divCeil(openNotional, BigInt(lev));
+          const feeRate = crashFeeRateOf(evMkt, ev.kind);
+          if (feeRate === null) moveUnknown = true;
+          const fee = feeRate !== null ? mulCeil(openNotional, feeRate) : 0n;
+          equity -= im + fee;
           st.left += signIso * opensIso;
+        }
+        if (
+          filledIso > 0n &&
+          shared &&
+          poolKey === MAIN_USDC_POOL &&
+          ev.lockedMargin > 0n &&
+          ev.origSize > 0n &&
+          evMkt &&
+          affectsMainUsdcWithdrawable(mode, evMkt)
+        ) {
+          const rel = divFloor(ev.lockedMargin * minBig(filledIso, ev.origSize), ev.origSize);
+          if (ev.isDraftResting) draftHoldReleased += rel;
+          else preExistingHoldReleased += rel;
         }
         isoLeftBySymbol.set(ev.symbol, st);
       }
@@ -1260,19 +1474,16 @@ function walkPoolCrash(
       continue;
     }
 
-    if (ev.draftFee) equity -= ev.draftFee;
-
     let leg = legsBySymbol.get(ev.symbol);
     if (!leg) {
       if (ev.reduceOnly) continue;
       if (!shared) continue;
-      const mkt = marketsBySymbol.get(ev.symbol);
-      if (!mkt || mkt.mark === null || mkt.mark <= 0n) continue;
+      if (!evMkt || evMkt.mark === null || evMkt.mark <= 0n) continue;
       leg = {
         symbol: ev.symbol,
-        market: mkt,
-        mark: mkt.mark,
-        to: shockedPrices.get(ev.symbol) ?? mkt.mark,
+        market: evMkt,
+        mark: evMkt.mark,
+        to: shockedPrices.get(ev.symbol) ?? evMkt.mark,
         marginMode: 'cross',
         leverage: ev.draftLeverage ?? 1,
         left: 0n,
@@ -1289,6 +1500,14 @@ function walkPoolCrash(
 
     const closes = against ? minBig(heldAbs, reqSize) : 0n;
     const opens = ev.reduceOnly ? 0n : reqSize - closes;
+    const filledQty = closes + opens;
+    if (filledQty <= 0n) continue;
+
+    const feeRate = crashFeeRateOf(evMkt ?? leg.market, ev.kind);
+    const feeQty = shared ? filledQty : closes;
+    if (feeQty > 0n && feeRate === null) moveUnknown = true;
+    const fillFee = feeQty > 0n && feeRate !== null ? mulCeil(mulCeil(feeQty, ev.price), feeRate) : 0n;
+
     const sign = ev.buys ? 1n : -1n;
 
     if (closes > 0n) {
@@ -1321,6 +1540,25 @@ function walkPoolCrash(
       leg.left += sign * opens;
     }
 
+    if (shared) {
+      equity -= fillFee;
+    } else if (leg.left !== 0n) {
+      equity -= fillFee;
+    }
+
+    if (
+      shared &&
+      poolKey === MAIN_USDC_POOL &&
+      ev.lockedMargin > 0n &&
+      ev.origSize > 0n &&
+      evMkt &&
+      affectsMainUsdcWithdrawable(mode, evMkt)
+    ) {
+      const rel = divFloor(ev.lockedMargin * minBig(filledQty, ev.origSize), ev.origSize);
+      if (ev.isDraftResting) draftHoldReleased += rel;
+      else preExistingHoldReleased += rel;
+    }
+
     if (checkLiquidated(ev.tau, ev.symbol, ev.price)) {
       liquidatedInMove = true;
       for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
@@ -1342,6 +1580,9 @@ function walkPoolCrash(
       equityAtCrashEnd: 0n,
       mmAtCrashEnd: 0n,
       holdAtCrashEnd: 0n,
+      holdUnknown: false,
+      preExistingHoldReleased: 0n,
+      draftHoldReleased: 0n,
       dailyCarry: 0n,
       hasOpenSurviving: false,
       moveUnknown: false,
@@ -1355,13 +1596,18 @@ function walkPoolCrash(
 
   const survivingSymbols = new Set<string>();
   let holdAtCrashEnd = 0n;
+  let holdUnknown = false;
   let dailyCarry: bigint | null = 0n;
   for (let i = 0; i < legs.length; i += 1) {
     const l = legs[i]!;
     if (l.left === 0n) continue;
     survivingSymbols.add(l.symbol);
     if (shared && poolKey === MAIN_USDC_POOL && affectsMainUsdcWithdrawable(mode, l.market)) {
-      holdAtCrashEnd += posHoldAt(absBig(l.left), l.to, l.leverage, l.market.crossWithdrawalFloorRate);
+      if (l.market.crossWithdrawalFloorRate === null) {
+        holdUnknown = true;
+      } else {
+        holdAtCrashEnd += posHoldAt(absBig(l.left), l.to, l.leverage, l.market.crossWithdrawalFloorRate);
+      }
     }
     if (includeCarry) {
       if (l.market.hourlyFundingRate === null) {
@@ -1387,6 +1633,9 @@ function walkPoolCrash(
     equityAtCrashEnd: endState.eq,
     mmAtCrashEnd: endState.mm,
     holdAtCrashEnd,
+    holdUnknown,
+    preExistingHoldReleased,
+    draftHoldReleased,
     dailyCarry,
     hasOpenSurviving: endState.hasOpen,
     moveUnknown,
@@ -1414,7 +1663,8 @@ interface ScenarioPrep {
 
 function buildBaselineScenario(prep: AccountPrep, scenario: CrashScenario | null): ScenarioPrep {
   const horizonDays = scenario ? Math.max(0, Math.min(MAX_BILL_DAYS, Math.trunc(scenario.horizonDays))) : 0;
-  const includeCarry = scenario?.includeCarry === true;
+  // Without a crash scenario, still apply conservative live funding carry over each bill's horizon (Spec v2 #5).
+  const includeCarry = scenario === null ? true : scenario.includeCarry === true;
   const checkBillsAtCrashDayOnly = scenario?.checkBillsAtCrashDayOnly === true;
   const shockedPrices = new Map<string, bigint>();
   if (scenario) {
@@ -1426,10 +1676,27 @@ function buildBaselineScenario(prep: AccountPrep, scenario: CrashScenario | null
 
   const baselinePoolCrashes = new Map<string, PoolCrashOutcome>();
   if (scenario) {
-    for (const [key, pool] of prep.pools) {
+    const poolsToWalk = new Map<string, BaselinePool>(prep.pools);
+    if (!poolsToWalk.has(MAIN_USDC_POOL)) {
+      poolsToWalk.set(MAIN_USDC_POOL, {
+        key: MAIN_USDC_POOL,
+        shared: true,
+        members: [],
+        equity: null,
+        explicitEquity: null,
+        missingDataCount: 0,
+        totalMM: 0n,
+        unknownEquity: true,
+      });
+    }
+    for (const [key, pool] of poolsToWalk) {
       const { orders: poolOrders, isolatedDrains, isoInitialStates } = collectOrdersForPool(prep, key, pool.shared, pool.members);
-      // An empty cross pool with no positions and no non-reduceOnly orders has zero crash exposure (never moveUnknown!)
-      if (pool.members.length === 0 && poolOrders.length === 0 && !isolatedDrains.some((d) => !d.order.reduceOnly)) {
+      // An empty cross pool with no positions, no cross orders, and no draining/locked isolated orders has zero crash exposure!
+      if (
+        pool.members.length === 0 &&
+        poolOrders.length === 0 &&
+        !isolatedDrains.some((d) => !d.order.reduceOnly || (d.order.lockedMargin !== null && d.order.lockedMargin > 0n))
+      ) {
         continue;
       }
       const legs: SimLeg[] = [];
@@ -1458,6 +1725,9 @@ function buildBaselineScenario(prep: AccountPrep, scenario: CrashScenario | null
           equityAtCrashEnd: null,
           mmAtCrashEnd: 0n,
           holdAtCrashEnd: 0n,
+          holdUnknown: false,
+          preExistingHoldReleased: 0n,
+          draftHoldReleased: 0n,
           dailyCarry: null,
           hasOpenSurviving: pool.members.length > 0,
           moveUnknown: true,
@@ -1466,28 +1736,39 @@ function buildBaselineScenario(prep: AccountPrep, scenario: CrashScenario | null
         });
         continue;
       }
-      baselinePoolCrashes.set(
+      const modeSupported = prep.mode === 'standard' || prep.mode === 'unified';
+      const emptyDeltaOnly = pool.shared && pool.members.length === 0 && (pool.unknownEquity || !modeSupported);
+      const walked = walkPoolCrash(
         key,
-        walkPoolCrash(
-          key,
-          pool.shared,
-          pool.unknownEquity ? null : pool.equity,
-          legs,
-          poolOrders,
-          horizonDays,
-          includeCarry,
-          prep.marketsBySymbol,
-          shockedPrices,
-          prep.mode,
-          isolatedDrains,
-          undefined,
-          isoInitialStates,
-        ),
+        pool.shared,
+        emptyDeltaOnly ? 0n : pool.unknownEquity ? null : pool.equity,
+        legs,
+        poolOrders,
+        horizonDays,
+        includeCarry,
+        prep.marketsBySymbol,
+        shockedPrices,
+        prep.mode,
+        isolatedDrains,
+        undefined,
+        isoInitialStates,
       );
+      if (emptyDeltaOnly && (walked.hasOpenSurviving || walked.liquidatedInMove)) {
+        // A resting cross order opened a cross position into an unknown-equity/unsupported-mode pool -> moveUnknown!
+        baselinePoolCrashes.set(key, {
+          ...walked,
+          liquidatedInMove: false,
+          liquidatedSymbols: new Set(),
+          equityAtCrashEnd: null,
+          moveUnknown: true,
+        });
+      } else {
+        baselinePoolCrashes.set(key, emptyDeltaOnly ? { ...walked, deltaOnly: true } : walked);
+      }
     }
   }
 
-  // Baseline live daily carry on main USDC cross pool
+  // Baseline live daily carry on main USDC cross pool (raw signed sum; capped at <= 0 when applied without a scenario!)
   let baselineDailyCarryMain: bigint | null = 0n;
   if (includeCarry && !scenario) {
     const mainPool = prep.pools.get(MAIN_USDC_POOL);
@@ -1503,9 +1784,9 @@ function buildBaselineScenario(prep: AccountPrep, scenario: CrashScenario | null
   }
 
   // Baseline bill outcomes
-  const activeBills = checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.dueDays <= horizonDays) : prep.bills;
+  const activeBills = checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.checkDay <= horizonDays) : prep.bills;
   const baselineBillOutcomes = activeBills.map((bill) => {
-    const day = checkBillsAtCrashDayOnly ? horizonDays : bill.dueDays;
+    const day = checkBillsAtCrashDayOnly ? horizonDays : bill.checkDay;
     const wAtDay = computeBaselineWithdrawableAtDay(prep, scenario, baselinePoolCrashes, baselineDailyCarryMain, includeCarry, day);
     return evalSingleBill(bill.cumulativeNeeded, prep.safeOutsideCash, wAtDay);
   });
@@ -1570,7 +1851,6 @@ function collectOrdersForPool(
         isolatedDrains.push({
           order: o,
           draftLeverage: isoPos.leverage,
-          draftFee: 0n,
           isolatedDrainOnly: true,
         });
       }
@@ -1592,34 +1872,50 @@ function computeBaselineWithdrawableAtDay(
   includeCarry: boolean,
   day: number,
 ): bigint | null {
-  if (!prep.wBase.known) return null;
   const modeSupported = prep.mode === 'standard' || prep.mode === 'unified';
   if (!scenario) {
-    if (!includeCarry || day === 0) return prep.wBase.w0;
-    if (!modeSupported) return null;
-    if (dailyCarryMain === null) return null;
-    const mainPool = prep.pools.get(MAIN_USDC_POOL);
-    if (
-      mainPool &&
-      !mainPool.unknownEquity &&
-      mainPool.equity !== null &&
-      mainPool.equity + dailyCarryMain * BigInt(day) <= mainPool.totalMM
-    ) {
-      return 0n;
+    if (modeSupported) {
+      const mainPool = prep.pools.get(MAIN_USDC_POOL);
+      if (mainPool && mainPool.members.length > 0 && !mainPool.unknownEquity && mainPool.equity !== null) {
+        if (mainPool.equity <= mainPool.totalMM) return 0n;
+        if (includeCarry && day > 0 && dailyCarryMain !== null) {
+          const effCarry = dailyCarryMain < 0n ? dailyCarryMain : 0n;
+          if (mainPool.equity + effCarry * BigInt(day) <= mainPool.totalMM) return 0n;
+        }
+      }
     }
-    const raw = prep.wBase.w0 + dailyCarryMain * BigInt(day);
+    if (!prep.wBase.known) return null;
+    if (!includeCarry || day === 0) return prep.wBase.w0;
+    if (!modeSupported) {
+      return prep.positions.some((p) => p.marginMode === 'cross') ? null : prep.wBase.w0;
+    }
+    const mainPool = prep.pools.get(MAIN_USDC_POOL);
+    const hasOpenMain = mainPool !== undefined && mainPool.members.length > 0;
+    if (!hasOpenMain) return prep.wBase.w0;
+    if (dailyCarryMain === null) return null;
+    // Never credit speculative positive funding income to cover a future bill when no scenario is given.
+    const effCarry = dailyCarryMain < 0n ? dailyCarryMain : 0n;
+    const raw = prep.wBase.w0 + effCarry * BigInt(day);
     return raw > 0n ? raw : 0n;
   }
+  if (!prep.wBase.known) return null;
   const mainCrash = poolCrashes.get(MAIN_USDC_POOL);
   if (!mainCrash) {
     return prep.wBase.w0;
+  }
+  if (mainCrash.deltaOnly) {
+    if (mainCrash.moveUnknown || mainCrash.equityAtCrashEnd === null) return null;
+    const released = minBig(prep.wBase.orderHold, mainCrash.preExistingHoldReleased);
+    const raw = prep.wBase.w0 + mainCrash.equityAtCrashEnd + released;
+    if (prep.wBase.cappedAtZeroUnexplained && raw > 0n) return 0n;
+    return raw > 0n ? raw : 0n;
   }
   if (!modeSupported) {
     // Unknown/portfolio margin cross behavior during a crash cannot be modeled
     return null;
   }
   if (mainCrash.liquidatedInMove) return 0n;
-  if (mainCrash.moveUnknown || mainCrash.equityAtCrashEnd === null) return null;
+  if (mainCrash.moveUnknown || mainCrash.holdUnknown || mainCrash.equityAtCrashEnd === null) return null;
   let carryAtDay = 0n;
   if (includeCarry && day > 0 && mainCrash.hasOpenSurviving) {
     if (mainCrash.dailyCarry === null) return null;
@@ -1628,7 +1924,9 @@ function computeBaselineWithdrawableAtDay(
   const eqAtDay = mainCrash.equityAtCrashEnd + carryAtDay;
   if (mainCrash.hasOpenSurviving && eqAtDay <= mainCrash.mmAtCrashEnd) return 0n;
   if (prep.wBase.eqBefore !== null && !prep.wBase.hasUnknownMarkInPool) {
-    const raw = eqAtDay - mainCrash.holdAtCrashEnd - prep.wBase.orderHold - prep.wBase.extraHold;
+    const released = minBig(prep.wBase.orderHold, mainCrash.preExistingHoldReleased);
+    const effOrderHold = prep.wBase.orderHold - released;
+    const raw = eqAtDay - mainCrash.holdAtCrashEnd - effOrderHold - prep.wBase.extraHold;
     if (prep.wBase.cappedAtZeroUnexplained && raw > 0n) return 0n;
     return raw > 0n ? raw : 0n;
   }
@@ -1636,16 +1934,19 @@ function computeBaselineWithdrawableAtDay(
 }
 
 function evalSingleBill(
-  cumulativeNeeded: bigint,
+  cumulativeNeeded: bigint | null,
   safeOutsideCash: bigint | null,
   tradingWithdrawable: bigint | null,
 ): { available: bigint | null; shortfall: bigint | null; status: 'covered' | 'breached' | 'unknown' } {
+  if (cumulativeNeeded === null) {
+    return { available: null, shortfall: null, status: 'unknown' };
+  }
   if (safeOutsideCash !== null && tradingWithdrawable !== null) {
     const avail = safeOutsideCash + tradingWithdrawable;
     const shortfall = avail >= cumulativeNeeded ? 0n : cumulativeNeeded - avail;
     return { available: avail, shortfall, status: shortfall > 0n ? 'breached' : 'covered' };
   }
-  // Fix #4: enough safeOutsideCash covers the bill even if tradingWithdrawable is null (since tradingWithdrawable >= 0)!
+  // Enough safeOutsideCash covers the bill even if tradingWithdrawable is null (since tradingWithdrawable >= 0)!
   if (safeOutsideCash !== null && tradingWithdrawable === null) {
     if (safeOutsideCash >= cumulativeNeeded) {
       return { available: null, shortfall: 0n, status: 'covered' };
@@ -1664,6 +1965,7 @@ function evalSingleBill(
 
 interface EvalCoreResult {
   readonly status: 'safe' | 'danger' | 'unknown';
+  readonly hasUnknown: boolean;
   readonly unknownReasons: readonly string[];
   readonly fillPrice: bigint | null;
   readonly fee: bigint | null;
@@ -1688,20 +1990,17 @@ interface StaticCrashCheckpoint {
   readonly afterHasOpen: boolean;
   readonly afterMissingTiers: boolean;
   readonly afterHasNonBaseLiq: boolean;
-  readonly isDraftTrigger?: boolean;
-}
-
-interface DraftTriggerInfo {
-  readonly tau: bigint;
-  readonly symbol: string;
-  readonly id: string;
-  readonly price: bigint;
+  /** Non-null for dynamic events on draftSymbol (pre-existing cross orders on draftSymbol, __draft_limit__, or __draft_stop__). */
+  readonly dynamicEvent: CrashEvent | null;
 }
 
 interface StaticPoolCrashCache {
   readonly poolKey: string;
-  readonly hasDynamicBaseOrders: boolean;
+  readonly hasIsoBaseOrders: boolean;
+  readonly hasDynamicDraftEvents: boolean;
+  readonly staticMoveUnknown: boolean;
   readonly draftTriggerTau: bigint | null;
+  readonly draftStopTau: bigint | null;
   readonly startDeltaEq: bigint;
   readonly startMM: bigint;
   readonly startHasOpen: boolean;
@@ -1714,6 +2013,8 @@ interface StaticPoolCrashCache {
   readonly endMissingTiers: boolean;
   readonly endHasNonBaseLiq: boolean;
   readonly endHold: bigint;
+  readonly endHoldUnknown: boolean;
+  readonly endPreExistingHoldReleased: bigint;
   readonly endDailyCarry: bigint | null;
   readonly endHasNonBaseSurviving: boolean;
   readonly endAnyOpenSurviving: boolean;
@@ -1731,7 +2032,7 @@ function computeRestingDraftTrigger(
   draft: ImpactDraft,
   held: ParsedPosition | null,
   priced: PricedDraft,
-): DraftTriggerInfo | null {
+): CrashEvent | null {
   if (!scenPrep.scenario || draftMarket.kind !== 'perp' || priced.executesNow || draft.kind !== 'limit') return null;
   const lp = priced.fillPrice;
   const m = held?.mark ?? draftMarket.mark;
@@ -1744,7 +2045,53 @@ function computeRestingDraftTrigger(
   if (!reaches) return null;
   const tau = divScaledFloor(absBig(lp - m), absBig(to - m));
   if (tau < 0n || tau > SCALE) return null;
-  return { tau, symbol: draft.symbol, id: '__draft_limit__', price: lp };
+  return {
+    tau,
+    symbol: draft.symbol,
+    id: '__draft_limit__',
+    kind: 'limit',
+    price: lp,
+    buys,
+    size: 0n,
+    origSize: 0n,
+    lockedMargin: 0n,
+    reduceOnly: false,
+    isDraftResting: true,
+  };
+}
+
+function computeDraftStopTrigger(
+  scenPrep: ScenarioPrep,
+  draftMarket: ParsedMarket,
+  draft: ImpactDraft,
+  held: ParsedPosition | null,
+): CrashEvent | null {
+  if (!scenPrep.scenario || draftMarket.kind !== 'perp' || draft.marginMode !== 'cross') return null;
+  const stopPx = parseDec(draft.stop);
+  if (stopPx === null || stopPx <= 0n) return null;
+  const m = held?.mark ?? draftMarket.mark;
+  if (m === null || m <= 0n) return null;
+  const to = scenPrep.shockedPrices.get(draft.symbol) ?? m;
+  if (to === m) return null;
+  const rises = to > m;
+  const reachesSell = !rises && stopPx <= m && stopPx >= to;
+  const reachesBuy = rises && stopPx >= m && stopPx <= to;
+  if (!reachesSell && !reachesBuy) return null;
+  const tau = divScaledFloor(absBig(stopPx - m), absBig(to - m));
+  if (tau < 0n || tau > SCALE) return null;
+  return {
+    tau,
+    symbol: draft.symbol,
+    id: '__draft_stop__',
+    kind: 'stop',
+    price: stopPx,
+    buys: reachesBuy,
+    size: 0n,
+    origSize: 0n,
+    lockedMargin: 0n,
+    reduceOnly: true,
+    isDraftStop: true,
+  };
 }
 
 function buildStaticPoolCrashCache(
@@ -1752,7 +2099,8 @@ function buildStaticPoolCrashCache(
   scenPrep: ScenarioPrep,
   poolKey: string,
   draftSymbol: string,
-  draftTrigger: DraftTriggerInfo | null = null,
+  draftRestingTrigger: CrashEvent | null = null,
+  draftStopTrigger: CrashEvent | null = null,
 ): StaticPoolCrashCache | null {
   if (!scenPrep.scenario) return null;
   const pool = prep.pools.get(poolKey);
@@ -1788,13 +2136,40 @@ function buildStaticPoolCrashCache(
     if (o.symbol === draftSymbol) dynamicOrders.push(o);
     else staticOrders.push(o);
   }
-  // Only mark hasDynamicBaseOrders true if a pre-existing order on draftSymbol actually triggers along [mark, to]!
-  const dynamicEvents = buildCrashEventsForOrders(dynamicOrders, [], legsBySymbol, prep.marketsBySymbol, scenPrep.shockedPrices);
   const hasIsoBaseOrders = isolatedDrains.some((d) => d.order.symbol === draftSymbol);
-  const hasDynamicBaseOrders = dynamicEvents.length > 0 || hasIsoBaseOrders;
-  const staticEvents = buildCrashEventsForOrders(staticOrders, isolatedDrains, legsBySymbol, prep.marketsBySymbol, scenPrep.shockedPrices);
+  const staticIsoDrains = isolatedDrains.filter((d) => d.order.symbol !== draftSymbol);
+
+  // Build dynamic events for draftSymbol (pre-existing cross orders + optional resting draft limit + optional draft stop)
+  const heldDraft = prep.posBySymbol.get(draftSymbol) ?? null;
+  const draftLegsLookup = new Map<string, SimLeg>();
+  if (heldDraft && heldDraft.market && heldDraft.mark !== null && heldDraft.mark > 0n) {
+    draftLegsLookup.set(draftSymbol, {
+      symbol: draftSymbol,
+      market: heldDraft.market,
+      mark: heldDraft.mark,
+      to: scenPrep.shockedPrices.get(draftSymbol) ?? heldDraft.mark,
+      marginMode: heldDraft.marginMode,
+      leverage: heldDraft.leverage,
+      left: heldDraft.signedSize,
+      result: 0n,
+    });
+  }
+  const dynamicEvents: CrashEvent[] = buildCrashEventsForOrders(
+    dynamicOrders,
+    [],
+    draftLegsLookup,
+    prep.marketsBySymbol,
+    scenPrep.shockedPrices,
+  );
+  if (draftRestingTrigger) dynamicEvents.push(draftRestingTrigger);
+  if (draftStopTrigger) dynamicEvents.push(draftStopTrigger);
+  dynamicEvents.sort(compareCrashEvents);
+
+  const staticEvents = buildCrashEventsForOrders(staticOrders, staticIsoDrains, legsBySymbol, prep.marketsBySymbol, scenPrep.shockedPrices);
 
   let equityDelta = 0n;
+  let staticMoveUnknown = false;
+  let endPreExistingHoldReleased = 0n;
   const priceAtTau = (l: SimLeg, tau: bigint): bigint =>
     tau === 0n ? l.mark : tau === SCALE ? l.to : l.mark + divFloor((l.to - l.mark) * tau, SCALE);
 
@@ -1826,25 +2201,12 @@ function buildStaticPoolCrashCache(
 
   const start = snapAt(0n);
   const checkpoints: StaticCrashCheckpoint[] = [];
-  let draftInserted = draftTrigger === null;
-  const dummyDraftEvent: CrashEvent | null = draftTrigger
-    ? {
-        tau: draftTrigger.tau,
-        symbol: draftTrigger.symbol,
-        id: draftTrigger.id,
-        price: draftTrigger.price,
-        buys: true,
-        size: 0n,
-        reduceOnly: false,
-      }
-    : null;
+  let dynIdx = 0;
 
-  const pushDraftTriggerCheckpoint = () => {
-    if (draftInserted || !draftTrigger) return;
-    draftInserted = true;
-    const snap = snapAt(draftTrigger.tau);
+  const pushDynamicCheckpoint = (ev: CrashEvent) => {
+    const snap = snapAt(ev.tau);
     checkpoints.push({
-      tau: draftTrigger.tau,
+      tau: ev.tau,
       beforeDeltaEq: snap.deltaEq,
       beforeMM: snap.mm,
       beforeHasOpen: snap.hasOpen,
@@ -1855,16 +2217,18 @@ function buildStaticPoolCrashCache(
       afterHasOpen: snap.hasOpen,
       afterMissingTiers: snap.missingTiers,
       afterHasNonBaseLiq: snap.hasNonBaseLiq,
-      isDraftTrigger: true,
+      dynamicEvent: ev,
     });
   };
 
   for (let i = 0; i < staticEvents.length; i += 1) {
     const ev = staticEvents[i]!;
-    if (!draftInserted && dummyDraftEvent && compareCrashEvents(dummyDraftEvent, ev) < 0) {
-      pushDraftTriggerCheckpoint();
+    while (dynIdx < dynamicEvents.length && compareCrashEvents(dynamicEvents[dynIdx]!, ev) < 0) {
+      pushDynamicCheckpoint(dynamicEvents[dynIdx]!);
+      dynIdx += 1;
     }
     const bef = snapAt(ev.tau, ev.symbol, ev.price);
+    const evMkt = prep.marketsBySymbol.get(ev.symbol);
     if (ev.isolatedDrainOnly) {
       const st = isoLeftBySymbol.get(ev.symbol) ?? { left: 0n, leverage: Math.max(1, ev.draftLeverage ?? 1) };
       const heldAbsIso = absBig(st.left);
@@ -1873,27 +2237,41 @@ function buildStaticPoolCrashCache(
       if (reqIso > 0n) {
         const closesIso = againstIso ? minBig(heldAbsIso, reqIso) : 0n;
         const opensIso = ev.reduceOnly ? 0n : reqIso - closesIso;
+        const filledIso = closesIso + opensIso;
         const signIso = ev.buys ? 1n : -1n;
         if (closesIso > 0n) st.left += signIso * closesIso;
         if (opensIso > 0n) {
           if (st.left === 0n && ev.draftLeverage !== undefined) st.leverage = Math.max(1, ev.draftLeverage);
           const lev = Math.max(1, st.leverage);
-          const im = divCeil(mulCeil(opensIso, ev.price), BigInt(lev));
-          equityDelta -= im + (ev.draftFee ?? 0n);
+          const openNotional = mulCeil(opensIso, ev.price);
+          const im = divCeil(openNotional, BigInt(lev));
+          const feeRate = crashFeeRateOf(evMkt, ev.kind);
+          if (feeRate === null) staticMoveUnknown = true;
+          const fee = feeRate !== null ? mulCeil(openNotional, feeRate) : 0n;
+          equityDelta -= im + fee;
           st.left += signIso * opensIso;
+        }
+        if (
+          filledIso > 0n &&
+          poolKey === MAIN_USDC_POOL &&
+          ev.lockedMargin > 0n &&
+          ev.origSize > 0n &&
+          evMkt &&
+          affectsMainUsdcWithdrawable(prep.mode, evMkt)
+        ) {
+          endPreExistingHoldReleased += divFloor(ev.lockedMargin * minBig(filledIso, ev.origSize), ev.origSize);
         }
         isoLeftBySymbol.set(ev.symbol, st);
       }
     } else {
       let leg = legsBySymbol.get(ev.symbol);
       if (!leg && !ev.reduceOnly) {
-        const mkt = prep.marketsBySymbol.get(ev.symbol);
-        if (mkt && mkt.mark !== null && mkt.mark > 0n) {
+        if (evMkt && evMkt.mark !== null && evMkt.mark > 0n) {
           leg = {
             symbol: ev.symbol,
-            market: mkt,
-            mark: mkt.mark,
-            to: scenPrep.shockedPrices.get(ev.symbol) ?? mkt.mark,
+            market: evMkt,
+            mark: evMkt.mark,
+            to: scenPrep.shockedPrices.get(ev.symbol) ?? evMkt.mark,
             marginMode: 'cross',
             leverage: 1,
             left: 0n,
@@ -1910,15 +2288,31 @@ function buildStaticPoolCrashCache(
         if (reqSize > 0n) {
           const closes = against ? minBig(heldAbs, reqSize) : 0n;
           const opens = ev.reduceOnly ? 0n : reqSize - closes;
-          const sign = ev.buys ? 1n : -1n;
-          if (closes > 0n) {
-            const closedSigned = leg.left > 0n ? closes : -closes;
-            leg.result += divFloor(closedSigned * (ev.price - leg.mark), SCALE);
-            leg.left += sign * closes;
-          }
-          if (opens > 0n) {
-            leg.result += divFloor(sign * opens * (leg.mark - ev.price), SCALE);
-            leg.left += sign * opens;
+          const filledQty = closes + opens;
+          if (filledQty > 0n) {
+            const feeRate = crashFeeRateOf(evMkt ?? leg.market, ev.kind);
+            if (feeRate === null) staticMoveUnknown = true;
+            const fillFee = feeRate !== null ? mulCeil(mulCeil(filledQty, ev.price), feeRate) : 0n;
+            const sign = ev.buys ? 1n : -1n;
+            if (closes > 0n) {
+              const closedSigned = leg.left > 0n ? closes : -closes;
+              leg.result += divFloor(closedSigned * (ev.price - leg.mark), SCALE);
+              leg.left += sign * closes;
+            }
+            if (opens > 0n) {
+              leg.result += divFloor(sign * opens * (leg.mark - ev.price), SCALE);
+              leg.left += sign * opens;
+            }
+            equityDelta -= fillFee;
+            if (
+              poolKey === MAIN_USDC_POOL &&
+              ev.lockedMargin > 0n &&
+              ev.origSize > 0n &&
+              evMkt &&
+              affectsMainUsdcWithdrawable(prep.mode, evMkt)
+            ) {
+              endPreExistingHoldReleased += divFloor(ev.lockedMargin * minBig(filledQty, ev.origSize), ev.origSize);
+            }
           }
         }
       }
@@ -1936,12 +2330,17 @@ function buildStaticPoolCrashCache(
       afterHasOpen: aft.hasOpen,
       afterMissingTiers: aft.missingTiers,
       afterHasNonBaseLiq: aft.hasNonBaseLiq,
+      dynamicEvent: null,
     });
   }
-  pushDraftTriggerCheckpoint();
+  while (dynIdx < dynamicEvents.length) {
+    pushDynamicCheckpoint(dynamicEvents[dynIdx]!);
+    dynIdx += 1;
+  }
 
   const end = snapAt(SCALE);
   let endHold = 0n;
+  let endHoldUnknown = false;
   let endDailyCarry: bigint | null = 0n;
   let endHasNonBaseSurviving = false;
   let endAnyOpenSurviving = false;
@@ -1954,7 +2353,8 @@ function buildStaticPoolCrashCache(
       (baseCrash.liquidatedSymbols.has(l.symbol) || (baseCrash.liquidatedByHorizon && baseCrash.survivingSymbols.has(l.symbol)));
     if (!wasLiq) endHasNonBaseSurviving = true;
     if (poolKey === MAIN_USDC_POOL && affectsMainUsdcWithdrawable(prep.mode, l.market)) {
-      endHold += posHoldAt(absBig(l.left), l.to, l.leverage, l.market.crossWithdrawalFloorRate);
+      if (l.market.crossWithdrawalFloorRate === null) endHoldUnknown = true;
+      else endHold += posHoldAt(absBig(l.left), l.to, l.leverage, l.market.crossWithdrawalFloorRate);
     }
     if (scenPrep.includeCarry) {
       if (l.market.hourlyFundingRate === null) endDailyCarry = null;
@@ -1964,8 +2364,11 @@ function buildStaticPoolCrashCache(
 
   return {
     poolKey,
-    hasDynamicBaseOrders,
-    draftTriggerTau: draftTrigger ? draftTrigger.tau : null,
+    hasIsoBaseOrders,
+    hasDynamicDraftEvents: dynamicEvents.length > 0,
+    staticMoveUnknown,
+    draftTriggerTau: draftRestingTrigger ? draftRestingTrigger.tau : null,
+    draftStopTau: draftStopTrigger ? draftStopTrigger.tau : null,
     startDeltaEq: start.deltaEq,
     startMM: start.mm,
     startHasOpen: start.hasOpen,
@@ -1978,6 +2381,8 @@ function buildStaticPoolCrashCache(
     endMissingTiers: end.missingTiers,
     endHasNonBaseLiq: end.hasNonBaseLiq,
     endHold,
+    endHoldUnknown,
+    endPreExistingHoldReleased,
     endDailyCarry,
     endHasNonBaseSurviving,
     endAnyOpenSurviving,
@@ -1990,6 +2395,9 @@ interface FastCrashSummary {
   readonly equityAtCrashEnd: bigint | null;
   readonly mmAtCrashEnd: bigint;
   readonly holdAtCrashEnd: bigint;
+  readonly holdUnknown: boolean;
+  readonly preExistingHoldReleased: bigint;
+  readonly draftHoldReleased: bigint;
   readonly dailyCarry: bigint | null;
   readonly hasOpenSurviving: boolean;
   readonly moveUnknown: boolean;
@@ -2003,34 +2411,62 @@ interface FastRestingDraftFill {
   readonly price: bigint;
   readonly buys: boolean;
   readonly size: bigint;
+  readonly lockedMargin: bigint;
   readonly draftLeverage: number;
-  readonly draftFee: bigint;
   readonly isolatedDrainOnly: boolean;
   readonly heldIsoLeft: bigint;
   readonly heldIsoLev: number;
 }
 
+interface FastDraftStopFill {
+  readonly buys: boolean;
+  readonly size: bigint;
+  readonly price: bigint;
+}
+
 function evalFastStaticCrash(
   sc: StaticPoolCrashCache,
   initialEquity: bigint,
-  draftLeg: { market: ParsedMarket; mark: bigint; to: bigint; signedSize: bigint; absSize: bigint; leverage: number } | null,
+  draftMarket: ParsedMarket,
+  draftMark: bigint,
+  draftTo: bigint,
+  draftLeg: { signedSize: bigint; absSize: bigint; leverage: number } | null,
   horizonDays: number,
   includeCarry: boolean,
   mode: ImpactAccount['mode'],
   restingFill: FastRestingDraftFill | null = null,
+  draftStopFill: FastDraftStopFill | null = null,
 ): FastCrashSummary {
   let curLeft = draftLeg ? draftLeg.signedSize : 0n;
   let curAbs = curLeft < 0n ? -curLeft : curLeft;
   let curResult = 0n;
   let curLev = draftLeg ? draftLeg.leverage : (restingFill?.draftLeverage ?? 1);
   let eqOffset = 0n;
-  const dMarket = draftLeg?.market ?? restingFill?.market ?? null;
-  const dMark = draftLeg ? draftLeg.mark : restingFill ? restingFill.mark : 0n;
-  const dTo = draftLeg ? draftLeg.to : restingFill ? restingFill.to : 0n;
+  let dynamicPreHoldReleased = 0n;
+  let dynamicDraftHoldReleased = 0n;
+  const dMarket = draftMarket;
+  const dMark = draftMark;
+  const dTo = draftTo;
   const dMove = dTo - dMark;
-  const dTiers = dMarket && dMarket.tiers && dMarket.tiers.length > 0 ? dMarket.tiers : null;
+  const dTiers = dMarket.tiers && dMarket.tiers.length > 0 ? dMarket.tiers : null;
+  const touchesMain = sc.poolKey === MAIN_USDC_POOL && affectsMainUsdcWithdrawable(mode, dMarket);
 
-  let moveUnknown = false;
+  let moveUnknown = sc.staticMoveUnknown;
+
+  const deadReturn = (causedOther: boolean): FastCrashSummary => ({
+    liquidatedInMove: true,
+    causedOtherTradeCrashLiq: causedOther,
+    equityAtCrashEnd: 0n,
+    mmAtCrashEnd: 0n,
+    holdAtCrashEnd: 0n,
+    holdUnknown: false,
+    preExistingHoldReleased: 0n,
+    draftHoldReleased: 0n,
+    dailyCarry: 0n,
+    hasOpenSurviving: false,
+    moveUnknown: false,
+    carryUnknownForOther: false,
+  });
 
   // 1. Check tau = 0n first (O(1))
   const hasD0 = curLeft !== 0n;
@@ -2039,94 +2475,103 @@ function evalFastStaticCrash(
   if (sc.startMissingTiers || dMiss0) {
     moveUnknown = true;
   } else if ((sc.startHasOpen || hasD0) && initialEquity + sc.startDeltaEq <= sc.startMM + dMM0) {
-    return {
-      liquidatedInMove: true,
-      causedOtherTradeCrashLiq: sc.startHasNonBaseLiq,
-      equityAtCrashEnd: 0n,
-      mmAtCrashEnd: 0n,
-      holdAtCrashEnd: 0n,
-      dailyCarry: 0n,
-      hasOpenSurviving: false,
-      moveUnknown: false,
-      carryUnknownForOther: false,
-    };
+    return deadReturn(sc.startHasNonBaseLiq);
   }
 
-  // 2. Checkpoints: compute draft pnl & MM once per static checkpoint; apply restingFill at isDraftTrigger!
+  // 2. Checkpoints: static other-position events + dynamic draftSymbol events (pre-existing, resting limit, draft stop)
   for (let i = 0; i < sc.checkpoints.length; i += 1) {
     const cp = sc.checkpoints[i]!;
-    if (cp.isDraftTrigger && restingFill) {
+    const dyn = cp.dynamicEvent;
+    if (dyn !== null) {
+      if (dyn.isDraftResting && restingFill === null) continue;
+      if (dyn.isDraftStop) {
+        if (draftStopFill === null || draftStopFill.buys !== dyn.buys) continue;
+      }
+
+      const evPrice = dyn.isDraftResting ? restingFill!.price : dyn.isDraftStop ? draftStopFill!.price : dyn.price;
       const hasBef = curLeft !== 0n;
       const missBef = hasBef && dTiers === null;
-      const dPnlBef = hasBef ? divFloor(curLeft * (restingFill.price - dMark), SCALE) : 0n;
-      const dMMBef = hasBef && dTiers ? mmOfParsed(dTiers, mulCeil(curAbs, restingFill.price)) : 0n;
+      const dPnlBef = hasBef ? divFloor(curLeft * (evPrice - dMark), SCALE) : 0n;
+      const dMMBef = hasBef && dTiers ? mmOfParsed(dTiers, mulCeil(curAbs, evPrice)) : 0n;
       if (cp.beforeMissingTiers || missBef) {
         moveUnknown = true;
       } else if (
         (cp.beforeHasOpen || hasBef) &&
         initialEquity + eqOffset + curResult + dPnlBef + cp.beforeDeltaEq <= cp.beforeMM + dMMBef
       ) {
-        return {
-          liquidatedInMove: true,
-          causedOtherTradeCrashLiq: cp.beforeHasNonBaseLiq,
-          equityAtCrashEnd: 0n,
-          mmAtCrashEnd: 0n,
-          holdAtCrashEnd: 0n,
-          dailyCarry: 0n,
-          hasOpenSurviving: false,
-          moveUnknown: false,
-          carryUnknownForOther: false,
-        };
+        return deadReturn(cp.beforeHasNonBaseLiq);
       }
-      if (restingFill.isolatedDrainOnly) {
-        const stLeft = restingFill.heldIsoLeft;
+
+      if (dyn.isDraftResting && restingFill!.isolatedDrainOnly) {
+        const stLeft = restingFill!.heldIsoLeft;
         const heldAbsIso = absBig(stLeft);
-        const againstIso = stLeft !== 0n && stLeft > 0n !== restingFill.buys;
-        const closesIso = againstIso ? minBig(heldAbsIso, restingFill.size) : 0n;
-        const opensIso = restingFill.size - closesIso;
+        const againstIso = stLeft !== 0n && stLeft > 0n !== restingFill!.buys;
+        const closesIso = againstIso ? minBig(heldAbsIso, restingFill!.size) : 0n;
+        const opensIso = restingFill!.size - closesIso;
+        const filledIso = closesIso + opensIso;
         if (opensIso > 0n) {
           const lev =
-            stLeft !== 0n && closesIso < heldAbsIso ? Math.max(1, restingFill.heldIsoLev) : Math.max(1, restingFill.draftLeverage);
-          const im = divCeil(mulCeil(opensIso, restingFill.price), BigInt(lev));
-          eqOffset -= im + restingFill.draftFee;
+            stLeft !== 0n && closesIso < heldAbsIso ? Math.max(1, restingFill!.heldIsoLev) : Math.max(1, restingFill!.draftLeverage);
+          const openNotional = mulCeil(opensIso, restingFill!.price);
+          const im = divCeil(openNotional, BigInt(lev));
+          const feeRate = crashFeeRateOf(dMarket, 'limit');
+          if (feeRate === null) moveUnknown = true;
+          const fee = feeRate !== null ? mulCeil(openNotional, feeRate) : 0n;
+          eqOffset -= im + fee;
+        }
+        if (filledIso > 0n && touchesMain && restingFill!.lockedMargin > 0n && restingFill!.size > 0n) {
+          dynamicDraftHoldReleased += divFloor(restingFill!.lockedMargin * minBig(filledIso, restingFill!.size), restingFill!.size);
         }
       } else {
-        eqOffset -= restingFill.draftFee;
+        const evBuys = dyn.isDraftResting ? restingFill!.buys : dyn.isDraftStop ? draftStopFill!.buys : dyn.buys;
+        const evReduceOnly = dyn.isDraftResting ? false : dyn.isDraftStop ? true : dyn.reduceOnly;
+        const evKind = dyn.isDraftResting ? 'limit' : dyn.isDraftStop ? 'stop' : dyn.kind;
+        const evSize = dyn.isDraftResting ? restingFill!.size : dyn.isDraftStop ? draftStopFill!.size : dyn.size;
+        const evOrigSize = dyn.isDraftResting ? restingFill!.size : dyn.isDraftStop ? draftStopFill!.size : dyn.origSize;
+        const evLocked = dyn.isDraftResting ? restingFill!.lockedMargin : dyn.isDraftStop ? 0n : dyn.lockedMargin;
+        const evDraftLev = dyn.isDraftResting ? restingFill!.draftLeverage : 1;
+
         const heldAbs = curAbs;
-        const against = curLeft !== 0n && curLeft > 0n !== restingFill.buys;
-        const closes = against ? minBig(heldAbs, restingFill.size) : 0n;
-        const opens = restingFill.size - closes;
-        const sign = restingFill.buys ? 1n : -1n;
-        if (closes > 0n) {
-          const closedSigned = curLeft > 0n ? closes : -closes;
-          curResult += divFloor(closedSigned * (restingFill.price - dMark), SCALE);
-          curLeft += sign * closes;
+        const against = curLeft !== 0n && curLeft > 0n !== evBuys;
+        const reqSize = evSize === 0n && evReduceOnly ? heldAbs : evSize;
+        if (reqSize > 0n) {
+          const closes = against ? minBig(heldAbs, reqSize) : 0n;
+          const opens = evReduceOnly ? 0n : reqSize - closes;
+          const filledQty = closes + opens;
+          if (filledQty > 0n) {
+            const feeRate = crashFeeRateOf(dMarket, evKind);
+            if (feeRate === null) moveUnknown = true;
+            const fillFee = feeRate !== null ? mulCeil(mulCeil(filledQty, evPrice), feeRate) : 0n;
+            const sign = evBuys ? 1n : -1n;
+            if (closes > 0n) {
+              const closedSigned = curLeft > 0n ? closes : -closes;
+              curResult += divFloor(closedSigned * (evPrice - dMark), SCALE);
+              curLeft += sign * closes;
+            }
+            if (opens > 0n) {
+              if (curLeft === 0n) curLev = evDraftLev;
+              curResult += divFloor(sign * opens * (dMark - evPrice), SCALE);
+              curLeft += sign * opens;
+            }
+            curAbs = curLeft < 0n ? -curLeft : curLeft;
+            eqOffset -= fillFee;
+            if (touchesMain && evLocked > 0n && evOrigSize > 0n) {
+              const rel = divFloor(evLocked * minBig(filledQty, evOrigSize), evOrigSize);
+              if (dyn.isDraftResting) dynamicDraftHoldReleased += rel;
+              else dynamicPreHoldReleased += rel;
+            }
+          }
         }
-        if (opens > 0n) {
-          if (curLeft === 0n) curLev = restingFill.draftLeverage;
-          curResult += divFloor(sign * opens * (dMark - restingFill.price), SCALE);
-          curLeft += sign * opens;
-        }
-        curAbs = curLeft < 0n ? -curLeft : curLeft;
       }
+
       const hasAft = curLeft !== 0n;
       const missAft = hasAft && dTiers === null;
-      const dPnlAft = hasAft ? divFloor(curLeft * (restingFill.price - dMark), SCALE) : 0n;
-      const dMMAft = hasAft && dTiers ? mmOfParsed(dTiers, mulCeil(curAbs, restingFill.price)) : 0n;
+      const dPnlAft = hasAft ? divFloor(curLeft * (evPrice - dMark), SCALE) : 0n;
+      const dMMAft = hasAft && dTiers ? mmOfParsed(dTiers, mulCeil(curAbs, evPrice)) : 0n;
       if (cp.afterMissingTiers || missAft) {
         moveUnknown = true;
       } else if ((cp.afterHasOpen || hasAft) && initialEquity + eqOffset + curResult + dPnlAft + cp.afterDeltaEq <= cp.afterMM + dMMAft) {
-        return {
-          liquidatedInMove: true,
-          causedOtherTradeCrashLiq: cp.afterHasNonBaseLiq,
-          equityAtCrashEnd: 0n,
-          mmAtCrashEnd: 0n,
-          holdAtCrashEnd: 0n,
-          dailyCarry: 0n,
-          hasOpenSurviving: false,
-          moveUnknown: false,
-          carryUnknownForOther: false,
-        };
+        return deadReturn(cp.afterHasNonBaseLiq);
       }
       continue;
     }
@@ -2144,32 +2589,12 @@ function evalFastStaticCrash(
     if (cp.beforeMissingTiers || dMiss) {
       moveUnknown = true;
     } else if ((cp.beforeHasOpen || hasD) && baseEq + cp.beforeDeltaEq <= cp.beforeMM + dMM) {
-      return {
-        liquidatedInMove: true,
-        causedOtherTradeCrashLiq: cp.beforeHasNonBaseLiq,
-        equityAtCrashEnd: 0n,
-        mmAtCrashEnd: 0n,
-        holdAtCrashEnd: 0n,
-        dailyCarry: 0n,
-        hasOpenSurviving: false,
-        moveUnknown: false,
-        carryUnknownForOther: false,
-      };
+      return deadReturn(cp.beforeHasNonBaseLiq);
     }
     if (cp.afterMissingTiers || dMiss) {
       moveUnknown = true;
     } else if ((cp.afterHasOpen || hasD) && baseEq + cp.afterDeltaEq <= cp.afterMM + dMM) {
-      return {
-        liquidatedInMove: true,
-        causedOtherTradeCrashLiq: cp.afterHasNonBaseLiq,
-        equityAtCrashEnd: 0n,
-        mmAtCrashEnd: 0n,
-        holdAtCrashEnd: 0n,
-        dailyCarry: 0n,
-        hasOpenSurviving: false,
-        moveUnknown: false,
-        carryUnknownForOther: false,
-      };
+      return deadReturn(cp.afterHasNonBaseLiq);
     }
   }
 
@@ -2181,17 +2606,7 @@ function evalFastStaticCrash(
   if (sc.endMissingTiers || dMissEnd) {
     moveUnknown = true;
   } else if ((sc.endHasOpen || hasDEnd) && initialEquity + eqOffset + curResult + sc.endDeltaEq + dPnlEnd <= sc.endMM + dMMEnd) {
-    return {
-      liquidatedInMove: true,
-      causedOtherTradeCrashLiq: sc.endHasNonBaseLiq,
-      equityAtCrashEnd: 0n,
-      mmAtCrashEnd: 0n,
-      holdAtCrashEnd: 0n,
-      dailyCarry: 0n,
-      hasOpenSurviving: false,
-      moveUnknown: false,
-      carryUnknownForOther: false,
-    };
+    return deadReturn(sc.endHasNonBaseLiq);
   }
 
   const eqEnd = initialEquity + eqOffset + curResult + sc.endDeltaEq + dPnlEnd;
@@ -2199,12 +2614,14 @@ function evalFastStaticCrash(
   const hasOpenSurviving = sc.endAnyOpenSurviving || hasDEnd;
 
   let holdEnd = sc.endHold;
-  if (hasDEnd && dMarket && sc.poolKey === MAIN_USDC_POOL && affectsMainUsdcWithdrawable(mode, dMarket)) {
-    holdEnd += posHoldAt(curAbs, dTo, curLev, dMarket.crossWithdrawalFloorRate);
+  let holdUnknown = sc.endHoldUnknown;
+  if (hasDEnd && touchesMain) {
+    if (dMarket.crossWithdrawalFloorRate === null) holdUnknown = true;
+    else holdEnd += posHoldAt(curAbs, dTo, curLev, dMarket.crossWithdrawalFloorRate);
   }
 
   let dailyCarry: bigint | null = sc.endDailyCarry;
-  if (includeCarry && hasDEnd && dMarket) {
+  if (includeCarry && hasDEnd) {
     if (dMarket.hourlyFundingRate === null) dailyCarry = null;
     else if (dailyCarry !== null) dailyCarry += dailyCarryOf(curLeft, dTo, dMarket.hourlyFundingRate);
   }
@@ -2224,11 +2641,113 @@ function evalFastStaticCrash(
     equityAtCrashEnd: eqEnd,
     mmAtCrashEnd: mmEnd,
     holdAtCrashEnd: holdEnd,
+    holdUnknown,
+    preExistingHoldReleased: sc.endPreExistingHoldReleased + dynamicPreHoldReleased,
+    draftHoldReleased: dynamicDraftHoldReleased,
     dailyCarry,
     hasOpenSurviving,
     moveUnknown,
     carryUnknownForOther,
   };
+}
+
+interface PostDraftCashContext {
+  readonly prep: AccountPrep;
+  readonly scenPrep: ScenarioPrep;
+  readonly modeSupported: boolean;
+  readonly q: bigint;
+  readonly isSpot: boolean;
+  readonly draftTouchesMainUsdc: boolean;
+  readonly directCashDeltaMain: bigint;
+  readonly restingImLock: bigint;
+  readonly wAfter: bigint | null;
+  readonly afterDailyCarryMain: bigint | null;
+  readonly affectedCrossPoolKey: string | null;
+  readonly affectedPoolEquityAfter: bigint | null;
+  readonly affectedPoolTotalMMAfter: bigint;
+  readonly mainHasOpenAfter: boolean;
+  readonly mainCrashAfter: {
+    readonly liquidatedInMove: boolean;
+    readonly moveUnknown: boolean;
+    readonly holdUnknown: boolean;
+    readonly equityAtCrashEnd: bigint | null;
+    readonly mmAtCrashEnd: bigint;
+    readonly holdAtCrashEnd: bigint;
+    readonly preExistingHoldReleased: bigint;
+    readonly draftHoldReleased: bigint;
+    readonly dailyCarry: bigint | null;
+    readonly hasOpenSurviving: boolean;
+    readonly deltaOnly?: boolean;
+  } | null;
+}
+
+function computePostDraftWithdrawableAtDay(ctx: PostDraftCashContext, day: number): bigint | null {
+  const { prep, scenPrep } = ctx;
+  if (!scenPrep.scenario) {
+    // If the main USDC cross pool is liquidated at t = 0 or by day via live funding bleed,
+    // trading withdrawable is proven 0n even when tradingWithdrawable or hourlyFundingRate is unknown.
+    if (ctx.modeSupported && ctx.mainHasOpenAfter) {
+      const mainPool = prep.pools.get(MAIN_USDC_POOL);
+      const eqMain = ctx.affectedCrossPoolKey === MAIN_USDC_POOL ? ctx.affectedPoolEquityAfter : (mainPool?.equity ?? null);
+      const mmMain = ctx.affectedCrossPoolKey === MAIN_USDC_POOL ? ctx.affectedPoolTotalMMAfter : (mainPool?.totalMM ?? 0n);
+      if (eqMain !== null) {
+        if (eqMain <= mmMain) return 0n;
+        if (scenPrep.includeCarry && day > 0 && ctx.afterDailyCarryMain !== null) {
+          const effCarry = ctx.afterDailyCarryMain < 0n ? ctx.afterDailyCarryMain : 0n;
+          if (eqMain + effCarry * BigInt(day) <= mmMain) return 0n;
+        }
+      }
+    }
+    if (!prep.wBase.known || (!ctx.modeSupported && ctx.q > 0n && ctx.draftTouchesMainUsdc)) {
+      return null;
+    }
+    if (!scenPrep.includeCarry || day === 0) return ctx.wAfter;
+    if (!ctx.modeSupported) {
+      return prep.positions.some((p) => p.marginMode === 'cross') ? null : ctx.wAfter;
+    }
+    if (!ctx.mainHasOpenAfter) return ctx.wAfter;
+    if (ctx.afterDailyCarryMain === null) return null;
+    // Never credit speculative positive funding income to cover a future bill when no scenario is given.
+    const effCarry = ctx.afterDailyCarryMain < 0n ? ctx.afterDailyCarryMain : 0n;
+    if (ctx.wAfter === null) return null;
+    const raw = ctx.wAfter + effCarry * BigInt(day);
+    return raw > 0n ? raw : 0n;
+  }
+  if (!prep.wBase.known || (!ctx.modeSupported && ctx.q > 0n && ctx.draftTouchesMainUsdc)) {
+    return null;
+  }
+  const mc = ctx.mainCrashAfter;
+  if (!mc) return ctx.wAfter;
+  if (mc.deltaOnly) {
+    if (mc.moveUnknown || mc.equityAtCrashEnd === null) return null;
+    const preRel = minBig(prep.wBase.orderHold, mc.preExistingHoldReleased);
+    const draftLock = ctx.draftTouchesMainUsdc ? ctx.restingImLock : 0n;
+    const draftRel = minBig(draftLock, mc.draftHoldReleased);
+    const raw = (ctx.wAfter ?? prep.wBase.w0) + mc.equityAtCrashEnd + preRel + draftRel;
+    if (prep.wBase.cappedAtZeroUnexplained && raw > 0n) return 0n;
+    return raw > 0n ? raw : 0n;
+  }
+  if (!ctx.modeSupported) return null;
+  if (mc.liquidatedInMove) return 0n;
+  if (mc.moveUnknown || mc.holdUnknown || mc.equityAtCrashEnd === null) return null;
+  let carryAtDay = 0n;
+  if (scenPrep.includeCarry && day > 0 && mc.hasOpenSurviving) {
+    if (mc.dailyCarry === null) return null;
+    carryAtDay = mc.dailyCarry * BigInt(day);
+  }
+  const eqAtDay = mc.equityAtCrashEnd + carryAtDay;
+  if (mc.hasOpenSurviving && eqAtDay <= mc.mmAtCrashEnd) return 0n;
+  if (prep.wBase.eqBefore !== null && !prep.wBase.hasUnknownMarkInPool) {
+    const spotAdj = ctx.isSpot && prep.mode === 'standard' && ctx.draftTouchesMainUsdc ? ctx.directCashDeltaMain : 0n;
+    const preRel = minBig(prep.wBase.orderHold, mc.preExistingHoldReleased);
+    const draftLock = ctx.draftTouchesMainUsdc ? ctx.restingImLock : 0n;
+    const draftRel = minBig(draftLock, mc.draftHoldReleased);
+    const effOrderHold = prep.wBase.orderHold - preRel + (draftLock - draftRel);
+    const raw = eqAtDay + spotAdj - mc.holdAtCrashEnd - effOrderHold - prep.wBase.extraHold;
+    if (prep.wBase.cappedAtZeroUnexplained && raw > 0n) return 0n;
+    return raw > 0n ? raw : 0n;
+  }
+  return null;
 }
 
 function evaluateAtSize(
@@ -2242,6 +2761,8 @@ function evaluateAtSize(
 ): EvalCoreResult {
   const unknownReasons: string[] = [];
   if (prep.modeUnknownReason) unknownReasons.push(prep.modeUnknownReason);
+  for (let i = 0; i < prep.inputUnknownReasons.length; i += 1) unknownReasons.push(prep.inputUnknownReasons[i]!);
+  for (let i = 0; i < prep.malformedBillReasons.length; i += 1) unknownReasons.push(prep.malformedBillReasons[i]!);
 
   const held = prep.posBySymbol.get(draft.symbol) ?? null;
   const priced = priceDraft(draftMarket, draft, q);
@@ -2325,6 +2846,7 @@ function evaluateAtSize(
   let restingImLock = 0n;
   let isoEquityAfter: bigint | null = null;
   let posHoldDeltaMain = 0n;
+  let draftHoldUnknown = false;
   let directCashDeltaMain = 0n; // for spot buy/sell or isolated transfer
 
   if (q > 0n) {
@@ -2348,13 +2870,13 @@ function evaluateAtSize(
       const s0 = held ? held.signedSize : 0n;
       const s1 = s0 + ds;
       const absS1 = absBig(s1);
-      const orderIM = divCeil(notionalVal, BigInt(Math.max(1, draft.leverage)));
 
       if (!priced.executesNow) {
-        // Resting limit order: does not alter positions at day 0, locks IM for non-reducing portion
+        // Resting limit order: does not alter positions at day 0, locks IM for non-reducing portion using effLev!
         const openQty = held && held.side !== draft.side ? maxBig(0n, q - held.absSize) : q;
+        const lockLev = held && held.side === draft.side ? held.leverage : draft.leverage;
         if (openQty > 0n) {
-          restingImLock = divCeil(mulCeil(openQty, fillPriceVal), BigInt(Math.max(1, draft.leverage)));
+          restingImLock = divCeil(mulCeil(openQty, fillPriceVal), BigInt(lockLev));
         }
         const restingOrder: ParsedOrder = {
           id: '__draft_limit__',
@@ -2372,9 +2894,32 @@ function evaluateAtSize(
         if (draft.marginMode === 'cross' || openQty > 0n) {
           draftOrderResting = {
             order: restingOrder,
-            draftLeverage: Math.max(1, draft.leverage),
-            draftFee: feeVal,
+            draftLeverage: draft.leverage,
             isolatedDrainOnly: draft.marginMode === 'isolated',
+            isDraftResting: true,
+          };
+        }
+        // An attached bracket stop on a resting cross limit arms once the entry fills during a crash!
+        const stopPx = parseDec(draft.stop);
+        if (
+          draft.marginMode === 'cross' &&
+          stopPx !== null &&
+          stopPx > 0n &&
+          (draft.side === 'long' ? stopPx <= fillPriceVal : stopPx >= fillPriceVal) &&
+          computeRestingDraftTrigger(scenPrep, draftMarket, draft, held, priced) !== null
+        ) {
+          draftStopOrder = {
+            id: '__draft_stop__',
+            symbol: draft.symbol,
+            side: draft.side === 'long' ? 'sell' : 'buy',
+            kind: 'stop',
+            remaining: q,
+            price: stopPx,
+            triggerPrice: stopPx,
+            reduceOnly: true,
+            reliability: 'exchange_market',
+            lockedMargin: 0n,
+            waitsForEntry: false,
           };
         }
       } else if (draft.marginMode === 'isolated' || (mark !== null && mark > 0n)) {
@@ -2383,19 +2928,23 @@ function evaluateAtSize(
         const rawFillPnl = divFloor(ds * (refMark - fillPriceVal), SCALE);
         const fillDelta = rawFillPnl < 0n ? rawFillPnl : 0n;
 
-        // Fix #2: keep existing position leverage on same-side add OR partial close; use draft.leverage only on open or flip!
+        // Keep existing position leverage on same-side add OR partial close; use draft.leverage only on open or flip!
         const sameSide = held !== null && held.side === draft.side;
         const partialClose = held !== null && held.side !== draft.side && q < held.absSize;
-        const effLev = held && (sameSide || partialClose) ? held.leverage : Math.max(1, draft.leverage);
+        const effLev = held && (sameSide || partialClose) ? held.leverage : draft.leverage;
 
         if (draft.marginMode === 'cross') {
           const dE = -feeVal + fillDelta;
           poolEquityDelta = dE;
           if (draftTouchesMainUsdc) {
             directCashDeltaMain = dE;
-            const holdBefore = held ? posHoldAt(held.absSize, refMark, held.leverage, draftMarket.crossWithdrawalFloorRate) : 0n;
-            const holdAfter = absS1 > 0n ? posHoldAt(absS1, refMark, effLev, draftMarket.crossWithdrawalFloorRate) : 0n;
-            posHoldDeltaMain = holdAfter - holdBefore;
+            if (draftMarket.crossWithdrawalFloorRate === null) {
+              draftHoldUnknown = true;
+            } else {
+              const holdBefore = held ? posHoldAt(held.absSize, refMark, held.leverage, draftMarket.crossWithdrawalFloorRate) : 0n;
+              const holdAfter = absS1 > 0n ? posHoldAt(absS1, refMark, effLev, draftMarket.crossWithdrawalFloorRate) : 0n;
+              posHoldDeltaMain = holdAfter - holdBefore;
+            }
           }
           newDraftPos = { signedSize: s1, absSize: absS1, leverage: effLev, mark: refMark, isCross: true };
         } else {
@@ -2403,22 +2952,23 @@ function evaluateAtSize(
           const opensOrAdds = !held || held.side === draft.side;
           const flips = held !== null && held.side !== draft.side && q > held.absSize;
           if (opensOrAdds) {
-            const drain = orderIM + feeVal;
+            // Same-side add keeps existing leverage (effLev); only a new position takes draft.leverage!
+            const addIM = divCeil(notionalVal, BigInt(effLev));
+            const drain = addIM + feeVal;
             poolEquityDelta = -drain;
             if (draftTouchesMainUsdc) directCashDeltaMain = -drain;
-            const prevIsoEq = held ? (held.isolatedEquity ?? held.margin + held.unrealisedPnl) : 0n;
-            isoEquityAfter = prevIsoEq + orderIM + fillDelta;
+            const prevIsoEq = held ? held.isolatedEquity : 0n;
+            isoEquityAfter = prevIsoEq !== null ? prevIsoEq + addIM + fillDelta : null;
           } else if (flips) {
             const flipQty = absS1;
             const flipNotional = mulCeil(flipQty, fillPriceVal);
-            const flipIM = divCeil(flipNotional, BigInt(Math.max(1, draft.leverage)));
+            const flipIM = divCeil(flipNotional, BigInt(draft.leverage));
             const feeRate =
               draft.kind === 'limit'
                 ? priced.crossing
                   ? (draftMarket.takerFeeRate ?? 0n)
                   : (draftMarket.makerFeeRate ?? 0n)
                 : (draftMarket.takerFeeRate ?? 0n);
-            // Closing portion fee comes from the closing isolated leg; only the new flipped leg draws IM + fee from shared collateral!
             const flipFee = mulCeil(flipNotional, feeRate);
             const drain = flipIM + flipFee;
             poolEquityDelta = -drain;
@@ -2427,8 +2977,8 @@ function evaluateAtSize(
           } else {
             // Reducing isolated position: no collateral pool drain
             poolEquityDelta = 0n;
-            const prevIsoEq = held!.isolatedEquity ?? held!.margin + held!.unrealisedPnl;
-            isoEquityAfter = absS1 === 0n ? 0n : divFloor(prevIsoEq * absS1, held!.absSize);
+            const prevIsoEq = held!.isolatedEquity;
+            isoEquityAfter = absS1 === 0n ? 0n : prevIsoEq !== null ? divFloor(prevIsoEq * absS1, held!.absSize) : null;
           }
           newDraftPos = { signedSize: s1, absSize: absS1, leverage: effLev, mark: refMark, isCross: false };
         }
@@ -2452,6 +3002,16 @@ function evaluateAtSize(
         }
       }
     }
+  }
+
+  // Flag missing tiers on active perp draft (never silently safe when draft creates/keeps a position without tiers!)
+  const draftNeedsTiers =
+    !isSpot && q > 0n && ((newDraftPos !== null && newDraftPos.absSize > 0n) || (draftOrderResting !== null && scenPrep.scenario !== null));
+  if (draftNeedsTiers && (!draftMarket.tiers || draftMarket.tiers.length === 0)) {
+    unknownReasons.push(`Maintenance margin tiers unknown for ${draftMarket.symbol}.`);
+  }
+  if (draftHoldUnknown) {
+    unknownReasons.push(`Cross withdrawal floor rate is unknown for ${draftMarket.symbol}.`);
   }
 
   // Compute post-draft day-0 equity & MM for the affected cross pool (only 1 pool can change!)
@@ -2498,9 +3058,53 @@ function evaluateAtSize(
     }
   }
 
-  // Compute day-0 withdrawableAfter (Fix #1: unclamped raw withdrawable; unknown in portfolio_margin/null mode unless executing isolated reduce!)
+  // Flag unknown cross pool equity when an executing cross perp leaves a non-zero position (cannot verify self-liquidation!)
+  if (
+    !isSpot &&
+    q > 0n &&
+    newDraftPos !== null &&
+    newDraftPos.isCross &&
+    newDraftPos.absSize > 0n &&
+    affectedCrossPoolKey !== null &&
+    affectedPoolUnknown &&
+    draftMarket.tiers !== null &&
+    draftMarket.tiers.length > 0
+  ) {
+    unknownReasons.push('Cross pool equity is unknown.');
+  }
+
+  // Check whether the drafted perp position itself is newly liquidated immediately at t = 0 (never return 'safe'!)
+  let draftSelfLiquidated = false;
+  if (!isSpot && q > 0n && priced.executesNow && newDraftPos && newDraftPos.absSize > 0n) {
+    if (newDraftPos.isCross && affectedCrossPoolKey && !affectedPoolUnknown && affectedPoolEquityAfter !== null) {
+      const basePool = prep.pools.get(affectedCrossPoolKey);
+      const wasPoolLiqBefore =
+        basePool !== undefined &&
+        basePool.members.length > 0 &&
+        !basePool.unknownEquity &&
+        basePool.equity !== null &&
+        basePool.equity <= basePool.totalMM;
+      if (!wasPoolLiqBefore && affectedPoolEquityAfter <= affectedPoolTotalMMAfter) {
+        draftSelfLiquidated = true;
+      }
+    } else if (
+      !newDraftPos.isCross &&
+      !isIsolatedReduceOnly &&
+      isoEquityAfter !== null &&
+      draftMarket.tiers &&
+      draftMarket.tiers.length > 0
+    ) {
+      const wasIsoLiqBefore = held !== null && held.marginMode === 'isolated' && prep.liqBeforeByIndex[held.index]!.liquidatedNow;
+      const isoMM = mmOfParsed(draftMarket.tiers, mulCeil(newDraftPos.absSize, newDraftPos.mark));
+      if (!wasIsoLiqBefore && isoEquityAfter <= isoMM) {
+        draftSelfLiquidated = true;
+      }
+    }
+  }
+
+  // Compute day-0 withdrawableAfter (unclamped raw withdrawable; unknown when floor rate/mode missing!)
   let wAfter: bigint | null = null;
-  if (prep.wBase.known && (modeSupported || q === 0n || (isIsolatedReduceOnly && priced.executesNow))) {
+  if (!draftHoldUnknown && prep.wBase.known && (modeSupported || q === 0n || (isIsolatedReduceOnly && priced.executesNow))) {
     const deltaEqMain = draftTouchesMainUsdc ? directCashDeltaMain : 0n;
     const deltaHoldMain = draftTouchesMainUsdc ? posHoldDeltaMain + restingImLock : 0n;
     const deltaW = deltaEqMain - deltaHoldMain;
@@ -2514,7 +3118,7 @@ function evaluateAtSize(
       } else {
         wAfter = rawAfter > 0n ? rawAfter : 0n;
       }
-    } else {
+    } else if (!prep.wBase.hasUnknownMarkInPool) {
       // Pool cross equity unknown; only tradingWithdrawable known
       if (deltaW <= 0n) {
         const raw = prep.wBase.w0 + deltaW;
@@ -2528,13 +3132,92 @@ function evaluateAtSize(
     }
   }
 
-  // Fast-path inside findSmallestCut: O(1) day-0 monotone spare check + precomputed static crash checkpoints!
+  // Compute post-draft live daily carry on MAIN_USDC_POOL (when no crash scenario)
+  const mainBasePool = prep.pools.get(MAIN_USDC_POOL);
+  const mainHasOtherOpen = mainBasePool ? mainBasePool.members.some((m) => m.symbol !== draft.symbol) : false;
+  const mainHasDraftOpen =
+    newDraftPos && newDraftPos.isCross && affectedCrossPoolKey === MAIN_USDC_POOL
+      ? newDraftPos.absSize > 0n
+      : held !== null && held.marginMode === 'cross' && held.poolKey === MAIN_USDC_POOL;
+  const mainHasOpenAfter = mainHasOtherOpen || mainHasDraftOpen;
+
+  let afterDailyCarryMain: bigint | null = scenPrep.baselineDailyCarryMain;
+  if (
+    scenPrep.includeCarry &&
+    !scenPrep.scenario &&
+    q > 0n &&
+    newDraftPos &&
+    newDraftPos.isCross &&
+    affectedCrossPoolKey === MAIN_USDC_POOL
+  ) {
+    if (newDraftPos.absSize > 0n && draftMarket.hourlyFundingRate === null) {
+      afterDailyCarryMain = null;
+    } else if (afterDailyCarryMain !== null) {
+      const oldCarry =
+        held && held.mark !== null && draftMarket.hourlyFundingRate !== null
+          ? dailyCarryOf(held.signedSize, held.mark, draftMarket.hourlyFundingRate)
+          : 0n;
+      const newCarry =
+        newDraftPos.absSize > 0n && draftMarket.hourlyFundingRate !== null
+          ? dailyCarryOf(newDraftPos.signedSize, newDraftPos.mark, draftMarket.hourlyFundingRate)
+          : 0n;
+      afterDailyCarryMain = afterDailyCarryMain - oldCarry + newCarry;
+    } else if (newDraftPos.absSize === 0n && held !== null && mainBasePool) {
+      // Closing a position whose funding was unknown may make the remaining pool carry known!
+      let recomputed: bigint | null = 0n;
+      for (const m of mainBasePool.members) {
+        if (m.symbol === draft.symbol) continue;
+        if (!m.market || m.mark === null || m.market.hourlyFundingRate === null) {
+          recomputed = null;
+          break;
+        }
+        recomputed += dailyCarryOf(m.signedSize, m.mark, m.market.hourlyFundingRate);
+      }
+      afterDailyCarryMain = recomputed;
+    }
+  }
+
+  // Fast-path inside findSmallestCut: O(1) day-0 monotone spare check + precomputed static crash checkpoints (including draft.stop!)
   if (fastSafeOnly && probeCache && affectedCrossPoolKey && !affectedPoolUnknown && affectedPoolEquityAfter !== null && modeSupported) {
+    if (draftSelfLiquidated) {
+      return {
+        status: 'danger',
+        hasUnknown: unknownReasons.length > 0,
+        unknownReasons,
+        fillPrice: fillPriceVal,
+        fee: feeVal,
+        notional: notionalVal,
+        wBefore,
+        wAfter,
+        otherTrades: [],
+        bills: [],
+        tradesInDanger: [],
+        billsInDanger: [],
+      };
+    }
+    if (unknownReasons.length > 0) {
+      return {
+        status: 'unknown',
+        hasUnknown: true,
+        unknownReasons,
+        fillPrice: fillPriceVal,
+        fee: feeVal,
+        notional: notionalVal,
+        wBefore,
+        wAfter,
+        otherTrades: [],
+        bills: [],
+        tradesInDanger: [],
+        billsInDanger: [],
+      };
+    }
+
     const spareAfter = affectedPoolEquityAfter - affectedPoolTotalMMAfter;
     // 1. Check O(1) day-0 monotone cache first
     if (probeCache.maxUnsafeSpare !== null && spareAfter <= probeCache.maxUnsafeSpare) {
       return {
         status: 'danger',
+        hasUnknown: false,
         unknownReasons,
         fillPrice: fillPriceVal,
         fee: feeVal,
@@ -2556,7 +3239,7 @@ function evaluateAtSize(
           const p = pool.members[i]!;
           if (p.symbol === draft.symbol) continue;
           const liqBefore = prep.liqBeforeByIndex[p.index]!;
-          if (!p.market || !p.market.tiers || p.mark === null) {
+          if (!p.market || !p.market.tiers || p.mark === null || p.market.tickSize === null) {
             day0Bad = 'unknown';
             break;
           }
@@ -2593,6 +3276,7 @@ function evaluateAtSize(
         if (probeCache.maxUnsafeSpare === null || spareAfter > probeCache.maxUnsafeSpare) probeCache.maxUnsafeSpare = spareAfter;
         return {
           status: 'danger',
+          hasUnknown: false,
           unknownReasons,
           fillPrice: fillPriceVal,
           fee: feeVal,
@@ -2608,6 +3292,7 @@ function evaluateAtSize(
       if (day0Bad === 'unknown') {
         return {
           status: 'unknown',
+          hasUnknown: true,
           unknownReasons,
           fillPrice: fillPriceVal,
           fee: feeVal,
@@ -2623,92 +3308,106 @@ function evaluateAtSize(
       if (probeCache.minSafeSpare === null || spareAfter < probeCache.minSafeSpare) probeCache.minSafeSpare = spareAfter;
     }
 
-    // 2. If no crash scenario, day-0 other trades are ALREADY verified safe -> jump straight to bills check!
+    // 2. If no crash scenario OR StaticPoolCrashCache applies (now supports draftStopOrder & dynamic draftSymbol orders!)
     const sc = probeCache.staticCrash;
+    const effDraftMark = mark ?? fillPriceVal;
     const canUseStaticCrash =
-      scenPrep.scenario !== null &&
-      sc !== null &&
-      sc.poolKey === affectedCrossPoolKey &&
-      !sc.hasDynamicBaseOrders &&
-      draftStopOrder === null;
+      scenPrep.scenario !== null && sc !== null && sc.poolKey === affectedCrossPoolKey && !sc.hasIsoBaseOrders && effDraftMark > 0n;
 
     if (!scenPrep.scenario || canUseStaticCrash) {
-      const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.dueDays <= scenPrep.horizonDays) : prep.bills;
+      const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.checkDay <= scenPrep.horizonDays) : prep.bills;
 
       let fastCrash: FastCrashSummary | null = null;
       if (canUseStaticCrash && sc) {
         const dLeg =
           newDraftPos && newDraftPos.isCross && newDraftPos.absSize > 0n
             ? {
-                market: draftMarket,
-                mark: newDraftPos.mark,
-                to: scenPrep.shockedPrices.get(draft.symbol) ?? newDraftPos.mark,
                 signedSize: newDraftPos.signedSize,
                 absSize: newDraftPos.absSize,
                 leverage: newDraftPos.leverage,
               }
             : !newDraftPos && held && held.marginMode === 'cross' && held.mark !== null
               ? {
-                  market: draftMarket,
-                  mark: held.mark,
-                  to: scenPrep.shockedPrices.get(draft.symbol) ?? held.mark,
                   signedSize: held.signedSize,
                   absSize: held.absSize,
                   leverage: held.leverage,
                 }
               : null;
 
+        const dMark =
+          newDraftPos && newDraftPos.isCross
+            ? newDraftPos.mark
+            : held && held.marginMode === 'cross' && held.mark !== null
+              ? held.mark
+              : effDraftMark;
+        const dTo = scenPrep.shockedPrices.get(draft.symbol) ?? dMark;
+
         let restingFill: FastRestingDraftFill | null = null;
-        if (draftOrderResting !== null && sc.draftTriggerTau !== null && mark !== null && mark > 0n) {
+        if (draftOrderResting !== null && sc.draftTriggerTau !== null) {
           restingFill = {
             market: draftMarket,
-            mark,
-            to: scenPrep.shockedPrices.get(draft.symbol) ?? mark,
+            mark: dMark,
+            to: dTo,
             price: draftOrderResting.order.price,
             buys: draftOrderResting.order.side === 'buy',
             size: draftOrderResting.order.remaining,
-            draftLeverage: draftOrderResting.draftLeverage ?? Math.max(1, draft.leverage),
-            draftFee: draftOrderResting.draftFee ?? 0n,
+            lockedMargin: restingImLock,
+            draftLeverage: draftOrderResting.draftLeverage ?? draft.leverage,
             isolatedDrainOnly: draftOrderResting.isolatedDrainOnly === true,
             heldIsoLeft: held && held.marginMode === 'isolated' ? held.signedSize : 0n,
-            heldIsoLev: held && held.marginMode === 'isolated' ? held.leverage : Math.max(1, draft.leverage),
+            heldIsoLev: held && held.marginMode === 'isolated' ? held.leverage : draft.leverage,
           };
         }
 
-        // O(1) Bills-First precheck at crash end (when no mid-crash resting draft fill):
-        // if survival ALREADY breaches a bill (putInDanger === true), an earlier liquidation can only make withdrawable <= survived (0n),
-        // so it is guaranteed unsafe without walking checkpoints!
+        let draftStopFill: FastDraftStopFill | null = null;
         if (
-          restingFill === null &&
+          draftStopOrder !== null &&
+          (newDraftPos?.isCross || (!priced.executesNow && draft.marginMode === 'cross')) &&
+          sc.draftStopTau !== null
+        ) {
+          draftStopFill = {
+            buys: draftStopOrder.side === 'buy',
+            size: draftStopOrder.remaining,
+            price: draftStopOrder.price,
+          };
+        }
+
+        // O(1) Bills-First precheck at crash end (only when no dynamic draft events can alter end state!)
+        if (
+          !sc.hasDynamicDraftEvents &&
+          !sc.staticMoveUnknown &&
+          !sc.endHoldUnknown &&
+          draftMarket.crossWithdrawalFloorRate !== null &&
           affectedCrossPoolKey === MAIN_USDC_POOL &&
           activeBills.length > 0 &&
           prep.wBase.known &&
           prep.wBase.eqBefore !== null &&
           !prep.wBase.hasUnknownMarkInPool &&
           !sc.endMissingTiers &&
-          !(dLeg && (!dLeg.market.tiers || dLeg.market.tiers.length === 0))
+          !(dLeg && (!draftMarket.tiers || draftMarket.tiers.length === 0))
         ) {
-          const dPnlEnd = dLeg ? divFloor(dLeg.signedSize * (dLeg.to - dLeg.mark), SCALE) : 0n;
-          const dMMEnd = dLeg ? mmOfParsed(dLeg.market.tiers!, mulCeil(dLeg.absSize, dLeg.to)) : 0n;
+          const dPnlEnd = dLeg ? divFloor(dLeg.signedSize * (dTo - dMark), SCALE) : 0n;
+          const dMMEnd = dLeg ? mmOfParsed(draftMarket.tiers!, mulCeil(dLeg.absSize, dTo)) : 0n;
           const eqEnd = affectedPoolEquityAfter + sc.endDeltaEq + dPnlEnd;
           const mmEnd = sc.endMM + dMMEnd;
           const hasOpen = sc.endAnyOpenSurviving || dLeg !== null;
           let holdEnd = sc.endHold;
-          if (dLeg && affectsMainUsdcWithdrawable(prep.mode, dLeg.market)) {
-            holdEnd += posHoldAt(dLeg.absSize, dLeg.to, dLeg.leverage, dLeg.market.crossWithdrawalFloorRate);
+          if (dLeg && affectsMainUsdcWithdrawable(prep.mode, draftMarket)) {
+            holdEnd += posHoldAt(dLeg.absSize, dTo, dLeg.leverage, draftMarket.crossWithdrawalFloorRate);
           }
           let dailyCarry: bigint | null = sc.endDailyCarry;
           if (scenPrep.includeCarry && dLeg) {
-            if (dLeg.market.hourlyFundingRate === null) dailyCarry = null;
-            else if (dailyCarry !== null) dailyCarry += dailyCarryOf(dLeg.signedSize, dLeg.to, dLeg.market.hourlyFundingRate);
+            if (draftMarket.hourlyFundingRate === null) dailyCarry = null;
+            else if (dailyCarry !== null) dailyCarry += dailyCarryOf(dLeg.signedSize, dTo, draftMarket.hourlyFundingRate);
           }
           const spotAdj = isSpot && prep.mode === 'standard' && draftTouchesMainUsdc ? directCashDeltaMain : 0n;
-          const orderHoldAfterMain = prep.wBase.orderHold + (draftTouchesMainUsdc ? restingImLock : 0n);
+          const preRel = minBig(prep.wBase.orderHold, sc.endPreExistingHoldReleased);
+          const orderHoldAfterMain = prep.wBase.orderHold - preRel + (draftTouchesMainUsdc ? restingImLock : 0n);
           for (let i = 0; i < activeBills.length; i += 1) {
             const b = activeBills[i]!;
             const beforeOut = scenPrep.baselineBillOutcomes[i]!;
             if (beforeOut.status === 'unknown') continue;
-            const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.dueDays;
+            const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.checkDay;
             if (scenPrep.includeCarry && day > 0 && hasOpen && dailyCarry === null) continue;
             const carryAtDay = scenPrep.includeCarry && day > 0 && hasOpen && dailyCarry !== null ? dailyCarry * BigInt(day) : 0n;
             const eqAtDay = eqEnd + carryAtDay;
@@ -2730,6 +3429,7 @@ function evaluateAtSize(
             if (putInDanger) {
               return {
                 status: 'danger',
+                hasUnknown: false,
                 unknownReasons,
                 fillPrice: fillPriceVal,
                 fee: feeVal,
@@ -2748,15 +3448,20 @@ function evaluateAtSize(
         fastCrash = evalFastStaticCrash(
           sc,
           affectedPoolEquityAfter,
+          draftMarket,
+          dMark,
+          dTo,
           dLeg,
           scenPrep.horizonDays,
           scenPrep.includeCarry,
           prep.mode,
           restingFill,
+          draftStopFill,
         );
         if (fastCrash.moveUnknown || fastCrash.carryUnknownForOther) {
           return {
             status: 'unknown',
+            hasUnknown: true,
             unknownReasons,
             fillPrice: fillPriceVal,
             fee: feeVal,
@@ -2772,6 +3477,7 @@ function evaluateAtSize(
         if (fastCrash.causedOtherTradeCrashLiq) {
           return {
             status: 'danger',
+            hasUnknown: false,
             unknownReasons,
             fillPrice: fillPriceVal,
             fee: feeVal,
@@ -2786,80 +3492,44 @@ function evaluateAtSize(
         }
       }
 
-      // Check bills in O(B)
-      let afterDailyCarryMain: bigint | null = scenPrep.baselineDailyCarryMain;
-      if (
-        scenPrep.includeCarry &&
-        !scenPrep.scenario &&
-        q > 0n &&
-        newDraftPos &&
-        newDraftPos.isCross &&
-        affectedCrossPoolKey === MAIN_USDC_POOL
-      ) {
-        if (draftMarket.hourlyFundingRate === null) afterDailyCarryMain = null;
-        else if (afterDailyCarryMain !== null) {
-          const oldCarry = held && held.mark !== null ? dailyCarryOf(held.signedSize, held.mark, draftMarket.hourlyFundingRate) : 0n;
-          const newCarry =
-            newDraftPos.absSize > 0n ? dailyCarryOf(newDraftPos.signedSize, newDraftPos.mark, draftMarket.hourlyFundingRate) : 0n;
-          afterDailyCarryMain = afterDailyCarryMain - oldCarry + newCarry;
-        }
-      }
+      // Check bills in O(B) using the exact same shared helper as the full path!
+      const cashCtx: PostDraftCashContext = {
+        prep,
+        scenPrep,
+        modeSupported,
+        q,
+        isSpot,
+        draftTouchesMainUsdc,
+        directCashDeltaMain,
+        restingImLock,
+        wAfter,
+        afterDailyCarryMain,
+        affectedCrossPoolKey,
+        affectedPoolEquityAfter,
+        affectedPoolTotalMMAfter,
+        mainHasOpenAfter,
+        mainCrashAfter:
+          scenPrep.scenario && affectedCrossPoolKey === MAIN_USDC_POOL && fastCrash
+            ? fastCrash
+            : scenPrep.scenario
+              ? (scenPrep.baselinePoolCrashes.get(MAIN_USDC_POOL) ?? null)
+              : null,
+      };
       for (let i = 0; i < activeBills.length; i += 1) {
         const b = activeBills[i]!;
-        const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.dueDays;
+        const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.checkDay;
         const beforeOut = scenPrep.baselineBillOutcomes[i]!;
-        let wAfterAtDay: bigint | null;
-        if (!prep.wBase.known) {
-          wAfterAtDay = null;
-        } else if (!scenPrep.scenario) {
-          if (!scenPrep.includeCarry || day === 0) wAfterAtDay = wAfter;
-          else if (afterDailyCarryMain === null) wAfterAtDay = null;
-          else {
-            const mainPool = prep.pools.get(MAIN_USDC_POOL);
-            const eqMain = affectedCrossPoolKey === MAIN_USDC_POOL ? affectedPoolEquityAfter : (mainPool?.equity ?? null);
-            const mmMain = affectedCrossPoolKey === MAIN_USDC_POOL ? affectedPoolTotalMMAfter : (mainPool?.totalMM ?? 0n);
-            if (eqMain !== null && eqMain + afterDailyCarryMain * BigInt(day) <= mmMain) wAfterAtDay = 0n;
-            else if (wAfter === null) wAfterAtDay = null;
-            else {
-              const raw = wAfter + afterDailyCarryMain * BigInt(day);
-              wAfterAtDay = raw > 0n ? raw : 0n;
-            }
-          }
-        } else if (affectedCrossPoolKey === MAIN_USDC_POOL && fastCrash) {
-          if (fastCrash.liquidatedInMove) wAfterAtDay = 0n;
-          else if (fastCrash.moveUnknown || fastCrash.equityAtCrashEnd === null) wAfterAtDay = null;
-          else {
-            let carryAtDay = 0n;
-            let carryUnk = false;
-            if (scenPrep.includeCarry && day > 0 && fastCrash.hasOpenSurviving) {
-              if (fastCrash.dailyCarry === null) carryUnk = true;
-              else carryAtDay = fastCrash.dailyCarry * BigInt(day);
-            }
-            if (carryUnk) wAfterAtDay = null;
-            else {
-              const eqAtDay = fastCrash.equityAtCrashEnd + carryAtDay;
-              if (fastCrash.hasOpenSurviving && eqAtDay <= fastCrash.mmAtCrashEnd) wAfterAtDay = 0n;
-              else if (prep.wBase.eqBefore !== null && !prep.wBase.hasUnknownMarkInPool) {
-                const spotAdj = isSpot && prep.mode === 'standard' && draftTouchesMainUsdc ? directCashDeltaMain : 0n;
-                const orderHoldAfterMain = prep.wBase.orderHold + (draftTouchesMainUsdc ? restingImLock : 0n);
-                const raw = eqAtDay + spotAdj - fastCrash.holdAtCrashEnd - orderHoldAfterMain - prep.wBase.extraHold;
-                wAfterAtDay = prep.wBase.cappedAtZeroUnexplained && raw > 0n ? 0n : raw > 0n ? raw : 0n;
-              } else {
-                wAfterAtDay = null;
-              }
-            }
-          }
-        } else {
-          // Main USDC pool was not the affected pool -> baseline crash applies
-          wAfterAtDay = computeBaselineWithdrawableAtDay(
-            prep,
-            scenPrep.scenario,
-            scenPrep.baselinePoolCrashes,
-            scenPrep.baselineDailyCarryMain,
-            scenPrep.includeCarry,
-            day,
-          );
-        }
+        const wAfterAtDay =
+          scenPrep.scenario && affectedCrossPoolKey !== MAIN_USDC_POOL
+            ? computeBaselineWithdrawableAtDay(
+                prep,
+                scenPrep.scenario,
+                scenPrep.baselinePoolCrashes,
+                scenPrep.baselineDailyCarryMain,
+                scenPrep.includeCarry,
+                day,
+              )
+            : computePostDraftWithdrawableAtDay(cashCtx, day);
         const afterOut = evalSingleBill(b.cumulativeNeeded, prep.safeOutsideCash, wAfterAtDay);
         const putInDanger =
           (beforeOut.status === 'covered' && afterOut.status === 'breached') ||
@@ -2871,7 +3541,8 @@ function evaluateAtSize(
         const draftBillUncertain = afterOut.status === 'unknown' && q > 0n && draftTouchesMainUsdc;
         if (putInDanger || draftBillUncertain) {
           return {
-            status: draftBillUncertain ? 'unknown' : 'danger',
+            status: putInDanger ? 'danger' : 'unknown',
+            hasUnknown: draftBillUncertain,
             unknownReasons,
             fillPrice: fillPriceVal,
             fee: feeVal,
@@ -2886,7 +3557,8 @@ function evaluateAtSize(
         }
       }
       return {
-        status: unknownReasons.length > 0 ? 'unknown' : 'safe',
+        status: 'safe',
+        hasUnknown: false,
         unknownReasons,
         fillPrice: fillPriceVal,
         fee: feeVal,
@@ -2945,6 +3617,9 @@ function evaluateAtSize(
         equityAtCrashEnd: null,
         mmAtCrashEnd: 0n,
         holdAtCrashEnd: 0n,
+        holdUnknown: false,
+        preExistingHoldReleased: 0n,
+        draftHoldReleased: 0n,
         dailyCarry: null,
         hasOpenSurviving: legs.length > 0,
         moveUnknown: true,
@@ -2953,7 +3628,8 @@ function evaluateAtSize(
       };
     } else {
       const extraOrders: ParsedOrder[] = [];
-      if (draftStopOrder && newDraftPos?.isCross) extraOrders.push(draftStopOrder);
+      if (draftStopOrder && (newDraftPos?.isCross || (!priced.executesNow && draft.marginMode === 'cross')))
+        extraOrders.push(draftStopOrder);
       const {
         orders: poolOrders,
         isolatedDrains,
@@ -3006,7 +3682,7 @@ function evaluateAtSize(
     let liqAfter: LiqCalc;
     if (!touchesPoolAtDay0 || q === 0n) {
       liqAfter = liqBefore;
-    } else if (!modeSupported || affectedPoolUnknown || !p.market || !p.market.tiers || p.mark === null) {
+    } else if (!modeSupported || affectedPoolUnknown || !p.market || !p.market.tiers || p.mark === null || p.market.tickSize === null) {
       liqAfter = { state: { is: 'unknown' }, price: null, liquidatedNow: false, room: null };
     } else {
       liqAfter = calcLiq(p.market.tiers, p.signedSize, p.mark, p.market.tickSize, affectedPoolEquityAfter, affectedPoolTotalMMAfter);
@@ -3059,7 +3735,8 @@ function evaluateAtSize(
 
     if (fastSafeOnly && (putInDanger || draftCausedUnknown)) {
       return {
-        status: draftCausedUnknown ? 'unknown' : 'danger',
+        status: putInDanger ? 'danger' : 'unknown',
+        hasUnknown: draftCausedUnknown || unknownReasons.length > 0,
         unknownReasons,
         fillPrice: fillPriceVal,
         fee: feeVal,
@@ -3108,28 +3785,45 @@ function evaluateAtSize(
     }
   }
 
-  // Evaluate 45-Day Due Line bills
-  const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.dueDays <= scenPrep.horizonDays) : prep.bills;
-
-  // Post-draft live daily carry on MAIN_USDC_POOL (when no crash scenario)
-  let afterDailyCarryMain: bigint | null = scenPrep.baselineDailyCarryMain;
-  if (
-    scenPrep.includeCarry &&
-    !scenPrep.scenario &&
-    q > 0n &&
-    newDraftPos &&
-    newDraftPos.isCross &&
-    affectedCrossPoolKey === MAIN_USDC_POOL
-  ) {
-    if (draftMarket.hourlyFundingRate === null) {
-      afterDailyCarryMain = null;
-    } else if (afterDailyCarryMain !== null) {
-      const oldCarry = held && held.mark !== null ? dailyCarryOf(held.signedSize, held.mark, draftMarket.hourlyFundingRate) : 0n;
-      const newCarry =
-        newDraftPos.absSize > 0n ? dailyCarryOf(newDraftPos.signedSize, newDraftPos.mark, draftMarket.hourlyFundingRate) : 0n;
-      afterDailyCarryMain = afterDailyCarryMain - oldCarry + newCarry;
+  // If the drafted position itself newly liquidates immediately at t = 0, add to tradesInDanger ONLY (keep otherTrades strictly other!)
+  if (draftSelfLiquidated && newDraftPos) {
+    const heldBefore = held ? prep.liqBeforeByIndex[held.index]! : null;
+    const draftPoolKey = poolKeyFor(prep.mode, draft.marginMode, draft.symbol, newDraftPos.signedSize > 0n ? 'long' : 'short', draftMarket);
+    const selfTi: TradeImpact = {
+      symbol: draft.symbol,
+      side: newDraftPos.signedSize > 0n ? 'long' : 'short',
+      marginMode: draft.marginMode,
+      poolKey: draftPoolKey,
+      liqBefore: heldBefore ? heldBefore.state : { is: 'none' },
+      liqAfter: { is: 'price', price: formatDec(newDraftPos.mark) },
+      roomBefore: heldBefore && heldBefore.room !== null ? formatDec(heldBefore.room) : null,
+      roomAfter: '0',
+      reasons: ['liquidated_now'],
+      preExisting: [],
+      putInDanger: true,
+      uncertain: false,
+    };
+    tradesInDanger.push(selfTi);
+    if (fastSafeOnly) {
+      return {
+        status: 'danger',
+        hasUnknown: unknownReasons.length > 0 || anyTradeUncertain,
+        unknownReasons,
+        fillPrice: fillPriceVal,
+        fee: feeVal,
+        notional: notionalVal,
+        wBefore,
+        wAfter,
+        otherTrades: [],
+        bills: [],
+        tradesInDanger,
+        billsInDanger: [],
+      };
     }
   }
+
+  // Evaluate 45-Day Due Line bills
+  const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.checkDay <= scenPrep.horizonDays) : prep.bills;
 
   const mainCrashAfter: PoolCrashOutcome | null = scenPrep.scenario
     ? affectedCrossPoolKey === MAIN_USDC_POOL && affectedPoolCrashAfter !== null
@@ -3156,10 +3850,34 @@ function evaluateAtSize(
           key === affectedCrossPoolKey
             ? pool.members.some((m) => m.symbol !== draft.symbol) || (newDraftPos?.isCross === true && newDraftPos.absSize > 0n)
             : pool.members.length > 0;
-        if (hasOpen && eq !== null && eq <= mm) return true;
+        if (hasOpen && eq !== null) {
+          if (eq <= mm) return true;
+          if (key === MAIN_USDC_POOL && scenPrep.includeCarry && day > 0 && afterDailyCarryMain !== null) {
+            const effCarry = afterDailyCarryMain < 0n ? afterDailyCarryMain : 0n;
+            if (eq + effCarry * BigInt(day) <= mm) return true;
+          }
+        }
       }
     }
     return false;
+  };
+
+  const cashCtx: PostDraftCashContext = {
+    prep,
+    scenPrep,
+    modeSupported,
+    q,
+    isSpot,
+    draftTouchesMainUsdc,
+    directCashDeltaMain,
+    restingImLock,
+    wAfter,
+    afterDailyCarryMain,
+    affectedCrossPoolKey,
+    affectedPoolEquityAfter,
+    affectedPoolTotalMMAfter,
+    mainHasOpenAfter,
+    mainCrashAfter,
   };
 
   const bills: BillImpact[] = [];
@@ -3168,65 +3886,9 @@ function evaluateAtSize(
 
   for (let i = 0; i < activeBills.length; i += 1) {
     const b = activeBills[i]!;
-    const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.dueDays;
+    const day = scenPrep.checkBillsAtCrashDayOnly ? scenPrep.horizonDays : b.checkDay;
     const beforeOut = scenPrep.baselineBillOutcomes[i]!;
-
-    let wAfterAtDay: bigint | null;
-    if (!prep.wBase.known || (!modeSupported && q > 0n && draftTouchesMainUsdc)) {
-      wAfterAtDay = null;
-    } else if (!scenPrep.scenario) {
-      if (!scenPrep.includeCarry || day === 0) {
-        wAfterAtDay = wAfter;
-      } else if (afterDailyCarryMain === null) {
-        wAfterAtDay = null;
-      } else {
-        const mainPool = prep.pools.get(MAIN_USDC_POOL);
-        const eqMain = affectedCrossPoolKey === MAIN_USDC_POOL ? affectedPoolEquityAfter : (mainPool?.equity ?? null);
-        const mmMain = affectedCrossPoolKey === MAIN_USDC_POOL ? affectedPoolTotalMMAfter : (mainPool?.totalMM ?? 0n);
-        if (eqMain !== null && eqMain + afterDailyCarryMain * BigInt(day) <= mmMain) {
-          wAfterAtDay = 0n;
-        } else if (wAfter === null) {
-          wAfterAtDay = null;
-        } else {
-          const raw = wAfter + afterDailyCarryMain * BigInt(day);
-          wAfterAtDay = raw > 0n ? raw : 0n;
-        }
-      }
-    } else {
-      // Crash scenario
-      if (!modeSupported) {
-        wAfterAtDay = null;
-      } else if (!mainCrashAfter) {
-        wAfterAtDay = wAfter;
-      } else if (mainCrashAfter.liquidatedInMove) {
-        wAfterAtDay = 0n;
-      } else if (mainCrashAfter.moveUnknown || mainCrashAfter.equityAtCrashEnd === null) {
-        wAfterAtDay = null;
-      } else {
-        let carryAtDay = 0n;
-        let carryUnknown = false;
-        if (scenPrep.includeCarry && day > 0 && mainCrashAfter.hasOpenSurviving) {
-          if (mainCrashAfter.dailyCarry === null) carryUnknown = true;
-          else carryAtDay = mainCrashAfter.dailyCarry * BigInt(day);
-        }
-        if (carryUnknown) {
-          wAfterAtDay = null;
-        } else {
-          const eqAtDay = mainCrashAfter.equityAtCrashEnd + carryAtDay;
-          if (mainCrashAfter.hasOpenSurviving && eqAtDay <= mainCrashAfter.mmAtCrashEnd) {
-            wAfterAtDay = 0n;
-          } else if (prep.wBase.eqBefore !== null && !prep.wBase.hasUnknownMarkInPool) {
-            const spotAdj = isSpot && prep.mode === 'standard' && draftTouchesMainUsdc ? directCashDeltaMain : 0n;
-            const orderHoldAfterMain = prep.wBase.orderHold + (draftTouchesMainUsdc ? restingImLock : 0n);
-            const raw = eqAtDay + spotAdj - mainCrashAfter.holdAtCrashEnd - orderHoldAfterMain - prep.wBase.extraHold;
-            if (prep.wBase.cappedAtZeroUnexplained && raw > 0n) wAfterAtDay = 0n;
-            else wAfterAtDay = raw > 0n ? raw : 0n;
-          } else {
-            wAfterAtDay = null;
-          }
-        }
-      }
-    }
+    const wAfterAtDay = computePostDraftWithdrawableAtDay(cashCtx, day);
 
     const afterOut = evalSingleBill(b.cumulativeNeeded, prep.safeOutsideCash, wAfterAtDay);
     const putInDanger =
@@ -3243,7 +3905,8 @@ function evaluateAtSize(
 
     if (fastSafeOnly && (putInDanger || draftBillUncertain)) {
       return {
-        status: draftBillUncertain ? 'unknown' : 'danger',
+        status: putInDanger ? 'danger' : 'unknown',
+        hasUnknown: draftBillUncertain || unknownReasons.length > 0 || anyTradeUncertain,
         unknownReasons,
         fillPrice: fillPriceVal,
         fee: feeVal,
@@ -3259,7 +3922,7 @@ function evaluateAtSize(
             name: b.name,
             amount: formatDec(b.amount),
             dueDays: b.dueDays,
-            cumulativeNeeded: formatDec(b.cumulativeNeeded),
+            cumulativeNeeded: formatDec(b.cumulativeNeeded ?? b.cumAmount),
             availableBefore: null,
             availableAfter: null,
             shortfallBefore: null,
@@ -3281,7 +3944,7 @@ function evaluateAtSize(
         name: b.name,
         amount: formatDec(b.amount),
         dueDays: b.dueDays,
-        cumulativeNeeded: formatDec(b.cumulativeNeeded),
+        cumulativeNeeded: formatDec(b.cumulativeNeeded ?? b.cumAmount),
         availableBefore: beforeOut.available !== null ? formatDec(beforeOut.available) : null,
         availableAfter: afterOut.available !== null ? formatDec(afterOut.available) : null,
         shortfallBefore: beforeOut.shortfall !== null ? formatDec(beforeOut.shortfall) : null,
@@ -3297,18 +3960,21 @@ function evaluateAtSize(
     }
   }
 
-  // Silence unused variable warning when isolated-only updates aren't queried
-  void isoEquityAfter;
+  if (anyTradeUncertain && unknownReasons.length === 0) {
+    unknownReasons.push('Margin or price data is unknown for an affected position.');
+  }
+  if (anyBillUncertain && unknownReasons.length === 0) {
+    unknownReasons.push('Required cash or funding figures are unknown for one or more bills.');
+  }
 
   const hasUnknown = unknownReasons.length > 0 || anyTradeUncertain || anyBillUncertain;
-  const status: 'safe' | 'danger' | 'unknown' = hasUnknown
-    ? 'unknown'
-    : tradesInDanger.length > 0 || billsInDanger.length > 0
-      ? 'danger'
-      : 'safe';
+  const hasDanger = tradesInDanger.length > 0 || billsInDanger.length > 0;
+  // Never hide concrete known danger behind an unrelated unknown!
+  const status: 'safe' | 'danger' | 'unknown' = hasDanger ? 'danger' : hasUnknown ? 'unknown' : 'safe';
 
   return {
     status,
+    hasUnknown,
     unknownReasons,
     fillPrice: fillPriceVal,
     fee: feeVal,
@@ -3389,7 +4055,7 @@ function buildUnknownResult(
       });
     }
   }
-  const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.dueDays <= scenPrep.horizonDays) : prep.bills;
+  const activeBills = scenPrep.checkBillsAtCrashDayOnly ? prep.bills.filter((b) => b.checkDay <= scenPrep.horizonDays) : prep.bills;
   const bills: BillImpact[] = activeBills.map((b, idx) => {
     const bef = scenPrep.baselineBillOutcomes[idx]!;
     if (!draftTouchesMainUsdc) {
@@ -3398,7 +4064,7 @@ function buildUnknownResult(
         name: b.name,
         amount: formatDec(b.amount),
         dueDays: b.dueDays,
-        cumulativeNeeded: formatDec(b.cumulativeNeeded),
+        cumulativeNeeded: formatDec(b.cumulativeNeeded ?? b.cumAmount),
         availableBefore: bef.available !== null ? formatDec(bef.available) : null,
         availableAfter: bef.available !== null ? formatDec(bef.available) : null,
         shortfallBefore: bef.shortfall !== null ? formatDec(bef.shortfall) : null,
@@ -3417,7 +4083,7 @@ function buildUnknownResult(
       name: b.name,
       amount: formatDec(b.amount),
       dueDays: b.dueDays,
-      cumulativeNeeded: formatDec(b.cumulativeNeeded),
+      cumulativeNeeded: formatDec(b.cumulativeNeeded ?? b.cumAmount),
       availableBefore: bef.available !== null ? formatDec(bef.available) : null,
       availableAfter: afterFromOutside.available !== null ? formatDec(afterFromOutside.available) : null,
       shortfallBefore: bef.shortfall !== null ? formatDec(bef.shortfall) : null,
@@ -3431,6 +4097,7 @@ function buildUnknownResult(
   });
   return {
     status: 'unknown',
+    hasUnknown: true,
     unknownReasons,
     fillPrice,
     fee,
@@ -3454,7 +4121,7 @@ function findSmallestCut(
   draftSize: bigint,
   fullEval: EvalCoreResult,
 ): SmallestCutResult {
-  if (fullEval.status === 'unknown') {
+  if (fullEval.hasUnknown || fullEval.status === 'unknown') {
     return {
       is: 'unknown',
       maxSafeSize: null,
@@ -3474,7 +4141,7 @@ function findSmallestCut(
     };
   }
 
-  const lot = draftMarket.lotSize;
+  const lot = draftMarket.lotSize ?? 0n;
   const totalSteps = lot > 0n ? draftSize / lot : 0n;
   if (totalSteps <= 0n) {
     return {
@@ -3490,19 +4157,20 @@ function findSmallestCut(
   const held = prep.posBySymbol.get(draft.symbol) ?? null;
   const pricedFull = priceDraft(draftMarket, draft, draftSize);
   const restingTrigger = computeRestingDraftTrigger(scenPrep, draftMarket, draft, held, pricedFull);
+  const stopTrigger = computeDraftStopTrigger(scenPrep, draftMarket, draft, held);
   const probeCache: ProbeCache = {
     minSafeSpare: null,
     maxUnsafeSpare: null,
     staticCrash:
       scenPrep.scenario && colPoolKey && colPoolKey.startsWith('shared:')
-        ? buildStaticPoolCrashCache(prep, scenPrep, colPoolKey, draft.symbol, restingTrigger)
+        ? buildStaticPoolCrashCache(prep, scenPrep, colPoolKey, draft.symbol, restingTrigger, stopTrigger)
         : null,
   };
 
   const isSafeSteps = (steps: bigint): boolean => {
     if (steps <= 0n) return true;
     const res = evaluateAtSize(prep, scenPrep, draftMarket, draft, steps * lot, true, probeCache);
-    return res.status === 'safe';
+    return res.status === 'safe' && !res.hasUnknown;
   };
 
   // Detect whether isSafeSteps(n) could be non-monotone (opposite position or executing/triggering cross-perp crash/carry hedge)
@@ -3535,8 +4203,45 @@ function findSmallestCut(
         break;
       }
     }
+  } else if ((opposesHeld || crashHelps || carryHelps) && totalSteps > MAX_EXACT_SCAN_STEPS) {
+    // Non-monotone large order (> 1,000 lots): downward 128-point coarse sweep + flatSteps + top-16, then binary search highest safe bracket!
+    const probeSet = new Set<bigint>([1n]);
+    const maxCand = totalSteps - 1n;
+    const GRID = 128n;
+    for (let k = GRID; k >= 1n; k -= 1n) {
+      const pt = (k * maxCand) / GRID;
+      probeSet.add(pt >= 1n ? pt : 1n);
+    }
+    for (let offset = 0n; offset < 16n && maxCand - offset >= 1n; offset += 1n) {
+      probeSet.add(maxCand - offset);
+    }
+    if (opposesHeld && held) {
+      const flatSteps = held.absSize / lot;
+      if (flatSteps >= 1n && flatSteps <= maxCand) probeSet.add(flatSteps);
+    }
+    const probes = [...probeSet].sort((a, b) => (a > b ? -1 : a < b ? 1 : 0)); // descending
+    let anchor = 0n;
+    let upper = totalSteps;
+    for (let i = 0; i < probes.length; i += 1) {
+      const p = probes[i]!;
+      if (isSafeSteps(p)) {
+        anchor = p;
+        break;
+      }
+      upper = p;
+    }
+    if (anchor > 0n) {
+      let lo = anchor;
+      let hi = upper - 1n;
+      while (lo < hi) {
+        const mid = (lo + hi + 1n) / 2n;
+        if (isSafeSteps(mid)) lo = mid;
+        else hi = mid - 1n;
+      }
+      bestSafe = lo;
+    }
   } else {
-    // Binary search on [0, totalSteps - 1]
+    // Strictly monotone: exact binary search on [0, totalSteps - 1]
     let lo = 0n;
     let hi = totalSteps - 1n;
     while (lo < hi) {
@@ -3545,21 +4250,6 @@ function findSmallestCut(
       else hi = mid - 1n;
     }
     bestSafe = lo;
-
-    // For large non-monotone orders (> 1000 lots), also probe exact flat breakpoint where opposite position closes to 0
-    if (opposesHeld && held) {
-      const flatSteps = held.absSize / lot;
-      if (flatSteps > bestSafe && flatSteps < totalSteps && isSafeSteps(flatSteps)) {
-        let lo2 = flatSteps;
-        let hi2 = totalSteps - 1n;
-        while (lo2 < hi2) {
-          const mid = (lo2 + hi2 + 1n) / 2n;
-          if (isSafeSteps(mid)) lo2 = mid;
-          else hi2 = mid - 1n;
-        }
-        if (lo2 > bestSafe) bestSafe = lo2;
-      }
-    }
   }
 
   const maxSafeSize = bestSafe * lot;
@@ -3590,11 +4280,21 @@ export function assessDraftImpact(account: ImpactAccount, draft: ImpactDraft, sc
   const scenPrep = buildBaselineScenario(prep, scenario);
   const draftMarket = prep.marketsBySymbol.get(draft.symbol);
   const draftSize = parseDec(draft.size);
+  const badDraftLev = draftMarket !== undefined && draftMarket.kind === 'perp' && !isValidLev(draft.leverage);
+  const badMarketSteps = draftMarket !== undefined && (draftMarket.tickSize === null || draftMarket.lotSize === null);
 
-  if (!draftMarket || draftSize === null || draftSize < 0n) {
+  if (!draftMarket || draftSize === null || draftSize < 0n || badDraftLev || badMarketSteps) {
     const reasons = [
       ...(prep.modeUnknownReason ? [prep.modeUnknownReason] : []),
-      !draftMarket ? `Market ${draft.symbol} is missing.` : 'Draft order size is invalid.',
+      ...prep.inputUnknownReasons,
+      ...prep.malformedBillReasons,
+      ...(!draftMarket
+        ? [`Market ${draft.symbol} is missing.`]
+        : draftSize === null || draftSize < 0n
+          ? ['Draft order size is invalid.']
+          : badDraftLev
+            ? ['Draft leverage must be a whole number >= 1.']
+            : [`Market ${draft.symbol} has invalid tick or lot size.`]),
     ];
     const unk = buildUnknownResult(
       prep,

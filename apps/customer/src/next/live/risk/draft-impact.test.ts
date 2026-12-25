@@ -107,12 +107,13 @@ describe('draft-impact (WHAT KILLS ME)', () => {
     expect(ours).toEqual({ is: 'price', price: formatDec(venueLiq!) });
   });
 
-  it('catches Rent on the 1st breaching from the 10% main-DEX withdrawal hold long before liquidation, and computes exact smallest cut', () => {
+  it('catches Rent on the 1st breaching from the 10% main-DEX withdrawal hold + live funding carry long before liquidation, and computes exact smallest cut', () => {
     // 10,000 equity, 10,000 withdrawable, 0 outside cash, Rent $2,500 due in 4 days.
     // Buying 1.0 BTC @ 90,000 at 20x cross:
-    //   IM = 4,500, 10% withdrawal floor hold = 9,000 (> IM!), fee = 40.50.
+    //   IM = 4,500, 10% withdrawal floor hold = 9,000 (> IM!), fee = 40.50,
+    //   4 days of live BTC funding carry (0.0000125/hr * 24 * 4 = 0.0012) = 108.00.
     //   Post-draft equity = 9,959.50 (well above MM of 1,125 — nowhere near liquidation!),
-    //   but withdrawable drops to 9,959.50 - 9,000 = 959.50 -> Rent $2,500 is $1,540.50 short!
+    //   day-0 withdrawable = 959.50, day-4 available after funding = 851.50 -> Rent $2,500 is $1,648.50 short!
     const a = acct({
       poolCrossEquity: { 'shared:USDC': '10000' },
       tradingWithdrawable: '10000',
@@ -138,15 +139,16 @@ describe('draft-impact (WHAT KILLS ME)', () => {
       statusAfter: 'breached',
       putInDanger: true,
       beforeLiquidation: true,
-      shortfallAfter: '1540.5',
+      availableAfter: '851.5',
+      shortfallAfter: '1648.5',
     });
     expect(res.smallestCut.is).toBe('cut');
     // Verify exactness to the single lotSize step (0.001 BTC):
-    // Max safe size satisfies 10000 - (0.1 + 0.00045) * 90000 * q >= 2500 => q <= 7500 / 9040.5 = 0.8296... => 0.829 BTC!
-    expect(res.smallestCut.maxSafeSize).toBe('0.829');
-    expect(res.smallestCut.minCutBase).toBe('0.171');
-    expect(assessDraftImpact(a, { ...draft, size: '0.829' }).status).toBe('safe');
-    expect(assessDraftImpact(a, { ...draft, size: '0.83' }).status).toBe('danger');
+    // Max safe size satisfies 10000 - (0.1 + 0.00045 + 0.0012) * 90000 * q >= 2500 => q <= 7500 / 9148.5 = 0.8198... => 0.819 BTC!
+    expect(res.smallestCut.maxSafeSize).toBe('0.819');
+    expect(res.smallestCut.minCutBase).toBe('0.181');
+    expect(assessDraftImpact(a, { ...draft, size: '0.819' }).status).toBe('safe');
+    expect(assessDraftImpact(a, { ...draft, size: '0.82' }).status).toBe('danger');
   });
 
   it('detects cross-margin contagion pulling another trade liquidation past its exchange stop and into <10% danger', () => {
@@ -506,5 +508,346 @@ describe('draft-impact (WHAT KILLS ME)', () => {
     );
     // Selling 1000 of 2000 isolated long closes half (opens = 0) -> shared USDC stays 20,000, Rent $19,900 stays covered!
     expect(res.bills[0]).toMatchObject({ availableBefore: '20000', statusBefore: 'covered', statusAfter: 'covered' });
+  });
+
+  it('flags immediate self-liquidation at t=0 and computes exact smallest safe cut even with no other trades or bills', () => {
+    const a = acct({
+      poolCrossEquity: { 'shared:USDC': '20000' },
+      tradingWithdrawable: '20000',
+    });
+    const draft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '20',
+      kind: 'market',
+      leverage: 40,
+      marginMode: 'cross',
+      assumeFilled: true,
+    };
+    const res = assessDraftImpact(a, draft);
+    expect(res.status).toBe('danger');
+    expect(res.otherTrades).toHaveLength(0);
+    expect(res.tradesInDanger).toHaveLength(1);
+    expect(res.tradesInDanger[0]).toMatchObject({ symbol: 'BTC-PERP', reasons: ['liquidated_now'], putInDanger: true });
+    expect(res.smallestCut.is).toBe('cut');
+    const safe = res.smallestCut.maxSafeSize!;
+    expect(assessDraftImpact(a, { ...draft, size: safe }).status).toBe('safe');
+    const oneMore = formatDec(parseDec(safe)! + parseDec('0.001')!);
+    expect(assessDraftImpact(a, { ...draft, size: oneMore }).status).toBe('danger');
+  });
+
+  it('accounts for conservative live funding carry on 45-day bills without requiring a crash scenario', () => {
+    const a = acct({
+      poolCrossEquity: { 'shared:USDC': '20000' },
+      tradingWithdrawable: '20000',
+      bills: [{ id: 'd45', name: 'Day-45 bill', amount: '10500', dueDays: 45 }],
+    });
+    const longDraft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      kind: 'market',
+      leverage: 20,
+      marginMode: 'cross',
+      assumeFilled: true,
+    };
+    const liveRes = assessDraftImpact(a, longDraft);
+    const flatRes = assessDraftImpact(a, longDraft, { prices: {}, horizonDays: 45, includeCarry: true });
+    expect(liveRes.status).toBe('danger');
+    expect(liveRes.bills[0]?.availableAfter).toBe('9744.5');
+    expect(liveRes.bills[0]?.availableAfter).toBe(flatRes.bills[0]?.availableAfter);
+    expect(liveRes.smallestCut.maxSafeSize).toBe(flatRes.smallestCut.maxSafeSize);
+
+    // Receiving positive funding on a short must NEVER credit speculative future funding income in live mode
+    const shortRes = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '20000' },
+        tradingWithdrawable: '20000',
+        bills: [{ id: 'd45', name: 'Day-45 bill', amount: '11500', dueDays: 45 }],
+      }),
+      { ...longDraft, side: 'short' },
+    );
+    expect(shortRes.status).toBe('danger');
+    expect(shortRes.bills[0]?.availableAfter).toBe('10959.5');
+  });
+
+  it('uses existing leverage on immediate isolated adds and honors openOrdersMarginHold', () => {
+    // Existing 2x isolated long + 10x draft must draw 2x IM ($5,000 + $4.50 fee = $5,004.50), leaving $4,995.50 (NOT $8,995.50!)
+    const isoAdd = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '10000' },
+        tradingWithdrawable: '10000',
+        positions: [pos('BTC-PERP', 'long', '0.1', '10000', { marginMode: 'isolated', leverage: 2, isolatedEquity: '500' })],
+        markets: [mkt('BTC-PERP', '10000', { tiers: SINGLE_TIER(20) })],
+        bills: [{ id: 'b', name: 'Bill', amount: '6000', dueDays: 0 }],
+      }),
+      { symbol: 'BTC-PERP', side: 'long', size: '1', kind: 'market', leverage: 10, marginMode: 'isolated', assumeFilled: true },
+    );
+    expect(isoAdd.withdrawableAfter).toBe('4995.5');
+    expect(isoAdd.status).toBe('danger');
+
+    // Aggregate openOrdersMarginHold of $600 with lockedMargin: null prevents overstating freed cash on partial close
+    const holdRes = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '1500' },
+        tradingWithdrawable: '0',
+        openOrdersMarginHold: '600',
+        positions: [pos('BTC-PERP', 'long', '2', '10000', { leverage: 10 })],
+        markets: [mkt('BTC-PERP', '10000', { tiers: SINGLE_TIER(10) })],
+      }),
+      { symbol: 'BTC-PERP', side: 'short', size: '1', kind: 'market', leverage: 1, marginMode: 'cross', assumeFilled: true },
+    );
+    expect(holdRes.withdrawableAfter).toBe('0');
+  });
+
+  it('releases resting order hold on crash fill and charges taker fees on crash stops', () => {
+    // Resting 0.5 BTC @ 85,000 (10x) fills in crash to 80,000 -> releases $4,250 resting lock -> $13,493.625 available!
+    const restRes = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '20000' },
+        tradingWithdrawable: '20000',
+        bills: [{ id: 'x', name: 'Rent', amount: '11000', dueDays: 3 }],
+      }),
+      {
+        symbol: 'BTC-PERP',
+        side: 'long',
+        size: '0.5',
+        kind: 'limit',
+        limitPrice: '85000',
+        leverage: 10,
+        marginMode: 'cross',
+        assumeFilled: false,
+      },
+      { prices: { 'BTC-PERP': '80000' }, horizonDays: 3 },
+    );
+    expect(restRes.status).toBe('safe');
+    expect(restRes.bills[0]?.availableAfter).toBe('13493.625');
+
+    // Market stop on 33 ETH @ 2700 charges $40.095 taker fee -> $9,959.905 available, breaching a $10,000 bill!
+    const stopRes = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '20000' },
+        tradingWithdrawable: '10000',
+        positions: [pos('ETH-PERP', 'long', '33', '3000')],
+        orders: [
+          {
+            id: 's',
+            symbol: 'ETH-PERP',
+            side: 'sell',
+            kind: 'stop',
+            remaining: '33',
+            price: '2700',
+            triggerPrice: '2700',
+            reduceOnly: true,
+            reliability: 'exchange_market',
+            lockedMargin: '0',
+          },
+        ],
+        markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC, maxLeverage: 40 }), mkt('ETH-PERP', '3000')],
+        bills: [{ id: 'x', name: 'Rent', amount: '10000', dueDays: 3 }],
+      }),
+      { symbol: 'BTC-PERP', side: 'long', size: '0', kind: 'market', leverage: 10, marginMode: 'cross', assumeFilled: true },
+      { prices: { 'ETH-PERP': '2000' }, horizonDays: 3 },
+    );
+    expect(stopRes.bills[0]?.availableBefore).toBe('9959.905');
+    expect(stopRes.bills[0]?.statusBefore).toBe('breached');
+  });
+
+  it('never silently drops unreadable inputs, overdue bills, empty books, bad leverage, or hides known danger behind unknown', () => {
+    const baseDraft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '0.1',
+      kind: 'market',
+      leverage: 10,
+      marginMode: 'cross',
+      assumeFilled: true,
+    };
+
+    // Unreadable bill amount -> unknown
+    expect(assessDraftImpact(acct({ bills: [{ id: 'x', name: 'Rent', amount: '2,500', dueDays: 3 }] }), baseDraft).status).toBe('unknown');
+
+    // Overdue bill -> checked at day 0 (danger, not dropped)
+    const overdue = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '20000' },
+        tradingWithdrawable: '20000',
+        bills: [{ id: 'x', name: 'Rent', amount: '19000', dueDays: -2 }],
+      }),
+      { ...baseDraft, size: '1' },
+    );
+    expect(overdue.status).toBe('danger');
+    expect(overdue.billsInDanger[0]?.dueDays).toBe(-2);
+
+    // Blank position size -> unknown
+    expect(
+      assessDraftImpact(
+        acct({
+          positions: [pos('ETH-PERP', 'long', '', '3000')],
+          markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC }), mkt('ETH-PERP', '3000')],
+        }),
+        baseDraft,
+      ).status,
+    ).toBe('unknown');
+
+    // Blank crossWithdrawalFloorRate -> unknown
+    expect(
+      assessDraftImpact(
+        acct({
+          markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC, crossWithdrawalFloorRate: '' })],
+          bills: [{ id: 'x', name: 'Rent', amount: '12000', dueDays: 3 }],
+        }),
+        { ...baseDraft, size: '1' },
+      ).status,
+    ).toBe('unknown');
+
+    // Empty book side on market order -> unknown (does not fall back to mark)
+    expect(
+      assessDraftImpact(acct({ markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC, book: { bids: [], asks: [] } })] }), baseDraft)
+        .status,
+    ).toBe('unknown');
+
+    // Missing tiers or missing cross pool equity with no other trades -> unknown
+    expect(assessDraftImpact(acct({ markets: [mkt('BTC-PERP', '90000', { tiers: null })] }), baseDraft).status).toBe('unknown');
+    expect(assessDraftImpact(acct({ poolCrossEquity: { 'shared:USDC': null } }), baseDraft).status).toBe('unknown');
+
+    // Invalid leverage (NaN, 2.5, 0) never throws -> unknown; trailing decimal '1.' parses cleanly -> safe
+    expect(assessDraftImpact(acct(), { ...baseDraft, leverage: Number.NaN }).status).toBe('unknown');
+    expect(assessDraftImpact(acct(), { ...baseDraft, leverage: 2.5 }).status).toBe('unknown');
+    expect(assessDraftImpact(acct(), { ...baseDraft, leverage: 0 }).status).toBe('unknown');
+    expect(assessDraftImpact(acct(), { ...baseDraft, size: '1.' }).status).toBe('safe');
+
+    // Known danger + unrelated unknown bill -> status stays 'danger' (never masked), smallestCut stays 'unknown'
+    const mixed = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '5500' },
+        tradingWithdrawable: null,
+        positions: [pos('ETH-PERP', 'long', '10', '3000')],
+        markets: [mkt('BTC-PERP', '90000', { tiers: TWO_TIER_BTC }), mkt('ETH-PERP', '3000')],
+        bills: [{ id: 'x', name: 'Rent', amount: '100', dueDays: 3 }],
+      }),
+      { ...baseDraft, size: '5' },
+    );
+    expect(mixed.status).toBe('danger');
+    expect(mixed.tradesInDanger.some((t) => t.symbol === 'ETH-PERP' && t.reasons.includes('liquidated_now'))).toBe(true);
+    expect(mixed.smallestCut.is).toBe('unknown');
+  });
+
+  it('finds non-monotone safe cuts above 1,000 lots and evaluates 50-position crash + draft.stop under 50ms', () => {
+    // Non-monotone > 1,000 lots (1,200 lots):
+    //   0.005 BTC is safe (bill $348 covered), 0.5 BTC is UNSAFE (target closes at 10010 after 1% fee -> bill drops to $254.95),
+    //   1.0 BTC is SAFE (excess 0.5 rides crash to 15000, bill rises to $1,954.95, ETH liq 2123.1 < 2130 stop),
+    //   1.2 BTC is UNSAFE (ETH liq 2137.5 crosses 2130 stop!).
+    // Pure binary search would miss the 1.0 BTC safe region and return ~0.010; downward coarse sweep finds exact max >= 1.0!
+    const nonMonoAcc = acct({
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: '3500',
+      positions: [pos('ETH-PERP', 'long', '5', '3000', { leverage: 10 })],
+      orders: [
+        {
+          id: 'tp',
+          symbol: 'BTC-PERP',
+          side: 'sell',
+          kind: 'target',
+          remaining: '0.5',
+          price: '10010',
+          triggerPrice: '10010',
+          reduceOnly: true,
+          reliability: 'exchange_market',
+          lockedMargin: '0',
+        },
+        {
+          id: 'eth-stp',
+          symbol: 'ETH-PERP',
+          side: 'sell',
+          kind: 'stop',
+          remaining: '5',
+          price: '2130',
+          triggerPrice: '2130',
+          reduceOnly: true,
+          reliability: 'exchange_market',
+          lockedMargin: '0',
+        },
+      ],
+      markets: [
+        mkt('BTC-PERP', '10000', { maxLeverage: 20, tiers: SINGLE_TIER(20), takerFeeRate: '0.01', hourlyFundingRate: '0' }),
+        mkt('ETH-PERP', '3000', { lotSize: '0.01', maxLeverage: 20, tiers: SINGLE_TIER(20), hourlyFundingRate: '0' }),
+      ],
+      bills: [{ id: 'r', name: 'Rent', amount: '348', dueDays: 1 }],
+    });
+    const nonMonoScen: CrashScenario = { prices: { 'BTC-PERP': '15000', 'ETH-PERP': '2300' }, horizonDays: 1, includeCarry: false };
+    const nonMonoDraft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '1.2',
+      kind: 'market',
+      leverage: 20,
+      marginMode: 'cross',
+      assumeFilled: true,
+    };
+    expect(assessDraftImpact(nonMonoAcc, { ...nonMonoDraft, size: '0.005' }, nonMonoScen).status).toBe('safe');
+    expect(assessDraftImpact(nonMonoAcc, { ...nonMonoDraft, size: '0.5' }, nonMonoScen).status).toBe('danger');
+    expect(assessDraftImpact(nonMonoAcc, { ...nonMonoDraft, size: '1' }, nonMonoScen).status).toBe('safe');
+    const nonMonoRes = assessDraftImpact(nonMonoAcc, nonMonoDraft, nonMonoScen);
+    expect(nonMonoRes.status).toBe('danger');
+    expect(nonMonoRes.smallestCut.is).toBe('cut');
+    const safeCut = nonMonoRes.smallestCut.maxSafeSize!;
+    expect(Number(safeCut)).toBeGreaterThanOrEqual(1);
+    expect(assessDraftImpact(nonMonoAcc, { ...nonMonoDraft, size: safeCut }, nonMonoScen).status).toBe('safe');
+    const oneMoreLot = formatDec(parseDec(safeCut)! + parseDec('0.001')!);
+    expect(assessDraftImpact(nonMonoAcc, { ...nonMonoDraft, size: oneMoreLot }, nonMonoScen).status).toBe('danger');
+
+    // 50 positions + 10 triggered stops + 1,000-lot opposing hedge + triggered draft.stop under 50ms warm!
+    const markets: ImpactMarket[] = [mkt('BTC-PERP', '90000', { maxLeverage: 40, tiers: TWO_TIER_BTC })];
+    const positions: ImpactPosition[] = [pos('BTC-PERP', 'short', '0.5', '90000', { leverage: 10 })];
+    const orders: ImpactOrder[] = [];
+    const prices: Record<string, string> = { 'BTC-PERP': '75000' };
+    for (let i = 1; i <= 50; i += 1) {
+      const sym = `ALT${i}-PERP`;
+      markets.push(mkt(sym, '100', { tickSize: '0.01', lotSize: '0.1' }));
+      positions.push(pos(sym, 'long', '10', '100'));
+      prices[sym] = '70';
+      if (i <= 10) {
+        orders.push({
+          id: `st-${i}`,
+          symbol: sym,
+          side: 'sell',
+          kind: 'stop',
+          remaining: '10',
+          price: '88',
+          triggerPrice: '88',
+          reduceOnly: true,
+          reliability: 'exchange_market',
+          lockedMargin: '0',
+        });
+      }
+    }
+    const perfAcc = acct({
+      poolCrossEquity: { 'shared:USDC': '28000' },
+      tradingWithdrawable: '15000',
+      positions,
+      orders,
+      markets,
+      bills: [{ id: 'r', name: 'Rent', amount: '9500', dueDays: 3 }],
+    });
+    const perfDraft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      kind: 'market',
+      leverage: 10,
+      marginMode: 'cross',
+      stop: '85000',
+      assumeFilled: true,
+    };
+    const perfScen: CrashScenario = { prices, horizonDays: 3, includeCarry: true };
+    // Warm up JIT once, then measure
+    assessDraftImpact(perfAcc, perfDraft, perfScen);
+    const t0 = performance.now();
+    const perfRes = assessDraftImpact(perfAcc, perfDraft, perfScen);
+    const elapsed = performance.now() - t0;
+    expect(perfRes.status).toBe('danger');
+    expect(perfRes.smallestCut.is).toBe('cut');
+    expect(elapsed).toBeLessThan(50);
   });
 });
