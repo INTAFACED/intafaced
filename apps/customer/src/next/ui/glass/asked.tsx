@@ -103,9 +103,11 @@ export function useAskedTime(plug: Plug, text: string): object {
         ? (plug.walkAway ?? plug.leaving)
         : /\bif\b/i.test(t)
           ? plug.money?.gaps
-          : /\borders?\b/i.test(t)
-            ? plug.orders
-            : undefined;
+          : /\balerts?\b/i.test(t)
+            ? plug.daily?.alerts
+            : /\borders?\b/i.test(t)
+              ? plug.orders
+              : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     risk = asksRisk(t),

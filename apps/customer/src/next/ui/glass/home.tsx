@@ -14,7 +14,7 @@ import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import { Beside } from '../columns/beside.tsx';
-import { Brings, moveLines, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -69,17 +69,12 @@ export const lines = (h: readonly Holding[]): string =>
   h.map((x) => x.asset + x.where + (x.asset === 'USDC' ? !!x.onItsWay : x.amount)).join();
 /** What the page draws again for: another line, never another price. */
 export function useLines(plug: Plug): void {
-  usePart(plug.orders, (o) => o.map((x) => [x.id, x.size, x.filled, x.price, x.trigger].join('|')).join());
-  usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
+  useSoonLines(plug);
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
   usePart(seenOf(plug).holdings, lines);
-  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
-  usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
-    a.list.map((x) => x.id + x.state).join(),
-  );
 }
 const share = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 export const Item = ({
@@ -560,13 +555,7 @@ function Coming({
             </span>
           </Item>
         ))}
-        {all.length ? null : (
-          <Why
-            what="What waits"
-            of={[plug.positions, plug.orders, ...(plug.money ? [plug.money.moves] : [])]}
-            none="Nothing waits for a time or a price."
-          />
-        )}
+        {all.length ? null : <Why {...waitingFor(plug, true)} />}
       </div>
     </Pane>
   );
