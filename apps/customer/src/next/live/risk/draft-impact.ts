@@ -1209,6 +1209,8 @@ interface PoolCrashOutcome {
   /** True when carry over horizonDays > 0 could not be evaluated due to unknown funding rate on a surviving position. */
   readonly carryUnknown: boolean;
   readonly liquidatedByHorizon: boolean;
+  /** Unterminated minimum `eq - mm` across all checkpoints with open positions (populated when `trackMinCushion` is true). */
+  readonly minCushion?: bigint | null;
 }
 
 interface CrashEvent {
@@ -1323,6 +1325,7 @@ function walkPoolCrash(
   extraCrashOrders: readonly ExtraCrashOrder[] = [],
   prebuiltEvents?: readonly CrashEvent[],
   isoInitialStates?: ReadonlyMap<string, { readonly signedSize: bigint; readonly leverage: number }>,
+  trackMinCushion = false,
 ): PoolCrashOutcome {
   const emptySet = new Set<string>();
   if (initialEquity === null) {
@@ -1341,6 +1344,7 @@ function walkPoolCrash(
       moveUnknown: true,
       carryUnknown: false,
       liquidatedByHorizon: false,
+      ...(trackMinCushion ? { minCushion: null } : {}),
     };
   }
 
@@ -1364,8 +1368,10 @@ function walkPoolCrash(
 
   let equity = initialEquity;
   let moveUnknown = false;
+  let moveUnknownAtLiq = false;
   let preExistingHoldReleased = 0n;
   let draftHoldReleased = 0n;
+  let minCushion: bigint | null = null;
 
   const priceAtTau = (l: SimLeg, tau: bigint): bigint => {
     if (tau === 0n) return l.mark;
@@ -1405,25 +1411,34 @@ function walkPoolCrash(
       moveUnknown = true;
       return false;
     }
+    if (trackMinCushion && st.hasOpen) {
+      const cushion = st.eq - st.mm;
+      if (minCushion === null || cushion < minCushion) minCushion = cushion;
+    }
     return st.hasOpen && st.eq <= st.mm;
   };
 
   const liquidatedSymbols = new Set<string>();
   let liquidatedInMove = false;
+  const markLiquidated = (): void => {
+    if (!liquidatedInMove) {
+      liquidatedInMove = true;
+      moveUnknownAtLiq = moveUnknown;
+      for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
+    }
+  };
 
   // Check start (tau = 0)
   if (checkLiquidated(0n)) {
-    liquidatedInMove = true;
-    for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
+    markLiquidated();
   }
 
   // Walk event segments (concavity guarantees min on [tau_a, tau_b] is at an endpoint!)
-  for (let i = 0; !liquidatedInMove && i < events.length; i += 1) {
+  for (let i = 0; (trackMinCushion || !liquidatedInMove) && i < events.length; i += 1) {
     const ev = events[i]!;
     if (checkLiquidated(ev.tau, ev.symbol, ev.price)) {
-      liquidatedInMove = true;
-      for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
-      break;
+      markLiquidated();
+      if (!trackMinCushion) break;
     }
 
     const evMkt = marketsBySymbol.get(ev.symbol);
@@ -1467,9 +1482,8 @@ function walkPoolCrash(
         isoLeftBySymbol.set(ev.symbol, st);
       }
       if (checkLiquidated(ev.tau, ev.symbol, ev.price)) {
-        liquidatedInMove = true;
-        for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
-        break;
+        markLiquidated();
+        if (!trackMinCushion) break;
       }
       continue;
     }
@@ -1560,16 +1574,34 @@ function walkPoolCrash(
     }
 
     if (checkLiquidated(ev.tau, ev.symbol, ev.price)) {
-      liquidatedInMove = true;
-      for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
-      break;
+      markLiquidated();
+      if (!trackMinCushion) break;
     }
   }
 
   // Check end of move (tau = SCALE)
-  if (!liquidatedInMove && checkLiquidated(SCALE)) {
-    liquidatedInMove = true;
-    for (const l of legs) if (l.left !== 0n) liquidatedSymbols.add(l.symbol);
+  if ((trackMinCushion || !liquidatedInMove) && checkLiquidated(SCALE)) {
+    markLiquidated();
+  }
+
+  const endState = evalAtTau(SCALE);
+  if (endState.missingTiers) moveUnknown = true;
+
+  if (trackMinCushion && includeCarry && horizonDays > 0 && endState.hasOpen && !endState.missingTiers) {
+    let horCarry: bigint | null = 0n;
+    for (let i = 0; i < legs.length; i += 1) {
+      const l = legs[i]!;
+      if (l.left === 0n) continue;
+      if (l.market.hourlyFundingRate === null) {
+        horCarry = null;
+        break;
+      }
+      horCarry += dailyCarryOf(l.left, l.to, l.market.hourlyFundingRate);
+    }
+    if (horCarry !== null) {
+      const horCushion = endState.eq + horCarry * BigInt(horizonDays) - endState.mm;
+      if (minCushion === null || horCushion < minCushion) minCushion = horCushion;
+    }
   }
 
   if (liquidatedInMove) {
@@ -1585,14 +1617,12 @@ function walkPoolCrash(
       draftHoldReleased: 0n,
       dailyCarry: 0n,
       hasOpenSurviving: false,
-      moveUnknown: false,
+      moveUnknown: moveUnknownAtLiq,
       carryUnknown: false,
       liquidatedByHorizon: true,
+      ...(trackMinCushion ? { minCushion } : {}),
     };
   }
-
-  const endState = evalAtTau(SCALE);
-  if (endState.missingTiers) moveUnknown = true;
 
   const survivingSymbols = new Set<string>();
   let holdAtCrashEnd = 0n;
@@ -1641,6 +1671,7 @@ function walkPoolCrash(
     moveUnknown,
     carryUnknown,
     liquidatedByHorizon,
+    ...(trackMinCushion ? { minCushion } : {}),
   };
 }
 
@@ -4423,5 +4454,630 @@ export function assessDraftImpact(account: ImpactAccount, draft: ImpactDraft, sc
     tradesInDanger: fullEval.tradesInDanger,
     billsInDanger: fullEval.billsInDanger,
     smallestCut,
+  };
+}
+
+// ---------------------------------------------------------------- shared exact crash-walk primitives for BEST CUT
+
+export interface CutPositionInfo {
+  readonly symbol: string;
+  readonly side: 'long' | 'short';
+  readonly signedSize: bigint;
+  readonly absSize: bigint;
+  readonly mark: bigint | null;
+  readonly to: bigint | null;
+  readonly marginMode: 'cross' | 'isolated';
+  readonly leverage: number;
+  readonly lotSize: bigint | null;
+  readonly minOrderNotional: bigint | null;
+  readonly hasBook: boolean;
+  readonly bookMalformed: boolean;
+  readonly takerFeeRate: bigint | null;
+}
+
+export interface CutPoolBaseline {
+  readonly key: string;
+  readonly shared: boolean;
+  readonly equity: bigint | null;
+  readonly unknownEquity: boolean;
+  readonly members: readonly CutPositionInfo[];
+  readonly liquidatedInMove: boolean;
+  readonly liquidatedByHorizon: boolean;
+  readonly liquidatedSymbols: ReadonlySet<string>;
+  readonly moveUnknown: boolean;
+  readonly carryUnknown: boolean;
+  readonly equityAtCrashEnd: bigint | null;
+  readonly mmAtCrashEnd: bigint;
+  readonly minCushion: bigint | null;
+}
+
+export interface CutPriceQuote {
+  readonly ok: boolean;
+  readonly reason: string | null;
+  readonly bookDepthExceeded: boolean;
+  readonly fillPrice: bigint | null;
+  readonly notional: bigint | null;
+  readonly fee: bigint | null;
+  readonly adverseSlippage: bigint;
+  readonly exitCost: bigint | null;
+  readonly cutNotional: bigint | null;
+}
+
+export interface CutPoolEval {
+  readonly ok: boolean;
+  readonly unknown: boolean;
+  readonly reason: string | null;
+  readonly bookDepthExceeded: boolean;
+  readonly survives: boolean;
+  readonly liquidatedInMove: boolean;
+  readonly liquidatedByHorizon: boolean;
+  readonly equityAtCrashEnd: bigint | null;
+  readonly mmAtCrashEnd: bigint;
+  readonly minCushion: bigint | null;
+  readonly totalExitCost: bigint;
+  readonly totalCutNotional: bigint;
+}
+
+export interface CutPositionBreakpoints {
+  readonly valid: boolean;
+  readonly reason: string | null;
+  readonly absSize: bigint;
+  readonly lotSize: bigint;
+  readonly minPartialStep: bigint;
+  readonly maxPartialStep: bigint;
+  readonly maxBookPartialStep: bigint | null;
+  readonly bookCoversFull: boolean;
+  readonly isProvablyMonotone: boolean;
+  /** Sorted strictly ascending partial lot steps in [minPartialStep, maxPartialStep] marking all piecewise-affine knots. */
+  readonly partialKnots: readonly bigint[];
+}
+
+interface InternalCutPool {
+  readonly baseline: CutPoolBaseline;
+  readonly basePool: BaselinePool;
+  readonly legs: readonly SimLeg[];
+  readonly poolOrders: readonly ParsedOrder[];
+  readonly isolatedDrains: readonly ExtraCrashOrder[];
+  readonly isoInitialStates: ReadonlyMap<string, { readonly signedSize: bigint; readonly leverage: number }>;
+  readonly prebuiltEvents: readonly CrashEvent[];
+  readonly badData: boolean;
+}
+
+export interface CutContext {
+  readonly mode: ImpactAccount['mode'];
+  readonly modeSupported: boolean;
+  readonly unknownReasons: readonly string[];
+  readonly horizonDays: number;
+  readonly includeCarry: boolean;
+  readonly pools: ReadonlyMap<string, CutPoolBaseline>;
+  /** @internal */
+  readonly _prep: AccountPrep;
+  /** @internal */
+  readonly _shockedPrices: ReadonlyMap<string, bigint>;
+  /** @internal */
+  readonly _internalPools: ReadonlyMap<string, InternalCutPool>;
+}
+
+/**
+ * Prepare an account and crash scenario ONCE for BEST CUT optimization, reusing `draft-impact.ts`'s exact
+ * `prepareAccount`, `collectOrdersForPool`, `buildCrashEventsForOrders`, and `walkPoolCrash` without duplicating any math.
+ */
+export function prepareCutContext(account: ImpactAccount, scenario: CrashScenario): CutContext {
+  const prep = prepareAccount(account);
+  const unknownReasons: string[] = [];
+  if (prep.modeUnknownReason) unknownReasons.push(prep.modeUnknownReason);
+  for (let i = 0; i < prep.inputUnknownReasons.length; i += 1) unknownReasons.push(prep.inputUnknownReasons[i]!);
+
+  const horizonDays = Math.max(0, Math.min(MAX_BILL_DAYS, Math.trunc(scenario.horizonDays)));
+  const includeCarry = scenario.includeCarry === true;
+  const shockedPrices = new Map<string, bigint>();
+  for (const [sym, pxStr] of Object.entries(scenario.prices)) {
+    const p = parseDec(pxStr);
+    if (p === null || p < 0n) {
+      unknownReasons.push(`Crash price for ${sym} is invalid.`);
+    } else {
+      shockedPrices.set(sym, p);
+    }
+  }
+
+  const modeSupported = prep.mode === 'standard' || prep.mode === 'unified';
+  const pools = new Map<string, CutPoolBaseline>();
+  const internalPools = new Map<string, InternalCutPool>();
+
+  for (const [key, basePool] of prep.pools) {
+    if (basePool.members.length === 0) continue;
+    const { orders: poolOrders, isolatedDrains, isoInitialStates } = collectOrdersForPool(prep, key, basePool.shared, basePool.members);
+    const legs: SimLeg[] = [];
+    const members: CutPositionInfo[] = [];
+    let badData = !modeSupported || basePool.unknownEquity || basePool.equity === null;
+
+    for (const m of basePool.members) {
+      const mkt = m.market;
+      const to = m.mark !== null ? (shockedPrices.get(m.symbol) ?? m.mark) : null;
+      members.push({
+        symbol: m.symbol,
+        side: m.side,
+        signedSize: m.signedSize,
+        absSize: m.absSize,
+        mark: m.mark,
+        to,
+        marginMode: m.marginMode,
+        leverage: m.leverage,
+        lotSize: mkt?.lotSize ?? null,
+        minOrderNotional: mkt?.minOrderNotional ?? null,
+        hasBook: mkt?.hasBook ?? false,
+        bookMalformed: mkt?.bookMalformed ?? false,
+        takerFeeRate: mkt?.takerFeeRate ?? null,
+      });
+      if (!mkt || m.mark === null || m.mark <= 0n || !mkt.tiers || mkt.tiers.length === 0) {
+        badData = true;
+      } else {
+        legs.push({
+          symbol: m.symbol,
+          market: mkt,
+          mark: m.mark,
+          to: to ?? m.mark,
+          marginMode: m.marginMode,
+          leverage: m.leverage,
+          left: m.signedSize,
+          result: 0n,
+        });
+      }
+    }
+
+    const legsBySymbol = new Map<string, SimLeg>(legs.map((l) => [l.symbol, l]));
+    const prebuiltEvents = badData
+      ? []
+      : buildCrashEventsForOrders(poolOrders, isolatedDrains, legsBySymbol, prep.marketsBySymbol, shockedPrices);
+
+    const outcome: PoolCrashOutcome = badData
+      ? {
+          liquidatedInMove: false,
+          liquidatedSymbols: new Set(),
+          survivingSymbols: new Set(),
+          equityAtCrashEnd: null,
+          mmAtCrashEnd: 0n,
+          holdAtCrashEnd: 0n,
+          holdUnknown: false,
+          preExistingHoldReleased: 0n,
+          draftHoldReleased: 0n,
+          dailyCarry: null,
+          hasOpenSurviving: basePool.members.length > 0,
+          moveUnknown: true,
+          carryUnknown: false,
+          liquidatedByHorizon: false,
+          minCushion: null,
+        }
+      : walkPoolCrash(
+          key,
+          basePool.shared,
+          basePool.equity,
+          legs,
+          poolOrders,
+          horizonDays,
+          includeCarry,
+          prep.marketsBySymbol,
+          shockedPrices,
+          prep.mode,
+          isolatedDrains,
+          prebuiltEvents,
+          isoInitialStates,
+          true,
+        );
+
+    const baseline: CutPoolBaseline = {
+      key,
+      shared: basePool.shared,
+      equity: basePool.unknownEquity ? null : basePool.equity,
+      unknownEquity: basePool.unknownEquity || badData,
+      members,
+      liquidatedInMove: outcome.liquidatedInMove,
+      liquidatedByHorizon: outcome.liquidatedByHorizon,
+      liquidatedSymbols: outcome.liquidatedSymbols,
+      moveUnknown: outcome.moveUnknown,
+      carryUnknown: outcome.carryUnknown,
+      equityAtCrashEnd: outcome.equityAtCrashEnd,
+      mmAtCrashEnd: outcome.mmAtCrashEnd,
+      minCushion: outcome.minCushion ?? null,
+    };
+    pools.set(key, baseline);
+    internalPools.set(key, {
+      baseline,
+      basePool,
+      legs,
+      poolOrders,
+      isolatedDrains,
+      isoInitialStates,
+      prebuiltEvents,
+      badData,
+    });
+  }
+
+  return {
+    mode: prep.mode,
+    modeSupported,
+    unknownReasons,
+    horizonDays,
+    includeCarry,
+    pools,
+    _prep: prep,
+    _shockedPrices: shockedPrices,
+    _internalPools: internalPools,
+  };
+}
+
+/** Price an immediate market close of `q` base units on `symbol`, reusing `draft-impact.ts`'s `priceDraft` and exact adverse-fill math. */
+export function priceMarketClose(ctx: CutContext, symbol: string, q: bigint): CutPriceQuote {
+  const pos = ctx._prep.posBySymbol.get(symbol);
+  const mkt = pos?.market ?? ctx._prep.marketsBySymbol.get(symbol);
+  if (!pos || !mkt || pos.mark === null || pos.mark <= 0n || q <= 0n || q > pos.absSize) {
+    return {
+      ok: false,
+      reason: `Cannot price close for ${symbol}.`,
+      bookDepthExceeded: false,
+      fillPrice: null,
+      notional: null,
+      fee: null,
+      adverseSlippage: 0n,
+      exitCost: null,
+      cutNotional: null,
+    };
+  }
+  const closeSide: 'long' | 'short' = pos.side === 'long' ? 'short' : 'long';
+  const priced = priceDraft(
+    mkt,
+    {
+      symbol,
+      side: closeSide,
+      size: formatDec(q),
+      kind: 'market',
+      leverage: pos.leverage,
+      marginMode: pos.marginMode,
+    },
+    q,
+  );
+  if (!priced.ok || priced.fillPrice === null || priced.fee === null || priced.notional === null) {
+    const depthErr = priced.reason === 'Order book depth does not cover order size.';
+    return {
+      ok: false,
+      reason: priced.reason ?? 'Close pricing is unknown.',
+      bookDepthExceeded: depthErr,
+      fillPrice: priced.fillPrice,
+      notional: priced.notional,
+      fee: priced.fee,
+      adverseSlippage: 0n,
+      exitCost: null,
+      cutNotional: mulCeil(q, pos.mark),
+    };
+  }
+  const ds = closeSide === 'long' ? q : -q;
+  const rawFillPnl = divFloor(ds * (pos.mark - priced.fillPrice), SCALE);
+  const fillDelta = rawFillPnl < 0n ? rawFillPnl : 0n;
+  const adverseSlippage = -fillDelta;
+  const exitCost = priced.fee + adverseSlippage;
+  const cutNotional = mulCeil(q, pos.mark);
+  return {
+    ok: true,
+    reason: null,
+    bookDepthExceeded: false,
+    fillPrice: priced.fillPrice,
+    notional: priced.notional,
+    fee: priced.fee,
+    adverseSlippage,
+    exitCost,
+    cutNotional,
+  };
+}
+
+/**
+ * Evaluate pool survival after executing simultaneous immediate market closes `cuts` (symbol -> base qty `q`),
+ * reusing `walkPoolCrash` and prebuilt sorted crash events.
+ */
+export function evaluatePoolCut(ctx: CutContext, poolKey: string, cuts: ReadonlyMap<string, bigint>): CutPoolEval {
+  const internal = ctx._internalPools.get(poolKey);
+  if (!internal || internal.badData || internal.basePool.equity === null) {
+    return {
+      ok: false,
+      unknown: true,
+      reason: 'Pool margin data is incomplete.',
+      bookDepthExceeded: false,
+      survives: false,
+      liquidatedInMove: false,
+      liquidatedByHorizon: false,
+      equityAtCrashEnd: null,
+      mmAtCrashEnd: 0n,
+      minCushion: null,
+      totalExitCost: 0n,
+      totalCutNotional: 0n,
+    };
+  }
+
+  let totalExitCost = 0n;
+  let totalCutNotional = 0n;
+  let equityAfter = internal.basePool.equity;
+  const newLegs: SimLeg[] = [];
+
+  for (let i = 0; i < internal.legs.length; i += 1) {
+    const leg = internal.legs[i]!;
+    const q = cuts.get(leg.symbol) ?? 0n;
+    if (q <= 0n) {
+      newLegs.push(leg);
+      continue;
+    }
+    const quote = priceMarketClose(ctx, leg.symbol, q);
+    if (!quote.ok || quote.exitCost === null || quote.cutNotional === null) {
+      return {
+        ok: false,
+        unknown: true,
+        reason: quote.reason ?? `Cannot price close for ${leg.symbol}.`,
+        bookDepthExceeded: quote.bookDepthExceeded,
+        survives: false,
+        liquidatedInMove: false,
+        liquidatedByHorizon: false,
+        equityAtCrashEnd: null,
+        mmAtCrashEnd: 0n,
+        minCushion: null,
+        totalExitCost: 0n,
+        totalCutNotional: 0n,
+      };
+    }
+    totalExitCost += quote.exitCost;
+    totalCutNotional += quote.cutNotional;
+
+    const absBefore = absBig(leg.left);
+    const remAbs = absBefore - q;
+    const remSigned = remAbs === 0n ? 0n : leg.left > 0n ? remAbs : -remAbs;
+
+    if (internal.basePool.shared) {
+      equityAfter -= quote.exitCost;
+    } else {
+      equityAfter = remAbs === 0n ? 0n : divFloor(equityAfter * remAbs, absBefore);
+    }
+
+    // Keep leg even at left = 0n so resting non-reduceOnly orders on this symbol still trigger during the crash!
+    newLegs.push({
+      ...leg,
+      left: remSigned,
+      result: 0n,
+    });
+  }
+
+  const outcome = walkPoolCrash(
+    poolKey,
+    internal.basePool.shared,
+    equityAfter,
+    newLegs,
+    internal.poolOrders,
+    ctx.horizonDays,
+    ctx.includeCarry,
+    ctx._prep.marketsBySymbol,
+    ctx._shockedPrices,
+    ctx.mode,
+    internal.isolatedDrains,
+    internal.prebuiltEvents,
+    internal.isoInitialStates,
+    true,
+  );
+
+  const unknown = outcome.moveUnknown || outcome.carryUnknown;
+  const survives = !unknown && !outcome.liquidatedInMove && !outcome.liquidatedByHorizon;
+  return {
+    ok: !unknown,
+    unknown,
+    reason: unknown ? 'Required margin, fee, or funding figures are missing along the crash path.' : null,
+    bookDepthExceeded: false,
+    survives,
+    liquidatedInMove: outcome.liquidatedInMove,
+    liquidatedByHorizon: outcome.liquidatedByHorizon,
+    equityAtCrashEnd: outcome.equityAtCrashEnd,
+    mmAtCrashEnd: outcome.mmAtCrashEnd,
+    minCushion: outcome.minCushion ?? null,
+    totalExitCost,
+    totalCutNotional,
+  };
+}
+
+/**
+ * Compute exact piecewise-affine breakpoint knots in lot-step space for cutting `symbol` inside `poolKey`,
+ * plus a conservative monotonicity proof certificate (`isProvablyMonotone`).
+ */
+export function cutBreakpointsForPosition(ctx: CutContext, poolKey: string, symbol: string): CutPositionBreakpoints {
+  const internal = ctx._internalPools.get(poolKey);
+  const pos = ctx._prep.posBySymbol.get(symbol);
+  const mkt = pos?.market;
+  if (!internal || internal.badData || !pos || !mkt || pos.mark === null || pos.mark <= 0n || !mkt.lotSize || mkt.lotSize <= 0n) {
+    return {
+      valid: false,
+      reason: `Market rules or mark price are missing for ${symbol}.`,
+      absSize: pos?.absSize ?? 0n,
+      lotSize: mkt?.lotSize ?? 0n,
+      minPartialStep: 1n,
+      maxPartialStep: 0n,
+      maxBookPartialStep: null,
+      bookCoversFull: false,
+      isProvablyMonotone: false,
+      partialKnots: [],
+    };
+  }
+  if (mkt.takerFeeRate === null) {
+    return {
+      valid: false,
+      reason: `Taker fee rate is missing for ${symbol}.`,
+      absSize: pos.absSize,
+      lotSize: mkt.lotSize,
+      minPartialStep: 1n,
+      maxPartialStep: 0n,
+      maxBookPartialStep: null,
+      bookCoversFull: false,
+      isProvablyMonotone: false,
+      partialKnots: [],
+    };
+  }
+  if (mkt.hasBook && mkt.bookMalformed) {
+    return {
+      valid: false,
+      reason: `Order book for ${symbol} contains unreadable levels.`,
+      absSize: pos.absSize,
+      lotSize: mkt.lotSize,
+      minPartialStep: 1n,
+      maxPartialStep: 0n,
+      maxBookPartialStep: null,
+      bookCoversFull: false,
+      isProvablyMonotone: false,
+      partialKnots: [],
+    };
+  }
+
+  const lot = mkt.lotSize;
+  const absSize = pos.absSize;
+  const maxPartialStep = absSize > 1n ? (absSize - 1n) / lot : 0n;
+  let minPartialStep = 1n;
+  if (mkt.minOrderNotional !== null && mkt.minOrderNotional > 0n) {
+    // Matches `underSmallestOrder` / `positionValue`: floor(q * mark / SCALE) >= minOrderNotional.
+    const needed = divCeil(mkt.minOrderNotional * SCALE, lot * pos.mark);
+    if (needed > minPartialStep) minPartialStep = needed;
+  }
+
+  const knots = new Set<bigint>();
+  const addKnot = (k: bigint): void => {
+    if (k >= minPartialStep && k <= maxPartialStep) knots.add(k);
+  };
+  const addQty = (q: bigint): void => {
+    if (q <= 0n || q >= absSize) return;
+    const fl = q / lot;
+    const ce = divCeil(q, lot);
+    addKnot(fl - 1n);
+    addKnot(fl);
+    addKnot(ce);
+    addKnot(ce + 1n);
+  };
+
+  if (minPartialStep <= maxPartialStep) {
+    addKnot(minPartialStep);
+    addKnot(maxPartialStep);
+  }
+
+  // 1. L2 order book cumulative depth knots
+  let maxBookPartialStep: bigint | null = null;
+  let bookCoversFull = true;
+  let constantBookLevel = !mkt.hasBook;
+  if (mkt.hasBook) {
+    const sideBook = pos.side === 'long' ? mkt.bids : mkt.asks;
+    if (!sideBook || sideBook.length === 0) {
+      return {
+        valid: false,
+        reason: `Order book side for ${symbol} is empty.`,
+        absSize,
+        lotSize: lot,
+        minPartialStep,
+        maxPartialStep,
+        maxBookPartialStep: 0n,
+        bookCoversFull: false,
+        isProvablyMonotone: false,
+        partialKnots: [],
+      };
+    }
+    let cum = 0n;
+    for (let i = 0; i < sideBook.length; i += 1) {
+      cum += sideBook[i]!.size;
+      addQty(cum);
+    }
+    bookCoversFull = cum >= absSize;
+    if (cum < absSize) {
+      maxBookPartialStep = cum / lot;
+      addKnot(maxBookPartialStep);
+    }
+    constantBookLevel = sideBook.length === 1 && bookCoversFull;
+  }
+
+  const effectiveMaxPartial = maxBookPartialStep !== null && maxBookPartialStep < maxPartialStep ? maxBookPartialStep : maxPartialStep;
+
+  // 2. Maintenance margin tier breakpoints at every checkpoint price along this leg's crash path
+  const leg = internal.legs.find((l) => l.symbol === symbol);
+  const to = leg?.to ?? pos.mark;
+  const checkPrices = new Set<bigint>([pos.mark, to]);
+  for (let i = 0; i < internal.prebuiltEvents.length; i += 1) {
+    const ev = internal.prebuiltEvents[i]!;
+    if (ev.symbol === symbol) {
+      checkPrices.add(ev.price);
+    } else if (ev.tau > 0n && ev.tau < SCALE) {
+      checkPrices.add(pos.mark + divFloor((to - pos.mark) * ev.tau, SCALE));
+    }
+  }
+  if (mkt.raw.tiers) {
+    for (const rawTier of mkt.raw.tiers) {
+      const lb = parseDec(rawTier.lowerBound);
+      if (lb === null || lb <= 0n) continue;
+      for (const px of checkPrices) {
+        if (px <= 0n) continue;
+        const rem = divFloor(lb * SCALE, px);
+        if (rem < absSize) addQty(absSize - rem);
+      }
+    }
+  }
+
+  // 3. Resting order saturation / flip knots on this symbol
+  let symEventCount = 0;
+  let runningOpposing = 0n;
+  for (let i = 0; i < internal.prebuiltEvents.length; i += 1) {
+    const ev = internal.prebuiltEvents[i]!;
+    if (ev.symbol !== symbol) continue;
+    symEventCount += 1;
+    const opposesPos = (pos.side === 'long') !== ev.buys;
+    if (opposesPos) {
+      if (ev.size > 0n) {
+        addQty(absSize - ev.size);
+        runningOpposing += ev.size;
+        addQty(absSize - runningOpposing);
+      }
+    } else if (!ev.reduceOnly && ev.size > 0n) {
+      runningOpposing -= ev.size;
+      if (runningOpposing > 0n) addQty(absSize - runningOpposing);
+    }
+  }
+
+  // Filter out knots past effectiveMaxPartial (when shallow L2 book caps searchable steps)
+  const partialKnots = [...knots]
+    .filter((k) => k >= minPartialStep && k <= effectiveMaxPartial)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  // Conservative monotonicity certificate (M1-M5)
+  let isProvablyMonotone = false;
+  if (internal.basePool.shared && constantBookLevel && symEventCount === 0 && mkt.tiers && mkt.tiers.length > 0) {
+    const adverseMove = pos.side === 'long' ? to <= pos.mark : to >= pos.mark;
+    const minPx = to < pos.mark ? to : pos.mark;
+    let minTierRate = mkt.tiers[0]!.rate;
+    for (let i = 1; i < mkt.tiers.length; i += 1) {
+      if (mkt.tiers[i]!.rate < minTierRate) minTierRate = mkt.tiers[i]!.rate;
+    }
+    const bestBookPx = mkt.hasBook ? ((pos.side === 'long' ? mkt.bids?.[0]?.price : mkt.asks?.[0]?.price) ?? pos.mark) : pos.mark;
+    const spreadPerUnit =
+      pos.side === 'long' ? (bestBookPx < pos.mark ? pos.mark - bestBookPx : 0n) : bestBookPx > pos.mark ? bestBookPx - pos.mark : 0n;
+    const feePerUnit = mulCeil(bestBookPx, mkt.takerFeeRate);
+    const exitCostPerUnit = feePerUnit + spreadPerUnit;
+    const reliefAtStart = mulFloor(pos.mark, minTierRate);
+    const reliefAtEnd = mulFloor(to, minTierRate) + absBig(pos.mark - to);
+    const minReliefPerUnit = reliefAtStart < reliefAtEnd ? reliefAtStart : reliefAtEnd;
+    const carrySafe =
+      !ctx.includeCarry ||
+      ctx.horizonDays === 0 ||
+      (mkt.hourlyFundingRate !== null && dailyCarryOf(pos.signedSize, to, mkt.hourlyFundingRate) <= 0n);
+    // Strict safety margin at BOTH t=0 and t=1 so integer rounding never breaks monotonicity
+    if (adverseMove && minReliefPerUnit > exitCostPerUnit + 1_000n && carrySafe) {
+      isProvablyMonotone = true;
+    }
+  }
+
+  return {
+    valid: true,
+    reason: null,
+    absSize,
+    lotSize: lot,
+    minPartialStep,
+    maxPartialStep,
+    maxBookPartialStep,
+    bookCoversFull,
+    isProvablyMonotone,
+    partialKnots,
   };
 }
