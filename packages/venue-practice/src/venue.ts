@@ -656,17 +656,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (this.markListeners.size === 0) return;
     const payload = this.asOf(update);
     this.lastMarksSentAt = payload.asOf.getTime();
-    for (const listener of [...this.markListeners]) {
-      if (this.markListeners.has(listener)) listener.onMarks(payload);
-    }
+    for (const listener of this.markListeners) listener.onMarks(payload);
   }
 
   private emitMarksRefusal(detail: string): void {
     if (this.markListeners.size === 0) return;
     const refusal: VenueRefusal = { venueId: this.venue.id, code: 'feed_stale', detail };
-    for (const listener of [...this.markListeners]) {
-      if (this.markListeners.has(listener)) listener.onRefusal(refusal);
-    }
+    for (const listener of this.markListeners) listener.onRefusal(refusal);
   }
 
   private flushPendingMarks(): void {
