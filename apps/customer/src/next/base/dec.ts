@@ -64,7 +64,8 @@ export const isZero = (a: Dec): boolean => sign(a) === 0;
 export function apportion(parts: readonly Dec[], units: 100 | 1000): bigint[] | null {
   const weights = parts.map(parse),
     whole = weights.reduce((sum, w) => sum + w, 0n);
-  if (whole <= 0n || weights.some((w) => w < 0n)) return null;
+  if (weights.some((w) => w < 0n)) return null;
+  if (whole === 0n) return weights;
   const scaled = weights.map((w) => w * BigInt(units)),
     out = scaled.map((n) => n / whole),
     rank = scaled.map((n, i) => ({ i, left: n % whole })).sort((a, b) => (a.left > b.left ? -1 : a.left < b.left ? 1 : 0));
