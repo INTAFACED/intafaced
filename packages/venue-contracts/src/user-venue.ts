@@ -12,6 +12,14 @@ import type {
   BorrowedBook,
   UserVenueAccountCopy,
 } from './account-copy.js';
+import type {
+  ReplayAddressResult,
+  ReplayFrom,
+  ReplayRunRequest,
+  ReplayRunResult,
+  ReplayScenarioPublic,
+  ReplayScenarioSummary,
+} from './replay.js';
 
 export interface UserVenueAccount {
   readonly venueId: string;
@@ -1839,6 +1847,15 @@ export interface UserVenue {
   undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
   /** Nobody knows any more whose account the copy was made of. The copy stays. */
   forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
+
+  /** Built-in recorded ten-minute replay scenarios. */
+  replayScenarios?(): Promise<AsOf<readonly ReplayScenarioSummary[]>>;
+  /** One scenario's state at T0 with leading candles only — post-T0 prices stay hidden until replayRun. */
+  replayScenario?(scope: string, scenarioId: string): Promise<AsOf<ReplayScenarioPublic | null>>;
+  /** Builds a caller-scoped ten-minute replay from a public Hyperliquid address or borrowed book. */
+  replayFromAddress?(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>>;
+  /** Runs two isolated in-memory practice engines over the exact same ten-minute market tape. */
+  replayRun?(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>>;
 }
 
 export interface UserVenueSubAccountReads {

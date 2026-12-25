@@ -82,6 +82,10 @@ export const USER_VENUE_READS = {
   copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
   undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },
   forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
+  replayScenarios: { path: '/replay-scenarios', args: [] },
+  replayScenario: { path: '/replay-scenario', args: ['scope', 'scenarioId'] },
+  replayFromAddress: { path: '/replay-from-address', args: ['scope', 'from'] },
+  replayRun: { path: '/replay-run', args: ['scope', 'request'] },
 } as const satisfies { readonly [K in UserVenueReadName]: UserVenueReadSpec<NonNullable<Calls[K]>> };
 
 export type UserVenueReads = { readonly [K in UserVenueReadName]-?: NonNullable<Calls[K]> };

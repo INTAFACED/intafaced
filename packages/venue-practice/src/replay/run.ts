@@ -1,0 +1,999 @@
+import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  venueClientOrderId,
+  type PlaceUserOrderIntent,
+  type ReplayBreakdown,
+  type ReplayDecision,
+  type ReplayEvent,
+  type ReplayFrame,
+  type ReplayFutureOutcome,
+  type ReplayMarketInfo,
+  type ReplayOrder,
+  type ReplayPosition,
+  type ReplayReceiptLine,
+  type ReplayRunResult,
+  type ReplayScenarioPublic,
+  type ReplayStepMarks,
+} from '@intafaced/venue-contracts';
+import { atLeastZero, entryPriceOf, hourOf, moneyIn, settingOf, type PlacedOrder, type PositionRisk } from '../account.js';
+import type { AccountChange } from '../change.js';
+import { ASSET, crossesTrigger, PracticeEngine, toMoney, type Market } from '../engine.js';
+import { dayOf, tierAt } from '../fees.js';
+import { PracticeStore } from '../store.js';
+import {
+  downToStep,
+  protectivePrice,
+  roundToCent,
+  snapVenuePrice,
+  type ReplayFundingRate,
+  type ReplayScenarioInternal,
+  type ReplayStep,
+} from './types.js';
+
+/** Fixed synthetic owner inside the isolated :memory: SQLite store. Never corresponds to any real user account. */
+const REPLAY_OWNER = '0x0000000000000000000000000000000000000001';
+const REPLAY_VENUE_ID = 'intafaced-replay';
+const BOOK_DEPTH_SIZE = '100000';
+const REMOVAL_FLOOR = parseAmount('0.1');
+
+const times = (x: number): Amount => parseAmount(String(x));
+const fmtShort = (a: Amount): string => {
+  const s = formatAmount(roundToCent(a));
+  return s.includes('.') ? s.replace(/\.(\d)$/, '.$10') : `${s}.00`;
+};
+const fmtPx = (a: Amount): string => formatAmount(a);
+
+function mapPosition(r: PositionRisk, tick: Amount): ReplayPosition {
+  return {
+    symbol: r.symbol,
+    side: r.position.size > ZERO ? 'long' : 'short',
+    size: abs(r.position.size),
+    entryPrice: entryPriceOf(r.position, tick),
+    markPrice: r.mark,
+    value: abs(r.value),
+    margin: r.mode === 'isolated' ? r.position.margin : r.initial,
+    leverage: r.x,
+    marginMode: r.mode,
+    unrealisedPnl: r.unrealised,
+    liquidationPrice: r.liquidation.known ? r.liquidation.value : null,
+  };
+}
+
+function mapOrder(o: PlacedOrder): ReplayOrder {
+  const { order } = o;
+  const kind: ReplayOrder['kind'] = order.trigger ? (order.trigger.role === 'take_profit' ? 'target' : 'stop') : 'limit';
+  return {
+    id: order.venueClientOrderId ?? order.venueOrderId ?? '',
+    symbol: order.symbol,
+    side: order.side,
+    kind,
+    price: order.price,
+    triggerPrice: order.trigger?.price ?? null,
+    size: order.remaining,
+    reduceOnly: order.reduceOnly,
+  };
+}
+
+/**
+ * Isolated in-memory PracticeEngine subclass for deterministic replay.
+ * Uses a fresh :memory: PracticeStore per run and NEVER touches any disk DB, user account, or live venue.
+ */
+class ReplayEngine extends PracticeEngine {
+  private orderSeq = 0;
+
+  constructor(
+    private readonly time: { now: number },
+    scenario: ReplayScenarioInternal,
+    store: PracticeStore,
+  ) {
+    const ratesByCoin = new Map<string, ReplayFundingRate[]>();
+    for (const r of scenario.fundingRates) {
+      ratesByCoin.set(r.coin, [...(ratesByCoin.get(r.coin) ?? []), r]);
+    }
+    super({
+      id: REPLAY_VENUE_ID,
+      displayName: 'Replay',
+      clock: () => new Date(time.now),
+      store,
+      markets: scenario.listedCoins,
+      start: ZERO,
+      history: {
+        wideBook: async () => {
+          throw new Error('wideBook is unused in replay');
+        },
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async ({ coin, startMs }) =>
+          (ratesByCoin.get(coin) ?? [])
+            .filter((r) => r.timeMs >= startMs)
+            .map((r) => ({ timeMs: r.timeMs, rate: formatAmount(r.rate), premium: null })),
+      },
+    });
+  }
+
+  private nextKey(tag: string): string {
+    this.orderSeq += 1;
+    return `replay:${tag}:${this.orderSeq}`;
+  }
+
+  feedStep(step: ReplayStep): void {
+    this.time.now = step.atMs;
+    for (const q of step.quotes) {
+      this.onBook({
+        coin: q.coin,
+        timeMs: step.atMs,
+        bids: [{ px: formatAmount(q.bid), sz: BOOK_DEPTH_SIZE }],
+        asks: [{ px: formatAmount(q.ask), sz: BOOK_DEPTH_SIZE }],
+      });
+    }
+    for (const q of step.quotes) {
+      this.onPrices({
+        coin: q.coin,
+        mark: formatAmount(q.mark),
+        oracle: formatAmount(q.oracle),
+        dayOpen: null,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+    }
+  }
+
+  seed(scenario: ReplayScenarioInternal): number {
+    const account = this.accountOf(REPLAY_OWNER);
+    const startHour = hourOf(scenario.startMs);
+    this.change(account.no, (tx) => {
+      const s = tx.state;
+      let totalBooked = scenario.initialCash;
+      for (const pos of scenario.initialPositions) totalBooked = add(totalBooked, pos.margin);
+      tx.put('copy', 'replay:seed', totalBooked);
+      s.cash = scenario.initialCash;
+      if (scenario.volume14d > ZERO) s.volume.set(dayOf(tx.now), scenario.volume14d);
+      for (const pos of scenario.initialPositions) {
+        s.positions.set(pos.symbol, {
+          size: pos.size,
+          cost: pos.cost,
+          margin: pos.margin,
+          fundedThrough: startHour,
+        });
+        s.settings.set(pos.symbol, { x: pos.leverage, mode: pos.marginMode });
+      }
+      for (const ord of scenario.initialOrders) {
+        const cloid = venueClientOrderId(REPLAY_VENUE_ID, `replay:init:${ord.id}`);
+        const seq = tx.next();
+        const placed: PlacedOrder = {
+          seq,
+          placedAt: new Date(scenario.startMs - 1),
+          builderFee: null,
+          parent: null,
+          order: {
+            venueOrderId: `replay-init-${seq}`,
+            venueClientOrderId: cloid,
+            symbol: ord.symbol,
+            side: ord.side,
+            type: ord.triggerPrice ? 'market' : 'limit',
+            timeInForce: ord.triggerPrice ? 'IOC' : 'GTC',
+            price: ord.price,
+            amount: ord.size,
+            filled: ZERO,
+            remaining: ord.size,
+            averagePrice: null,
+            status: 'open',
+            locked: ZERO,
+            lockedAsset: ASSET,
+            reduceOnly: ord.reduceOnly,
+            cancelReason: null,
+            origin: ord.kind === 'stop' ? 'stop' : ord.kind === 'target' ? 'take_profit' : 'user',
+            originRef: null,
+            ...(ord.triggerPrice
+              ? {
+                  trigger: {
+                    price: ord.triggerPrice,
+                    source: 'mark',
+                    role: ord.kind === 'target' ? 'take_profit' : 'stop_loss',
+                    state: 'waiting',
+                    triggeredAt: null,
+                    failure: null,
+                  },
+                }
+              : {}),
+          },
+        };
+        s.orders.set(cloid, placed);
+        tx.touched.add(cloid);
+      }
+    });
+    return account.no;
+  }
+
+  snapshot(no: number): {
+    readonly equity: Amount;
+    readonly cash: Amount;
+    readonly free: Amount;
+    readonly marginUsed: Amount;
+    readonly openProfit: Amount;
+    readonly booked: Amount;
+    readonly positions: readonly ReplayPosition[];
+    readonly orders: readonly ReplayOrder[];
+  } {
+    const s = this.loaded(no);
+    const r = this.risk(s);
+    const positions = r.positions.map((p) => mapPosition(p, this.marketOf(p.symbol).tick)).sort((a, b) => a.symbol.localeCompare(b.symbol));
+    const openProfit = r.positions.reduce((sum, p) => add(sum, p.unrealised), ZERO);
+    const isolatedMargin = r.positions.reduce((sum, p) => (p.mode === 'isolated' ? add(sum, p.position.margin) : sum), ZERO);
+    const marginUsed = add(add(r.crossInitial, isolatedMargin), r.held);
+    const orders = [...s.orders.values()].sort((a, b) => a.seq - b.seq).map(mapOrder);
+    return {
+      equity: r.equity,
+      cash: s.cash,
+      free: atLeastZero(r.free),
+      marginUsed,
+      openProfit,
+      booked: moneyIn(s),
+      positions,
+      orders,
+    };
+  }
+
+  marketInfos(): readonly ReplayMarketInfo[] {
+    return [...this.traded.values()]
+      .sort((a, b) => a.symbol.localeCompare(b.symbol))
+      .map((m) => ({
+        symbol: m.symbol,
+        coin: m.coin,
+        szDecimals: m.szDecimals,
+        maxLeverage: m.maxLeverage,
+        onlyIsolated: m.onlyIsolated,
+        tickSize: m.tick,
+        lotSize: m.lot,
+        markPrice: m.prices?.mark ?? ZERO,
+        bid: m.book?.bids[0]?.price ?? m.prices?.mark ?? ZERO,
+        ask: m.book?.asks[0]?.price ?? m.prices?.mark ?? ZERO,
+      }));
+  }
+
+  feeRates(no: number): { readonly makerFeeBps: Amount; readonly takerFeeBps: Amount } {
+    const s = this.loaded(no);
+    const volume = [...s.volume.values()].reduce(add, ZERO);
+    const tier = tierAt(volume);
+    return { makerFeeBps: tier.maker, takerFeeBps: tier.taker };
+  }
+
+  /** Applies the single user decision at T0. Returns refusal text if exchange rules reject it. */
+  applyDecision(no: number, decision: ReplayDecision): { readonly label: string; readonly refused: string | null } {
+    if (decision === null) return { label: 'Do nothing', refused: null };
+    const label = describeDecision(decision);
+    try {
+      this.change(no, (tx) => {
+        switch (decision.kind) {
+          case 'protect':
+            this.applyProtect(tx, decision);
+            return;
+          case 'close':
+            this.applyClose(tx, decision);
+            return;
+          case 'open':
+            this.applyOpen(tx, decision);
+            return;
+          case 'flip':
+            this.applyFlip(tx, decision.symbol);
+            return;
+          case 'close_all':
+            this.applyCloseAll(tx);
+            return;
+          case 'leverage':
+            this.applyLeverage(tx, decision);
+            return;
+          case 'margin':
+            this.applyMargin(tx, decision);
+            return;
+          case 'cancel':
+            this.applyCancel(tx, decision.orderIds, decision.symbol);
+            return;
+        }
+      });
+      return { label, refused: null };
+    } catch (error) {
+      if (error instanceof VenueRefusalError) return { label, refused: error.refusal.detail };
+      return { label, refused: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private placeTriggerExit(
+    tx: AccountChange,
+    m: Market,
+    spec: {
+      readonly side: 'buy' | 'sell';
+      readonly size: Amount;
+      readonly role: 'stop_loss' | 'take_profit';
+      readonly triggerPrice: Amount;
+    },
+  ): void {
+    const { side, size, role, triggerPrice } = spec;
+    const { mark } = this.openFor(m);
+    const snapped = snapVenuePrice(triggerPrice, m.tick);
+    const trigger = { price: snapped, source: 'mark' as const, role };
+    if (crossesTrigger(side, trigger, mark)) {
+      const what = role === 'take_profit' ? 'target' : 'stop';
+      this.refuse('venue_rejected', `this ${what} (${fmtPx(snapped)}) would fire immediately at the current mark (${fmtPx(mark)})`);
+    }
+    const intent: PlaceUserOrderIntent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side,
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: size,
+      price: protectivePrice(side, snapped, m.tick),
+      reduceOnly: true,
+      trigger,
+      clientOrderKey: this.nextKey(role === 'take_profit' ? 'target' : 'stop'),
+      builderFee: null,
+    };
+    this.placeOrder(tx, intent, 'refuse');
+  }
+
+  private cancelTriggers(tx: AccountChange, symbol: string, role: 'stop_loss' | 'take_profit'): void {
+    const matching = [...tx.state.orders.values()].filter(
+      (o) => o.order.symbol === symbol && o.order.reduceOnly && o.order.trigger?.role === role,
+    );
+    for (const o of matching) this.cancel(tx, o, null);
+  }
+
+  private applyProtect(tx: AccountChange, d: Extract<ReplayDecision, { readonly kind: 'protect' }>): void {
+    const m = this.market(d.symbol);
+    const p = tx.state.positions.get(m.symbol);
+    if (!p || p.size === ZERO) this.refuse('venue_rejected', `there is no open position in ${m.symbol}`);
+    const exitSide: 'buy' | 'sell' = p.size > ZERO ? 'sell' : 'buy';
+    const size = abs(p.size);
+    if (d.stopAction !== 'keep') {
+      this.cancelTriggers(tx, m.symbol, 'stop_loss');
+      if (d.stopAction === 'set' && d.stopPrice !== null) {
+        this.placeTriggerExit(tx, m, { side: exitSide, size, role: 'stop_loss', triggerPrice: d.stopPrice });
+      } else if (d.stopAction === 'entry') {
+        this.placeTriggerExit(tx, m, { side: exitSide, size, role: 'stop_loss', triggerPrice: entryPriceOf(p, m.tick) });
+      }
+    }
+    if (d.targetAction !== 'keep') {
+      this.cancelTriggers(tx, m.symbol, 'take_profit');
+      if (d.targetAction === 'set' && d.targetPrice !== null) {
+        this.placeTriggerExit(tx, m, { side: exitSide, size, role: 'take_profit', triggerPrice: d.targetPrice });
+      }
+    }
+  }
+
+  private applyClose(tx: AccountChange, d: Extract<ReplayDecision, { readonly kind: 'close' }>): void {
+    const m = this.market(d.symbol);
+    const p = tx.state.positions.get(m.symbol);
+    if (!p || p.size === ZERO) this.refuse('venue_rejected', `there is no open position in ${m.symbol}`);
+    const held = abs(p.size);
+    const one = parseAmount('1');
+    const rawSize = compare(d.share, one) >= 0 ? held : downToStep(mul(held, d.share), m.lot);
+    const size = rawSize > ZERO ? min(held, rawSize) : min(held, m.lot);
+    const exitSide: 'buy' | 'sell' = p.size > ZERO ? 'sell' : 'buy';
+    const { mark } = this.openFor(m);
+    const price = d.orderType === 'limit' && d.price !== null ? snapVenuePrice(d.price, m.tick) : protectivePrice(exitSide, mark, m.tick);
+    const intent: PlaceUserOrderIntent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side: exitSide,
+      type: d.orderType,
+      timeInForce: d.orderType === 'limit' ? 'GTC' : 'IOC',
+      amount: size,
+      price,
+      reduceOnly: true,
+      clientOrderKey: this.nextKey('close'),
+      builderFee: null,
+    };
+    this.placeOrder(tx, intent, 'refuse');
+    if (d.orderType === 'market' && (d.stopAction || d.targetAction)) {
+      const rest = tx.state.positions.get(m.symbol);
+      if (rest && rest.size !== ZERO) {
+        this.applyProtect(tx, {
+          kind: 'protect',
+          symbol: m.symbol,
+          stopAction: d.stopAction ?? 'keep',
+          stopPrice: d.stopPrice ?? null,
+          targetAction: d.targetAction ?? 'keep',
+          targetPrice: d.targetPrice ?? null,
+        });
+      }
+    }
+  }
+
+  private applyOpen(tx: AccountChange, d: Extract<ReplayDecision, { readonly kind: 'open' }>): void {
+    const m = this.market(d.symbol);
+    if (d.leverage !== null) {
+      const current = settingOf(tx.state, m);
+      if (d.leverage !== current.x) this.applyLeverage(tx, { symbol: m.symbol, leverage: d.leverage, marginMode: current.mode });
+    }
+    const { mark } = this.openFor(m);
+    const side: 'buy' | 'sell' = d.side === 'long' ? 'buy' : 'sell';
+    const size = downToStep(d.size, m.lot);
+    if (size <= ZERO) this.refuse('venue_rejected', 'the size is smaller than the market lot step');
+    const price = d.orderType === 'limit' && d.price !== null ? snapVenuePrice(d.price, m.tick) : protectivePrice(side, mark, m.tick);
+    const entryKey = this.nextKey('open');
+    const intent: PlaceUserOrderIntent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side,
+      type: d.orderType,
+      timeInForce: d.orderType === 'limit' ? 'GTC' : 'IOC',
+      amount: size,
+      price,
+      reduceOnly: d.reduceOnly,
+      clientOrderKey: entryKey,
+      builderFee: null,
+    };
+    this.placeOrder(tx, intent, 'refuse');
+    const exitSide: 'buy' | 'sell' = side === 'buy' ? 'sell' : 'buy';
+    const rests = d.orderType === 'limit' && tx.state.orders.has(venueClientOrderId(REPLAY_VENUE_ID, entryKey));
+    if (d.stopPrice !== null) {
+      const snapped = snapVenuePrice(d.stopPrice, m.tick);
+      if (!rests) this.placeTriggerExit(tx, m, { side: exitSide, size, role: 'stop_loss', triggerPrice: snapped });
+      else {
+        this.placeOrder(
+          tx,
+          {
+            kind: 'place_order',
+            symbol: m.symbol,
+            side: exitSide,
+            type: 'market',
+            timeInForce: 'IOC',
+            amount: size,
+            price: protectivePrice(exitSide, snapped, m.tick),
+            reduceOnly: true,
+            trigger: { price: snapped, source: 'mark', role: 'stop_loss' },
+            parentClientOrderKey: entryKey,
+            clientOrderKey: this.nextKey('stop'),
+            builderFee: null,
+          },
+          'refuse',
+        );
+      }
+    }
+    if (d.targetPrice !== null) {
+      const snapped = snapVenuePrice(d.targetPrice, m.tick);
+      if (!rests) this.placeTriggerExit(tx, m, { side: exitSide, size, role: 'take_profit', triggerPrice: snapped });
+      else {
+        this.placeOrder(
+          tx,
+          {
+            kind: 'place_order',
+            symbol: m.symbol,
+            side: exitSide,
+            type: 'market',
+            timeInForce: 'IOC',
+            amount: size,
+            price: protectivePrice(exitSide, snapped, m.tick),
+            reduceOnly: true,
+            trigger: { price: snapped, source: 'mark', role: 'take_profit' },
+            parentClientOrderKey: entryKey,
+            clientOrderKey: this.nextKey('target'),
+            builderFee: null,
+          },
+          'refuse',
+        );
+      }
+    }
+  }
+
+  private applyFlip(tx: AccountChange, symbol: string): void {
+    const m = this.market(symbol);
+    const p = tx.state.positions.get(m.symbol);
+    if (!p || p.size === ZERO) this.refuse('venue_rejected', `there is no open position in ${m.symbol}`);
+    const flipSide: 'buy' | 'sell' = p.size > ZERO ? 'sell' : 'buy';
+    const { mark } = this.openFor(m);
+    const intent: PlaceUserOrderIntent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side: flipSide,
+      type: 'market',
+      timeInForce: 'IOC',
+      amount: mul(abs(p.size), parseAmount('2')),
+      price: protectivePrice(flipSide, mark, m.tick),
+      reduceOnly: false,
+      clientOrderKey: this.nextKey('flip'),
+      builderFee: null,
+    };
+    this.placeOrder(tx, intent, 'refuse');
+  }
+
+  private applyCloseAll(tx: AccountChange): void {
+    const symbols = [...tx.state.positions.keys()].sort();
+    if (symbols.length === 0) this.refuse('venue_rejected', 'there are no open positions to close');
+    for (const symbol of symbols) {
+      this.applyClose(tx, { kind: 'close', symbol, share: parseAmount('1'), orderType: 'market', price: null });
+    }
+  }
+
+  private applyLeverage(
+    tx: AccountChange,
+    args: { readonly symbol: string; readonly leverage: number; readonly marginMode: 'cross' | 'isolated' },
+  ): void {
+    const { symbol, leverage, marginMode: mode } = args;
+    const m = this.market(symbol);
+    const x = Math.round(leverage);
+    if (!Number.isSafeInteger(x) || x < 1) this.refuse('not_offered', 'leverage must be a whole number from 1x');
+    if (x > m.maxLeverage) this.refuse('leverage_above_cap', `${m.symbol} offers at most ${m.maxLeverage}x`);
+    if (mode === 'cross' && m.onlyIsolated) this.refuse('not_offered', `${m.symbol} offers isolated margin only`);
+    const before = settingOf(tx.state, m);
+    const p = tx.state.positions.get(m.symbol);
+    if (p && before.mode !== mode)
+      this.refuse('venue_rejected', 'cross and isolated margin are changed while no position is open in this market');
+    if (p) {
+      const { mark } = this.openFor(m);
+      const needed = div(mul(abs(p.size), mark, 'ceil'), times(x), 'ceil');
+      if (before.mode === 'isolated' && x < before.x && compare(needed, add(p.margin, sub(mul(p.size, mark), p.cost))) > 0)
+        this.refuse('venue_rejected', `this position's own margin is too small for ${x}x: add margin to it first`);
+    }
+    tx.state.settings.set(m.symbol, { x, mode });
+    tx.dirty = true;
+    if (x < before.x && this.risk(tx.state).free < ZERO)
+      this.refuse('insufficient_balance', `${x}x needs more margin than the money you have free`);
+  }
+
+  private applyMargin(
+    tx: AccountChange,
+    args: { readonly symbol: string; readonly direction: 'add' | 'remove'; readonly amount: Amount },
+  ): void {
+    const { symbol, direction, amount: rawAmount } = args;
+    const m = this.market(symbol);
+    this.openFor(m);
+    const amount = toMoney(rawAmount);
+    if (amount <= ZERO) this.refuse('venue_rejected', 'the margin change must be above zero');
+    const r = this.risk(tx.state);
+    const pr = r.positions.find((each) => each.symbol === m.symbol);
+    if (!pr || pr.mode !== 'isolated') this.refuse('venue_rejected', `no isolated position is open on ${m.symbol}`);
+    if (direction === 'add') {
+      const free = atLeastZero(r.free);
+      if (compare(amount, free) > 0) this.refuse('insufficient_balance', `only ${formatAmount(free)} ${ASSET} is free to add to margin`);
+    } else {
+      const minimumMargin = max(pr.initial, mul(abs(pr.value), REMOVAL_FLOOR, 'ceil'));
+      const removable = toMoney(min(pr.position.margin, atLeastZero(sub(add(pr.position.margin, pr.unrealised), minimumMargin))));
+      if (compare(amount, removable) > 0)
+        this.refuse('insufficient_balance', `at most ${formatAmount(removable)} ${ASSET} can be removed from margin`);
+    }
+    const signed = direction === 'add' ? amount : -amount;
+    tx.state.cash = sub(tx.state.cash, signed);
+    pr.position.margin = add(pr.position.margin, signed);
+    tx.dirty = true;
+  }
+
+  private applyCancel(tx: AccountChange, orderIds: readonly string[] | 'all', symbol: string | null): void {
+    const targets = [...tx.state.orders.values()].filter((o) => {
+      if (symbol && o.order.symbol !== symbol) return false;
+      if (orderIds === 'all') return true;
+      const id = o.order.venueClientOrderId ?? o.order.venueOrderId;
+      return id !== null && orderIds.includes(id);
+    });
+    if (targets.length === 0) this.refuse('unknown_order', 'there is no matching open order to cancel');
+    for (const o of targets) this.cancel(tx, o, null);
+  }
+
+  /** Whether any open position has crossed an uncounted hour boundary. */
+  needsFundingSettlement(no: number): boolean {
+    const s = this.loaded(no);
+    return s.owed.length > 0;
+  }
+
+  /** Reads every order status for classifying fill origins (stop vs target vs limit vs liquidation). */
+  orderOriginMap(no: number): Map<string, { readonly kind: 'stop' | 'target' | 'limit' | 'market'; readonly trigger: Amount | null }> {
+    const out = new Map<string, { readonly kind: 'stop' | 'target' | 'limit' | 'market'; readonly trigger: Amount | null }>();
+    for (const rec of this.store.orderHistory(no, 500)) {
+      const o = rec.order;
+      const key = o.venueClientOrderId ?? o.venueOrderId;
+      if (!key) continue;
+      const kind = o.trigger ? (o.trigger.role === 'take_profit' ? 'target' : 'stop') : o.type === 'limit' ? 'limit' : 'market';
+      out.set(key, { kind, trigger: o.trigger?.price ?? null });
+    }
+    return out;
+  }
+}
+
+export function describeDecision(decision: ReplayDecision): string {
+  if (decision === null) return 'Do nothing';
+  const coin = (sym: string) => sym.replace(/-PERP$/, '');
+  switch (decision.kind) {
+    case 'protect': {
+      const bits: string[] = [];
+      if (decision.stopAction === 'set' && decision.stopPrice !== null) bits.push(`stop at ${fmtPx(decision.stopPrice)}`);
+      else if (decision.stopAction === 'entry') bits.push('stop at entry');
+      else if (decision.stopAction === 'none') bits.push('remove stop');
+      if (decision.targetAction === 'set' && decision.targetPrice !== null) bits.push(`target at ${fmtPx(decision.targetPrice)}`);
+      else if (decision.targetAction === 'none') bits.push('remove target');
+      return bits.length ? `${coin(decision.symbol)}: ${bits.join(', ')}` : `Keep ${coin(decision.symbol)} exits`;
+    }
+    case 'close': {
+      const pct = compare(decision.share, parseAmount('1')) >= 0 ? 'all' : `${formatAmount(mul(decision.share, parseAmount('100')))}%`;
+      const how = decision.orderType === 'limit' && decision.price !== null ? `limit ${fmtPx(decision.price)}` : 'at market';
+      return `Close ${pct} of ${coin(decision.symbol)} ${how}`;
+    }
+    case 'open': {
+      const how = decision.orderType === 'limit' && decision.price !== null ? `at ${fmtPx(decision.price)}` : 'at market';
+      const stop = decision.stopPrice !== null ? `, stop ${fmtPx(decision.stopPrice)}` : '';
+      return `${decision.side === 'long' ? 'Long' : 'Short'} ${formatAmount(decision.size)} ${coin(decision.symbol)} ${how}${stop}`;
+    }
+    case 'flip':
+      return `Reverse ${coin(decision.symbol)}`;
+    case 'close_all':
+      return 'Close all positions';
+    case 'leverage':
+      return `Set ${coin(decision.symbol)} to ${decision.leverage}× ${decision.marginMode}`;
+    case 'margin':
+      return `${decision.direction === 'add' ? 'Add' : 'Remove'} $${fmtShort(decision.amount)} ${coin(decision.symbol)} margin`;
+    case 'cancel':
+      return decision.symbol ? `Cancel ${coin(decision.symbol)} orders` : 'Cancel orders';
+  }
+}
+
+/** Builds the pre-run public snapshot (T0 + leading candles ONLY; post-T0 prices stay hidden). */
+export function buildPublicScenario(scenario: ReplayScenarioInternal): ReplayScenarioPublic {
+  const firstStep = scenario.steps[0];
+  if (!firstStep) throw new Error(`replay scenario ${scenario.id} has no market steps`);
+  const store = new PracticeStore(':memory:');
+  try {
+    const time = { now: scenario.startMs };
+    const engine = new ReplayEngine(time, scenario, store);
+    engine.feedStep(firstStep);
+    const no = engine.seed(scenario);
+    const snap = engine.snapshot(no);
+    const rates = engine.feeRates(no);
+    return {
+      id: scenario.id,
+      title: scenario.title,
+      subtitle: scenario.subtitle,
+      source: scenario.source,
+      address: scenario.address,
+      startMs: scenario.startMs,
+      endMs: scenario.endMs,
+      primaryMarket: scenario.primaryMarket,
+      markets: engine.marketInfos(),
+      leadCandles: scenario.leadCandles,
+      startEquity: snap.equity,
+      startCash: snap.cash,
+      free: snap.free,
+      marginUsed: snap.marginUsed,
+      openProfit: snap.openProfit,
+      positions: snap.positions,
+      orders: snap.orders,
+      makerFeeBps: rates.makerFeeBps,
+      takerFeeBps: rates.takerFeeBps,
+      gaps: scenario.gaps,
+    };
+  } finally {
+    store.close();
+  }
+}
+
+/** Runs ONE isolated future from T0 through all scenario steps in a brand-new :memory: PracticeStore. */
+async function runSingleFuture(scenario: ReplayScenarioInternal, decision: ReplayDecision): Promise<ReplayFutureOutcome> {
+  const firstStep = scenario.steps[0];
+  if (!firstStep) throw new Error(`replay scenario ${scenario.id} has no market steps`);
+  const store = new PracticeStore(':memory:');
+  try {
+    const time = { now: scenario.startMs };
+    const engine = new ReplayEngine(time, scenario, store);
+    engine.feedStep(firstStep);
+    const no = engine.seed(scenario);
+    const startSnap = engine.snapshot(no);
+
+    let seenFills = 0;
+    let seenFundings = 0;
+    const allEvents: ReplayEvent[] = [];
+    const frames: ReplayFrame[] = [];
+
+    const collectNewEvents = (atMs: number, initial: readonly ReplayEvent[] = []): ReplayEvent[] => {
+      const stepEvents: ReplayEvent[] = [...initial];
+      const fills = store.fills(no, 0);
+      const liqs = store.liquidations(no, 0);
+      const liqPartIds = new Set(liqs.flatMap((l) => l.parts.map((p) => p.partId)));
+      const origins = engine.orderOriginMap(no);
+      for (const f of fills.slice(seenFills)) {
+        const isLiq = liqPartIds.has(f.fillId);
+        const orig = f.venueClientOrderId ? origins.get(f.venueClientOrderId) : undefined;
+        const what: ReplayEvent['what'] = isLiq
+          ? 'liquidation'
+          : orig?.kind === 'stop'
+            ? 'stop'
+            : orig?.kind === 'target'
+              ? 'target'
+              : 'fill';
+        const coin = f.symbol.replace(/-PERP$/, '');
+        const action = isLiq
+          ? 'Liquidated'
+          : what === 'stop'
+            ? 'Stop filled'
+            : what === 'target'
+              ? 'Target filled'
+              : f.side === 'buy'
+                ? 'Bought'
+                : 'Sold';
+        stepEvents.push({
+          atMs: f.filledAt.getTime(),
+          symbol: f.symbol,
+          what,
+          side: f.side,
+          size: f.amount,
+          price: f.price,
+          fee: f.venueFee,
+          realisedPnl: f.settledPnl ?? f.realisedPnl,
+          words: `${action} ${formatAmount(f.amount)} ${coin} at $${fmtPx(f.price)}`,
+        });
+      }
+      seenFills = fills.length;
+
+      const fundings = store.fundings(no, 0);
+      for (const fn of fundings.slice(seenFundings)) {
+        const coin = fn.symbol.replace(/-PERP$/, '');
+        stepEvents.push({
+          atMs: fn.periodAt.getTime(),
+          symbol: fn.symbol,
+          what: 'funding',
+          side: null,
+          size: fn.size,
+          price: fn.markPrice,
+          fee: null,
+          realisedPnl: fn.amount,
+          words: `${coin} funding ${fn.amount >= ZERO ? '+' : '−'}$${fmtShort(abs(fn.amount))}`,
+        });
+      }
+      seenFundings = fundings.length;
+      void atMs;
+      allEvents.push(...stepEvents);
+      return stepEvents;
+    };
+
+    // Apply decision at T0 (step 0)
+    const { label, refused } = engine.applyDecision(no, decision);
+    const t0Intro: ReplayEvent[] = [];
+    if (refused) {
+      t0Intro.push({
+        atMs: scenario.startMs,
+        symbol: decision && 'symbol' in decision && decision.symbol ? decision.symbol : scenario.primaryMarket,
+        what: 'refused',
+        side: null,
+        size: null,
+        price: null,
+        fee: null,
+        realisedPnl: null,
+        words: `${label} refused: ${refused}`,
+      });
+    } else if (decision !== null) {
+      t0Intro.push({
+        atMs: scenario.startMs,
+        symbol: 'symbol' in decision && decision.symbol ? decision.symbol : scenario.primaryMarket,
+        what: 'decision',
+        side: null,
+        size: null,
+        price: null,
+        fee: null,
+        realisedPnl: null,
+        words: label,
+      });
+    }
+    const t0Events = collectNewEvents(scenario.startMs, t0Intro);
+    const afterT0 = engine.snapshot(no);
+    frames.push({
+      atMs: scenario.startMs,
+      equity: afterT0.equity,
+      openProfit: afterT0.openProfit,
+      cash: afterT0.cash,
+      positions: afterT0.positions,
+      events: t0Events,
+    });
+
+    // Step through remaining market tape [step 1 .. N-1]
+    for (const step of scenario.steps.slice(1)) {
+      engine.feedStep(step);
+      engine.tick();
+      if (engine.needsFundingSettlement(no)) await engine.settleFunding();
+      const events = collectNewEvents(step.atMs);
+      const snap = engine.snapshot(no);
+      frames.push({
+        atMs: step.atMs,
+        equity: snap.equity,
+        openProfit: snap.openProfit,
+        cash: snap.cash,
+        positions: snap.positions,
+        events,
+      });
+    }
+
+    const endSnap = engine.snapshot(no);
+    const allFills = store.fills(no, 0);
+    const allFundings = store.fundings(no, 0);
+    const liqPartIds = new Set(store.liquidations(no, 0).flatMap((l) => l.parts.map((p) => p.partId)));
+
+    let nonLiqRealised = ZERO;
+    let liqRealised = ZERO;
+    let feesTotal = ZERO;
+    for (const f of allFills) {
+      const settled = f.settledPnl ?? f.realisedPnl ?? ZERO;
+      const totalFee = add(f.venueFee, f.builderFee);
+      feesTotal = sub(feesTotal, totalFee);
+      if (liqPartIds.has(f.fillId)) liqRealised = add(liqRealised, settled);
+      else nonLiqRealised = add(nonLiqRealised, settled);
+    }
+    const fundingTotal = allFundings.reduce((sum, fn) => add(sum, fn.amount), ZERO);
+    // Exact forfeit + isolated covered = (endBooked - startBooked) - (nonLiqRealised + liqRealised + feesTotal + fundingTotal).
+    const bookedDelta = sub(endSnap.booked, startSnap.booked);
+    const accountedBooked = add(add(nonLiqRealised, liqRealised), add(feesTotal, fundingTotal));
+    const forfeitAndCovered = sub(bookedDelta, accountedBooked);
+
+    const pricePnl = add(nonLiqRealised, sub(endSnap.openProfit, startSnap.openProfit));
+    const liquidationPnl = add(liqRealised, forfeitAndCovered);
+    const change = sub(endSnap.equity, startSnap.equity);
+
+    const breakdown: ReplayBreakdown = { pricePnl, liquidationPnl, feesTotal, fundingTotal };
+    const checksum = add(add(breakdown.pricePnl, breakdown.liquidationPnl), add(breakdown.feesTotal, breakdown.fundingTotal));
+    if (checksum !== change) {
+      throw new Error(`replay accounting mismatch: breakdown ${formatAmount(checksum)} !== change ${formatAmount(change)}`);
+    }
+
+    return {
+      label,
+      refused,
+      startEquity: startSnap.equity,
+      endEquity: endSnap.equity,
+      change,
+      breakdown,
+      endPositions: endSnap.positions,
+      events: allEvents,
+      frames,
+    };
+  } finally {
+    store.close();
+  }
+}
+
+function priceDetail(baseline: ReplayFutureOutcome, changed: ReplayFutureOutcome): string {
+  const cStop = changed.events.find((e) => e.what === 'stop');
+  if (cStop && cStop.price !== null) return `Your stop filled at $${fmtPx(cStop.price)} instead of riding the rest of the move`;
+  const cTarget = changed.events.find((e) => e.what === 'target');
+  if (cTarget && cTarget.price !== null) return `Your target filled at $${fmtPx(cTarget.price)}`;
+  const cFill = changed.events.find((e) => e.what === 'fill');
+  if (cFill) return `${cFill.words} changed your exposure for the remaining minutes`;
+  if (baseline.events.some((e) => e.what === 'liquidation') && !changed.events.some((e) => e.what === 'liquidation'))
+    return 'Holding the surviving position through the rest of the window';
+  return 'Price movement across the ten-minute window';
+}
+
+function liquidationDetail(baseline: ReplayFutureOutcome, changed: ReplayFutureOutcome): string {
+  const bLiq = baseline.events.find((e) => e.what === 'liquidation');
+  const cLiq = changed.events.find((e) => e.what === 'liquidation');
+  if (bLiq && !cLiq) return `Avoided forced liquidation (${bLiq.words})`;
+  if (!bLiq && cLiq) return `Your decision led to forced liquidation (${cLiq.words})`;
+  if (bLiq && cLiq) return 'Difference between forced liquidations in the two versions';
+  return 'Liquidation impact';
+}
+
+/**
+ * Compares two isolated runs and builds the exact cent-reconciled receipt showing where every dollar
+ * of (changed.endEquity - baseline.endEquity) came from.
+ */
+export function buildReceipt(
+  baseline: ReplayFutureOutcome,
+  changed: ReplayFutureOutcome,
+): {
+  readonly difference: Amount;
+  readonly differenceCents: Amount;
+  readonly receipt: readonly ReplayReceiptLine[];
+  readonly identical: boolean;
+} {
+  const difference = sub(changed.endEquity, baseline.endEquity);
+  const differenceCents = sub(roundToCent(changed.endEquity), roundToCent(baseline.endEquity));
+
+  const priceDelta = sub(changed.breakdown.pricePnl, baseline.breakdown.pricePnl);
+  const liqDelta = sub(changed.breakdown.liquidationPnl, baseline.breakdown.liquidationPnl);
+  const feesDelta = sub(changed.breakdown.feesTotal, baseline.breakdown.feesTotal);
+  const fundingDelta = sub(changed.breakdown.fundingTotal, baseline.breakdown.fundingTotal);
+
+  const lines: ReplayReceiptLine[] = [];
+  if (priceDelta !== ZERO || (liqDelta === ZERO && feesDelta === ZERO && fundingDelta === ZERO)) {
+    lines.push({
+      key: 'price',
+      label: 'Price & exit',
+      detail: priceDelta === ZERO ? 'Identical exposure through the same prices' : priceDetail(baseline, changed),
+      amount: priceDelta,
+      cents: roundToCent(priceDelta),
+    });
+  }
+  if (liqDelta !== ZERO || baseline.breakdown.liquidationPnl !== ZERO || changed.breakdown.liquidationPnl !== ZERO) {
+    lines.push({
+      key: 'liquidation',
+      label: 'Liquidation',
+      detail: liquidationDetail(baseline, changed),
+      amount: liqDelta,
+      cents: roundToCent(liqDelta),
+    });
+  }
+  if (feesDelta !== ZERO || baseline.breakdown.feesTotal !== ZERO || changed.breakdown.feesTotal !== ZERO) {
+    lines.push({
+      key: 'fees',
+      label: 'Trading fees',
+      detail: `Do nothing $${fmtShort(abs(baseline.breakdown.feesTotal))} vs yours $${fmtShort(abs(changed.breakdown.feesTotal))}`,
+      amount: feesDelta,
+      cents: roundToCent(feesDelta),
+    });
+  }
+  if (fundingDelta !== ZERO || baseline.breakdown.fundingTotal !== ZERO || changed.breakdown.fundingTotal !== ZERO) {
+    lines.push({
+      key: 'funding',
+      label: 'Funding',
+      detail: 'Hourly funding payment difference',
+      amount: fundingDelta,
+      cents: roundToCent(fundingDelta),
+    });
+  }
+
+  // Exact cent reconciliation: if individual half-up cent lines differ from (cent(B) - cent(A)) by 1c due to sub-cent fractions,
+  // disclose it honestly as a dedicated sub-cent rounding row so displayed lines always add up to the exact cent without altering any real figure.
+  const sumCents = lines.reduce((sum, l) => add(sum, l.cents), ZERO);
+  const roundingCents = sub(differenceCents, sumCents);
+  if (roundingCents !== ZERO) {
+    lines.push({
+      key: 'rounding',
+      label: 'Sub-cent rounding',
+      detail: 'Half-cent fractions rounded to display cents',
+      amount: ZERO,
+      cents: roundingCents,
+    });
+  }
+
+  const exactSum = lines.reduce((sum, l) => add(sum, l.amount), ZERO);
+  if (exactSum !== difference) {
+    throw new Error(`receipt exact sum ${formatAmount(exactSum)} !== difference ${formatAmount(difference)}`);
+  }
+  const finalCentSum = lines.reduce((sum, l) => add(sum, l.cents), ZERO);
+  if (finalCentSum !== differenceCents) {
+    throw new Error(`receipt cent sum ${formatAmount(finalCentSum)} !== differenceCents ${formatAmount(differenceCents)}`);
+  }
+
+  const identical =
+    difference === ZERO &&
+    priceDelta === ZERO &&
+    liqDelta === ZERO &&
+    feesDelta === ZERO &&
+    fundingDelta === ZERO &&
+    baseline.events.length === changed.events.length &&
+    baseline.refused === changed.refused;
+
+  return { difference, differenceCents, receipt: lines, identical };
+}
+
+/**
+ * Runs both futures independently through the exact same market steps and clock.
+ * Two identical decisions ALWAYS yield identical receipts (difference === ZERO, identical === true).
+ */
+export async function runTwinFutures(
+  scenario: ReplayScenarioInternal,
+  decisionB: ReplayDecision,
+  decisionA: ReplayDecision = null,
+): Promise<ReplayRunResult> {
+  const baseline = await runSingleFuture(scenario, decisionA);
+  const changed = await runSingleFuture(scenario, decisionB);
+  const { difference, differenceCents, receipt, identical } = buildReceipt(baseline, changed);
+  const stepMarks: ReplayStepMarks[] = scenario.steps.map((s) => ({
+    atMs: s.atMs,
+    marks: s.quotes.map((q) => ({ symbol: q.symbol, markPrice: q.mark })),
+  }));
+  return {
+    scenarioId: scenario.id,
+    startMs: scenario.startMs,
+    endMs: scenario.endMs,
+    startEquity: baseline.startEquity,
+    revealedCandles: scenario.revealedCandles,
+    stepMarks,
+    baseline,
+    changed,
+    difference,
+    differenceCents,
+    receipt,
+    identical,
+    actualEvents: scenario.actualEvents,
+    gaps: scenario.gaps,
+  };
+}
