@@ -1,14 +1,16 @@
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
+import { useMargins } from '../margins';
 import { coverage } from '../protection';
-import { useRef, useEffect, useEffectEvent, useState } from 'react';
-import type { Dec, Draft, Market, Plug, Side, Size } from '../../../plug';
+import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
-export const asMeant = (d: Draft): Draft => (d.do === 'open' && !d.closesOnly && !d.cover ? { ...d, cover: 'as meant' } : d);
+export const asMeant = (d: Draft): Draft =>
+  ((d.do === 'open' && !d.closesOnly) || d.do === 'ladder') && !d.cover ? { ...d, cover: 'as meant' } : d;
 export const valid = (v: string) => isDec(v) && cmp(v, '0') > 0;
 export const times = (a: Dec, b: Dec) => mul(a, b, 'half-up');
 export const shifted = (m: Market, mark: Dec, factor: Dec) => {
@@ -17,6 +19,21 @@ export const shifted = (m: Market, mark: Dec, factor: Dec) => {
 };
 export function stopPrice(m: Market, mark: Dec, side: Side) {
   return shifted(m, mark, side === 'long' ? '0.98' : '1.02');
+}
+/** How many orders a ladder may have, as `Draft` says it, and how many it starts with. */
+export const RUNGS = { fewest: 2, most: 10, first: 3 } as const;
+/**
+ * Where a ladder starts: from one to three percent away from the price of now, on the side where every one of its orders waits. Where the mark lies so
+ * far off the book that this would fill at once, it is counted from the best price on our own side.
+ */
+export function bandOf(m: Market, side: Side, q: Pick<Quote, 'mark' | 'bid' | 'ask'> | undefined): { from: Dec; to: Dec } | null {
+  if (!q || !valid(q.mark)) return null;
+  const buys = side === 'long',
+    best = buys ? q.bid : q.ask,
+    near = (at: Dec) => shifted(m, at, buys ? '0.99' : '1.01');
+  const past = !!best && valid(best) && cmp(near(q.mark), best) === (buys ? 1 : -1),
+    at = past ? best : q.mark;
+  return { from: near(at), to: shifted(m, at, buys ? '0.97' : '1.03') };
 }
 export function suggested(free: Dec, m: Market) {
   const least = max('12', times(m.minValue, '1.2'));
@@ -94,22 +111,51 @@ export function usePlan(m: Market) {
     pos = usePosition(m.id);
   const [options] = useTicketOptions();
   const [side, sideTo] = useState<Side>(pos?.side ?? 'long'),
-    [kind, kindTo] = useState<'market' | 'limit'>(options.kind);
+    [kind, kinds] = useState<'market' | 'limit'>(options.kind);
   const [size, sizeTo] = useState<string | null>(null),
     [unit, unitTo] = useState<Size['in'] | 'percent'>('quote');
-  const [leverage, levTo] = useState<Dec | null>(null),
-    [limit, limitTo] = useState<Dec | null>(null);
+  const picked = useMargins(m.id);
+  const [limit, limitTo] = useState<Dec | null>(null);
   const [stop, stopTo] = useState<Dec | null>(null),
     [target, targetTo] = useState<Dec | null>(null);
   const [targetEnabled, enableTarget] = useState(!!pos && coverage(pos, 'target').full);
-  const [when, waitFor] = useState<string | null>(null);
+  const [when, triggers] = useState<string | null>(null);
   const [lasts, lastsFor] = useState<'rests' | 'maker only' | 'now or never' | 'time'>('rests');
   const [expiry, expires] = useState('');
   const until = Date.parse(expiry);
   const [protected0, protectTo] = useState<boolean | null>(null),
-    [reduce, reduceTo] = useState(false);
+    [reduce, reduces] = useState(false);
+  // Several orders across a price band, in the place of the one limit price. What was typed for it goes when it does.
+  const [laddered, ladders] = useState(false),
+    [from0, fromTo] = useState<Dec | null>(null),
+    [to0, toTo] = useState<Dec | null>(null),
+    [count, counts] = useState<number>(RUNGS.first),
+    /** Where its untouched ends stand: worked out when it is asked for, and forgotten with it. */
+    [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null);
+  const ladderTo = (on: boolean) => {
+    ladders(on);
+    fromTo(null);
+    toTo(null);
+    bandTo(null);
+    counts(RUNGS.first);
+    // All of its orders wait: a way to fill that it doesn't have never stands beside it.
+    if (on && lasts !== 'maker only') lastsFor('rests');
+  };
+  const reduceTo = (on: boolean) => {
+    reduces(on);
+    if (on) ladderTo(false);
+  };
+  const kindTo = (next: typeof kind) => {
+    kinds(next);
+    if (next !== 'limit') ladderTo(false);
+  };
+  const waitFor = (at: string | null) => {
+    triggers(at);
+    if (at != null) ladderTo(false);
+  };
   const takeOver = useEffectEvent(() => {
     if (events.limit?.market === m.id) {
+      ladderTo(false);
       kindTo('limit');
       limitTo(events.limit.price);
       if (events.limit.side) sideChange(events.limit.side);
@@ -117,8 +163,27 @@ export function usePlan(m: Market) {
       lastsFor('rests');
     }
   });
-  // A price that was pressed is taken over once.
-  useEffect(() => takeOver(), [events.limit, m.id]);
+  // Apply the price before paint so the ticket can focus Size before the next digit.
+  useLayoutEffect(() => takeOver(), [events.limit, m.id]);
+  // Reset any in-progress ticket draft when leaving the desk (including into hidden <Activity>) so returning starts fresh.
+  const resetDraft = useEffectEvent(() => {
+    sideTo(pos?.side ?? 'long');
+    kindTo(options.kind);
+    ladderTo(false);
+    sizeTo(null);
+    unitTo('quote');
+    limitTo(null);
+    stopTo(null);
+    targetTo(null);
+    enableTarget(!!pos && coverage(pos, 'target').full);
+    waitFor(null);
+    lastsFor('rests');
+    expires('');
+    protectTo(null);
+    reduceTo(false);
+    restTo(null);
+  });
+  useEffect(() => () => resetDraft(), []);
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');
@@ -135,7 +200,11 @@ export function usePlan(m: Market) {
       sizeTo(raw.slice(0, -1));
     } else sizeTo(raw);
   }
-  const lev = leverage ?? pos?.leverage ?? String(Math.min(Number(options.leverage), m.maxLeverage ?? 1));
+  // What is open keeps its margin and its leverage until a review of its own changes them.
+  const lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1));
+  const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
+    // Nobody picked one and none was read: then it isn't known, and the order names none.
+    mode = pos?.marginMode ?? (m.isolatedOnly ? 'isolated' : (picked.marginMode ?? setting?.marginMode ?? null));
   // An untouched limit starts on our side of the spread and stays there, so later prices don't move a field under the cursor. Only
   // when the other side is chosen, or the market came to it and it would fill at once, does it start again.
   const buy = reduce && pos ? pos.side === 'short' : side === 'long';
@@ -148,15 +217,35 @@ export function usePlan(m: Market) {
   useEffect(() => {
     if (start && q.is === 'known' && !waits0) restTo({ buy, price: start });
   }, [start, q.is, waits0, buy]);
-  const ref = kind === 'limit' ? (limit ?? (waits0 ? rest.price : start)) : mark;
-  const reference = when ?? ref;
+  /** The ladder is there only where every part of it is: no figure of it is ever used, or sent, while its fields aren't shown. */
+  const canLadder = m.kind === 'perp' && kind === 'limit' && when == null && !(reduce && pos),
+    ladder = laddered && canLadder;
+  // As the untouched limit: its two ends stand still under the cursor, and start again for the other side or once the market came to them.
+  const begins = ladder ? bandOf(m, side, quote) : null,
+    bandWaits = band?.side === side && !(other && (buy ? cmp(band.from, other) >= 0 : cmp(band.from, other) <= 0));
+  const beginFrom = begins?.from,
+    beginTo = begins?.to;
+  useEffect(() => {
+    if (beginFrom && beginTo && q.is === 'known' && !bandWaits) bandTo({ side, from: beginFrom, to: beginTo });
+  }, [beginFrom, beginTo, q.is, bandWaits, side]);
+  const between = bandWaits ? band : begins,
+    from = from0 ?? between?.from ?? '',
+    to = to0 ?? between?.to ?? '';
+  /** The end that the price meets first, and the one that it meets last. */
+  const ends = valid(from) && valid(to) ? (cmp(from, to) > 0 === buy ? { near: from, far: to } : { near: to, far: from }) : null;
+  const ref = ladder ? ends?.near : kind === 'limit' ? (limit ?? (waits0 ? rest.price : start)) : mark;
+  // A stop for all of its orders lies behind the last of them.
+  const reference = when ?? (ladder ? ends?.far : ref);
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
-  const protect = protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial'));
+  const protect =
+    protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all));
+  const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   const stopValue =
     stop ??
-    (theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null))) ??
+    // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
+    (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
     (reference && valid(reference) ? stopPrice(m, reference, side) : '');
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
@@ -174,6 +263,13 @@ export function usePlan(m: Market) {
       stopTo(null);
       targetTo(null);
       enableTarget(!!pos && pos.side === v && coverage(pos, 'target').full);
+      // What was typed for a purchase would sell at once: then both ends start again. Ends that can wait on the new side stay as they were typed.
+      const meets = v === 'long' ? quote?.ask : quote?.bid,
+        fills = (at: Dec | null) => !!at && !!meets && valid(at) && cmp(at, meets) !== (v === 'long' ? -1 : 1);
+      if (fills(from0) || fills(to0)) {
+        fromTo(null);
+        toTo(null);
+      }
     }
   };
   // An account may answer after the ticket stands: the first time it says what is open here, the ticket starts on that side, unless a hand was first.
@@ -206,7 +302,7 @@ export function usePlan(m: Market) {
       return;
     }
     // How much that is, the engine says: with the fee, the worst price and the stop in it. The dollars then stand still while the price moves.
-    const most = ref && valid(ref) ? p.preview(opens({ in: 'free', amount: s })).value : null;
+    const most = ref && valid(ref) ? p.preview(asks({ in: 'free', amount: s })).value : null;
     if (most) {
       unitTo('quote');
       sizeTo(round(most, 2, 'floor'));
@@ -218,25 +314,30 @@ export function usePlan(m: Market) {
   const selected = reduce && pos;
   useEffect(() => {
     if (reduce && !pos) {
-      reduceTo(false);
+      reduces(false);
       sizeTo('');
     }
   }, [reduce, pos]);
   const processed = useRef(events.accepted);
   useEffect(() => {
     const d = events.accepted;
-    if (d && d !== processed.current && (d.do === 'open' || d.do === 'close') && d.market === m.id) {
+    if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
       sizeTo('');
       limitTo(null);
       restTo(null);
       stopTo(null);
       targetTo(null);
-      waitFor(null);
+      triggers(null);
       lastsFor('rests');
       expires('');
-      reduceTo(false);
+      reduces(false);
       enableTarget(false);
-      kindTo(options.kind);
+      kinds(options.kind);
+      ladders(false);
+      fromTo(null);
+      toTo(null);
+      bandTo(null);
+      counts(RUNGS.first);
       unitTo('quote');
       protectTo(null);
       processed.current = d;
@@ -258,7 +359,9 @@ export function usePlan(m: Market) {
         : (selected || unit === 'percent') && cmp(sizeValue, '100') > 0
           ? 'Choose 0 to 100%'
           : !ref || !valid(ref)
-            ? 'Enter a valid price'
+            ? ladder
+              ? 'Enter both prices'
+              : 'Enter a valid price'
             : !selected && when != null && !valid(when)
               ? 'Enter a trigger price'
               : !selected && protect && !valid(stopValue)
@@ -269,7 +372,11 @@ export function usePlan(m: Market) {
                     ? 'Choose a future expiry'
                     : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
                       ? 'Size · Use steps of ' + m.sizeStep
-                      : ((kind === 'limit' ? stepProblem('Limit', ref) : null) ??
+                      : ((ladder
+                          ? (stepProblem('From', from) ?? stepProblem('To', to))
+                          : kind === 'limit'
+                            ? stepProblem('Limit', ref)
+                            : null) ??
                         (!selected
                           ? (stepProblem('Trigger', when) ??
                             (protect ? stepProblem('Stop', stopValue) : null) ??
@@ -278,22 +385,40 @@ export function usePlan(m: Market) {
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   const requested: Size =
     unit === 'percent' ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') } : { in: unit, amount: sizeValue };
+  const margin = { leverage: lev, ...(m.kind === 'perp' && mode ? { marginMode: mode } : {}) };
   const opens = (size: Size): Draft => ({
     ...order,
     do: 'open',
     side,
     size,
-    leverage: lev,
+    ...margin,
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
     stop: protect ? stopValue : 'none',
     target: targetValue || 'none',
     ...(protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
+  const asks = (size: Size): Draft =>
+    ladder
+      ? {
+          do: 'ladder',
+          market: m.id,
+          side,
+          size,
+          from,
+          to,
+          count,
+          ...margin,
+          lasts: lasts === 'maker only' ? 'maker only' : 'rests',
+          stop: protect ? stopValue : 'none',
+          target: targetValue || 'none',
+          ...(protected0 === false ? { cover: 'no' } : {}),
+        }
+      : opens(size);
   const draft: Draft | null = invalid
     ? null
     : selected
       ? { ...order, do: 'close', share: div(sizeValue, '100', 'half-up') }
-      : opens(requested);
+      : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   const waits = q.is !== 'known' ? 'Waiting for fresh prices' : account.is !== 'known' ? 'Waiting for account' : null;
   const barred = val(who)?.blocked;
@@ -322,6 +447,8 @@ export function usePlan(m: Market) {
   const warning = preview?.problems.find((i) => i.weight === 'warns')?.words;
   // The last permission can arrive between two prices. While the preview stops the ticket, recheck it on that answer too.
   useFeed(wrong && !blocked ? (p.previewChanges ?? NOT_YET) : NOT_YET);
+  // A personal limit or pause can take hold while the ticket is ready, without waiting for another price.
+  useFeed(!blocked ? (p.rest?.rules ?? NOT_YET) : NOT_YET);
   return {
     p,
     options,
@@ -340,11 +467,27 @@ export function usePlan(m: Market) {
     unit,
     unitTo,
     lev,
-    levTo,
+    /** The margin the next order uses, as it stands on the screen. Null: neither read nor picked. */
+    mode,
+    /** Picks the leverage and the margin in this market. They stay picked. */
+    pick: picked.pick,
+    /** How this market is set now. Null: not known. */
+    setting,
     limitTo,
     ref,
+    /** Several orders across a band, instead of one. */
+    ladder,
+    canLadder,
+    ladderTo,
+    from,
+    to,
+    // The end that stands there already is no wish of theirs: going through the field with Tab leaves it free to start again.
+    fromTo: (at: Dec) => fromTo(at === between?.from ? null : at),
+    toTo: (at: Dec) => toTo(at === between?.to ? null : at),
+    count,
+    countTo: (n: number) => counts(Math.max(RUNGS.fewest, Math.min(RUNGS.most, n))),
     /** Something stands in it that they typed or picked, and not only what is suggested. */
-    typed: !!(size || limit || stop || target),
+    typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
     sizeStep,
     sizeValue,
@@ -371,6 +514,8 @@ export function usePlan(m: Market) {
     draft,
     preview,
     issue,
+    /** Nothing else is in the way: only the order as it stands can't be placed. */
+    turnedDown: !blocked && !invalid && !!wrong,
     fits,
     warning,
     submit: () => {

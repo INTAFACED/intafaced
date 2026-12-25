@@ -20,6 +20,7 @@ export const PLACES = [
   'account',
   'help',
   'door',
+  'replay',
 ] as const;
 /** `deal` is one trade: an address, and no room somebody walks to. */
 export type Room = (typeof PLACES)[number] | 'deal';
@@ -51,4 +52,6 @@ export interface ProductProps {
   under?: boolean;
   /** Leads to where somebody signs in, in the way of whoever opened the product. Absent where nobody signs in. */
   enter?(): void;
+  /** Increments on sign-out or account switch so hidden sibling rooms in <Activity> unmount synchronously while an active sign-out finishes. */
+  scope?: number;
 }

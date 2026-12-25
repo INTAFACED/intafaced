@@ -261,6 +261,7 @@ it('an order that only closes says what it traded, not what it was sent for', as
   const sizes = { amount: parseAmount('0.01'), filled: parseAmount('0.01'), remaining: 0n, averagePrice: parseAmount('1583') };
   expect(await stopNow(), 'its trade is not listed yet, so it stays as the exchange lists it').toMatchObject({
     filled: parseAmount('0.02'),
+    fillUnverified: true,
     averagePrice: null,
   });
   listed = trades;
@@ -273,4 +274,30 @@ it('an order that only closes says what it traded, not what it was sent for', as
   expect((await reader.openOrders(account)).value).toMatchObject([
     { status: 'open', amount: parseAmount('0.0089'), filled: 0n, remaining: parseAmount('0.0089') },
   ]);
+});
+
+// Catches: a cut looks exactly like a partial fill in the order alone. A failed fill read must leave the open size usable without certifying a trade.
+it('keeps a reduction unverified until it can read the trades, then uses only what traded', async () => {
+  let available = false;
+  const reader = new HyperliquidWalletReads({
+    warn: () => {},
+    clock: () => new Date(1798132730000),
+    fetch: async (_input, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      const answers: Record<string, unknown> = {
+        meta: { universe: [] },
+        spotMeta: { universe: [], tokens: [] },
+        frontendOpenOrders: [cut],
+        userFillsByTime: available ? [{ ...trades[0], oid: cut.oid, sz: '0.001' }] : null,
+      };
+      return { ok: true, status: 200, text: async () => JSON.stringify(answers[type] ?? null) };
+    },
+  });
+  const open = async () => (await reader.openOrders(account)).value[0]!;
+  const remaining = parseAmount(cut.sz);
+  expect(await open()).toMatchObject({ fillUnverified: true, remaining });
+  available = true;
+  const actual = await open();
+  expect(actual).toMatchObject({ filled: parseAmount('0.001'), amount: parseAmount('0.0099'), remaining });
+  expect(actual).not.toHaveProperty('fillUnverified');
 });

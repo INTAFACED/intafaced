@@ -143,7 +143,6 @@ const BASE_PORTS = {
   agents: 14507,
   notify: 14510,
   support: 14512,
-  quant: 14515,
   tax: 14517,
   ops: 14519,
   protocol: 14520,

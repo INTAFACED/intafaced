@@ -151,7 +151,13 @@ describe('testVenueHandler stream checks and frozen-wire ETag 304', () => {
       reportedAt: now,
     }));
 
-    const url = await startHandler(testVenueHandler(sim));
+    const boot = async () => {
+      vi.resetModules();
+      const fresh = await import('./http-server.js');
+      return fresh.testVenueHandler(sim);
+    };
+    let handler = await boot();
+    const url = await startHandler((req, res) => handler(req, res));
     const ask = (ifNoneMatch?: string) =>
       fetch(`${url}/markets`, {
         method: 'POST',
@@ -184,5 +190,17 @@ describe('testVenueHandler stream checks and frozen-wire ETag 304', () => {
     expect(etag3).toMatch(/^"v\d+"$/);
     expect(etag3).not.toBe(etag1);
     expect(testVenueAnswerJson(Object.freeze({ ok: true }))).toBe('{"ok":true}');
+
+    // Catches: a fresh simulator reusing its predecessor's first tag for a different list (#18626).
+    // A replacement within one simulator cannot exercise a counter reset.
+    current = Object.freeze(firstList.slice(1));
+    handler = await boot();
+    const restarted = await ask(etag1!);
+    expect(restarted.status).toBe(200);
+    expect(decodeVenueWire<{ value: unknown[] }>(await restarted.json()).value).toHaveLength(firstList.length - 1);
+    const freshTag = restarted.headers.get('etag');
+    expect(freshTag).toMatch(/^"v\d+"$/);
+    expect(freshTag).not.toBe(etag1);
+    expect((await ask(freshTag!)).status).toBe(304);
   });
 });

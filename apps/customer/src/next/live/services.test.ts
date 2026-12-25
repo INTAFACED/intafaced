@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLiveMarketForTests } from '../../features/trade/venue/shared-read';
 import type { LiveChannel, LiveWatcher } from '../../features/trade/venue/live-market';
 import { pageSession } from '../../features/session/page-session';
-import { answered, describedBy, firstStep, listing, read, TIME_ALONE_MS, type Reading } from './services';
+import { answered, choice, describedBy, firstStep, listing, read, TIME_ALONE_MS, type Reading } from './services';
 import { derive, LOADING, type Answer, type Store } from './store';
 
 const failed = (retryAfterSeconds?: number): Reading<{ value: number }> => ({
@@ -279,5 +279,133 @@ describe('listing with live WS marks', () => {
       stopStep();
       setLiveMarketForTests(prevLive);
     }
+  });
+});
+
+describe('read handover linger across product/room transitions', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    pageSession.clear();
+  });
+
+  // Catches: Home -> Desk hide/mount dropping shared account/market reads 1 -> 0 -> 1 and forcing redundant HTTP re-fetches + "Checking your account…".
+  it('bridges an unsubscribe -> resubscribe handover within 350ms without dropping data or re-fetching, then closes idle subscriptions', async () => {
+    vi.useFakeTimers();
+    let loads = 0;
+    const one = read(
+      'test-handover-bridge',
+      () => {
+        loads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: loads, asOf: new Date().toISOString() } });
+      },
+      60_000,
+    );
+
+    const stopHome = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(1);
+    expect(one.read().data).toMatchObject({ value: 1 });
+
+    // Home unmounts/hides, Desk subscribes moments later inside the handover window.
+    stopHome();
+    await vi.advanceTimersByTimeAsync(50);
+    const stopDesk = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(loads).toBe(1);
+    expect(one.read().data).toMatchObject({ value: 1 });
+
+    // Once all watchers leave and nobody takes over, the upstream subscription closes after the handover window.
+    stopDesk();
+    await vi.advanceTimersByTimeAsync(400);
+    const stopLater = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(2);
+    stopLater();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  // Catches: lingering handover keeping a previous user's subscription open past sign-out or account switch.
+  it('flushes lingering handovers immediately on sign-out / account change', async () => {
+    vi.useFakeTimers();
+    pageSession.commit({
+      userId: '22222222-2222-4222-8222-222222222222',
+      accessToken: 'tok-a',
+      expiresAt: '2026-12-25T02:00:00.000Z',
+    });
+    let loads = 0;
+    const one = read(
+      'test-handover-signout',
+      () => {
+        loads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: loads, asOf: new Date().toISOString() } });
+      },
+      60_000,
+    );
+
+    const stop = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(1);
+    stop();
+
+    // Sign out immediately flushes the pending handover without waiting 350ms.
+    pageSession.clear();
+    const stopAfter = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(2);
+    stopAfter();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  // Catches: sign-out, account switch, or wallet choice change firing before React unsubscribes, causing the old account's
+  // 100ms read to linger for 350ms and poll under the new session's token.
+  it('tears down actively watched reads at 0 ms when userId or wallet choice changes before unsubscribe', async () => {
+    vi.useFakeTimers();
+    pageSession.commit({
+      userId: '33333333-3333-4333-8333-333333333333',
+      accessToken: 'tok-a',
+      expiresAt: '2026-12-25T02:00:00.000Z',
+    });
+    let loads = 0;
+    const one = read(
+      'test-handover-active-switch',
+      () => {
+        loads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: loads, asOf: new Date().toISOString() } });
+      },
+      100,
+    );
+
+    const stopA = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toBe(1);
+
+    // Account switches from A -> B while A's watcher is still mounted; then React detaches A's watcher.
+    pageSession.commit({
+      userId: '44444444-4444-4444-8444-444444444444',
+      accessToken: 'tok-b',
+      expiresAt: '2026-12-25T02:00:00.000Z',
+    });
+    stopA();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(loads).toBe(1);
+
+    // Switching selected wallet via `choice.set(...)` also tears down at 0 ms on unsubscribe.
+    let walletLoads = 0;
+    const walletRead = read(
+      'test-handover-wallet-choice',
+      () => {
+        walletLoads += 1;
+        return Promise.resolve({ ok: true as const, data: { value: walletLoads, asOf: new Date().toISOString() } });
+      },
+      100,
+    );
+    const stopW = walletRead.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(walletLoads).toBe(1);
+    choice.set('0x1111111111111111111111111111111111111111');
+    stopW();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(walletLoads).toBe(1);
+    choice.set(null);
   });
 });

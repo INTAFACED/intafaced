@@ -93,28 +93,32 @@ function told(m: Move): [string, string] {
   ];
 }
 
-/** Lays the lines again when a card changes its size or its place. */
+/** Lays the lines again when a card changes its size or its place. Deferred past Frame 1 since routes animate in after 300ms. */
 function useLines(box: React.RefObject<HTMLElement | null>): Lines | null {
   const [lines, set] = useState<Lines | null>(null);
   useOnLayout([], () => {
     const flow = box.current?.parentElement;
     if (!flow) return;
-    let was = '';
+    let was = '',
+      o: ResizeObserver | null = null;
     const read = (): void => {
-        const l = lay(flow),
-          now = JSON.stringify(l);
-        if (now !== was) {
-          was = now;
-          set(l);
-        }
-      },
+      const l = lay(flow),
+        now = JSON.stringify(l);
+      if (now !== was) {
+        was = now;
+        set(l);
+      }
+    };
+    const raf = requestAnimationFrame(() => {
       o = new ResizeObserver(read);
-    o.observe(flow);
-    for (const el of flow.querySelectorAll('.pane')) o.observe(el);
-    read();
-    flow.addEventListener('animationend', read);
+      o.observe(flow);
+      for (const el of flow.querySelectorAll('.pane')) o.observe(el);
+      read();
+      flow.addEventListener('animationend', read);
+    });
     return () => {
-      o.disconnect();
+      cancelAnimationFrame(raf);
+      o?.disconnect();
       flow.removeEventListener('animationend', read);
     };
   });

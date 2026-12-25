@@ -1,5 +1,4 @@
 export const VENUE_POLL_MS = 2_000;
-export const VENUE_IDLE_POLL_MS = 15_000;
 
 export const READ_STALE = 'trade.venue.read_stale';
 

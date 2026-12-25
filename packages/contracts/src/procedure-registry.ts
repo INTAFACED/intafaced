@@ -137,26 +137,6 @@ import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
 import * as m_protocol_pq_account_procedures from './protocol-pq-account-procedures.js';
 import * as m_protocol_procedures from './protocol-procedures.js';
 import * as m_protocol_wallet_procedures from './protocol-wallet-procedures.js';
-import * as m_quant_alert_procedures from './quant-alert-procedures.js';
-import * as m_quant_approval_procedures from './quant-approval-procedures.js';
-import * as m_quant_backtest_procedures from './quant-backtest-procedures.js';
-import * as m_quant_health_procedures from './quant-health-procedures.js';
-import * as m_quant_lake_procedures from './quant-lake-procedures.js';
-import * as m_quant_library_procedures from './quant-library-procedures.js';
-import * as m_quant_limits_procedures from './quant-limits-procedures.js';
-import * as m_quant_live_procedures from './quant-live-procedures.js';
-import * as m_quant_ops_procedures from './quant-ops-procedures.js';
-import * as m_quant_paper_procedures from './quant-paper-procedures.js';
-import * as m_quant_preview_procedures from './quant-preview-procedures.js';
-import * as m_quant_quick_start_procedures from './quant-quick-start-procedures.js';
-import * as m_quant_quota_procedures from './quant-quota-procedures.js';
-import * as m_quant_sandbox_procedures from './quant-sandbox-procedures.js';
-import * as m_quant_strategy_settings_procedures from './quant-strategy-settings-procedures.js';
-import * as m_quant_studio_procedures from './quant-studio-procedures.js';
-import * as m_quant_studio_records from './quant-studio-records.js';
-import * as m_quant_team_procedures from './quant-team-procedures.js';
-import * as m_quant_template_procedures from './quant-template-procedures.js';
-import * as m_quant_tier_procedures from './quant-tier-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
@@ -1202,138 +1182,6 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
 ];
 
-const part_quant_alert_procedures: readonly ProcedureRecord[] = [
-  m_quant_alert_procedures.QUANT_ALERT_LIST,
-  m_quant_alert_procedures.QUANT_ALERT_CREATE,
-];
-
-const part_quant_approval_procedures: readonly ProcedureRecord[] = [
-  m_quant_approval_procedures.QUANT_APPROVAL_GET,
-  m_quant_approval_procedures.QUANT_APPROVAL_POLICY_SET,
-  m_quant_approval_procedures.QUANT_APPROVAL_REQUEST,
-  m_quant_approval_procedures.QUANT_APPROVAL_DECIDE,
-];
-
-const part_quant_backtest_procedures: readonly ProcedureRecord[] = [
-  m_quant_backtest_procedures.QUANT_BACKTEST_RUN,
-  m_quant_backtest_procedures.QUANT_BACKTEST_FEE,
-  m_quant_backtest_procedures.QUANT_BACKTEST_ACCOUNT_RULES,
-  m_quant_backtest_procedures.QUANT_BACKTEST_START,
-  m_quant_backtest_procedures.QUANT_BACKTEST_RESULT,
-  m_quant_backtest_procedures.QUANT_BACKTEST_MONTE_CARLO,
-  m_quant_backtest_procedures.QUANT_BACKTEST_HISTORY,
-  m_quant_backtest_procedures.QUANT_BACKTEST_RENAME,
-  m_quant_backtest_procedures.QUANT_BACKTEST_GET,
-  m_quant_backtest_procedures.QUANT_BACKTEST_REPORT,
-];
-
-const part_quant_health_procedures: readonly ProcedureRecord[] = [m_quant_health_procedures.QUANT_HEALTH];
-
-const part_quant_lake_procedures: readonly ProcedureRecord[] = [m_quant_lake_procedures.QUANT_LAKE_CATALOGUE];
-
-const part_quant_library_procedures: readonly ProcedureRecord[] = [
-  m_quant_library_procedures.QUANT_LIBRARY_OPTIONS,
-  m_quant_library_procedures.QUANT_LIBRARY_CHECK,
-  m_quant_library_procedures.QUANT_LIBRARY_PUBLISH,
-  m_quant_library_procedures.QUANT_LIBRARY_MINE,
-  m_quant_library_procedures.QUANT_LIBRARY_BROWSE,
-  m_quant_library_procedures.QUANT_LIBRARY_PREVIEW,
-  m_quant_library_procedures.QUANT_LIBRARY_GET,
-  m_quant_library_procedures.QUANT_LIBRARY_REQUEST,
-  m_quant_library_procedures.QUANT_LIBRARY_GRANT,
-  m_quant_library_procedures.QUANT_LIBRARY_REVOKE,
-  m_quant_library_procedures.QUANT_LIBRARY_CLONE,
-  m_quant_library_procedures.QUANT_LIBRARY_LINEAGE,
-  m_quant_library_procedures.QUANT_LIBRARY_REVIEW,
-];
-
-const part_quant_limits_procedures: readonly ProcedureRecord[] = [m_quant_limits_procedures.QUANT_LIMITS_GET];
-
-const part_quant_live_procedures: readonly ProcedureRecord[] = [
-  m_quant_live_procedures.QUANT_LIVE_CHECK,
-  m_quant_live_procedures.QUANT_LIVE_DEPLOY,
-];
-
-const part_quant_ops_procedures: readonly ProcedureRecord[] = [
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_QUEUE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_HIDE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_UNHIDE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_REMOVE,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_DISPUTE_OPEN,
-  m_quant_ops_procedures.QUANT_OPS_LIBRARY_DISPUTE_RESOLVE,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_PROFILE,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_SET,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_SANDBOX,
-  m_quant_ops_procedures.QUANT_OPS_QUOTA_ASSIGN,
-  m_quant_ops_procedures.QUANT_OPS_SANDBOX_CORPUS,
-  m_quant_ops_procedures.QUANT_OPS_LIFECYCLE_AUDIT,
-];
-
-const part_quant_paper_procedures: readonly ProcedureRecord[] = [
-  m_quant_paper_procedures.QUANT_PAPER_START,
-  m_quant_paper_procedures.QUANT_PAPER_STOP,
-  m_quant_paper_procedures.QUANT_PAPER_LIST,
-  m_quant_paper_procedures.QUANT_PAPER_GET,
-];
-
-const part_quant_preview_procedures: readonly ProcedureRecord[] = [m_quant_preview_procedures.QUANT_PREVIEW_ACT];
-
-const part_quant_quick_start_procedures: readonly ProcedureRecord[] = [m_quant_quick_start_procedures.QUANT_QUICK_START];
-
-const part_quant_quota_procedures: readonly ProcedureRecord[] = [m_quant_quota_procedures.QUANT_QUOTA_GET];
-
-const part_quant_sandbox_procedures: readonly ProcedureRecord[] = [
-  m_quant_sandbox_procedures.QUANT_SANDBOX_CAPABILITIES,
-  m_quant_sandbox_procedures.QUANT_SANDBOX_RUN,
-];
-
-const part_quant_strategy_settings_procedures: readonly ProcedureRecord[] = [
-  m_quant_strategy_settings_procedures.QUANT_RISK_GET,
-  m_quant_strategy_settings_procedures.QUANT_RISK_SET,
-  m_quant_strategy_settings_procedures.QUANT_RISK_TRADING,
-  m_quant_strategy_settings_procedures.QUANT_NOTIFY_GET,
-  m_quant_strategy_settings_procedures.QUANT_NOTIFY_SET,
-  m_quant_strategy_settings_procedures.QUANT_LIFECYCLE_GET,
-  m_quant_strategy_settings_procedures.QUANT_LIFECYCLE_PROMOTE,
-];
-
-const part_quant_studio_procedures: readonly ProcedureRecord[] = [
-  m_quant_studio_procedures.QUANT_STUDIO_LIST,
-  m_quant_studio_procedures.QUANT_STUDIO_GET,
-  m_quant_studio_procedures.QUANT_STUDIO_SAVE,
-  m_quant_studio_procedures.QUANT_STUDIO_UPDATE,
-  m_quant_studio_procedures.QUANT_STUDIO_COMPILE,
-  m_quant_studio_procedures.QUANT_STUDIO_DELETE,
-  m_quant_studio_procedures.QUANT_STUDIO_DIFF,
-  m_quant_studio_procedures.QUANT_STUDIO_ORGANISE,
-  m_quant_studio_procedures.QUANT_STUDIO_RESTORE,
-  m_quant_studio_procedures.QUANT_STUDIO_LIST_DELETED,
-];
-
-const part_quant_studio_records: readonly ProcedureRecord[] = [m_quant_studio_records.QUANT_STUDIO_OPERATOR_LIST];
-
-const part_quant_team_procedures: readonly ProcedureRecord[] = [
-  m_quant_team_procedures.QUANT_TEAM_GET,
-  m_quant_team_procedures.QUANT_TEAM_SET,
-  m_quant_team_procedures.QUANT_TEAM_REMOVE,
-  m_quant_team_procedures.QUANT_TEAM_GRANT,
-  m_quant_team_procedures.QUANT_TEAM_SHARED,
-  m_quant_team_procedures.QUANT_TEAM_OPEN,
-  m_quant_team_procedures.QUANT_TEAM_SAVE,
-  m_quant_team_procedures.QUANT_TEAM_LOCK,
-  m_quant_team_procedures.QUANT_TEAM_UNLOCK,
-  m_quant_team_procedures.QUANT_TEAM_PAPER_RUNS,
-  m_quant_team_procedures.QUANT_TEAM_ORDER,
-  m_quant_team_procedures.QUANT_TEAM_STOP,
-];
-
-const part_quant_template_procedures: readonly ProcedureRecord[] = [
-  m_quant_template_procedures.QUANT_TEMPLATE_LIST,
-  m_quant_template_procedures.QUANT_TEMPLATE_GET,
-];
-
-const part_quant_tier_procedures: readonly ProcedureRecord[] = [m_quant_tier_procedures.QUANT_TIER_LIST];
-
 const part_support_account_freeze: readonly ProcedureRecord[] = [
   m_support_account_freeze.IDENTITY_SUPPORT_ACCOUNT_FREEZE,
   m_support_account_freeze.IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS,
@@ -1814,26 +1662,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_wallet_procedures,
-  ...part_quant_alert_procedures,
-  ...part_quant_approval_procedures,
-  ...part_quant_backtest_procedures,
-  ...part_quant_health_procedures,
-  ...part_quant_lake_procedures,
-  ...part_quant_library_procedures,
-  ...part_quant_limits_procedures,
-  ...part_quant_live_procedures,
-  ...part_quant_ops_procedures,
-  ...part_quant_paper_procedures,
-  ...part_quant_preview_procedures,
-  ...part_quant_quick_start_procedures,
-  ...part_quant_quota_procedures,
-  ...part_quant_sandbox_procedures,
-  ...part_quant_strategy_settings_procedures,
-  ...part_quant_studio_procedures,
-  ...part_quant_studio_records,
-  ...part_quant_team_procedures,
-  ...part_quant_template_procedures,
-  ...part_quant_tier_procedures,
   ...part_support_account_freeze,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,

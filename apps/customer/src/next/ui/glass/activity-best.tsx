@@ -28,16 +28,14 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     zero = Math.max(0, Y(0));
   const d = vs.map((v, i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0)} ${Y(v).toFixed(1)}`)).join(''),
     picked = days.findIndex((x) => x.at === look.span?.from && look.span.to - look.span.from < 100_000_000),
-    i = at ?? (picked >= 0 ? picked : null),
+    pointed = days.findIndex((x) => x.at === at),
+    i = pointed >= 0 ? pointed : picked >= 0 ? picked : null,
     on = i === null ? null : days[i]!;
-  const find = (e: { clientX: number; currentTarget: Element }): number =>
-    Math.max(
-      0,
-      Math.min(
-        days.length - 1,
-        Math.ceil(((e.clientX - e.currentTarget.getBoundingClientRect().left - 3) / (w - 6)) * (vs.length - 1)) - 1,
-      ),
-    );
+  const find = (e: { clientX: number; currentTarget: Element }): number => {
+    const { left, width } = e.currentTarget.getBoundingClientRect(),
+      n = Math.ceil(((e.clientX - left - 3) / Math.max(1, width - 6)) * days.length) - 1;
+    return Math.max(0, Math.min(days.length - 1, n));
+  };
   // The name of the day goes to the corner beside its mark where the line leaves it room.
   const tip = (): CSSProperties => {
     const x = X(i! + 1),
@@ -59,8 +57,9 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     return best;
   };
   const rest = (n: number, now?: boolean): void => {
-      stand(n);
-      lamp.light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) }, now);
+      const day = days[n]!.at;
+      stand(day);
+      lamp.light({ key: 'day', ids: new Set((trades.get(keyDay(day)) ?? []).map((t) => t.id)) }, now);
     },
     told = on ?? days.at(-1);
   // The keyboard walks it day by day, and Enter does what a press does.
@@ -104,7 +103,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
       }}
       onPointerMove={(e) => {
         const n = find(e);
-        if (n !== at) rest(n);
+        if (n !== pointed) rest(n);
       }}
       onPointerLeave={() => {
         stand(null);
@@ -112,7 +111,7 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
       }}
       onClick={(e) => put({ span: daySpan(days[find(e)]!.at), open: null })}
     >
-      {w && days.length ? (
+      {w ? (
         <>
           <svg width={w} height={h} aria-hidden>
             <defs>
@@ -244,7 +243,9 @@ export function Lead({
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
       </div>
-      {busy >= LINE || !days.length ? (
+      {!days.length ? (
+        <div className="a-course" aria-hidden />
+      ) : busy >= LINE ? (
         <Course days={days} trades={trades} />
       ) : (
         <Outcomes

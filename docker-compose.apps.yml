@@ -344,7 +344,6 @@ services:
       NOTIFY_URL: http://svc-notify:4015
       SUPPORT_URL: http://svc-support:4017
       TAX_URL: http://svc-tax:4020
-      QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
@@ -498,7 +497,6 @@ services:
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
       NOTIFY_URL: http://svc-notify:4015
-      QUANT_URL: http://svc-quant:4021
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
       # intafaced / intafaced.api). Host `.env` can pin token life for trade;
       # without these names the container keeps schema-only defaults.
@@ -1155,33 +1153,6 @@ services:
         condition: service_completed_successfully
       svc-ledger:
         condition: service_healthy
-
-  # Strategy sandbox (§29). Paper book, no ledger. Port 4021: 4020 held for tax.
-  svc-quant:
-    <<: *app
-    container_name: intafaced-svc-quant
-    command: ['node', 'services/svc-quant/dist/index.js']
-    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-quant.env', required: false }]
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-quant
-      HTTP_PORT: '4021'
-      TRADE_URL: http://svc-trade:4004
-      # Owner-published isolate ceilings. Blank = sandbox refuses quant.sandbox_max_ops_unset / quant.sandbox_max_source_unset.
-      SANDBOX_MAX_OPS: ${SANDBOX_MAX_OPS:-}
-      SANDBOX_MAX_SOURCE: ${SANDBOX_MAX_SOURCE:-}
-      # Paper-book fee in basis points. Blank = every paper order refuses quant.paper_fee_unset (never invented as zero).
-      QUANT_PAPER_FEE_BPS: ${QUANT_PAPER_FEE_BPS:-}
-      # Venue Vault trade-only pin. Blank = venue OMS refuses quant.venue_vault_unset.
-      QUANT_VENUE_VAULT: ${QUANT_VENUE_VAULT:-}
-      # Role svc_quant and schema quant come from postgres-init.
-      # migrate-all applies the drizzle files. Blank DATABASE_POOL_MAX (x-service-env)
-      # still refuses quant.database_pool_max_unset.
-      DATABASE_URL: postgres://svc_quant:${SVC_QUANT_DB_PASSWORD:-svc_quant}@postgres:5432/intafaced
-    expose: ['4021']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: *needs-schema
 
   # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
   # alerts, compliance cases and the console mode. Non-custodial.
