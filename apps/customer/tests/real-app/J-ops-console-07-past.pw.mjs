@@ -156,7 +156,7 @@ test('J-ops-console-07 #4 a past run reads our records at the instant minus the 
 
   // Between the two: the venue had reported, the partner had not. The partner's side reads "not reported" and the run is
   // UNSET, never a match; the venue's side carries its own report's as-of against our records as of the instant.
-  const early = await twoFounderRun(reportsId, { instant: secondText(between), margin: '0' });
+  const early = await twoFounderRun(reportsId, { instant: secondText(after), margin: '0' });
   expect(early).toMatch(/Run [0-9a-f-]{36}: UNSET\./);
   expect(early).toContain(`As of ${between.toISOString()}; balances read at ${between.toISOString()} (margin 0 s).`);
   expect(early).toContain(`Sources: ledger as of ${between.toISOString()};`);
