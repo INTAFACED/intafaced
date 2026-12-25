@@ -455,6 +455,23 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   expect(box.textContent).not.toContain('Protected now');
 });
 
+// Catches: "BTC long is open" with no word about its stop while the trade isn't in the list yet, as if the stop hadn't gone with it (25 Dec 2026).
+test('the stop that went out with a trade is said as being read until the trade is there', () => {
+  const markets = cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+    positions = cell<readonly Position[]>([]),
+    out = { result: 'accepted', filled: '2', price: '60', orders: ['0x1'], protected: true, left: { side: 'long', size: '2' } } as Outcome,
+    opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market', stop: '55' } as Draft;
+  show(opens, out, { records: cell<readonly OrderRecord[]>([]), markets, positions });
+  expect(box.textContent).toContain('SOL long is open');
+  expect(box.textContent).toContain('Protected nowbeing read');
+  const stop = partial<Exit>({ trigger: '55', covers: '1' });
+  act(() => positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2', stop, target: null, guardsRead: 'known' })]));
+  expect(box.textContent).toContain('Protected nowall of it, at 55');
+  expect(box.textContent).not.toContain('Protected nowbeing read');
+  show({ ...opens, stop: 'none' } as Draft, out, { records: cell<readonly OrderRecord[]>([]), markets, positions: cell([]) });
+  expect(box.textContent).not.toContain('Protected now');
+});
+
 // Catches: "The exchange is too slow right now" with "Allow stops" as the only button: a permission that is missing elsewhere mends nothing here.
 test('a refusal offers the order again, and a missing step only where nothing works without it', () => {
   const missing = (next: object) =>

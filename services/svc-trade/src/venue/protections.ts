@@ -1138,6 +1138,18 @@ export class VenueProtections implements AgentUse {
 
     const intent = last.stored.prepared.intent;
     const worst = intent.kind === 'place_order' ? intent.price : null;
+    if (worst !== null && (!market || !market.mark.known)) {
+      const now = this.deps.now();
+      const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
+      const held = await heldPositions(venue, account, row.createdAt);
+      if (positionEnded(row, held)) {
+        await this.deps.store.note(row.id, null, now);
+        await this.deps.store.move(row.id, 'firing', 'cancelled', now, { cancelReason: 'position_closed' });
+        return;
+      }
+      await this.deps.store.note(row.id, `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`, now);
+      return;
+    }
     const ranPast =
       worst !== null &&
       market?.mark.known === true &&
@@ -1226,11 +1238,11 @@ export class VenueProtections implements AgentUse {
       return;
     }
     if (!held || !market || !market.mark.known || (market.feed.known && market.feed.value.state === 'stale')) {
-      await this.deps.store.note(
-        row.id,
-        `our engine could not send the closing order while ${row.symbol} prices are unavailable; it tries again once prices return`,
-        now,
-      );
+      const note =
+        !market || !market.mark.known
+          ? `our engine could not read a mark price for ${row.symbol}; it tries again on every pass`
+          : `our engine could not send the closing order while ${row.symbol} prices are unavailable; it tries again once prices return`;
+      await this.deps.store.note(row.id, note, now);
       return;
     }
     const signedSize = held.signed.get(row.symbol) ?? ZERO;

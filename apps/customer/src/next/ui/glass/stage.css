@@ -23,7 +23,6 @@
 }
 @keyframes up {
   from {
-    opacity: 0;
     scale: 0.955;
     translate: -50% calc(-50% + 26px);
   }
