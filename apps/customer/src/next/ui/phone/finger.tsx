@@ -235,15 +235,28 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
         }
       }
     };
-    const ts = (e: TouchEvent): void => {
-        if (e.touches.length === 1) start(e.touches[0]!, e);
-        else rest();
+    // A second finger gives the whole gesture to the browser. Neither release is a price tap.
+    let touching = false;
+    const tc = (): void => {
+        touching = false;
+        rest();
+      },
+      ts = (e: TouchEvent): void => {
+        if (e.touches.length !== 1) return tc();
+        touching = true;
+        start(e.touches[0]!, e);
       },
       tm = (e: TouchEvent): void => {
-        if (e.touches[0]) go(e.touches[0], e);
+        if (!touching) return;
+        if (e.touches.length !== 1) return tc();
+        go(e.touches[0]!, e);
       },
-      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null),
-      tc = (): void => rest();
+      te = (e: TouchEvent): void => {
+        if (!touching) return;
+        if (e.touches.length) return tc();
+        touching = false;
+        stop(e.changedTouches[0] ?? null);
+      };
     let mouse = false;
     const md = (e: PointerEvent): void => {
         if (e.pointerType !== 'mouse') return;
