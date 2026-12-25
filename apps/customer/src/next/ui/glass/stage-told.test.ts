@@ -622,3 +622,17 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
   expect(carryHtml('0.00000024')).not.toContain('e-');
   expect(carryHtml('-9007199254740993')).toContain('+$9,007,199,254,740,993.00');
 });
+
+// Catches: seven trades going into leverage, but only six appearing, with their values truncated to whole dollars.
+it('accounts for every trade and person when an answer has room for six rows', () => {
+  const positions = Array.from({ length: 7 }, (_, i) =>
+      partial<Position>({ market: `TEST${i}-PERP`, value: '10.99', profit: '0', side: 'long', leverage: String(i + 1) }),
+    ),
+    people = positions.map(({ market }) => ({ id: market, opens: null, name: market, address: market, times: 1, lastSent: null })),
+    plug = { ...plugWith('1', {}), positions: live(positions), money: partial<Money>({ people: live(people), places: live([]) }) };
+  const lines = asked(plug, 'my leverage', false)?.lines;
+  expect(lines).toHaveLength(6);
+  expect(lines?.[0]).toMatchObject({ words: expect.stringContaining('$10.99'), text: '7×' });
+  expect(lines?.at(-1)).toMatchObject({ words: '2 more trades', text: '$21.98' });
+  expect(asked(plug, 'who did i pay', false)?.lines.at(-1)?.words).toBe('2 more people');
+});
