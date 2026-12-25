@@ -201,8 +201,11 @@ async function fetchAsset(urlPath, cookieHeader) {
 }
 
 async function createBetaContext(browser, profile, contactedHosts) {
+  const screenW = Math.max(profile.width, Math.round(1920 / (profile.deviceScaleFactor || 1)));
+  const screenH = Math.max(profile.height + 127, Math.round(1080 / (profile.deviceScaleFactor || 1)));
   const ctx = await browser.newContext({
     viewport: { width: profile.width, height: profile.height },
+    screen: { width: screenW, height: screenH },
     deviceScaleFactor: profile.deviceScaleFactor,
     locale: profile.locale,
     userAgent: WINDOWS_CHROME_UA,
@@ -937,7 +940,7 @@ async function serveSession(opts) {
             label: 'exchange_usdc_total',
             shown: String(shownEq),
             expected: String(usdc.total),
-            toleranceUnits: HALF_CENT_UNITS,
+            toleranceUnits: HALF_CENT_UNITS.toString(),
           });
         }
         if (departures.length > 0) {
@@ -1131,10 +1134,16 @@ async function serveSession(opts) {
           return;
         }
         if (req.url === '/finish') {
-          const out = await handleFinish(payload);
-          res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify(out));
-          void shutdown();
+          try {
+            const out = await handleFinish(payload);
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(out));
+          } catch (err) {
+            res.writeHead(500, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: scrubText(String(err?.message ?? err), hidden) }));
+          } finally {
+            void shutdown();
+          }
           return;
         }
         res.writeHead(404).end('not found');
