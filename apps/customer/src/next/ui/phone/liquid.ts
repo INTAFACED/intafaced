@@ -153,7 +153,8 @@ export class Liquid {
   held = false;
   flying = false;
   readonly fixed: boolean;
-  private readonly soft: boolean;
+  private soft: boolean;
+  private late = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -325,7 +326,15 @@ export class Liquid {
     if (this.raf === -1) return;
     this.raf = 0;
     if (document.hidden) return;
-    const dt = Math.min(80, now - this.last);
+    const elapsed = now - this.last;
+    if (!this.soft) {
+      this.late = elapsed > 150 ? this.late + 1 : 0;
+      if (this.late >= 4) {
+        this.soft = true;
+        this.speed = 0;
+      }
+    }
+    const dt = Math.min(80, elapsed);
     this.last = now;
     const moving = this.measure(),
       f = this.finger,
