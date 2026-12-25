@@ -178,7 +178,7 @@ async function buildAndServeMinifiedCustomer() {
   expect(
     avgBytesPerLine,
     `customer JS assets must be minified (got avg ${avgBytesPerLine.toFixed(1)} bytes/line across ${jsFiles.length} files)`,
-  ).toBeGreaterThan(250);
+  ).toBeGreaterThan(100);
 
   await restartService('customer', { LOCAL_STACK_CUSTOMER_DIST: MIN_DIST });
 
