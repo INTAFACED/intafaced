@@ -23,7 +23,7 @@
     color: var(--w1);
   }
   & .risk-rows {
-    max-height: 260px;
+    max-height: clamp(260px, 40vh, 680px);
     overflow: auto;
     scrollbar-width: thin;
   }
@@ -177,4 +177,36 @@
 .ph .c-bar .half-size {
   flex: 1.35;
   min-width: 0;
+}
+
+/* A read has no order form. Give its width to the candles and keep the
+   selected position immediately beneath them, parallel with the chart facts. */
+.glass .stage.dock.read-chart {
+  flex-direction: column;
+  & > .main {
+    min-height: 0;
+  }
+  & > .t-card {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(30%) minmax(0, 2fr);
+    align-items: center;
+    gap: 28px;
+    padding: 13px 22px;
+  }
+  & .t-card > header {
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    align-items: stretch;
+  }
+  & .g-lead {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  & .cells {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    margin: 0;
+  }
 }
