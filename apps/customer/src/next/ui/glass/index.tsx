@@ -96,10 +96,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
     });
   }, [scope, room]);
-  // Once a non-Home room is open, pre-mount sibling Desktop rooms inside hidden <Activity>
-  // (0 effects/subscriptions while hidden, 0 extra idle Home traffic/scripts) so their first click is instant.
+  // Once a main rail room (Markets, Money, Activity) is open, pre-mount sibling Desktop rooms inside hidden <Activity>
+  // (0 effects/subscriptions while hidden, 0 extra idle Home or Account/recovery traffic/DOM) so their first click is instant.
   useEffect(() => {
-    if (room === 'home' || room === 'replay' || under) return;
+    if (room === 'home' || room === 'replay' || room === 'account' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
     const who = plug.who.read();
     const signedIn = 'value' in who && who.value.as !== 'visitor';
