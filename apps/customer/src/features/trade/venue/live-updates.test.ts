@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AsOf, VenueMarket } from '../venue-api';
-import { LIVE_MARKS_REFRESH_MS, liveMarks } from './live-updates';
+import { LIVE_MARKS_REFRESH_MS, liveBook, liveMarks } from './live-updates';
 
 function market(symbol: string, mark: string | null, kind: 'perpetual' | 'spot' = 'perpetual'): VenueMarket {
   return {
@@ -167,5 +167,37 @@ describe('liveMarks', () => {
     expect(marksIn(btc('live'), '2026-12-25T00:00:59.000Z')).toEqual([null, '3201']);
     expect(marksIn(btc('stale'), '2026-12-25T00:01:30.000Z')).toEqual([null, '3200']);
     expect(marksIn(btc('live'), '2026-12-25T00:01:30.000Z')).toEqual(['95000', '3200']);
+  });
+});
+
+describe('liveBook.seed', () => {
+  it('bootstraps exact decimal depth from a non-empty WS book snapshot and refuses empty or unrelated frames', () => {
+    const live = liveBook('BTC-PERP', 2);
+    const t = Date.parse('2026-12-25T10:00:00.000Z');
+    const seeded = live.seed?.({
+      ch: 'book',
+      bids: [
+        ['59999.5', '1.25'],
+        ['59999', '2.5'],
+        ['59998', '5'],
+      ],
+      asks: [['60000.5', '0.75']],
+      at: t,
+    });
+    expect(seeded).toEqual({
+      asOf: '2026-12-25T10:00:00.000Z',
+      value: {
+        symbol: 'BTC-PERP',
+        bids: [
+          { price: '59999.5', amount: '1.25' },
+          { price: '59999', amount: '2.5' },
+        ],
+        asks: [{ price: '60000.5', amount: '0.75' }],
+      },
+    });
+    expect(Object.hasOwn(seeded ?? {}, 'venueId')).toBe(false);
+    expect(Object.hasOwn(seeded ?? {}, 'test')).toBe(false);
+    expect(live.seed?.({ ch: 'book', bids: [], asks: [], at: t })).toBeUndefined();
+    expect(live.seed?.({ ch: 'trades', prints: [], at: t })).toBeUndefined();
   });
 });

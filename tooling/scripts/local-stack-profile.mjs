@@ -1,9 +1,9 @@
 export const PROFILES = Object.freeze({
+  // The desk leaves tax and rail statements to the full stack (project-state decision PR #5314, project-state decision PR #5610).
   'launch-desk': Object.freeze([
     'ledger',
     'identity',
     'trade',
-    'pay',
     'bank',
     'ops',
     'notify',
@@ -11,12 +11,8 @@ export const PROFILES = Object.freeze({
     'indexer',
     'ws',
     'edge',
-    'rail-statements',
     'test-wallet-provider',
     'support',
-    'tax',
-    'p2p',
-    'quant',
     'customer',
     'invitation',
   ]),
@@ -47,7 +43,6 @@ const PROFILED = new Set([
   'ops',
   'notify',
   'agents',
-  'quant',
   'tax',
   'protocol',
   'indexer',

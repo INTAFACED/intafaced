@@ -641,10 +641,12 @@ function insideDir(baseDir, targetPath) {
 }
 
 /**
- * Starts a strictly offline loopback static HTTP server (`127.0.0.1:0`) for a dist folder.
+ * Creates an in-memory offline responder for a `distDir` so `replayTape` can fulfill
+ * same-origin navigations and assets through Playwright's CDP route handler without
+ * opening a loopback TCP socket (immune to Linux Chromium `net::ERR_NETWORK_CHANGED`).
  * Refuses to serve real-money builds (`data-money-mode="real"`).
  */
-export async function startOfflineStaticServer({ distDir }) {
+export function createOfflineStaticResponder({ distDir }) {
   const realDist = fs.realpathSync(path.resolve(distDir));
   const indexPath = path.join(realDist, 'index.html');
   if (!fs.existsSync(indexPath)) {
@@ -659,24 +661,22 @@ export async function startOfflineStaticServer({ distDir }) {
     : rawIndexHtml.replace(/<html(\b[^>]*)>/i, '<html$1 data-money-mode="test">');
   const indexBuf = Buffer.from(indexHtml, 'utf8');
 
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    const p = url.pathname;
-
+  function respond(pathname, method = 'GET') {
+    const p = pathname || '/';
     if (p.startsWith('/api/') || p.startsWith('/ws/') || p === '/api' || p === '/ws') {
-      const body = JSON.stringify({ error: 'offline_replay_no_upstream', path: p });
-      res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) });
-      res.end(body);
-      return;
+      const body = Buffer.from(JSON.stringify({ error: 'offline_replay_no_upstream', path: p }), 'utf8');
+      return {
+        status: 503,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': String(body.length) },
+        body: method === 'HEAD' ? Buffer.alloc(0) : body,
+      };
     }
 
     let decoded;
     try {
       decoded = decodeURIComponent(p);
     } catch {
-      res.writeHead(400);
-      res.end('bad request');
-      return;
+      return { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('bad request', 'utf8') };
     }
 
     const rel = path.normalize(decoded).replace(/^([/\\])+/, '');
@@ -686,29 +686,49 @@ export async function startOfflineStaticServer({ distDir }) {
         const realFile = fs.realpathSync(candidate);
         if (insideDir(realDist, realFile) && fs.statSync(realFile).isFile()) {
           const data = fs.readFileSync(realFile);
-          res.writeHead(200, {
-            'content-type': MIME[path.extname(realFile).toLowerCase()] ?? 'application/octet-stream',
-            'content-length': data.length,
-            'cache-control': 'no-store',
-          });
-          res.end(req.method === 'HEAD' ? undefined : data);
-          return;
+          return {
+            status: 200,
+            headers: {
+              'content-type': MIME[path.extname(realFile).toLowerCase()] ?? 'application/octet-stream',
+              'content-length': String(data.length),
+              'cache-control': 'no-store',
+            },
+            body: method === 'HEAD' ? Buffer.alloc(0) : data,
+          };
         }
       } catch {}
     }
 
     if (p.startsWith('/assets/')) {
-      res.writeHead(404);
-      res.end('not found');
-      return;
+      return { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: Buffer.from('not found', 'utf8') };
     }
 
-    res.writeHead(200, {
-      'content-type': 'text/html; charset=utf-8',
-      'content-length': indexBuf.length,
-      'cache-control': 'no-store',
-    });
-    res.end(req.method === 'HEAD' ? undefined : indexBuf);
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-length': String(indexBuf.length),
+        'cache-control': 'no-store',
+      },
+      body: method === 'HEAD' ? Buffer.alloc(0) : indexBuf,
+    };
+  }
+
+  return { respond };
+}
+
+/**
+ * Starts a strictly offline loopback static HTTP server (`127.0.0.1:0`) for a dist folder.
+ * Refuses to serve real-money builds (`data-money-mode="real"`).
+ */
+export async function startOfflineStaticServer({ distDir }) {
+  const { respond } = createOfflineStaticResponder({ distDir });
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const reply = respond(url.pathname, req.method);
+    res.writeHead(reply.status, reply.headers);
+    res.end(req.method === 'HEAD' ? undefined : reply.body);
   });
 
   await new Promise((resolve, reject) => {
@@ -990,7 +1010,7 @@ export async function replayTape({
     fs.mkdirSync(artifactsDir, { recursive: true, mode: 0o700 });
   }
 
-  const server = await startOfflineStaticServer({ distDir });
+  const { respond } = createOfflineStaticResponder({ distDir });
   let ownedBrowser = null;
   let context = null;
 
@@ -1009,7 +1029,7 @@ export async function replayTape({
     });
 
     const blockedExternalRequests = [];
-    const localOrigin = server.origin;
+    const localOrigin = 'http://127.0.0.1';
 
     await context.route('**/*', (route) => {
       const rawUrl = route.request().url();
@@ -1020,7 +1040,11 @@ export async function replayTape({
         blockedExternalRequests.push({ url: rawUrl, method: route.request().method(), reason: 'invalid_url' });
         return route.abort('blockedbyclient');
       }
-      if (parsed.origin === localOrigin || parsed.protocol === 'data:' || parsed.protocol === 'blob:' || parsed.protocol === 'about:') {
+      if (parsed.origin === localOrigin) {
+        const reply = respond(parsed.pathname, route.request().method());
+        return route.fulfill({ status: reply.status, headers: reply.headers, body: reply.body });
+      }
+      if (parsed.protocol === 'data:' || parsed.protocol === 'blob:' || parsed.protocol === 'about:') {
         return route.continue();
       }
       blockedExternalRequests.push({ url: rawUrl, method: route.request().method(), reason: 'external_origin' });
@@ -1271,7 +1295,6 @@ export async function replayTape({
         await ownedBrowser.close();
       } catch {}
     }
-    await server.close();
   }
 }
 

@@ -38,9 +38,10 @@ export default ({
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { DEFAULT_REGION: 'AA' } : {}),
     };
     for (const [k, service] of Object.entries(EDGE_UPSTREAMS)) env[k] = urlOf(service);
-    // svc-agents left the code (project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
-    // keep AGENTS_URL in EDGE_UPSTREAMS_OFF so /api/agents refuses cleanly as unwired while the route stays for kill-switch guards.
-    env.EDGE_UPSTREAMS_OFF = [...edgeUpstreamsOff(EDGE_UPSTREAMS), 'AGENTS_URL'].join(',');
+    // svc-p2p, svc-pay and svc-agents are retired (project-state decision PR #5314 / #5610, tag before-purge-2026-12-25);
+    // keep P2P_URL, PAY_URL and AGENTS_URL in EDGE_UPSTREAMS_OFF so they refuse as unwired in every APP_ENV.
+    const off = [...new Set(['P2P_URL', 'PAY_URL', 'AGENTS_URL', ...edgeUpstreamsOff(EDGE_UPSTREAMS)])];
+    if (off.length) env.EDGE_UPSTREAMS_OFF = off.join(',');
     return env;
   },
 });

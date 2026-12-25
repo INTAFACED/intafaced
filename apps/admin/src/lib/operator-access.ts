@@ -14,7 +14,6 @@ const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   tools: 'settings',
   ledger: 'ledger',
   'bank-ops': 'payments',
-  'p2p-ops': 'trading',
   tradeops: 'trading',
   'identity-ops': 'authentication',
 };

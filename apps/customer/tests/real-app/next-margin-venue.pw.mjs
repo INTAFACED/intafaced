@@ -4,7 +4,7 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
-import { answer, numbersIn, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, numbersIn, fillTicket, openToTrade, review, send, theTrade, windowsAway, ticketLeverage } from './next-front.mjs';
 
 const run = nextVenue('margin');
 const wait = { timeout: 30_000 };
@@ -34,7 +34,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     return positions[0];
   };
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2850' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const entry = theTrade(page);
   const first = await review(entry);
   expect(first.sends, first.words).toBe(true);

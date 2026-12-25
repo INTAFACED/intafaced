@@ -59,13 +59,6 @@ function testPayIn(chain) {
   };
 }
 
-function depositCustody(urlOf) {
-  const asked = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-  if (asked === undefined || asked === '') return { PAY_URL: urlOf('pay') };
-  if (asked === 'off') return {};
-  throw new Error(`LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "${asked}"; leave it unset for custody connected, or set it to off.`);
-}
-
 export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   rust: true,
@@ -77,7 +70,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
     TRADE_URL: urlOf('trade'),
-    ...depositCustody(urlOf),
     ...activityFault(),
     TRANSFER_BATCH_SIZE: '1',
     BANK_ACCOUNT_CURRENCIES: 'USDT,USDC,BTC,ETH',

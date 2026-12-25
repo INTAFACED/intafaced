@@ -38,7 +38,6 @@ const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   tools: () => import('@/app/(console)/tools/page'),
   support: () => import('@/app/(console)/support/page'),
   'bank-ops': () => import('@/app/(console)/bank-ops/page'),
-  'p2p-ops': () => import('@/app/(console)/p2p-ops/page'),
   tradeops: () => import('@/app/(console)/trade-ops/kill-switch/page'),
   'identity-ops': () => import('@/app/(console)/identity-ops/page'),
 } as never;

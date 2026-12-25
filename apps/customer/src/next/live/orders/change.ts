@@ -18,9 +18,9 @@ import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
 import { positionIn, type Facts } from './facts';
-import { exitsOf, isExit, kindOf } from './guards';
+import { exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
-import { cancelStep, CHANGED, first, newDraft, no, plan, same, unchanged, type Planned, type Step } from './plan';
+import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
 
@@ -62,8 +62,11 @@ export function planChange(draft: Change, f: Facts): Planned {
   const price = draft.price ?? order.price;
   const size = draft.size === undefined ? total : (dec(draft.size) ?? ZERO);
   if (size <= ZERO) return no('next.size_missing', 'Set a size above zero.');
-  if (size <= filled) return no('next.size_filled', `${shown(order.filled)} of it has filled already. Cancel the order to keep only that.`);
-  const left = str(sub(size, filled));
+  if (order.fillUnverified && size !== total)
+    return no('next.old_order_unsure', "How much of it was filled isn't known yet. You can change the price or cancel the order.");
+  if (!order.fillUnverified && size <= filled)
+    return no('next.size_filled', `${shown(order.filled)} of it has filled already. Cancel the order to keep only that.`);
+  const left = order.fillUnverified ? order.remaining : str(sub(size, filled));
   const samePrice = compare(dec(price) ?? ZERO, dec(order.price)!) === 0;
   if (samePrice && size === total) return no('next.no_change', 'That is how it already is.');
 
@@ -113,7 +116,7 @@ export function planChange(draft: Change, f: Facts): Planned {
       without: "The new order wasn't placed.",
       intent,
       together,
-      replaces: { id, filled: order.filled },
+      replaces: { id, filled: orderFill(order) },
     },
     // Only where a part fills while the old one is on its way out: the exchange drops the stop and the target of that part with it.
     ...legs.map(
@@ -136,7 +139,11 @@ export function planChange(draft: Change, f: Facts): Planned {
       preview: made,
       words: [
         change,
-        ...(filled > ZERO ? [`${shown(order.filled)} of it has filled already.`] : []),
+        ...(order.fillUnverified
+          ? [`${shown(order.remaining)} ${coin} remains. How much of it was filled isn't known yet.`]
+          : filled > ZERO
+            ? [`${shown(order.filled)} of it has filled already.`]
+            : []),
         ...(legs.length > 0
           ? [
               `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop' : 'target'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'come' : 'comes'} along.`,
@@ -160,11 +167,14 @@ export function planChange(draft: Change, f: Facts): Planned {
       again: (now) => {
         const there = orderIn(now, id);
         if (!there) return GONE;
-        if (compare(dec(there.filled) ?? ZERO, filled) !== 0)
+        if (order.fillUnverified !== there.fillUnverified || (order.fillUnverified && dec(order.remaining) !== dec(there.remaining)))
+          return CHANGED;
+        if (!order.fillUnverified && compare(dec(there.filled) ?? ZERO, filled) !== 0)
           return { refused: 'next.account_changed', words: 'Part of it has filled since your review. Nothing was sent. Review it again.' };
         const moved = compare(dec(there.price) ?? ZERO, dec(order.price)!) !== 0 || compare(dec(there.amount) ?? ZERO, total) !== 0;
         // An add still depends on the exits that covered it. An unrelated bid can move independently.
-        if (moved || (order.reduceOnly || isCoin(f) ? !same(positionIn(f), positionIn(now)) : !unchanged(f, now, true))) return CHANGED;
+        const [was, is] = [positionIn(f), positionIn(now)];
+        if (moved || (order.reduceOnly || isCoin(f) ? !same(was, is) : !unchanged(f, now, true) || !sameBehind(was, is))) return CHANGED;
         const later = planChange(draft, now);
         return later.ok ? null : later.refusal;
       },

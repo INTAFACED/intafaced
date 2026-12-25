@@ -35,10 +35,6 @@ services:
     environment:
       IDENTITY_OWNERSHIP_SECRET: ${IDENTITY_WS_AUTHORITY_SECRET:?set a distinct ws authority secret}
 
-  svc-pay:
-    environment:
-      IDENTITY_ADMISSION_SECRET: ${IDENTITY_PAY_ADMISSION_SECRET:?set a dedicated pay admission secret}
-
   svc-trade:
     environment:
       IDENTITY_ADMISSION_SECRET: ${IDENTITY_TRADE_ADMISSION_SECRET:?set a dedicated trade admission secret}

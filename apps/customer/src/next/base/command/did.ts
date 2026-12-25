@@ -1,5 +1,6 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
-import type { Draft, MarketId, Outcome, Plug } from '../../plug.ts';
+import type { Draft, MarketId, Order, Outcome, Plug } from '../../plug.ts';
+import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
@@ -8,6 +9,7 @@ export interface Did {
   undo: Undo | null;
   /** Why it can't be taken back, or not any more, when it is something else than an order that was filled. */ why?: string;
 }
+const unfilled = (filled: Order['filled']): boolean => typeof filled === 'string' && isZero(filled);
 const last = new WeakMap<Plug, Did>();
 export const did = (plug: Plug, d: Did): void => void last.set(plug, d);
 export const lastDid = (plug: Plug): Did | null => last.get(plug) ?? null;
@@ -85,7 +87,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
-    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || Number(o.filled)) return null;
+    if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || !unfilled(o.filled)) return null;
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -124,19 +126,35 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   }
   return null;
 }
-/** What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said before it went out. */
+/**
+ * What an order left behind can take it back: one that waits for its price is cancelled, as long as nothing of it was filled. Everything else as `undoOf` said
+ * before it went out. Of several orders some may fill and the others wait: then the ones that wait can still go.
+ */
 export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | null): Pick<Did, 'undo' | 'why'> {
-  const waits =
-      (d.do === 'open' || (d.do === 'close' && d.kind === 'limit')) && out.result === 'accepted' && !Number(out.filled) ? out.orders : [],
-    still = (): boolean => !!val(plug.orders.read())?.some((o) => waits.includes(o.id) && !Number(o.filled));
-  if (waits.length)
+  const rests = d.do === 'open' || (d.do === 'close' && d.kind === 'limit'),
+    left = out.result === 'accepted' && (d.do === 'ladder' || (rests && isZero(out.filled))) ? out.orders : [],
+    ids = new Set(left.map((id) => id.toLowerCase())),
+    /** Asked each time. An answer names the stops and targets that came along too, and one of those guards a trade once its order has filled: it is never taken back. */
+    waits = (): string[] =>
+      (val(plug.orders.read()) ?? [])
+        .filter((o) => ids.has(o.id.toLowerCase()) && o.role !== 'stop' && o.role !== 'target' && !o.waitsFor && unfilled(o.filled))
+        .map((o) => o.id);
+  if (left.length)
     return {
       undo: {
-        words: 'the order that waits',
-        do: { to: 'review', draft: { do: 'cancel', orders: waits, market: (d as { market: MarketId }).market } },
-        still,
+        words: d.do === 'ladder' ? 'the orders that wait' : 'the order that waits',
+        do: {
+          to: 'review',
+          get draft(): Draft {
+            return { do: 'cancel', orders: waits(), market: (d as { market: MarketId }).market };
+          },
+        },
+        still: () => waits().length > 0,
       },
-      why: 'The order was filled or cancelled, or it can’t be read right now.',
+      why:
+        d.do === 'ladder'
+          ? 'None of these orders waits any more, or they can’t be read right now.'
+          : 'The order was filled or cancelled, or it can’t be read right now.',
     };
   if (out.result === 'accepted' && out.parts?.some((x) => x.state !== 'done'))
     return { undo: null, why: 'Not every part of it is known to be done. Your positions and orders show what stands.' };

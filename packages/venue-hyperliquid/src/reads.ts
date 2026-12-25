@@ -1242,7 +1242,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: Hyperliquid makes an order that only closes smaller when the position is smaller than it, and goes on listing it with the size
    * it was sent with. A stop for 0.02 that closed the last 0.01 says 0.02, and a resting one that was cut without a trade looks partly filled
    * (its test network, 25 Dec 2026). What such an order traded is in its fills. They are read after the order, once for each new size, so
-   * they hold every trade the order counts. Where that can't be known the order stays as the venue lists it.
+   * they hold every trade the order counts. Until then, mark the venue's size difference as unverified.
    */
   private async sized(account: UserVenueAccount, read: readonly SizedAsSent[]): Promise<UserVenueOrder[]> {
     const keyOf = (order: UserVenueOrder) => `${order.venueOrderId}:${sub(order.amount, order.filled)}`;
@@ -1266,8 +1266,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
     }
     return read.map(({ order }) => {
-      const traded = order.reduceOnly && order.filled !== ZERO ? this.closedSizes.get(keyOf(order)) : undefined;
-      return traded ? withTraded(order, traded) : order;
+      if (!order.reduceOnly || order.filled === ZERO) return order;
+      const traded = this.closedSizes.get(keyOf(order));
+      return traded ? withTraded(order, traded) : { ...order, fillUnverified: true };
     });
   }
 
@@ -1480,11 +1481,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
   }
 
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+  async fills(
+    account: UserVenueAccount,
+    since: Date,
+    ...rest: [past?: boolean, opts?: { readonly fresh?: boolean }]
+  ): Promise<AsOf<readonly UserVenueFill[]>> {
     const user = this.user(account);
+    const how = rest[1]?.fresh === true ? { fresh: true } : {};
     // External: Hyperliquid's `userFillsByTime` omits TWAP slice executions; merge `userTwapSliceFillsByTime` here
     // so fill history and daily-loss position chains stay complete without adding weight to fillsSince() callers.
-    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since), this.twapSliceFillsSince(account, since)]);
+    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since, how), this.twapSliceFillsSince(account, since, how)]);
     const seen = new Map(regular);
     for (const [fillId, f] of twapSlices) if (!seen.has(fillId)) seen.set(fillId, f);
     const list: (UserVenueFill & { readonly tid: string })[] = [];

@@ -43,9 +43,9 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
   const withHealthcheck = Object.entries(config.services)
     .filter(([, d]) => d.healthcheck && !(d.profiles ?? []).some((p) => p !== 'beta'))
     .map(([n]) => n);
-  assert.ok(withHealthcheck.length >= 22, `only ${withHealthcheck.length} services with a healthcheck were read`);
+  assert.ok(withHealthcheck.length >= 19, `only ${withHealthcheck.length} services with a healthcheck were read`);
   assert.deepEqual([...probed].sort(), withHealthcheck.sort());
-  for (const s of ['svc-bank', 'svc-pay', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
+  for (const s of ['svc-bank', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {

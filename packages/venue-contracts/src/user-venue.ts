@@ -627,6 +627,8 @@ export interface UserVenueOrder {
   readonly price: Amount;
   readonly amount: Amount;
   readonly filled: Amount;
+  /** A reduction may include a cut by the venue. Only remaining is firm until the trades have been read. */
+  readonly fillUnverified?: true;
   readonly remaining: Amount;
   readonly averagePrice: Amount | null;
   readonly status: VenueOrderStatus;
@@ -1782,7 +1784,12 @@ export interface UserVenue {
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
   /** `past`: with the trades that came along when a public account was copied (`COPIED`). Only what a person reads asks for them. */
-  fills(account: UserVenueAccount, since: Date, past?: boolean): Promise<AsOf<readonly UserVenueFill[]>>;
+  fills(
+    account: UserVenueAccount,
+    since: Date,
+    past?: boolean,
+    opts?: { readonly fresh?: boolean },
+  ): Promise<AsOf<readonly UserVenueFill[]>>;
   positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>>;
   withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>>;
   /** `account` also reads the routes open to that account now (`fast`). */

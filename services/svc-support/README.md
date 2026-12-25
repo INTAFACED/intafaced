@@ -4,6 +4,8 @@ Support desk for `ops.support`: refunds are requests only, no ledger posts or ba
 
 ## API
 
+`src/callers.test.ts` checks public access and customer and desk permissions under project-state decision PR #5314.
+
 - `accountState` reads svc-identity per request, takes no `userId`, never a local projection; unreachable answers `unread`, never invented `active`. `INTERNAL_SERVICE_SECRET` is required to boot.
 - Every state change writes its `support.ticket_events` row in the same transaction; claims lock the ticket row first.
 - No SLA: `timingKind: score_not_promise`, `sla: false`; describing support timing to a user needs the owner's decision. No `amount` field anywhere; escalation citations are `{kind, ref, sha256 digest}`.

@@ -216,4 +216,15 @@ describe('hidden amounts', () => {
       .join('\n');
     for (const name of STAYS_OPEN) expect(code, name).toMatch(new RegExp(`["'\`](?:[^"'\`\\n]* )?${name}[ "'\`]`));
   });
+
+  // Catches: bill amounts and order-danger dollar/coin cuts leaking while "Hide my amounts" is turned on.
+  it('covers bill amounts and order-danger cuts while keeping market liquidation prices readable', () => {
+    expect(cover('$8,000.00')).toBe('$••••');
+    expect(cover('Leaves $3,667.48 too little for Rent on the 1st.')).toBe('Leaves $•••• too little for Rent on the 1st.');
+    expect(cover('Cut to $1,313.16')).toBe('Cut to $••••');
+    expect(cover('Cut to 0.02656 BTC')).toBe('Cut to •••• BTC');
+    expect(cover('Moves the liquidation of your SOL long to 58.20, 4.8% away.')).toBe(
+      'Moves the liquidation of your SOL long to 58.20, 4.8% away.',
+    );
+  });
 });

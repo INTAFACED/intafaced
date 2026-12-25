@@ -10,6 +10,19 @@ export interface Gathered {
 const dayOf = (t: number): string => new Date(t).toDateString(),
   hourOf = (t: number): string => String(Math.floor(t / 3_600_000));
 
+function hasCloseWithin(sortedAsc: readonly number[], at: number, windowMs: number): boolean {
+  let lo = 0,
+    hi = sortedAsc.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sortedAsc[mid]! < at) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo < sortedAsc.length && sortedAsc[lo]! - at < windowMs) return true;
+  if (lo > 0 && at - sortedAsc[lo - 1]! < windowMs) return true;
+  return false;
+}
+
 /**
  * The funding of a day is one line and the last of its day: paid every hour, it stood 24 times between what somebody did, and hid it.
  * Who asks for funding alone reads it hour by hour, or each payment. `more`: older lines aren't read yet. The last day may then lack some of its
@@ -18,7 +31,19 @@ const dayOf = (t: number): string => new Date(t).toDateString(),
 export function rowsOf(lines: readonly Line[], funding: 'day' | 'hour' | 'each', more = false): Gathered[] {
   const out: Gathered[] = [],
     span = funding === 'hour' ? hourOf : dayOf,
-    ends = lines.filter((l) => / closed/.test(l.words));
+    endsByMarket = new Map<string | null, number[]>();
+  if (funding === 'day') {
+    for (const l of lines) {
+      if (/ closed/.test(l.words)) {
+        const list = endsByMarket.get(l.market);
+        if (list) list.push(l.at);
+        else endsByMarket.set(l.market, [l.at]);
+      }
+    }
+    for (const list of endsByMarket.values()) {
+      if (list.length > 1) list.sort((a, b) => a - b);
+    }
+  }
   let paid: Line[] = [],
     at = '';
   const put = (): void => {
@@ -31,7 +56,10 @@ export function rowsOf(lines: readonly Line[], funding: 'day' | 'hour' | 'each',
     at = now;
     if (l.what !== 'funding' || funding === 'each') out.push({ key: l.id, at: l.at, of: [l] });
     // what came with the end of a trade belongs to that trade and stands in its story
-    else if (funding === 'hour' || !ends.some((e) => e.market === l.market && Math.abs(e.at - l.at) < 60_000)) paid.push(l);
+    else {
+      const ends = funding === 'day' ? endsByMarket.get(l.market) : undefined;
+      if (funding === 'hour' || !ends || !hasCloseWithin(ends, l.at, 60_000)) paid.push(l);
+    }
   }
   if (!more || funding !== 'day') put();
   return out;

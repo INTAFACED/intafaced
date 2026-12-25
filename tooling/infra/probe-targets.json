@@ -52,20 +52,8 @@
     "labels": { "service": "svc-ops", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-p2p:4007/health"],
-    "labels": { "service": "svc-p2p", "__param_module": "http_2xx" }
-  },
-  {
-    "targets": ["http://svc-pay:4006/health"],
-    "labels": { "service": "svc-pay", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-protocol:4012/health"],
     "labels": { "service": "svc-protocol", "__param_module": "http_2xx" }
-  },
-  {
-    "targets": ["http://svc-quant:4021/health"],
-    "labels": { "service": "svc-quant", "__param_module": "http_2xx" }
   },
   {
     "targets": ["http://svc-support:4017/health"],

@@ -123,7 +123,7 @@ const founderAuthority = createFounderAuthority({
 });
 const operatorAuthority = operatorAuthorityFrom(founderAuthority);
 const watermarkReader = createWatermarkReader({
-  urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL, pay: env.PAY_URL },
+  urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL },
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2sKey,
 });

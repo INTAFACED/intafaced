@@ -18,11 +18,6 @@ import {
   TRADE_ACCOUNT_CONTROLS_GET_STATE,
   TRADE_ACCOUNT_CONTROLS_HISTORY,
 } from '@intafaced/contracts/trade-account-controls-procedures';
-import {
-  PAY_ACCOUNT_CONTROLS_CHANGE,
-  PAY_ACCOUNT_CONTROLS_GET_STATE,
-  PAY_ACCOUNT_CONTROLS_HISTORY,
-} from '@intafaced/contracts/pay-account-controls-procedures';
 import { readAdminJson } from '@/lib/admin-json';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +25,6 @@ export const dynamic = 'force-dynamic';
 const READS = {
   identity: { getState: IDENTITY_ACCOUNT_CONTROLS_GET_STATE, history: IDENTITY_ACCOUNT_CONTROLS_HISTORY },
   trading: { getState: TRADE_ACCOUNT_CONTROLS_GET_STATE, history: TRADE_ACCOUNT_CONTROLS_HISTORY },
-  merchant: { getState: PAY_ACCOUNT_CONTROLS_GET_STATE, history: PAY_ACCOUNT_CONTROLS_HISTORY },
 } as const;
 function sameTarget(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -45,19 +39,20 @@ export async function GET(request: Request) {
     if ([...params.keys()].some((key) => !['area', 'id', 'history', 'limit'].includes(key)))
       throw new AdminSessionError('admin.accounts_input', 400);
     const area = params.get('area');
+    if (area !== 'identity' && area !== 'trading') throw new AdminSessionError('admin.accounts_input', 400);
     const id = params.get('id')?.toLowerCase();
-    const target = area === 'merchant' ? { area, merchantId: id } : { area, userId: id };
+    const target = { area, userId: id };
     const history = params.get('history') === 'true';
     let parsed: { data: { target: AccountControlTarget } };
     let data: unknown;
     if (history) {
       const asked = accountControlHistoryInputSchema.safeParse({ target, limit: Number(params.get('limit')) });
-      if (!asked.success) throw new AdminSessionError('admin.accounts_input', 400);
+      if (!asked.success || asked.data.target.area === 'merchant') throw new AdminSessionError('admin.accounts_input', 400);
       parsed = asked;
       data = await founderEdgeRecordCall(config, READS[asked.data.target.area].history, asked.data, session.accessToken);
     } else {
       const asked = accountControlLookupInputSchema.safeParse({ target });
-      if (!asked.success) throw new AdminSessionError('admin.accounts_input', 400);
+      if (!asked.success || asked.data.target.area === 'merchant') throw new AdminSessionError('admin.accounts_input', 400);
       parsed = asked;
       data = await founderEdgeRecordCall(config, READS[asked.data.target.area].getState, asked.data, session.accessToken);
     }
@@ -86,18 +81,13 @@ export async function POST(request: Request) {
   try {
     const { session, config } = await authorizeAdminRequest(request);
     const parsed = accountControlInputSchema.safeParse(await readAdminJson(request));
-    if (!parsed.success) throw new AdminSessionError('admin.accounts_input', 400);
+    if (!parsed.success || parsed.data.target.area === 'merchant') throw new AdminSessionError('admin.accounts_input', 400);
     parsed.data.requestId = parsed.data.requestId.toLowerCase();
-    if (parsed.data.target.area === 'merchant') parsed.data.target.merchantId = parsed.data.target.merchantId.toLowerCase();
-    else parsed.data.target.userId = parsed.data.target.userId.toLowerCase();
+    parsed.data.target.userId = parsed.data.target.userId.toLowerCase();
     const area = parsed.data.target.area;
     const data: unknown = await founderEdgeRecordCall(
       config,
-      area === 'trading'
-        ? TRADE_ACCOUNT_CONTROLS_CHANGE
-        : area === 'identity'
-          ? IDENTITY_ACCOUNT_CONTROLS_CHANGE
-          : PAY_ACCOUNT_CONTROLS_CHANGE,
+      area === 'trading' ? TRADE_ACCOUNT_CONTROLS_CHANGE : IDENTITY_ACCOUNT_CONTROLS_CHANGE,
       parsed.data,
       session.accessToken,
     );

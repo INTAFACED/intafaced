@@ -88,7 +88,6 @@ function given(posture) {
   const own = {
     'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge },
     'svc-ws': { IDENTITY_OWNERSHIP_SECRET: pair.ws },
-    'svc-pay': { IDENTITY_ADMISSION_SECRET: pair.pay },
     'svc-trade': { IDENTITY_ADMISSION_SECRET: pair.trade, TRADE_AGENT_KEY_SEED: secret(), TRADE_VIP_PROOF_KEY: secret() },
     'svc-identity': {
       IDENTITY_EDGE_AUTHORITY_SECRET: pair.edge,
