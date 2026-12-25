@@ -34,10 +34,10 @@ describe('SqlKeptMonthsStore on Postgres (trade.kept_months)', () => {
     const store = new SqlKeptMonthsStore(db!.sql);
     const mine = { userId: 'one', account: 'a' };
     const now = new Date('2026-12-05T00:00:00Z');
-    const other = month('2026-10', '100', '5.26', { from: OPENING.at });
+    const other = month(['2026-10', '100', '5.26'], { from: OPENING.at });
     const keep = (october: typeof OCTOBER, november: ReturnType<typeof month>) =>
       store.add(mine, OPENING, (stands) => goesOn(stands, [october, november], now));
-    const told = await Promise.all([keep(OCTOBER, month('2026-11', '105.25', '1')), keep(other, month('2026-11', '105.26', '1'))]);
+    const told = await Promise.all([keep(OCTOBER, month(['2026-11', '105.25', '1'])), keep(other, month(['2026-11', '105.26', '1']))]);
     expect(told[0]).toEqual(told[1]);
     expect(told[0]!.months.map((m) => m.id)).toEqual(['2026-10', '2026-11']);
     expect(told[0]!.months[1]!.start).toBe(told[0]!.months[0]!.end);

@@ -4,12 +4,12 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 export const OPENING = { at: '2026-10-03T09:12:00.000Z', value: '100', made: '0', prices: [] };
 
 /** A month that comes to its end: `gain` from trading and nothing else. */
-export function month(id: string, start: string, gain: string, over: Partial<KeptMonth> = {}): KeptMonth {
-  const [year, number] = id.split('-').map(Number);
+export function month([id, start, gain]: readonly [id: string, start: string, gain: string], over: Partial<KeptMonth> = {}): KeptMonth {
+  const begins = new Date(`${id}-01T00:00:00.000Z`);
   return {
     id,
-    from: new Date(Date.UTC(year!, number! - 1)).toISOString(),
-    to: new Date(Date.UTC(year!, number!)).toISOString(),
+    from: begins.toISOString(),
+    to: new Date(Date.UTC(begins.getUTCFullYear(), begins.getUTCMonth() + 1)).toISOString(),
     start,
     in: '0',
     out: '0',
@@ -26,4 +26,4 @@ export function month(id: string, start: string, gain: string, over: Partial<Kep
     ...over,
   };
 }
-export const OCTOBER = month('2026-10', '100', '5.25', { from: OPENING.at });
+export const OCTOBER = month(['2026-10', '100', '5.25'], { from: OPENING.at });

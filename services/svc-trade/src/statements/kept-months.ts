@@ -40,8 +40,8 @@ export class KeptMonthError extends Error {
 const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'corrected'] as const;
 /** Where a month ends: midnight UTC, for everybody. */
 const endOf = (id: string): number => {
-  const [year, month] = id.split('-').map(Number);
-  return Date.UTC(year!, month!);
+  const begins = new Date(`${id}-01T00:00:00.000Z`);
+  return Date.UTC(begins.getUTCFullYear(), begins.getUTCMonth() + 1);
 };
 
 /**
