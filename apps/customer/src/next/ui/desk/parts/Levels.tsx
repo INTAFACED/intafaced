@@ -40,8 +40,10 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     orders: readonly Order[] | undefined;
     p: Plan['p'];
     rows: LevelRow[];
+    first: LevelRow[];
   } | null>(null);
   let rows: LevelRow[];
+  let first: LevelRow[];
   if (
     rowsCache.current &&
     rowsCache.current.key === rowsKey &&
@@ -51,6 +53,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     rowsCache.current.p === t.p
   ) {
     rows = rowsCache.current.rows;
+    first = rowsCache.current.first;
   } else {
     const out: LevelRow[] = [];
     const seenKeys = new Map<string, number>();
@@ -104,12 +107,11 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         }
       }
     }
-    out.sort((a, b) => cmp(b.value, a.value));
-    rows = out;
-    rowsCache.current = { key: rowsKey, m, pos, orders: allOrders, p: t.p, rows };
+    // Compact tickets keep as many useful rows as they can show in full, ranked in priority insertion order before sorting by price.
+    first = out.filter((r) => r.profit != null);
+    rows = [...out].sort((a, b) => cmp(b.value, a.value));
+    rowsCache.current = { key: rowsKey, m, pos, orders: allOrders, p: t.p, rows, first };
   }
-  // Compact tickets keep as many useful rows as they can show in full.
-  const first = rows.filter((r) => r.profit != null);
   if (!rows.length || (readOnly && !first.length)) return null;
   return (
     <div
