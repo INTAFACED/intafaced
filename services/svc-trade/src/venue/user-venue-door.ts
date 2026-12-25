@@ -4067,19 +4067,17 @@ export class UserVenueDoor {
         if (settled?.definite) return { actionKey: key, outcome: settled, readBack: null };
       }
     }
-    if (row.signature && p.intent.kind === 'replace_order') {
-      const replaced = await this.replacementOnVenue(p.venueId, p.account, p.intent);
-      if (replaced === 'venue_down') {
-        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
-        return { actionKey: key, outcome, readBack: readBackOf(outcome) };
-      }
-      if (replaced) {
-        const outcome = await this.deps.store.recordOutcome(principal.userId, key, replaced, this.deps.now());
-        return { actionKey: key, outcome, readBack: readBackOf(outcome) };
-      }
-    }
     const group = row.signature && p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
-    const landed = group ? await this.entryAndExitsOnVenue(row, group) : null;
+    const landed =
+      row.signature && p.intent.kind === 'replace_order'
+        ? await this.replacementOnVenue(p.venueId, p.account, p.intent)
+        : group
+          ? await this.entryAndExitsOnVenue(row, group)
+          : null;
+    if (landed === 'venue_down') {
+      const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'connection_lost' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     if (landed === 'exits_settling') {
       const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
       return { actionKey: key, outcome, readBack: readBackOf(outcome) };
