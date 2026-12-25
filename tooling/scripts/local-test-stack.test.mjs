@@ -243,7 +243,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       'public keys only',
     );
     assert.throws(() => s2sEnv({ s2sKeys }, 'svc-trade', 'keypair'), /off or dual/);
-    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-agents/);
+    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-bank/);
     assert.equal(localTestServiceEnvs().find((d) => d.env.SERVICE_NAME === 'svc-trade').env.S2S_SIGNING_KID, 'svc-trade.local');
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_S2S;

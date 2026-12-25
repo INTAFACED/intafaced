@@ -4,41 +4,17 @@
 
 /// `(door, callers)`, in the gate's order.
 pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
-    ("post", &["svc-agents", "svc-trade"]),
-    ("postRecipe", &["svc-agents", "svc-trade"]),
-    (
-        "balance",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
-    (
-        "balances",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
-    (
-        "txByKey",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax", "svc-ops"],
-    ),
-    (
-        "txById",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
-    (
-        "history",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
-    (
-        "historyPage",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
+    ("post", &["svc-trade"]),
+    ("postRecipe", &["svc-trade"]),
+    ("balance", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("balances", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("txByKey", &["svc-trade", "svc-bank", "svc-tax", "svc-ops"]),
+    ("txById", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("history", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("historyPage", &["svc-trade", "svc-bank", "svc-tax"]),
     ("holdingsHistory", &["svc-bank"]),
-    (
-        "assetsList",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
-    (
-        "assetsGet",
-        &["svc-agents", "svc-trade", "svc-bank", "svc-tax"],
-    ),
+    ("assetsList", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("assetsGet", &["svc-trade", "svc-bank", "svc-tax"]),
     ("restoreWatermark", &["svc-ops"]),
     ("reconciliationEvaluations", &["svc-ops"]),
     ("transactionsExist", &["svc-ops"]),

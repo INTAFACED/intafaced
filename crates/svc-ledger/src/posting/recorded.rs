@@ -240,11 +240,7 @@ pub const CATALOG: [Row; 23] = [
 ];
 
 /// `LEDGER_POST_ALLOWLIST`: `(service, [(recipe, module)])`, in the gate's order.
-pub const ALLOWLIST: [(&str, &[(&str, &str)]); 7] = [
-    (
-        "svc-agents",
-        &[("chargeEarn", "agents"), ("chargeCollect", "agents")],
-    ),
+pub const ALLOWLIST: [(&str, &[(&str, &str)]); 6] = [
     ("svc-bank", &[]),
     ("svc-identity", &[]),
     ("svc-ops", &[]),

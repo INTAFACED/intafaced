@@ -95,9 +95,6 @@ fn money_calls_accept_valid_inputs_and_refuse_malformed_amounts_and_ids() {
     let test_partner_fund =
         r#"{"fundId":"fund-id-1234","assetId":"BTC","amount":"1.50"}"#.to_owned();
     let pay_yourself_rule = r#"{"weekday":"monday","cap":"1.50"}"#.to_owned();
-    let usage_payment = format!(
-        r#"{{"action":"collect","userId":"{uuid3}","assetId":"USDC","amount":"1.50","chargeKey":"agent.usage:run-1"}}"#
-    );
     let add_money_start = format!(
         r#"{{"requestId":"{uuid}","assetId":"USDT","amount":"10.00","method":"card","country":"US"}}"#
     );
@@ -179,13 +176,6 @@ fn money_calls_accept_valid_inputs_and_refuse_malformed_amounts_and_ids() {
             &pay_yourself_rule,
             "cap",
             None,
-            false,
-        ),
-        (
-            "POST /internal/agents/usage-payment",
-            &usage_payment,
-            "amount",
-            Some(("chargeKey", "wrong-prefix:1")),
             false,
         ),
         (

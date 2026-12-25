@@ -4013,7 +4013,6 @@
     "transfers.schedule": 420,
     "transfers.sent": 410,
     "transfers.toUser": 428,
-    "POST /internal/agents/usage-payment": 438,
     "ramps.partnerSend.quote": 454,
     "ramps.partnerSend.start": 455
   }

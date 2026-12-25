@@ -15,7 +15,6 @@ export const PROFILES = Object.freeze({
     'test-wallet-provider',
     'support',
     'tax',
-    'agents',
     'p2p',
     'quant',
     'customer',

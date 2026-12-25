@@ -6,7 +6,6 @@ pub mod record;
 pub mod router;
 pub mod switches;
 pub mod tool_door;
-pub mod usage_payment;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, OnceLock};

@@ -11,8 +11,6 @@ const HOST = CHAIN_HOST;
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROTOCOL_DIR = path.join(REPO, 'services', 'svc-protocol');
 export { CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath };
-export const NAVIGATOR_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/navigator`;
-const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
 const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
 export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
@@ -214,13 +212,7 @@ export async function serveChain(env = process.env, { standalone = false } = {})
 
   const relayServer = http.createServer((req, res) => {
     const at = new URL(req.url, `http://${HOST}`).pathname;
-    void (at === '/navigator'
-      ? navigatorSign(req, res)
-      : at === '/payin-deliver'
-        ? payinDeliver(req, res)
-        : at === '/pq-relay'
-          ? pqRelay(req, res)
-          : notFound(res));
+    void (at === '/payin-deliver' ? payinDeliver(req, res) : at === '/pq-relay' ? pqRelay(req, res) : notFound(res));
   });
 
   const closeHttp = (server) =>
@@ -362,46 +354,6 @@ async function pqRelay(req, res) {
     return answer(200, { hash: await anvilRpc('eth_sendTransaction', [{ from: record.feeRelayer, to, data }]) });
   } catch (err) {
     return answer(502, { error: `pq_relay.send_failed: ${err.message}` });
-  }
-}
-
-function navigatorSignerAddress() {
-  const file = path.join(REPO, 'tooling', 'profiles', 'test-owner-values', 'agents.json');
-  return JSON.parse(fs.readFileSync(file, 'utf8')).values.AGENTS_NAVIGATOR_ONCHAIN_SIGNER.value.toLowerCase();
-}
-
-async function navigatorSign(req, res) {
-  const answer = (status, body) => {
-    res.statusCode = status;
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(body));
-  };
-  if (req.method !== 'POST') return answer(404, { error: 'navigator.not_found: POST /navigator only' });
-  let raw = '';
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 64_000) return answer(413, { error: 'navigator.too_large' });
-  }
-  let call;
-  try {
-    call = JSON.parse(raw);
-  } catch {
-    return answer(400, { error: 'navigator.bad_json' });
-  }
-  if (call?.chainId !== TEST_CHAIN_ID) return answer(400, { error: 'navigator.wrong_chain: the TEST chain only' });
-  const signer = navigatorSignerAddress();
-  if (typeof call.from !== 'string' || call.from.toLowerCase() !== signer)
-    return answer(400, { error: "navigator.wrong_signer: only the Navigator's TEST session key sends" });
-  if (typeof call.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(call.to)) return answer(400, { error: 'navigator.bad_to' });
-  if (typeof call.data !== 'string' || !HEX.test(call.data) || !call.data.toLowerCase().startsWith(EXECUTE_WITH_SESSION_SELECTOR))
-    return answer(400, { error: 'navigator.wrong_call: only a smart account executeWithSession is sent' });
-  try {
-    await anvilRpc('anvil_impersonateAccount', [signer]);
-    await anvilRpc('anvil_setBalance', [signer, '0x56bc75e2d63100000']);
-    const hash = await anvilRpc('eth_sendTransaction', [{ from: signer, to: call.to, data: call.data, value: '0x0' }]);
-    return answer(200, { hash });
-  } catch (err) {
-    return answer(502, { error: `navigator.send_failed: ${err.message}` });
   }
 }
 
