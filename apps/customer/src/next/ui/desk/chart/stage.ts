@@ -3,6 +3,7 @@
  * tick changes (the last candle, the prices beside the chart), `over` what the pointer changes. One loop draws them all.
  */
 import type { Alert } from '../../../plug/markets.ts';
+import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
@@ -295,6 +296,13 @@ export class Stage implements Drawn {
     });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
+    for (const s of sheets)
+      this.ends.push(
+        onBlank(s, () => {
+          this.needMeasure = true;
+          this.redraw();
+        }),
+      );
     void document.fonts?.ready.then(() => {
       wordWidth.clear();
       this.gutterKey = '';

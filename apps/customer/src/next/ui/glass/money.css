@@ -472,6 +472,10 @@
   .money .v-coin .many {
     display: none;
   }
+  /* A worth is as wide as it is written, and the name takes the rest. */
+  .money .v-coin .n:not(.far) {
+    width: auto;
+  }
 }
 @container (min-width: 540px) {
   .money .v-coin .made {
