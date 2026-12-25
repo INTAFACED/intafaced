@@ -1,5 +1,5 @@
 import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { parseAmount } from '../../../../shared/money';
+import { parseAmount } from '@intafaced/money-math';
 import { exitOf } from './exit-figures';
 
 const ENDED_WITH_POSITION = new Set(['position_closed', 'linked']);

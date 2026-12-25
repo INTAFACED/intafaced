@@ -3,10 +3,12 @@ import { refusalCopy } from '../../../data/refusals';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
-import { clockTime, dayDate } from '../../../shared/time';
 import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
 import { nextDay } from '../rest/met';
+import { clock } from './names';
+
+export { clock, coinOf } from './names';
 
 export interface Refusal {
   readonly refused: string;
@@ -97,8 +99,6 @@ export const bothFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
 
 /** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
 export const MOVE_UNFINISHED = 'next.move_unfinished';
-
-export const coinOf = (market: string): string => market.replace(/-(?:PERP|USDC)$/, '').replace(/^[a-z0-9]+:/, '');
 
 /** Whether what trades there is a coin itself: every future of the exchange has "-PERP" at the end of its name. */
 export const tradesCoins = (market: string): boolean => !market.endsWith('-PERP');
@@ -202,13 +202,6 @@ export function notSent(result: ActionResult): Refusal | null {
     case 'unknown':
       return null;
   }
-}
-
-/** Reads on after "at", "since" and "until": the time alone when it was today, else "20:04 on 23 Dec". */
-export function clock(at: string | number): string {
-  if (Number.isNaN(new Date(at).getTime())) return 'later';
-  const day = dayDate(at);
-  return day === dayDate(Date.now()) ? clockTime(at) : `${clockTime(at)} on ${day}`;
 }
 
 const ENDED_BY: Record<VenueEndReason, string> = {

@@ -1,7 +1,9 @@
-import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { stopPastLiquidation, type Asked, type VenueOrder, type VenuePosition } from '../../../features/trade/plain';
-import { isLive } from '../../../features/trade/risk/hurt';
-import type { Fired, Guard, Order } from '../../plug';
+import type { Guard, Order } from '../../plug';
+import { closes, kindOf } from './fired-of';
+
+export { firedOf, kindOf } from './fired-of';
 
 export const orderFill = (order: VenueOrder): Order['filled'] => (order.fillUnverified ? { remaining: order.remaining } : order.filled);
 
@@ -15,11 +17,8 @@ export interface OwedExit {
   readonly unprotected: string;
 }
 
-const closes = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: VenueOrder) =>
-  o.symbol === position.symbol && o.reduceOnly && o.side === (position.side === 'long' ? 'sell' : 'buy');
 /** A stop or a target, also one whose entry hasn't filled. Every other order is one that rests: to get in or to get out. */
 export const isExit = (o: Pick<VenueOrder, 'reduceOnly' | 'trigger'>): boolean => o.reduceOnly && !!o.trigger;
-export const kindOf = (role: string): Guard['kind'] => (/stop/.test(role) ? 'stop' : 'target');
 /** The stop and the target that wait for this order to fill. */
 export const exitsOf = ({ orders }: { readonly orders: readonly VenueOrder[] }, id: string): VenueOrder[] =>
   orders.filter((o) => o.waitsForEntry && o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
@@ -57,24 +56,6 @@ export function guardsOf(
       rests: 'exchange',
     }));
   return [...resting, ...missing, ...unanswered];
-}
-
-/** The stops of a position that fired and still have a part to go. Null: none does, also once the exchange gave up on the rest. */
-export function firedOf(position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>, orders: readonly VenueOrder[]): Fired | null {
-  const all = orders.filter(
-    (o) => isLive(o) && closes(position, o) && o.trigger?.state === 'triggered' && kindOf(o.trigger.role) === 'stop',
-  );
-  if (all.length === 0) return null;
-  const size = dec(position.size) ?? ZERO;
-  const sum = (of: (o: VenueOrder) => Scaled) => all.reduce((n, o) => add(n, of(o)), ZERO);
-  // The exchange writes one for the whole position, whatever its size becomes, with size 0.
-  const asks = sum((o) => dec(o.remaining) || size);
-  const prices = new Set(all.map((o) => str(dec(o.trigger!.price) ?? ZERO)));
-  return {
-    trigger: prices.size === 1 ? [...prices][0]! : null,
-    done: all.some((o) => o.fillUnverified) ? null : str(sum((o) => dec(o.filled) ?? ZERO)),
-    left: str(asks < size ? asks : size),
-  };
 }
 
 /** What an exit closes needs no more of its order than this. */
