@@ -60,6 +60,8 @@ const answer: Preview = {
 let says: Partial<Preview> = {};
 /** The drafts that the exchange doesn't take. */
 let refuses: (draft: Draft) => boolean = () => false;
+/** How many tickets stand beside each other. */
+let copies = 1;
 const asked: Draft[] = [];
 const review = vi.fn();
 let root: Root;
@@ -67,6 +69,7 @@ beforeEach(() => {
   asked.length = 0;
   says = {};
   refuses = () => false;
+  copies = 1;
   review.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
@@ -120,7 +123,9 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
         <Engine.Provider value={plug}>
           <Shell.Provider value={{ ...shell, ...events } as never}>
             <TicketLink>
-              <Ticket m={market} />
+              {Array.from({ length: copies }, (_, i) => (
+                <Ticket key={i} m={market} />
+              ))}
             </TicketLink>
           </Shell.Provider>
         </Engine.Provider>,
@@ -136,8 +141,8 @@ const press = (words: string) =>
 const sizeIn = () => document.querySelector<HTMLButtonElement>('button[aria-label="Size in"]')!;
 const units = () => [...document.querySelectorAll<HTMLElement>('[data-unit-menu] [role=option]')];
 const unitNamed = (words: string) => units().find((one) => one.textContent === words)!;
-const pointer = (type: string, on: Element) =>
-  act(async () => void on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0 })));
+const pointer = (type: string, on: Element, button = 0) =>
+  act(async () => void on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button })));
 /** One press: down on the unit that stands, over to another one, and up there. Nothing is clicked. */
 async function slideTo(words: string) {
   await pointer('pointerdown', sizeIn());
@@ -437,6 +442,54 @@ test.each([
   expect(distances()).toEqual([]);
 });
 
+// Catches: distances of the stop that lie over the target, so that a press on the target moves the stop.
+test('the distances of the stop stand under both fields, and say whose they are', async () => {
+  await showTicket();
+  await press('+ Target');
+  await nextFrame();
+  const chips = () => document.querySelector('.exitChips')!;
+  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  await act(async () => priceField('Stop price').focus());
+  expect(chips().querySelector('small')!.textContent).toBe('Stop');
+  expect(distances()).toEqual(['−1%', '−2%', '−3%', '−5%']);
+  expect(priceField('Target price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(chips().previousElementSibling).toBe(priceField('Target price').closest('.exitFields > div'));
+  const stood = priceField('Stop price').value;
+  await pointer('pointerdown', priceField('Target price'));
+  await act(async () => priceField('Target price').focus());
+  await pointer('pointerup', priceField('Target price'));
+  await act(async () => priceField('Target price').click());
+  expect(document.activeElement).toBe(priceField('Target price'));
+  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  expect(priceField('Stop price').value).toBe(stood);
+  // With the target gone they stand under the stop, and none are left of a field that went.
+  await press('− Target');
+  expect(distances()).toEqual([]);
+  await act(async () => priceField('Stop price').focus());
+  expect(chips().previousElementSibling).toBe(priceField('Stop price').closest('.exitFields > div'));
+});
+
+// Catches: + Target in one ticket that puts the cursor in another, where the next key changes an order nobody looks at.
+test('+ Target goes to the target of its own ticket', async () => {
+  copies = 2;
+  await showTicket();
+  const tickets = [...document.querySelectorAll('.ticket')],
+    target = (i: number) => tickets[i]!.querySelector<HTMLInputElement>('[data-label="Target price"] input')!,
+    add = (i: number) =>
+      act(async () => [...tickets[i]!.querySelectorAll('button')].find((one) => one.textContent === '+ Target')!.click());
+  await add(0);
+  await nextFrame();
+  expect(document.activeElement).toBe(target(0));
+  const first = target(0).value;
+  await add(1);
+  await nextFrame();
+  expect(document.activeElement).toBe(target(1));
+  expect([target(1).selectionStart, target(1).selectionEnd]).toEqual([0, target(1).value.length]);
+  await typeIntoFocus('150');
+  expect(target(1).value).toBe('150');
+  expect(target(0).value).toBe(first);
+});
+
 // Catches: distances counted from the market where the order opens at another price.
 test('the distances count from the limit, and from the trigger where there is one', async () => {
   await showTicket();
@@ -513,8 +566,30 @@ test('a click leaves the units open for a second click, and a press elsewhere pu
   await pointer('pointerup', sizeIn());
   await pointer('pointerdown', unitNamed('X'));
   await pointer('pointerup', unitNamed('X'));
+  // Catches: a list that goes before the click, which then lands on Max under it. It answers the click itself.
+  expect(units()).toHaveLength(4);
+  expect(sizeIn().textContent).toBe('USDC');
+  await act(async () => unitNamed('X').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
   expect(sizeIn().textContent).toBe('X');
   expect(sizeIn().getAttribute('aria-expanded')).toBe('false');
+});
+
+// Catches: a right click that changes the unit and empties the amount.
+test('only the main button opens the units or chooses one', async () => {
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('321');
+  await pointer('pointerdown', sizeIn(), 2);
+  await pointer('pointerup', sizeIn(), 2);
+  expect(units()).toEqual([]);
+  await pointer('pointerdown', sizeIn());
+  await pointer('pointerup', unitNamed('X'), 2);
+  await pointer('pointerup', sizeIn());
+  await pointer('pointerdown', unitNamed('X'), 2);
+  await pointer('pointerup', unitNamed('X'), 2);
+  expect(units()).toHaveLength(4);
+  expect(sizeIn().textContent).toBe('USDC');
+  expect(box().value).toBe('321');
 });
 
 test('letting go beside the units, or on the one that stands, keeps the amount', async () => {

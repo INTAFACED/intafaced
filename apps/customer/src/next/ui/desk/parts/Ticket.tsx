@@ -136,43 +136,55 @@ const AWAY = [
   ['3', '1.03', '0.97'],
   ['5', '1.05', '0.95'],
 ] as const;
-/** The field of a stop or a target. Only while somebody is in it, its distances lie under it, over what stands there: nothing moves. */
-function ExitField({
+/** A stop or a target: its field, and what puts its price at a distance. */
+interface Exit {
+  name: 'Stop' | 'Target';
+  /** Whether it stands above the price. */ up: boolean;
+  set(price: string): void;
+  field: ReactNode;
+}
+/**
+ * The stop and the target under each other. Only while somebody is in one of them, its distances lie under the last one, over figures that
+ * are only read: nothing moves, and no press on one field lands on a distance of the other.
+ */
+function ExitFields({
   m,
-  name,
-  up,
   from,
-  set,
-  children,
+  exits,
 }: {
   m: Market;
-  name: string;
-  /** Whether it stands above the price. */ up: boolean;
-  /** The price it is counted from. */ from: string | null | undefined;
-  set: (price: string) => void;
-  children: ReactNode;
+  /** The price they are counted from. */ from: string | null | undefined;
+  exits: Exit[];
 }) {
-  const [here, be] = useState(false);
+  const [here, be] = useState<Exit['name'] | null>(null);
+  const exit = exits.find((one) => one.name === here);
+  // A field that goes while somebody is in it says nothing.
+  if (here && !exit) be(null);
+  if (!exits.length) return null;
   return (
     <div
-      className="exitField"
-      onFocus={() => be(true)}
+      className="exitFields"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) be(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) be(null);
       }}
     >
-      {children}
-      {here && from && valid(from) && (
-        <div className="chips exitChips" role="group" aria-label={name + ' by distance'}>
+      {exits.map((one) => (
+        <div key={one.name} onFocus={() => be(one.name)}>
+          {one.field}
+        </div>
+      ))}
+      {exit && from && valid(from) && (
+        <div className="chips exitChips" role="group" aria-label={exit.name + ' by distance'}>
+          <small>{exit.name}</small>
           {AWAY.map(([n, above, below]) => (
             <button
               type="button"
               key={n}
               // The field keeps the focus, or these would be gone before the click.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => set(shifted(m, from, up ? above : below))}
+              onClick={() => exit.set(shifted(m, from, exit.up ? above : below))}
             >
-              {(up ? '+' : '−') + n + '%'}
+              {(exit.up ? '+' : '−') + n + '%'}
             </button>
           ))}
         </div>
@@ -292,6 +304,22 @@ function OrderTicket({ m }: { m: Market }) {
   const rests = !selected && t.kind === 'limit' && t.when == null,
     // Post only has its tick. The list is there only for what the tick can't say.
     fills = rests && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
+  const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
+  const exits: Exit[] = [];
+  if (!selected && t.protect)
+    exits.push({
+      name: 'Stop',
+      up: side === 'short',
+      set: t.stopTo,
+      field: <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+    });
+  if (!selected && t.targetEnabled)
+    exits.push({
+      name: 'Target',
+      up: side === 'long',
+      set: t.targetTo,
+      field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
+    });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
@@ -336,7 +364,6 @@ function OrderTicket({ m }: { m: Market }) {
       window.removeEventListener('keydown', cancel, true);
     };
   }, [link, m.id, byRisk, picking, stopTo]);
-  const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
     t.when != null && !selected ? (
       'trigger order'
@@ -601,14 +628,17 @@ function OrderTicket({ m }: { m: Market }) {
           {!selected && m.kind === 'perp' && (
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
                 t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
-                // Its distances stand there at once, without a press on the field.
-                if (!t.targetEnabled)
-                  requestAnimationFrame(() =>
-                    document.querySelector<HTMLInputElement>('.ticket [data-label="Target price"] input')?.focus(),
-                  );
+                if (t.targetEnabled) return;
+                // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
+                const ticket = e.currentTarget.closest('.ticket');
+                requestAnimationFrame(() => {
+                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                  input?.focus();
+                  input?.select();
+                });
               }}
             >
               {t.targetEnabled ? '− Target' : '+ Target'}
@@ -626,16 +656,7 @@ function OrderTicket({ m }: { m: Market }) {
           )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        {!selected && t.protect && (
-          <ExitField m={m} name="Stop" up={side === 'short'} from={t.when ?? t.ref} set={t.stopTo}>
-            <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
-          </ExitField>
-        )}
-        {!selected && t.targetEnabled && (
-          <ExitField m={m} name="Target" up={side === 'long'} from={t.when ?? t.ref} set={t.targetTo}>
-            <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />
-          </ExitField>
-        )}
+        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>

@@ -928,10 +928,13 @@
     color: var(--accent);
   }
   /* The distances of a stop or a target, only while somebody is in its field. They lie over what stands under it, so nothing moves. */
-  & .exitField {
+  & .exitFields {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
   }
-  & .orderForm .exitField > .exitChips {
+  & .orderForm .exitFields > .exitChips {
     position: absolute;
     inset-inline: 0;
     top: 100%;
@@ -942,16 +945,19 @@
     border-radius: 0;
     box-shadow: none;
   }
-  & .orderForm .exitField > .exitChips > button {
+  & .exitChips > small {
+    padding-inline: 8px;
+  }
+  & .orderForm .exitFields > .exitChips > button {
     border-radius: 0;
     background: none;
     box-shadow: none;
     color: var(--soft);
   }
-  & .orderForm .exitField > .exitChips > button + button {
+  & .orderForm .exitFields > .exitChips > button {
     border-inline-start: 1px solid var(--edge);
   }
-  & .orderForm .exitField > .exitChips > button:hover {
+  & .orderForm .exitFields > .exitChips > button:hover {
     background: var(--hover);
     color: var(--fg);
   }
@@ -983,8 +989,9 @@
     position: absolute;
     inset-inline-end: 0;
     top: 100%;
-    z-index: 7;
+    z-index: 9;
     min-width: 100%;
+    width: max-content;
     display: grid;
     background: var(--glass);
     border: 1px solid var(--edge);
@@ -1260,6 +1267,11 @@
   & .orderAction .cta {
     position: relative;
     --lip: 0px;
+  }
+  /* Over the distances of a stop or a target: a press on Review never lands on one of them. */
+  & .orderAction {
+    position: relative;
+    z-index: 8;
   }
   & .primary:focus-visible {
     outline-offset: 2px;
@@ -2118,8 +2130,6 @@
       background: var(--panel);
       padding-block: 5px 11px;
       margin-bottom: -6px;
-      /* Over the distances of a stop or a target: a press on Review never lands on one of them. */
-      z-index: 8;
     }
   }
 }

@@ -19,7 +19,9 @@ export function UnitPick<U extends string>({
   change: (unit: U) => void;
 }) {
   const id = useId(),
-    box = useRef<HTMLSpanElement>(null);
+    box = useRef<HTMLSpanElement>(null),
+    // The press that opened the list is still down. Only that one chooses where it is let go.
+    sliding = useRef(false);
   // The unit under the pointer or the arrows while the list is open.
   const [at, move] = useState<U | null>(null);
   const open = at !== null;
@@ -46,6 +48,9 @@ export function UnitPick<U extends string>({
     if (unit) move(unit);
   });
   const letGo = useEffectEvent((e: PointerEvent) => {
+    // A press on a unit in the open list is a click, and is answered as one: a list that went before it would let it fall on what lies under.
+    if (!sliding.current || !e.isPrimary || e.button !== 0) return;
+    sliding.current = false;
     const { inside, unit } = under(e);
     if (unit) choose(unit);
     // Back on the button the list stays, for a second click.
@@ -64,7 +69,10 @@ export function UnitPick<U extends string>({
     doc.addEventListener('pointerup', (e) => letGo(e), { signal });
     doc.addEventListener('pointerdown', (e) => away(e), { signal });
     doc.addEventListener('pointercancel', () => cancel(), { signal });
-    return () => quit.abort();
+    return () => {
+      quit.abort();
+      sliding.current = false;
+    };
   }, [open]);
   function keys(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.key === 'Tab') return;
@@ -100,9 +108,10 @@ export function UnitPick<U extends string>({
         // As wide as its longest unit, so the amount beside it stays where it is.
         data-widest={choices.map((c) => c.words).join('\n')}
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          if (!e.isPrimary || e.button !== 0) return;
           // Safari gives a pressed button no focus, and the keys need it.
           e.currentTarget.focus();
+          sliding.current = !open;
           move(open ? null : value);
         }}
         onClick={(e) => {
@@ -131,9 +140,7 @@ export function UnitPick<U extends string>({
               aria-selected={c.unit === value}
               className={c.unit === at ? 'active' : undefined}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                if (e.detail === 0) choose(c.unit);
-              }}
+              onClick={() => choose(c.unit)}
             >
               {c.words}
             </button>
