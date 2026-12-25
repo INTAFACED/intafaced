@@ -3,7 +3,7 @@ import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
-import type { RowHold } from './parts/RowExit';
+import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -1271,7 +1271,8 @@ export function Review({
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
     if (lock.current) return;
     let alive = true;
-    void p.review(meant.current.is, 'lasts').then(
+    const pending = (revision === 0 ? takeWarmReview(p, meant.current.is) : null) ?? p.review(meant.current.is, 'lasts');
+    void pending.then(
       (v) => {
         if (alive) setSealed(v);
       },
