@@ -232,6 +232,18 @@ describe('the margin-use warning, on by default', () => {
     used = '85';
     await watch.tick();
     expect(warnings).toHaveLength(1);
+
+    // Past the second level it is a new warning. Back below both and past both at once it is one, not the same words twice.
+    used = '95';
+    expect(await watch.tick()).toMatchObject({ published: 1 });
+    used = '50';
+    await watch.tick();
+    used = '95';
+    expect(await watch.tick()).toMatchObject({ published: 1 });
+    expect(warnings.map((x) => x.level)).toEqual(['80', '90', '90']);
+    expect((await marks()).map((m) => m?.armed)).toEqual([false, false]);
+    await watch.tick();
+    expect(warnings).toHaveLength(3);
   });
 
   // Catches: an open position whose margin is read in the turn of its name among hundreds of accounts, so with the background

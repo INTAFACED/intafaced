@@ -652,12 +652,17 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
 }
 export const useOnce = <T,>(make: () => T): T => useState(make)[0];
 
-/** The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. */
+/**
+ * The engine counts in USDC; a person reads dollars. "200 USDC" becomes "$200"; where the coin itself matters, it is named on its own line. "≈" is said as
+ * a word, and no line ends between a minus and its figure.
+ */
 export const plain = (w: string): string =>
   w
     .replace(/^(?:\w+:)?(\w+)-(?:PERP|USDC) /, '$1 ')
     .replace(/(\d[\d,]*(?:\.\d+)?)\s*USDC\b/g, '$$$1')
     .replace(/\$[\d,]+\.\d(?!\d)/g, (x) => `${x}0`)
+    .replace(/≈ ?(?=[−$\d])/g, 'about ')
+    .replace(/−(?=[$\d])/g, '−\u2060')
     .replace(/, Reduce only\b/, '. It can only make your trade smaller');
 
 /** The coins most people know, the largest first. The rest follow by what is traded in a day. */

@@ -9,7 +9,7 @@ import {
   type UserVenueAccountSummary,
 } from '@intafaced/venue-contracts';
 import { marginUseOf } from './desk-snapshot.js';
-import type { MarginRead, MarginUseAccount, MarginUseStore } from './margin-use-store.js';
+import type { MarginRead, MarginUseAccount, MarginUseMark, MarginUseStore } from './margin-use-store.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import { inWatchLane } from './venue-lane.js';
 
@@ -316,30 +316,35 @@ export class MarginUseWatch {
     let published = 0;
     for (const userId of users) {
       const who: MarginUseAccount = { userId, venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
+      const past: { level: Amount; mark: MarginUseMark }[] = [];
       for (const level of levels) {
         const mark = (await this.deps.store.mark(who, level)) ?? { crossing: 0, armed: true, marginUse, readAt: at };
         if (summary === null || compare(marginUse, level) < 0) {
           if (!mark.armed) await this.deps.store.setMark(who, level, { crossing: mark.crossing + 1, armed: true, marginUse, readAt: at });
           continue;
         }
-        if (mark.armed) {
-          await this.deps.publish({
-            alertKey: marginUseKey(who, level, mark.crossing),
-            userId,
-            owner: account.owner,
-            subAccount: account.subAccount,
-            level: formatAmount(level),
-            marginUse: use,
-            marginUsed: formatAmount(summary.usedMargin),
-            accountValue: formatAmount(summary.equity),
-            asset: summary.asset,
-            test: isTestVenue(venue.venue),
-            raisedAt: at.toISOString(),
-          });
-          published++;
-        }
-        await this.deps.store.setMark(who, level, { crossing: mark.crossing, armed: false, marginUse, readAt: at });
+        past.push({ level, mark });
       }
+      // One reading is one warning: what jumped past two levels at once is told by the higher one. The marks follow it, so a warning that failed comes again.
+      const told = past.findLast((p) => p.mark.armed);
+      if (summary !== null && told) {
+        await this.deps.publish({
+          alertKey: marginUseKey(who, told.level, told.mark.crossing),
+          userId,
+          owner: account.owner,
+          subAccount: account.subAccount,
+          level: formatAmount(told.level),
+          marginUse: use,
+          marginUsed: formatAmount(summary.usedMargin),
+          accountValue: formatAmount(summary.equity),
+          asset: summary.asset,
+          test: isTestVenue(venue.venue),
+          raisedAt: at.toISOString(),
+        });
+        published++;
+      }
+      for (const { level, mark } of past)
+        await this.deps.store.setMark(who, level, { crossing: mark.crossing, armed: false, marginUse, readAt: at });
     }
     return published;
   }
