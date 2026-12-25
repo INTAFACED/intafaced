@@ -746,12 +746,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit, for self-test gating
-      - name: Pin gitleaks version and self-test scope
+      - name: Pin gitleaks version
         id: gitleaks-pin
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           VER=8.24.3
@@ -760,13 +756,6 @@ jobs:
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "cache_key=gitleaks-${RUNNER_OS}-${RUNNER_ARCH}-${VER}-${pin}" >> "$GITHUB_OUTPUT"
-          selftest=true
-          if [ "$EVENT" = pull_request ] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
-            if ! git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq '^(\.gitleaks\.toml|\.gitleaksignore|\.github/workflows/ci\.yml)$'; then
-              selftest=false
-            fi
-          fi
-          echo "selftest=$selftest" >> "$GITHUB_OUTPUT"
       - name: Restore the pinned gitleaks
         id: gitleaks-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -798,7 +787,6 @@ jobs:
           install -m 0755 "$RUNNER_TEMP/gitleaks-cache/gitleaks" ./gitleaks
           ./gitleaks version
       - name: Gitleaks catches a planted 0x key and still allows an address
-        if: steps.gitleaks-pin.outputs.selftest == 'true'
         run: |
           set -uo pipefail
           plant="$RUNNER_TEMP/gitleaks-plant"
@@ -841,7 +829,7 @@ jobs:
           # warn-and-exit-0 mode (strict=false); main pushes, non-main PRs, unreadable diffs, and dependency edits run the full audit.
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
             changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
-            touched=$(printf '%s\n' "$changed" | grep -E '^(pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.cjs|Cargo\.lock|(.+/)?Cargo\.toml|tooling/ci/dependency-audit\.mjs|\.github/workflows/ci\.yml|(.+/)?package\.json|crates/vendor/.+)$' || true)
+            touched=$(grep -E '^(pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.cjs|Cargo\.lock|(.+/)?Cargo\.toml|tooling/ci/dependency-audit\.mjs|\.github/workflows/ci\.yml|(.+/)?package\.json|crates/vendor/.+)$' <<< "$changed" || true)
             if [ -z "$touched" ]; then
               echo "skipping dependency audit: this PR touches no dependency file (pnpm-lock.yaml, package.json, pnpm-workspace.yaml, .npmrc, .pnpmfile.cjs, Cargo.lock, Cargo.toml, crates/vendor/, dependency-audit.mjs, or ci.yml)"
               echo "run=false" >> "$GITHUB_OUTPUT"
@@ -857,8 +845,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - if: steps.deps.outputs.run == 'true'
-        run: node tooling/ci/dependency-audit.mjs --self-test
+      - run: node tooling/ci/dependency-audit.mjs --self-test
       - name: Audit dependencies against the frozen advisory list
         if: steps.deps.outputs.run == 'true'
         env:

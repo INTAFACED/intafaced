@@ -98,14 +98,20 @@ test('money-property-mutation runs concurrently with the other gates instead of 
   const active = new Set();
   let concurrentWithMoney = false;
   const subset = GATES.filter((g) => ['brand', 'boundary', 'money-property-mutation', 'lint-ratchet'].includes(g.id));
+  const allStarted = Promise.withResolvers();
   const results = await runGates(
     subset,
     async (gate) => {
       active.add(gate.id);
-      await new Promise((r) => setTimeout(r, 20));
+      if (active.has('money-property-mutation') && active.size > 1) concurrentWithMoney = true;
+      if (active.size === subset.length) {
+        allStarted.resolve();
+      } else {
+        await Promise.race([allStarted.promise, Promise.resolve().then(() => Promise.resolve())]);
+      }
       if (active.has('money-property-mutation') && active.size > 1) concurrentWithMoney = true;
       active.delete(gate.id);
-      return { ok: true, output: gate.id, ms: 20 };
+      return { ok: true, output: gate.id, ms: 0 };
     },
     4,
   );

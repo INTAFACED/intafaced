@@ -519,4 +519,13 @@ function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
+function isEntry() {
+  if (!process.argv[1]) return false;
+  let entry = process.argv[1];
+  try {
+    entry = realpathSync(entry);
+  } catch {}
+  return import.meta.url === pathToFileURL(entry).href;
+}
+
+if (isEntry()) main();
