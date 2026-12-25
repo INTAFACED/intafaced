@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { aged, asRead, coverage, sameCloseAll, sameReduction } from './protection';
+import { aged, asRead, coverage, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
@@ -124,52 +124,5 @@ describe('holding Close or Half', () => {
             else expect([size * 2 <= held, effect]).toEqual([true, 'shrinks']);
           }
     expect(sent).toBeGreaterThan(12);
-  });
-});
-
-describe('holding Close all', () => {
-  const eth = was(),
-    btc = was({ market: 'BTC-PERP', size: '1' });
-  const snapshot = [eth, btc];
-  const closes = snapshot.map(({ market, side, size }) => ({ market, side, size, brings: null }));
-  const all = review('1', {}, { closes }, { draft: { do: 'close all' } });
-
-  it('ignores row order and moving marks, but requires a nonempty, unchanged set of open positions', () => {
-    expect(sameCloseAll(all, snapshot, [{ ...btc, mark: '50000' }, eth])).toBe(true);
-    expect(sameCloseAll(all, [], [])).toBe(false);
-    expect(sameCloseAll(all, snapshot, undefined)).toBe(false);
-    expect(sameCloseAll(all, snapshot, [eth, eth])).toBe(false);
-    expect(sameCloseAll(all, snapshot, [eth, { ...btc, openedAt: null }])).toBe(false);
-    expect(sameCloseAll(all, snapshot, [eth, { ...btc, market: 'SOL-PERP' }])).toBe(false);
-  });
-
-  it('rejects an unknown fee, missing or mismatched sides and an absent list of reviewed closes', () => {
-    const { closes: _, ...without } = all.preview;
-    expect(sameCloseAll({ ...all, preview: without }, snapshot, snapshot)).toBe(false);
-    const noSide = closes.map(({ market, size, brings }) => ({ market, size, brings }));
-    const flipped = closes.map((r) => ({ ...r, side: 'short' as const }));
-    for (const change of [{ fee: null }, { closes: noSide }, { closes: flipped }])
-      expect(sameCloseAll({ ...all, preview: { ...all.preview, ...change } }, snapshot, snapshot)).toBe(false);
-    expect(sameCloseAll({ ...all, preview: { ...all.preview, fee: '0' } }, snapshot, snapshot)).toBe(true);
-  });
-
-  it('checks the exact entry even if neither reading gives the opening time', () => {
-    const unknown = { ...eth, openedAt: null };
-    expect(sameCloseAll(all, [unknown, btc], [{ ...unknown, entry: '3000.000' }, btc])).toBe(true);
-    expect(sameCloseAll(all, [unknown, btc], [{ ...unknown, entry: '3000.000000000000000001' }, btc])).toBe(false);
-  });
-
-  it('never auto-confirms a review based on an earlier account reading', () => {
-    const words = "Close 2 positions. Your account can't be read right now: this is how it was at 17:30.";
-    expect(sameCloseAll({ ...all, words }, snapshot, snapshot)).toBe(false);
-    expect(sameCloseAll({ ...all, changed: [words] }, snapshot, snapshot)).toBe(false);
-  });
-
-  it('requires an unfiltered close of every position without a new decision', () => {
-    for (const draft of [review('1').draft, { do: 'close all', only: [eth.market] }, { do: 'close all', except: [] }] as const)
-      expect(sameCloseAll({ ...all, draft }, snapshot, snapshot)).toBe(false);
-    expect(sameCloseAll({ ...all, changed: ['TEST'] }, snapshot, snapshot)).toBe(false);
-    for (const change of [{ problems: [problem] }, { closes: closes.slice(1) }, { closes: closes.map((r) => ({ ...r, size: '0.2' })) }])
-      expect(sameCloseAll({ ...all, preview: { ...all.preview, ...change } }, snapshot, snapshot)).toBe(false);
   });
 });

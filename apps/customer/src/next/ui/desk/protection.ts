@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
 import { bareOf, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
-import type { Dec, Guard, Hold, Known, Order, Position, Preview, Reviewed } from '../../plug';
+import type { Dec, Guard, Order, Position, Preview } from '../../plug';
 
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
 export const tooLate = (p: Position, stop: string | null | undefined) =>
@@ -115,7 +115,7 @@ export function lessThanStood({ side }: Position, stood: Preview['stood'], next:
 }
 
 /** A half that would round up to the whole position needs a separate press. Closing all of it takes its stop and target along: that is no surprise. */
-export function sameReduction(sealed: Reviewed, was: Position, now: Position | undefined, share: '1' | '0.5') {
+export function sameReduction(sealed: import('../../plug').Reviewed, was: Position, now: Position | undefined, share: '1' | '0.5') {
   const { draft: d, preview: v } = sealed;
   if (
     !now ||
@@ -153,47 +153,6 @@ export function sameReduction(sealed: Reviewed, was: Position, now: Position | u
   return share === '1'
     ? v.effect === 'closes' && cmp(v.size, was.size) === 0
     : v.effect === 'shrinks' && cmp(v.size, mul(was.size, '0.5', 'floor')) <= 0;
-}
-
-/** The rows can move as prices change. No market may disappear, replace another or be counted twice. */
-export function sameOpenPositions(snapshot: readonly Position[], current: readonly Position[] | undefined): boolean {
-  if (!snapshot.length || current?.length !== snapshot.length) return false;
-  const byMarket = new Map(current.map((r) => [r.market, r]));
-  return snapshot.every(({ market, side, size, entry, openedAt }) => {
-    const now = byMarket.get(market);
-    byMarket.delete(market);
-    return !!now && now.side === side && now.size === size && now.openedAt === openedAt && cmp(now.entry, entry) === 0;
-  });
-}
-
-// Close all also cancels resting entries in these markets. A newly placed order needs its own review.
-export function restingEntries(positions: readonly Position[], orders: readonly Order[]): ReadonlySet<string> {
-  const markets = new Set(positions.map((r) => r.market));
-  return new Set(orders.filter((o) => !o.closesOnly && markets.has(o.market)).map((o) => JSON.stringify([o.market, o.id])));
-}
-
-export function sameCloseAllOrders(
-  snapshot: { positions: readonly Position[]; resting: ReadonlySet<string> },
-  orders: Known<readonly Order[]>,
-  holds: Known<readonly Hold[]>,
-): boolean {
-  if (holds.is !== 'known' || holds.value.length || orders.is !== 'known') return false;
-  const current = restingEntries(snapshot.positions, orders.value);
-  return current.size === snapshot.resting.size && [...current].every((id) => snapshot.resting.has(id));
-}
-
-export function sameCloseAll(sealed: Reviewed, snapshot: readonly Position[], current: readonly Position[] | undefined): boolean {
-  const { draft, preview } = sealed;
-  if (draft.do !== 'close all' || draft.only || draft.except || sealed.changed?.length || preview.problems.length) return false;
-  if (/account can['’]t be read right now|this is how it was at/i.test(sealed.words)) return false;
-  if (preview.fee == null || !preview.closes || preview.closes.length !== snapshot.length || !sameOpenPositions(snapshot, current))
-    return false;
-  // The exchange can have read a different set from the desk, or accepted only some of the markets.
-  const reviewed = new Map(preview.closes.map((r) => [r.market, r]));
-  return snapshot.every(({ market, size, side }) => {
-    const closing = reviewed.get(market);
-    return closing?.side === side && cmp(closing.size, size) === 0;
-  });
 }
 
 /** Before fees: what waiting orders would lose from their own price to the stop, once the market went through them. Null: nothing. */

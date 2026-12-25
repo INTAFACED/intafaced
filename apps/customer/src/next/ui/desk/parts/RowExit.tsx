@@ -1,28 +1,14 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Draft, Plug, Position, Refused, Reviewed } from '../../../plug';
 import { base, usePlug, useShell, val } from '../core';
-import { restingEntries, sameCloseAllOrders, sameOpenPositions } from '../protection';
 import { steady } from './steady';
 
-type Row = { kind?: 'close'; position: Position; share: '0.5' | '1' };
-type Exit = Row | { kind: 'close all'; positions: readonly Position[] };
-type HoldTarget = Row | { kind: 'close all'; positions: readonly Position[]; resting: ReadonlySet<string> };
-export type RowHold = HoldTarget & { signal: AbortSignal; cancel: () => void };
-
-function snapshot(p: Plug, target: Exit): HoldTarget | undefined {
-  if (target.kind !== 'close all') return target;
-  const orders = p.orders.read();
-  if (orders.is !== 'known') return;
-  return { ...target, resting: restingEntries(target.positions, orders.value) };
-}
+export type RowHold = { position: Position; share: '0.5' | '1'; signal: AbortSignal; cancel: () => void };
 
 /** Short-lived read-only review pre-warmed on pointerdown, consumed once when Review opens via click or hold. */
 const WARM_MS = 1_000;
 const warmByPlug = new WeakMap<Plug, { key: string; at: number; promise: Promise<Reviewed | Refused> }>();
-function warmKey(d: Draft): string | null {
-  if (d.do === 'close all' && !d.only && !d.except) return 'close all';
-  return d.do === 'close' && d.kind === 'market' ? `${d.market}|${d.share}` : null;
-}
+const warmKey = (d: Draft): string | null => (d.do === 'close' && d.kind === 'market' ? `${d.market}|${d.share}` : null);
 
 export function takeWarmReview(p: Plug, draft: Draft): Promise<Reviewed | Refused> | null {
   const key = warmKey(draft),
@@ -35,15 +21,12 @@ export function takeWarmReview(p: Plug, draft: Draft): Promise<Reviewed | Refuse
 /** A tap takes the ordinary route. Holding through the visible review can
  * confirm only that same reduction. Release anywhere disarms the gesture, and
  * time never does: a slow exchange has as long as the hand stays. */
-function useExit(target: Exit) {
+export function RowExit({ position, share }: { position: Position; share: RowHold['share'] }) {
   const { review } = useShell(),
     p = usePlug(),
     end = useRef<(() => void) | null>(null);
   useEffect(() => () => end.current?.(), []);
-  const draft: Draft =
-    target.kind === 'close all'
-      ? { do: 'close all' }
-      : { do: 'close', kind: 'market', market: target.position.market, share: target.share };
+  const draft = { do: 'close', kind: 'market', market: position.market, share } as const;
   function down(e: PointerEvent<HTMLButtonElement>) {
     if (!e.isPrimary || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || p.mode === 'watching') return;
     end.current?.();
@@ -55,20 +38,15 @@ function useExit(target: Exit) {
     if (!win || win !== window) return;
     if (doc.hidden || doc.querySelector('dialog[open],:popover-open,[role=menu]')) return;
     const bounds = element.getBoundingClientRect(),
-      pointer = e.pointerId,
-      start = snapshot(p, target);
-    let x = e.clientX,
-      y = e.clientY;
-    const inside = (box: DOMRect) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      pointer = e.pointerId;
     const controller = new AbortController(),
       signal = controller.signal,
       options = { signal, capture: true };
     // Start the read-only review immediately so both a quick click and a 300 ms hold skip the initial wait. Not where it may answer with what became of an
     // earlier order: that is said only once, and a hand that leaves early wouldn't have seen it.
-    const told = draft.do === 'close' && draft.share === '0.5' ? p.told?.read() : undefined,
-      tells = !!told && draft.do === 'close' && val(told)?.some((one) => one.reached && one.market === draft.market);
-    const key = !tells && warmKey(draft);
-    const entry = key ? { key, at: Date.now(), promise: p.review(draft, 'lasts') } : null;
+    const told = share === '1' ? undefined : p.told?.read(),
+      tells = !!told && !!val(told)?.some((one) => one.reached && one.market === position.market);
+    const entry = tells ? null : { key: `${position.market}|${share}`, at: Date.now(), promise: p.review(draft, 'lasts') };
     void entry?.promise.catch(() => {});
     if (entry) warmByPlug.set(p, entry);
     const dropWarm = () => {
@@ -83,13 +61,13 @@ function useExit(target: Exit) {
     win.addEventListener(
       'pointermove',
       (evt) => {
-        x = evt.clientX;
-        y = evt.clientY;
         if (
           evt.pointerId !== pointer ||
           evt.buttons !== 1 ||
-          !inside(bounds) ||
-          (target.kind === 'close all' && !inside(element.getBoundingClientRect()))
+          evt.clientX < bounds.left ||
+          evt.clientX > bounds.right ||
+          evt.clientY < bounds.top ||
+          evt.clientY > bounds.bottom
         )
           abandon();
       },
@@ -107,29 +85,14 @@ function useExit(target: Exit) {
     for (const action of ['pointerdown', 'pointercancel', 'keydown', 'blur', 'wheel', 'resize', 'contextmenu', 'dragstart', 'offline'])
       win.addEventListener(action, abandon, { signal, capture: action !== 'blur' });
     doc.addEventListener('visibilitychange', abandon, options);
-    // A row ignores other lists that scroll by themselves. Close all stops on any scroll.
-    win.addEventListener(
-      'scroll',
-      (evt) => {
-        if (target.kind === 'close all' || (evt.target instanceof Node && evt.target.contains(element))) abandon();
-      },
-      options,
-    );
-    let opened = false,
-      armed = !!start;
+    // Only what carries this row: another list of the desk scrolls by itself when something new comes in.
+    win.addEventListener('scroll', (evt) => evt.target instanceof Node && evt.target.contains(element) && abandon(), options);
     const timer = win.setTimeout(() => {
       if (!element.isConnected || doc.hidden || doc.querySelector('dialog[open],:popover-open,[role=menu]')) {
         abandon();
         return;
       }
-      opened = true;
-      // When the account needs a closer look the press still opens the ordinary review.
-      if (!armed || !start) {
-        cancel();
-        review(draft);
-        return;
-      }
-      review(draft, { ...start, signal, cancel });
+      review(draft, { position, share, signal, cancel });
     }, 300);
     signal.addEventListener(
       'abort',
@@ -139,65 +102,17 @@ function useExit(target: Exit) {
       },
       { once: true },
     );
-    if (start?.kind === 'close all') {
-      // A change that comes and goes before the exchange answers still ends this hold.
-      const check = () => {
-        const positions = p.positions.read();
-        if (
-          positions.is === 'known' &&
-          sameOpenPositions(start.positions, positions.value) &&
-          sameCloseAllOrders(start, p.orders.read(), p.holds.read())
-        )
-          return;
-        armed = false;
-        if (opened) abandon();
-      };
-      // A layout shift can move the button without a pointermove.
-      const track = () => {
-        if (!inside(element.getBoundingClientRect())) abandon();
-        else if (armed) frame = win.requestAnimationFrame(track);
-      };
-      let frame = win.requestAnimationFrame(track);
-      const stopPositions = p.positions.watch(check),
-        stopOrders = p.orders.watch(check),
-        stopHolds = p.holds.watch(check);
-      signal.addEventListener(
-        'abort',
-        () => {
-          win.cancelAnimationFrame(frame);
-          stopPositions();
-          stopOrders();
-          stopHolds();
-        },
-        { once: true },
-      );
-      check();
-    }
   }
-  return { onPointerDown: down, onClick: () => review(draft) };
-}
-
-export function RowExit({ position, share }: Row) {
   const half = share === '0.5';
-  const handlers = useExit({ position, share });
   return (
     <button
       className={half ? undefined : 'dangerAction'}
-      {...handlers}
+      onPointerDown={down}
       title="Click to review · Hold to close"
       aria-label={half ? 'Close half of ' + base(position.market) : undefined}
+      onClick={() => review(draft)}
     >
       {half ? 'Half' : 'Close'}
-    </button>
-  );
-}
-
-// Cancel all always needs a separate confirmation because it can remove stops.
-export function CloseAllExit({ positions }: { positions: readonly Position[] }) {
-  const handlers = useExit({ kind: 'close all', positions });
-  return (
-    <button className="dangerAction" {...handlers} title="Click to review · Hold to close all">
-      Close all
     </button>
   );
 }

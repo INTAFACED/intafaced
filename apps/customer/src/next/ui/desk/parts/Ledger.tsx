@@ -2,7 +2,7 @@ import { coverAll, coverOf } from '../../../base/cover.ts';
 import { cmp } from '../../../base/dec';
 import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
-import { CloseAllExit, RowExit } from './RowExit';
+import { RowExit } from './RowExit';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
@@ -376,7 +376,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                     <State of={account} />
                   </>
                 )}
-                {!watching && !!ps?.length && <CloseAllExit positions={ps} />}
+                {!watching && !!ps?.length && (
+                  <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
+                    Close all
+                  </button>
+                )}
               </>
             ))}
           {type === 'Open orders' && !watching && p.waits && (

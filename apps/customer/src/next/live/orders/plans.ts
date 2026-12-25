@@ -160,11 +160,8 @@ export function together(
       effect: closing ? 'closes' : undefined,
       closes: closing
         ? plans.flatMap((one) => {
-            const order = orderOf(one);
-            if (!order) return [];
-            // A sell closes a long. Read the side from the same order as the size.
-            const side = order.side === 'sell' ? 'long' : 'short';
-            return [{ market: one.market, side, size: order.amount, brings: one.preview.earns?.amount ?? null }];
+            const size = sizeOf(one);
+            return size === null ? [] : [{ market: one.market, size, brings: one.preview.earns?.amount ?? null }];
           })
         : undefined,
       removes: [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
@@ -187,8 +184,7 @@ export function together(
 type Accepted = Extract<Outcome, { result: 'accepted' }>;
 type Part = NonNullable<Accepted['parts']>[number];
 
-const orderOf = ({ steps }: Plan) => steps.find((step) => step.do === 'order')?.intent;
-const sizeOf = (plan: Plan): string | null => orderOf(plan)?.amount ?? null;
+const sizeOf = ({ steps }: Plan): string | null => steps.flatMap((step) => (step.do === 'order' ? [step.intent.amount] : []))[0] ?? null;
 /** Its position is closed, all of it. */
 export const closedAll = (plan: Plan, answer: Accepted): boolean =>
   plan.closes && (dec(answer.filled) ?? ZERO) >= (dec(sizeOf(plan)) ?? ZERO);
