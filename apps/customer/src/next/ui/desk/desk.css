@@ -23,6 +23,8 @@
   & .ledger :is(th,td):first-child{padding-left:12px}
   & .ledger :is(th,td):last-child{padding-right:calc(12px - var(--bar,0px))}
   & th{font-size:var(--sm);font-weight:440;color:var(--dim);background:var(--panel);position:sticky;top:0;z-index:2;height:23px}
+  /* At 125 and 150 % a column ends between two pixels, and what lies under the heads showed through as a bright line. */
+  & .ledger th:not(:last-child){box-shadow:1px 0 var(--panel)}
   & td{height:var(--tr)}
   & tr:hover td{background-color:var(--quiet)}
   & tbody tr:has(td:first-child button){cursor:pointer}
