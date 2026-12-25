@@ -106,12 +106,18 @@ describe('hidden amounts', () => {
         <p>
           <b>BTC</b> <span>{'49,205'}</span> <em>Buy</em>, {8} of {10} times, {3} of {4} trades
         </p>
+        <p>
+          <span>{'$28.70'}</span>
+          <i>4.7%</i>
+          <b>{'$611'}</b>
+          <em>Buy at {'64.000'}</em>
+        </p>
       </>
     );
     await show(<Line side="short" size="2.65458" cents="95" />);
     await turn(true);
     const covered =
-      'short •••• · 20×$••••The stop on ANT covers •••• of ••••. Only •••• of your •••• ANT short have a stop, at 158.80.BTC 49,205 Buy, 8 of 10 times, 3 of 4 trades';
+      'short •••• · 20×$••••The stop on ANT covers •••• of ••••. Only •••• of your •••• ANT short have a stop, at 158.80.BTC 49,205 Buy, 8 of 10 times, 3 of 4 trades$••••4.7%$••••Buy at 64.000';
     const seen = () => box.textContent!.replaceAll('\u200b', '');
     expect(seen()).toBe(covered);
     // Only the size changes, or only the cents: the line around them still says what they are.

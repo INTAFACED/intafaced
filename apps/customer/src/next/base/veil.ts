@@ -38,7 +38,7 @@ const SIZES = new RegExp(
 );
 /** A part of a trade: "7.95 of 130.34 ANT", "9 of 10 has no stop", "covers only 1 of 10". Of days, trades and tries it says no amount. */
 const PARTS = new RegExp(
-  String.raw`${ALONE}${FIGURE}\sof\s(?:your\s|the\s)?${FIGURE}(?=\s?${COIN}|\sha(?:s|ve)\s(?:no|a)\sstop|\sfilled\b)|\b(?:covers\s(?:only\s)?|partial\s·\s)${FIGURE}\sof\s${FIGURE}`,
+  String.raw`${ALONE}${FIGURE}\sof\s(?:your\s|the\s)?${FIGURE}(?=\s?${COIN}|\sha(?:s|ve)\s(?:no|a)\sstop|\sfilled\b)|\b(?:[Cc]overs\s(?:only\s)?|[Pp]artial\s·\s)${FIGURE}\sof\s${FIGURE}`,
   'g',
 );
 const STARTS_WITH_COIN = new RegExp(String.raw`^\s*${COIN}`);
@@ -139,14 +139,21 @@ function write({ text, raw }: Piece, shown: string): void {
  */
 function overLine(line: readonly Piece[], open: boolean): void {
   if (open || !line.some(({ raw }) => /\d/.test(raw))) return line.forEach((one) => write(one, one.raw));
-  const whole = joined(amounts(line.map(({ raw }) => raw).join('')));
-  let at = 0;
-  for (const one of line) {
-    const [from, to] = [at, at + one.raw.length],
+  let words = '';
+  const starts = line.map((one, i) => {
+    const last = line[i - 1];
+    // "$28.70" and "4.7%" side by side in a row are two figures, not one.
+    if (last && last.text.parentNode !== one.text.parentNode && /\d$/.test(last.raw) && /^\w/.test(one.raw)) words += '\n';
+    words += one.raw;
+    return words.length - one.raw.length;
+  });
+  const whole = joined(amounts(words));
+  for (const [i, one] of line.entries()) {
+    const from = starts[i]!,
+      to = from + one.raw.length,
       here = whole.flatMap(([a, b]): Span[] => (a < to && b > from ? [[Math.max(a, from) - from, Math.min(b, to) - from]] : [])),
       goesOn = whole.find(([a, b]) => a < from && b > from),
       all = joined([...here, ...inPiece(one.text, one.raw, one.own)]);
-    at = to;
     // What is left of a figure that began before: nothing to see.
     const first = goesOn && all[0]?.[0] === 0 ? all[0] : null;
     write(
