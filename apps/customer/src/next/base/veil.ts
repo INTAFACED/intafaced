@@ -36,17 +36,50 @@ const SIZES = new RegExp(
   String.raw`${ALONE}${FIGURE}(?=\s(?:at\s[\d$]|done\b|filled\b|is\sstill\sopen))|(?<=\b(?:long|short|buy|sell|bought|sold|fees?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
   'gi',
 );
+/** A part of a trade: "7.95 of 130.34 ANT", "9 of 10 has no stop", "covers only 1 of 10". Of days, trades and tries it says no amount. */
+const PARTS = new RegExp(
+  String.raw`${ALONE}${FIGURE}\sof\s(?:your\s|the\s)?${FIGURE}(?=\s?${COIN}|\sha(?:s|ve)\s(?:no|a)\sstop|\sfilled\b)|\b(?:covers\s(?:only\s)?|partial\s·\s)${FIGURE}\sof\s${FIGURE}`,
+  'g',
+);
 const STARTS_WITH_COIN = new RegExp(String.raw`^\s*${COIN}`);
 const FIRST = new RegExp(String.raw`^(\s*[+−-]?)${FIGURE}[KMBT]?`);
 /** A figure with nothing beside it but its sign. */
 const ONLY = new RegExp(String.raw`^(\s*[+−-]?)${FIGURE}[KMB]?(\s*)$`);
-/** The cents of a sum, written smaller behind it. */
-const CENTS = /^\s*\.\d+\s*$/;
 const EVERY = new RegExp(FIGURE, 'g');
 
+/** From where to where something is covered. */
+type Span = readonly [from: number, to: number];
+/** The amounts in a line of words. */
+function amounts(words: string): Span[] {
+  if (!/\d/.test(words)) return [];
+  const out: Span[] = [];
+  for (const m of words.matchAll(MONEY)) out.push([m.index + m[1]!.length, m.index + m[0].length]);
+  for (const what of [COINS, SIZES]) for (const m of words.matchAll(what)) out.push([m.index, m.index + m[0].length]);
+  for (const m of words.matchAll(PARTS))
+    for (const n of m[0].matchAll(EVERY)) out.push([m.index + n.index, m.index + n.index + n[0].length]);
+  return out;
+}
+/** One after the other, those that touch as one. */
+function joined(all: readonly Span[]): Span[] {
+  const out: [number, number][] = [];
+  for (const [from, to] of [...all].sort((a, b) => a[0] - b[0])) {
+    const last = out.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  return out;
+}
+function dotted(words: string, all: readonly Span[]): string {
+  let out = '',
+    at = 0;
+  for (const [from, to] of joined(all)) {
+    out += words.slice(at, from) + DOTS;
+    at = to;
+  }
+  return out + words.slice(at);
+}
 /** A line of words with its amounts covered. */
-export const cover = (words: string): string =>
-  /\d/.test(words) ? words.replace(MONEY, `$1${DOTS}`).replace(COINS, DOTS).replace(SIZES, DOTS) : words;
+export const cover = (words: string): string => dotted(words, amounts(words));
 
 // ---------------------------------------------------------------- what stands beside a figure
 
@@ -65,15 +98,17 @@ function beside(text: Text, way: 'previousSibling' | 'nextSibling'): string {
   const box = text.parentElement;
   return box && INLINE.has(box.tagName) ? (next(box) ?? '') : '';
 }
-function coverText(text: Text, raw: string, own: boolean): string {
-  if (!/\d/.test(raw)) return raw;
-  if (own) return raw.replace(EVERY, DOTS);
-  const before = beside(text, 'previousSibling');
-  if (CENTS.test(raw) && /\$\s*(?:••••|[\d,]+)\s*$/.test(before)) return GONE;
-  let words = cover(raw);
-  if (FIRST.test(words) && /\$\s*$/.test(before)) words = words.replace(FIRST, `$1${DOTS}`);
-  if (ONLY.test(words) && STARTS_WITH_COIN.test(beside(text, 'nextSibling'))) words = words.replace(ONLY, `$1${DOTS}$2`);
-  return words;
+/** The amounts in one piece of text, with what is written right before and after it. */
+function inPiece(text: Text, raw: string, own: boolean): Span[] {
+  if (!/\d/.test(raw)) return [];
+  if (own) return [...raw.matchAll(EVERY)].map((m) => [m.index, m.index + m[0].length]);
+  const out = amounts(raw),
+    alone = (m: RegExpExecArray | null): void => {
+      if (m) out.push([m[1]!.length, m[0].length - (m[2]?.length ?? 0)]);
+    };
+  if (/\$\s*$/.test(beside(text, 'previousSibling'))) alone(FIRST.exec(raw));
+  if (STARTS_WITH_COIN.test(beside(text, 'nextSibling'))) alone(ONLY.exec(raw));
+  return out;
 }
 
 // ---------------------------------------------------------------- the page
@@ -82,14 +117,48 @@ function coverText(text: Text, raw: string, own: boolean): string {
 const texts = new WeakMap<Text, { raw: string; shown: string }>();
 const sayings = new WeakMap<Element, Map<string, { raw: string; shown: string }>>();
 
-function overText(text: Text, open: boolean, own: boolean): void {
+/** A piece of a line of words, and what really stands in it. */
+interface Piece {
+  readonly text: Text;
+  readonly raw: string;
+  readonly own: boolean;
+}
+function rawOf(text: Text): string {
   const now = text.nodeValue ?? '',
-    was = texts.get(text),
-    raw = was && was.shown === now ? was.raw : now,
-    shown = open ? raw : coverText(text, raw, own);
+    was = texts.get(text);
+  return was && was.shown === now ? was.raw : now;
+}
+function write({ text, raw }: Piece, shown: string): void {
   if (shown === raw) texts.delete(text);
   else texts.set(text, { raw, shown });
-  if (shown !== now) text.nodeValue = shown;
+  if (shown !== text.nodeValue) text.nodeValue = shown;
+}
+/**
+ * One line of words. A screen writes "short 0.5 · 20×" in five pieces and "$9,999.95" in three, and alone most of them don't say that they are an amount. So
+ * the line is read as it stands there, and each piece by itself too: what either of them finds is covered. A figure that goes on in the next piece has its dots once.
+ */
+function overLine(line: readonly Piece[], open: boolean): void {
+  if (open || !line.some(({ raw }) => /\d/.test(raw))) return line.forEach((one) => write(one, one.raw));
+  const whole = joined(amounts(line.map(({ raw }) => raw).join('')));
+  let at = 0;
+  for (const one of line) {
+    const [from, to] = [at, at + one.raw.length],
+      here = whole.flatMap(([a, b]): Span[] => (a < to && b > from ? [[Math.max(a, from) - from, Math.min(b, to) - from]] : [])),
+      goesOn = whole.find(([a, b]) => a < from && b > from),
+      all = joined([...here, ...inPiece(one.text, one.raw, one.own)]);
+    at = to;
+    // What is left of a figure that began before: nothing to see.
+    const first = goesOn && all[0]?.[0] === 0 ? all[0] : null;
+    write(
+      one,
+      first
+        ? dotted(
+            one.raw.slice(first[1]),
+            all.slice(1).map(([a, b]): Span => [a - first[1], b - first[1]]),
+          ) || GONE
+        : dotted(one.raw, all),
+    );
+  }
 }
 function overSaid(of: Element, open: boolean): void {
   for (const name of SAID) {
@@ -107,15 +176,30 @@ function overSaid(of: Element, open: boolean): void {
 }
 /** `lifted`: the veil goes, and everything says again what it really says. */
 function over(of: Node, lifted: boolean): void {
-  const root = of instanceof Element ? of : of.parentElement;
+  let root = of instanceof Element ? of : of.parentElement;
+  // A piece that changed is read with the whole line it stands in.
+  while (root && INLINE.has(root.tagName) && root.parentElement && !root.matches(OPEN)) root = root.parentElement;
   if (!root) return;
+  let line: Piece[] = [];
+  const end = (open: boolean): void => {
+    overLine(line, open);
+    line = [];
+  };
   const walk = (one: Element, open: boolean, own: boolean): void => {
     overSaid(one, open);
     for (let child = one.firstChild; child; child = child.nextSibling)
-      if (child instanceof Text) overText(child, open, own);
-      else if (child instanceof Element) walk(child, open || child.matches(OPEN), own || child.hasAttribute('data-own'));
+      if (child instanceof Text) line.push({ text: child, raw: rawOf(child), own });
+      else if (child instanceof Element) {
+        const opens = open || child.matches(OPEN),
+          apart = opens !== open || !INLINE.has(child.tagName);
+        if (apart) end(open);
+        walk(child, opens, own || child.hasAttribute('data-own'));
+        if (apart) end(opens);
+      }
   };
-  walk(root, lifted || root.closest(OPEN) !== null, root.closest('[data-own]') !== null);
+  const open = lifted || root.closest(OPEN) !== null;
+  walk(root, open, root.closest('[data-own]') !== null);
+  end(open);
 }
 
 // ---------------------------------------------------------------- what is painted
