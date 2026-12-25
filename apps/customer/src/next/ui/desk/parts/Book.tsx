@@ -15,6 +15,8 @@ import {
   tone,
   units,
   useFeed,
+  useDisplay,
+  useOpening,
   usePlug,
   useQuote,
   useShell,
@@ -135,7 +137,7 @@ function useWay(last: string | null | undefined, id: string) {
 export function Book({ m }: { m: Market }) {
   const p = usePlug(),
     quote = useQuote(m.id),
-    q = val(quote),
+    q = val(useDisplay(quote)),
     way = useWay(q?.last, m.id);
   // Subscribe to complete depth at the selected tick. Faster best-bid updates
   // can run right through the last twenty levels before the next full book.
@@ -153,7 +155,8 @@ export function Book({ m }: { m: Market }) {
   const ref = useRef<HTMLDivElement>(null),
     { h } = useBox(ref);
   const study = usePricePoint();
-  const source = frozen ?? book,
+  const opening = useOpening();
+  const source = useDisplay(frozen ?? book),
     available = val(source);
   // Fit whole pairs around a stable midpoint. In a thin book the real tape gets the rest.
   const L = useFinish().level;
@@ -190,7 +193,9 @@ export function Book({ m }: { m: Market }) {
         ref={ref}
         style={{ '--level': whole(level) + 'px' } as CSSProperties}
       >
-        {available && lines > 0 ? (
+        {opening && (source.is === 'loading' || !h) ? (
+          <div className="pending" role="status" aria-label="Loading order book" />
+        ) : available && lines > 0 ? (
           <>
             <div
               className="stairs"
@@ -321,7 +326,7 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     const before = source.read();
     return before.is === 'old' ? new Set(before.value.map((row) => row.id)) : null;
   }, [source]);
-  const s = useFeed(source);
+  const s = useDisplay(useFeed(source));
   const prints = val(s);
   // From here on they are from before: the live ones push them out, and until then they fill the box, quietly and with their day.
   // A tape mounted after the first tick finds both already in one list, so a hole in time tells them apart there.
