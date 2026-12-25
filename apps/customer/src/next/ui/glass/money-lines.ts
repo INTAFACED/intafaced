@@ -157,9 +157,9 @@ export function lay(flow: HTMLElement): Lines | null {
   drop('wallet', 'somebody', W.b, P.t);
   drop('spending', 'somebody', S.t, P.b);
   {
-    // Trading sends to somebody across the gap too.
+    // Trading sends to somebody across the gap too. The two lanes down to spending cross it, so its words stand beside them.
     const y = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
-      s = { ...side, y };
+      s = { ...lanes, y };
     put(
       'trading',
       'somebody',
