@@ -23,7 +23,12 @@ function near(a: Quote | undefined, b: Quote | undefined): boolean {
 const symbolOf = (g: Group): string => (g.find((m) => !m.id.includes(':') && m.kind === 'perp') ?? g[0]).base;
 
 /** The most traded first. `before` keeps the market that spoke for an asset, unless another trades twice as much: a price that changes its source jumps. */
-export function assetsOf(markets: readonly Market[], quotes: Quotes, before: ReadonlyMap<string, MarketId>): Asset[] {
+export function assetsOf(
+  markets: readonly Market[],
+  quotes: Quotes,
+  before: ReadonlyMap<string, MarketId>,
+  pending: Set<MarketId>,
+): Asset[] {
   const volumes = new Map(markets.map((m) => [m.id, volumeOf(quotes, m.id)]));
   const volume = (m: Market): Scaled => volumes.get(m.id) ?? -1n;
   const groups: [Market, ...Market[]][] = [];
@@ -39,6 +44,10 @@ export function assetsOf(markets: readonly Market[], quotes: Quotes, before: Rea
       const list = by.get(k) ?? [];
       if (!list.includes(g)) by.set(k, [...list, g]);
     }
+  }
+  // Without both prices near() cannot yet decide whether namesakes belong together.
+  for (const namesakes of by.values()) {
+    if (namesakes.length > 1) for (const [m] of namesakes) if (!quotes[m.id]) pending.add(m.id);
   }
   // The exchange's own markets get the short address first: STX is the coin, and the share is "xyz:STX".
   const own = (g: Group) => (g.some((m) => !m.id.includes(':')) ? 0 : 1);
