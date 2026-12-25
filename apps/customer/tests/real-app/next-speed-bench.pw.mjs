@@ -414,6 +414,47 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   await testVenueMinuteHasRoom();
   await time('Reopen wallet after reload', async () => {
     const seen = [];
+    await page.evaluate(() => {
+      const log = (window.permissionTrace = []);
+      const state = () => {
+        const button = document.querySelector('.ticket form .orderAction .cta');
+        if (!button) return 'absent';
+        const action = [
+          'Open your wallet',
+          'Allow trading',
+          'Waiting for your wallet',
+          'Choose your wallet',
+          'Review',
+          'Agree to the fee',
+        ].find((word) => button.textContent.startsWith(word));
+        return [
+          action || 'other',
+          button.hasAttribute('data-fresh'),
+          button.disabled,
+          document.querySelectorAll('dialog[open]').length,
+        ].join('/');
+      };
+      let last;
+      const report = () => {
+        const next = state();
+        if (last !== next && log.length < 45) log.push(next);
+        last = next;
+      };
+      report();
+      new MutationObserver(report).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['aria-disabled', 'disabled', 'open'],
+      });
+      for (const kind of ['pointerdown', 'click'])
+        document.addEventListener(kind, (e) => log.push([kind, !!e.target.closest('.ticket form .orderAction .cta'), state()]), true);
+    });
+    const asked = (req) => {
+      if (req.method() === 'POST') seen.push(['post', new URL(req.url()).pathname.includes('session')]);
+    };
+    page.on('request', asked);
     const observe = (res) => {
       const path = new URL(res.url()).pathname;
       if (res.request().method() === 'POST' && path.startsWith('/api/v1/venue/'))
@@ -469,6 +510,8 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
       );
       throw e;
     } finally {
+      console.log('PERMISSIONS', JSON.stringify(seen), JSON.stringify(await page.evaluate(() => window.permissionTrace)));
+      page.off('request', asked);
       page.off('response', observe);
     }
   });
