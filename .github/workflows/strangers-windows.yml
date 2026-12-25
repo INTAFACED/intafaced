@@ -99,7 +99,6 @@ jobs:
     env:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      LOCAL_STACK_STATE: ${{ runner.temp }}\strangers-win-state
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,6 +163,7 @@ jobs:
       - name: Run Real Windows Chrome replay against local practice exchange
         shell: bash
         run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
           node tooling/strangers/windows-practice-stack.mjs \
             --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/4"
