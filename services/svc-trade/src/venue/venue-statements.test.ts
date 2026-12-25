@@ -112,6 +112,22 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     ]);
   });
 
+  // Catches: a file of money that isn't real handed to an accountant or a bank as if it were.
+  it('says in every line that the money of our own exchange isn’t real', async () => {
+    const w = world();
+    w.sim.venue = { ...w.sim.venue, displayName: 'Practice', practice: true };
+    w.sim.deposit(w.me.account, 'USDC', a('50'), 'chain:statement:ours');
+    await w.me.run(order(w.me.owner, 'o1', 'buy', '50000'));
+    const { csv } = await composeVenueStatement(
+      { venue: w.sim, account: w.me.account, withdrawalNonces: [] },
+      { from: new Date(T0 - 2 * HOUR), to: new Date(T0 + HOUR) },
+    );
+    expect(parse(csv).map((r) => [r.record, r.source])).toEqual([
+      ['order', 'INTAFACED (not real money)'],
+      ['deposit', 'INTAFACED (not real money)'],
+    ]);
+  });
+
   it('fails as incomplete where the venue keeps no order history, rather than leave orders out', async () => {
     const w = world();
     const venue = Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, { orderHistory: undefined });
