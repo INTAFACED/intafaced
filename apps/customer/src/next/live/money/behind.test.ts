@@ -12,15 +12,15 @@ const came = [of('USDC', '99'), of('USDC', '24')];
 describe('a wallet that is read more often than the list of what moved in it', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 }));
   afterEach(() => void vi.useRealTimers());
-  const wait = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1_000);
+  const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1_000);
 
   // Catches: "It began with $9,996.46" for some seconds after $5 was sent, where it was $10,001.54 (the beta, 25 Dec 2026).
   it('waits for the list after a send, and is right again as soon as it says so', () => {
     const behind = createBehind(dec('1')!);
     expect(behind('ann', lies('123'), came)).toBe(false);
-    wait(10);
+    later(10);
     expect(behind('ann', lies('118', '0.00094'), came)).toBe(true);
-    wait(10);
+    later(10);
     expect(behind('ann', lies('118', '0.00094'), came)).toBe(true);
     expect(behind('ann', lies('118', '0.00094'), [...came, of('USDC', '-5')])).toBe(false);
   });
@@ -35,7 +35,7 @@ describe('a wallet that is read more often than the list of what moved in it', (
     behind('ann', lies('123'), came);
     const sent = [...came, of('USDC', '-5')];
     expect(behind('ann', lies('123'), sent)).toBe(false);
-    wait(8);
+    later(8);
     expect(behind('ann', lies('118'), sent)).toBe(false);
   });
   it('waits a minute at most, and for nobody else', () => {
@@ -45,9 +45,9 @@ describe('a wallet that is read more often than the list of what moved in it', (
     expect(behind('ben', lies('7'), [])).toBe(false);
     behind('ann', lies('123'), came);
     expect(behind('ann', lies('118'), came)).toBe(true);
-    wait(61);
+    later(61);
     expect(behind('ann', lies('118'), came)).toBe(false);
-    wait(10);
+    later(10);
     expect(behind('ann', lies('118'), came)).toBe(false);
   });
 });
