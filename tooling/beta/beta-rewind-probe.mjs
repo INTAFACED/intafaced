@@ -47,6 +47,8 @@ export const REWIND_PROBE_SCRIPT = `(() => {
   const SENSITIVE_AUTOCOMPLETE_RE = /(?:password|one-time-code|email|cc-)/i;
   const SENSITIVE_NAME_RE = /(?:password|passwd|pwd|code|otp|pin|email|token|secret|mnemonic|seed|phrase|dob|birth|legal|phone|identifier)/i;
   const SAFE_NUMERIC_INPUT_RE = /^[0-9.,%+-]{0,24}$/;
+  const TRADE_FIELD_RE = /^(?:order[-_])?(?:size|price|quantity|amount|limit|stop|leverage|percent)$/i;
+  const STATIC_LABELS = new Set(['Buy', 'Sell', 'Close', 'Close position', 'Half', 'Confirm', 'Cancel', 'Back', 'Review']);
   const WS_IN_ALLOW = new Set([
     'market',
     'markets',
@@ -583,27 +585,23 @@ export const REWIND_PROBE_SCRIPT = `(() => {
     const tag = typeof el.tagName === 'string' ? el.tagName.toLowerCase() : '';
     const out = {};
     if (tag) out.tag = tag;
+    if (sensitive) return out;
+    const safeId = (s) => typeof s === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(s) && scrubInline(s) === s;
     const testId = attrOf(el, 'data-testid');
-    if (testId) out.testId = String(testId).slice(0, 64);
+    if (safeId(testId)) out.testId = testId;
     const role = attrOf(el, 'role');
-    if (role) out.role = String(role).slice(0, 32);
+    if (safeId(role)) out.role = role;
     const name = el.name || attrOf(el, 'name');
-    if (name) out.name = String(name).slice(0, 40);
+    if (TRADE_FIELD_RE.test(name)) out.name = name;
     const aria = attrOf(el, 'aria-label');
-    if (aria && !sensitive) {
-      const cleanAria = aria.includes('@') || aria.length > 40 ? scrubInline(aria, 40) : aria;
-      if (cleanAria) out.ariaLabel = cleanAria;
-    }
+    if (STATIC_LABELS.has(aria)) out.ariaLabel = aria;
     const cssPath = cssPathOf(el);
     if (cssPath) out.cssPath = cssPath;
 
     const btn = closestSafe(el, 'button, a, [role="button"], [role="tab"]');
-    if (btn && !sensitive && !isSensitiveElement(btn) && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+    if (btn && !isSensitiveElement(btn) && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
       const rawText = String(btn.textContent || '').replace(/\\s+/g, ' ').trim();
-      if (rawText && !rawText.includes('@') && !LONG_CODE_RE.test(rawText)) {
-        out.label = rawText.slice(0, 32);
-      }
-      LONG_CODE_RE.lastIndex = 0;
+      if (STATIC_LABELS.has(rawText)) out.label = rawText;
     }
     if (pt && typeof pt.clientX === 'number' && typeof pt.clientY === 'number') {
       out.x = Math.round(pt.clientX);
@@ -751,9 +749,12 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       if (!active) return;
       const el = e.target;
       if (!el || typeof el !== 'object') return;
-      const val = typeof el.value === 'string' ? el.value : '';
       const target = describeTarget(el, null);
-      if (!isSensitiveElement(el) && SAFE_NUMERIC_INPUT_RE.test(val)) {
+      const decimal = attrOf(el, 'inputmode') === 'decimal';
+      const trade = decimal || TRADE_FIELD_RE.test(target.name) || TRADE_FIELD_RE.test(target.testId);
+      const val = typeof el.value === 'string' ? el.value : '';
+      if (trade && !isSensitiveElement(el) && SAFE_NUMERIC_INPUT_RE.test(val) && !/^[0-9]{6,8}$/.test(val)) {
+        if (decimal) target.inputMode = 'decimal';
         push({ kind: 'ui.input', target, allowlistedTradeField: true, value: val });
       } else {
         push({ kind: 'ui.input', target, redacted: true, length: val.length });
@@ -900,7 +901,7 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       () => {
         if (!active) return;
         const hidden = Boolean(document.hidden);
-        push({ kind: 'ui.vis', hidden });
+        push({ kind: 'ui.visibility', state: hidden ? 'hidden' : 'visible' });
         if (hidden) flushBeacon();
       },
       { passive: true },

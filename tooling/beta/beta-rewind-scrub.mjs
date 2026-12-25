@@ -589,7 +589,18 @@ export function scrubInputEvent(ev, opts = {}) {
       base[k] = scrubDeep(v, opts);
     }
   }
-  if (ev.allowlistedTradeField === true && hasValue && ev.redacted !== true) {
+  const field = /^(?:order[-_])?(?:size|price|quantity|amount|limit|stop|leverage|percent)$/i;
+  const trade =
+    ev.target?.inputMode === 'decimal' ||
+    [ev.target, ev.target?.testId, ev.target?.name].some((value) => typeof value === 'string' && field.test(value));
+  if (
+    trade &&
+    ev.allowlistedTradeField === true &&
+    hasValue &&
+    ev.redacted !== true &&
+    /^[0-9.,%+-]{0,24}$/.test(rawVal) &&
+    !/^[0-9]{6,8}$/.test(rawVal)
+  ) {
     const scrubbedVal = scrubString(rawVal, opts);
     const leaks = findSecretLeaks(rawVal, opts?.canaryContext);
     if (scrubbedVal === rawVal && leaks.length === 0) {
