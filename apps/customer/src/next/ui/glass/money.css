@@ -2211,6 +2211,14 @@
   .money .m-hand {
     flex: 1;
   }
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
+  }
+  /* Whole or not at all: what comes after the last line begins below the edge. */
+  .money .months .mo-foot {
+    margin-top: 10px;
+  }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
 @media (max-height: 620px) {
