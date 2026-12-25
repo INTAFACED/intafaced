@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { findChromiumExecutable } from '../uiproof/playwright-browsers.mjs';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { actorHash, assertZeroLeaks, syntheticUserId } from './beta-rewind-scrub.mjs';
@@ -13,7 +12,7 @@ import { RewindStore } from './beta-rewind-store.mjs';
 import {
   generateThrowawayWallet,
   keccak256,
-  loadPlaywright,
+  launchReplayBrowser,
   main as rewindMain,
   parseCliArgs,
   parseRelativeTime,
@@ -60,13 +59,7 @@ function makeBaseTape(events, overrides = {}) {
 }
 
 before(async () => {
-  const pw = await loadPlaywright();
-  const executablePath = findChromiumExecutable();
-  sharedBrowser = await pw.chromium.launch({
-    headless: true,
-    ...(executablePath ? { executablePath } : {}),
-    args: ['--disable-gpu', '--disable-dev-shm-usage'],
-  });
+  sharedBrowser = await launchReplayBrowser();
 });
 
 after(async () => {

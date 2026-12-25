@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,8 +8,24 @@ import { assertZeroLeaks, classifyHttpPath, scrubRoute } from './beta-rewind-scr
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(HERE, '..', '..');
-const MAIN_CHECKOUT_FLIGHT_DIST = '/home/nino/code/intafaced/packages/venue-practice/dist/replay/flight/index.js';
 const SHA256_RE = /^[0-9a-f]{64}$/i;
+
+function resolveMainCheckoutRoot(repoRoot = DEFAULT_REPO_ROOT) {
+  const fromEnv = typeof process.env.INTAFACED_REPO_ROOT === 'string' ? process.env.INTAFACED_REPO_ROOT.trim() : '';
+  if (fromEnv) return path.resolve(fromEnv);
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    }).trim();
+    if (common && path.basename(common) === '.git') return path.dirname(common);
+  } catch {
+    // not inside a git worktree
+  }
+  return path.resolve(repoRoot);
+}
 
 export const DEFAULT_MAX_FULL_SESSION_MS = 10 * 60_000;
 export const DEFAULT_SLICE_WINDOW_MS = 90_000;
@@ -720,9 +737,10 @@ export function createFallbackFlightEngine() {
 export async function loadFlightEngine({ repoRoot = DEFAULT_REPO_ROOT, preferFallback = false } = {}) {
   if (preferFallback) return createFallbackFlightEngine();
   const underTest = Boolean(process.env.NODE_TEST_CONTEXT) || process.execArgv.includes('--test');
+  const mainCheckout = resolveMainCheckoutRoot(repoRoot);
   const candidates = [
     path.join(path.resolve(repoRoot), 'packages', 'venue-practice', 'dist', 'replay', 'flight', 'index.js'),
-    MAIN_CHECKOUT_FLIGHT_DIST,
+    path.join(mainCheckout, 'packages', 'venue-practice', 'dist', 'replay', 'flight', 'index.js'),
   ];
   if (!underTest) {
     candidates.push(

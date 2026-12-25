@@ -10,6 +10,7 @@
  *   node tooling/beta/beta-rewind.mjs --tape <file> --swap 4,5  # perturb one causal race
  *   node tooling/beta/beta-rewind.mjs --emit-test [path]        # emit standalone node:test regression
  */
+import { execFileSync } from 'node:child_process';
 import { createECDH, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -24,7 +25,42 @@ import { LIVE_BETA_DIR, LIVE_REWIND_DIR, RewindStore, loadOrCreateSalt, refuseLi
 
 const SELF = fileURLToPath(import.meta.url);
 const DEFAULT_REPO_ROOT = path.resolve(path.dirname(SELF), '..', '..');
-const MAIN_CHECKOUT_ROOT = '/home/nino/code/intafaced';
+const SYSTEM_CHROMIUM_BINARIES = Object.freeze([
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+]);
+
+let cachedMainCheckoutRoot = null;
+function resolveMainCheckoutRoot(repoRoot = DEFAULT_REPO_ROOT) {
+  const fromEnv = typeof process.env.INTAFACED_REPO_ROOT === 'string' ? process.env.INTAFACED_REPO_ROOT.trim() : '';
+  if (fromEnv) return path.resolve(fromEnv);
+  if (repoRoot === DEFAULT_REPO_ROOT && cachedMainCheckoutRoot) return cachedMainCheckoutRoot;
+  let resolved = path.resolve(repoRoot);
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    }).trim();
+    if (common && path.basename(common) === '.git') resolved = path.dirname(common);
+  } catch {
+    // fallback to repoRoot
+  }
+  if (repoRoot === DEFAULT_REPO_ROOT) cachedMainCheckoutRoot = resolved;
+  return resolved;
+}
+
+function resolveReplayChromiumExecutable() {
+  const fromPlaywright = findChromiumExecutable();
+  if (fromPlaywright) return fromPlaywright;
+  for (const candidate of SYSTEM_CHROMIUM_BINARIES) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
 
 const DEFAULT_WINDOW_SEC = 120;
 const DEFAULT_MAX_FULL_SESSION_MS = 180_000;
@@ -480,9 +516,10 @@ export function resolveDistDir({
   rewindDir = LIVE_REWIND_DIR,
   repoRoot = DEFAULT_REPO_ROOT,
 } = {}) {
+  const mainCheckoutRoot = resolveMainCheckoutRoot(repoRoot);
   const todayCandidates = [
     path.join(path.resolve(repoRoot), 'apps', 'customer', 'dist'),
-    path.join(MAIN_CHECKOUT_ROOT, 'apps', 'customer', 'dist'),
+    ...(mainCheckoutRoot !== path.resolve(repoRoot) ? [path.join(mainCheckoutRoot, 'apps', 'customer', 'dist')] : []),
   ];
   const findToday = () => todayCandidates.find((d) => fs.existsSync(path.join(d, 'index.html'))) ?? null;
 
@@ -529,14 +566,14 @@ export async function loadPlaywright({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
     }
   }
 
-  const directCandidates = [
-    path.join(path.resolve(repoRoot), 'node_modules', '.pnpm', 'node_modules', 'playwright-core', 'index.mjs'),
-    path.join(path.resolve(repoRoot), 'node_modules', 'playwright-core', 'index.mjs'),
-    path.join(MAIN_CHECKOUT_ROOT, 'node_modules', '.pnpm', 'node_modules', 'playwright-core', 'index.mjs'),
-    path.join(MAIN_CHECKOUT_ROOT, 'node_modules', 'playwright-core', 'index.mjs'),
-  ];
-
-  for (const root of [path.resolve(repoRoot), MAIN_CHECKOUT_ROOT]) {
+  const mainCheckoutRoot = resolveMainCheckoutRoot(repoRoot);
+  const roots = mainCheckoutRoot !== path.resolve(repoRoot) ? [path.resolve(repoRoot), mainCheckoutRoot] : [path.resolve(repoRoot)];
+  const directCandidates = [];
+  for (const root of roots) {
+    directCandidates.push(
+      path.join(root, 'node_modules', '.pnpm', 'node_modules', 'playwright-core', 'index.mjs'),
+      path.join(root, 'node_modules', 'playwright-core', 'index.mjs'),
+    );
     const pnpmDir = path.join(root, 'node_modules', '.pnpm');
     try {
       for (const entry of fs.readdirSync(pnpmDir)) {
@@ -565,11 +602,12 @@ export async function loadPlaywright({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
 export async function launchReplayBrowser({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
   assertHeadlessBrowserAllowed();
   const pw = await loadPlaywright({ repoRoot });
-  const executablePath = findChromiumExecutable();
+  const executablePath = resolveReplayChromiumExecutable();
+  const args = ['--disable-gpu', '--disable-dev-shm-usage', ...(process.env.CI === 'true' ? ['--no-sandbox'] : [])];
   return pw.chromium.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),
-    args: ['--disable-gpu', '--disable-dev-shm-usage'],
+    args,
   });
 }
 
@@ -895,14 +933,7 @@ export async function replayTape({
   try {
     let browser = externalBrowser;
     if (!browser) {
-      assertHeadlessBrowserAllowed();
-      const pw = await loadPlaywright({ repoRoot });
-      const executablePath = findChromiumExecutable();
-      ownedBrowser = await pw.chromium.launch({
-        headless: true,
-        ...(executablePath ? { executablePath } : {}),
-        args: ['--disable-gpu', '--disable-dev-shm-usage'],
-      });
+      ownedBrowser = await launchReplayBrowser({ repoRoot });
       browser = ownedBrowser;
     }
 
