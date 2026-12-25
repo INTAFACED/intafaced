@@ -14,6 +14,7 @@ import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
+import { BehindSheet } from './pool.tsx';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
@@ -471,7 +472,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           <Opens.Provider value={sheetOpen}>
             <ColIs.Provider value={col}>
               <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
-                <Guard close={close}>{body(p, at)}</Guard>
+                <BehindSheet.Provider value={!top}>
+                  <Guard close={close}>{body(p, at)}</Guard>
+                </BehindSheet.Provider>
               </div>
             </ColIs.Provider>
           </Opens.Provider>

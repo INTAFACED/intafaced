@@ -20,7 +20,7 @@ interface Pool {
   add(el: HTMLElement, look: Look): () => void;
 }
 const PoolIs = createContext<Pool>({ stir: () => {}, add: () => () => {} });
-export const RoomCovered = createContext(false);
+export const BehindSheet = createContext(false);
 
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1100;
@@ -201,7 +201,7 @@ export function Pool({
       <div className="room" ref={box} data-room={name}>
         <div className={`page${bare ? ' bare' : ''}`} ref={page} data-stalled={bare === 'stalled' || undefined}>
           <canvas ref={ink} className="pool" aria-hidden />
-          <RoomCovered.Provider value={held}>{children}</RoomCovered.Provider>
+          <BehindSheet.Provider value={held}>{children}</BehindSheet.Provider>
         </div>
       </div>
     </PoolIs.Provider>

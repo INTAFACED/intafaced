@@ -29,7 +29,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
-import { RoomCovered } from './pool.tsx';
+import { BehindSheet } from './pool.tsx';
 import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
@@ -163,7 +163,7 @@ export function Scrub(): JSX.Element {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
   const blank = useBlank(ink),
-    covered = useContext(RoomCovered);
+    covered = useContext(BehindSheet);
   useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered], () => {
     const cv = ink.current;
     if (covered || !cv || !w || total === null) return;

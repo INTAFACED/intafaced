@@ -155,7 +155,7 @@ export class Liquid {
   readonly fixed: boolean;
   private readonly soft: boolean;
   private lateFrames = 0;
-  private sampling = 0;
+  private sampleUntil = 0;
   private active = false;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
@@ -267,13 +267,13 @@ export class Liquid {
     if (!this.active) this.last = performance.now();
     this.active = true;
     // Check the first frames of the response even if the room has stopped drawing.
-    this.sampling = 4;
+    this.sampleUntil = performance.now() + 800;
     this.go();
   };
   private visibility = (): void => {
     this.active = false;
     this.lateFrames = 0;
-    this.sampling = 0;
+    this.sampleUntil = 0;
     this.wake();
   };
   private go(): void {
@@ -358,14 +358,15 @@ export class Liquid {
     // Input can arrive after the browser timestamps the frame which is about to run.
     const dt = Math.max(0, Math.min(80, gap));
     this.last = now;
-    if (this.sampling > 0) this.sampling--;
     // Leave the last picture behind the sheet. A resize or a new price can
     // dirty it, but only lifting the sheet needs a fresh picture.
     if (this.held) {
       this.speed = 0;
       this.finger.on = 0;
       this.stale = true;
-      if (this.sampling) this.raf = requestAnimationFrame(this.frame);
+      // Rotation or a restored graphics context needs one new background.
+      if (!this.fresh) this.draw();
+      if (now < this.sampleUntil || this.lateFrames) this.raf = requestAnimationFrame(this.frame);
       return;
     }
     const moving = this.measure(),

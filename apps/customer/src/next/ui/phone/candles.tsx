@@ -1,15 +1,16 @@
 /** The chart on the phone: the price between everything of yours that waits on it. A finger along it says what the price was; a line with a grip is dragged with the thumb. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { onBlank } from '../../base/blank.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
-import { day, hour, useCol, usePlug } from '../columns/kit.tsx';
+import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { DOWN, UP, leadPlate, round, tint, useLook } from '../glass/tone.ts';
 import { lineOf, type Seen } from './finger.tsx';
+import { BehindSheet } from './pool.tsx';
 
 const color = (k: Mark['kind']): string =>
   k === 'target' || k === 'buy'
@@ -45,7 +46,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   height: number;
 }): JSX.Element {
   const plug = usePlug(),
-    covered = useCol().next !== null,
+    covered = useContext(BehindSheet),
     ref = useRef<HTMLCanvasElement>(null),
     list = useRef<readonly Candle[]>([]),
     price = useRef(0),
