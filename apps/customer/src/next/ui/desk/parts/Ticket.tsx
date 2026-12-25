@@ -339,8 +339,8 @@ function OrderTicket({ m }: { m: Market }) {
   useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
   const hidden = useSyncExternalStore(veil.watch, veil.on);
   const sizingPx =
-    t.kind === 'limit' && valid(t.limitValue)
-      ? t.limitValue
+    t.draft?.do === 'open' && t.draft.kind === 'limit'
+      ? t.draft.price
       : side === 'long'
         ? (v?.worst ?? v?.price ?? q?.mark ?? null)
         : (v?.price ?? q?.mark ?? null);
