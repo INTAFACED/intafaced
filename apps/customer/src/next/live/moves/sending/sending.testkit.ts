@@ -97,6 +97,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     asksWho: true,
     connects: 0,
     submit: 'open' as 'open' | 'cut before' | 'cut after' | 'dearer',
+    prepareFail: null as null | { code: string; message: string; afterApproval?: boolean },
     summary: true,
     list: true,
     settle: true,
@@ -154,6 +155,14 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
   };
   const venue = {
     prepare: vi.fn(async ({ intent, stepUpApprovalId }: { intent: Row & { withdrawalKey: string }; stepUpApprovalId?: string | null }) => {
+      if (state.prepareFail && (!state.prepareFail.afterApproval || stepUpApprovalId))
+        return {
+          ok: false as const,
+          reason: 'uncertain' as const,
+          status: 503,
+          code: state.prepareFail.code,
+          message: state.prepareFail.message,
+        };
       const { withdrawalKey: key, amount, destination, route = null } = intent;
       const before = prepared.get(key);
       if (before && (before.amount !== amount || before.destination !== destination)) return says('idempotency.conflict', 'other terms');

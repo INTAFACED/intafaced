@@ -627,6 +627,8 @@ export interface UserVenueOrder {
   readonly price: Amount;
   readonly amount: Amount;
   readonly filled: Amount;
+  /** A reduction may include a cut by the venue. Only remaining is firm until the trades have been read. */
+  readonly fillUnverified?: true;
   readonly remaining: Amount;
   readonly averagePrice: Amount | null;
   readonly status: VenueOrderStatus;

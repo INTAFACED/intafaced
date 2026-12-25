@@ -34,7 +34,7 @@ import {
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
 import './waits.css';
-import { ENTER } from '../../../base/keys.ts';
+import { composing, ENTER } from '../../../base/keys.ts';
 
 const none: Live<readonly Wait[]> = still({ is: 'known', value: [], at: 0 });
 const LENGTH = { '5m': '5 min', '15m': '15 min', '1h': 'Hour', '4h': '4 h', '1d': 'Day' } as const;
@@ -274,6 +274,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
       if (
         (e.key !== 'Enter' && e.key !== 'Escape') ||
         e.defaultPrevented ||
+        composing(e) ||
         e.repeat ||
         e.metaKey ||
         e.ctrlKey ||

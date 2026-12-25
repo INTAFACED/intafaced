@@ -477,7 +477,9 @@ export abstract class HyperliquidCore {
     const rare = RARE_READS.has(type);
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
     const stream = rare && withinMs === undefined ? null : this.marketStream;
-    const streamed = stream?.answer(body);
+    // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
+    const confirmFills = fresh && type === 'userFillsByTime';
+    const streamed = confirmFills ? undefined : stream?.answer(body);
     if (streamed !== undefined) {
       if (rare) this.keep(key, { text: streamed, user, type });
       else if (user !== null) this.kept.delete(key);
@@ -500,7 +502,7 @@ export abstract class HyperliquidCore {
         startedMs = this.clock().getTime();
         return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
       };
-      const live = stream?.untilLive(body) ?? null;
+      const live = confirmFills ? null : (stream?.untilLive(body) ?? null);
       const onceLive = () => {
         const text = stream?.answer(body);
         if (text === undefined) return send();

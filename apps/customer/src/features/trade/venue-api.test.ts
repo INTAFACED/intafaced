@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hashTypedData } from 'viem';
-import { canonicalDecimal, keys, onStep, partOf, sumKnown, walletTypedData } from './venue-api';
+import { createApiClient } from '../../shared/api';
+import { canonicalDecimal, keys, onStep, partOf, sumKnown, venueApi, walletTypedData } from './venue-api';
 import { closeMarketPrice, closeWorstPrice } from './screen/futures/close-prices';
 import { refuseReason } from '../protocol/wallet/eip1193';
 
@@ -132,5 +133,34 @@ describe('venue client', () => {
     expect(closeMarketPrice(position, '1', { value: { ...best, bid: null } }, 1000)).toBe('54000');
     expect(closeMarketPrice(position, '1', null, 1000)).toBe('54000');
     expect(closeMarketPrice(position, '1', read, null)).toBe('60000');
+  });
+
+  // Catches: venue.submit() awaiting a cold walletReaderOf(api) -> GET /venue/status (up to 15s stall when svc-trade is down)
+  // before returning an already-received submit outcome.
+  it('submit() returns immediately without starting a cold /venue/status fetch when no wallet reader exists (project-state#5683)', async () => {
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      urls.push(url);
+      if (url.endsWith('/venue/submit')) {
+        return new Response(
+          JSON.stringify({
+            actionKey: 'order:cold-submit',
+            outcome: { definite: true, accepted: true, venueRef: 'v1', order: null, asOf: '2026-12-25T10:19:00.000Z' },
+            readBack: null,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      // If submit triggers a cold /venue/status read, stall until timeout (simulating OOM hang).
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('aborted')), { once: true });
+      });
+    });
+    const api = createApiClient({ fetch: fetchMock as typeof fetch, timeoutMs: 200 });
+    const venue = venueApi(api);
+    const result = await venue.submit('order:cold-submit', { digest: `0x${'ab'.repeat(32)}`, signature: '0xsig', signedBy: OWNER });
+    expect(result.ok).toBe(true);
+    expect(urls).toEqual(['/api/v1/venue/submit']);
   });
 });

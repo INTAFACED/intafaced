@@ -25,7 +25,7 @@ import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { HOLE, holed, isDollar } from './money/past';
-import { firedOf } from './orders/guards';
+import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
@@ -462,7 +462,7 @@ export const leaveBps = (get: Get, market: string): Scaled | null => {
   return rules && up ? wayOutBps({ market: rules, status: up }) : null;
 };
 
-function orderOf(one: VenueOrder, at: number): Order {
+export function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';
   const role = one.trigger && one.trigger.role in KINDS ? KINDS[one.trigger.role as keyof typeof KINDS] : null;
   return {
@@ -471,7 +471,7 @@ function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
-    filled: one.filled,
+    filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
     closesOnly: one.reduceOnly,

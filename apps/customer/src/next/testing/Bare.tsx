@@ -808,7 +808,7 @@ function Orders({ plug }: { plug: Plug }) {
           <td>{one.side}</td>
           <td>{one.kind}</td>
           <td>{one.size}</td>
-          <td>{one.filled}</td>
+          <td>{typeof one.filled === 'string' ? one.filled : 'Unknown'}</td>
           <td>{atPrice(one)}</td>
           <td>
             <ChangeOrder plug={plug} id={one.id} />{' '}
