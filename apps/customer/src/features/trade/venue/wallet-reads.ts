@@ -17,7 +17,7 @@ import {
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
 import { readFast } from '../../../shared/read-fast';
-import { accountMoved, setAccountStreamLive } from './account-moves';
+import { accountMoved } from './account-moves';
 import { READS_HELD } from './poll';
 
 export interface WalletReadsTarget {
@@ -73,7 +73,6 @@ export function walletReader(
       ? {
           accountStream: {
             onMoved: ({ user, what }) => accountMoved(user, what),
-            onLive: (user, live) => setAccountStreamLive(user, live),
           },
         }
       : {}),

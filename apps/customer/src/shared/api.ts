@@ -64,7 +64,7 @@ export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok &
 /** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */
 const unanswered = new Set<string>();
 
-export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
+const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
 
 export function needsVerification(code: string | undefined, message: string | undefined): boolean {
   return code === 'denied.kyc_required' || code === 'tier.insufficient' || isGateSentence(message);

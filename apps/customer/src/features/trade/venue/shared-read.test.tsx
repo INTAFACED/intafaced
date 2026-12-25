@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
-import { act, useRef } from 'react';
+import { act, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
-import { setAccountStreamLive } from './account-moves';
 import { liveBook, liveMarks, type BookRead } from './live-updates';
-import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
+import { VENUE_POLL_MS } from './poll';
 import { venueRead } from './venue-reads';
 import {
   READ_STALE,
+  clockOf,
   forgetLastAnswers,
   onLookAgain,
   readAhead,
@@ -18,13 +18,10 @@ import {
   reloadAfterOrder,
   reloadAllVenueReads,
   speaksForNow,
-  useAccountBalancePollMs,
-  useAccountPollMs,
-  useFreshAsOf,
-  useVenueRead,
   type SharedRead,
   setLiveMarketForTests,
   type LiveRead,
+  type Load,
 } from './shared-read';
 import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
 
@@ -32,8 +29,18 @@ let root: Root;
 let host: HTMLDivElement;
 const seen = new Map<string, SharedRead<number>>();
 
+/** Draws a read the way the app follows one: through `venueRead`, for as long as the panel is there. */
+function useRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+  const one = useMemo(() => venueRead(key, load, everyMs, live, retryMs), [key, load, everyMs, live, retryMs]);
+  return useSyncExternalStore(one.subscribe, one.getSnapshot);
+}
+function useAsOf(answer: { asOf: string } | null): string | null {
+  const clock = useMemo(() => clockOf(answer), [answer]);
+  return useSyncExternalStore(clock.watch, clock.asOf);
+}
+
 function Panel({ name, load, readKey }: { name: string; load: (signal: AbortSignal) => Promise<ApiResult<number>>; readKey: string }) {
-  seen.set(name, useVenueRead(load, readKey, VENUE_POLL_MS));
+  seen.set(name, useRead(load, readKey, VENUE_POLL_MS));
   return null;
 }
 
@@ -53,7 +60,7 @@ afterEach(() => {
 const flush = () => act(async () => void (await Promise.resolve()));
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
 
-describe('useVenueRead', () => {
+describe('a read that several panels share', () => {
   // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
   it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
     let price = '1.23000001';
@@ -196,7 +203,7 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
   load.mockResolvedValueOnce(held);
   function Slow() {
-    seen.set('slow', useVenueRead(load, 'slow-read', 60_000, undefined, 10_000));
+    seen.set('slow', useRead(load, 'slow-read', 60_000, undefined, 10_000));
     return null;
   }
   await act(async () => root.render(<Slow />));
@@ -298,7 +305,7 @@ describe('an answer too old to show', () => {
     let now: SharedRead<ReturnType<typeof held>> | null = null;
     const load = () => (answer === null ? new Promise<never>(() => undefined) : Promise.resolve(answer));
     const Held = () => {
-      now = useVenueRead(load, 'p:said', VENUE_POLL_MS);
+      now = useRead(load, 'p:said', VENUE_POLL_MS);
       return null;
     };
     const read = () => ({ data: now?.data ?? null, said: now?.lastSaid ?? null });
@@ -361,12 +368,12 @@ const shown: { answer: Stamped | null; asOf: string | null; failure: unknown } =
 
 function AsOf({ of }: { of: Stamped | null }) {
   drawn.line += 1;
-  shown.asOf = useFreshAsOf(of);
+  shown.asOf = useAsOf(of);
   return null;
 }
 function Rows({ load }: { load: (signal: AbortSignal) => Promise<ApiResult<Stamped>> }) {
   drawn.panel += 1;
-  const read = useVenueRead(load, 'rows', VENUE_POLL_MS);
+  const read = useRead(load, 'rows', VENUE_POLL_MS);
   shown.answer = read.data;
   shown.failure = read.failure;
   return <AsOf of={read.data} />;
@@ -403,7 +410,7 @@ describe('an answer that reads the same', () => {
   });
 });
 
-describe('useVenueRead with a live channel', () => {
+describe('a read with a live channel', () => {
   let watchers: { channel: LiveChannel; watcher: LiveWatcher; stopped: boolean }[];
   let was: LiveMarket;
   const fake: LiveMarket = {
@@ -419,7 +426,7 @@ describe('useVenueRead with a live channel', () => {
   };
   const book = (bid: string): LiveUpdate => ({ ch: 'book', bids: [[bid, '1']], asks: [], at: 0 });
   function LivePanel({ name, load }: { name: string; load: (signal: AbortSignal) => Promise<ApiResult<number>> }) {
-    seen.set(name, useVenueRead(load, 'live:BTC', VENUE_POLL_MS, live));
+    seen.set(name, useRead(load, 'live:BTC', VENUE_POLL_MS, live));
     return null;
   }
   beforeEach(() => {
@@ -465,7 +472,7 @@ describe('useVenueRead with a live channel', () => {
     };
     function Tape() {
       draws += 1;
-      drawnTrades = useVenueRead(load, 'live:tape', VENUE_POLL_MS, tape).data ?? [];
+      drawnTrades = useRead(load, 'live:tape', VENUE_POLL_MS, tape).data ?? [];
       return null;
     }
     await act(async () => root.render(<Tape />));
@@ -528,8 +535,8 @@ describe('useVenueRead with a live channel', () => {
     };
     const update = (second: number) => act(() => watchers[0]!.watcher.update({ ch: 'trades', prints: [], at: Date.parse(at(second)) }));
     function Minute() {
-      const read = useVenueRead(load, 'live:rows', VENUE_POLL_MS, stamped);
-      shown.asOf = useFreshAsOf(read.data);
+      const read = useRead(load, 'live:rows', VENUE_POLL_MS, stamped);
+      shown.asOf = useAsOf(read.data);
       return null;
     }
     await act(async () => root.render(<Minute />));
@@ -627,7 +634,7 @@ describe('useVenueRead with a live channel', () => {
     };
     const drawnRows: number[][] = [];
     function Bars() {
-      const read = useVenueRead(load, 'live:bars', VENUE_POLL_MS, counted);
+      const read = useRead(load, 'live:bars', VENUE_POLL_MS, counted);
       if (read.data) drawnRows.push(read.data);
       return null;
     }
@@ -663,7 +670,7 @@ describe('useVenueRead with a live channel', () => {
     };
     const seen: (boolean | undefined)[] = [];
     function Markets() {
-      seen.push(useVenueRead(load, 'live:markets-away', 5_000, marks).data?.away);
+      seen.push(useRead(load, 'live:markets-away', 5_000, marks).data?.away);
       return null;
     }
     const tick = async (seconds: number) => {
@@ -745,7 +752,7 @@ describe('useVenueRead with a live channel', () => {
 
     const box: { latest: SharedRead<MarketsAnswer> | null } = { latest: null };
     function Markets() {
-      box.latest = useVenueRead(load, 'live:markets-refresh', FALLBACK_MS, marksLive);
+      box.latest = useRead(load, 'live:markets-refresh', FALLBACK_MS, marksLive);
       return null;
     }
 
@@ -854,7 +861,7 @@ describe('useVenueRead with a live channel', () => {
     const load = vi.fn(async (_signal: AbortSignal) => answer);
     const listingLive = liveMarks();
     function Listed() {
-      read = useVenueRead(load, 'live:listing', LISTING_MS, listingLive);
+      read = useRead(load, 'live:listing', LISTING_MS, listingLive);
       return null;
     }
     const shown = () => read.data?.value.map((one) => (one.mark.known ? one.mark.value : null));
@@ -989,31 +996,36 @@ describe('useVenueRead with a live channel', () => {
 
 describe('a read that keeps its last answer', () => {
   afterEach(forgetLastAnswers);
-  const firstSeen: Array<number | null> = [];
+  /** What each read had to show at the moment it was opened, before anybody answered. */
+  const startsFrom: Array<number | null> = [];
   type CandlesProps = { load: () => Promise<ApiResult<number>>; readKey: string; keeps?: boolean; live?: LiveRead<number> };
   function Candles({ load, readKey, keeps = true, live }: CandlesProps) {
-    const read = useVenueRead(load, readKey, VENUE_POLL_MS, live, VENUE_POLL_MS, keeps);
-    const drawn = useRef<string | null>(null);
-    if (drawn.current !== readKey) {
-      drawn.current = readKey;
-      firstSeen.push(read.data);
-    }
+    const one = useMemo(() => venueRead(readKey, load, VENUE_POLL_MS, live, VENUE_POLL_MS, keeps), [readKey, load, live, keeps]);
+    const opened = useCallback(
+      (changed: () => void) => {
+        const stop = one.subscribe(changed);
+        startsFrom.push(one.getSnapshot().data);
+        return stop;
+      },
+      [one],
+    );
+    useSyncExternalStore(opened, one.getSnapshot);
     return null;
   }
   const answers = (value: number) => vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: value }));
   const show = (readKey: string, load: () => Promise<ApiResult<number>>, keeps?: boolean) =>
     act(async () => root.render(<Candles load={load} readKey={readKey} keeps={keeps} />));
-  beforeEach(() => void firstSeen.splice(0));
+  beforeEach(() => void startsFrom.splice(0));
 
   // Catches: a market opened again starting from nothing, or its old answer standing as the newest without a fresh read; both are well typed.
-  it('shows it in the first frame when the market is opened again, and reads again as soon as a poll is due', async () => {
+  it('starts from it when the market is opened again, and reads again as soon as a poll is due', async () => {
     const eth = answers(1);
     await show('candles:ETH', eth);
     await flush();
     await show('candles:BTC', answers(2));
     await flush();
     await show('candles:ETH', eth);
-    expect(firstSeen).toEqual([null, null, 1]);
+    expect(startsFrom).toEqual([null, null, 1]);
     expect(eth, 'the answer is younger than one poll').toHaveBeenCalledTimes(1);
     await tick();
     expect(eth).toHaveBeenCalledTimes(2);
@@ -1051,7 +1063,7 @@ describe('a read that keeps its last answer', () => {
     await flush();
     await show('best:BTC', answers(2), false);
     await show('best:ETH', answers(3), false);
-    expect(firstSeen).toEqual([null, null, null]);
+    expect(startsFrom).toEqual([null, null, null]);
   });
 
   // Catches: candles from minutes ago drawn as the market now.
@@ -1061,7 +1073,7 @@ describe('a read that keeps its last answer', () => {
     await act(async () => root.render(null));
     vi.setSystemTime(Date.now() + 30_001);
     await show('candles:ETH', answers(3));
-    expect(firstSeen).toEqual([null, null]);
+    expect(startsFrom).toEqual([null, null]);
   });
 
   // Catches: a market read ahead and then asked for a second time, or its answer lost because it came after the press.
@@ -1070,7 +1082,7 @@ describe('a read that keeps its last answer', () => {
     await flush();
     const sol = answers(5);
     await show('candles:SOL', sol);
-    expect(firstSeen).toEqual([4]);
+    expect(startsFrom).toEqual([4]);
     expect(sol).not.toHaveBeenCalled();
 
     let answer!: (value: ApiResult<number>) => void;
@@ -1112,7 +1124,7 @@ describe('a read that keeps its last answer', () => {
   });
 });
 
-describe('visibility pause and adaptive account polling', () => {
+describe('visibility pause and account reads', () => {
   const setHidden = (hidden: boolean) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -1281,7 +1293,7 @@ describe('visibility pause and adaptive account polling', () => {
     const load = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
     const live: LiveRead<number> = { channel: { ch: 'book', market: 'BTC-PERP' }, apply: () => 2 };
     function Parked() {
-      seen.set('parked', useVenueRead(load, 'vis:parked', VENUE_POLL_MS, live));
+      seen.set('parked', useRead(load, 'vis:parked', VENUE_POLL_MS, live));
       return null;
     }
     try {
@@ -1302,40 +1314,8 @@ describe('visibility pause and adaptive account polling', () => {
     }
   });
 
-  it('relaxes account polling to VENUE_IDLE_POLL_MS when flat and tightens back to VENUE_POLL_MS on activity', async () => {
-    let orders: unknown[] = [];
-    let positions: unknown[] = [];
-    const loadOrders = vi.fn(async (): Promise<ApiResult<{ value: unknown[] }>> => ({ ok: true, data: { value: orders } }));
-    const loadPositions = vi.fn(async (): Promise<ApiResult<{ value: unknown[] }>> => ({ ok: true, data: { value: positions } }));
-    let observedMs = 0;
-
-    function AccountProbe() {
-      const pollMs = useAccountPollMs('0xidle');
-      observedMs = pollMs;
-      useVenueRead(loadOrders, 'o:0xidle', pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadPositions, 'p:0xidle:true', pollMs, undefined, VENUE_POLL_MS);
-      return null;
-    }
-
-    await act(async () => root.render(<AccountProbe />));
-    await flush();
-    expect(observedMs).toBe(VENUE_IDLE_POLL_MS);
-    expect(loadOrders).toHaveBeenCalledTimes(1);
-
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS * 5)));
-    expect(loadOrders).toHaveBeenCalledTimes(1);
-
-    orders = [{ id: '1' }];
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_IDLE_POLL_MS - VENUE_POLL_MS * 5)));
-    expect(loadOrders).toHaveBeenCalledTimes(2);
-    expect(observedMs).toBe(VENUE_POLL_MS);
-
-    await tick();
-    expect(loadOrders).toHaveBeenCalledTimes(3);
-  });
-
-  // Catches: a flat account without a live push stream looking at a stale balance for 15 s after an external fill or deposit.
-  it('keeps balances at 2 s without a live account stream, slows only while live, and cascades balance changes immediately', async () => {
+  // Catches: money that came or went elsewhere shown beside positions, orders and fills from before it, until each is asked for on its own turn.
+  it('asks again at once for all else about a flat account when its balance changes', async () => {
     const owner = '0xflatbalance';
     let balance = '100';
     let summaryCalls = 0;
@@ -1345,7 +1325,7 @@ describe('visibility pause and adaptive account polling', () => {
     let levCalls = 0;
     let roomCalls = 0;
     let balanceCalls = 0;
-    let balanceMs = 0;
+    const SELDOM_MS = 15_000;
 
     const loadBalances = vi.fn(async () => {
       balanceCalls += 1;
@@ -1377,41 +1357,29 @@ describe('visibility pause and adaptive account polling', () => {
     });
 
     function Probe() {
-      const pollMs = useAccountPollMs(owner);
-      balanceMs = useAccountBalancePollMs(owner);
-      useVenueRead(loadBalances, `b:${owner}`, balanceMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadSummary, `perps-account-summary:${owner}`, pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadOrders, `o:${owner}`, pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadPositions, `p:${owner}:true`, pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadFills, `f:${owner}`, pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadLev, `lev:${owner}:BTC-PERP`, pollMs, undefined, VENUE_POLL_MS);
-      useVenueRead(loadRoom, `room:${owner}:BTC-PERP`, pollMs, undefined, VENUE_POLL_MS);
+      useRead(loadBalances, `b:${owner}`, VENUE_POLL_MS);
+      useRead(loadSummary, `perps-account-summary:${owner}`, SELDOM_MS);
+      useRead(loadOrders, `o:${owner}`, SELDOM_MS);
+      useRead(loadPositions, `p:${owner}:true`, SELDOM_MS);
+      useRead(loadFills, `f:${owner}`, SELDOM_MS);
+      useRead(loadLev, `lev:${owner}:BTC-PERP`, SELDOM_MS);
+      useRead(loadRoom, `room:${owner}:BTC-PERP`, SELDOM_MS);
       return null;
     }
 
-    try {
-      await act(async () => root.render(<Probe />));
-      await flush();
-      expect(balanceMs).toBe(VENUE_POLL_MS);
-      expect([balanceCalls, summaryCalls, orderCalls, positionCalls, fillCalls, levCalls, roomCalls]).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    await act(async () => root.render(<Probe />));
+    await flush();
+    expect([balanceCalls, summaryCalls, orderCalls, positionCalls, fillCalls, levCalls, roomCalls]).toEqual([1, 1, 1, 1, 1, 1, 1]);
 
-      balance = '250';
-      await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
-      expect(balanceCalls).toBe(2);
-      expect(summaryCalls).toBe(2);
-      expect(orderCalls).toBe(2);
-      expect(positionCalls).toBe(2);
-      expect(fillCalls).toBe(2);
-      expect(levCalls).toBe(2);
-      expect(roomCalls).toBe(2);
-
-      await act(async () => setAccountStreamLive(owner, true));
-      expect(balanceMs).toBe(VENUE_IDLE_POLL_MS);
-      await act(async () => setAccountStreamLive(owner, false));
-      expect(balanceMs).toBe(VENUE_POLL_MS);
-    } finally {
-      setAccountStreamLive(owner, false);
-    }
+    balance = '250';
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
+    expect(balanceCalls).toBe(2);
+    expect(summaryCalls).toBe(2);
+    expect(orderCalls).toBe(2);
+    expect(positionCalls).toBe(2);
+    expect(fillCalls).toBe(2);
+    expect(levCalls).toBe(2);
+    expect(roomCalls).toBe(2);
   });
 
   // Catches: a venue-confirmed cancel staying on screen for 2 s (VENUE_POLL_MS) when the first open-orders poll after submit still returns it.
@@ -1426,7 +1394,7 @@ describe('visibility pause and adaptive account polling', () => {
     });
 
     function Probe() {
-      const read = useVenueRead(loadOrders, `o:${owner}`, VENUE_POLL_MS);
+      const read = useRead(loadOrders, `o:${owner}`, VENUE_POLL_MS);
       box.latest = read.data;
       return null;
     }

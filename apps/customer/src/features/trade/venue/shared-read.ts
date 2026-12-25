@@ -1,11 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
-import { useWhenSet } from '../../../shared/outside';
 import { clearsWithAccount } from '../../../shared/account-stands';
-import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
-import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
+import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
+import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
@@ -86,7 +84,6 @@ export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
-const activityWatchers = new Set<() => void>();
 const confirmedCancels = new Map<string, Map<string, { expiresAt: number; fastRetries: number }>>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 
@@ -186,17 +183,8 @@ export function onLookAgain(hear: () => void): () => void {
 }
 const isAccountKey = (key: string): boolean => /^(?:p|o|b|perps-account-summary):/.test(key);
 
-const isAccountActivityKey = (key: string): boolean => key.startsWith('o:') || key.startsWith('p:');
 const isEmptyValueList = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && 'value' in data && Array.isArray(data.value) && data.value.length === 0;
-const notifyActivity = (key: string) => {
-  if (!isAccountActivityKey(key)) return;
-  for (const watcher of activityWatchers) watcher();
-};
-const watchActivity = (watcher: () => void) => {
-  activityWatchers.add(watcher);
-  return () => void activityWatchers.delete(watcher);
-};
 function isAccountFlat(owner: string | null): boolean {
   if (!owner) return false;
   const orders = entries.get(`o:${owner}`)?.snapshot;
@@ -209,36 +197,6 @@ function isAccountFlat(owner: string | null): boolean {
     isEmptyValueList(orders.data) &&
     isEmptyValueList(positions.data)
   );
-}
-export function useAccountPollMs(owner: string | null): number {
-  const flat = useSyncExternalStore(
-    watchActivity,
-    () => isAccountFlat(owner),
-    () => false,
-  );
-  return flat ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
-}
-
-const watchBalanceCadence = (watcher: () => void) => {
-  const stopActivity = watchActivity(watcher);
-  const stopLive = watchAccountStreamLive(watcher);
-  return () => {
-    stopActivity();
-    stopLive();
-  };
-};
-
-/**
- * Balances drop to the idle cadence only while a live venue account stream is pushing clearinghouse/spot/fill updates.
- * Without a live stream, balances stay at VENUE_POLL_MS (2 s) so external fills and incoming funds are never delayed.
- */
-export function useAccountBalancePollMs(owner: string | null): number {
-  const slow = useSyncExternalStore(
-    watchBalanceCadence,
-    () => isAccountFlat(owner) && isAccountStreamLive(owner),
-    () => false,
-  );
-  return slow ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
 }
 
 const pageHidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -304,9 +262,6 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
-export const VenueReadContext = createContext<VenueReadOverride | null>(null);
-
 /** What a read knows now. The same object until something changes. */
 export const readSnapshot = (key: string): SharedRead<unknown> => entries.get(key)?.snapshot ?? NOTHING_YET;
 
@@ -322,35 +277,6 @@ export function readFreshAnswer<T>(key: string, maxAgeMs: number): T | null {
     return kept.snapshot.data as T;
   }
   return null;
-}
-
-export function useVenueRead<T>(
-  load: Load<T>,
-  key: string | null,
-  everyMs: number,
-  live?: LiveRead<T>,
-  retryMs = everyMs,
-  keepsLastAnswer = false,
-): SharedRead<T> {
-  const override = useContext(VenueReadContext);
-  const activeKey = override ? null : key;
-  const now = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined, keepsLastAnswer };
-  const latest = useRef(now);
-  latest.current = now;
-  const subscribe = useCallback(
-    (listener: () => void) => (activeKey === null ? () => undefined : attachRead(activeKey, latest, listener)),
-    [activeKey],
-  );
-  const snapshot = useCallback(() => {
-    if (activeKey === null) return NOTHING_YET as SharedRead<T>;
-    const shared = entries.get(activeKey)?.snapshot ?? (keepsLastAnswer ? lastAnswerOf(activeKey)?.snapshot : undefined);
-    return (shared ?? NOTHING_YET) as SharedRead<T>;
-  }, [activeKey, keepsLastAnswer]);
-  const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
-  useWhenSet(activeKey === null ? null : `${activeKey}:${everyMs}:${retryMs}`, () => {
-    if (activeKey !== null) rescheduleCadence(activeKey);
-  });
-  return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
 export function attachRead(key: string, subscriber: Subscriber, listener: () => void): () => void {
@@ -439,10 +365,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.live?.stop();
     own.live = null;
     own.paint.drop();
-    if (entries.get(key) === own) {
-      entries.delete(key);
-      notifyActivity(key);
-    }
+    if (entries.get(key) === own) entries.delete(key);
     if (entries.size > 0) return;
     paceStartsAfresh();
     unlink?.();
@@ -459,18 +382,6 @@ function scheduleNext(entry: Entry, waitMs: number) {
   }
   entry.pausedHidden = false;
   entry.timer = setTimeout(entry.again, untilBeat(waitMs));
-}
-
-function rescheduleCadence(key: string) {
-  const entry = entries.get(key);
-  if (!entry || entry.controller === null || entry.parked || entry.goodAt === null) return;
-  if (entry.timer === undefined && !entry.pausedHidden) return;
-  const { failure } = entry.snapshot;
-  const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
-  const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
-  arm(entry);
-  if (entry.pausedHidden) return;
-  scheduleNext(entry, Math.max(0, entry.goodAt + waitMs - Date.now()));
 }
 
 function start(entry: Entry, firstInMs = 0, parkNow = false) {
@@ -633,7 +544,6 @@ clearsWithAccount((owner) => {
     for (const entry of emptied) {
       for (const listener of Array.from(entry.listeners)) listener();
       for (const clock of Array.from(entry.clocks)) clock();
-      notifyActivity(entry.key);
     }
   };
 });
@@ -1004,7 +914,6 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
-  notifyActivity(entry.key);
   if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
     const owner = entry.key.slice(2);
     if (owner && owner !== 'null' && isAccountFlat(owner)) {
@@ -1026,21 +935,6 @@ function stampWith(entry: Entry, stamp: string | null) {
 }
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
-
-export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
-  return useClock(answer, (iso) => iso);
-}
-
-function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {
-  // the same answer can get another read behind it, such as one that was read ahead: then the clock is that read's
-  const entry = answer ? answers.get(answer) : undefined;
-  const clock = useMemo(() => clockOf(answer, entry), [answer, entry]);
-  const now = () => {
-    const at = clock.asOf();
-    return at === null ? null : pick(at);
-  };
-  return useSyncExternalStore(clock.watch, now, now);
-}
 
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
 export function clockOf(
