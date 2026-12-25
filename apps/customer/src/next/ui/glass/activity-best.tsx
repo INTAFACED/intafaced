@@ -224,7 +224,8 @@ export function Lead({
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
     won = ended.filter((t) => sign(t.result) > 0).length,
-    label = left.length ? ' counted' : history === 'checking' ? ' last read' : '',
+    // figures of the last visit say so once, by the time in the headline's name, and not each by itself
+    label = left.length ? ' counted' : '',
     parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.made, true) : gap).split('.');
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (

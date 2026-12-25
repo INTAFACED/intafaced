@@ -59,8 +59,10 @@ test('the first-trade prompt needs a fresh empty account, the missing results be
   expect(text('.a-lead')).toContain('1 of 1');
   const won = { ...empty, days: [{ ...days[0]!, won: 1 }], weeks: [{ ...weeks[0]!, won: 1 }], trades: [winner] };
   draw(won, 'old');
-  expect(text('.a-week:not([disabled])')).toContain('1 of 1 won (last read)');
-  expect(text('.a-lead')).toContain('1 of 1 last read');
+  // the last visit's figures stand as they were: the headline says once until when they go
+  expect(text('.a-week:not([disabled])')).toMatch(/1 of 1 won$/);
+  expect(box.querySelector('.a-split')).not.toBeNull();
+  expect(text('.a-lead')).toMatch(/until \d\d:\d\d/);
   draw({ ...won, untold: [{ market: 'BTC-PERP', at: today + 2 }] });
   expect(text('.a-week:not([disabled])')).toContain('1 of 1 won (partial)');
   expect(text('.a-lead')).toContain('1 of 1 counted');

@@ -191,7 +191,7 @@ export function Days({
   const missing = useMemo(() => new Set(left.map((t) => keyDay(t.at))), [left]);
   const tally = (d: Day, incomplete: boolean, ended: number): string =>
     ended
-      ? `${d.won} of ${ended} won${incomplete ? ' (partial)' : checking ? ' (last read)' : ''}`
+      ? `${d.won} of ${ended} won${incomplete ? ' (partial)' : ''}`
       : incomplete
         ? 'trades missing'
         : checking
