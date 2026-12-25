@@ -3,7 +3,8 @@
   & .marginFace{gap:4px;padding:2px 4px;margin-inline-end:-4px;font-size:var(--sm);color:var(--soft);white-space:nowrap}
   & .marginFace>svg{flex:none;stroke-width:2.2}
   & .marginFace:disabled{background:none}
-  & .floating.deskPop.marginPop{--r:0px;--corner:0px;width:236px;padding:8px}
+  & .floating.deskPop.marginPop{--r:0px;--corner:0px;width:236px;padding:8px;text-transform:none}
+  & .floating.deskPop.marginPop small{text-transform:none}
   & .marginChoices{display:flex;flex-direction:column;gap:8px}
   & .marginChoices .segment button{height:23px}
   & .marginChoices .chips button{height:23px;min-width:0}

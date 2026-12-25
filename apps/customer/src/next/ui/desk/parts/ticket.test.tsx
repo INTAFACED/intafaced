@@ -61,6 +61,7 @@ const answer: Preview = {
 let says: Partial<Preview> = {};
 const asked: Draft[] = [];
 const review = vi.fn();
+const sendToExchange = vi.fn<Plug['send']>();
 let root: Root;
 beforeEach(() => {
   asked.length = 0;
@@ -69,6 +70,7 @@ beforeEach(() => {
   kept = new Map();
   rules = {};
   review.mockClear();
+  sendToExchange.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
@@ -138,6 +140,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     ...(previewChanges ? { previewChanges } : {}),
     ...(now ? { setting: () => now } : {}),
     kept: keeps as NonNullable<Plug['kept']>,
+    send: sendToExchange,
     preview: (draft: Draft) => {
       asked.push(draft);
       return { ...answer, ...says };
@@ -445,6 +448,7 @@ describe('the margin and the leverage in the head of the ticket', () => {
         void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
     );
   const inPanel = (words: string) => [...panel().querySelectorAll('button')].find((one) => one.textContent === words)!;
+  const quick = () => [...panel().querySelectorAll('[aria-label="Quick leverage"] button')].map((one) => one.textContent);
   const pick = (words: string) => act(async () => inPanel(words).click());
   const type = async (value: string) => {
     await act(async () => panel().querySelector('input')!.focus());
@@ -554,13 +558,33 @@ describe('the margin and the leverage in the head of the ticket', () => {
     expect(face().textContent).toBe('Isolated · 2×');
   });
 
+  // Catches: a fixed last chip missing the market's maximum, or a press applying it before review. Typing a number misses both.
+  test('the last quick choice puts the market maximum in the draft and waits for review', async () => {
+    rules = { id: 'BTC-PERP', base: 'BTC' };
+    set = live({ leverage: '1', marginMode: 'cross' });
+    await showTicket();
+    await open();
+    expect(panel().querySelector('[role="status"]')!.textContent).toBe('Active on BTC');
+    expect(quick()).toEqual(['1×', '2×', '5×', '10×', '40×']);
+    await pick('40×');
+    expect(lastOpen()).toMatchObject({ market: 'BTC-PERP', leverage: '40' });
+    expect(review).not.toHaveBeenCalled();
+    expect(sendToExchange).not.toHaveBeenCalled();
+    await pick('Apply now');
+    expect(review.mock.calls).toEqual([[{ do: 'leverage', market: 'BTC-PERP', leverage: '40', marginMode: 'cross' }]]);
+    expect(sendToExchange).not.toHaveBeenCalled();
+  });
+
   // Catches: 400 typed for 40 that reaches the order, or a chip above what the market takes.
   test('takes whole numbers up to what the market allows, and offers nothing above it', async () => {
+    rules = { maxLeverage: 3 };
+    await showTicket();
+    await open();
+    expect(quick()).toEqual(['1×', '2×', '3×']);
     rules = { maxLeverage: 10 };
     await showTicket();
     await open();
-    expect(inPanel('10×')).toBeTruthy();
-    expect(inPanel('20×')).toBeUndefined();
+    expect(quick()).toEqual(['1×', '2×', '5×', '10×']);
     expect(panel().textContent).toContain('max 10×');
     await type('3');
     await leave();

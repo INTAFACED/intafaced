@@ -9,7 +9,7 @@ import './margin.css';
 const MODES = ['cross', 'isolated'] as const;
 type Mode = (typeof MODES)[number];
 const NAMES: Record<Mode, string> = { cross: 'Cross', isolated: 'Isolated' };
-const QUICK = [1, 2, 5, 10, 20];
+const QUICK = [1, 2, 5, 10];
 /** The most this market takes. Null: its rules aren't read, and then nothing is offered. */
 const mostIn = (m: Market): number | null => (m.unread?.includes('maxLeverage') ? null : m.maxLeverage);
 
@@ -44,6 +44,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
   const { review } = useShell(),
     why = useId();
   const { pos, setting } = t;
+  const quick = most >= 1 ? [...QUICK.filter((n) => n < most), most] : [];
   // What stands in the field until it is left: "4" may be on its way to "40", and 40 to a slip of the hand. Only then does the order get it.
   const [typed, type] = useState<string | null>(null);
   const shown = typed ?? t.lev,
@@ -101,7 +102,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
         </small>
       )}
       <div className="chips" role="group" aria-label="Quick leverage">
-        {QUICK.filter((n) => n <= most).map((n) => (
+        {quick.map((n) => (
           <button
             type="button"
             key={n}
@@ -133,7 +134,7 @@ function Choices({ m, t, most, close }: { m: Market; t: Plan; most: number; clos
             : !t.mode
               ? 'Choose cross or isolated'
               : !changed
-                ? 'Set in ' + m.base
+                ? 'Active on ' + m.base
                 : pos
                   ? ''
                   : 'Goes with your order'}
