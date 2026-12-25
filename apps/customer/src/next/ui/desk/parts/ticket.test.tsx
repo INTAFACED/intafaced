@@ -89,7 +89,7 @@ test('a linked ticket waits for quotes before calling the market unavailable', (
   expect(read(live({ [market.id]: quote }))).toBe('Market unavailable');
 });
 
-async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next']) {
+async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next'], previewChanges?: Live<number>) {
   const plug = partial<Plug>({
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: next ? 'Permission needed' : null, ...(next ? { next } : {}) }),
@@ -100,6 +100,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     orders: live(orders),
     fills: live([]),
     holds: live([]),
+    ...(previewChanges ? { previewChanges } : {}),
     preview: (draft: Draft) => {
       asked.push(draft);
       return { ...answer, ...says };
@@ -130,6 +131,38 @@ const typeIntoFocus = (value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+// Catches: the last permission arrives on a quiet market and the ticket waits for another tick to enable Review.
+test('a preview update rechecks the ticket without a price change and never grants permission by itself', async () => {
+  let snapshot = live(0).read();
+  const watchers = new Set<() => void>();
+  const update = (n: number) =>
+    act(async () => {
+      snapshot = live(n).read();
+      for (const tell of watchers) tell();
+    });
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Checking permission' }] };
+  await showTicket([], [], undefined, {
+    read: () => snapshot,
+    watch(tell) {
+      watchers.add(tell);
+      return () => void watchers.delete(tell);
+    },
+  });
+  const action = () => document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action().disabled).toBe(true);
+  await update(1);
+  expect(action().disabled).toBe(true);
+  await send();
+  expect(review).not.toHaveBeenCalled();
+  says = {};
+  await update(2);
+  expect(action().disabled).toBe(false);
+  expect(watchers.size).toBe(0);
+  expect(review).not.toHaveBeenCalled();
+  await act(async () => action().click());
+  expect(review).toHaveBeenCalledTimes(1);
+});
 
 // Catches: showing resting orders on focus pushes Allow trading away between pointer down and click. A bare click skips focus.
 test('a first press on Allow trading stays put and reveals the waiting size without reviewing an order', async () => {

@@ -1079,6 +1079,8 @@ export interface Plug {
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;
+  /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
+  readonly previewChanges?: Live<number>;
   /**
    * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
