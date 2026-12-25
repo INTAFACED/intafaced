@@ -121,8 +121,11 @@ import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
+import type { DailyLossRecord } from './daily-loss-limit-store.js';
 import type { CoolDownGuard, CoolDownWarning } from './cool-down.js';
+import type { CoolDownRecord } from './cool-down-store.js';
 import type { TradeLimitGuard, TradeLimitWarning } from './trade-limit.js';
+import type { TradeLimitRecord } from './trade-limit-store.js';
 import {
   TradingRestrictionUnavailable,
   addsExposure,
@@ -267,7 +270,7 @@ export interface DoorCaller {
   readonly convert?: boolean;
   readonly protectionEngine?: boolean;
   readonly requestDeadline?: string | null;
-  readonly beforeFirstSend?: (prepared: PreparedVenueAction) => Promise<void>;
+  readonly beforeFirstSend?: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly preloadedRow?: StoredVenueAction | null;
 }
 
@@ -1141,10 +1144,17 @@ async function assertSignatureRecovers(
 }
 
 const FINISHED_ORDERS_KEPT = 20_000;
+const SESSION_SIGN_INS_CACHE_MAX = 10_000;
 const ORDER_HISTORY_PAGE_CACHE_MS = 5_000;
 const ORDER_HISTORY_CACHE_MAX = 64;
 const PROTECTION_ORDERS_LIMIT = 500;
 const VENUE_ORDER_READ_CONCURRENCY = 8;
+
+interface PrefetchedRiskRecords {
+  readonly dailyLoss?: DailyLossRecord | null;
+  readonly coolDown?: CoolDownRecord | null;
+  readonly tradeLimit?: TradeLimitRecord | null;
+}
 
 interface OrderHistoryCacheEntry {
   readonly at: number;
@@ -1193,7 +1203,15 @@ export class UserVenueDoor {
   private orderHistoryEpoch = 0;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+  private readonly sessionSignIns = new Map<string, ReadonlySet<string>>();
   private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
+
+  private keepSessionSignIns(key: string, fams: ReadonlySet<string>): void {
+    this.sessionSignIns.delete(key);
+    this.sessionSignIns.set(key, fams);
+    const oldest = this.sessionSignIns.keys().next().value;
+    if (this.sessionSignIns.size > SESSION_SIGN_INS_CACHE_MAX && oldest !== undefined) this.sessionSignIns.delete(oldest);
+  }
 
   private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry): void {
     this.orderHistoryPages.delete(key);
@@ -1416,6 +1434,22 @@ export class UserVenueDoor {
   }
 
   private marketList: { at: number; markets: Map<string, UserVenueMarket> } | null = null;
+  private marketListReading: Promise<Map<string, UserVenueMarket>> | null = null;
+
+  private async loadMarkets(venue: UserVenue): Promise<Map<string, UserVenueMarket>> {
+    if (this.marketListReading) return this.marketListReading;
+    const reading = venue.markets(null).then((read) => {
+      const markets = new Map<string, UserVenueMarket>(read.value.map((m) => [m.symbol, m]));
+      this.marketList = { at: this.deps.now().getTime(), markets };
+      return markets;
+    });
+    this.marketListReading = reading;
+    try {
+      return await reading;
+    } finally {
+      if (this.marketListReading === reading) this.marketListReading = null;
+    }
+  }
 
   private async market(venue: UserVenue, symbol: string): Promise<UserVenueMarket> {
     const now = this.deps.now().getTime();
@@ -1423,8 +1457,7 @@ export class UserVenueDoor {
     let market = fresh?.markets.get(symbol);
     const justRead = fresh !== null && now - fresh.at < MARKET_MISS_REREAD_MS;
     if (!market && (!justRead || (await this.listedMissMayReread(venue, symbol, now)))) {
-      const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
-      this.marketList = { at: now, markets };
+      const markets = await this.loadMarkets(venue);
       market = markets.get(symbol);
     }
     if (!market) {
@@ -2248,9 +2281,7 @@ export class UserVenueDoor {
 
   private async cachedMarkets(venue: UserVenue, nowMs: number): Promise<Map<string, UserVenueMarket>> {
     if (this.marketList && nowMs - this.marketList.at < MARKET_KINDS_TTL_MS) return this.marketList.markets;
-    const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
-    this.marketList = { at: nowMs, markets };
-    return markets;
+    return this.loadMarkets(venue);
   }
 
   async listedSpotSymbols(): Promise<{ venueId: string; symbols: string[] }> {
@@ -2700,6 +2731,17 @@ export class UserVenueDoor {
     await this.assertWalletConnectionLive({ userId: principal.userId, owner, intent });
   }
 
+  private assertWalletConnectionConfigured(intent: VenueIntent, caller?: DoorCaller): void {
+    if (!requiresLiveWalletConnection(intent, caller)) return;
+    if (!this.deps.walletConnection && !isExplicitDevOrTest(this.deps.appEnv)) {
+      throw new UserVenueDoorError(
+        'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
+      );
+    }
+  }
+
   private async assertWalletConnectionLive(req: {
     userId: string;
     owner: string;
@@ -2718,13 +2760,7 @@ export class UserVenueDoor {
       }
       return;
     }
-    if (!isExplicitDevOrTest(this.deps.appEnv)) {
-      throw new UserVenueDoorError(
-        'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
-        'trade.wallet_connection_unavailable',
-        503,
-      );
-    }
+    this.assertWalletConnectionConfigured(req.intent, req.caller);
   }
 
   private async withdrawalRouteRefusal(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent) {
@@ -2833,6 +2869,30 @@ export class UserVenueDoor {
     return gates;
   }
 
+  private async prepareFeesAndEligibility(principal: Principal, venue: UserVenue, intent: VenueIntent): Promise<VenueIntent> {
+    const finalIntent = await eachFee(intent, (order) => this.withBuilderFee(venue, order));
+    if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
+        'trade.replace_not_offered',
+        409,
+      );
+    }
+    await this.assertEligible(principal, venue, finalIntent);
+    if (finalIntent.kind === 'approve_builder_fee') {
+      const builder = compare(finalIntent.maxFeeBps, ZERO) === 0 ? this.publishedBuilderAddress() : this.builderAddress();
+      if (!builder) {
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'builder_fee_not_published',
+          detail: 'our builder is not published (owner value blank)',
+        });
+      }
+      if (finalIntent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
+    }
+    return finalIntent;
+  }
+
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
     let intent = req.intent;
     if (!intent || typeof intent !== 'object' || typeof intent.kind !== 'string') invalid('intent is required');
@@ -2918,7 +2978,6 @@ export class UserVenueDoor {
         detail: `an agent key cannot sign ${intent.kind}; only the account owner's wallet can`,
       });
     }
-    if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
     if (intent.kind === 'approve_agent') {
       const address = (intent.agentAddress ?? '').toLowerCase();
       const earlier = await this.deps.store.agentApprovals(principal.userId, address);
@@ -2941,36 +3000,73 @@ export class UserVenueDoor {
       const { route: chosen, ...standing } = intent;
       intent = { ...standing, destination, ...(chosen == null ? {} : { route: withdrawalRouteOf(chosen) }) };
     }
-    await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
-    if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
+    this.assertWalletConnectionConfigured(intent, caller);
 
-    if (intent.kind === 'withdraw') {
-      const requestId = `venue.withdraw:${key}`;
-      if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
-        throw new UserVenueDoorError('the withdrawal key is too long for a confirmation', 'trade.venue_action_key_invalid', 400);
+    const parallelAdmission = intent.kind !== 'withdraw' && intent.kind !== 'usd_send';
+    let sessionCheck: Promise<void> | null = null;
+    let walletCheck: Promise<void> | null = null;
+    let existingRead: Promise<StoredVenueAction | null> | null = null;
+    let identityCheck: Promise<IdentityOrderGates | null> | null = null;
+
+    if (!parallelAdmission) {
+      if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
+      await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
+      if (intent.kind === 'withdraw') {
+        const requestId = `venue.withdraw:${key}`;
+        if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
+          throw new UserVenueDoorError('the withdrawal key is too long for a confirmation', 'trade.venue_action_key_invalid', 400);
+        }
+        if (typeof intent.amount !== 'bigint') invalid('the withdrawal amount must be a decimal string');
+        await this.deps.stepUp.require({
+          scope: VENUE_WITHDRAW_STEP_UP_SCOPE,
+          userId: principal.userId,
+          sessionId: principal.sid,
+          approvalId: req.stepUpApprovalId,
+          fields: {
+            withdrawalKey: key,
+            owner: ownerAddress,
+            subAccount: req.subAccount ?? '',
+            asset: intent.asset,
+            amount: formatAmount(intent.amount),
+            destination: (intent.destination ?? '').toLowerCase(),
+          },
+          requestId,
+        });
       }
-      if (typeof intent.amount !== 'bigint') invalid('the withdrawal amount must be a decimal string');
-      await this.deps.stepUp.require({
-        scope: VENUE_WITHDRAW_STEP_UP_SCOPE,
-        userId: principal.userId,
-        sessionId: principal.sid,
-        approvalId: req.stepUpApprovalId,
-        fields: {
-          withdrawalKey: key,
-          owner: (req.owner ?? '').trim().toLowerCase(),
-          subAccount: req.subAccount ?? '',
-          asset: intent.asset,
-          amount: formatAmount(intent.amount),
-          destination: (intent.destination ?? '').toLowerCase(),
-        },
-        requestId,
-      });
+    } else {
+      sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
+      walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      existingRead = this.deps.store.find(principal.userId, key);
+      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, intent) : null;
+      sessionCheck?.catch(() => undefined);
+      walletCheck.catch(() => undefined);
+      existingRead.catch(() => undefined);
+      identityCheck?.catch(() => undefined);
     }
 
-    const venue = await this.venue();
-    const account = await this.account(req.owner, req.subAccount);
+    let venue: ConnectedUserVenue;
+    try {
+      venue = await this.venue();
+    } catch (venueErr) {
+      if (sessionCheck || walletCheck) await checkAll([sessionCheck ?? Promise.resolve(), walletCheck ?? Promise.resolve()]);
+      throw venueErr;
+    }
+    const account: UserVenueAccount = { venueId: venue.venue.id, owner: ownerAddress, subAccount: req.subAccount ?? null };
     const signer: VenueSigner = { role: req.signer.role, address: req.signer.address.toLowerCase() };
     if (intent.kind === 'usd_send') intent = { ...intent, asset: withdrawalAssetOf(venue.venue, intent.asset) };
+
+    const feeAndEligible = parallelAdmission ? this.prepareFeesAndEligibility(principal, venue, intent) : null;
+    const triggerCheck = parallelAdmission ? eachOrder(intent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)) : null;
+    const admitPlaceCheck = parallelAdmission ? eachOrder(intent, (order) => this.admitPlace(venue.venue.id, order)) : null;
+    const riskPrefetch = parallelAdmission ? this.prefetchRiskGuards({ principal, venue, account, intent, caller }) : null;
+    feeAndEligible?.catch(() => undefined);
+    triggerCheck?.catch(() => undefined);
+    admitPlaceCheck?.catch(() => undefined);
+    riskPrefetch?.catch(() => undefined);
+
+    if (sessionCheck || walletCheck) await checkAll([sessionCheck ?? Promise.resolve(), walletCheck ?? Promise.resolve()]);
+
     if (intent.kind === 'spot_perps_transfer' || intent.kind === 'set_account_mode') {
       const reported = venue.accountMode ? (await venue.accountMode(account)).value.mode : null;
       if (reported === null) {
@@ -2983,34 +3079,14 @@ export class UserVenueDoor {
         );
       }
     }
-    let finalIntent: VenueIntent = intent;
-    finalIntent = await eachFee(finalIntent, (order) => this.withBuilderFee(venue, order));
+    let finalIntent: VenueIntent = feeAndEligible ? await feeAndEligible : await this.prepareFeesAndEligibility(principal, venue, intent);
     const feeBases = builderFeeBasesOf(finalIntent);
-    if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
-      throw new UserVenueDoorError(
-        `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
-        'trade.replace_not_offered',
-        409,
-      );
-    }
-    await this.assertEligible(principal, venue, finalIntent);
-    if (intent.kind === 'approve_builder_fee') {
-      const builder = compare(intent.maxFeeBps, ZERO) === 0 ? this.publishedBuilderAddress() : this.builderAddress();
-      if (!builder) {
-        throw new VenueRefusalError({
-          venueId: venue.venue.id,
-          code: 'builder_fee_not_published',
-          detail: 'our builder is not published (owner value blank)',
-        });
-      }
-      if (intent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
-    }
 
     const confirmed = (order: VenueIntent): Confirmed | null =>
       guard && order.kind === 'place_order'
         ? { guard, venue, userId: principal.userId, account, order, acceptedRiskTier: req.acceptedRiskTier ?? null }
         : null;
-    const existing = await this.deps.store.find(principal.userId, key);
+    const existing = existingRead ? await existingRead : await this.deps.store.find(principal.userId, key);
     if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
@@ -3026,7 +3102,14 @@ export class UserVenueDoor {
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
-      const { warnings: warned } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+      const { warnings: warned } = await this.dailyLossAdmits({
+        principal,
+        venue,
+        account,
+        intent: finalIntent,
+        caller: opts,
+        prefetched: riskPrefetch ? await riskPrefetch : undefined,
+      });
       if (existing.lastOutcome?.definite !== true) {
         await this.holdMarkets(venue, existing, caller);
         await this.assertConfirmed(confirmed(finalIntent), key);
@@ -3047,18 +3130,21 @@ export class UserVenueDoor {
       replacesClose: finalIntent.kind === 'place_order' ? [opts.replacesClose ?? []].flat() : [],
     });
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
-    let admittedIntent: VenueIntent = finalIntent;
     await checkAll([
-      eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      this.assertIdentityAdmits(principal.userId, finalIntent).then((gates) => {
+      triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, finalIntent)).then((gates) => {
         identityGates = gates;
       }),
-      eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)).then((admitted) => {
-        admittedIntent = admitted;
-      }),
+      admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
     ]);
-    finalIntent = admittedIntent;
-    const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+    const { warnings } = await this.dailyLossAdmits({
+      principal,
+      venue,
+      account,
+      intent: finalIntent,
+      caller: opts,
+      prefetched: riskPrefetch ? await riskPrefetch : undefined,
+    });
 
     await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
     let prepared: PreparedVenueAction;
@@ -3414,19 +3500,81 @@ export class UserVenueDoor {
     }
   }
 
+  private async prefetchRiskGuards(check: {
+    readonly principal: Principal;
+    readonly venue: UserVenue;
+    readonly account: UserVenueAccount;
+    readonly intent: VenueIntent;
+    readonly caller: DoorCaller | undefined;
+  }): Promise<PrefetchedRiskRecords | null | undefined> {
+    const { principal, venue, account, intent, caller } = check;
+    if (caller?.agentAccount) return null;
+    if (!this.deps.dailyLoss && !this.deps.coolDown && !this.deps.tradeLimit) return null;
+    const orders =
+      intent.kind === 'place_order'
+        ? [intent]
+        : intent.kind === 'replace_order'
+          ? [intent.order]
+          : intent.kind === 'place_orders'
+            ? intent.orders
+            : [];
+    const nonReduce = orders.filter((o) => !o.reduceOnly);
+    if (nonReduce.length === 0) return null;
+    let opens = false;
+    for (const o of nonReduce) {
+      if (o.side === 'buy') {
+        opens = true;
+        break;
+      }
+      try {
+        if ((await this.marketKind(venue, o.symbol)) !== 'spot') {
+          opens = true;
+          break;
+        }
+      } catch {
+        return undefined;
+      }
+    }
+    if (!opens) return null;
+    const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
+    const readsTradeLimit = intent.kind !== 'replace_order';
+    const [dailyRes, coolRes, tradeRes] = await Promise.allSettled([
+      this.deps.dailyLoss?.read ? this.deps.dailyLoss.read(key) : Promise.resolve(undefined),
+      this.deps.coolDown?.read ? this.deps.coolDown.read(key) : Promise.resolve(undefined),
+      readsTradeLimit && this.deps.tradeLimit?.read ? this.deps.tradeLimit.read(key) : Promise.resolve(undefined),
+    ]);
+    return {
+      dailyLoss: dailyRes.status === 'fulfilled' ? dailyRes.value : undefined,
+      coolDown: coolRes.status === 'fulfilled' ? coolRes.value : undefined,
+      tradeLimit: tradeRes.status === 'fulfilled' ? tradeRes.value : undefined,
+    };
+  }
+
   private async dailyLossAdmits(check: {
     readonly principal: Principal;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly caller: DoorCaller | undefined;
+    readonly prefetched?: PrefetchedRiskRecords | null | undefined;
   }): Promise<RiskAdmitted> {
     const { principal, venue, account, intent, caller } = check;
     if (caller?.agentAccount) return new RiskAdmitted([]);
+    const prefetched = check.prefetched !== undefined ? check.prefetched : await this.prefetchRiskGuards(check);
+    if (prefetched === null) return new RiskAdmitted([]);
     const ask = { principal, venue, account, intent, kindOf: (symbol: string) => this.marketKind(venue, symbol) };
-    const daily = this.deps.dailyLoss ? await this.deps.dailyLoss.admit(ask) : [];
-    const cooling = this.deps.coolDown ? await this.deps.coolDown.admit(ask) : [];
-    const trades = this.deps.tradeLimit ? await this.deps.tradeLimit.admit(ask) : [];
+    const daily =
+      this.deps.dailyLoss && prefetched?.dailyLoss !== null
+        ? await this.deps.dailyLoss.admit({ ...ask, prefetched: prefetched?.dailyLoss })
+        : [];
+    const cooling =
+      this.deps.coolDown && prefetched?.coolDown !== null
+        ? await this.deps.coolDown.admit({ ...ask, prefetched: prefetched?.coolDown })
+        : [];
+    const trades =
+      this.deps.tradeLimit && prefetched?.tradeLimit !== null
+        ? await this.deps.tradeLimit.admit({ ...ask, prefetched: prefetched?.tradeLimit })
+        : [];
     return new RiskAdmitted([...daily, ...cooling, ...trades]);
   }
 
@@ -3589,8 +3737,20 @@ export class UserVenueDoor {
   /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
   private async signedByThePerson(principal: Principal, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
     if (signer.role === 'owner') return true;
-    const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
-    return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
+    const address = signer.address.toLowerCase();
+    const cacheKey = `${principal.userId}\0${address}`;
+    const cached = this.sessionSignIns.get(cacheKey);
+    if (cached) {
+      this.keepSessionSignIns(cacheKey, cached);
+      return true;
+    }
+    const approvals = await this.deps.store.agentApprovals(principal.userId, address);
+    const sessionRows = approvals.filter((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
+    const fams = new Set(
+      sessionRows.map((row) => /:([A-Za-z0-9_-]+)\.\d+$/.exec(row.businessKey)?.[1]).filter((s): s is string => s !== undefined),
+    );
+    if (fams.size > 0) this.keepSessionSignIns(cacheKey, fams);
+    return sessionRows.length > 0;
   }
 
   /**
@@ -3673,11 +3833,19 @@ export class UserVenueDoor {
 
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {
     const address = (signerAddress ?? '').toLowerCase();
+    const fam = (principal.fam ?? '').trim();
+    const cacheKey = `${principal.userId}\0${address}`;
+    const cached = this.sessionSignIns.get(cacheKey);
+    if (cached && fam && cached.has(fam)) {
+      this.keepSessionSignIns(cacheKey, cached);
+      return;
+    }
     const signIns = (await this.deps.store.agentApprovals(principal.userId, address))
       .filter((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX))
       .map((row) => /:([A-Za-z0-9_-]+)\.\d+$/.exec(row.businessKey)?.[1]);
+    const fams = new Set(signIns.filter((s): s is string => s !== undefined));
+    if (fams.size > 0) this.keepSessionSignIns(cacheKey, fams);
     if (signIns.length === 0) return;
-    const fam = (principal.fam ?? '').trim();
     if (!fam || !signIns.includes(fam)) {
       throw new UserVenueDoorError(
         'this trading session ended when its sign-in did: its key signs nothing now; start a new session',
@@ -3802,6 +3970,14 @@ export class UserVenueDoor {
       await this.outlastRemoval(row.prepared);
       try {
         const venue = await this.venue();
+        const riskPrefetch = this.prefetchRiskGuards({
+          principal,
+          venue,
+          account: row.prepared.account,
+          intent: row.prepared.intent,
+          caller,
+        });
+        riskPrefetch.catch(() => undefined);
         await checkAll([
           this.assertWalletConnectionLive({
             userId: principal.userId,
@@ -3821,9 +3997,10 @@ export class UserVenueDoor {
           account: row.prepared.account,
           intent: row.prepared.intent,
           caller,
+          prefetched: await riskPrefetch,
         });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
-        await caller?.beforeFirstSend?.(row.prepared);
+        await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
           this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
@@ -4072,6 +4249,7 @@ export class UserVenueDoor {
     const recorded = row.lastOutcome;
     if (!row.signature || !p.venueClientOrderId) return false;
     if (recorded?.definite && !recorded.accepted) return false;
+    if (recorded?.definite && recorded.accepted && recorded.order !== null && VENUE_ORDER_FINAL[recorded.order.status]) return false;
     return !this.finishedOrders.has(this.finishedKey(p.account, p.venueClientOrderId));
   }
 
@@ -4395,6 +4573,11 @@ export class UserVenueDoor {
     const doneKey = this.finishedKey(p.account, p.venueClientOrderId);
     const done = this.finishedOrders.get(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
+    const recordedFinal = accepted?.order && VENUE_ORDER_FINAL[accepted.order.status] ? accepted : null;
+    if (recordedFinal?.order) {
+      this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
+      return { ...base, state: 'accepted', order: recordedFinal.order, asOf: recordedFinal.asOf };
+    }
     const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(p.venueClientOrderId.toLowerCase()) : undefined;
     if (open && resting) {
       if (!accepted) {
