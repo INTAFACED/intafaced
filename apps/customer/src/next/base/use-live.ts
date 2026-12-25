@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Known, Live } from '../plug.ts';
 import { away, onAway, unseen } from './windows.ts';
 
@@ -8,7 +8,10 @@ if (typeof document !== 'undefined')
     if (away()) return;
     const all = [...asleep];
     asleep.clear();
-    for (const f of all) f();
+    if (all.length === 0) return;
+    startTransition(() => {
+      for (const f of all) f();
+    });
   });
 const watches = new WeakMap<Live<unknown>['watch'], Live<unknown>['watch']>();
 /** Listens for a screen: in a tab nobody sees, or behind the other screen, nothing is drawn, and coming back it hears at once of whatever changed. Never for money. */

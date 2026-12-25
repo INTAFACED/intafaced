@@ -81,19 +81,45 @@ export function createMarkets(reads: MarketReads): MarketPart {
     });
   });
 
+  const boarded = paced<Board>(5_000, reads.now);
+  let lastBoardKey: { list: unknown; days: unknown; slices: unknown; prices: unknown; markets: unknown } | null = null;
+  let boardToken = 0;
   const board: Live<Board> = live(everywhere, (get) => {
     const [pasts, prices, markets] = [past(get), get(reads.prices), asKnown(get(reads.markets))];
-    const by = new Map(has(markets) ? markets.value.map((one) => [one.id, one]) : []);
-    return all([everything(get), quoted(get)], (list, quotes) =>
-      boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices }),
-    );
+    return all([everything(get), quoted(get)], (list, quotes) => {
+      const mVal = has(markets) ? markets.value : null;
+      if (
+        !lastBoardKey ||
+        lastBoardKey.list !== list ||
+        lastBoardKey.days !== pasts.days ||
+        lastBoardKey.slices !== pasts.slices ||
+        lastBoardKey.prices !== prices ||
+        lastBoardKey.markets !== mVal
+      ) {
+        lastBoardKey = { list, days: pasts.days, slices: pasts.slices, prices, markets: mVal };
+        boardToken += 1;
+      }
+      return boarded(boardToken, () => {
+        const by = new Map(mVal ? mVal.map((one) => [one.id, one]) : []);
+        return boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices });
+      });
+    });
   });
 
   const paths = perKey((back): Live<Paths> => {
     const kept: Kept = new Map();
+    const timed = paced<Paths>(15_000, reads.now);
+    let lastKey: { list: unknown; days: unknown; slices: unknown } | null = null;
+    let token = 0;
     return live(everywhere, (get) => {
       const pasts = past(get);
-      return all([everything(get), quoted(get)], (list, quotes) => pathsOf(list, quotes, back as Back, { pasts, now: reads.now(), kept }));
+      return all([everything(get), quoted(get)], (list, quotes) => {
+        if (!lastKey || lastKey.list !== list || lastKey.days !== pasts.days || lastKey.slices !== pasts.slices) {
+          lastKey = { list, days: pasts.days, slices: pasts.slices };
+          token += 1;
+        }
+        return timed(token, () => pathsOf(list, quotes, back as Back, { pasts, now: reads.now(), kept }));
+      });
     });
   });
 

@@ -262,7 +262,11 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), toldLines);
-  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
+  usePart(plug.holdings, (h) =>
+    h
+      .map((x) => (x.asset === 'USDC' ? `${x.asset}:${x.where}:${x.onItsWay ? 1 : 0}:${x.aside ? 1 : 0}` : x.asset + x.where + x.amount))
+      .join(),
+  );
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
   usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
@@ -569,10 +573,14 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
+function CalmLeaving(): JSX.Element {
+  const plug = usePlug(),
+    leaving = useKnown(plug.leaving);
+  return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
+}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
 function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    leaving = useKnown(plug.leaving),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
@@ -611,7 +619,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     return (
       <Pane className="needs calm" label="Nothing needs you">
         <Title to={{ k: 'next' }}>{trades ? 'You can leave it alone' : 'Nothing needs you'}</Title>
-        <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>
+        <CalmLeaving />
         {signIn}
       </Pane>
     );
@@ -650,7 +658,19 @@ const Cost = ({ need }: { need: Need }): JSX.Element => {
 export const Tube = memo(function Tube(): JSX.Element {
   const plug = usePlug();
   useLook();
-  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
+  usePart(plug.holdings, (h) => {
+    let sum = 0;
+    const by = new Map<string, number>();
+    for (const x of h) {
+      if (x.aside || x.onItsWay) continue;
+      const v = Number(x.value ?? 0);
+      if (!(v > 0)) continue;
+      by.set(x.asset, (by.get(x.asset) ?? 0) + v);
+      sum += v;
+    }
+    if (!(sum > 0)) return '';
+    return [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 100)}`).join();
+  });
   const all = sharesOf(plug),
     sum = all.reduce((n, x) => n + x.v, 0) || 1;
   return (

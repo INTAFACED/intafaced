@@ -207,7 +207,9 @@ const daysFor = perKey((key) => {
     const time = Date.now();
     // what was booked stands in the lists also when nobody knows what everything was worth then, or only from later on: the days hold all of it, and add
     // up to the sum over them. A deposit alone begins no calendar.
-    const first = Math.max(Math.min(time, ...bookedOf(now.value.rows)) - 1, time - LONG[range] * 86_400_000);
+    let earliest = time;
+    for (const at of bookedOf(now.value.rows)) if (at < earliest) earliest = at;
+    const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
     const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
     const why = uncounted(now.value.rows.filter((one) => one.at >= since));
@@ -218,10 +220,12 @@ const daysFor = perKey((key) => {
 });
 
 /** What a month began with is one figure for good. So nothing is said while the past, or a price of it, is still being read: then it would begin with now. */
+const statementsKept = kept(({ past }: { past: Parameters<typeof statementsOf>[0] }) => statementsOf(past));
 const statements = part((get) => {
   const past = answer(get(pastFor('ALL recorded')));
-  return !get(settled) || (has(past) && past.value.waiting) ? LOADING : map(past, statementsOf);
+  return !get(settled) || (has(past) && past.value.waiting) ? LOADING : map(past, (value) => statementsKept({ past: value }));
 });
+const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
   const now = get(told);
   if (!has(now)) return now;
@@ -232,7 +236,7 @@ const years = part((get): Answer<readonly Year[]> => {
     return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
-  return { ...now, value: yearsOf(rows, trades, Date.now()) };
+  return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
 });
 
 // ---------------------------------------------------------------- moving

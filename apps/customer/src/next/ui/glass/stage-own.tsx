@@ -5,7 +5,7 @@ import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { heldIn, type Held, coverIn } from '../../base/held.ts';
-import { useLive } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
 import { sharesOf } from '../columns/home.tsx';
@@ -50,10 +50,22 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const plug = usePlug(),
     a = useAsset(id),
     go = useGo(),
-    stranger = useKnown(plug.who)?.as === 'visitor',
-    holdings = useKnown(plug.holdings) ?? [],
-    positions = useKnown(plug.positions) ?? [];
+    stranger = useKnown(plug.who)?.as === 'visitor';
+  usePart(plug.holdings, (all) =>
+    a
+      ? all
+          .filter((h) => h.asset === a.symbol && !h.onItsWay)
+          .map((h) => `${h.where}:${h.amount}`)
+          .join()
+      : '',
+  );
+  usePart(plug.positions, (all) => {
+    const found = a ? all.find((x) => a.markets.includes(x.market)) : undefined;
+    return found ? `${found.market}:${found.size}` : '';
+  });
   if (!a) return null;
+  const holdings = known(plug.holdings.read()) ?? [],
+    positions = known(plug.positions.read()) ?? [];
   const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay),
     p = positions.find((x) => a.markets.includes(x.market)),
     can = !!a.own && a.group === 'crypto',

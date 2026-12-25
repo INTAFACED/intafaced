@@ -66,11 +66,32 @@ export function rowsOf(
     if (known) known.push(trade);
     else of.set(trade.market, [trade]);
   }
+  for (const list of of.values()) list.sort((a, b) => a.openedAt - b.openedAt);
   const sales = soldOf(moved);
-  const tradeAt = (one: Moved) =>
-    one.market === null
-      ? undefined
-      : (endedByFill.get(one.id) ?? of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id);
+  const tradeAt = (one: Moved): string | undefined => {
+    if (one.market === null) return undefined;
+    const hit = endedByFill.get(one.id);
+    if (hit !== undefined) return hit;
+    const list = of.get(one.market);
+    if (!list || list.length === 0) return undefined;
+    // Binary search for the last trade with openedAt <= one.at, then check enclosing window.
+    let lo = 0;
+    let hi = list.length - 1;
+    let idx = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid]!.openedAt <= one.at) {
+        idx = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    for (let i = idx; i >= 0; i -= 1) {
+      const trade = list[i]!;
+      if (one.at <= trade.closedAt) return trade.id;
+      if (i < idx && trade.closedAt < one.at) break;
+    }
+    return undefined;
+  };
   return moved.map((one) => {
     // what they did beside a copied account is told, with its own fee, and is in none of its sums
     const aside = only !== undefined && !touches(one, only);
