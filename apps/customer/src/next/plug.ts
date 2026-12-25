@@ -270,7 +270,8 @@ export interface Fill {
   side: 'buy' | 'sell';
   size: Dec;
   price: Dec;
-  fee: Dec;
+  /** In dollars, also where the exchange took it in the coin. Null: it has no price here. */
+  fee: Dec | null;
   /** What this fill realised, when it closed something. */
   profit: Dec | null;
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
