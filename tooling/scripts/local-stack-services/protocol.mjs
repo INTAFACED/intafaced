@@ -12,6 +12,9 @@ export function venueConnectionTtl(raw) {
   return `TEST:${value}`;
 }
 
+/** No lawyer has seen it (project-state#5620). What says so is the version, `TEST-…` or `draft-…`: svc-protocol starts with one of those on a test stack alone. */
+const NOT_THERE = 'I am not located in, or acting for anyone in, a region where this service is not available.';
+
 export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
   name: 'protocol',
   env: () => {
@@ -27,9 +30,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       PROTOCOL_REPRESENTATION_VERSION: /^TEST-\d+$/.test(process.env.LOCAL_STACK_PROTOCOL_REPRESENTATION_VERSION ?? '')
         ? process.env.LOCAL_STACK_PROTOCOL_REPRESENTATION_VERSION
         : PUBLIC_ORIGIN
-          ? 'draft-1'
+          ? // whoever signed other words before is asked once more
+            'draft-2'
           : 'TEST-1',
-      PROTOCOL_REPRESENTATION_TEXT: `${PUBLIC_ORIGIN ? 'Draft' : 'TEST'} representation, not counsel's wording: I am not located in, or acting for anyone in, a region where this service is not available.`,
+      PROTOCOL_REPRESENTATION_TEXT: PUBLIC_ORIGIN ? NOT_THERE : `TEST representation, not counsel's wording: ${NOT_THERE}`,
       PROTOCOL_WALLET_SESSION_SECRET: `TEST-${createHash('sha256').update(`protocol wallet session\0${secrets.internal}`).digest('hex')}`,
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
       PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),

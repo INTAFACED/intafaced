@@ -343,6 +343,12 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       [],
       'no beta screen shows the word TEST',
     );
+    // The sentence says nothing of a draft, so the version has to: without it svc-protocol would start with it anywhere (representation.test.ts).
+    assert.equal(
+      protocol.PROTOCOL_REPRESENTATION_TEXT,
+      'I am not located in, or acting for anyone in, a region where this service is not available.',
+    );
+    assert.match(protocol.PROTOCOL_REPRESENTATION_VERSION, /^draft-\d+$/, 'no lawyer has seen the sentence yet');
     assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
     const published = publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS);
     assert.deepEqual(JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g), null, 'the asset rows the beta publishes read no TEST');
