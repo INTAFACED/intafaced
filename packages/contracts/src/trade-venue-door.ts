@@ -620,6 +620,11 @@ export const venueAccountSummarySchema = z.object({
   withdrawable: decimalSchema.optional(),
   crossAvailable: maybeKnown(signedDecimalSchema).optional(),
   whole: maybeKnown(signedDecimalSchema).optional(),
+  dexEquity: maybeKnown(
+    z
+      .array(z.object({ dex: z.string().min(1), asset: z.string().min(1), equity: signedDecimalSchema }))
+      .refine((rows) => new Set(rows.map((row) => row.dex)).size === rows.length),
+  ).optional(),
   cross: z
     .object({
       state: z.enum(['healthy', 'margin_call']),
