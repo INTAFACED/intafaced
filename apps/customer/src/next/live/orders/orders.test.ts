@@ -741,6 +741,21 @@ describe('what isn’t known', () => {
     });
   });
 
+  // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
+  it('never opens on a margin it can no longer check', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    w.venue.leverage.mockResolvedValue({ ok: false, reason: 'error', message: 'No leverage.' });
+    expect(await tab.send(made)).toMatchObject({
+      result: 'refused',
+      code: 'next.account_unread',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.submits).toBe(0);
+  });
+
   // Catches: a person who pressed Confirm, reads that the exchange can't be reached, and can't tell whether the order went out.
   it('says that nothing was sent when the last look before sending gets no answer', async () => {
     const w = world();

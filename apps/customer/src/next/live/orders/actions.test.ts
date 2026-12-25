@@ -578,6 +578,25 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
   });
 
+  // Catches: cancelling a resting close after the wallet withdrew permission for its replacement.
+  it('keeps a reduce-only limit when the fee was revoked after reviewing its new price', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
+    const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+    const made = await reviewed(tab, { do: 'change order', orderId, price: '54000' });
+    const sent = x.state.submits;
+    x.state.feeAgreed = '0';
+    expect(await running(tab.send(made))).toMatchObject({
+      result: 'refused',
+      code: 'next.fee_not_allowed',
+      words: expect.stringContaining('Nothing was sent.'),
+    });
+    expect(x.state.submits).toBe(sent);
+    expect(x.resting(BTC)).toMatchObject([{ venueClientOrderId: orderId, price: '53000', remaining: '0.2', reduceOnly: true }]);
+  });
+
   it('takes half at a price: the order rests, only closes, and nothing else changes', async () => {
     const x = exchange();
     const tab = x.tab();

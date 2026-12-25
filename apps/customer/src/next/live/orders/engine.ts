@@ -210,6 +210,7 @@ type Sent =
   | { readonly is: 'unanswered'; readonly beside?: string };
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
+const nothingSent = (why: Refusal): Outcome => refused({ ...why, words: `${why.words} Nothing was sent.` });
 const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
 /** What is about something that is open or waits already, and not about something new. */
 const ABOUT_OPEN = new Set<Draft['do']>(['close', 'protect', 'flip', 'margin', 'change order', 'move orders', 'cancel', 'close all']);
@@ -286,6 +287,11 @@ const MONEY_UNREAD: Refusal = {
   refused: 'next.account_unread',
   words: 'What this would leave free in your account can’t be read right now.',
 };
+
+/** Both the review and the last read before the order leaves need the same answers. */
+const unreadOpening = (draft: Draft, facts: Facts) => (draft.do === 'open' && facts.moneyUnread ? MONEY_UNREAD : null);
+// A known refusal stops an order with a fee. A missing answer never stands in the way of a close.
+const feeRefusal = (plan: Plan, facts: Facts) => (facts.feeAllowed === false && hasFee(plan, facts) ? feeFirst(facts.status) : null);
 
 const UNREADABLE: Refusal = {
   refused: 'next.no_memory',
@@ -738,13 +744,13 @@ export function createOrders(deps: OrdersDeps) {
     const summed = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
     const facts = draft.do === 'margin' ? await readMargin(summed) : summed;
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
-    if (draft.do === 'open' && facts.moneyUnread) return no(MONEY_UNREAD, facts);
+    const needed = unreadOpening(draft, facts);
+    if (needed) return no(needed, facts);
     const planned = planOf(draft, facts, depth?.(market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
-    // Our fee is on every order, also on one that closes. The exchange turns such an order down until its wallet agreed to the fee, so that
-    // is asked here, in the review, and not only once it was sent. An answer that nobody could read never stops a close.
-    if (facts.feeAllowed === false && hasFee(plan, facts)) return no(feeFirst(facts.status), facts);
+    const fee = feeRefusal(plan, facts);
+    if (fee) return no(fee, facts);
     let judgedAt: string | null = null;
     if (draft.do === 'move orders') {
       const judged = await judgeMoves(draft, plan, facts);
@@ -1124,9 +1130,17 @@ export function createOrders(deps: OrdersDeps) {
     const not = await first?.();
     if (not) return refused(not);
     const now = await readFor(mine.plan.closes, market, reads);
-    if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
+    if (!now.ok) return nothingSent(now.refusal);
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
-    const why = (now.from === null ? mine.plan.again(seen) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
+    if (now.from === null) {
+      const needed = unreadOpening(mine.draft, seen);
+      if (needed) return nothingSent(needed);
+      const changed = mine.plan.again(seen);
+      if (changed) return refused(changed);
+      const fee = feeRefusal(mine.plan, seen);
+      if (fee) return nothingSent(fee);
+    }
+    const why = old(reviewed) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
