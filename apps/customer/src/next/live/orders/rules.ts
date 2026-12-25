@@ -167,7 +167,7 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 /** Practice orders fill at the real market's prices. While those are away nothing goes out but a cancel, as on today's desk. */
 export const onlyCancels = (f: Facts): boolean => f.market.status === 'cancel_only' || pricesAway(f);
 /** The practice exchange hears no prices for a moment. Nothing is wrong with the market, so that is what is said. */
-const pricesAway = ({ market, status }: Facts): boolean =>
+export const pricesAway = ({ market, status }: Facts): boolean =>
   status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale';
 /** Why only a cancel goes out now. Away prices come back by themselves, so a review that waits for them asks again. */
 export const onlyCancelsWhy = (f: Facts, otherwise: string): [code: string, words: string] =>
