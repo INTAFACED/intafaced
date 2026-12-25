@@ -237,17 +237,17 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, deposit: ROUTE }));
   });
   afterAll(async () => closeServer(server));
-  const door = () =>
+  const door = (opts: { store?: PreparedActionStore; now?: () => Date } = {}) =>
     new UserVenueDoor({
       connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
       appEnv: 'test',
-      store: new InMemoryPreparedActionStore(),
+      store: opts.store ?? new InMemoryPreparedActionStore(),
       stepUp: stepUp('approve').check,
       builder: BUILDER,
       slippageCapBps: null,
       closeSlippageBps: 1000,
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      now: () => new Date(TEST_NOW_MS),
+      now: opts.now ?? (() => new Date(TEST_NOW_MS)),
     });
 
   it('status names where the browser reads the person’s own wallet when the venue names it, and only a well-formed one', async () => {
@@ -390,8 +390,16 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     });
   });
 
-  it('reuses page-1 orderHistory snapshot for cursor pagination and reads fresh on page 1', async () => {
-    const d = door();
+  it('reuses orderHistory snapshot for page 1 and cursor pagination within TTL, slices before orderLabels, and invalidates on TTL or submit', async () => {
+    let nowMs = TEST_NOW_MS;
+    const store = new InMemoryPreparedActionStore();
+    const labelCalls: (readonly string[] | undefined)[] = [];
+    const origLabels = store.orderLabels.bind(store);
+    store.orderLabels = async (userId, acc, ids) => {
+      labelCalls.push(ids);
+      return origLabels(userId, acc, ids);
+    };
+    const d = door({ store, now: () => new Date(nowMs) });
     const account = await d.account(owner);
     let reads = 0;
     const orig = sim.orderHistory.bind(sim);
@@ -428,14 +436,47 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       expect(p1.orders).toHaveLength(20);
       expect(p1.next).toBe(`0x${'20'.padStart(32, '0')}`);
       expect(reads).toBe(1);
+      expect(labelCalls).toHaveLength(1);
+      expect(labelCalls[0]).toHaveLength(20);
+
+      const p1Again = await d.orderHistory(principal, account, { limit: '20' });
+      expect(p1Again.orders).toHaveLength(20);
+      expect(reads).toBe(1);
+      expect(labelCalls).toHaveLength(1);
+
       const p2 = await d.orderHistory(principal, account, { limit: '20', before: p1.next ?? undefined });
       expect(p2.orders).toHaveLength(5);
       expect(p2.next).toBeNull();
       expect(reads).toBe(1);
+      expect(labelCalls).toHaveLength(2);
+      expect(labelCalls[1]).toHaveLength(5);
+
+      nowMs += 5_000;
       await d.orderHistory(principal, account, { limit: '20' });
       expect(reads).toBe(2);
+
+      const approval = await d.prepare(principal, {
+        owner,
+        signer,
+        intent: { kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') },
+        actionKey: `approve-builder:${USER}:history-cache-bust`,
+      });
+      await d.submit(principal, approval.actionKey, await sign(approval.prepared));
+      await d.orderHistory(principal, account, { limit: '20' });
+      expect(reads).toBe(3);
     } finally {
       sim.orderHistory = orig;
     }
+  });
+
+  it('signedWithdrawals queries signed withdrawals directly instead of scanning all user actions via listByPrefix', async () => {
+    const store = new InMemoryPreparedActionStore();
+    const listByPrefix = vi.spyOn(store, 'listByPrefix');
+    const listSignedWithdrawals = vi.spyOn(store, 'listSignedWithdrawals');
+    const d = door({ store });
+    const account = await d.account(owner);
+    expect(await d.signedWithdrawals(principal, account)).toEqual([]);
+    expect(listSignedWithdrawals).toHaveBeenCalledWith(USER);
+    expect(listByPrefix).not.toHaveBeenCalled();
   });
 });

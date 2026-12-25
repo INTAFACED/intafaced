@@ -112,6 +112,7 @@ import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
   VENUE_ORDER_LABEL_RE,
   historyPage,
+  orderOriginOf as venueOrderOriginOf,
   parseHistoryQuery,
   VenueHistoryQueryError,
   type VenueHistoryPage,
@@ -1142,22 +1143,67 @@ async function assertSignatureRecovers(
 const FINISHED_ORDERS_KEPT = 20_000;
 const ORDER_HISTORY_PAGE_CACHE_MS = 5_000;
 const ORDER_HISTORY_CACHE_MAX = 64;
+const PROTECTION_ORDERS_LIMIT = 500;
+const VENUE_ORDER_READ_CONCURRENCY = 8;
+
+interface OrderHistoryCacheEntry {
+  readonly at: number;
+  readonly read: AsOf<readonly UserVenueOrderRecord[]>;
+  readonly lookedUp: Set<string>;
+  readonly labels: Map<string, string>;
+  readonly types: Map<string, VenueOrderType>;
+}
+
+interface OpenOrdersSnapshot {
+  readonly account: UserVenueAccount;
+  readonly byId: ReadonlyMap<string, UserVenueOrder>;
+  readonly asOf: Date;
+}
+
+function sameVenueAccount(a: UserVenueAccount, b: UserVenueAccount): boolean {
+  return (
+    a.venueId === b.venueId &&
+    a.owner.toLowerCase() === b.owner.toLowerCase() &&
+    (a.subAccount ?? null)?.toLowerCase() === (b.subAccount ?? null)?.toLowerCase()
+  );
+}
+
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  const entries = items.entries();
+  const worker = async () => {
+    for (const [index, item] of entries) results[index] = await fn(item);
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return results;
+}
+
+function isProtectionClientKey(owner: string, key: string): boolean {
+  return (
+    key.startsWith(`protection:${owner}:`) ||
+    key.startsWith(`trigger-move:${owner}:`) ||
+    (key.startsWith(`order:${owner}:`) && (key.endsWith(':take_profit') || key.endsWith(':stop_loss')))
+  );
+}
 
 export class UserVenueDoor {
   private venuePromise: Promise<ConnectedUserVenue> | null = null;
   connectedVenueId: string | null = null;
+  private orderHistoryEpoch = 0;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
-  private readonly orderHistoryPages = new Map<string, { readonly at: number; readonly read: AsOf<readonly UserVenueOrderRecord[]> }>();
+  private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
 
-  private keepOrderHistory(key: string, at: number, read: AsOf<readonly UserVenueOrderRecord[]>): void {
+  private keepOrderHistory(key: string, entry: OrderHistoryCacheEntry): void {
     this.orderHistoryPages.delete(key);
-    this.orderHistoryPages.set(key, { at, read });
+    this.orderHistoryPages.set(key, entry);
     const oldest = this.orderHistoryPages.keys().next().value;
     if (this.orderHistoryPages.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.orderHistoryPages.delete(oldest);
   }
 
   private forgetOrderHistory(userId: string, account: UserVenueAccount): void {
+    this.orderHistoryEpoch += 1;
     this.orderHistoryPages.delete(`${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`);
   }
 
@@ -1294,7 +1340,7 @@ export class UserVenueDoor {
   }
 
   async signedWithdrawals(principal: Principal, account: UserVenueAccount): Promise<SignedWithdrawal[]> {
-    const rows = await this.deps.store.listByPrefix(principal.userId, '');
+    const rows = await this.deps.store.listSignedWithdrawals(principal.userId);
     const now = this.deps.now();
     return rows.flatMap((r): SignedWithdrawal[] => {
       const intent = r.prepared.intent;
@@ -3972,9 +4018,10 @@ export class UserVenueDoor {
     const account = await this.account(owner);
     const rows = await this.deps.store.listSignedOrders(principal.userId, account, after, size + 1);
     const page = rows.slice(0, size);
-    const orders: VenueOrderByKey[] = [];
-    for (const row of page) orders.push(await this.orderState(principal.userId, row));
-    return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
+    const open = page.some((row) => this.needsVenueOrderRead(row)) ? await this.openOrdersByClientId(account) : null;
+    const orders = await mapBounded(page, VENUE_ORDER_READ_CONCURRENCY, (row) => this.orderState(principal.userId, row, open));
+    const last = page.at(-1);
+    return { orders, nextCursor: rows.length > size && last ? encodeCursor(last) : null };
   }
 
   async placedOrderKeys(
@@ -4016,40 +4063,140 @@ export class UserVenueDoor {
     }
   }
 
-  async exitsSentWithEntries(principal: Principal, account: UserVenueAccount): Promise<readonly VenueOrderByKey[]> {
-    const out: VenueOrderByKey[] = [];
-    for await (const row of this.signedOrders(principal, account, 'place_orders')) {
+  private finishedKey(account: UserVenueAccount, cloid: string): string {
+    return `${account.venueId}|${account.owner.toLowerCase()}|${account.subAccount ?? ''}|${cloid.toLowerCase()}`;
+  }
+
+  private needsVenueOrderRead(row: StoredVenueAction): boolean {
+    const p = row.prepared;
+    const recorded = row.lastOutcome;
+    if (!row.signature || !p.venueClientOrderId) return false;
+    if (recorded?.definite && !recorded.accepted) return false;
+    return !this.finishedOrders.has(this.finishedKey(p.account, p.venueClientOrderId));
+  }
+
+  private async openOrdersByClientId(account: UserVenueAccount): Promise<OpenOrdersSnapshot | null> {
+    try {
+      const read = await (await this.venue()).openOrders(account);
+      const byId = new Map<string, UserVenueOrder>();
+      for (const order of read.value) {
+        if (order.venueClientOrderId) byId.set(order.venueClientOrderId.toLowerCase(), order);
+      }
+      return { account, byId, asOf: read.asOf };
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
+  }
+
+  private entryGroupsOf(rows: readonly StoredVenueAction[]): { readonly row: StoredVenueAction; readonly group: EntryWithExits }[] {
+    const out: { readonly row: StoredVenueAction; readonly group: EntryWithExits }[] = [];
+    for (const row of rows) {
       const p = row.prepared;
       const group = p.intent.kind === 'place_orders' ? entryWithExitsOf(p.intent.orders) : null;
       if (!group || (row.lastOutcome?.definite && !row.lastOutcome.accepted)) continue;
-      const entry = await this.orderOnVenue(p, group.entry.clientOrderKey);
-      if (!entry?.value || !VENUE_ORDER_FINAL[entry.value.status]) continue;
-      for (const { clientOrderKey } of group.exits) {
-        const read = await this.orderOnVenue(p, clientOrderKey);
-        if (!read?.value) continue;
-        out.push({
-          actionKey: clientOrderKey,
-          clientOrderKey,
-          venueClientOrderId: venueClientOrderId(p.venueId, clientOrderKey),
-          placedAt: row.createdAt,
-          origin: null,
-          state: 'accepted',
-          order: read.value,
-          asOf: read.asOf,
-        });
-      }
+      const acceptedLegs = row.lastOutcome?.definite && row.lastOutcome.accepted ? row.lastOutcome.legs : undefined;
+      const entryLeg = acceptedLegs?.[0];
+      if (entryLeg?.definite && !entryLeg.accepted && !acceptedLegs?.slice(1).some((l) => l.definite && l.accepted)) continue;
+      out.push({ row, group });
     }
     return out;
+  }
+
+  private groupNeedsVenueRead({ row, group }: { readonly row: StoredVenueAction; readonly group: EntryWithExits }): boolean {
+    const p = row.prepared;
+    const acceptedLegs = row.lastOutcome?.definite && row.lastOutcome.accepted ? row.lastOutcome.legs : undefined;
+    const entryLeg = acceptedLegs?.[0];
+    const entryFinal =
+      entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
+    if (!entryFinal && !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, group.entry.clientOrderKey)))) {
+      return true;
+    }
+    return group.exits.some(({ clientOrderKey }, index) => {
+      const exitLeg = acceptedLegs?.[index + 1];
+      if (exitLeg?.definite && !exitLeg.accepted) return false;
+      return !this.finishedOrders.has(this.finishedKey(p.account, venueClientOrderId(p.venueId, clientOrderKey)));
+    });
+  }
+
+  private async resolveExitsSentWithEntries(
+    groups: readonly { readonly row: StoredVenueAction; readonly group: EntryWithExits }[],
+    open: OpenOrdersSnapshot | null,
+  ): Promise<readonly VenueOrderByKey[]> {
+    const perGroup = await mapBounded(groups, VENUE_ORDER_READ_CONCURRENCY, async ({ row, group }): Promise<VenueOrderByKey[]> => {
+      const p = row.prepared;
+      const acceptedLegs = row.lastOutcome?.definite && row.lastOutcome.accepted ? row.lastOutcome.legs : undefined;
+      const entryLeg = acceptedLegs?.[0];
+      const entryFinal =
+        entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
+      if (!entryFinal) {
+        const entry = await this.orderOnVenue(p, group.entry.clientOrderKey, open);
+        if (!entry?.value || !VENUE_ORDER_FINAL[entry.value.status]) return [];
+      }
+      const reads = await Promise.all(
+        group.exits.map(async ({ clientOrderKey }, index): Promise<VenueOrderByKey | null> => {
+          const exitLeg = acceptedLegs?.[index + 1];
+          if (exitLeg?.definite && !exitLeg.accepted) return null;
+          const read = await this.orderOnVenue(p, clientOrderKey, open);
+          if (!read?.value) return null;
+          return {
+            actionKey: clientOrderKey,
+            clientOrderKey,
+            venueClientOrderId: venueClientOrderId(p.venueId, clientOrderKey),
+            placedAt: row.createdAt,
+            origin: null,
+            state: 'accepted',
+            order: read.value,
+            asOf: read.asOf,
+          };
+        }),
+      );
+      return reads.flatMap((one) => (one ? [one] : []));
+    });
+    return perGroup.flat();
+  }
+
+  async venueProtectionOrders(principal: Principal, account: UserVenueAccount): Promise<readonly VenueOrderByKey[]> {
+    const [triggerRows, placeOrdersRows] = await Promise.all([
+      this.deps.store.listSignedTriggerOrders(principal.userId, account, PROTECTION_ORDERS_LIMIT),
+      this.deps.store.listSignedPlaceOrders(principal.userId, account, PROTECTION_ORDERS_LIMIT),
+    ]);
+    const owner = account.owner.toLowerCase();
+    const triggers = triggerRows.filter((row) => {
+      const intent = row.prepared.intent;
+      if (intent.kind !== 'place_order' || !isProtectionClientKey(owner, intent.clientOrderKey)) return false;
+      return !(row.lastOutcome?.definite && !row.lastOutcome.accepted);
+    });
+    const groups = this.entryGroupsOf(placeOrdersRows);
+    const needsOpen = triggers.some((row) => this.needsVenueOrderRead(row)) || groups.some((g) => this.groupNeedsVenueRead(g));
+    const open = needsOpen ? await this.openOrdersByClientId(account) : null;
+    const [single, grouped] = await Promise.all([
+      mapBounded(triggers, VENUE_ORDER_READ_CONCURRENCY, (row) => this.orderState(principal.userId, row, open)),
+      this.resolveExitsSentWithEntries(groups, open),
+    ]);
+    return [...single, ...grouped];
+  }
+
+  async exitsSentWithEntries(principal: Principal, account: UserVenueAccount): Promise<readonly VenueOrderByKey[]> {
+    const groups = this.entryGroupsOf(await this.deps.store.listSignedPlaceOrders(principal.userId, account, PROTECTION_ORDERS_LIMIT));
+    const open = groups.some((g) => this.groupNeedsVenueRead(g)) ? await this.openOrdersByClientId(account) : null;
+    return this.resolveExitsSentWithEntries(groups, open);
   }
 
   private async orderOnVenue(
     p: PreparedVenueAction,
     clientOrderKey: string,
+    open?: OpenOrdersSnapshot | null,
   ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
-    const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${cloid}`;
+    const doneKey = this.finishedKey(p.account, cloid);
     const done = this.finishedOrders.get(doneKey);
     if (done) return done;
+    const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(cloid) : undefined;
+    if (open && resting) {
+      if (VENUE_ORDER_FINAL[resting.status]) this.keepFinished(doneKey, { value: resting, asOf: open.asOf });
+      return { value: resting, asOf: open.asOf };
+    }
     try {
       const read = await (await this.venue()).orderByClientId(p.account, cloid);
       if (read.value && VENUE_ORDER_FINAL[read.value.status]) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
@@ -4108,6 +4255,26 @@ export class UserVenueDoor {
     return { ...read, value: read.value ? this.enrichOrder(read.value, labels) : null };
   }
 
+  private async ensureHistoryLabels(
+    userId: string,
+    account: UserVenueAccount,
+    { entry, records }: { readonly entry: OrderHistoryCacheEntry; readonly records: readonly UserVenueOrderRecord[] },
+  ): Promise<void> {
+    const missing: string[] = [];
+    const seen = new Set<string>();
+    for (const { order } of records) {
+      const id = order.venueClientOrderId?.toLowerCase();
+      if (!id || entry.lookedUp.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      missing.push(id);
+    }
+    if (missing.length === 0) return;
+    const notes = await this.deps.store.orderLabels(userId, account, missing);
+    for (const id of missing) entry.lookedUp.add(id);
+    for (const [id, label] of notes.labels) entry.labels.set(id, label);
+    for (const [id, type] of notes.types) entry.types.set(id, type);
+  }
+
   async orderHistory(principal: Principal, account: UserVenueAccount, raw: Record<string, string | undefined>): Promise<VenueHistoryPage> {
     let query: ReturnType<typeof parseHistoryQuery>;
     try {
@@ -4126,19 +4293,35 @@ export class UserVenueDoor {
     try {
       const cacheKey = `${principal.userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`;
       const nowMs = this.deps.now().getTime();
-      const cached = query.before !== null ? this.orderHistoryPages.get(cacheKey) : undefined;
+      const cached = this.orderHistoryPages.get(cacheKey);
+      let entry: OrderHistoryCacheEntry;
       if (cached && nowMs - cached.at < ORDER_HISTORY_PAGE_CACHE_MS) {
-        return historyPage(cached.read, query, venue.venue.displayName);
+        entry = cached;
+      } else {
+        const epoch = this.orderHistoryEpoch;
+        const read = await venue.orderHistory(account);
+        entry = { at: nowMs, read, lookedUp: new Set(), labels: new Map(), types: new Map() };
+        if (this.orderHistoryEpoch === epoch) this.keepOrderHistory(cacheKey, entry);
       }
-      const read = await venue.orderHistory(account);
-      const ids = read.value.flatMap((r) => (r.order.venueClientOrderId ? [r.order.venueClientOrderId] : []));
-      const labels =
-        ids.length === 0 ? { labels: new Map(), types: new Map() } : await this.deps.store.orderLabels(principal.userId, account, ids);
+      if (query.label === null) {
+        const page = historyPage(entry.read, query, venue.venue.displayName);
+        await this.ensureHistoryLabels(principal.userId, account, { entry, records: page.orders });
+        return { ...page, orders: page.orders.map((r) => ({ ...r, order: this.enrichOrder(r.order, entry) })) };
+      }
+      const candidates = entry.read.value.filter(
+        ({ order, placedAt }) =>
+          (query.side === null || order.side === query.side) &&
+          (query.status === null || order.status === query.status) &&
+          (query.symbol === null || order.symbol === query.symbol) &&
+          (query.origin === null || venueOrderOriginOf(order) === query.origin) &&
+          (query.from === null || placedAt.getTime() >= query.from.getTime()) &&
+          (query.to === null || placedAt.getTime() < query.to.getTime()),
+      );
+      await this.ensureHistoryLabels(principal.userId, account, { entry, records: candidates });
       const enriched = {
-        ...read,
-        value: read.value.map((r) => ({ ...r, order: this.enrichOrder(r.order, labels) })),
+        ...entry.read,
+        value: candidates.map((r) => ({ ...r, order: this.enrichOrder(r.order, entry) })),
       };
-      this.keepOrderHistory(cacheKey, nowMs, enriched);
       return historyPage(enriched, query, venue.venue.displayName);
     } catch (err) {
       if (err instanceof VenueHistoryQueryError) throw new UserVenueDoorError(err.message, err.code, 400);
@@ -4188,7 +4371,7 @@ export class UserVenueDoor {
     };
   }
 
-  private async orderState(userId: string, row: StoredVenueAction): Promise<VenueOrderByKey> {
+  private async orderState(userId: string, row: StoredVenueAction, open?: OpenOrdersSnapshot | null): Promise<VenueOrderByKey> {
     const p = row.prepared;
     const base = {
       actionKey: row.businessKey,
@@ -4209,9 +4392,22 @@ export class UserVenueDoor {
         ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
         : { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: null };
     }
-    const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${p.venueClientOrderId.toLowerCase()}`;
+    const doneKey = this.finishedKey(p.account, p.venueClientOrderId);
     const done = this.finishedOrders.get(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
+    const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(p.venueClientOrderId.toLowerCase()) : undefined;
+    if (open && resting) {
+      if (!accepted) {
+        await this.deps.store.recordOutcome(
+          userId,
+          row.businessKey,
+          { definite: true, accepted: true, venueRef: resting.venueOrderId, order: resting, asOf: open.asOf },
+          this.deps.now(),
+        );
+      }
+      if (VENUE_ORDER_FINAL[resting.status]) this.keepFinished(doneKey, { value: resting, asOf: open.asOf });
+      return { ...base, state: 'accepted', order: resting, asOf: open.asOf };
+    }
     const asked = this.deps.now();
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {

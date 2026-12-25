@@ -958,29 +958,23 @@ export class VenueProtections implements AgentUse {
   async list(principal: Principal, owner: string): Promise<readonly ProtectionView[]> {
     const account = await this.deps.door.account(owner);
     const out: ProtectionView[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 20; page += 1) {
-      const read = await this.deps.door.orders(principal, account.owner, cursor, undefined);
-      for (const o of read.orders) {
-        const v = venueView(o);
-        if (v) out.push(v);
-      }
-      if (!read.nextCursor) break;
-      cursor = read.nextCursor;
-    }
-    for (const exit of await this.deps.door.exitsSentWithEntries(principal, account)) {
-      const v = venueView(exit);
+    for (const o of await this.deps.door.venueProtectionOrders(principal, account)) {
+      const v = venueView(o);
       if (v) out.push(v);
     }
-    for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
-      const fired =
-        row.status === 'fired' || row.status === 'failed'
-          ? await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
-              this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
-            )
-          : null;
-      out.push(engineView(row, fired?.order ?? null));
-    }
+    const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
+    const engineViews = await Promise.all(
+      rows.map(async (row) => {
+        const fired =
+          row.status === 'fired' || row.status === 'failed'
+            ? await this.lastTry(engineActor(row.userId, 'none'), row).then((last) =>
+                this.deps.door.orderByKey(engineActor(row.userId, 'none'), last?.key ?? fireKey(row)).catch(noOrderYet),
+              )
+            : null;
+        return engineView(row, fired?.order ?? null);
+      }),
+    );
+    out.push(...engineViews);
     return out;
   }
 

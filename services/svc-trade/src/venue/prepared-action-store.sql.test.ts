@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import { venueClientOrderId, withdrawalAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { MarketHeld, type MarketClaim } from './market-claim.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { SameOrderSent } from './same-order.js';
@@ -525,5 +525,209 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ]);
     const subRows = await store.signedScheduledCancels(u, { venueId: 'test-venue-sim', owner: OWNER, subAccount: sub.toUpperCase() });
     expect(subRows.map((r) => r.businessKey)).toEqual(['schedule-cancel:13209:sub']);
+  });
+
+  it('listSignedWithdrawals returns only signed withdrawals for that user, oldest first', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '66666666-6666-4666-8666-6666666666f1';
+    const other = '66666666-6666-4666-8666-6666666666f2';
+    const at = (s: number) => new Date(Date.parse('2026-12-05T00:00:00.000Z') + s * 1000);
+    const withdrawal = (nonce: string, key: string): PreparedVenueAction => ({
+      ...prepared(nonce, '60000'),
+      venueClientOrderId: null,
+      builderFee: null,
+      intent: {
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, 'USDC'),
+        amount: parseAmount('25'),
+        destination: OWNER,
+        withdrawalKey: key,
+      },
+    });
+    const put = async (who: string, key: string, action: PreparedVenueAction, s: number, signed = true) => {
+      await store.insertOnce(who, key, action, at(s));
+      if (signed) await store.signOnce(who, key, { digest: action.digest, signature: '0xsig', signedBy: OWNER }, at(s));
+    };
+    await put(u, 'withdraw:f1:b', withdrawal('1002', 'withdraw:f1:b'), 20);
+    await put(u, 'withdraw:f1:a', withdrawal('1001', 'withdraw:f1:a'), 10);
+    await put(u, 'withdraw:f1:unsigned', withdrawal('1003', 'withdraw:f1:unsigned'), 30, false);
+    await put(u, 'order:f1:1', prepared('1004', '60000'), 15);
+    await put(other, 'withdraw:f2:a', withdrawal('1005', 'withdraw:f2:a'), 5);
+
+    const rows = await store.listSignedWithdrawals(u);
+    expect(rows.map((r) => r.businessKey)).toEqual(['withdraw:f1:a', 'withdraw:f1:b']);
+  });
+
+  it('orderLabels narrows place_order, replace_order, and place_orders legs by cloid in SQL without missing any label', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '77777777-7777-4777-8777-7777777777f1';
+    const account = { venueId: 'test-venue-sim', owner: OWNER, subAccount: null };
+    const at = (s: number) => new Date(Date.parse('2026-12-06T00:00:00.000Z') + s * 1000);
+    const baseOrder = prepared('1100', '60000').intent as Extract<PreparedVenueAction['intent'], { kind: 'place_order' }>;
+    const put = async (key: string, action: PreparedVenueAction, s: number) => {
+      await store.insertOnce(u, key, action, at(s));
+      await store.signOnce(u, key, { digest: action.digest, signature: '0xsig', signedBy: OWNER }, at(s));
+    };
+
+    const singleKey = `order:${OWNER}:lbl:single`;
+    const singleId = venueClientOrderId('test-venue-sim', singleKey);
+    await put(
+      singleKey,
+      {
+        ...prepared('1101', '60000'),
+        venueClientOrderId: singleId,
+        intent: { ...baseOrder, clientOrderKey: singleKey, label: 'single-1' },
+      },
+      10,
+    );
+
+    const replaceKey = `order:${OWNER}:lbl:replaced`;
+    const replaceId = venueClientOrderId('test-venue-sim', replaceKey);
+    await put(
+      `replace:${OWNER}:lbl:1`,
+      {
+        ...prepared('1102', '60000'),
+        venueClientOrderId: null,
+        intent: {
+          kind: 'replace_order',
+          symbol: 'BTC-USDC',
+          venueClientOrderId: singleId,
+          order: { ...baseOrder, type: 'limit', clientOrderKey: replaceKey, label: 'replaced-1' },
+        },
+      },
+      20,
+    );
+
+    const legAKey = `reverse:${OWNER}:lbl:close`;
+    const legBKey = `reverse:${OWNER}:lbl:open`;
+    const legAId = venueClientOrderId('test-venue-sim', legAKey);
+    const legBId = venueClientOrderId('test-venue-sim', legBKey);
+    await put(
+      `reverse:${OWNER}:lbl`,
+      {
+        ...prepared('1103', '60000'),
+        venueClientOrderId: null,
+        intent: {
+          kind: 'place_orders',
+          actionKey: `reverse:${OWNER}:lbl`,
+          orders: [
+            { ...baseOrder, type: 'market', clientOrderKey: legAKey, label: 'leg-close' },
+            { ...baseOrder, type: 'market', clientOrderKey: legBKey, label: 'leg-open' },
+          ],
+        },
+      },
+      30,
+    );
+
+    const unrelatedKey = `reverse:${OWNER}:lbl:other`;
+    await put(
+      `reverse:${OWNER}:lbl:other-action`,
+      {
+        ...prepared('1104', '60000'),
+        venueClientOrderId: null,
+        intent: {
+          kind: 'place_orders',
+          actionKey: `reverse:${OWNER}:lbl:other-action`,
+          orders: [
+            { ...baseOrder, clientOrderKey: `${unrelatedKey}:1`, label: 'unrelated-1' },
+            { ...baseOrder, clientOrderKey: `${unrelatedKey}:2`, label: 'unrelated-2' },
+          ],
+        },
+      },
+      40,
+    );
+
+    const onlyLegB = await store.orderLabels(u, account, [legBId.toUpperCase()]);
+    expect([...onlyLegB.labels.entries()]).toEqual([[legBId, 'leg-open']]);
+    expect([...onlyLegB.types.entries()]).toEqual([[legBId, 'market']]);
+
+    const mixed = await store.orderLabels(u, account, [singleId, replaceId, legAId]);
+    expect([...mixed.labels.entries()].sort()).toEqual(
+      [
+        [legAId, 'leg-close'],
+        [replaceId, 'replaced-1'],
+        [singleId, 'single-1'],
+      ].sort(),
+    );
+
+    const all = await store.orderLabels(u, account);
+    expect(all.labels.get(singleId)).toBe('single-1');
+    expect(all.labels.get(replaceId)).toBe('replaced-1');
+    expect(all.labels.get(legAId)).toBe('leg-close');
+    expect(all.labels.get(legBId)).toBe('leg-open');
+  });
+
+  it('listSignedTriggerOrders and listSignedPlaceOrders return only matching signed rows, bounded to newest limit in oldest-first order', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '88888888-8888-4888-8888-8888888888f1';
+    const account = { venueId: 'test-venue-sim', owner: OWNER };
+    const at = (s: number) => new Date(Date.parse('2026-12-07T00:00:00.000Z') + s * 1000);
+    const baseOrder = prepared('1200', '60000').intent as Extract<PreparedVenueAction['intent'], { kind: 'place_order' }>;
+    const put = async (key: string, action: PreparedVenueAction, s: number, signed = true) => {
+      await store.insertOnce(u, key, action, at(s));
+      if (signed) await store.signOnce(u, key, { digest: action.digest, signature: '0xsig', signedBy: OWNER }, at(s));
+    };
+
+    await put('order:f1:plain', prepared('1201', '60000'), 1);
+    for (const [n, s] of [
+      [1, 10],
+      [2, 20],
+      [3, 30],
+    ] as const) {
+      await put(
+        `protection:${OWNER}:stop_loss:${n}`,
+        {
+          ...prepared(String(1210 + n), '60000'),
+          intent: {
+            ...baseOrder,
+            reduceOnly: true,
+            trigger: { price: parseAmount('55000'), source: 'mark', role: 'stop_loss' },
+            clientOrderKey: `protection:${OWNER}:stop_loss:${n}`,
+          },
+        },
+        s,
+      );
+    }
+    await put(
+      `protection:${OWNER}:stop_loss:unsigned`,
+      {
+        ...prepared('1219', '60000'),
+        intent: {
+          ...baseOrder,
+          reduceOnly: true,
+          trigger: { price: parseAmount('55000'), source: 'mark', role: 'stop_loss' },
+          clientOrderKey: `protection:${OWNER}:stop_loss:unsigned`,
+        },
+      },
+      40,
+      false,
+    );
+    for (const [n, s] of [
+      [1, 10],
+      [2, 20],
+      [3, 30],
+    ] as const) {
+      await put(
+        `order:${OWNER}:group:${n}`,
+        {
+          ...prepared(String(1220 + n), '60000'),
+          venueClientOrderId: null,
+          intent: {
+            kind: 'place_orders',
+            actionKey: `order:${OWNER}:group:${n}`,
+            orders: [
+              { ...baseOrder, clientOrderKey: `order:${OWNER}:group:${n}:entry` },
+              { ...baseOrder, reduceOnly: true, clientOrderKey: `order:${OWNER}:group:${n}:stop_loss` },
+            ],
+          },
+        },
+        s,
+      );
+    }
+
+    const triggers = await store.listSignedTriggerOrders(u, account, 2);
+    expect(triggers.map((r) => r.businessKey)).toEqual([`protection:${OWNER}:stop_loss:2`, `protection:${OWNER}:stop_loss:3`]);
+    const groups = await store.listSignedPlaceOrders(u, account, 2);
+    expect(groups.map((r) => r.businessKey)).toEqual([`order:${OWNER}:group:2`, `order:${OWNER}:group:3`]);
   });
 });
