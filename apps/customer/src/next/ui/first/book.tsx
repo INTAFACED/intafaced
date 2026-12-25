@@ -184,6 +184,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     state,
     made,
     info,
+    borrowed: !info?.address && !made?.past,
   };
 }
 /** `enter`: opens the door over this page. */
@@ -496,9 +497,9 @@ function Exposure({ phone }: { phone: boolean }) {
 }
 
 export function ReadLine({ phone = false }: { phone?: boolean }) {
-  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state, info, made, original, snapshot } =
-    useReading()!;
-  const borrowed = !info?.address && !made?.past;
+  const reading = useReading()!;
+  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus } = reading;
+  const { state, info, made, original, snapshot, borrowed } = reading;
   // A figure of earlier says from when it is, and that the newest is on its way.
   const had = useHad(),
     why = useWhy('Your account', original.account, original.holdings),

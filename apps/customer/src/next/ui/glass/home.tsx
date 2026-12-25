@@ -154,6 +154,8 @@ function GlassBody({
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
+  const [own, { h: room }] = useSize<HTMLDivElement>();
+  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const expected = useExpected(),
     unsure = useUnsure(plug);
   const has = known(seenOf(plug).holdings.read()),
@@ -182,6 +184,11 @@ function GlassBody({
     vast = size.w > 2900,
     few = waits || (holdings !== null && coins.length < 5),
     quiet = waits || (positions !== null && next.length < 5);
+  // Keep every holding at its full height. Only use the remainder if the volume list
+  // has room for its title and at least three rows, and isn't already on the right.
+  const listFrame = 42 + 10;
+  const ownHeight = listFrame + (coins.length + dollars.length) * (innerHeight >= 1300 ? 46 : 37);
+  const volumeBelow = vast && tall && !quiet && !few && !reading && !!holdings?.length && room >= ownHeight + 11 + listFrame + 3 * 30;
   return (
     <div
       className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
@@ -292,15 +299,17 @@ function GlassBody({
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
-      <div className="own">
+      <div className="own" ref={own}>
         {visits ? null : (
-          <Pane className={`coins${few ? ' few' : ''}`} label="What you own">
+          <Pane className={`coins${few ? ' few' : ''}`} label={holdingsTitle} style={{ minHeight: volumeBelow ? ownHeight : undefined }}>
             <Title
               more={
                 <span className="dim">
                   {/* in the title and not as a line of its own: what stands under this card would move when it goes */}
                   {again
-                    ? 'Reading what you own now…'
+                    ? reading?.borrowed
+                      ? 'Reading holdings…'
+                      : 'Reading what you own now…'
                     : coins.length === 1
                       ? 'one coin and dollars'
                       : coins.length
@@ -310,7 +319,7 @@ function GlassBody({
               }
               press={() => open('', { k: 'worth' })}
             >
-              What you own
+              {holdingsTitle}
             </Title>
             <div className="list">
               {coins.map((h) => (
@@ -320,13 +329,17 @@ function GlassBody({
                 <Cash key={h.where} where={h.where} />
               ))}
               {coins.length || dollars.length ? null : (
-                <Why what="What you own" of={[plug.holdings]} none={out ?? 'Nothing yet. What you add or buy stands here.'} />
+                <Why
+                  what={holdingsTitle}
+                  of={[plug.holdings]}
+                  none={out ?? (reading?.borrowed ? 'No holdings.' : 'Nothing yet. What you add or buy stands here.')}
+                />
               )}
               {(coins.length || dollars.length) && !again ? (
                 known(plug.holdings.read()) ? (
-                  <Why what="Your trading account" of={[plug.account]} />
+                  <Why what={reading?.borrowed ? 'Trading account' : 'Your trading account'} of={[plug.account]} />
                 ) : (
-                  <Why what="What you own now" of={[plug.holdings]} />
+                  <Why what={holdingsTitle + ' now'} of={[plug.holdings]} />
                 )
               ) : null}
             </div>
@@ -334,6 +347,7 @@ function GlassBody({
           </Pane>
         )}
         {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}
+        {volumeBelow ? <Movers busy /> : null}
       </div>
     </div>
   );
