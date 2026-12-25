@@ -101,14 +101,11 @@ export const protocolChainStatusOutputSchema = z.object({
   blockNumber: z.string().nullable(),
   suiteConfigured: z.boolean(),
   suiteDeployed: z.boolean(),
-  tokenFactoryConfigured: z.boolean(),
-  tokenFactoryDeployed: z.boolean(),
   refusalCode: z.string().nullable(),
   reason: z.string().nullable(),
   expectedChainId: z.number().int().nonnegative().nullable(),
   actualChainId: z.number().int().nonnegative().nullable(),
   usable: z.boolean(),
-  launchUsable: z.boolean(),
 });
 
 const ADDRESS = '0x00000000000000000000000000000000000000aa';

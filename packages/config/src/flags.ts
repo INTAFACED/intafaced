@@ -107,7 +107,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('bank.sovereignCard', 'bank', null, 'Self-custody funded card (§18)', NOT_ENFORCED),
   def('protocol.smartAccounts', 'protocol', null, 'Passkey smart accounts (§17.4)', serviceEnv('svc-protocol', 'PROTOCOL_RELAY_ENABLED')),
   def('protocol.amm', 'protocol', null, 'AMM pools', NOT_ENFORCED),
-  def('protocol.lending', 'protocol', null, 'On-chain lending markets', NOT_ENFORCED),
   def('chain.mainnet', 'chain', null, 'INTACHAIN mainnet', NOT_ENFORCED),
   def('bridge.enabled', 'bridge', null, 'Fiat ↔ Protocol plane bridge', NOT_ENFORCED),
   def('launch.rwa', 'launch', null, 'RWA issuance (licence-gated, §13)', NOT_ENFORCED),

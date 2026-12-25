@@ -163,7 +163,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       return {
         ...status,
         usable: status.reachable && status.suiteDeployed,
-        launchUsable: status.reachable && status.tokenFactoryDeployed,
       };
     }),
 

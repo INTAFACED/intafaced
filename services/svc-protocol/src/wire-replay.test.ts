@@ -72,7 +72,6 @@ export function createReplayProtocolRouter() {
     entryPoint: env.PROTOCOL_ENTRYPOINT_ADDRESS as Address,
     factory: env.PROTOCOL_FACTORY_ADDRESS as Address,
     implementation: env.PROTOCOL_IMPLEMENTATION_ADDRESS as Address,
-    tokenFactory: env.PROTOCOL_TOKEN_FACTORY_ADDRESS as Address,
   });
   Object.defineProperty(chain, 'client', { value: stub('chain.client') });
   const relay = new SessionRelay();
@@ -335,7 +334,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
   buildSessionRevoke: 'ab5edd7be1a39b2ea5caf5ac676e78fa3067dfd5e34ee85e506757bd77286b73',
-  chainStatus: '1b232aaf9665b7be594b20d877b363f7225f10cea4c79b44d977b8e384c1e52a',
+  chainStatus: '102042f4a6e48e89eccc99152b252807562e23b624ba02f5149c2d2f93026b8e',
   'deployments.list': '7b42af32ec203e6b643388b616e5f44722e5f9868181671dbc9010692ede1901',
   'embeddedWallet.backedUp': '25badbf348851f1a3db5ef475f6ad24bd0a79ec3720a33d896f15d7e52c3495b',
   'embeddedWallet.create': 'e04e8f3f0ab8e7b18a6e8d824355a1a5af310559c37e6b12dfa0b57c74d7709d',

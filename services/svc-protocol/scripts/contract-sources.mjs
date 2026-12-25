@@ -77,16 +77,6 @@ export const SUITES = [
     sources: ['escrow/SovereignEscrow.sol', 'escrow/EscrowJudge.sol', 'escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],
   },
   {
-    name: 'passkey',
-    expect: 'compiles',
-    sources: ['passkey/P256.sol', 'passkey/PasskeyOwner.sol', 'interfaces/IAccount.sol'],
-  },
-  {
-    name: 'launch',
-    expect: 'compiles',
-    sources: ['launch/SovereignToken.sol', 'launch/TokenFactory.sol'],
-  },
-  {
     name: 'amm',
     expect: 'compiles',
     sources: ['amm/ConstantProductPool.sol', 'amm/IERC20Minimal.sol', 'amm/PoolFactory.sol'],
@@ -102,17 +92,6 @@ export const SUITES = [
     sources: ['oracle/IPriceOracle.sol', 'oracle/FailClosedOracle.sol'],
   },
   {
-    name: 'lending',
-    expect: 'compiles',
-    sources: [
-      'lending/IsolatedLendingMarket.sol',
-      'lending/test/LendingAdversary.sol',
-      'oracle/IPriceOracle.sol',
-      'amm/IERC20Minimal.sol',
-      'test/MockERC20.sol',
-    ],
-  },
-  {
     name: 'router',
     expect: 'compiles',
     sources: ['router/SovereignRouter.sol', 'amm/IERC20Minimal.sol'],
@@ -121,11 +100,6 @@ export const SUITES = [
     name: 'router-v2',
     expect: 'compiles',
     sources: ['router/SovereignRouterV2.sol', 'permit/SovereignPermit.sol', 'amm/IERC20Minimal.sol'],
-  },
-  {
-    name: 'trust',
-    expect: 'compiles',
-    sources: ['trust/LaunchLpLock.sol', 'trust/LaunchVesting.sol', 'trust/DeployerReputation.sol', 'amm/IERC20Minimal.sol'],
   },
   {
     name: 'test-chain',
@@ -148,16 +122,6 @@ export const SUITES = [
     sources: ['entrypoint/EntryPointGetUserOpHash.sol'],
   },
   {
-    name: 'meme',
-    expect: 'compiles',
-    sources: ['launch/MemeLaunch.sol', 'trust/LaunchLpLock.sol', 'amm/IERC20Minimal.sol'],
-  },
-  {
-    name: 'launchpad',
-    expect: 'compiles',
-    sources: ['launch/FairLaunch.sol', 'amm/IERC20Minimal.sol'],
-  },
-  {
     name: 'paymaster',
     expect: 'compiles',
     sources: ['paymaster/ScopedPaymaster.sol', 'interfaces/IPaymaster.sol', 'interfaces/IAccount.sol'],
@@ -171,11 +135,6 @@ export const SUITES = [
     name: 'claim-link',
     expect: 'compiles',
     sources: ['escrow/ClaimLinkEscrow.sol'],
-  },
-  {
-    name: 'test-bridge',
-    expect: 'compiles',
-    sources: ['test/TestBridgeToken.sol'],
   },
   {
     name: 'pq-account',
