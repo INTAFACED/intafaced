@@ -23,7 +23,7 @@ import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
 import { createDeal } from './deal';
-import { keeper } from './kept';
+import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
@@ -248,8 +248,6 @@ const { lists, watchlist } = createLists({
   ),
   again: (user) => reloadVenueReads(listsKey(user)),
 });
-/** What the last trade sized by its risk could lose: the size of a typed line that names none. */
-const lastRisk = kept<string | null>('last-risk', null);
 const typed: SayDeps = {
   markets: market.markets,
   quotes: market.quotes,
@@ -405,6 +403,18 @@ const { which, ...ownCopy } = createCopy({
   whole: then.wholeSince,
 });
 asksWhich(which);
+/** What the last trade sized by its risk could lose: the size of a typed line that names none, kept per trading account. */
+const riskScope = accountScope({
+  userId,
+  owner: (get) => get(owner).address,
+  venue: (get) => get(venueStatus).up?.venue ?? null,
+  standing: (get, address) => get(account.standing(address)),
+  copyAccount: (get) => {
+    const said = get(which);
+    return 'value' in said ? said.value.account : null;
+  },
+});
+const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -558,9 +568,17 @@ const plug: Plug = {
     const coin = coins.made(reviewed);
     // A coin's own way out can't be stopped from here.
     if (coin) underway?.left();
+    const sentFor = riskScope.read();
     return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
       const { draft } = reviewed;
-      if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
+      if (
+        answer.result === 'accepted' &&
+        draft.do === 'open' &&
+        draft.size.in === 'risk' &&
+        sentFor !== null &&
+        riskScope.read() === sentFor
+      )
+        lastRisk.set(draft.size.amount);
       return answer;
     });
   },
