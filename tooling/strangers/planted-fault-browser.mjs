@@ -13,19 +13,17 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { inspectPage } from './page-diagnostics.mjs';
 import { gradeStrangerRun } from './scoreboard.mjs';
 
 function loadPlaywright() {
-  for (const base of [process.cwd(), join(homedir(), '.intafaced', 'beta', 'checkout')]) {
-    const pkg = join(base, 'package.json');
-    if (!existsSync(pkg)) continue;
+  const pkg = join(process.cwd(), 'package.json');
+  if (existsSync(pkg)) {
     try {
       return createRequire(pkg)('@playwright/test');
     } catch {}
   }
-  throw new Error('Could not resolve @playwright/test');
+  throw new Error('Could not resolve @playwright/test in current worktree');
 }
 
 const FAULTY_HTML = `<!doctype html>

@@ -64,6 +64,7 @@ function mergeTwoRuns(linuxRun, winRun) {
 
   return {
     ...linuxRun,
+    buildSha: winRun.buildSha ?? linuxRun.buildSha,
     recordedAt: winRun.recordedAt ?? new Date().toISOString(),
     environment: 'real-windows-chrome',
     stages,

@@ -208,7 +208,7 @@ const EXTRA_ARCHETYPES = [
     'long',
     'hard',
   ],
-  ['stock-perp-curious', 'win125', 'Wants to trade a stock perp like Nvidia with a stop-loss instead of Bitcoin.', 'NVDA', 'long', 'hard'],
+  ['stock-perp-curious', 'win125', 'Wants to trade a stock perp like Tesla with a stop-loss instead of Bitcoin.', 'TSLA', 'long', 'hard'],
   [
     'skeptic-verifier',
     'win100',
@@ -315,7 +315,7 @@ export function buildStrangersRoster(total = 100) {
     const effectiveDifficulty = wave === 5 && difficulty === 'standard' ? 'hard' : difficulty;
     const entryMode = baseSlug.startsWith('fresh-signup') || id % 9 === 0 ? 'signup' : 'signin';
     const sideWord = sideHint === 'short' ? 'short' : 'long';
-    const coinWord = marketHint === 'BTC' ? 'Bitcoin' : marketHint === 'ETH' ? 'Ethereum' : marketHint === 'SOL' ? 'Solana' : 'Nvidia';
+    const coinWord = marketHint === 'BTC' ? 'Bitcoin' : marketHint === 'ETH' ? 'Ethereum' : marketHint === 'SOL' ? 'Solana' : 'Tesla';
     const goal =
       baseSlug === 'stop-mover'
         ? `Sign in, open a small ${coinWord} ${sideWord} trade with a stop-loss, move the stop closer, close the trade, and withdraw $${withdrawAmt} to your wallet.`

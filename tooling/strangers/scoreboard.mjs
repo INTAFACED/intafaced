@@ -391,8 +391,13 @@ export function summarizeScoreboard(rawRuns) {
     };
   }
 
+  const latestRealWinBuildSha =
+    [...runs].reverse().find((r) => r.windows.verifiedOnRealWindows && r.buildSha && r.buildSha !== 'unknown')?.buildSha ?? null;
   const cleanStreak = trailingStreak(runs, (r) => r.cleanPass);
-  const realWindowsCleanStreak = trailingStreak(runs, (r) => r.cleanOnRealWindows);
+  const realWindowsCleanStreak = trailingStreak(
+    runs,
+    (r) => r.cleanOnRealWindows && (!latestRealWinBuildSha || r.buildSha === latestRealWinBuildSha),
+  );
   const lastTenClean = runs.length >= TARGET_CLEAN_STREAK && cleanStreak >= TARGET_CLEAN_STREAK;
   const lastTenRealWindowsClean = runs.length >= TARGET_CLEAN_STREAK && realWindowsCleanStreak >= TARGET_CLEAN_STREAK;
 

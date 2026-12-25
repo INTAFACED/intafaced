@@ -6,7 +6,6 @@
 // scrollbars/keyboard fidelity, and verifies all 5 hard invariants against the real practice exchange.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits } from './money-units.mjs';
@@ -17,14 +16,13 @@ import { gradeStrangerRun, renderScoreboardMarkdown, summarizeScoreboard } from 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function loadPlaywright() {
-  for (const base of [process.cwd(), path.join(os.homedir(), '.intafaced', 'beta', 'checkout')]) {
-    const pkg = path.join(base, 'package.json');
-    if (!fs.existsSync(pkg)) continue;
+  const pkg = path.join(process.cwd(), 'package.json');
+  if (fs.existsSync(pkg)) {
     try {
       return createRequire(pkg)('@playwright/test');
     } catch {}
   }
-  throw new Error('Could not resolve @playwright/test or playwright-core');
+  throw new Error('Could not resolve @playwright/test in current worktree');
 }
 
 function readOutboxCode(outboxPath, email, previous = null) {
@@ -295,20 +293,36 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         else await page.mouse.click(step.x, step.y);
       } else if (step.action === 'click_text') {
         let loc = await findVisibleByText(page, step.text, step.index ?? 0);
-        // Live market prices differ between beta and local practice (e.g. "Long 20×, $187" vs "$200"):
-        // if a text target embeds a live dollar figure, match its static prefix before falling back to XY.
+        // Live market prices differ between beta and local practice (e.g. "Long 20×, $187" vs "$200",
+        // or "Stop 1,554.7" vs "Stop 2,940.0"): match the static label pattern before falling back to XY.
         if (!loc && /,\s*\$[\d,.]+/.test(String(step.text))) {
           const prefix = String(step.text)
             .split(/,\s*\$/)[0]
             .trim();
           if (prefix.length >= 3) loc = await findVisibleByText(page, prefix, step.index ?? 0);
         }
+        if (!loc && /^Stop\s+[\d,.]+$/i.test(String(step.text).trim())) {
+          const stopLoc = page.getByText(/^Stop\s+[\d,.]+$/i);
+          if (
+            (await stopLoc.count().catch(() => 0)) > 0 &&
+            (await stopLoc
+              .first()
+              .isVisible()
+              .catch(() => false))
+          ) {
+            loc = stopLoc.first();
+          }
+        }
         if (loc) {
           if (step.doubleClick) await loc.dblclick({ timeout: 10_000 });
           else await loc.click({ timeout: 10_000 });
         } else if (step.fallbackXY) {
           await page.mouse.click(step.fallbackXY.x, step.fallbackXY.y);
-          replayDivergences.push(`step ${step.step}: text "${step.text}" missing on Windows Chrome; fell back to coordinates`);
+          // Pure live price labels (e.g. "63.149" on a beta stop row where local practice is "154.5")
+          // are expected to differ across venues; only flag real missing UI controls as divergences.
+          if (!/^\$?[\d,.]+$/.test(String(step.text).trim())) {
+            replayDivergences.push(`step ${step.step}: text "${step.text}" missing on Windows Chrome; fell back to coordinates`);
+          }
         } else {
           replayDivergences.push(`step ${step.step}: control "${step.text}" not visible on Windows Chrome`);
         }
