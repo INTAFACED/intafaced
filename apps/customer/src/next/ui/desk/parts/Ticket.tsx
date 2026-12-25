@@ -25,6 +25,7 @@ import {
   Tabs,
   tone,
   units,
+  useDeskEvents,
   useFeed,
   usePlug,
   useShell,
@@ -216,7 +217,7 @@ function OrderTicket({ m }: { m: Market }) {
   );
   const byRisk = !selected && t.unit === 'risk';
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted } = useShell(),
+  const { accepted, limit, instruction } = useDeskEvents(),
     waiting = useFeed(t.p.orders);
   const none =
       !selected &&
@@ -262,7 +263,7 @@ function OrderTicket({ m }: { m: Market }) {
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
     t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
-  const { popup, review, limit, instruction } = useShell();
+  const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
     const { action, example } = instruction;

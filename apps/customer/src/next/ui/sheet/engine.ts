@@ -113,9 +113,10 @@ export class Engine {
         if (!away()) this.go(true);
       }),
     );
+    const idle = (): boolean => !this.parts && !this.rows.size && !this.also.length && !this.drawn.size;
     let due = false;
     const later = (): void => {
-      if (away()) {
+      if (away() || idle()) {
         this.stale = true;
         return;
       }
@@ -123,6 +124,10 @@ export class Engine {
       due = true;
       setTimeout(() => {
         due = false;
+        if (away() || idle()) {
+          this.stale = true;
+          return;
+        }
         this.go(true);
       }, 160);
     };
@@ -164,6 +169,10 @@ export class Engine {
       this.go();
     });
     this.slow = window.setInterval(() => {
+      if (away() || idle()) {
+        this.stale = true;
+        return;
+      }
       this.all();
       this.go(true);
     }, 15_000);

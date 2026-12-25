@@ -5,7 +5,7 @@ import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
-import { useLive } from '../../base/use-live.ts';
+import { usePart } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Move, Where } from '../../plug/money.ts';
@@ -423,7 +423,22 @@ export function MoneyRoom(): JSX.Element {
     open = useOpens();
   useLines(plug);
   useLook();
-  useLive(plug.holdings);
+  // Only re-render MoneyRoom when displayed 0.1% portfolio shares or unpriced-coin count change, not on every tick.
+  usePart(plug.holdings, (list) => {
+    let sum = 0;
+    const by = new Map<string, number>();
+    const blankSet = new Set<string>();
+    for (const h of countedIn(list)) {
+      if (h.onItsWay) continue;
+      const v = Number(h.value ?? 0);
+      if (v > 0) {
+        by.set(h.asset, (by.get(h.asset) ?? 0) + v);
+        sum += v;
+      } else if (!h.value && cmp(h.amount, '0') > 0) blankSet.add(h.asset);
+    }
+    const shareKey = sum > 0 ? [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 1000)}`).join() : '';
+    return `${shareKey}|${blankSet.size}`;
+  });
   const places = useKnown(plug.money?.places) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
     people = useKnown(plug.money?.people) ?? [],
