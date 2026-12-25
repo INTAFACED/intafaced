@@ -9,7 +9,7 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -115,25 +115,6 @@ function Total({ span }: { span: Span }): JSX.Element {
         )}
       </p>
     </div>
-  );
-}
-/** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
-function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {
-  const [on, set] = useState(false);
-  return (
-    <span className="unread">
-      <button type="button" aria-expanded={on} onClick={() => set(!on)} onKeyDown={(e) => (e.key === 'Escape' && on ? set(false) : null)}>
-        {all.length} places couldn’t be read
-      </button>
-      {on ? (
-        <span className="unread-list" role="status">
-          {all.map((g) => (
-            <span key={g.id}>{g.words}</span>
-          ))}
-          <span className="dim">We keep asking. Nothing you have to do.</span>
-        </span>
-      ) : null}
-    </span>
   );
 }
 /** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */

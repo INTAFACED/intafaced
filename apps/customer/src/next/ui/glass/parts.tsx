@@ -210,6 +210,7 @@ export const Track = memo(function Track({
     e = Number(entry),
     S = Number(stop) || null,
     T = Number(target) || null,
+    /** Its exits couldn't be read just now. */ unsure = read === 'unknown' || read === 'old',
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
   /** Its stop closes only this much of it, or comes after the liquidation. */
   const part = read.startsWith('part ') ? read.slice(5) : '';
@@ -228,17 +229,18 @@ export const Track = memo(function Track({
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
-      {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
-      <small className={S && !part ? '' : 'warn'}>
-        {S
-          ? `${part ? `${part} at ` : ''}${priced(m, stop)}`
-          : read === 'unknown' || read === 'old'
-            ? 'Stop –'
-            : read === 'fired'
-              ? 'Stop fired'
-              : 'No stop'}
-      </small>
-      <small>{T ? priced(m, target) : read === 'unknown' || read === 'old' ? 'Target –' : 'No target'}</small>
+      {unsure && !S && !T ? (
+        // neither is known yet, and the engine goes on asking: one line for both
+        <small className="both">Checking exits</small>
+      ) : (
+        <>
+          {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
+          <small className={S && !part ? '' : 'warn'}>
+            {S ? `${part ? `${part} at ` : ''}${priced(m, stop)}` : unsure ? 'Stop –' : read === 'fired' ? 'Stop fired' : 'No stop'}
+          </small>
+          <small>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
+        </>
+      )}
     </span>
   );
 });
