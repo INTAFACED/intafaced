@@ -131,7 +131,7 @@ describe('holding Close all', () => {
   const eth = was(),
     btc = was({ market: 'BTC-PERP', size: '1' });
   const snapshot = [eth, btc];
-  const closes = snapshot.map(({ market, size }) => ({ market, size, brings: null }));
+  const closes = snapshot.map(({ market, side, size }) => ({ market, side, size, brings: null }));
   const all = review('1', {}, { closes }, { draft: { do: 'close all' } });
 
   it('ignores row order and moving marks, but requires a nonempty, unchanged set of open positions', () => {
@@ -141,6 +141,28 @@ describe('holding Close all', () => {
     expect(sameCloseAll(all, snapshot, [eth, eth])).toBe(false);
     expect(sameCloseAll(all, snapshot, [eth, { ...btc, openedAt: null }])).toBe(false);
     expect(sameCloseAll(all, snapshot, [eth, { ...btc, market: 'SOL-PERP' }])).toBe(false);
+  });
+
+  it('rejects an unknown fee, missing or mismatched sides and an absent list of reviewed closes', () => {
+    const { closes: _, ...without } = all.preview;
+    expect(sameCloseAll({ ...all, preview: without }, snapshot, snapshot)).toBe(false);
+    const noSide = closes.map(({ market, size, brings }) => ({ market, size, brings }));
+    const flipped = closes.map((r) => ({ ...r, side: 'short' as const }));
+    for (const change of [{ fee: null }, { closes: noSide }, { closes: flipped }])
+      expect(sameCloseAll({ ...all, preview: { ...all.preview, ...change } }, snapshot, snapshot)).toBe(false);
+    expect(sameCloseAll({ ...all, preview: { ...all.preview, fee: '0' } }, snapshot, snapshot)).toBe(true);
+  });
+
+  it('checks the exact entry even if neither reading gives the opening time', () => {
+    const unknown = { ...eth, openedAt: null };
+    expect(sameCloseAll(all, [unknown, btc], [{ ...unknown, entry: '3000.000' }, btc])).toBe(true);
+    expect(sameCloseAll(all, [unknown, btc], [{ ...unknown, entry: '3000.000000000000000001' }, btc])).toBe(false);
+  });
+
+  it('never auto-confirms a review based on an earlier account reading', () => {
+    const words = "Close 2 positions. Your account can't be read right now: this is how it was at 17:30.";
+    expect(sameCloseAll({ ...all, words }, snapshot, snapshot)).toBe(false);
+    expect(sameCloseAll({ ...all, changed: [words] }, snapshot, snapshot)).toBe(false);
   });
 
   it('requires an unfiltered close of every position without a new decision', () => {

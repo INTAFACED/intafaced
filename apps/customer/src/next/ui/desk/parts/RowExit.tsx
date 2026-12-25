@@ -1,12 +1,20 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Draft, Plug, Position, Refused, Reviewed } from '../../../plug';
 import { base, usePlug, useShell, val } from '../core';
-import { sameOpenPositions } from '../protection';
+import { restingEntries, sameCloseAllOrders, sameOpenPositions } from '../protection';
 import { steady } from './steady';
 
 type Row = { kind?: 'close'; position: Position; share: '0.5' | '1' };
 type Exit = Row | { kind: 'close all'; positions: readonly Position[] };
-export type RowHold = Exit & { signal: AbortSignal; cancel: () => void };
+type HoldTarget = Row | { kind: 'close all'; positions: readonly Position[]; resting: ReadonlySet<string> };
+export type RowHold = HoldTarget & { signal: AbortSignal; cancel: () => void };
+
+function snapshot(p: Plug, target: Exit): HoldTarget | undefined {
+  if (target.kind !== 'close all') return target;
+  const orders = p.orders.read();
+  if (orders.is !== 'known') return;
+  return { ...target, resting: restingEntries(target.positions, orders.value) };
+}
 
 /** Short-lived read-only review pre-warmed on pointerdown, consumed once when Review opens via click or hold. */
 const WARM_MS = 1_000;
@@ -47,7 +55,11 @@ function useExit(target: Exit) {
     if (!win || win !== window) return;
     if (doc.hidden || doc.querySelector('dialog[open],:popover-open,[role=menu]')) return;
     const bounds = element.getBoundingClientRect(),
-      pointer = e.pointerId;
+      pointer = e.pointerId,
+      start = snapshot(p, target);
+    let x = e.clientX,
+      y = e.clientY;
+    const inside = (box: DOMRect) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
     const controller = new AbortController(),
       signal = controller.signal,
       options = { signal, capture: true };
@@ -71,13 +83,13 @@ function useExit(target: Exit) {
     win.addEventListener(
       'pointermove',
       (evt) => {
+        x = evt.clientX;
+        y = evt.clientY;
         if (
           evt.pointerId !== pointer ||
           evt.buttons !== 1 ||
-          evt.clientX < bounds.left ||
-          evt.clientX > bounds.right ||
-          evt.clientY < bounds.top ||
-          evt.clientY > bounds.bottom
+          !inside(bounds) ||
+          (target.kind === 'close all' && !inside(element.getBoundingClientRect()))
         )
           abandon();
       },
@@ -103,12 +115,21 @@ function useExit(target: Exit) {
       },
       options,
     );
+    let opened = false,
+      armed = !!start;
     const timer = win.setTimeout(() => {
       if (!element.isConnected || doc.hidden || doc.querySelector('dialog[open],:popover-open,[role=menu]')) {
         abandon();
         return;
       }
-      review(draft, { ...target, signal, cancel });
+      opened = true;
+      // When the account needs a closer look the press still opens the ordinary review.
+      if (!armed || !start) {
+        cancel();
+        review(draft);
+        return;
+      }
+      review(draft, { ...start, signal, cancel });
     }, 300);
     signal.addEventListener(
       'abort',
@@ -118,18 +139,34 @@ function useExit(target: Exit) {
       },
       { once: true },
     );
-    if (target.kind === 'close all') {
+    if (start?.kind === 'close all') {
       // A change that comes and goes before the exchange answers still ends this hold.
       const check = () => {
-        const holds = p.holds.read();
-        if (holds.is !== 'known' || holds.value.length || !sameOpenPositions(target.positions, val(p.positions.read()))) abandon();
+        const positions = p.positions.read();
+        if (
+          positions.is === 'known' &&
+          sameOpenPositions(start.positions, positions.value) &&
+          sameCloseAllOrders(start, p.orders.read(), p.holds.read())
+        )
+          return;
+        armed = false;
+        if (opened) abandon();
       };
+      // A layout shift can move the button without a pointermove.
+      const track = () => {
+        if (!inside(element.getBoundingClientRect())) abandon();
+        else if (armed) frame = win.requestAnimationFrame(track);
+      };
+      let frame = win.requestAnimationFrame(track);
       const stopPositions = p.positions.watch(check),
+        stopOrders = p.orders.watch(check),
         stopHolds = p.holds.watch(check);
       signal.addEventListener(
         'abort',
         () => {
+          win.cancelAnimationFrame(frame);
           stopPositions();
+          stopOrders();
           stopHolds();
         },
         { once: true },
