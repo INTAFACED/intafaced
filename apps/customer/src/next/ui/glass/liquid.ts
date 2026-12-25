@@ -606,7 +606,9 @@ export class Liquid {
     this.step = this.watch.step(this.step);
     const { sharp } = STEPS[this.step]!,
       { gl, canvas, at, clock } = this,
-      k = Math.min(FINE, devicePixelRatio) * sharp,
+      baseK = Math.min(FINE, devicePixelRatio) * sharp,
+      // On software CPU WebGL, cap large viewports to <= 160K pixels so room switches never stall the main thread; hardware GPUs are untouched.
+      k = this.watch.software && this.wide * this.high > 0 ? Math.min(baseK, Math.sqrt(160_000 / (this.wide * this.high))) : baseK,
       W = Math.round(this.wide * k),
       H = Math.round(this.high * k);
     if (!W || !H) return;
