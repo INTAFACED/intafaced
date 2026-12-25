@@ -4,7 +4,18 @@ import { test, expect } from './journey.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
-import { answer, fillTicket, numbersIn, openToTrade, positionsShown, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  fillTicket,
+  numbersIn,
+  openToTrade,
+  positionsShown,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+  ticketLeverage,
+} from './next-front.mjs';
 
 const run = nextVenue('exits');
 const wait = { timeout: 30_000 };
@@ -75,7 +86,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await expect(theTrade(page).button).toBeDisabled();
   expect(writes).toEqual([]);
   expect(await orders()).toEqual([]);
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   await ticket.getByRole('textbox', { name: 'Target price' }).fill(target);
   await confirm(theTrade(page), [size, entry, stop, target]);
   await expect.poll(orders, wait).toHaveLength(3);

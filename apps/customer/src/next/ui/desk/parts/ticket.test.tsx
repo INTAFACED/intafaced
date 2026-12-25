@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
-import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Who } from '../../../plug';
+import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
 import { SEEN } from '../../columns/meant';
 import { type DeskEventState, Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
@@ -64,6 +64,8 @@ let root: Root;
 beforeEach(() => {
   asked.length = 0;
   says = {};
+  set = undefined;
+  rules = {};
   review.mockClear();
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div>';
@@ -90,7 +92,13 @@ test('a linked ticket waits for quotes before calling the market unavailable', (
   expect(read(live({ [market.id]: quote }))).toBe('Market unavailable');
 });
 
+/** How a test's own market is set, where the engine says it. */
+let set: Setting | undefined;
+/** What a test's own market says differently. */
+let rules: Partial<Market> = {};
 async function showTicket(positions: Position[] = [], orders: Order[] = [], next?: Who['next'], previewChanges?: Live<number>) {
+  const m = { ...market, ...rules };
+  const now = set && live(set);
   const plug = partial<Plug>({
     mode: 'test',
     who: live({ as: 'person', name: 'TEST', blocked: next ? 'Permission needed' : null, ...(next ? { next } : {}) }),
@@ -102,6 +110,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
     fills: live([]),
     holds: live([]),
     ...(previewChanges ? { previewChanges } : {}),
+    ...(now ? { setting: () => now } : {}),
     preview: (draft: Draft) => {
       asked.push(draft);
       return { ...answer, ...says };
@@ -115,7 +124,7 @@ async function showTicket(positions: Position[] = [], orders: Order[] = [], next
         <Engine.Provider value={plug}>
           <Shell.Provider value={{ ...shell, ...events } as never}>
             <TicketLink>
-              <Ticket m={market} />
+              <Ticket m={m} />
             </TicketLink>
           </Shell.Provider>
         </Engine.Provider>,
@@ -386,4 +395,109 @@ test('the ticket asks for exactly what was typed, and Max and a risk are never r
   // 12.3479
   await press('1%');
   expect(box().value).toBe('12.34');
+});
+
+describe('the margin and the leverage in the head of the ticket', () => {
+  const face = () => document.querySelector<HTMLButtonElement>('.ticket [aria-label="Margin mode and leverage"]')!;
+  const panel = () => document.getElementById(face().getAttribute('popovertarget')!)!;
+  /** happy-dom has no popovers: this is what a browser tells the panel after the press. */
+  const open = () =>
+    act(async () => {
+      panel().hidePopover = () => {};
+      const toggle = Object.assign(new Event('toggle'), { newState: 'open', oldState: 'closed' });
+      panel().dispatchEvent(toggle);
+    });
+  const inPanel = (words: string) => [...panel().querySelectorAll('button')].find((one) => one.textContent === words)!;
+  const pick = (words: string) => act(async () => inPanel(words).click());
+  const type = async (value: string) => {
+    await act(async () => panel().querySelector('input')!.focus());
+    await typeIntoFocus(value);
+  };
+  const lastOpen = () => asked.filter((one) => one.do === 'open').at(-1);
+  const held = (more: Partial<Position> = {}) =>
+    partial<Position>({
+      market: market.id,
+      side: 'long',
+      size: '1',
+      entry: '102',
+      mark: '100',
+      leverage: '5',
+      marginMode: 'cross',
+      ...more,
+    });
+
+  test('it stands as one small button that says how the market is set, and a screen reader hears it too', async () => {
+    await showTicket();
+    expect(face().textContent).toBe('Cross · 1×');
+    expect(document.getElementById(face().getAttribute('aria-describedby')!)!.textContent).toBe('Cross · 1×');
+    expect(document.querySelector('.ticket > .head select')).toBeNull();
+    expect(panel().childElementCount).toBe(0);
+    set = { leverage: '7', marginMode: 'isolated' };
+    await showTicket();
+    expect(face().textContent).toBe('Isolated · 1×');
+    expect(lastOpen()).toMatchObject({ leverage: '1', marginMode: 'isolated' });
+  });
+
+  // Catches: the choice staying in the panel while the order goes out as it was.
+  test('while nothing is open, a choice goes into the order at once, and can be set on its own', async () => {
+    set = { leverage: '1', marginMode: 'cross' };
+    await showTicket();
+    await open();
+    expect(inPanel('Apply now').disabled).toBe(true);
+    await pick('Isolated');
+    await pick('5×');
+    expect(face().textContent).toBe('Isolated · 5×');
+    expect(lastOpen()).toMatchObject({ marginMode: 'isolated', leverage: '5' });
+    expect(review).not.toHaveBeenCalled();
+    await pick('Apply now');
+    expect(review.mock.calls).toEqual([[{ do: 'leverage', market: market.id, leverage: '5', marginMode: 'isolated' }]]);
+    review.mockClear();
+    await send();
+    expect(review.mock.lastCall![0]).toMatchObject({ do: 'open', marginMode: 'isolated', leverage: '5' });
+  });
+
+  // Catches: 400 typed for 40 that reaches the order, or a chip above what the market takes.
+  test('takes whole numbers up to what the market allows, and offers nothing above it', async () => {
+    rules = { maxLeverage: 10 };
+    await showTicket();
+    await open();
+    expect(inPanel('10×')).toBeTruthy();
+    expect(inPanel('20×')).toBeUndefined();
+    expect(panel().textContent).toContain('max 10×');
+    for (const wrong of ['11', '2.5', '0', '']) {
+      await type('3');
+      await type(wrong);
+      expect(lastOpen()).toMatchObject({ leverage: '3' });
+      expect(inPanel('Apply now').disabled).toBe(true);
+      expect(panel().textContent).toContain('Whole number, 1 to 10');
+    }
+  });
+
+  // Catches: a position's leverage changing with a press that was only a look, or an order that is refused because of it.
+  test('with an open position the order keeps its leverage, and a change gets a review of its own', async () => {
+    await showTicket([held()]);
+    expect(face().textContent).toBe('Cross · 5×');
+    await open();
+    expect(inPanel('Isolated').disabled).toBe(true);
+    expect(panel().textContent).toContain('Close position to switch mode');
+    expect(inPanel('Review leverage').disabled).toBe(true);
+    await pick('10×');
+    expect(face().textContent).toBe('Cross · 5×');
+    expect(lastOpen()).toMatchObject({ leverage: '5', marginMode: 'cross' });
+    await pick('Review leverage');
+    expect(review.mock.calls).toEqual([[{ do: 'leverage', market: market.id, leverage: '10', marginMode: 'cross' }]]);
+  });
+
+  test('a market with only its own margin says so, and one whose rules aren’t read offers nothing', async () => {
+    rules = { isolatedOnly: true };
+    await showTicket();
+    expect(face().textContent).toBe('Isolated · 1×');
+    await open();
+    expect(inPanel('Cross').disabled).toBe(true);
+    expect(panel().textContent).toContain('X takes isolated margin only');
+    rules = { unread: ['maxLeverage'], maxLeverage: null as never };
+    await showTicket();
+    expect(face().textContent).toBe('Cross · Unknown');
+    expect(face().disabled).toBe(true);
+  });
 });

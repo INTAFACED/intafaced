@@ -317,6 +317,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now)) return CHANGED;
+        // The review named a leverage and a margin that stood there already, so no step sets them: they have to stand there still.
+        if (!wanted.changes && now.leverage && leverageFor(fixed, now).changes) return CHANGED;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },

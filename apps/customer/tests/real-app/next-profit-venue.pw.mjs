@@ -18,6 +18,7 @@ import {
   send,
   theTrade,
   windowsAway,
+  ticketLeverage,
 } from './next-front.mjs';
 const run = nextVenue('profit');
 const market = 'ETH-PERP';
@@ -61,7 +62,7 @@ test('J-derivatives-01 #10 and J-derivatives-25 #9 take 40 percent at a profit, 
   await mark('3000');
   await openToTrade(page, who, privateKey);
   await fillTicket(page, { market, side: 'long', size: '0.5', stop: '2850' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const entry = theTrade(page);
   const ready = await review(entry);
   expect(ready.sends, ready.words).toBe(true);

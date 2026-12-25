@@ -5,7 +5,18 @@ import { venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
 import { afterClosing } from './next-balances.mjs';
 import { doorCalls } from './venue-door.mjs';
-import { openToTrade, expectFront, review, answer, send, fillTicket, theTrade, closeAll, windowsAway } from './next-front.mjs';
+import {
+  openToTrade,
+  expectFront,
+  review,
+  answer,
+  send,
+  fillTicket,
+  theTrade,
+  closeAll,
+  windowsAway,
+  ticketLeverage,
+} from './next-front.mjs';
 const run = nextVenue('replay');
 const wait = { timeout: 30000 };
 function net(fills) {
@@ -35,7 +46,7 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
   for (const size of ['0.1', '0.3']) {
     const prior = new Set((await fills()).map((f) => f.fillId));
     await fillTicket(page, { market, side: 'long', size, stop: '2850' });
-    await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+    await ticketLeverage(page, '5');
     await confirm(theTrade(page));
     await confirm(closeAll(page, market));
     expect(await read('/positions')).toEqual([]);
