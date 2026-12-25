@@ -7,7 +7,7 @@ Copy the example named here, not the nearest file. Much of the code is older tha
 Every call from the app to a service, or from one service to another, is one record. It holds the address, the input, the output, every way it can refuse, who may call it, and samples. The route, the client and the published schema are made from it. Who may call whom: [the decision](../adr/2026-10-22-service-access-calls.md).
 
 1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file. Copy `packages/contracts/src/tax-procedures.ts`, and give it at least one `accept` and one `refuse` sample.
-2. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/saved-recipients.router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
+2. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-identity/src/api-version-default.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 3. Run `pnpm --filter @intafaced/contracts procedures:write`. It refuses a record that no server mounts. Never edit what it writes.
 4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/next/live/usual.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
 

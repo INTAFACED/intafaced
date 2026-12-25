@@ -820,10 +820,6 @@
       "sample": "null",
       "sample-nulls": "null"
     },
-    "membership.offer": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "mfaReset.cancel": {
       "sample": "{}",
       "sample-nulls": "{}"
@@ -839,42 +835,6 @@
     "mfaReset.status": {
       "sample": "null",
       "sample-nulls": "null"
-    },
-    "oauth.apps.list": {
-      "sample": "{\"limit\":1}",
-      "sample-nulls": "{\"limit\":null}"
-    },
-    "oauth.apps.queue": {
-      "sample": "{\"status\":\"pending\",\"limit\":1}",
-      "sample-nulls": "{\"status\":null,\"limit\":null}"
-    },
-    "oauth.apps.register": {
-      "sample": "{\"name\":\"placeholder\",\"redirectUrls\":[\"placeholder\"],\"scopes\":[\"x\"],\"confidential\":true,\"requestId\":\"placeholder\"}",
-      "sample-nulls": "{\"name\":null,\"redirectUrls\":null,\"scopes\":null,\"confidential\":null,\"requestId\":null}"
-    },
-    "oauth.apps.review": {
-      "sample": "{\"appId\":\"22222222-2222-4222-8222-222222222222\",\"decision\":\"approve\"}",
-      "sample-nulls": "{\"appId\":null,\"decision\":null}"
-    },
-    "oauth.apps.rollSecret": {
-      "sample": "{\"appId\":\"22222222-2222-4222-8222-222222222222\",\"requestId\":\"placeholder\"}",
-      "sample-nulls": "{\"appId\":null,\"requestId\":null}"
-    },
-    "oauth.authorize.decide": {
-      "sample": "{\"responseType\":\"code\",\"clientId\":\"placeholder\",\"redirectUri\":\"placeholder\",\"scope\":[\"x\"],\"state\":\"placeholder\",\"codeChallenge\":\"x\",\"codeChallengeMethod\":\"S256\",\"decision\":\"allow\"}",
-      "sample-nulls": "{\"responseType\":null,\"clientId\":null,\"redirectUri\":null,\"scope\":null,\"state\":null,\"codeChallenge\":null,\"codeChallengeMethod\":null,\"decision\":null}"
-    },
-    "oauth.authorize.preview": {
-      "sample": "{\"responseType\":\"code\",\"clientId\":\"placeholder\",\"redirectUri\":\"placeholder\",\"scope\":[\"x\"],\"state\":\"placeholder\",\"codeChallenge\":\"x\",\"codeChallengeMethod\":\"S256\"}",
-      "sample-nulls": "{\"responseType\":null,\"clientId\":null,\"redirectUri\":null,\"scope\":null,\"state\":null,\"codeChallenge\":null,\"codeChallengeMethod\":null}"
-    },
-    "oauth.lifetimes": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "oauth.token": {
-      "sample": "{\"grantType\":\"authorization_code\",\"code\":\"placeholder\",\"redirectUri\":\"placeholder\",\"clientId\":\"placeholder\",\"codeVerifier\":\"placeholder\"}",
-      "sample-nulls": "{\"grantType\":null,\"code\":null,\"redirectUri\":null,\"clientId\":null,\"codeVerifier\":null}"
     },
     "operationAdmission.decide": {
       "sample": "{\"mode\":\"grant\",\"intent\":{\"operation\":{\"service\":\"svc-trade\",\"kind\":\"order.place\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"businessId\":\"placeholder\",\"payloadHash\":\"x\",\"authority\":{\"kind\":\"credential\",\"subject\":{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"credential\":{\"kind\":\"session\",\"sessionId\":\"22222222-2222-4222-8222-222222222222\"}}}}}",
@@ -916,14 +876,6 @@
       "sample": "{\"ifVersion\":0}",
       "sample-nulls": "{\"ifVersion\":null}"
     },
-    "qr.mine": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
-    "qr.resolve": {
-      "sample": "{\"payload\":\"placeholder\"}",
-      "sample-nulls": "{\"payload\":null}"
-    },
     "rank.awardXp": {
       "sample": "{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"sourceModule\":\"placeholder\",\"action\":\"placeholder\",\"xpDelta\":-9007199254740991,\"idempotencyKey\":\"placeholder\"}",
       "sample-nulls": "{\"userId\":null,\"sourceModule\":null,\"action\":null,\"xpDelta\":null,\"idempotencyKey\":null}"
@@ -951,18 +903,6 @@
     "receiveContacts.verify": {
       "sample": "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"code\":\"placeholder\"}",
       "sample-nulls": "{\"id\":null,\"code\":null}"
-    },
-    "recipients.add": {
-      "sample": "{\"handle\":\"placeholder\",\"label\":\"placeholder\",\"idempotencyKey\":\"placeholder\"}",
-      "sample-nulls": "{\"handle\":null,\"label\":null,\"idempotencyKey\":null}"
-    },
-    "recipients.list": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "recipients.remove": {
-      "sample": "{\"handle\":\"placeholder\",\"idempotencyKey\":\"placeholder\"}",
-      "sample-nulls": "{\"handle\":null,\"idempotencyKey\":null}"
     },
     "recovery.keys.add": {
       "sample": "{\"kind\":\"key\",\"label\":\"1.50\",\"publicKey\":{\"alg\":\"mldsa65+p256.v1\",\"mldsa\":\"x\",\"p256\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"x\",\"y\":\"x\"}},\"clientRequestId\":\"placeholder\"}",

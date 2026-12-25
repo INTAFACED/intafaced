@@ -103,14 +103,11 @@ import * as m_identity_list_orgs_procedures from './identity-list-orgs-procedure
 import * as m_identity_list_passkeys_procedures from './identity-list-passkeys-procedures.js';
 import * as m_identity_list_sessions_procedures from './identity-list-sessions-procedures.js';
 import * as m_identity_live_sign_ins_procedures from './identity-live-sign-ins-procedures.js';
-import * as m_identity_membership_procedures from './identity-membership-procedures.js';
 import * as m_identity_mfa_reset_procedures from './identity-mfa-reset-procedures.js';
-import * as m_identity_oauth_procedures from './identity-oauth-procedures.js';
 import * as m_identity_preferences_procedures from './identity-preferences-procedures.js';
 import * as m_identity_profile_procedures from './identity-profile-procedures.js';
 import * as m_identity_rank_procedures from './identity-rank-procedures.js';
 import * as m_identity_receive_contacts_procedures from './identity-receive-contacts-procedures.js';
-import * as m_identity_recipients_procedures from './identity-recipients-procedures.js';
 import * as m_identity_recovery_procedures from './identity-recovery-procedures.js';
 import * as m_identity_rename_passkey_procedures from './identity-rename-passkey-procedures.js';
 import * as m_identity_request_signing_policy_procedures from './identity-request-signing-policy-procedures.js';
@@ -127,7 +124,6 @@ import * as m_identity_set_idle_signout_procedures from './identity-set-idle-sig
 import * as m_identity_set_passkey_purposes_procedures from './identity-set-passkey-purposes-procedures.js';
 import * as m_identity_set_passkey_second_step_procedures from './identity-set-passkey-second-step-procedures.js';
 import * as m_identity_signin_methods_procedures from './identity-signin-methods-procedures.js';
-import * as m_identity_social_procedures from './identity-social-procedures.js';
 import * as m_identity_staff_procedures from './identity-staff-procedures.js';
 import * as m_identity_staff_test_status_procedures from './identity-staff-test-status-procedures.js';
 import * as m_identity_step_up_procedures from './identity-step-up-procedures.js';
@@ -916,8 +912,6 @@ const part_identity_handles: readonly ProcedureRecord[] = [
   m_identity_handles.IDENTITY_ME,
   m_identity_handles.IDENTITY_USERS_RESOLVE_HANDLE,
   m_identity_handles.IDENTITY_USERS_PAYEE_CARD,
-  m_identity_handles.IDENTITY_QR_MINE,
-  m_identity_handles.IDENTITY_QR_RESOLVE,
 ];
 
 const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
@@ -975,25 +969,11 @@ const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [m_id
 
 const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [m_identity_live_sign_ins_procedures.IDENTITY_LIVE_SIGN_INS];
 
-const part_identity_membership_procedures: readonly ProcedureRecord[] = [m_identity_membership_procedures.IDENTITY_MEMBERSHIP_OFFER];
-
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_STATUS,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_CANCEL,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_CONFIRM,
   m_identity_mfa_reset_procedures.IDENTITY_MFA_RESET_START,
-];
-
-const part_identity_oauth_procedures: readonly ProcedureRecord[] = [
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_REGISTER,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_LIST,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_ROLL_SECRET,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_QUEUE,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_APPS_REVIEW,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_AUTHORIZE_PREVIEW,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_AUTHORIZE_DECIDE,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_LIFETIMES,
-  m_identity_oauth_procedures.IDENTITY_OAUTH_TOKEN,
 ];
 
 const part_identity_preferences_procedures: readonly ProcedureRecord[] = [
@@ -1017,12 +997,6 @@ const part_identity_receive_contacts_procedures: readonly ProcedureRecord[] = [
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_ADD,
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_VERIFY,
   m_identity_receive_contacts_procedures.IDENTITY_RECEIVE_CONTACTS_REMOVE,
-];
-
-const part_identity_recipients_procedures: readonly ProcedureRecord[] = [
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_LIST,
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_ADD,
-  m_identity_recipients_procedures.IDENTITY_RECIPIENTS_REMOVE,
 ];
 
 const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
@@ -1085,11 +1059,6 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 ];
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [m_identity_signin_methods_procedures.IDENTITY_SIGNIN_METHODS];
-
-const part_identity_social_procedures: readonly ProcedureRecord[] = [
-  m_identity_social_procedures.IDENTITY_SOCIAL_FEED,
-  m_identity_social_procedures.IDENTITY_SOCIAL_POST,
-];
 
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   m_identity_staff_procedures.IDENTITY_STAFF_ACCEPT_INVITE,
@@ -2115,14 +2084,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
   ...part_identity_live_sign_ins_procedures,
-  ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
-  ...part_identity_oauth_procedures,
   ...part_identity_preferences_procedures,
   ...part_identity_profile_procedures,
   ...part_identity_rank_procedures,
   ...part_identity_receive_contacts_procedures,
-  ...part_identity_recipients_procedures,
   ...part_identity_recovery_procedures,
   ...part_identity_rename_passkey_procedures,
   ...part_identity_request_signing_policy_procedures,
@@ -2139,7 +2105,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
-  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,
