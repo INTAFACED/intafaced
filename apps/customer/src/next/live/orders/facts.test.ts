@@ -11,7 +11,7 @@ const status = { builder: { address: OWNER, feeBps: '1' } } as VenueUp;
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const asked = async (signal?: AbortSignal) => {
+const asked = async (signal?: AbortSignal, advanceMs = 1_000) => {
   const urls: string[] = [];
   const fetch = vi.fn(async (url: string | URL | Request) => {
     const { pathname, searchParams } = new URL(String(url), 'https://here.test');
@@ -29,15 +29,16 @@ const asked = async (signal?: AbortSignal) => {
     undefined,
     signal,
   );
-  await vi.advanceTimersByTimeAsync(1_000);
+  if (advanceMs > 0) await vi.advanceTimersByTimeAsync(advanceMs);
   expect((await reading).ok).toBe(false);
   return urls;
 };
 
-// Catches: a ticket that is left open asking eleven things every four seconds beside everything else its page asks.
-it('what the ticket reads again by itself is one question, and what a press waits for goes at once', async () => {
+// Catches: a ticket that is left open asking eleven things every four seconds beside everything else its page asks,
+// or a press waiting for the 30 ms company window instead of batching and leaving at once (0 ms).
+it('what the ticket reads again by itself is one question, and what a press waits for goes at once without fanning out', async () => {
   expect(await asked(inCompany())).toEqual(['/api/v1/together']);
-  const pressed = await asked();
-  expect(pressed).not.toContain('/api/v1/together');
-  expect(pressed.length).toBeGreaterThan(8);
+  const pressed = await asked(undefined, 0);
+  expect(pressed.every((p) => p === '/api/v1/together')).toBe(true);
+  expect(pressed.length).toBeLessThanOrEqual(2);
 });

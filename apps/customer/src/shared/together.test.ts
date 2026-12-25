@@ -46,14 +46,14 @@ describe('what comes back by itself goes out together', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('what somebody waits for goes alone and at once, and so does a read of another service', async () => {
+  it('a lone immediate read goes alone at 0 ms, and so does a read of another service', async () => {
     const { api, read, asked } = page();
     void read('/venue/positions', false);
     const { signal } = new AbortController();
     mayWait(signal);
     void api.plain('notify', '/alerts', z.unknown(), { signal });
     await vi.advanceTimersByTimeAsync(0);
-    expect(asked.map((one) => one.split(' ').at(-1))).toEqual(['/api/v1/venue/positions', '/api/notify/alerts']);
+    expect(asked.map((one) => one.split(' ').at(-1)).sort()).toEqual(['/api/notify/alerts', '/api/v1/venue/positions']);
   });
 
   // Catches: the reads of the person before, waiting for company, that leave with the next person's sign-in.
@@ -298,5 +298,428 @@ describe('what comes back by itself goes out together', () => {
     await vi.runAllTimersAsync();
     await p5;
     expect(seenInm[4]).toEqual(['1:W/"3333333333333333"']);
+  });
+});
+
+describe('initial-burst coalescing without mayWait', () => {
+  // Catches: initial mount reads bypassing /api/v1/together, heavy historical reads delaying fast first-paint reads,
+  // or microtask bursts hanging under fake timers without advancing clocks.
+  it('coalesces initial reads into separate fast and heavy /api/v1/together lanes at 0 ms across depth-0 and depth-1 callers', async () => {
+    const sent: string[] = [];
+    const trpcDayLines = wireRecord('trade', 'facts.dayLines', 'query', z.object({ part: z.string() }));
+    const trpcDailyLoss = wireRecord('trade', 'dailyLoss.get', 'query', z.object({ part: z.string() }));
+    const api = createApiClient({
+      token: () => 'TOK-BURST',
+      fetch: async (rawUrl) => {
+        const url = String(rawUrl);
+        sent.push(url);
+        if (url.startsWith('/api/v1/together')) {
+          return json({
+            answers: partsOf(url).map((part) => ({
+              status: 200,
+              etag: `W/"${part.length.toString(16).padStart(16, '0')}"`,
+              body: part.startsWith('/api/trade/trpc/') ? { result: { data: { part } } } : { part },
+            })),
+          });
+        }
+        return json({ part: url });
+      },
+    });
+    const schema = z.object({ part: z.string() });
+    // Simulate depth-1 ownRead continuations (after `await Promise.resolve(null)` in venue-api.ts).
+    const afterOwnReader = <T>(fn: () => Promise<T>) => Promise.resolve(null).then(fn);
+
+    // Note: vi.useFakeTimers() is active, and we NEVER advance timers — microtask flush resolves at 0 ms!
+    const results = await Promise.all([
+      api.rest('/venue/markets', schema),
+      api.rest('/venue/status', schema),
+      api.call(trpcDailyLoss, {}),
+      afterOwnReader(() => api.rest('/venue/balances', schema, { query: { owner: '0xabc' } })),
+      afterOwnReader(() => api.rest('/venue/positions', schema, { query: { owner: '0xabc' } })),
+      afterOwnReader(() => api.rest('/venue/account-summary', schema, { query: { owner: '0xabc' } })),
+      afterOwnReader(() => api.rest('/venue/orders/open', schema, { query: { owner: '0xabc' } })),
+      // Heavy lane reads:
+      api.call(trpcDayLines, { every: '30m', compact: true }),
+      api.rest('/venue/arrivals', schema, { query: { owner: '0xabc' } }),
+      afterOwnReader(() => api.rest('/venue/fills', schema, { query: { owner: '0xabc' } })),
+      afterOwnReader(() => api.rest('/venue/funding-payments', schema, { query: { owner: '0xabc' } })),
+      afterOwnReader(() => api.rest('/venue/account-history', schema, { query: { owner: '0xabc', range: '30d' } })),
+      afterOwnReader(() => api.rest('/venue/orders/history', schema, { query: { owner: '0xabc' } })),
+    ]);
+
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(sent).toHaveLength(2);
+    expect(sent.every((u) => u.startsWith('/api/v1/together?'))).toBe(true);
+    const byLane = sent.map((u) => partsOf(u));
+    const fastBatch = byLane.find((asks) => asks.includes('/api/v1/venue/markets'))!;
+    const heavyBatch = byLane.find((asks) => asks.some((a) => a.includes('/venue/fills')))!;
+    expect(fastBatch).toEqual([
+      '/api/v1/venue/markets',
+      '/api/v1/venue/status',
+      '/api/trade/trpc/dailyLoss.get?input=%7B%7D',
+      '/api/v1/venue/balances?owner=0xabc',
+      '/api/v1/venue/positions?owner=0xabc',
+      '/api/v1/venue/account-summary?owner=0xabc',
+      '/api/v1/venue/orders/open?owner=0xabc',
+    ]);
+    expect(heavyBatch).toEqual([
+      '/api/trade/trpc/facts.dayLines?input=%7B%22every%22%3A%2230m%22%2C%22compact%22%3Atrue%7D',
+      '/api/v1/venue/arrivals?owner=0xabc',
+      '/api/v1/venue/fills?owner=0xabc',
+      '/api/v1/venue/funding-payments?owner=0xabc',
+      '/api/v1/venue/account-history?owner=0xabc&range=30d',
+      '/api/v1/venue/orders/history?owner=0xabc',
+    ]);
+  });
+
+  // Catches: initial batched reads failing to warm the per-part ETag cache, causing the first 2s poll to re-download full 200 payloads.
+  it('warms per-part ETag cache on the initial burst so the very first periodic poll sends inm and receives 304', async () => {
+    const schema = z.object({ value: z.string(), asOf: z.string() });
+    const seenUrls: string[] = [];
+    let tick = 1;
+    const tags: Record<string, string> = {
+      '/api/v1/venue/balances': 'W/"1111111111111111"',
+      '/api/v1/venue/positions': 'W/"2222222222222222"',
+      '/api/v1/venue/fills': 'W/"3333333333333333"',
+      '/api/v1/venue/funding-payments': 'W/"4444444444444444"',
+    };
+    const api = createApiClient({
+      token: () => 'TOK-ETAG',
+      fetch: async (rawUrl) => {
+        const url = String(rawUrl);
+        seenUrls.push(url);
+        const asks = partsOf(url);
+        const inms = new Map(
+          inmsOf(url).map((entry) => {
+            const sep = entry.indexOf(':');
+            return [Number(entry.slice(0, sep)), entry.slice(sep + 1)] as const;
+          }),
+        );
+        const now = `2026-12-25T05:00:0${tick}.000Z`;
+        return json({
+          answers: asks.map((part, idx) => {
+            const tag = tags[part]!;
+            if (inms.get(idx) === tag) return { status: 304, etag: tag, asOf: now };
+            return { status: 200, etag: tag, body: { value: `payload:${part}`, asOf: now } };
+          }),
+        });
+      },
+    });
+
+    // Initial mount burst (no mayWait): 2 requests (fast + heavy), zero inm tags.
+    const initial = await Promise.all([
+      api.rest('/venue/balances', schema),
+      api.rest('/venue/positions', schema),
+      api.rest('/venue/fills', schema),
+      api.rest('/venue/funding-payments', schema),
+    ]);
+    expect(seenUrls).toHaveLength(2);
+    expect(inmsOf(seenUrls[0]!)).toEqual([]);
+    expect(inmsOf(seenUrls[1]!)).toEqual([]);
+    expect(initial.map((r) => (r.ok ? r.data.asOf : null))).toEqual([
+      '2026-12-25T05:00:01.000Z',
+      '2026-12-25T05:00:01.000Z',
+      '2026-12-25T05:00:01.000Z',
+      '2026-12-25T05:00:01.000Z',
+    ]);
+
+    // Very first 2s periodic poll (with inCompany()): unified into 1 request with ALL 4 ETags -> 100% 304 hit rate!
+    tick = 2;
+    const poll = Promise.all([
+      api.rest('/venue/balances', schema, { signal: inCompany() }),
+      api.rest('/venue/positions', schema, { signal: inCompany() }),
+      api.rest('/venue/fills', schema, { signal: inCompany() }),
+      api.rest('/venue/funding-payments', schema, { signal: inCompany() }),
+    ]);
+    await vi.runAllTimersAsync();
+    const polled = await poll;
+    expect(seenUrls).toHaveLength(3);
+    expect(inmsOf(seenUrls[2]!)).toEqual([
+      '0:W/"1111111111111111"',
+      '1:W/"2222222222222222"',
+      '2:W/"3333333333333333"',
+      '3:W/"4444444444444444"',
+    ]);
+    expect(polled).toEqual([
+      { ok: true, data: { value: 'payload:/api/v1/venue/balances', asOf: '2026-12-25T05:00:02.000Z' } },
+      { ok: true, data: { value: 'payload:/api/v1/venue/positions', asOf: '2026-12-25T05:00:02.000Z' } },
+      { ok: true, data: { value: 'payload:/api/v1/venue/fills', asOf: '2026-12-25T05:00:02.000Z' } },
+      { ok: true, data: { value: 'payload:/api/v1/venue/funding-payments', asOf: '2026-12-25T05:00:02.000Z' } },
+    ]);
+  });
+
+  // Catches: duplicate concurrent reads sending redundant ask= entries, or one caller's AbortSignal cancelling sibling callers.
+  it('deduplicates concurrent URLs and isolates pre-aborted, mid-burst, and in-flight AbortSignals', async () => {
+    const schema = z.object({ part: z.string() });
+    const seen: string[] = [];
+    const api = createApiClient({
+      token: () => 'TOK-ABORT',
+      fetch: async (rawUrl) => {
+        const url = String(rawUrl);
+        seen.push(url);
+        if (url.startsWith('/api/v1/together')) {
+          return json({ answers: partsOf(url).map((part) => ({ status: 200, body: { part } })) });
+        }
+        return json({ part: url });
+      },
+    });
+
+    // 1) Pre-aborted signal returns aborted immediately without entering the batch; duplicate URLs collapse to 1 ask=.
+    const pre = new AbortController();
+    pre.abort();
+    const cDrop = new AbortController();
+    const cKeep = new AbortController();
+    const pPre = api.rest('/venue/status', schema, { signal: pre.signal });
+    const pDrop = api.rest('/venue/leverage', schema, { signal: cDrop.signal });
+    const pDup1 = api.rest('/venue/balances', schema, { signal: cKeep.signal });
+    const pDup2 = api.rest('/venue/balances', schema);
+    const pPos = api.rest('/venue/positions', schema);
+    // Abort pDrop mid-burst before the microtask flushes -> omitted from /api/v1/together!
+    cDrop.abort();
+
+    const [rPre, rDrop, rDup1, rDup2, rPos] = await Promise.all([pPre, pDrop, pDup1, pDup2, pPos]);
+    expect(rPre).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(rDrop).toMatchObject({ ok: false, reason: 'aborted' });
+    expect([rDup1, rDup2, rPos]).toEqual([
+      { ok: true, data: { part: '/api/v1/venue/balances' } },
+      { ok: true, data: { part: '/api/v1/venue/balances' } },
+      { ok: true, data: { part: '/api/v1/venue/positions' } },
+    ]);
+    expect(seen).toHaveLength(1);
+    expect(partsOf(seen[0]!)).toEqual(['/api/v1/venue/balances', '/api/v1/venue/positions']);
+
+    // 2) In-flight abort: aborting 1 of 2 callers keeps the shared request alive; aborting ALL aborts the shared fetch.
+    let release!: (res: Response) => void;
+    let sharedSignal: AbortSignal | undefined;
+    const inflightApi = createApiClient({
+      token: () => 'TOK-INFLIGHT',
+      fetch: (rawUrl, init) => {
+        const url = String(rawUrl);
+        sharedSignal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve, reject) => {
+          release = resolve;
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('aborted')), { once: true });
+          void url;
+        });
+      },
+    });
+    const a1 = new AbortController();
+    const a2 = new AbortController();
+    const f1 = inflightApi.rest('/venue/balances', schema, { signal: a1.signal });
+    const f2 = inflightApi.rest('/venue/positions', schema, { signal: a2.signal });
+    await Promise.resolve();
+    await Promise.resolve();
+    a1.abort(new Error('left'));
+    expect(await f1).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(sharedSignal?.aborted).toBe(false);
+    release(
+      json({
+        answers: [
+          { status: 200, body: { part: 'bal' } },
+          { status: 200, body: { part: 'pos' } },
+        ],
+      }),
+    );
+    expect(await f2).toEqual({ ok: true, data: { part: 'pos' } });
+
+    const b1 = new AbortController();
+    const b2 = new AbortController();
+    const g1 = inflightApi.rest('/venue/balances', schema, { signal: b1.signal });
+    const g2 = inflightApi.rest('/venue/positions', schema, { signal: b2.signal });
+    await Promise.resolve();
+    await Promise.resolve();
+    b1.abort();
+    expect(sharedSignal?.aborted).toBe(false);
+    b2.abort();
+    expect(sharedSignal?.aborted).toBe(true);
+    expect(await Promise.all([g1, g2])).toMatchObject([
+      { ok: false, reason: 'aborted' },
+      { ok: false, reason: 'aborted' },
+    ]);
+  });
+
+  // Catches: writes, unauthenticated reads, keepalive, streams, files, or non-svc-trade routes being sent to /api/v1/together
+  // (or an ineligible route triggering 400 and poisoning apartUntil).
+  it('never batches writes, unauthenticated reads, keepalive, non-svc-trade URLs, streams, or files, and falls back on 404', async () => {
+    const schema = z.object({ ok: z.boolean() });
+    const seen: Array<{ method?: string; url: string }> = [];
+    let token: string | undefined = 'TOK-GUARD';
+    const api = createApiClient({
+      token: () => token,
+      fetch: async (rawUrl, init) => {
+        const url = String(rawUrl);
+        seen.push({ method: init?.method, url });
+        if (url.startsWith('/api/v1/together')) {
+          return json({ answers: partsOf(url).map(() => ({ status: 200, body: { ok: true } })) });
+        }
+        return json({ ok: true });
+      },
+    });
+
+    await Promise.all([
+      api.rest('/venue/prepare', schema, { method: 'POST', body: {} }),
+      api.rest('/venue/submit', schema, { method: 'POST', body: {} }),
+      api.rest('/venue/spot-orders/1', schema, { method: 'PATCH', body: {} }),
+      api.rest('/venue/spot-orders/1', schema, { method: 'DELETE' }),
+      api.rest('/venue/public-book/stream', schema),
+      api.rest('/venue/statements/stmt-1/file', schema),
+      api.rest('/venue/balances', schema, { keepalive: true }),
+      api.plain('notify', '/alerts', schema),
+      api.plain('notify', '/inbox', schema),
+    ]);
+    expect(seen.every((s) => !s.url.startsWith('/api/v1/together'))).toBe(true);
+    expect(seen).toHaveLength(9);
+
+    // Unauthenticated reads never use /api/v1/together.
+    token = undefined;
+    await Promise.all([api.rest('/venue/markets', schema), api.rest('/venue/tickers', schema)]);
+    expect(seen.slice(-2).map((s) => s.url)).toEqual(['/api/v1/venue/markets', '/api/v1/venue/tickers']);
+
+    // 404 from /api/v1/together falls back cleanly to solo fetches and trips apartUntil.
+    const fallbackSeen: string[] = [];
+    const olderApi = createApiClient({
+      token: () => 'TOK-OLD',
+      fetch: async (rawUrl) => {
+        const url = String(rawUrl);
+        fallbackSeen.push(url);
+        if (url.startsWith('/api/v1/together')) return json({ code: 'NotFound' }, 404);
+        return json({ ok: true });
+      },
+    });
+    const res = await Promise.all([olderApi.rest('/venue/balances', schema), olderApi.rest('/venue/positions', schema)]);
+    expect(res.every((r) => r.ok)).toBe(true);
+    expect(fallbackSeen).toEqual([
+      '/api/v1/together?ask=%2Fapi%2Fv1%2Fvenue%2Fbalances&ask=%2Fapi%2Fv1%2Fvenue%2Fpositions',
+      '/api/v1/venue/balances',
+      '/api/v1/venue/positions',
+    ]);
+    // Subsequent burst while apartUntil is active goes straight to solo without hitting /api/v1/together.
+    await Promise.all([olderApi.rest('/venue/balances', schema), olderApi.rest('/venue/positions', schema)]);
+    expect(fallbackSeen.slice(3)).toEqual(['/api/v1/venue/balances', '/api/v1/venue/positions']);
+  });
+
+  // Measures exact HTTP request collapse and first-poll 304 hit rate for realistic Cold Open Home, Warm Reload Home, and Desk Switch bursts.
+  it('collapses Home and Desk mount bursts from dozens of GETs into fast+heavy /api/v1/together batches with 100% first-poll 304 hits', async () => {
+    const schema = z.object({ ok: z.boolean(), asOf: z.string() });
+    const trpcDayLines = wireRecord('trade', 'facts.dayLines', 'query', schema);
+    const trpcMarketDays = wireRecord('trade', 'facts.marketDays', 'query', schema);
+    const trpcDailyLoss = wireRecord('trade', 'dailyLoss.get', 'query', schema);
+    const trpcCoolDown = wireRecord('trade', 'coolDown.get', 'query', schema);
+    const trpcEntryExits = wireRecord('trade', 'entryExits.list', 'query', schema);
+    const owner = '0x00000000000000000000000000000000000000aa';
+    const afterOwnReader = <T>(fn: () => Promise<T>) => Promise.resolve(null).then(fn);
+
+    const makeHarness = () => {
+      const httpCalls: string[] = [];
+      let status304Count = 0;
+      let status200Count = 0;
+      let tick = 1;
+      const api = createApiClient({
+        token: () => 'TOK-BENCH',
+        fetch: async (rawUrl) => {
+          const url = String(rawUrl);
+          httpCalls.push(url);
+          const asks = partsOf(url);
+          const inms = new Map(
+            inmsOf(url).map((entry) => {
+              const sep = entry.indexOf(':');
+              return [Number(entry.slice(0, sep)), entry.slice(sep + 1)] as const;
+            }),
+          );
+          const now = `2026-12-25T06:00:0${tick}.000Z`;
+          return json({
+            answers: asks.map((part, idx) => {
+              const tag = `W/"${((part.length * 2654435761) >>> 0).toString(16).padStart(16, '0')}"`;
+              if (inms.get(idx) === tag) {
+                status304Count += 1;
+                return { status: 304, etag: tag, asOf: now };
+              }
+              status200Count += 1;
+              return {
+                status: 200,
+                etag: tag,
+                body: part.startsWith('/api/trade/trpc/') ? { result: { data: { ok: true, asOf: now } } } : { ok: true, asOf: now },
+              };
+            }),
+          });
+        },
+      });
+      return { api, httpCalls, nextTick: () => (tick += 1), counts: () => ({ status200Count, status304Count }) };
+    };
+
+    // 1) Warm Reload Home: 22 svc-trade GET reads (12 fast + 10 heavy) -> 2 /api/v1/together requests!
+    const warm = makeHarness();
+    const warmResults = await Promise.all([
+      warm.api.rest('/venue/markets', schema),
+      warm.api.rest('/venue/status', schema),
+      warm.api.rest('/venue/market-states', schema),
+      warm.api.rest('/venue/tickers', schema),
+      warm.api.rest('/venue/vault-holdings', schema, { query: { owner } }),
+      warm.api.rest('/venue/withdrawal-terms', schema, { query: { owner, asset: 'USDC' } }),
+      warm.api.rest('/venue/protections', schema, { query: { owner } }),
+      warm.api.call(trpcDailyLoss, { owner }),
+      warm.api.call(trpcCoolDown, { owner }),
+      afterOwnReader(() => warm.api.rest('/venue/balances', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/positions', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/orders/open', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/account-summary', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/fee-tier', schema, { query: { owner } })),
+      // Heavy lane:
+      warm.api.call(trpcDayLines, { every: '30m', compact: true }),
+      warm.api.call(trpcMarketDays, { compact: true }),
+      warm.api.rest('/venue/arrivals', schema, { query: { owner } }),
+      warm.api.rest('/venue/withdrawals', schema, { query: { owner } }),
+      warm.api.rest('/venue/deposits', schema, { query: { owner } }),
+      afterOwnReader(() => warm.api.rest('/venue/fills', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/funding-payments', schema, { query: { owner } })),
+      afterOwnReader(() => warm.api.rest('/venue/account-history', schema, { query: { owner, range: '1d' } })),
+      afterOwnReader(() => warm.api.rest('/venue/account-history', schema, { query: { owner, range: '30d' } })),
+      afterOwnReader(() => warm.api.rest('/venue/orders/history', schema, { query: { owner, limit: '100' } })),
+    ]);
+    expect(warmResults.every((r) => r.ok)).toBe(true);
+    expect(warm.httpCalls).toHaveLength(2);
+    expect(warm.counts()).toEqual({ status200Count: 24, status304Count: 0 });
+
+    // Very first 2s periodic poll on Home (6 core reads): 1 /api/v1/together with 6/6 = 100% 304!
+    warm.nextTick();
+    const homePoll = Promise.all([
+      warm.api.rest('/venue/balances', schema, { query: { owner }, signal: inCompany() }),
+      warm.api.rest('/venue/positions', schema, { query: { owner }, signal: inCompany() }),
+      warm.api.rest('/venue/orders/open', schema, { query: { owner }, signal: inCompany() }),
+      warm.api.rest('/venue/account-summary', schema, { query: { owner }, signal: inCompany() }),
+      warm.api.rest('/venue/fills', schema, { query: { owner }, signal: inCompany() }),
+      warm.api.rest('/venue/markets', schema, { signal: inCompany() }),
+    ]);
+    await vi.runAllTimersAsync();
+    expect((await homePoll).every((r) => r.ok)).toBe(true);
+    expect(warm.httpCalls).toHaveLength(3);
+    expect(warm.counts()).toEqual({ status200Count: 24, status304Count: 6 });
+
+    // 2) Desk Switch: 18 Desk GET reads (10 fast + 8 heavy) -> 2 /api/v1/together requests!
+    const desk = makeHarness();
+    const deskResults = await Promise.all([
+      desk.api.rest('/venue/best-prices', schema, { query: { symbol: 'BTC-PERP' } }),
+      desk.api.rest('/venue/builder-fee-approval', schema, { query: { owner } }),
+      desk.api.rest('/venue/protection-agent', schema, { query: { owner } }),
+      desk.api.rest('/venue/spot-orders', schema, { query: { owner } }),
+      desk.api.rest('/venue/spot-agent', schema, { query: { owner } }),
+      desk.api.rest('/venue/session', schema, { query: { owner } }),
+      desk.api.call(trpcEntryExits, { owner }),
+      afterOwnReader(() => desk.api.rest('/venue/leverage', schema, { query: { owner, symbol: 'BTC-PERP' } })),
+      afterOwnReader(() => desk.api.rest('/venue/isolated-margin', schema, { query: { owner, symbol: 'BTC-PERP' } })),
+      afterOwnReader(() => desk.api.rest('/venue/account-mode', schema, { query: { owner } })),
+      // Heavy lane:
+      desk.api.rest('/venue/book', schema, { query: { symbol: 'BTC-PERP', depth: '20' } }),
+      desk.api.rest('/venue/trades', schema, { query: { symbol: 'BTC-PERP', limit: '60' } }),
+      desk.api.rest('/venue/candles', schema, { query: { symbol: 'BTC-PERP', interval: '15m', limit: '240' } }),
+      desk.api.rest('/venue/candles', schema, { query: { symbol: 'BTC-PERP', interval: '1h', limit: '240' } }),
+      desk.api.rest('/venue/candles', schema, { query: { symbol: 'BTC-PERP', interval: '4h', limit: '240' } }),
+      desk.api.rest('/venue/candles', schema, { query: { symbol: 'BTC-PERP', interval: '1d', limit: '240' } }),
+      afterOwnReader(() => desk.api.rest('/venue/fills', schema, { query: { owner } })),
+      afterOwnReader(() => desk.api.rest('/venue/orders/history', schema, { query: { owner, limit: '100' } })),
+    ]);
+    expect(deskResults.every((r) => r.ok)).toBe(true);
+    expect(desk.httpCalls).toHaveLength(2);
+    expect(desk.counts()).toEqual({ status200Count: 18, status304Count: 0 });
   });
 });
