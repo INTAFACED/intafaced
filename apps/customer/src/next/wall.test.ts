@@ -166,31 +166,6 @@ function newBehind(src: string): string[] {
   return found.sort();
 }
 
-/** Words that make a finished screen read like a trial of one. */
-const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
-/** The same where they stand alone and start a line, a badge or a button. */
-const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
-/** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
-function trialWords(src: string): string[] {
-  const next = join(src, 'next') + sep;
-  return (readdirSync(next, { recursive: true }) as string[])
-    .filter((one) => /\.tsx?$/.test(one) && !TEST.test(one))
-    .flatMap((one) => {
-      const found: string[] = [];
-      const visit = (node: unknown): void => {
-        if (Array.isArray(node)) return node.forEach(visit);
-        if (typeof node !== 'object' || node === null) return;
-        const { type, value } = node as Syntax;
-        const text = type === 'TemplateElement' ? (value as { cooked?: string }).cooked : value;
-        if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(type ?? '') && typeof text === 'string')
-          if (TRIAL.test(text) || BADGE.test(text)) found.push(`${one}: ${text.trim()}`);
-        Object.values(node).forEach(visit);
-      };
-      visit(parseSync(one, readFileSync(join(next, one), 'utf8')).program);
-      return found;
-    });
-}
-
 /** Production layer direction inside `src/next/`: `plug/` -> `base/` -> `live/` and `ui/` (never backwards, and `ui/` never reads `live/`). */
 const LAYER_WALL: Readonly<Record<string, ReadonlySet<string>>> = {
   live: new Set(['ui']),
@@ -226,72 +201,6 @@ function layerInversions(src: string): string[] {
   return found.sort();
 }
 
-/** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
-function dialogsWithoutClose(src: string): string[] {
-  const next = join(src, 'next') + sep;
-  const found: string[] = [];
-  for (const one of readdirSync(next, { recursive: true }) as string[]) {
-    if (!one.endsWith('.tsx') || TEST.test(one)) continue;
-    const file = join(next, one);
-    if (!statSync(file).isFile()) continue;
-    const code = readFileSync(file, 'utf8');
-    const { program, errors } = parseSync(file, code);
-    if (errors.length > 0) throw new Error(`${file}: ${errors[0]?.message}`);
-    const lineAt = (at: number) => code.slice(0, at).split('\n').length;
-    const visit = (node: unknown): void => {
-      if (Array.isArray(node)) return node.forEach(visit);
-      if (typeof node !== 'object' || node === null) return;
-      const el = node as Syntax;
-      if (
-        el.type === 'JSXOpeningElement' &&
-        el.name !== null &&
-        typeof el.name === 'object' &&
-        el.name.type === 'JSXIdentifier' &&
-        el.name.name === 'dialog'
-      ) {
-        const hasClose = (el.attributes ?? []).some(
-          (attr) =>
-            attr.type === 'JSXAttribute' &&
-            attr.name !== null &&
-            typeof attr.name === 'object' &&
-            attr.name.type === 'JSXIdentifier' &&
-            attr.name.name === 'onClose',
-        );
-        if (!hasClose) found.push(`${one}:${lineAt(el.start ?? 0)}`);
-      }
-      Object.values(el).forEach(visit);
-    };
-    visit(program);
-  }
-  return found.sort();
-}
-
-/** Full-width ideographic spaces (`\u3000`) in production JSX render as awkward CJK gaps; use ordinary spacing or CSS instead. */
-function fullWidthSpaces(src: string): string[] {
-  const next = join(src, 'next') + sep;
-  const found: string[] = [];
-  for (const one of readdirSync(next, { recursive: true }) as string[]) {
-    if (!one.endsWith('.tsx') || TEST.test(one)) continue;
-    const file = join(next, one);
-    if (!statSync(file).isFile()) continue;
-    const code = readFileSync(file, 'utf8');
-    const { program, errors } = parseSync(file, code);
-    if (errors.length > 0) throw new Error(`${file}: ${errors[0]?.message}`);
-    const lineAt = (at: number) => code.slice(0, at).split('\n').length;
-    const visit = (node: unknown): void => {
-      if (Array.isArray(node)) return node.forEach(visit);
-      if (typeof node !== 'object' || node === null) return;
-      const item = node as Syntax;
-      const text = item.type === 'TemplateElement' ? (item.value as { cooked?: string | null } | undefined)?.cooked : item.value;
-      if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(item.type ?? '') && typeof text === 'string' && text.includes('\u3000'))
-        found.push(`${one}:${lineAt(item.start ?? 0)}`);
-      Object.values(item).forEach(visit);
-    };
-    visit(program);
-  }
-  return found.sort();
-}
-
 const ZOOM_LOCK = /maximum-scale\s*=\s*1(?:\.0+)?(?![.\d])/i;
 
 /** Viewport `maximum-scale=1` blocks pinch-to-zoom accessibility across the app. */
@@ -313,6 +222,7 @@ afterEach(() => planted.splice(0).forEach((dir) => rmSync(dir, { recursive: true
 
 type Visitor = (one: Syntax, ancestors: readonly Syntax[]) => void;
 interface ParsedFile {
+  readonly fileName: string;
   readonly rel: string;
   readonly program: unknown;
   lineAt(at: number): number;
@@ -335,15 +245,15 @@ function wall(rule: Rule) {
 function scan(src: string, checks: Rule[]): Map<Rule, string[]> {
   const findings = new Map<Rule, string[]>(checks.map((check) => [check, []]));
   const next = join(src, 'next') + sep;
-  if (!existsSync(next)) return findings;
   for (const one of (readdirSync(next, { recursive: true }) as string[]).sort()) {
     if (!/\.tsx?$/.test(one) || TEST.test(one)) continue;
     const file = join(next, one);
-    if (!statSync(file).isFile()) continue;
+    if (!statSync(file).isFile()) throw new Error('Expected a source file at ' + file);
     const code = readFileSync(file, 'utf8');
     const { program, errors } = parseSync(file, code);
     if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
     const parsed = {
+      fileName: one,
       rel: one.replace(/\\/g, '/'),
       program,
       lineAt: (at: number) => code.slice(0, at).split('\n').length,
@@ -458,6 +368,53 @@ function containsAst(root: unknown, pred: (one: Syntax) => boolean): boolean {
   scan(root);
   return hit;
 }
+
+/** Words that make a finished screen read like a trial of one. */
+const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
+/** The same where they stand alone and start a line, a badge or a button. */
+const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
+/** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
+const trialWords = wall(({ fileName, walk }, found) => {
+  walk(({ type, value }) => {
+    const text = type === 'TemplateElement' ? (value as { cooked?: string }).cooked : value;
+    if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(type ?? '') && typeof text === 'string')
+      if (TRIAL.test(text) || BADGE.test(text)) found.push(`${fileName}: ${text.trim()}`);
+  });
+});
+
+/** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
+const dialogsWithoutClose = wall(({ fileName, walk, lineAt }, found) => {
+  if (!fileName.endsWith('.tsx')) return;
+  walk((el) => {
+    if (
+      el.type === 'JSXOpeningElement' &&
+      el.name !== null &&
+      typeof el.name === 'object' &&
+      el.name.type === 'JSXIdentifier' &&
+      el.name.name === 'dialog'
+    ) {
+      const hasClose = (el.attributes ?? []).some(
+        (attr) =>
+          attr.type === 'JSXAttribute' &&
+          attr.name !== null &&
+          typeof attr.name === 'object' &&
+          attr.name.type === 'JSXIdentifier' &&
+          attr.name.name === 'onClose',
+      );
+      if (!hasClose) found.push(`${fileName}:${lineAt(el.start ?? 0)}`);
+    }
+  });
+});
+
+/** Full-width ideographic spaces (`\u3000`) in production JSX render as awkward CJK gaps; use ordinary spacing or CSS instead. */
+const fullWidthSpaces = wall(({ fileName, walk, lineAt }, found) => {
+  if (!fileName.endsWith('.tsx')) return;
+  walk((item) => {
+    const text = item.type === 'TemplateElement' ? (item.value as { cooked?: string | null } | undefined)?.cooked : item.value;
+    if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(item.type ?? '') && typeof text === 'string' && text.includes('\u3000'))
+      found.push(`${fileName}:${lineAt(item.start ?? 0)}`);
+  });
+});
 
 const UNMASKED_KNOWN = new Set(['known', 'unknown', 'old']);
 
