@@ -1,20 +1,24 @@
 /** What each market did before now, as our service keeps it for everybody: the last day by the half hour, and three months by the day. */
-import { TRADE_MARKET_DAYS, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
-import { TRADE_DAY_LINES, type DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import {
+  TRADE_MARKET_DAYS,
+  decodeCompactMarketDays,
+  type EveryMarketsDays,
+  type MarketDays,
+} from '@intafaced/contracts/trade-market-days-procedures';
+import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import { dec, ratio, sub, ZERO, type Scaled } from '../../../data/decimal';
-import { keptDayLines } from '../../../data/venue-day-lines';
+import type { Outcome } from '../../../data/poll';
+import type { DataEnv } from '../../../data/types';
+import { halfHourLinesSource, hourlyDayLines } from '../../../data/venue-day-lines';
 import type { MarketId, Time } from '../../plug';
 import type { Asset } from '../../plug/markets';
 import { polled } from '../services';
-import { map, type Answer, type Store } from '../store';
-import { derive } from '../store';
+import { derive, has, map, type Answer, type Store } from '../store';
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
-/** Days that are over don't change. Often enough to notice the day that just ended, and a market that was read for the first time. */
+/** Days that are over don't change. Often enough to notice the day that just ended, and keep retry backoff bounded after a failed start. */
 const AGAIN_MS = 5 * 60_000;
-/** Our service reads a few markets every minute. */
-const SLICES_AGAIN_MS = 60_000;
 
 /** One market's days, worked out once. The same place in each list is the same day. */
 export interface Days {
@@ -67,20 +71,34 @@ export const pastOf = <T>(all: Readonly<Record<MarketId, T>>, asset: Pick<Asset,
   return null;
 };
 
+/** Decodes a `facts.marketDays` reply (compact, legacy, or mixed) into exact `MarketDays` records. */
+export function decodeMarketDaysAnswer(answer: EveryMarketsDays): Readonly<Record<MarketId, MarketDays>> {
+  const markets: Record<MarketId, MarketDays> = { ...answer.markets };
+  if (answer.compact) {
+    for (const [symbol, compact] of Object.entries(answer.compact)) {
+      const decoded = decodeCompactMarketDays(compact);
+      if (decoded !== null) markets[symbol] = decoded;
+    }
+  }
+  return markets;
+}
+
+async function fetchMarketDays(env: DataEnv, signal: AbortSignal): Promise<Outcome<Readonly<Record<MarketId, MarketDays>>>> {
+  const res = await env.api.call(TRADE_MARKET_DAYS, { compact: true }, { signal });
+  if (!res.ok) return res;
+  return { ok: true, data: decodeMarketDaysAnswer(res.data) };
+}
+
 const days = polled(
-  (env) =>
-    env.poller.source('venue-market-days', (signal) => env.api.call(TRADE_MARKET_DAYS, undefined, { signal }), { intervalMs: AGAIN_MS }),
+  (env) => env.poller.source('venue-market-days', (signal) => fetchMarketDays(env, signal), { intervalMs: AGAIN_MS }),
   'The past prices could not be read.',
 );
-const hours = polled(keptDayLines, 'The prices of the last day could not be read.');
-export const everyDay: Store<Answer<Pasts['days']>> = derive((get) => map(get(days), (now) => now.markets));
-/** Whole hours, for the lists that count on them. */
-export const everyHour: Store<Answer<Pasts['slices']>> = derive((get) => map(get(hours), (now) => now.lines ?? {}));
-const slices = polled(
-  (env) =>
-    env.poller.source('venue-half-hours', (signal) => env.api.call(TRADE_DAY_LINES, { every: '30m' }, { signal }), {
-      intervalMs: SLICES_AGAIN_MS,
-    }),
-  'The prices of the last day could not be read.',
-);
+const slices = polled(halfHourLinesSource, 'The prices of the last day could not be read.');
+export const everyDay: Store<Answer<Pasts['days']>> = days;
+/** Whole hours, derived locally from `everySlice` using exact decimal math so `facts.dayLines` is polled only once. */
+export const everyHour: Store<Answer<Pasts['slices']>> = derive((get) => {
+  const now = get(slices);
+  if (!has(now)) return now;
+  return { ...now, value: now.value.kept ? hourlyDayLines(now.value.lines, now.value.asOf ?? now.at) : {} };
+});
 export const everySlice: Store<Answer<Pasts['slices']>> = derive((get) => map(get(slices), (now) => now.lines));

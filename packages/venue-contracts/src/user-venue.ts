@@ -1,7 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
 import type {
   AccountCopyForget,
@@ -1562,6 +1561,13 @@ export interface VenueOrderPreview {
       readonly confirmRequired: boolean;
     } | null;
   } | null;
+}
+
+export interface VenueDescriptor {
+  readonly id: string;
+  readonly displayName: string;
+  readonly kind: 'internal' | 'external-cex' | 'external-dex' | 'amm' | 'otc' | 'fx-bridge';
+  readonly sequencedDepth: boolean;
 }
 
 export interface UserVenueDescriptor extends VenueDescriptor {
