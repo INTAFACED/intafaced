@@ -2206,7 +2206,7 @@ body {
    Blur the covered page and older sheets themselves so their words cannot show through. */
 .ph .scene[inert],
 .ph .sh.under {
-  filter: blur(10px);
+  filter: none;
 }
 /* The glass keeps the last picture of the room. Live figures still update
    underneath, in place, without repainting the blur on every price change. */
