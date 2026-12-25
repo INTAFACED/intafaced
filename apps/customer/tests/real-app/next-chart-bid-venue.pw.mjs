@@ -61,7 +61,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await fillTicket(page, draft);
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   const line = (name) => chart.locator('..').getByRole('button', { name });
-  await expect(line(/^Draft 2,992(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
+  await expect(line(/^Limit 2,992(?:\.0+)?, not placed yet\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
   expect(await entries()).toEqual([]);
   const act = theTrade(page);
