@@ -700,7 +700,8 @@ function Receipt({
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
-    press = useMeant(stepped && step ? step.words : '', false, () => (stepped && step ? void step.start() : again?.())),
+    action = stepped && step ? step.words : '',
+    press = useMeant(action, false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
@@ -714,7 +715,7 @@ function Receipt({
               : 'Check the order before trying again.'}
         </p>
         {stepped || late ? (
-          <button className="primary" {...press}>
+          <button key={action} className="primary" {...press}>
             {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (

@@ -222,7 +222,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           <p className="warn">{dollars(taking.words)}</p>
           {step && !taking.own && (
             <div className="orderAction">
-              <button type="button" className={'cta ' + side} {...go}>
+              <button key={step.words} type="button" className={'cta ' + side} {...go}>
                 {step.words}
               </button>
             </div>
@@ -279,11 +279,17 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             ) : null}
             <div className="orderAction">
               {step ? (
-                <button type="button" className={'cta ' + side} {...go}>
+                <button key={step.words} type="button" className={'cta ' + side} {...go}>
                   {step.words}
                 </button>
               ) : (
-                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy} onPointerDown={go.onPointerDown}>
+                <button
+                  type="submit"
+                  className={'cta ' + side}
+                  disabled={!!problem || !v?.size || busy}
+                  onPointerDown={go.onPointerDown}
+                  onKeyDown={go.onKeyDown}
+                >
                   {busy ? (
                     'Reading their trade again…'
                   ) : (
