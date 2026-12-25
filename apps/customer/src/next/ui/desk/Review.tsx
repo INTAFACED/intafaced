@@ -1,5 +1,6 @@
 import { coverAll } from '../../base/cover.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
+import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
@@ -1079,9 +1080,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
         )}
         {without && (
           <Pair name={'Without · ' + base(pos.market) + (pos.side === 'long' ? ' −' : ' +') + by + '%'}>
-            <span className={tone(without.whole ?? without.profit)}>
+            <span className={tone(ifClosed(without))}>
               {without.ends === 'liquidation' ? 'Liquidated · ' : then?.unsure ? 'Liquidation can’t be ruled out · ' : ''}
-              {cash(without.whole ?? without.profit, true)}
+              {cash(ifClosed(without), true)}
             </span>
           </Pair>
         )}

@@ -1,9 +1,10 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
 import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { add, neg } from '../../base/dec.ts';
+import { add, cmp, neg } from '../../base/dec.ts';
 import { dearestFirst } from '../../base/distance.ts';
 import { memo, useContext, type JSX } from 'react';
+import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -203,7 +204,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
     coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
-    coinIs = useMarket(coin?.market);
+    coinIs = useMarket(coin?.market),
+    end = p ? atLiquidation(plug.whatIf, p) : null;
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
@@ -325,7 +327,12 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
           />
           {p.liquidation ? (
-            <Line name="Liquidation" market={p.market} at={p.liquidation} b={<span className="down">{cash(`-${p.margin}`)}</span>} />
+            <Line
+              name={end && !end.first && cmp(p.taken ?? '0', '0') !== 0 ? 'Liquidation, in all' : 'Liquidation'}
+              market={p.market}
+              at={p.liquidation}
+              b={end?.first ? <>after its stop</> : <span className={tone(end?.makes)}>{cash(end?.makes, true)}</span>}
+            />
           ) : (
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>
           )}
