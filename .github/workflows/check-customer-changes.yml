@@ -1,0 +1,33 @@
+name: Check customer changes
+on:
+  push:
+    branches: ['never-again/check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Check the exact parent without the runner file
+        run: |
+          git switch --detach HEAD^
+          git rev-parse HEAD
+          git config user.name ci
+          git config user.email ci@invalid
+          pnpm install --frozen-lockfile
+          pnpm check
+          git diff --exit-code
+      - name: Focused customer tests
+        working-directory: apps/customer
+        run: node_modules/.bin/vitest run src/next/base/command/command.test.ts src/next/base/command/rows.test.ts src/next/base/if-moved.test.ts src/next/base/distance.test.ts src/next/live/figures.test.ts src/next/live/orders/ladder.test.ts src/next/live/orders/record.test.ts src/next/live/orders/as-it-stands.test.ts src/next/live/orders/actions.test.ts src/next/live/orders/late.test.ts src/next/ui/desk/ladder-ui.test.tsx src/next/ui/desk/late.test.tsx src/next/ui/first/scenario.test.tsx src/next/laws-base.test.ts src/next/laws-live.test.ts src/next/live/orders/move-orders.test.ts src/next/live/orders/orders.test.ts src/next/live/orders/slow.test.ts src/next/live/orders/order-status.test.ts src/next/live/orders/part.test.ts src/next/live/orders/filled.test.ts src/next/live/orders/keep.test.ts src/next/live/orders/ends.test.ts src/next/ui/once.test.tsx src/next/ui/columns/sure.test.ts src/next/ui/glass/stage-sure.test.tsx src/next/ui/phone/sheet.test.tsx src/next/live/one-amount.test.tsx src/next/live/worst.test.tsx src/next/ui/columns/all-ends.test.ts src/next/live/say/spoken.test.ts src/next/ui/market-navigation.test.tsx src/next/ui/fees-week.test.tsx src/next/ui/phone/rooms.test.tsx src/next/ui/glass/way-back-activity.test.tsx src/next/ui/columns/kept.test.ts src/next/ui/replay/replay-mount.test.tsx src/next/places.test.ts src/next/ui/sheet/engine.test.ts src/next/ui/sheet/figures.test.ts src/next/ui/columns/times.test.ts src/next/ui/columns/sale-balance.test.tsx src/next/live/at-price.test.tsx src/next/ui/columns/times-activity.test.ts src/next/live/moves/coin-stops.test.ts src/next/live/moves/top-ups.test.ts src/next/live/rest/rules.test.ts src/next/ui/columns/holds.test.tsx src/next/ui/desk/hold.test.tsx src/next/ui/glass/hold.test.tsx src/next/ui/desk/activity-isolation.test.tsx src/next/ui/phone/browser.test.tsx src/next/ui/replay/replay-plug.test.ts src/next/ui/replay/receipt.test.ts src/next/ui/desk/parts/ticket.test.tsx src/next/ui/desk/window.test.tsx src/next/ui/phone/opens.test.ts src/next/wall.test.ts src/next/desk-way.test.ts src/next/ui/you/form.test.tsx src/next/base/draft-impact-words.test.ts src/next/live/risk/risk.test.ts src/next/ui/columns/stands.test.tsx src/next/ui/glass/desktop-prewarm.test.tsx
