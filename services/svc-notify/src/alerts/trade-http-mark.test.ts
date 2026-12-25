@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
 import { AlertService } from './service.js';
@@ -34,5 +34,31 @@ describe('createTradeHttpMarkSource', () => {
     await alerts.create({ userId: USER, marketId: MARKET_ID, direction: 'above', targetPrice: '150' });
     expect(await alerts.evaluateDueAlerts(now)).toMatchObject({ fired: 0, refused: 1, refusals: { 'alert.price_unavailable': 1 } });
     expect(await inbox.unreadCount(USER)).toBe(0);
+  });
+
+  it('evaluateDueAlerts calls expireDue once per sweep across multiple active markets, while direct evaluateMarket still expires', async () => {
+    const now = new Date('2026-08-14T00:10:00Z');
+    const world: TestExchange = {
+      own: OWN,
+      venue: {
+        'BTC-USDC': { bid: '100', ask: '100', last: '100' },
+        'ETH-USDC': { bid: '50', ask: '50', last: '50' },
+        'SOL-USDC': { bid: '20', ask: '20', last: '20' },
+      },
+      asOf: now,
+    };
+    const { alerts, store } = rig(world);
+    await alerts.create({ userId: USER, marketId: MARKET_ID, direction: 'above', targetPrice: '200' }, now);
+    await alerts.create({ userId: USER, marketId: 'ETH-USDC', marketKind: 'venue', direction: 'above', targetPrice: '200' }, now);
+    await alerts.create({ userId: USER, marketId: 'SOL-USDC', marketKind: 'venue', direction: 'above', targetPrice: '200' }, now);
+
+    const expireSpy = vi.spyOn(store, 'expireDue');
+    const report = await alerts.evaluateDueAlerts(now);
+    expect(report.markets).toBe(3);
+    expect(report.held).toBe(3);
+    expect(expireSpy).toHaveBeenCalledTimes(1);
+
+    await alerts.evaluateMarket('ETH-USDC', now, 'venue');
+    expect(expireSpy).toHaveBeenCalledTimes(2);
   });
 });

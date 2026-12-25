@@ -5,6 +5,12 @@ import { replyErrorCode, ERROR_CODE_BODY_MAX } from './key-call-log.js';
 const ACCOUNT_CALL_MSG = 'edge.account_call';
 const VENUE_REFUSAL_TEXT_MAX = 300;
 const VENUE_PATH = /^\/api\/v1\/venue(\/|$)/;
+const ACCOUNT_CALL_DEDUPE_MAX_ENTRIES = 4_096;
+
+export interface AccountCallLogOptions {
+  readonly dedupeGetMs?: number;
+  readonly clock?: () => number;
+}
 
 interface AccountCallLine {
   readonly accountId: string;
@@ -69,10 +75,39 @@ export function rememberCaller(req: FastifyRequest, principal: Caller | null | u
   if (principal) callerOf.set(req, principal);
 }
 
-export function registerAccountCallLog(app: FastifyInstance): void {
+function shouldSkipDuplicateGet(
+  seen: Map<string, number>,
+  line: AccountCallLine,
+  opts: { readonly dedupeGetMs: number; readonly now: number },
+): boolean {
+  if (opts.dedupeGetMs <= 0 || line.method !== 'GET' || line.status >= 400) return false;
+  const key = `${line.accountId}|${line.viaKey ? '1' : '0'}|${line.path}|${line.status}`;
+  const prev = seen.get(key);
+  if (prev !== undefined && opts.now - prev < opts.dedupeGetMs) return true;
+  seen.delete(key);
+  seen.set(key, opts.now);
+  if (seen.size > ACCOUNT_CALL_DEDUPE_MAX_ENTRIES) {
+    for (const [entryKey, seenAt] of seen) {
+      if (opts.now - seenAt >= opts.dedupeGetMs) seen.delete(entryKey);
+    }
+    while (seen.size > ACCOUNT_CALL_DEDUPE_MAX_ENTRIES) {
+      const oldest = seen.keys().next().value;
+      if (oldest === undefined) break;
+      seen.delete(oldest);
+    }
+  }
+  return false;
+}
+
+export function registerAccountCallLog(app: FastifyInstance, options: AccountCallLogOptions = {}): void {
+  const dedupeGetMs = options.dedupeGetMs ?? 0;
+  const clock = options.clock ?? Date.now;
+  const seenGets = new Map<string, number>();
   app.addHook('onSend', async (req, reply, payload) => {
     const line = accountCallLine({ principal: callerOf.get(req), method: req.method, url: req.url, status: reply.statusCode, payload });
-    if (line) req.log.info(line, ACCOUNT_CALL_MSG);
+    if (line && !shouldSkipDuplicateGet(seenGets, line, { dedupeGetMs, now: clock() })) {
+      req.log.info(line, ACCOUNT_CALL_MSG);
+    }
     return payload;
   });
 }

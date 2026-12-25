@@ -55,3 +55,36 @@ test("the beta's TEST chain keeps only the past it is told to, so it never fills
   assert.deepEqual(anvilArgs(1, 84532, '3600').slice(-2), ['--prune-history', '3600']);
   assert.throws(() => anvilArgs(1, 84532, '0'), /LOCAL_STACK_CHAIN_HISTORY/);
 });
+
+test('beta sets 30s ws heartbeat and quiet edge request logging while local stacks keep test settings', async () => {
+  const wsDef = (await import('./local-stack-services/ws.mjs')).default;
+  const edgeDef = (await import('./local-stack-services/edge.mjs')).default;
+  const wsEnv = (PUBLIC_ORIGIN) =>
+    wsDef({
+      c: () => ({}),
+      secrets: { wsAuthority: 's' },
+      urlOf: (n) => `http://127.0.0.1/${n}`,
+      PORTS: { ws: 1 },
+      CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+      CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      PUBLIC_ORIGIN,
+    }).env();
+  const edgeEnv = (PUBLIC_ORIGIN) =>
+    edgeDef({
+      c: () => ({}),
+      secrets: { edgePrincipalPrivateKey: 'k', edgeAuthority: 'a' },
+      urlOf: (n) => `http://127.0.0.1/${n}`,
+      PORTS: { edge: 1 },
+      P: { data: '/x' },
+      CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+      CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      INVITATION_ORIGIN: 'http://127.0.0.1:3211',
+      PUBLIC_ORIGIN,
+      EDGE_UPSTREAMS: {},
+    }).env();
+
+  assert.equal(wsEnv(null).WS_HEARTBEAT_MS, '2000');
+  assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
+  assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
+  assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
+});

@@ -859,7 +859,7 @@ export class AlertService {
     const refusals: Record<string, number> = {};
 
     for (const { marketId, marketKind } of markets) {
-      const report = await this.evaluateMarket(marketId, at, marketKind);
+      const report = await this.evaluateMarketAlreadyExpired(marketId, at, marketKind);
       for (const result of report.results) {
         if (result.outcome.kind === 'fire') {
           fired += 1;
@@ -879,6 +879,10 @@ export class AlertService {
 
   async evaluateMarket(marketId: string, at: Date = new Date(), marketKind: AlertMarketKind = 'ours'): Promise<EvaluateMarketReport> {
     await this.store.expireDue(at);
+    return this.evaluateMarketAlreadyExpired(marketId, at, marketKind);
+  }
+
+  private async evaluateMarketAlreadyExpired(marketId: string, at: Date, marketKind: AlertMarketKind): Promise<EvaluateMarketReport> {
     const actives = await this.store.listActiveByMarket(marketId, marketKind);
     const results: EvaluateMarketReport['results'][number][] = [];
     const sides = [
