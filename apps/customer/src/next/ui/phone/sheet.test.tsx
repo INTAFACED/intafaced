@@ -2,10 +2,76 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { NOT_YET, still } from '../../base/known.ts';
+import type { Market, Plug, Position, Quote, WhatIf } from '../../plug.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import type { Times } from '../columns/times.tsx';
+import { Line } from '../sheet/moment.ts';
+import { Stop } from '../first/risk.tsx';
+import { Finger, type Seen } from './finger.tsx';
+import { Scrub } from './scrub.tsx';
 import { SheetIs } from './sheet.tsx';
 
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
+
+const fingerOn =
+  (el: Element) =>
+  (type: string, clientY: number, timeStamp = performance.now(), clientX = 100, otherX?: number) => {
+    const point = { clientX, clientY },
+      touches = type === 'touchend' ? [] : [point],
+      event = new Event(type, { bubbles: true, cancelable: true });
+    if (otherX !== undefined) touches.push({ clientX: otherX, clientY });
+    Object.defineProperties(event, {
+      touches: { value: touches },
+      changedTouches: { value: [point] },
+      timeStamp: { value: timeStamp },
+    });
+    act(() => {
+      el.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
+
+// Catches: the timeline takes a pinch away from the browser and leaves a queued drag behind (#17849).
+it('lets the page zoom until both fingers lift, then takes the next one-finger drag', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  const rootBox = document.createElement('div'),
+    root = createRoot(rootBox),
+    put = vi.fn(),
+    partial = <T,>(fields: Partial<T>) => fields as T,
+    times = partial<Times>({ line: new Line(), put }),
+    plug = partial<Plug>({ account: NOT_YET, holdings: NOT_YET, positions: NOT_YET, worth: () => NOT_YET, change: () => NOT_YET });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times })}>
+          <Scrub />
+        </HouseIs.Provider>,
+      ),
+    );
+    const touch = fingerOn(rootBox.querySelector('[role="slider"]')!);
+    touch('touchstart', 100, 0, 100);
+    expect(touch('touchmove', 100, 5, 130)).toBe(true);
+    touch('touchstart', 100, 8, 130, 210);
+    expect(touch('touchmove', 100, 10, 110, 230)).toBe(false);
+    touch('touchend', 100, 14, 230, 110);
+    expect(touch('touchmove', 100, 18, 150)).toBe(false);
+    touch('touchend', 100, 20, 150);
+    vi.advanceTimersByTime(32);
+    expect(put).not.toHaveBeenCalled();
+
+    touch('touchstart', 100, 70, 100);
+    expect(touch('touchmove', 100, 80, 150)).toBe(true);
+    vi.advanceTimersByTime(32);
+    expect(put).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 
 // Catches: closing a phone sheet changes the market filter underneath it (#18390).
 it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
@@ -38,13 +104,7 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
       ),
     );
     const sheet = box.querySelector('.sh')!;
-    const touch = (type: string, clientY: number) => {
-      const point = { clientX: 100, clientY };
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperties(event, { touches: { value: type === 'touchend' ? [] : [point] }, changedTouches: { value: [point] } });
-      sheet.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
+    const touch = fingerOn(sheet);
     touch('touchstart', 100);
     expect(touch('touchend', 100)).toBe(true);
     expect(clicked).not.toHaveBeenCalled();
@@ -60,6 +120,172 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
     box.remove();
     filter.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+/** A TEST price per pixel. Supply only the canvas's last drawing, so the real sheet gestures decide when and what to edit. */
+const scale = (grip: boolean): Seen => ({
+  lo: 0,
+  hi: 200,
+  top: 0,
+  bottom: 200,
+  plot: 200,
+  pitch: 10,
+  bars: [{ t: 1000, o: 100, h: 100, l: 100, c: 100, v: 0 }],
+  grip: grip ? { left: 200, top: 5, bottom: 25 } : null,
+  still: { current: null },
+  again() {},
+});
+
+function chart(mode: 'point' | 'drag', check: (touch: ReturnType<typeof fingerOn>, prices: string[], seen: Seen) => void): void {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    prices: string[] = [],
+    put = (price: string) => prices.push(price),
+    market = { quote: 'USDC', priceStep: (_near: string) => '1' } as Market,
+    seen = scale(mode === 'drag');
+  try {
+    act(() =>
+      root.render(
+        <Finger
+          m={market}
+          marks={
+            mode === 'drag'
+              ? [
+                  { kind: 'entry', price: '140', word: 'Entry' },
+                  { kind: 'new', price: '100', word: 'Stop' },
+                ]
+              : []
+          }
+          {...(mode === 'drag' ? { drag: put } : { point: put })}
+        >
+          <canvas />
+        </Finger>,
+      ),
+    );
+    const canvas = box.querySelector('canvas')!;
+    Object.assign(canvas, { seen });
+    check(fingerOn(canvas), prices, seen);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+// Catches: releasing a pinch writes a new chart price, even after a grabbed stop was released.
+it.each(['point', 'drag'] as const)('abandons a two-finger %s until a fresh tap', (mode) => {
+  chart(mode, (touch, prices, seen) => {
+    touch('touchstart', 100, 1);
+    if (mode === 'drag') expect(seen.still.current).not.toBeNull();
+    touch('touchstart', 100, 5, 152, 100);
+    expect(seen.still.current).toBeNull();
+    expect(touch('touchmove', 97, 10, 98, 154)).toBe(false);
+    touch('touchend', 97, 15, 154, 98);
+    expect(touch('touchmove', 91, 24, 98)).toBe(false);
+    touch('touchend', 91, 28, 98);
+    expect(prices).toEqual([]);
+
+    // The other finger can land outside the chart. The first move still sees both touches.
+    touch('touchstart', 100, 40);
+    expect(touch('touchmove', 92, 50, 100, 240)).toBe(false);
+    touch('touchend', 92, 60);
+    expect(prices).toEqual([]);
+
+    touch('touchstart', 100, 61);
+    const outside = fingerOn(document.body);
+    outside('touchstart', 100, 62, 250, 100);
+    outside('touchend', 100, 64, 250, 100);
+    touch('touchend', 100, 65);
+    expect(prices).toEqual([]);
+    expect(seen.still.current).toBeNull();
+
+    touch('touchstart', 150, 80);
+    touch('touchend', 150, 95);
+    expect(prices).toEqual(['50']);
+  });
+});
+
+// Catches: the handle drawn aside from a stop moving the wrong line or jumping under the finger (#17668, #17672). Geometry alone never edits a price.
+it('moves only the new stop by the distance dragged, even if the scale changes while held', () => {
+  chart('drag', (touch, prices, seen) => {
+    expect(touch('touchstart', 15, 10, 205)).toBe(true);
+    expect(prices).toEqual([]);
+    seen.hi = 400;
+    touch('touchmove', 25, 50, 205);
+    expect(prices).toEqual(['90']);
+    touch('touchcancel', 25, 60, 205);
+    expect(seen.still.current).toBeNull();
+  });
+});
+
+// Catches: iOS starting to scroll on the first tiny movement after a rest (#17765). A tap and a mouse drag both bypass this choice.
+it('a quick swipe scrolls without editing, a resting finger can choose a price', () => {
+  chart('point', (touch, prices) => {
+    touch('touchstart', 100, 10);
+    expect(touch('touchmove', 120, 30)).toBe(false);
+    touch('touchend', 120, 40);
+    expect(prices).toEqual([]);
+    touch('touchstart', 100, 500);
+    expect(touch('touchmove', 101, 750)).toBe(true);
+    expect(touch('touchmove', 120, 800)).toBe(true);
+    touch('touchend', 120, 850);
+    expect(prices).toEqual(['80']);
+  });
+});
+
+// Catches: a dragged stop silently following a moving mark (#17805). The gesture alone cannot tell which price reaches review.
+it('pins the price through a refresh and blocks a stale or crossed stop', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    seen = scale(false),
+    open = vi.fn(),
+    partial = <T,>(some: Partial<T>) => some as T,
+    live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
+    market = partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', priceStep: () => '1' }),
+    plug = partial<Plug>({
+      markets: live([market]),
+      candles: () => ({ ...live(seen.bars), older: async () => false }),
+      quote: () => live(partial<Quote>({ mark: '100' })),
+      whatIf: () => partial<WhatIf>({ positions: [{ market: market.id, profit: '-10', ends: null }] }),
+    }),
+    show = (mark: string, updating = false) => {
+      const trade = partial<Position>({ market: market.id, side: 'long', size: '1', entry: '100', mark, liquidation: '75' });
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, open })}>
+            <Stop source={plug} trade={trade} phone updating={updating} />
+          </HouseIs.Provider>,
+        ),
+      );
+      return box.querySelector('button')!;
+    };
+  try {
+    show('100');
+    const touch = fingerOn(Object.assign(box.querySelector('canvas')!, { seen })),
+      distance = box.querySelector('input')!;
+    touch('touchstart', 102);
+    touch('touchmove', 110);
+    touch('touchend', 110);
+    expect(distance.value).toBe('10');
+    expect(show('120', true).disabled).toBe(true);
+    expect(distance.value).toBe('25');
+    const fresh = show('120');
+    act(() => fresh.click());
+    expect(open.mock.calls[0]![3]).toEqual({ k: 'exit', market: market.id, id: 'BTC', what: 'stop', at: '90' });
+    expect(show('88').disabled).toBe(true);
+    const ready = show('120');
+    act(() => {
+      distance.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true }));
+    });
+    act(() => ready.click());
+    expect(open.mock.calls[1]![3]).toMatchObject({ what: 'stop', at: '89' });
+  } finally {
+    act(() => root.unmount());
+    box.remove();
     vi.unstubAllGlobals();
   }
 });

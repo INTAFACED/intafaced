@@ -13,7 +13,6 @@ import {
   readFounderPinStamp,
 } from './local-test-founders.mjs';
 import { COMPOSE_RUNTIME, assertActiveLocalStack } from './local-test-state.mjs';
-import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 
 const readVault = (vaultPath) => JSON.parse(fs.readFileSync(vaultPath, 'utf8'));
 
@@ -56,7 +55,7 @@ export async function enrol({ stateDir, log = console.log }) {
     (stamp) => !planFounderIdentityRestart({ enrolled: true, stamp, vault }).restartToPin,
     "the founder pair's user ids",
   );
-  const { makeContext, founderTotp } = await import('./local-test-gates.mjs');
+  const { founderSignIn, makeContext } = await import('./local-test-gates.mjs');
   let ctx;
   await confirmFounderEmails({
     stateDir,
@@ -64,16 +63,10 @@ export async function enrol({ stateDir, log = console.log }) {
     edgeUrl,
     log,
     signIn: async (f) => {
-      ctx ??= await makeContext({ log: () => {} });
-      const login = await ctx.edge.mutate('identity', 'auth.login', {
-        identifier: f.handle,
-        password: f.password,
-        totpCode: await founderTotp(ctx, f.key, f.totpSecret),
-        deviceKey: LOCAL_TEST_DEVICE_KEY,
-      });
-      const token = login.json?.result?.data?.accessToken;
-      if (typeof token !== 'string') throw new GuardError(`founder ${f.key} could not sign in to confirm their email (${login.status})`);
-      return token;
+      // Share the signed-in founder session with the rest of the seed steps (as local-stack-services/identity.mjs does,
+      // project-state#5649), avoiding an extra TOTP login and 30-second step wait in `verify` and `home`.
+      ctx ??= await makeContext({ log: () => {}, keepSignIns: true });
+      return founderSignIn(ctx, f.key, { ...f });
     },
   });
   const pinned = founderIdentityEnv(readVault(vaultPath));

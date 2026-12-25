@@ -9,7 +9,7 @@ import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Rest } from '../columns/rest.tsx';
 import { Why, summed } from '../columns/state.tsx';
-import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
+import { closesAll, lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';
 import { Story } from './activity-story.tsx';
@@ -17,6 +17,7 @@ import { KIND, coinIn } from './money-lately.tsx';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useOn } from '../columns/kept.ts';
+import { withKept } from '../columns/with-kept.ts';
 
 /** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
@@ -84,7 +85,7 @@ export function List({
   const narrowed = !!(look.span || look.market || text || look.kind !== 'all'),
     /** Only the list with everything: what fits a question isn't known from the few lines that are kept. */
     kept = narrowed || !seen || !('value' in seen) ? undefined : seen,
-    a = useMemo<Activity | null>(() => now ?? was.current ?? (kept ? { ...kept.value, sums: null } : null), [now, kept]),
+    a = useMemo(() => withKept(now ?? was.current, kept?.value ?? null), [now, kept]),
     sums = a?.sums,
     /** What the picked days made is what the calendar says of them, to the cent. */
     made = useMemo(() => {
@@ -282,7 +283,8 @@ export function List({
           </button>
         ) : a && rows.length ? (
           <>
-            {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
+            {look.span &&
+            rows.some((r) => r.line && last.has(r.line.id) && !starts(r.line) && closesAll(r.line, byId.get(r.line.trade!)!)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
             <Save ask={ask} />

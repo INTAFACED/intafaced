@@ -51,3 +51,17 @@ test('a changed percentage applies to each side, including an uncovered remainde
     ['TWO', null, true],
   ]);
 });
+
+// Catches: a trade of $14,803 that "loses $2,077 at 5 %" without a word about the buys that fill on the way (beta, 25 Dec 2026).
+test('a row knows how many waiting orders join it, and its own stop and target are none', () => {
+  const met = [
+    { what: 'buy', price: '99' },
+    { what: 'buy', price: '98' },
+    { what: 'stop', price: '97' },
+  ] as const;
+  const [first] = byLoss(
+    (): WhatIf => ({ equity: null, free: null, openProfit: '0', change: '-9', positions: [{ ...row('ONE', '-9'), fills: 3, met }] }),
+    [long],
+  );
+  expect(first?.joins).toBe(2);
+});

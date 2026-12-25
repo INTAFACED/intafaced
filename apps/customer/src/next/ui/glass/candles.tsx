@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, type JSX } from 
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
+import { onBlank } from '../../base/blank.ts';
 import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
@@ -536,7 +537,9 @@ export const Candles = memo(function Candles({
       });
     o.observe(el);
     void document.fonts?.load('500 11px Glass').then(again);
+    const end = onBlank(el, again);
     return () => {
+      end();
       o.disconnect();
       cancelAnimationFrame(frame.current);
       frame.current = 0;

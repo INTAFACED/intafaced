@@ -36,8 +36,8 @@ const everywhere = () => '';
 /** Worked out again when what it is about changes, and otherwise at most once in `everyMs`: rows must not jump under a finger. */
 function paced<T>(everyMs: number, now: () => Time) {
   let made: { about: unknown; at: Time; value: T } | null = null;
-  return (about: unknown, work: (before: T | null) => T): T => {
-    if (made && made.about === about && now() - made.at < everyMs) return made.value;
+  return (about: unknown, work: (before: T | null) => T, refresh = false): T => {
+    if (!refresh && made && made.about === about && now() - made.at < everyMs) return made.value;
     made = { about, at: now(), value: work(made?.value ?? null) };
     return made.value;
   };
@@ -52,11 +52,24 @@ export function createMarkets(reads: MarketReads): MarketPart {
   };
 
   const grouped = paced<Asset[]>(MINUTE, reads.now);
-  const assets: Live<readonly Asset[]> = live(everywhere, (get) =>
-    all([asKnown(get(reads.markets)), quoted(get)], (markets, quotes) =>
-      grouped(markets, (before) => assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])))),
-    ),
-  );
+  let pending: MarketId[] = [],
+    fromOld = false;
+  const assets: Live<readonly Asset[]> = live(everywhere, (get) => {
+    const prices = get(reads.quotes);
+    return all([asKnown(get(reads.markets)), asKnown(prices)], (markets, quotes) =>
+      grouped(
+        markets,
+        (before) => {
+          const missing = new Set<MarketId>();
+          const list = assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])), missing);
+          pending = [...missing];
+          fromOld = prices.is === 'old';
+          return list;
+        },
+        (fromOld && prices.is === 'known') || pending.some((id) => !!quotes[id]),
+      ),
+    );
+  });
   const everything = (get: Get) => asKnown(get(assets));
 
   const asset = perKey((id): Live<Asset> =>
@@ -82,10 +95,12 @@ export function createMarkets(reads: MarketReads): MarketPart {
   });
 
   const boarded = paced<Board>(5_000, reads.now);
-  let lastBoardKey: { list: unknown; days: unknown; slices: unknown; prices: unknown; markets: unknown } | null = null;
+  let lastBoardKey: { list: unknown; days: unknown; slices: unknown; prices: unknown; markets: unknown; without: unknown } | null = null;
   let boardToken = 0;
   const board: Live<Board> = live(everywhere, (get) => {
     const [pasts, prices, markets] = [past(get), get(reads.prices), asKnown(get(reads.markets))];
+    const days = get(reads.days);
+    const without = has(days) ? undefined : days.missing === 'loading' ? 'reading' : 'unread';
     return all([everything(get), quoted(get)], (list, quotes) => {
       const mVal = has(markets) ? markets.value : null;
       if (
@@ -94,14 +109,16 @@ export function createMarkets(reads: MarketReads): MarketPart {
         lastBoardKey.days !== pasts.days ||
         lastBoardKey.slices !== pasts.slices ||
         lastBoardKey.prices !== prices ||
-        lastBoardKey.markets !== mVal
+        lastBoardKey.markets !== mVal ||
+        lastBoardKey.without !== without
       ) {
-        lastBoardKey = { list, days: pasts.days, slices: pasts.slices, prices, markets: mVal };
+        lastBoardKey = { list, days: pasts.days, slices: pasts.slices, prices, markets: mVal, without };
         boardToken += 1;
       }
       return boarded(boardToken, () => {
         const by = new Map(mVal ? mVal.map((one) => [one.id, one]) : []);
-        return boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices });
+        const made = boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices });
+        return without ? { ...made, without } : made;
       });
     });
   });
