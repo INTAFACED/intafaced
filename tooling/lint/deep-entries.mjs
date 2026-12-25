@@ -5,25 +5,21 @@ import { tsImport } from 'tsx/esm/api';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 export const FILE = fileURLToPath(new URL('./oxlint-plugin-garden/deep-entries.json', import.meta.url));
-const app = (f) => tsImport(`../../apps/customer/src/${f}`, import.meta.url);
+const app = (f) => tsImport(`../../apps/customer/src/next/${f}`, import.meta.url);
 
+/** The rooms somebody walks to by the app's own bar or ⌘K, and the two doors. */
 export async function deepEntries() {
-  const { rooms } = await app('app/navigation.ts');
-  const { appMenuLinks } = await app('app/app-links.ts');
-  const { allServices } = await app('features/more/screen/tiles.ts');
-  const out = new Set(['/']);
-  const path = (href) => href.split(/[?#]/)[0];
-  for (const href of appMenuLinks()) out.add(path(href));
-  for (const group of allServices()) for (const room of group.rooms) out.add(room.path);
-  for (const room of rooms) if ((room.publicFrame || room.area === 'team') && !/[:*]/.test(room.path)) out.add(room.path);
-  return [...out].sort();
+  const { PLACES } = await app('base/house.ts');
+  const { hrefOf } = await app('places.ts');
+  const visits = [...PLACES.map((room) => ({ room })), { room: 'door', part: 'new' }];
+  return [...new Set(['/', ...visits.map((to) => hrefOf(to).split('?')[0])])].sort();
 }
 
 if (isEntry(import.meta.url)) {
   const now = await deepEntries();
   if (process.argv.includes('--check')) {
     if (JSON.stringify(JSON.parse(readFileSync(FILE, 'utf8')).entries) !== JSON.stringify(now)) {
-      console.error(`${FILE} differs from the route table and menus: run node tooling/lint/deep-entries.mjs`);
+      console.error(`${FILE} differs from the app's rooms: run node tooling/lint/deep-entries.mjs`);
       process.exit(1);
     }
   } else writeFileSync(FILE, `${JSON.stringify({ entries: now }, null, 2)}\n`);

@@ -1,7 +1,7 @@
 /** Prices that lie close together: how far one is from now, and in which order their labels stand. */
 import { abs, cmp, div, isZero, sub } from './dec.ts';
 import { percent, price } from './format.ts';
-import type { Dec } from '../plug.ts';
+import type { Dec, Order } from '../plug.ts';
 
 /** Nearer than this a share in tenths reads "0.0%" for every one of them. */
 const CLOSE: Dec = '0.001';
@@ -18,3 +18,35 @@ export function farTold(now: Dec, to: Dec, step: Dec): string | null {
 }
 /** The highest price stands highest, also where several of them share a pixel. */
 export const highestFirst = <T extends { v: number }>(all: readonly T[]): T[] => [...all].sort((a, b) => b.v - a.v);
+/** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
+export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
+  [...all].sort((a, b) => cmp(b.price ?? b.trigger ?? '-1', a.price ?? a.trigger ?? '-1'));
+/** A line on a chart with its name: `at` is where it stands, in pixels from above. */
+export interface Named {
+  at: number;
+  kind: string;
+  word: string;
+}
+/**
+ * Which line carries a name, by its place in the list, for lines that already stand in the order of their prices. Orders of one side that are nearer to
+ * each other than a name is `tall` share one, "3 sells", at the line in their middle: each still has its own price at the right. Fewer than `from` of
+ * them keep their own, where there is room for that.
+ */
+export function namesOf(lines: readonly Named[], tall: number, from = 2): Map<number, string> {
+  const out = new Map<number, string>();
+  let run: number[] = [];
+  const say = (): void => {
+    const mid = run[Math.floor((run.length - 1) / 2)];
+    if (mid !== undefined && run.length >= from) out.set(mid, `${run.length} ${lines[mid]!.kind}s`);
+    else for (const i of run) out.set(i, lines[i]!.word);
+    run = [];
+  };
+  lines.forEach((q, i) => {
+    if (!q.word) return;
+    const was = lines[run.at(-1) ?? -1];
+    if (!was || was.kind !== q.kind || !['buy', 'sell'].includes(q.kind) || Math.abs(q.at - was.at) >= tall) say();
+    run.push(i);
+  });
+  say();
+  return out;
+}

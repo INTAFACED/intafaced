@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
+import { RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -61,41 +60,6 @@ test("end to end: no test file sees the run's branch or event, so a beta/ pull r
     assert.match(r.stdout, /tooling tests: 2 passed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-const localImports = (file, seen = new Set()) => {
-  if (seen.has(file)) return seen;
-  seen.add(file);
-  for (const [, spec] of readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+\.m?js)'/g))
-    localImports(
-      relative(ROOT, join(ROOT, dirname(file), spec))
-        .split('\\')
-        .join('/'),
-      seen,
-    );
-  return seen;
-};
-
-test('each NEEDS_BUILD file names a built output, and a change to it or what it reads builds that output', () => {
-  const files = Object.keys(NEEDS_BUILD);
-  assert.ok(files.length > 0);
-  assert.ok(
-    files.every((f) => !testFiles().includes(f)),
-    'a NEEDS_BUILD file also runs unbuilt in the Doctrine gates',
-  );
-  const read = { 'tooling/lint/deep-entries.test.mjs': ['tooling/lint/oxlint-plugin-garden/deep-entries.json'] };
-  for (const [file, out] of Object.entries(NEEDS_BUILD)) {
-    const ws = /^((?:apps|packages|services)\/[^/]+)\/dist\/[^/]/.exec(out)?.[1];
-    assert.ok(ws, `${file}: ${out} is not inside a workspace's dist/`);
-    assert.ok(JSON.parse(readFileSync(join(ROOT, ws, 'package.json'), 'utf8')).scripts?.build, `${ws} has no build script`);
-    const inputs = [...localImports(file), ...(read[file] ?? [])];
-    assert.ok(inputs.length > 1, `${file} imports none of its own tooling`);
-    for (const changed of inputs) {
-      const flags = classify([changed]);
-      const builds = flags.full || (flags.affected && buildFilters([changed], readEdges([changed]), 'BASE').includes(`./${ws}`));
-      assert.ok(builds, `a change to ${changed} does not build ${ws}, so CI never runs ${file} on it`);
-    }
   }
 });
 

@@ -28,6 +28,8 @@ const LOST_MOST = 5;
 const PAST_MS = 2_500;
 const PAST_EVERY_MS = 1_000;
 const PAST_MOST = 20;
+/** Public history waits behind active accounts. Keep the same request cap but cover the next minute of the exchange's queue. */
+const PAST_LATER_MS = 5_000;
 /** Hyperliquid was silent, or very many people read at once: asked again by itself, because they have pressed for the last time. */
 const AGAIN_MS = 2_500;
 const AGAIN_MOST = 4;
@@ -102,7 +104,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   /** While many people read, the past waits behind their accounts. */
   async function past(of: Kept, at: number): Promise<void> {
     for (let asked = 0; asked < PAST_MOST; asked++) {
-      await pause(PAST_EVERY_MS);
+      await pause(asked < 6 ? PAST_EVERY_MS : PAST_LATER_MS);
       if (at !== turn) return;
       const answer = await api().call(ACCOUNT_LOOK_READ, { visitor: of.visitor });
       if (at !== turn) return;

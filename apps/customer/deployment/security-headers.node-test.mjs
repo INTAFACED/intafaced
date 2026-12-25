@@ -5,14 +5,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installSnippets, lookSecurityHeaders, renderSecurityHeaders, signingSecurityHeaders } from './render-security-headers.mjs';
+import { installSnippets, lookSecurityHeaders, renderSecurityHeaders } from './render-security-headers.mjs';
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
 const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
-const SIGN = '/etc/nginx/snippets/security-headers-sign.conf';
 const LOOK = '/etc/nginx/snippets/security-headers-look.conf';
 
 function locations(source) {
@@ -42,18 +41,13 @@ test('every nginx location that sets add_header includes a security-headers snip
     assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(included)].sort(), [API, FULL, SIGN, LOOK].sort(), 'only the four shipped snippets are included');
+  assert.deepEqual([...new Set(included)].sort(), [API, FULL, LOOK].sort(), 'only the three shipped snippets are included');
 });
 
-test('the signing host serves the signing page alone, and the page can send nothing', () => {
+test('the app never answers under the name the signing page had', () => {
   const sign = conf.slice(conf.indexOf('server_name ~^sign\\.;'));
-  assert.ok(sign.includes(`include ${SIGN};`), 'the signing host has its own headers');
-  assert.doesNotMatch(sign, /proxy_pass|index\.html|\badd_header\b/);
-  assert.match(conf.slice(0, conf.indexOf('server_name ~^sign')), /location = \/sign\.html \{ return 404; \}/);
-  const csp = signingSecurityHeaders()['Content-Security-Policy'];
-  for (const part of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'none'"])
-    assert.ok(csp.includes(part), part);
-  assert.doesNotMatch(csp, /https?:|unsafe-eval|\*/);
+  assert.match(sign, /return 404;/);
+  assert.doesNotMatch(sign, /\blocation\b|\broot\b|proxy_pass|try_files/);
 });
 
 test('/walk-away has its own headers, and no other name leads to the page', () => {
@@ -95,7 +89,7 @@ test('/walk-away may reach the exchange at one address and nothing of ours, and 
   for (const one of rest) assert.match(one, /^[a-z-]+=\(\)$/);
 
   const others = readdirSync(customer).filter((name) => /^security-headers.*\.(?:conf|template)$/.test(name) && !name.includes('-look.'));
-  assert.deepEqual(others.sort(), ['security-headers-api.conf', 'security-headers-sign.conf', 'security-headers.conf.template']);
+  assert.deepEqual(others.sort(), ['security-headers-api.conf', 'security-headers.conf.template']);
   for (const name of others) assert.doesNotMatch(read(name), /hyperliquid/i, name);
   assert.doesNotMatch(renderSecurityHeaders(), /hyperliquid/i);
 });
