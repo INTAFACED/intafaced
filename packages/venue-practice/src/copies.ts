@@ -10,6 +10,7 @@ import type {
   AccountFound,
   AccountReadFailure,
   AccountReading,
+  AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
 import { besideOf, historyOf, type CopySource } from './copy.js';
@@ -37,6 +38,8 @@ export interface CopiesDeps {
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
   readonly forget: (no: number) => void;
+  readonly chart: (no: number) => readonly AccountWorthThen[] | undefined;
+  readonly keepChart: (no: number, points: readonly AccountWorthThen[]) => void;
   /** Reads what happened there before, for the copy that may follow. It ends when that is there, or didn't come. */
   readonly past: (no: number, source: CopySource, record: Promise<RealRecord>) => Promise<void>;
   /** The address behind a borrowed book, or null when it is gone. */
@@ -108,7 +111,9 @@ export class AccountCopies {
   view(owner: string, refused: AccountCopyRefusal | null = null): UserVenueAccountCopy {
     const { no, traded, copy } = this.deps.standing(owner);
     const job = this.jobOf(owner);
-    return { reading: job && this.readingOf(job), stands: String(no), traded, copy, refused: refused ?? job?.refused ?? null };
+    const reading = job && this.readingOf(job);
+    const chart = copy?.address === null && !reading ? this.deps.chart(no) : undefined;
+    return { reading, stands: String(no), traded, copy, refused: refused ?? job?.refused ?? null, ...(chart && { chart }) };
   }
 
   private jobOf(owner: string): Job | null {
@@ -141,7 +146,7 @@ export class AccountCopies {
     const { id, state, failure, byKey, others, found, source } = job;
     const ahead = Math.max(0, this.waiting().indexOf(job));
     if (job.book !== null) {
-      // Only this reading gets the public line. The copy keeps neither it nor the source.
+      // The public line has time and worth only, never the source or activity.
       const history = source?.record?.points.length ? historyOf(source.record) : null;
       return {
         id,
@@ -247,7 +252,17 @@ export class AccountCopies {
     const standing = this.deps.standing(job.owner);
     if (!job.source || standing.copy?.reading === job.id) return;
     job.refused = standing.traded && over !== String(standing.no) ? 'has_traded' : standing.moving ? 'money_on_its_way' : null;
-    if (!job.refused) this.deps.take(standing, job.source, job.id);
+    if (!job.refused) {
+      this.deps.take(standing, job.source, job.id);
+      this.keepChart(job);
+    }
+  }
+
+  /** Either the record or the copy can arrive first. Never attach a late record to a replacement or a forgotten copy. */
+  private keepChart(job: Job): void {
+    if (job.visitor || job.book === null || !job.source?.record || this.jobs.get(job.owner) !== job) return;
+    const { no, copy } = this.deps.standing(job.owner);
+    if (copy?.reading === job.id) this.deps.keepChart(no, historyOf(job.source.record));
   }
 
   private next(): void {
@@ -328,7 +343,10 @@ export class AccountCopies {
     const record = this.reads.record(address);
     const asked = Promise.allSettled([
       this.reads.volume(address).then((volume) => later({ volume })),
-      record.then((record) => later({ record })),
+      record.then((record) => {
+        later({ record });
+        this.keepChart(job);
+      }),
       this.reads.others(address).then((others) => (job.others = others)),
       this.deps.past(this.deps.standing(job.owner).no, job.source, record),
     ]);

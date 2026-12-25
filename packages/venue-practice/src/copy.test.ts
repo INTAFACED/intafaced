@@ -699,6 +699,17 @@ describe('a visitor sees an account and gets none', () => {
     const told = JSON.stringify(encodeVenueWire([one, visitor, now]));
     expect(told).not.toContain(PUBLIC.slice(2));
     expect(told).not.toContain(OTHER.slice(2));
+
+    // The public reading expires. Only the chart, with no address or trades, belongs to this copy on another device.
+    w.now += 16 * 60_000;
+    w.restart();
+    const back = await view(w, who);
+    expect(back.reading).toBeNull();
+    expect(back.chart).toEqual(points.map(({ atMs, worth }) => ({ at: new Date(atMs), worth })));
+    expect(back.copy).toEqual(now.copy);
+    expect((await view(w, person('another'))).chart).toBeUndefined();
+    await w.venue.undoCopy(who.account, { stands: back.stands, evenTraded: true });
+    expect((await view(w, who)).chart).toBeUndefined();
   });
 
   it('they stand behind everybody who has an account here, two at once, and a crowd of them is told to wait', async () => {

@@ -189,6 +189,8 @@ export interface UserVenueAccountCopy {
   readonly traded: boolean;
   /** What the account that stands here now is a copy of. */
   readonly copy: AccountCopyMade | null;
+  /** Public time and worth only, for the active borrowed copy after its reading expires. */
+  readonly chart?: readonly AccountWorthThen[];
   /** Why the reading isn't copied, or the copy that was asked for not made or not taken back. */
   readonly refused: AccountCopyRefusal | null;
 }
