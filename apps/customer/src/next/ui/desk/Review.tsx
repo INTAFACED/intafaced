@@ -865,7 +865,8 @@ function Receipt({
         })[0]
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
-  if (d.do === 'close all' && out.parts?.length) return <Cleared out={out} flat={!!flat} since={since} close={close} />;
+  if (d.do === 'close all' && out.parts?.length)
+    return <Cleared out={out} flat={!!flat} partial={!!d.share && cmp(d.share, '1') < 0} since={since} close={close} />;
   return (
     <div className="receipt" role="status">
       {plain && !coinStop && <Leaves close={close} />}
@@ -1030,11 +1031,13 @@ const NOTRADES: NonNullable<Plug['trades']> = none;
 function Cleared({
   out,
   flat,
+  partial,
   since,
   close,
 }: {
   out: Extract<Outcome, { result: 'accepted' }>;
   flat: boolean;
+  partial: boolean;
   since: number;
   close: () => void;
 }) {
@@ -1066,16 +1069,23 @@ function Cleared({
       <p className={open.length ? 'warn' : ''}>
         {open.length
           ? open.length + (open.length === 1 ? ' close' : ' closes') + ' to check'
-          : flat
+          : flat && !partial
             ? 'No open positions or orders'
-            : parts.length + (parts.length === 1 ? ' position closed' : ' positions closed')}
+            : parts.length +
+              (parts.length === 1
+                ? partial
+                  ? ' position reduced'
+                  : ' position closed'
+                : partial
+                  ? ' positions reduced'
+                  : ' positions closed')}
       </p>
       <div className="facts">
         {[...open, ...parts.filter((r) => r.state === 'done')].map((r) => {
           const pos = positions?.find((x) => x.market === r.market);
           return r.state === 'done' ? (
             <Pair key={r.market} name={<>{r.words.replace(/ closed$/, '')}</>}>
-              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : 'Closed'}
+              {r.result != null ? <b className={tone(r.result)}>{cash(r.result, true)}</b> : partial ? 'Reduced' : 'Closed'}
             </Pair>
           ) : (
             <div key={r.market}>

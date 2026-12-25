@@ -82,7 +82,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         d.share && cmp(d.share, '1') < 0
           ? cmp(d.share, '0.5') === 0
             ? 'half of '
-            : `${percent(d.share, { plus: false, places: 0 })} of `
+            : `${percent(d.share, { plus: false, places: cmp(d.share, '0.99') > 0 ? 1 : 0 })} of `
           : '';
       return {
         title: d.only

@@ -176,12 +176,15 @@ describe('close everything', () => {
     const answer = await running(tab.send(made));
     expect(words(answer)).toBe('done: BTC long 0.2 closed | done: ETH short 1 closed');
     // Half of each position stays open, and their stops stay armed on the exchange.
-    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '1']);
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
     expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '48000' } }]);
     expect(x.resting(ETH)).toMatchObject([{ trigger: { price: '3200' } }]);
     // Sending the same reviewed object twice never closes a second half.
     expect(await running(tab.send(made))).toEqual(answer);
-    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '1']);
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.2', '-1']);
+    // A share just under 1 floors strictly below the whole position and never closes 100% while promising stops stay.
+    const almostAll = await reviewed(tab, { do: 'close all', only: [BTC], share: '0.999999999999999999' });
+    expect(almostAll.preview.closes).toEqual([{ market: BTC, size: '0.1999', brings: expect.any(String) }]);
   });
 });
 
