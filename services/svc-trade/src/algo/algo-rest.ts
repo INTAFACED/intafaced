@@ -5,7 +5,7 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { invalidOrder, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { TradeError } from '../spot/types.js';
-import { DeskError } from '../desk/errors.js';
+import { DeskError } from './desk-error.js';
 import { SpotConditionalError } from '../venue/spot-conditionals.js';
 import { UserVenueDoorError } from '../venue/user-venue-door.js';
 import { venueRefusalReply } from '../venue/user-venue-rest.js';

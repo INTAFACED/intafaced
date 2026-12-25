@@ -20,8 +20,7 @@ import {
   type PrivateRestDeps,
 } from './private-rest.js';
 import { parseFeeScheduleJson } from './spot/fee-schedule.js';
-import { TradeError } from './spot/types.js';
-import type { PlaceOrderInput } from './spot/paper-option-orders.js';
+import { TradeError, type PlaceOrderInput } from './spot/types.js';
 import { fakeMarket } from './public-rest.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {

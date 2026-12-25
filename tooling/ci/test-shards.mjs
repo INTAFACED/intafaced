@@ -24,7 +24,6 @@ export const NO_SERVICES = new Set([
   '@intafaced/contracts',
   '@intafaced/customer',
   '@intafaced/exchange-contract',
-  '@intafaced/greeks-adapter',
   '@intafaced/i18n',
   '@intafaced/invitation',
   '@intafaced/ledger-client',

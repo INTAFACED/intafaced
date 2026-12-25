@@ -1,6 +1,5 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
-import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
 import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
@@ -14,13 +13,9 @@ import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { loadBotVerificationPolicy } from './algo/bots-verification.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
-import { createApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
-import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
-import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
-import { parsePaperOptionTestMarks, parsePaperOptionsStartBalance } from './spot/paper-options.js';
 import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
 import { readOrderLinks } from './spot/order-links.js';
@@ -39,9 +34,7 @@ import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
-import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
-import { registerSignalIntake } from './signals/intake-rest.js';
-import { createLiveTierClient } from './signals/live-tier.js';
+import { createLiveTierClient } from './recurring/live-tier.js';
 import { PlatformPauseDesk, sameSymbol } from './controls/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
@@ -57,10 +50,6 @@ import {
   venueBalances,
 } from './support/venue-reads.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
-import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
-import { riskPass } from './controls/risk-pass.js';
-import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
-import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
@@ -72,7 +61,7 @@ import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
-import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
+import { parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
 import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
@@ -112,7 +101,7 @@ import { VenueAlgoOrders } from './venue/venue-algo.js';
 import { SqlVenueAlgoStore } from './venue/venue-algo-store.js';
 import { routingReport } from './venue/routing-report.js';
 import { wireBuilderFees } from './builder-fee/wire.js';
-import { VenueRefusalError, isTestVenue } from '@intafaced/venue-contracts';
+import { isTestVenue } from '@intafaced/venue-contracts';
 import {
   parseDataTerms,
   parseDeveloperHosts,
@@ -223,16 +212,10 @@ const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
 });
-const optionsTestQuotes = parseOptionTestQuotes(env.TRADE_OPTIONS_TEST_QUOTES, process.env.APP_ENV);
 const trade = new TradeService(sql, {
   accountAdmission: tradingControls,
   marketLifecycle,
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
-  optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
-  optionsTestQuotes,
-  optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
-  paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
-  paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
   bus,
   feeSchedule,
@@ -621,42 +604,6 @@ const recurringBuys = userVenue
       now: () => new Date(),
     })
   : null;
-const signalLiveTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const signalDesk = new SignalDesk({
-  sql,
-  now: () => new Date(),
-  venueMarkets: async () => (userVenue ? (await userVenue.markets()).value.map((m) => m.symbol) : null),
-  liveTier: (userId) => signalLiveTier.tierOf(userId),
-  admitStart: (principal, businessId, payload) =>
-    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
-  admitAlert: (principal, businessId, payload, webhookId) =>
-    tradingControls.admitStanding(
-      principal.userId,
-      webhookId,
-      riskPass('order.place', 'not_an_order_on_our_book'),
-      businessId,
-      payload,
-      'svc-trade',
-    ),
-  prepareOrder: async (principal, input) => {
-    if (!userVenue) return { ok: false, code: 'trade.user_venue_off' };
-    try {
-      const answer = await userVenue.prepare(
-        principal,
-        { owner: input.owner, signer: { role: 'owner', address: input.owner }, intent: input.intent },
-        { ownWorstPrice: true },
-      );
-      return { ok: true, actionKey: answer.actionKey, venueClientOrderId: answer.prepared.venueClientOrderId ?? null };
-    } catch (err) {
-      if (err instanceof UserVenueDoorError) return { ok: false, code: err.code };
-      if (err instanceof VenueRefusalError) return { ok: false, code: `venue.${err.refusal.code}` };
-      throw err;
-    }
-  },
-  maxAlertAgeSeconds: parseSignalMaxAge(env.TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS),
-  webhookDays: parseSignalWebhookDays(env.TRADE_SIGNAL_WEBHOOK_DAYS),
-});
-registerSignalIntake(app, signalDesk);
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const ownAgentsDoor: OwnAgentsDoor | null =
   userVenue && ownAgentTrading && ownAgentRebalance
@@ -713,7 +660,6 @@ export const appRouter = createTradeRouter(
   platformPauses,
   builderFees,
   { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
-  signalDesk,
   agentDesk,
   quantHalts,
   recurringBuys,
@@ -746,7 +692,6 @@ export const appRouter = createTradeRouter(
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
     headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
-    optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,
@@ -872,19 +817,6 @@ registerPublicRest(app, {
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
   ...(userVenue ? { venueSpotMarkets: async () => (await userVenue.markets()).value } : {}),
 });
-registerGreeksWhatIfRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-});
-registerDeltaHedgeRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  target: env.TRADE_DELTA_HEDGE_TARGET,
-  range: env.TRADE_DELTA_HEDGE_RANGE,
-  instrument: env.TRADE_DELTA_HEDGE_INSTRUMENT,
-});
 registerQuantLiveDeployRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
@@ -900,13 +832,6 @@ registerFeeTierRest(app, {
   bootSchedule: feeSchedule,
   snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
 });
-setInterval(() => {
-  trade
-    .settlePaperOptions(new Date())
-    .catch((err: unknown) =>
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.paper_options.settle_failed', message: String(err) })}\n`),
-    );
-}, 60_000).unref();
 setInterval(() => {
   endExpiredPasses(sql, new Date()).catch((err: unknown) =>
     process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),
@@ -945,19 +870,9 @@ registerTestAgeDoor(app, {
   },
   installRawBody: false,
 });
-registerOutcomesRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  installRawBody: false,
-  catalogue: memoryOutcomeCatalogue([]),
-});
 registerPrivateRest(app, {
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
-  apiKeyRotation: createApiKeyRotationClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
   serviceName: env.SERVICE_NAME,
@@ -1008,15 +923,6 @@ registerPrivateRest(app, {
   findClientOrder: (principal, input) => trade.findClientOrder(principal, input),
   placeOrder: (principal, input) => trade.placeOrder(principal, input),
   cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
-});
-registerPaperOptionPreviewRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  refusals: (market, order) => trade.paperOrders.refusals(market, order),
-  feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
-  feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
 });
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

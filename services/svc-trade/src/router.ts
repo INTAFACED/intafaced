@@ -2,8 +2,6 @@ import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedur
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
 import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
-import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
-import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
 import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
@@ -65,22 +63,15 @@ import {
   OrderHistoryLimitUnsetError,
   type TradeService,
 } from './spot/trade-service.js';
-import './desk/answers.js';
-import { signalsRouter } from './signals/router.js';
-import type { SignalDesk } from './signals/signal-desk.js';
 import type { PlatformPauseDesk } from './controls/platform-pauses.js';
 import { TradeOpsError } from './admin/common.js';
 import { isPremarket } from './futures/premarket.js';
-import { describeOptionsPolicy } from './spot/options-policy.js';
-import { deskTrpcError } from './desk/errors.js';
-import { optionsDeskProcedures } from './desk/procedures.js';
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
 import { tradeOpsAdminRouter } from './admin/router.js';
 import { ownVenueActivityRouter, type OwnVenueActivityDeps } from './venue/own-activity-router.js';
 import type { TradeOpsAdmin } from './admin/service.js';
 import { decimal } from '@intafaced/contracts/trade-call-schemas';
-import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 const marketOutput = z.object({
@@ -134,8 +125,6 @@ function presentMarket(market: Market) {
 }
 
 function toTrpcError(err: unknown): TRPCError {
-  const desk = deskTrpcError(err);
-  if (desk) return desk;
   if (err instanceof StepUpCheckError) {
     const code = err.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
     return new TRPCError({ code, message: err.message, cause: err });
@@ -214,7 +203,6 @@ function toTrpcError(err: unknown): TRPCError {
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly headlines: HeadlinesReader;
-  readonly optionsVolume: OptionsVolumeReader;
   readonly dayLines: DayLinesReader;
 }
 
@@ -231,7 +219,6 @@ export function createTradeRouter(
   platformPauses?: PlatformPauseDesk,
   builderFees?: BuilderFeeReconReader,
   venueActivity?: OwnVenueActivityDeps,
-  signals?: SignalDesk,
   agentDesk?: AgentDesk | null,
   quantHalts?: StrategyHaltDesk | null,
   recurring?: RecurringBuys | null,
@@ -299,7 +286,6 @@ export function createTradeRouter(
       ),
     }),
     venue: ownVenueActivityRouter(venueActivity),
-    signals: signalsRouter(signals),
     bots: router({ recurring: recurringRouter(recurring) }),
     autoTopUp: autoTopUpRouter(autoTopUp),
     riskAlerts: riskAlertsRouter(riskAlerts),
@@ -341,11 +327,6 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
         tradeRefusal,
       ),
-      optionsVolume: mountRecord(
-        TRADE_OPTIONS_DAY_VOLUME,
-        ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
-        tradeRefusal,
-      ),
       dayLines: mountRecord(
         TRADE_DAY_LINES,
         ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every, input?.compact ? { compact: true } : undefined),
@@ -360,11 +341,6 @@ export function createTradeRouter(
     }),
 
     ...ownBookDoors,
-
-    options: router({
-      policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),
-      ...optionsDeskProcedures(trade),
-    }),
 
     copy: router({
       ops: router({

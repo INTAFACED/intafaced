@@ -233,5 +233,5 @@ test('workspace invariant: every single-pass typecheck script provably covers bo
       }
     }
   }
-  assert.ok(singlePassCount >= 21, `expected at least 21 single-pass packages, saw ${singlePassCount}`);
+  assert.ok(singlePassCount >= 20, `expected at least 20 single-pass packages, saw ${singlePassCount}`);
 });
