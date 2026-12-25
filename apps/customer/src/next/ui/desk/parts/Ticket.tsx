@@ -162,11 +162,32 @@ function OrderTicket({ m }: { m: Market }) {
   // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
   const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
-  // The ticket is a new object at every draw; these are the parts of it the chart is told.
+  // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   const { draft, issue: wrong, stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo } = t;
+  const linkKey =
+    draft?.do === 'open' && v && !wrong
+      ? JSON.stringify([
+          draft,
+          v.size,
+          v.price,
+          v.worst,
+          v.ifStop,
+          v.ifTarget,
+          v.ownIfStop,
+          v.ownIfTarget,
+          v.aheadIfStop,
+          v.aheadIfTarget,
+          v.exits,
+          v.liquidation,
+          v.effect,
+        ])
+      : '';
+  const lastLink = useRef<string | null>(null);
   useEffect(() => {
+    if (linkKey === lastLink.current) return;
+    lastLink.current = linkKey;
     link.update(
-      draft?.do === 'open' && v && !wrong
+      linkKey && draft?.do === 'open' && v && !wrong
         ? {
             draft,
             preview: v,
@@ -182,8 +203,14 @@ function OrderTicket({ m }: { m: Market }) {
           }
         : null,
     );
-  }, [link, v, draft, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo]);
-  useEffect(() => () => link.update(null), [link]);
+  }, [link, linkKey, v, draft, wrong, moveStop, enableTarget, targetTo, kindTo, limitTo]);
+  useEffect(
+    () => () => {
+      lastLink.current = null;
+      link.update(null);
+    },
+    [link],
+  );
   const byRisk = !selected && t.unit === 'risk';
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted } = useShell(),

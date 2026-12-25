@@ -27,8 +27,8 @@ const FOOT = 22,
   NEAR = 0.012;
 const name = (a: Asset): string => (a.name && a.name.length < 12 ? a.name : a.symbol);
 
-/** Where each drop lies: at its true place, moved aside only as far as its neighbours need. The names go to the most unusual, as long as there is room. */
-function lay(dots: readonly Dot[], w: number, h: number, on: string | null) {
+/** Where each drop lies: at its true place, moved aside only as far as its neighbours need. Independent of `on` so selecting a coin never re-runs physics. */
+function pack(dots: readonly Dot[], w: number, h: number) {
   const cx = w / 2,
     half = cx - SIDE - 16,
     base = h - FOOT,
@@ -77,6 +77,17 @@ function lay(dots: readonly Dot[], w: number, h: number, on: string | null) {
     }
   }
   const levels = [1, 2, 4, 8].filter((t) => t < top * 0.94).map((t) => ({ t, y: Y(t) })),
+    ticks = [0.01, 0.03, 0.1, 0.3].filter((v) => v < far * 0.97),
+    sides = ticks.flatMap((v) => [
+      { v: -v, x: X(-v) },
+      { v, x: X(v) },
+    ]);
+  return { all, base, cx, levels, sides };
+}
+
+/** Places labels for the most unusual and selected drops without re-running circle packing. */
+function label(packed: ReturnType<typeof pack>, w: number, on: string | null) {
+  const { all, base, cx, levels, sides } = packed,
     boxes: [number, number, number, number][] = levels.map((l) => [14, l.y - 17, 104, l.y + 1]),
     out: Laid[] = all.map((p) => ({ d: p.d, x: p.x, y: p.y, r: p.r, say: null }));
   const free = (b: [number, number, number, number], own: Laid): boolean =>
@@ -109,17 +120,7 @@ function lay(dots: readonly Dot[], w: number, h: number, on: string | null) {
       boxes.push(s[0]);
     }
   }
-  const ticks = [0.01, 0.03, 0.1, 0.3].filter((v) => v < far * 0.97);
-  return {
-    drops: out,
-    base,
-    cx,
-    sides: ticks.flatMap((v) => [
-      { v: -v, x: X(-v) },
-      { v, x: X(v) },
-    ]),
-    levels,
-  };
+  return { drops: out, base, cx, sides, levels };
 }
 
 export const Field = memo(function Field({
@@ -138,7 +139,8 @@ export const Field = memo(function Field({
   paths: Paths | null;
 }): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>(),
-    all = useMemo(() => (w > 60 && h > 60 && dots.length ? lay(dots, w, h, on) : null), [dots, w, h, on]),
+    packed = useMemo(() => (w > 60 && h > 60 && dots.length ? pack(dots, w, h) : null), [dots, w, h]),
+    all = useMemo(() => (packed ? label(packed, w, on) : null), [packed, w, on]),
     seen = all?.drops.find((l) => l.d.a.id === over),
     [mine, touch] = useState(false);
   return (

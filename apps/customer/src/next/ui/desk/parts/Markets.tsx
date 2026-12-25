@@ -1,7 +1,7 @@
 import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
@@ -60,8 +60,16 @@ export function Strip({ m }: { m: Market }) {
     ['24h volume', <span data-open>{compact(q?.volume24h)}</span>],
     ['Open interest', <span data-open>{compact(q?.openInterest)}</span>],
   ] as const;
+  const strip = useRef<HTMLElement>(null),
+    hasAsOf = feed.is === 'old' && !quiet;
+  useLayoutEffect(() => {
+    const root = strip.current?.closest('.summit');
+    if (!root) return;
+    root.toggleAttribute('data-as-of', hasAsOf);
+    return () => root.removeAttribute('data-as-of');
+  }, [hasAsOf]);
   return (
-    <section className="strip panel">
+    <section ref={strip} className="strip panel">
       <Named more={false} />
       <button onClick={() => popup('search')}>
         <b>{called(m.id)}</b>
@@ -70,7 +78,7 @@ export function Strip({ m }: { m: Market }) {
       <strong title={q ? (q.last ? 'Last trade' : 'Mark price') : undefined}>
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
-      {feed.is === 'old' && !quiet && <small className="warn asOf">{told.say}</small>}
+      {hasAsOf && <small className="warn asOf">{told.say}</small>}
       {q &&
         info.map(([label, value], i) =>
           i === 3 ? (

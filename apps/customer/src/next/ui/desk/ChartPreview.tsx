@@ -38,11 +38,19 @@ export function ChartPreview({ market }: { market?: Market }) {
         panel!.style.width = panel!.style.left = panel!.style.top = '';
       }
       const host = chart.closest<HTMLElement>('[data-box]')!.dataset.box;
-      preview.set(host && market ? { host, market } : null);
+      if (!host || !market) {
+        clearTimeout(delay);
+        preview.set(null);
+      } else {
+        clearTimeout(delay);
+        delay = window.setTimeout(() => preview.set({ host, market }), 120);
+      }
     }
+    let delay: number | undefined;
     place();
     window.addEventListener('resize', place);
     return () => {
+      clearTimeout(delay);
       window.removeEventListener('resize', place);
       preview.set(null);
     };
