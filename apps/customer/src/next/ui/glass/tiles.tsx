@@ -146,14 +146,14 @@ export function Tiles({
         .join(),
     ),
     wl = usePart(plug.watchlist, () => 1),
-    ready = 'value' in b && 'value' in al && 'value' in wl && !!paths,
+    ready = 'value' in b && 'value' in al && 'value' in wl,
     now = useNow(60_000),
     [late, waited] = useState(false),
-    can = ready || late,
+    can = ready || (late && (b.is !== 'loading' || listed > 0)),
     key = `${n}|${begins}|${ready}|${[...mine].sort().join()}|${'value' in al ? al.value : ''}`;
-  // The reasons come a moment after the prices. Until then the glass stands there empty: a tile that comes and goes is worse than one that waits.
+  // Don't hold Home tiles blank for 2.5 s waiting on slow alerts or the 1.2 MB day-lines payload; sparklines fill in as soon as `paths` arrives.
   useEffect(() => {
-    const t = setTimeout(() => waited(true), 2500);
+    const t = setTimeout(() => waited(true), 250);
     return () => clearTimeout(t);
   }, []);
   // While there are too few of them, every market that comes in may be one more.

@@ -497,8 +497,9 @@ const LOOKED = 5 * 60_000;
  * The last 24 hours by their two ends, and the moment at which they last looked: what each coin cost then is in the exchange's own day and in that
  * visit, so nothing has to be read for each coin. Null: a price it needs is in neither, and only the whole line can tell.
  */
-const ends = perKey((of) =>
-  derive((get): Answer<Past | null> => {
+const ends = perKey((of) => {
+  const way: WayKept = {};
+  return derive((get): Answer<Past | null> => {
     const on = get(ground(`1D ${of}`));
     if (!has(on)) return on;
     const { time, lists, records, trades, of: counted, in: all } = on.value;
@@ -530,23 +531,26 @@ const ends = perKey((of) =>
       const [mark, change] = [dec(one?.mark), dec(one?.change24h)];
       return mark === null || change === null || change <= -ONE ? null : ratio(mark, add(ONE, change));
     };
-    const past = pastOf({
-      ...all,
-      made: made.filter((one) => one === start || one.at === start.at || one === nearest),
-      known: atExchange(counted) ? [] : reaches(get, lists, time),
-      price: (asset, at) =>
-        at === start.at
-          ? Math.abs(at - from) <= HOLE['1D']
-            ? dayAgo(asset)
-            : null
-          : looked && Math.abs(at - looked.at) <= LOOKED
-            ? seenPrice(looked, asset)
-            : null,
-      paid,
-    });
+    const past = pastOf(
+      {
+        ...all,
+        made: made.filter((one) => one === start || one.at === start.at || one === nearest),
+        known: atExchange(counted) ? [] : reaches(get, lists, time),
+        price: (asset, at) =>
+          at === start.at
+            ? Math.abs(at - from) <= HOLE['1D']
+              ? dayAgo(asset)
+              : null
+            : looked && Math.abs(at - looked.at) <= LOOKED
+              ? seenPrice(looked, asset)
+              : null,
+        paid,
+      },
+      way,
+    );
     return { ...on, value: 'why' in past || past.moments[0]!.t !== start.at ? null : past };
-  }),
-);
+  });
+});
 const partOf = <T>(work: (past: Past, range: Range) => T) =>
   perKey((key) =>
     live<T>(whichOne, (get) => {
