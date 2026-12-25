@@ -137,7 +137,7 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
   const fee = feeOf(one, price, only);
   if (fee === null) return null;
   const parts = { ...NOTHING, trading: one.closed, funding: one.funding, fees: -fee };
-  if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap') return parts;
+  if (one.kind === 'spot' || one.kind === 'perp' || one.kind === 'funding' || one.kind === 'swap' || one.kind === 'gas') return parts;
   let put = fee;
   for (const leg of here) {
     const value = worth(leg);
@@ -158,15 +158,17 @@ export const readable = ({ moved, dark }: { readonly moved: readonly Moved[]; re
     return places.some((coins) => coins === null || coins?.includes(leg.asset) === true);
   };
   if (by.size === 0) return moved;
-  const dimmed = (one: Moved) => one.legs.some((leg) => hidden(one, leg));
+  const dimmed = (one: Moved) => one.legs.some((leg) => !leg.gas && hidden(one, leg));
   // Each side of a swap is a line of its own, in one transaction. With one side out of sight the other came in or went out: nobody made or lost it.
   const halves = new Set(moved.flatMap((one) => (one.kind === 'swap' && dimmed(one) && one.proof ? [one.proof.value] : [])));
   return moved.map((one) => {
-    const legs = dimmed(one) ? one.legs.filter((leg) => !hidden(one, leg)) : one.legs;
-    const [left] = legs;
+    const legs = one.legs.some((leg) => hidden(one, leg)) ? one.legs.filter((leg) => !hidden(one, leg)) : one.legs;
+    // a cost nobody saw leave is no cost of what can be read
+    const fee = one.fee?.gas && hidden(one, one.fee) ? null : one.fee;
+    const left = legs.find((leg) => !leg.gas);
     if (one.kind === 'swap' && left && one.proof && halves.has(one.proof.value))
-      return { ...one, legs, kind: left.amount > ZERO ? ('in' as const) : ('out' as const) };
-    return legs === one.legs ? one : { ...one, legs };
+      return { ...one, legs, fee, kind: left.amount > ZERO ? ('in' as const) : ('out' as const) };
+    return legs === one.legs ? one : { ...one, legs, fee };
   });
 };
 
@@ -176,9 +178,13 @@ const nameOf = ({ where, asset }: Pick<Leg, 'where' | 'asset'>) => `${where} ${a
  * then isn't known takes what the others leave. Null: there are two of those.
  */
 function putInto(one: Moved, parts: Parts, price: PastIn['price'], only?: PastIn['only']): (readonly [Leg, Scaled])[] | null {
-  const here = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
+  // what the network took is out of its own coin, whatever else the transaction moved
+  const isGas = (leg: Leg) => leg.gas === true && !isDollar(leg.asset);
+  const every = only ? one.legs.filter((leg) => only.includes(leg.where)) : one.legs;
+  const here = every.filter((leg) => !isGas(leg));
+  const gas = every.filter(isGas).map((leg) => [leg, worthAt(leg, one.at, price) ?? ZERO] as const);
   const dollars = sumOf(here.filter((leg) => isDollar(leg.asset)).map((leg) => leg.amount));
-  const all = sumOf([parts.deposits, parts.withdrawals, parts.apart, parts.fees]);
+  const all = sub(sumOf([parts.deposits, parts.withdrawals, parts.apart, parts.fees]), sumOf(gas.map(([, value]) => value)));
   const coins = here.filter((leg) => !isDollar(leg.asset));
   const each = coins.map((leg) => worthAt(leg, one.at, (asset, at) => (asset === one.each?.asset ? one.each.price : price(asset, at))));
   const [blind, ...more] = each.flatMap((value, i) => (value === null ? [i] : []));
@@ -192,7 +198,7 @@ function putInto(one: Moved, parts: Parts, price: PastIn['price'], only?: PastIn
       coins.findIndex((leg) => leg.amount > ZERO),
     );
   const legs = coins.length > 0 ? coins : here.slice(0, rest === ZERO ? 0 : 1);
-  return legs.map((leg, i) => [leg, i === takes ? add(each[i] ?? ZERO, rest) : (each[i] ?? ZERO)] as const);
+  return [...legs.map((leg, i) => [leg, i === takes ? add(each[i] ?? ZERO, rest) : (each[i] ?? ZERO)] as const), ...gas];
 }
 
 /** The newest first. */
@@ -295,7 +301,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid 
       const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
       if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.` };
       const value = sumOf(lay.map((one) => one.value!));
-      // a network's own fee is in no list, so a coin that paid some can come out a little under nothing
+      // not every list tells a network's own fee, so a coin that paid some can come out a little under nothing
       if (value < ZERO) {
         if (value > -SMALL) continue;
         return { steps, stopped: `Some ${asset} came in a way no list shows.` };

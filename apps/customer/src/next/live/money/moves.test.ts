@@ -3,7 +3,7 @@ import { dec, str } from '../../../data/decimal';
 import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
-import { ago, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
+import { ago, cost, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
 import { movedOf, type Departed, type Landing, type Left, type Moved, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { waysOf, type WaysIn } from './ways';
@@ -62,6 +62,24 @@ describe('where money is that moves', () => {
       arrives: '0.5',
       also: { asset: 'USDC', amount: '1' },
     });
+  });
+
+  // Catches: 0.50005183 ETH told as sent, or as what arrived, because the network took its fee in the very coin that was sent.
+  it('names what the network took beside the amount, whatever coin was sent', () => {
+    const costs = [cost(hash('d'), '0.00005183', 1)];
+    for (const [asset, amount] of [
+      ['USDC', '30'],
+      ['ETH', '0.5'],
+    ] as const)
+      expect(first({ passed: [passed('out', asset, amount, 1, hash('d'))], costs })).toMatchObject({
+        asset,
+        amount,
+        fee: '0',
+        arrives: amount,
+        also: { asset: 'ETH', amount: '0.00005183' },
+      });
+    // a transaction that moved nothing is no move of money, and nobody was sent anything in it
+    expect(movesOf(movedOf({ ...none, costs }), NOW)).toEqual([]);
   });
 
   // Catches: a deposit under the smallest amount told as one that is still on its way.

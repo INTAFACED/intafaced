@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
+import { add, roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import type { Change } from '../../plug';
 import {
   ago,
+  cost,
   d,
   DOLLARS,
   drift,
@@ -218,6 +219,69 @@ describe('every move once', () => {
   it('gives no worth to a coin that is only known by its name', () => {
     const all = movedOf({ ...none, passed: [passed('in', 'USDC', '5000', 1, hash('e'), { sure: false })] });
     expect(all).toMatchObject([{ asset: 'Other USDC', legs: [], more: 'It has no price, so it isn’t in your total' }]);
+  });
+});
+
+// Catches: 8 to 9 cents a send that the network took and no sum of the month told, taken off "It began with" instead (intafaced#18148).
+describe('what the network took', () => {
+  const ether = passed('in', 'ETH', '0.05', 19, hash('f'));
+  const costs = [cost(hash('d'), '0.00005183', 2), cost(hash('b'), '0.0001', 18)];
+  const lists: Lists = { ...month, passed: [...month.passed, ether], costs };
+  const month_ = (of: Lists, left: string) => {
+    const all = movedOf(of);
+    const wallet = { where: 'wallet' as const, asset: 'ETH', amount: d(left), value: times(d(left), d('3300.5')) };
+    const has = [...input.has.map((one) => ({ ...one, value: one.asset === 'ETH' ? d('330.05') : one.amount })), wallet];
+    const { moments } = past({ moved: all, has, worth: add(input.worth, wallet.value) });
+    return changeOf(moments[0]!, moments.at(-1)!);
+  };
+
+  it('is in the fees of the month to the last digit, and in nothing else', () => {
+    const [before, now] = [month_({ ...lists, costs: [] }, '0.05'), month_(lists, '0.04984817')];
+    addsUp(now);
+    // 0.0001 at 3,000 and 0.00005183 at 3,300.5, over the 2.04 of before. The 0.0499 left after the first of them rose by 300.5
+    expect(now).toMatchObject({ from: '0', to: '1182.163885085', deposits: '1150', withdrawals: '-30', trading: '20', funding: '-0.37' });
+    expect([before.fees, now.fees]).toEqual(['-2.04', '-2.511064915']);
+    expect(now.coins).toBe('45.04495');
+    // the coin that paid it says its own gain and no loss by the fee
+    const own = (one: Change) => Object.fromEntries(one.by!.map(({ where, exact }) => [where, exact]));
+    expect([own(before), own(now)]).toEqual([
+      { trading: '29.84', wallet: '15.025' },
+      { trading: '29.84', wallet: '14.99495' },
+    ]);
+  });
+
+  it('stands once, with what its transaction moved, or on a line of its own', () => {
+    const swapped = [passed('out', 'USDC', '30', 1, hash('1')), passed('in', 'ETH', '0.01', 1, hash('1'))];
+    const failed = passed('out', 'ETH', '0.02', 1, hash('2'), { failed: true });
+    const paid = [
+      cost(hash('1'), '0.0001', 1),
+      cost(hash('2'), '0.0002', 1),
+      cost(hash('3'), '0.0003', 1),
+      cost(hash('4'), '0.0004', 1, { failed: true }),
+    ];
+    const all = movedOf({ ...none, passed: [...swapped, failed], costs: paid });
+    const told = all.map((one) => [one.words, one.kind, one.fee && str(one.fee.amount), str(sumOf(one.legs.map((leg) => leg.amount)))]);
+    expect(told.sort()).toEqual([
+      ['0.02 ETH didn’t leave your wallet', 'out', '0.0002', '-0.0002'],
+      ['ETH got', 'swap', null, '0.01'],
+      ['Network fee', 'gas', '0.0003', '-0.0003'],
+      ['Network fee', 'gas', '0.0004', '-0.0004'],
+      ['USDC given', 'swap', '0.0001', '-30.0001'],
+    ]);
+    expect(
+      all
+        .filter((one) => one.kind === 'gas')
+        .map((one) => one.more)
+        .sort(),
+    ).toEqual(['For a transaction of your wallet', 'For a transaction that didn’t go through']);
+  });
+
+  it('costs nothing where the coin it was paid in can’t be read, and the rest of the line stays', () => {
+    const [seen] = readable({
+      moved: movedOf({ ...none, passed: [month.passed[3]!], costs }),
+      dark: JSON.stringify([['Arbitrum', ['ETH']]]),
+    });
+    expect(seen).toMatchObject({ kind: 'out', words: 'USDC sent', fee: null, legs: [{ asset: 'USDC', amount: d('-30') }] });
   });
 });
 

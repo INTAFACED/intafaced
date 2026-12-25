@@ -1,7 +1,7 @@
 /** One person's month, for the tests of what is worked out from it. Made up, and known to the last digit. */
 import { dec, ZERO } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/venue-api';
-import { movedOf, type Lists, type Passed } from './moved';
+import { movedOf, type Cost, type Lists, type Passed } from './moved';
 import { driftOf, madeOf, pastOf, type Past, type PastIn } from './past';
 
 export const DAY = 86_400_000;
@@ -69,6 +69,15 @@ export const passed = (way: 'in' | 'out', asset: string, amount: string, days: n
   sure: true,
   failed: false,
   link: null,
+  ...more,
+});
+export const cost = (tx: string, amount: string, days: number, more: Partial<Cost> = {}): Cost => ({
+  hash: tx,
+  at: ago(days),
+  network: 'Arbitrum',
+  asset: 'ETH',
+  amount,
+  failed: false,
   ...more,
 });
 
