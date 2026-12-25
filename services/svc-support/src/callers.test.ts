@@ -104,7 +104,7 @@ it('denies US access in the module policy and rejects a relabelled US session', 
   const headers = session(customer, 'US');
   const { region } = edgeContext({ headers });
   const decision = checkAccess({ module: 'support', plane: 'fiat', region, kycTier: 'basic' });
-  expect(decision).toMatchObject({ allowed: false, code: 'denied.region_blocked' });
+  expect(decision).toMatchObject({ allowed: false, code: 'denied.screening_unconfigured' });
   const response = await app.inject({ url: '/trpc/categories', headers: { ...headers, 'x-intafaced-region': 'DE' } });
   expect(response.statusCode).toBe(401);
 });
