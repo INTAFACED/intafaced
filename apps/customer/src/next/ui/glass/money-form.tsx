@@ -888,7 +888,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       <strong className="m-sum">{amountIs(carried(asks), typed, 'All of it')}</strong>
       {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{waits ?? plain(r!.words)}</p>}
       {retry && !bad ? (
-        <button type="button" className="m-again" onClick={() => void retry.start()}>
+        <button type="button" className="press m-again" onClick={() => void retry.start()}>
           {retry.words}
         </button>
       ) : null}
