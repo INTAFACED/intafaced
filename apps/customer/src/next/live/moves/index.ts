@@ -117,8 +117,11 @@ export function createMoves({
     acting: access.acting,
     missing: () => {
       const now = access.now.read();
-      return 'value' in now && now.value.wallet === access.acting().owner ? now.value.missing.map((one) => one.what) : [];
+      const { owner } = access.acting();
+      if (!owner) return [];
+      return 'value' in now && now.value.wallet === owner ? now.value.missing.map((one) => one.what) : null;
     },
+    mayTrade: access.mayTrade,
     offer,
     turnedDown,
     standing,
