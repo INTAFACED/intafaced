@@ -1,5 +1,6 @@
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
+import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
@@ -155,6 +156,7 @@ function GlassBody({
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
   const [own, { h: room }] = useSize<HTMLDivElement>();
+  const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const expected = useExpected(),
     unsure = useUnsure(plug);
@@ -193,9 +195,10 @@ function GlassBody({
     <div
       className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
       ref={box}
+      data-projecting={!!scenario || undefined}
       data-short-aside={(reading?.snapshot && few) || undefined}
     >
-      {visits ? (
+      {visits && !scenario ? (
         <Pane
           className={first.copy ? 'hero ft-entry' : 'hero'}
           label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
@@ -208,7 +211,7 @@ function GlassBody({
           <ReadLine />
           <Vial hideDollars />
         </Pane>
-      ) : first.visible ? (
+      ) : first.visible && !scenario ? (
         <Pane className="hero ft-entry" label="Your trades" edge={20}>
           <Welcome first={first} />
         </Pane>
@@ -286,7 +289,7 @@ function GlassBody({
               {!reading ? <Coming1 /> : null}
             </div>
             <Below rows={trades.map((p) => p.market)} />
-            {!reading ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
+            {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
             <Holds name="trades" waits={false} />
           </Pane>
         ) : null}
@@ -301,7 +304,11 @@ function GlassBody({
       </div>
       <div className="own" ref={own}>
         {visits ? null : (
-          <Pane className={`coins${few ? ' few' : ''}`} label={holdingsTitle} style={{ minHeight: volumeBelow ? ownHeight : undefined }}>
+          <Pane
+            className={`coins${few ? ' few' : ''}`}
+            label={holdingsTitle}
+            style={{ minHeight: volumeBelow || (few && reading) ? ownHeight : undefined }}
+          >
             <Title
               more={
                 <span className="dim">
@@ -646,10 +653,12 @@ function While(): JSX.Element {
 }
 
 function Sum(): JSX.Element {
+  const scenario = useScenario();
   const reading = useReading();
   const plug = usePlug(),
     a = usePart(plug.account, (x) => x.openProfit),
     made = 'value' in a ? a.value : null;
+  if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
     const amount = add(reading.account.openProfit, reading.answer.trades);
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
@@ -674,7 +683,8 @@ function Sum(): JSX.Element {
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
-    projected = reading?.projected(id);
+    scenario = useScenario(),
+    projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
     of = (): Position | undefined => known(plug.positions.read())?.find((x) => x.market === id),
     b = baseOf(plug, id),
@@ -696,7 +706,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     }),
   );
   const p = then ? of() : undefined;
-  if (!reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
+  if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   return (
     <Item
       {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
@@ -708,7 +718,8 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <small>
           {side ? (
             <>
-              <span className={side}>{side === 'long' ? 'Long' : 'Short'}</span> {lever}×, {worth}
+              <span className={side}>{side === 'long' ? 'Long' : 'Short'}</span> {lever}×,{' '}
+              {scenario ? priced(marketsBy(plug).get(id) ?? null, projected?.price) : worth}
             </>
           ) : (
             ''
@@ -721,6 +732,8 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           <At of={(t) => tradeMade(t, id)}>
             {projected ? (
               <span className={tone(projected.profit)}>{cash(projected.profit, true)}</span>
+            ) : scenario ? (
+              '–'
             ) : side ? (
               <span className={madeIs}>{made}</span>
             ) : (
@@ -730,7 +743,19 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         </b>
         <small>
           <At of={(t) => tradeShare(t, id)}>
-            {projected ? (projected.ends ?? 'projected') : share_ ? <span className={shareIs}>{share_}</span> : ''}
+            {scenario ? (
+              projected ? (
+                exitWord(projected.ends)
+              ) : (
+                'Unknown'
+              )
+            ) : projected ? (
+              (projected.ends ?? 'projected')
+            ) : share_ ? (
+              <span className={shareIs}>{share_}</span>
+            ) : (
+              ''
+            )}
           </At>
         </small>
       </span>
@@ -798,13 +823,21 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     }),
   );
   const then = useWould((t) => t.coins.get(asset));
+  const scenario = useScenario(),
+    at = scenario?.result?.coins.get(asset);
   return (
     <Item to={{ k: 'coin', id: asset }} className={`have${then ? ' would' : ''}`}>
       <Face of={asset} />
       <span className="name">
         <span>{name}</span>
         <small data-own>
-          {has ? (
+          {scenario ? (
+            at ? (
+              many(at.amount, 5)
+            ) : (
+              '–'
+            )
+          ) : has ? (
             then ? (
               <>
                 <i>{has}</i> {many(then.amount, 5)}
@@ -824,21 +857,32 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
             return [v ? priced(m, String(v)) : ''];
           }}
         >
-          {price}
+          {scenario ? priced(m, at?.price) : price}
         </At>
       </span>
       <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />
       <span className="n made">
-        <At of={() => ['']}>{made ? <span className={madeIs}>{made}</span> : ''}</At>
+        <At of={() => ['']}>
+          {scenario ? (
+            <span className={tone(at?.change)}>{cash(at?.change, true)}</span>
+          ) : made ? (
+            <span className={madeIs}>{made}</span>
+          ) : (
+            ''
+          )}
+        </At>
       </span>
-      <span className="n">{then ? cash(then.value) : <At of={(t) => coinWas(t, asset)}>{worth ?? '–'}</At>}</span>
+      <span className="n">
+        {scenario ? cash(at?.value) : then ? cash(then.value) : <At of={(t) => coinWas(t, asset)}>{worth ?? '–'}</At>}
+      </span>
       <span className="n far">
-        <At of={(t) => went(t, asset)}>{moved ? <span className={movedIs}>{moved}</span> : ''}</At>
+        <At of={(t) => went(t, asset)}>{scenario ? null : moved ? <span className={movedIs}>{moved}</span> : ''}</At>
       </span>
     </Item>
   );
 });
 function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Element {
+  const scenario = useScenario();
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => h.find((x) => x.asset === 'USDC' && x.where === where && !x.onItsWay)?.value ?? ''),
     has = 'value' in k ? k.value : '',
@@ -854,7 +898,15 @@ function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Elem
           </small>
         ) : null}
       </span>
-      <span className="n">{then && has ? cash(add(has, then)) : <At of={(t) => money(t.cash(where))}>{has ? cash(has) : '–'}</At>}</span>
+      <span className="n">
+        {scenario ? (
+          cashThere(scenario, where, has)
+        ) : then && has ? (
+          cash(add(has, then))
+        ) : (
+          <At of={(t) => money(t.cash(where))}>{has ? cash(has) : '–'}</At>
+        )}
+      </span>
       <span className="n far" />
     </Item>
   );

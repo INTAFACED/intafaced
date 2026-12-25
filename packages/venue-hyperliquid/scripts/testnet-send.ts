@@ -42,7 +42,10 @@ import {
   type FetchLike,
   type HyperliquidNonceSource,
 } from '../src/index.js';
-import { isHexKey } from './live-settings.js';
+
+function isHexKey(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
+}
 
 export const MAX_SEND_USDC = parseAmount('500');
 

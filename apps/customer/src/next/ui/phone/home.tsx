@@ -3,6 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
+import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -37,6 +38,8 @@ import {
   marketsBy,
   pct,
   plain,
+  priced,
+  useMarket,
   tone,
   useKnown,
   usePlug,
@@ -311,6 +314,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
 }
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
+  const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const plug = usePlug(),
     open = useOpens(),
@@ -359,9 +363,15 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     </Pane>
   ) : null;
   return (
-    <div className={reading ? 'home ft-reading' : 'home'}>
-      <Top plug={reading?.original ?? plug} visitor={stranger} />
-      {visits ? (
+    <div className={reading ? 'home ft-reading' : 'home'} data-projecting={!!scenario || undefined}>
+      {scenario ? (
+        <header className="top">
+          <PriceNotice />
+        </header>
+      ) : (
+        <Top plug={reading?.original ?? plug} visitor={stranger} />
+      )}
+      {visits && !scenario ? (
         <>
           {first.copy ? (
             <Pane label="Your own account" className="ft-entry">
@@ -377,7 +387,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Finding phone />
           </Pane>
         </>
-      ) : first.visible ? (
+      ) : first.visible && !scenario ? (
         <>
           <Pane label="Your trades" className="ft-entry">
             <Welcome first={first} phone />
@@ -407,7 +417,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : expected && !fresh ? (
             <p className="words">Reading your trades…</p>
           ) : null}
-          {!reading && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}
@@ -444,10 +454,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             {holdingsTitle}
           </Title>
           <Tube />
-          {(all ? coins : coins.slice(0, FIRST)).map((h) => (
+          {(all || scenario ? coins : coins.slice(0, FIRST)).map((h) => (
             <Have key={h.asset} asset={h.asset} where={null} name={h.name ?? h.asset} />
           ))}
-          {coins.length > FIRST ? (
+          {!scenario && coins.length > FIRST ? (
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
           {dollars.map((h) => (
@@ -706,10 +716,13 @@ const Have = memo(function Have({
     h = all[0],
     usd = asset === 'USDC',
     it = known(plug.daily?.asset(asset).read()),
+    market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
   const worth = all.length && all.every((x) => x.value) ? all.map((x) => x.value!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
+  const scenario = useScenario(),
+    projected = scenario?.result?.coins.get(asset);
   const coin = useWould((t) => (usd ? null : t.coins.get(asset))),
     more = useWould((t) => (usd ? t.cash.get(where!) : null)),
     would = !!coin || !!more,
@@ -721,7 +734,13 @@ const Have = memo(function Have({
       face={<Face of={asset} />}
       name={name}
       sub={
-        had ? (
+        scenario && !usd ? (
+          projected ? (
+            many(projected.amount, 5) + ' ' + asset
+          ) : (
+            '–'
+          )
+        ) : had ? (
           coin ? (
             <>
               <i className="was">{many(had, 5)}</i> {many(coin.amount, 5)} {asset}
@@ -733,9 +752,21 @@ const Have = memo(function Have({
           ''
         )
       }
-      mid={usd ? null : <Small path={path} hand={still} tone={h?.change24h ? (tone(h.change24h, 4) as 'up') : ''} />}
+      mid={
+        usd ? null : scenario ? (
+          <span className="price-each">{priced(market, projected?.price)}</span>
+        ) : (
+          <Small path={path} hand={still} tone={h?.change24h ? (tone(h.change24h, 4) as 'up') : ''} />
+        )
+      }
       b={
-        coin ? (
+        scenario ? (
+          usd ? (
+            cashThere(scenario, where!, worth)
+          ) : (
+            cash(projected?.value)
+          )
+        ) : coin ? (
           cash(coin.value)
         ) : more && worth ? (
           <>
@@ -748,6 +779,8 @@ const Have = memo(function Have({
       d={
         usd ? (
           ''
+        ) : scenario ? (
+          <span className={tone(projected?.change)}>{cash(projected?.change, true)}</span>
         ) : (
           <At of={(t) => went(t, asset)}>
             {day ? <span className={tone(day)}>{trim(day, true)}</span> : null}
@@ -758,7 +791,7 @@ const Have = memo(function Have({
     />
   );
   // Only what the engine can really do with it: a coin in the wallet is sold there only where it sells from the wallet.
-  return usd || reading?.snapshot ? (
+  return usd || reading?.snapshot || scenario ? (
     line
   ) : (
     <Swipe
@@ -829,7 +862,8 @@ function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
     () => rows.map(({ trade }) => trade.market),
   );
   const byId = new Map(rows.map((row) => [row.trade.market, row]));
-  const rest = ids.length > MOST + 1 ? ids.slice(MOST).filter((id) => !byId.get(id)?.needs) : [];
+  const scenario = useScenario();
+  const rest = !scenario && ids.length > MOST + 1 ? ids.slice(MOST).filter((id) => !byId.get(id)?.needs) : [];
   return (
     <>
       {ids.map((id) => {
@@ -882,9 +916,11 @@ function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn
 }
 
 function Sum(): JSX.Element {
+  const scenario = useScenario();
   const reading = useReading();
   const plug = usePlug(),
     a = useSaid(plug.account, (x) => x.openProfit);
+  if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
     const amount = add(reading.account.openProfit, reading.answer.trades);
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
@@ -907,7 +943,8 @@ function Sum(): JSX.Element {
 }
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
-    projected = reading?.projected(id);
+    scenario = useScenario(),
+    projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
     p = useSaid(plug.positions, (l) =>
       l
@@ -929,7 +966,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     )?.find((x) => x.market === id),
     b = baseOf(plug, id),
     then = useWould((t) => t.trades.get(id));
-  if (!reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
+  if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   const line = (
     <Line
       {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
@@ -944,7 +981,8 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       sub={
         p ? (
           <>
-            <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {worthSaid(p.value)}
+            <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span>{' '}
+            {scenario ? priced(marketsBy(plug).get(id) ?? null, projected?.price) : worthSaid(p.value)}
           </>
         ) : (
           ''
@@ -954,7 +992,9 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       b={
         <At of={(t) => tradeMade(t, id)}>
           {projected ? (
-            <span className={tone(projected.profit)}>{trim(projected.profit, true)}</span>
+            <span className={tone(projected.profit)}>{cash(projected.profit, true)}</span>
+          ) : scenario ? (
+            '–'
           ) : p ? (
             <span className={tone(p.profit)}>{trim(p.profit, true)}</span>
           ) : (
@@ -964,7 +1004,19 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       }
       d={
         <At of={(t) => tradeShare(t, id)}>
-          {projected ? (projected.ends ?? 'projected') : p?.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}
+          {scenario ? (
+            projected ? (
+              exitWord(projected.ends)
+            ) : (
+              'Unknown'
+            )
+          ) : projected ? (
+            (projected.ends ?? 'projected')
+          ) : p?.share ? (
+            <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>
+          ) : (
+            ''
+          )}
         </At>
       }
     />

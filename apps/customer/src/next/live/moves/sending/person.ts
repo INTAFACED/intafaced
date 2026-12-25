@@ -2,7 +2,7 @@
  * Sending to somebody: whose address it is, what the person has to look at before it leaves, and which coin in the wallet it is. What
  * went to a wrong address never comes back, so whatever nobody could check here is said and has to be agreed to by name.
  */
-import { isAddress, keccak256, stringToHex } from 'viem';
+import { isAddress, keccak256Text } from '../../../../features/protocol/wallet/address';
 import { dec, ZERO, type Scaled } from '../../../../data/decimal';
 import { transferCalldata } from '../../../../features/protocol/plain';
 import { lastFour, readDestination } from '../../../../features/protocol/wallet/transfer';
@@ -17,7 +17,7 @@ export const short = (address: string): string => `${address.slice(0, 6)}…${ad
 
 /** What Spending knows a move by. It is made of the review that was confirmed, so the same review can only ever be the same move. */
 export function moveIdOf(owner: string, id: string): string {
-  const hex = keccak256(stringToHex(`spending-out:${owner.toLowerCase()}:${id}`)).slice(2);
+  const hex = keccak256Text(`spending-out:${owner.toLowerCase()}:${id}`);
   return [hex.slice(0, 8), hex.slice(8, 12), `4${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join('-');
 }
 

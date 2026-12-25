@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { consoleNeeded } from './journey-local.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const JOURNEYS_JSON = path.join(ROOT, 'docs/roadmap/journeys.json');
@@ -197,6 +198,17 @@ function pack(files, durations, shards) {
 /** Whether a walk brings up a stack of its own, so its machine needs neither the run's build nor the shared stack. */
 export const bringsItsStack = (text) => /^\/\/ Stack: own$/m.test(text);
 
+/** Whether any walk in a shard reaches the founder console; defaults to `true` whenever uncertain (project-state decision PR #5649). */
+export function shardNeedsAdmin(files, dir = path.join(ROOT, JOURNEY_DIR), read) {
+  try {
+    const list = typeof files === 'string' ? files.trim().split(/\s+/).filter(Boolean) : files;
+    if (!Array.isArray(list) || list.length === 0) return true;
+    return Boolean(consoleNeeded(list, dir, read));
+  } catch {
+    return true;
+  }
+}
+
 /**
  * The fewest machines whose walks each end within `targetMs`; a machine never mixes walks that bring a stack of their own
  * with walks on the shared one. When that asks for more than MAX_SHARDS machines, each takes longer.
@@ -228,6 +240,11 @@ function readReport(file) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
+  if (argv[0] === '--admin') {
+    const list = argv.slice(1).join(' ');
+    process.stdout.write(`${shardNeedsAdmin(list)}\n`);
+    process.exit(0);
+  }
   const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
   const pull = argv.includes('--pull');
   if (pull && only === null) {
@@ -257,7 +274,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
   const plan = planShards(files, durations, target, (f) => (bringsItsStack(texts.get(f)) ? 'own' : 'shared'));
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
-  plan.forEach((bin, i) => console.error(`shard ${i + 1}: ${minutes(bin.ms)} min: ${bin.files.join(' ')}`));
+  plan.forEach((bin, i) =>
+    console.error(`shard ${i + 1}: ${minutes(bin.ms)} min${shardNeedsAdmin(bin.files) ? '' : ' (no-admin)'}: ${bin.files.join(' ')}`),
+  );
   for (const bin of plan.filter((b) => b.ms > target))
     console.error(
       `::warning::${bin.files[0]} takes about ${minutes(bin.ms)} min and the run waits on it; move some of its steps into a part file (J-<id>-<part>.pw.mjs) with its own setup`,

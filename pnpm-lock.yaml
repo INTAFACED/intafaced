@@ -169,6 +169,9 @@ importers:
       '@intafaced/venue-hyperliquid':
         specifier: workspace:*
         version: link:../../packages/venue-hyperliquid
+      '@noble/hashes':
+        specifier: 2.5.1
+        version: 2.5.1
       '@noble/post-quantum':
         specifier: 0.8.0
         version: 0.8.0

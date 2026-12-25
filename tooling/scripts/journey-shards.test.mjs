@@ -20,6 +20,7 @@ import {
   longestDurations,
   planShards,
   readListedJourneyIds,
+  shardNeedsAdmin,
   sourceTitles,
   stepTime,
   targetFiles,
@@ -164,4 +165,59 @@ test('a file that alone takes longer than a machine may is named', () => {
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stderr, new RegExp(`::warning::${file} takes about`));
   fs.rmSync(dir, { recursive: true });
+});
+
+// Catches: skipping the founder console for a walk that needs it, or starting it when uncertain fails closed to admin=true.
+test('shardNeedsAdmin and --admin detect console walks and default to true whenever uncertain', () => {
+  assert.equal(shardNeedsAdmin(['next-held-venue.pw.mjs']), false);
+  assert.equal(shardNeedsAdmin('next-held-venue.pw.mjs next-front-venue.pw.mjs'), false);
+  assert.equal(shardNeedsAdmin(['J-ops-console-02-customer-search.pw.mjs']), true);
+  assert.equal(shardNeedsAdmin('next-held-venue.pw.mjs J-ops-console-02-customer-search.pw.mjs'), true);
+
+  // Uncertain inputs always fail safe to true.
+  assert.equal(shardNeedsAdmin([]), true);
+  assert.equal(shardNeedsAdmin(''), true);
+  assert.equal(shardNeedsAdmin(null), true);
+  assert.equal(shardNeedsAdmin(['J-does-not-exist-99.pw.mjs']), true);
+  assert.equal(
+    shardNeedsAdmin(['next-held-venue.pw.mjs'], JOURNEY_DIR, () => {
+      throw new Error('EACCES');
+    }),
+    true,
+  );
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-shards-admin-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'plain.pw.mjs'), "import { x } from './helper.mjs';\n");
+    fs.writeFileSync(path.join(dir, 'helper.mjs'), 'export const x = 1;\n');
+    fs.writeFileSync(path.join(dir, 'via-helper.pw.mjs'), "import { a } from './console-helper.mjs';\n");
+    fs.writeFileSync(path.join(dir, 'console-helper.mjs'), "import { ADMIN } from './admin.mjs';\nexport const a = ADMIN;\n");
+    fs.writeFileSync(path.join(dir, 'broken-import.pw.mjs'), "import { z } from './missing-dep.mjs';\n");
+    fs.writeFileSync(path.join(dir, 'outside.pw.mjs'), "import '../unknown.mjs';\n");
+    fs.mkdirSync(path.join(dir, 'nested'));
+    fs.writeFileSync(path.join(dir, 'nested', 'journey.mjs'), "import '../admin.mjs';\n");
+    assert.equal(shardNeedsAdmin(['nested/journey.mjs'], dir), true);
+    assert.equal(shardNeedsAdmin(['outside.pw.mjs'], dir), true);
+    assert.equal(shardNeedsAdmin(['plain.pw.mjs'], dir), false);
+    assert.equal(shardNeedsAdmin(['via-helper.pw.mjs'], dir), true);
+    assert.equal(shardNeedsAdmin(['broken-import.pw.mjs'], dir), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const noAdmin = planner('--admin', 'next-held-venue.pw.mjs');
+  assert.equal(noAdmin.status, 0, noAdmin.stderr);
+  assert.equal(noAdmin.stdout.trim(), 'false');
+
+  const withAdmin = planner('--admin', 'next-held-venue.pw.mjs J-ops-console-02-customer-search.pw.mjs');
+  assert.equal(withAdmin.status, 0, withAdmin.stderr);
+  assert.equal(withAdmin.stdout.trim(), 'true');
+
+  const empty = planner('--admin');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.equal(empty.stdout.trim(), 'true');
+
+  const unknown = planner('--admin', 'J-does-not-exist-99.pw.mjs');
+  assert.equal(unknown.status, 0, unknown.stderr);
+  assert.equal(unknown.stdout.trim(), 'true');
 });

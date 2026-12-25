@@ -14,21 +14,6 @@ export type StatusPageErrorCode = (typeof STATUS_PAGE_ERROR_CODES)[number];
 export const STATUS_READING_STATES = ['operational', 'degraded', 'partial_outage', 'major_outage', 'maintenance'] as const;
 export type StatusReadingState = (typeof STATUS_READING_STATES)[number];
 
-export const STATUS_PAGE_STATES = [...STATUS_READING_STATES, 'no_data'] as const;
-export type StatusPageState = (typeof STATUS_PAGE_STATES)[number];
-
-export const STATUS_PAGE_SEVERITY: Readonly<Record<StatusPageState, number>> = {
-  major_outage: 5,
-  partial_outage: 4,
-  degraded: 3,
-  no_data: 2,
-  maintenance: 1,
-  operational: 0,
-};
-
-export const STATUS_COMPONENT_BASES = ['incident', 'maintenance', 'reading', 'no_reading', 'stale', 'staleness_unset'] as const;
-export type StatusComponentBasis = (typeof STATUS_COMPONENT_BASES)[number];
-
 export const STATUS_COMPONENT_ID = /^[a-z][a-z0-9-]{1,39}$/;
 export const STATUS_COMPONENTS_MAX = 100;
 export const STATUS_STALENESS_SECONDS_MAX = 7 * 86_400;
@@ -88,86 +73,6 @@ export const statusReadingInputSchema = z
   .strict();
 export type StatusReadingInput = z.infer<typeof statusReadingInputSchema>;
 
-export const statusPageSettingsSchema = z
-  .object({
-    componentCap: z.number().int().nullable(),
-    stalenessSeconds: z.number().int().nullable(),
-    uptimeDays: z.number().int().nullable(),
-    challengeBits: z.number().int().nullable(),
-    subscribeRatePerHour: z.number().int().nullable(),
-  })
-  .strict();
-export type StatusPageSettings = z.infer<typeof statusPageSettingsSchema>;
-
-const incidentSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  impact: z.enum(['none', 'minor', 'major', 'critical']).nullable(),
-  components: z.array(z.string()),
-  openedAt: z.string(),
-  resolvedAt: z.string().nullable(),
-  updates: z.array(
-    z.object({
-      id: z.string(),
-      body: z.string(),
-      impact: z.enum(['none', 'minor', 'major', 'critical']).nullable(),
-      publishedAt: z.string(),
-      resolves: z.boolean(),
-    }),
-  ),
-});
-
-export const statusPageSchema = z
-  .object({
-    asOf: z.string(),
-    revision: z.number().int().min(0),
-    settings: statusPageSettingsSchema,
-    overall: z.union([z.enum(STATUS_PAGE_STATES), z.literal('none_defined')]),
-    components: z.array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        group: z.string().nullable(),
-        source: z.string().nullable(),
-        state: z.enum(STATUS_PAGE_STATES),
-        basis: z.enum(STATUS_COMPONENT_BASES),
-        reading: z.object({ state: z.enum(STATUS_READING_STATES), observedAt: z.string(), source: z.string() }).nullable(),
-        incidentId: z.string().nullable(),
-        uptime: z.array(z.object({ date: z.string(), state: z.enum(STATUS_READING_STATES).nullable() })),
-      }),
-    ),
-    incidents: z.array(incidentSchema),
-  })
-  .strict();
-export type StatusPage = z.infer<typeof statusPageSchema>;
-
 export function statusPageConfigureKey(expectedRevision: number): string {
   return `status.page:r${expectedRevision}`;
 }
-
-export const STATUS_BADGE_MAX_AGE_SECONDS = 300;
-
-export const statusBadgeInputSchema = z.object({ componentId: z.string().min(1).max(64).nullable() }).strict();
-export type StatusBadgeInput = z.infer<typeof statusBadgeInputSchema>;
-
-export const statusBadgeSchema = z
-  .object({
-    componentId: z.string().nullable(),
-    name: z.string(),
-    state: z.union([z.enum(STATUS_PAGE_STATES), z.literal('none_defined')]),
-    label: z.string(),
-    maxAgeSeconds: z.number().int().min(0),
-    asOf: z.string(),
-  })
-  .strict();
-export type StatusBadge = z.infer<typeof statusBadgeSchema>;
-
-export const STATUS_BADGE_LABELS: Readonly<Record<StatusBadge['state'], string>> = {
-  operational: 'operational',
-  degraded: 'degraded',
-  partial_outage: 'partial outage',
-  major_outage: 'major outage',
-  maintenance: 'maintenance',
-  no_data: 'no data',
-  none_defined: 'no components',
-};
