@@ -388,3 +388,37 @@ test('a real no takes the review away at once, also while its time isn’t over'
   await hold();
   expect(sent).toHaveLength(0);
 });
+
+// Catches: a review automatically renewing on a different copy while the page and the signed-in wallet stayed the same.
+const screens: readonly [string, JSX.Element][] = [
+  ['Mac order', <MacOrder draft={close} />],
+  ['phone order', <PhoneSure draft={close} at={0} />],
+  ['order beside another page', <Sure draft={close} />],
+  ['Mac transfer', <MacMoney draft={move} />],
+  ['phone transfer', <PhoneSureMoney draft={move} at={0} />],
+  ['Mac sale', <MacSale ask={ask} />],
+  ['phone sale', <PhoneSureSell ask={ask} at={0} />],
+];
+test.each(screens)('%s keeps a late read but never renews an unsent review for another account', async (_, page) => {
+  const draw = async (now: Live<unknown>) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: now as never });
+    await act(async () => root.render(inHouse(page, { ...plug, copy })));
+    await pass(700);
+  };
+  const one = live({ at: 'copied', made: { copied: 1, address: 'TEST' } });
+  await draw({ read: () => ({ is: 'loading' }), watch: () => () => {} });
+  await draw(one);
+  await draw({ read: () => ({ is: 'unknown', why: 'Offline' }), watch: () => () => {} });
+  await draw(one);
+  expect(reviews).toBe(1);
+  expect(box.textContent).not.toContain('account changed');
+  await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
+  await pass(35_000);
+  await hold();
+  expect(reviews).toBe(1);
+  expect(sent).toEqual([]);
+  expect(box.textContent).toContain('account changed');
+  await draw(one);
+  await hold();
+  expect(sent).toEqual([]);
+});
