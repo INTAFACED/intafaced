@@ -85,6 +85,80 @@ describe('svc-ws idle pollers', () => {
     }
   });
 
+  // Catches: cold-market book WS waiting 0-250ms for the poll interval before opening the venue book stream, or an unlisted market id reaching VenueBookPush (project-state#5640); types and existing idle-timer tests miss both.
+  it('DepthPoller pushes watched markets to VenueBookPush immediately on attach and never forwards unlisted markets', async () => {
+    vi.useFakeTimers();
+    try {
+      const wanted: string[][] = [];
+      const source: DepthSource = {
+        async markets() {
+          return ['BTC-USDC', 'ETH-USDC'];
+        },
+        async snapshot(marketId) {
+          return {
+            type: 'snapshot',
+            marketId,
+            sequence: 1,
+            bids: [['100', '1']],
+            asks: [['101', '1']],
+          };
+        },
+      };
+      const hub = new DepthHub(
+        source,
+        {
+          depthLimit: 20,
+          highWaterBytes: 1_000_000,
+          maxLagTicks: 10,
+          maxConnections: 10,
+          marketsRefreshMs: 5_000,
+        },
+        NO_LOG,
+      );
+      await hub.refreshMarkets();
+
+      const poller = new DepthPoller(
+        source,
+        hub,
+        {
+          intervalMs: 250,
+          depthLimit: 20,
+          marketsRefreshMs: 5_000,
+          push: {
+            books: {
+              want: (markets) => wanted.push([...markets]),
+              mode: () => 'opening',
+              last: () => null,
+              stop: () => {},
+            },
+          },
+        },
+        NO_LOG,
+      );
+      poller.start();
+      wanted.length = 0;
+
+      // Attaching a known market notifies VenueBookPush synchronously without waiting for the 250ms interval.
+      const detachBtc = hub.attach('BTC-USDC', fakeSink());
+      expect(detachBtc).not.toBeNull();
+      expect(wanted).toEqual([['BTC-USDC']]);
+
+      // An unlisted market id never reaches VenueBookPush.
+      const detachBad = hub.attach('UNLISTED-MARKET', fakeSink());
+      expect(detachBad).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wanted).toEqual([['BTC-USDC']]);
+
+      // Detaching immediately clears the stream before the next poll tick.
+      detachBtc!();
+      expect(wanted).toEqual([['BTC-USDC'], []]);
+
+      poller.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('MuxPoller skips ticker/flush/candle timers when 0 clients are subscribed and activates on attach', async () => {
     vi.useFakeTimers();
     try {

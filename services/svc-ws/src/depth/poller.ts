@@ -22,6 +22,7 @@ export class DepthPoller {
   #timer: ReturnType<typeof setInterval> | null = null;
   #marketsTimer: ReturnType<typeof setInterval> | null = null;
   #unsubHub: (() => void) | null = null;
+  #unsubWatched: (() => void) | null = null;
   #ticking = false;
   readonly #ingestedPush = new Map<string, DepthSnapshot>();
 
@@ -44,14 +45,27 @@ export class DepthPoller {
       clearInterval(this.#timer);
       this.#timer = null;
     }
-    if (isPublishedDepthLimit(this.#options.depthLimit)) {
+    if (!this.#unsubWatched && isPublishedDepthLimit(this.#options.depthLimit)) {
       this.#options.push?.books.want([], this.#options.depthLimit);
+    }
+  }
+
+  #syncWatched(markets: readonly string[]): void {
+    if (!this.#started) return;
+    const limit = this.#options.depthLimit;
+    if (isPublishedDepthLimit(limit)) {
+      this.#options.push?.books.want(markets, limit);
     }
   }
 
   start(): void {
     if (this.#started) return;
     this.#started = true;
+    if (typeof this.#hub.onWatchedChange === 'function') {
+      this.#unsubWatched = this.#hub.onWatchedChange((markets) => this.#syncWatched(markets));
+      const markets = this.#hub.activeMarkets;
+      if (markets.length > 0) this.#syncWatched(markets);
+    }
     if (typeof this.#hub.onConnectionsChange === 'function') {
       this.#unsubHub = this.#hub.onConnectionsChange(() => this.#syncTimer());
       this.#syncTimer();
@@ -74,6 +88,8 @@ export class DepthPoller {
     this.#started = false;
     this.#unsubHub?.();
     this.#unsubHub = null;
+    this.#unsubWatched?.();
+    this.#unsubWatched = null;
     this.#options.push?.books.stop();
     if (this.#timer) clearInterval(this.#timer);
     if (this.#marketsTimer) clearInterval(this.#marketsTimer);

@@ -61,6 +61,10 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     method: 'subscribe',
     subscription: { type: 'trades', coin: 'BTC' },
   });
+  expect(JSON.parse(streamMessage('subscribe', { type: 'fastAssetCtxs', ...extra } as never))).toEqual({
+    method: 'subscribe',
+    subscription: { type: 'fastAssetCtxs' },
+  });
   expect(JSON.parse(infoBody({ type: 'l2Book', coin: 'BTC', figures: 3, ...extra } as never))).toEqual({
     type: 'l2Book',
     coin: 'BTC',

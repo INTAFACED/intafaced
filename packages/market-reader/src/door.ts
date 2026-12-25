@@ -40,7 +40,8 @@ export type Subscription =
   | { readonly type: 'l2'; readonly coin: string }
   | { readonly type: 'trades'; readonly coin: string }
   | { readonly type: 'activeAssetCtx'; readonly coin: string }
-  | { readonly type: 'assetCtxs'; readonly dex: string };
+  | { readonly type: 'assetCtxs'; readonly dex: string }
+  | { readonly type: 'fastAssetCtxs' };
 
 export interface ReaderSocket {
   send(data: string): void;
@@ -117,7 +118,7 @@ export function infoBody(request: InfoRequest): string {
   }
 }
 
-/** External: `l2` names its market `c`; the others name it `coin`. */
+/** External: `l2` names its market `c`, `fastAssetCtxs` names none; the others name it `coin`. */
 export function streamMessage(method: 'subscribe' | 'unsubscribe', wanted: Subscription): string {
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');
   switch (wanted.type) {
@@ -129,6 +130,8 @@ export function streamMessage(method: 'subscribe' | 'unsubscribe', wanted: Subsc
       return JSON.stringify({ method, subscription: { type: 'activeAssetCtx', coin: coinOf(wanted.coin) } });
     case 'assetCtxs':
       return JSON.stringify({ method, subscription: { type: 'assetCtxs', dex: ownOrDex(wanted.dex) } });
+    case 'fastAssetCtxs':
+      return JSON.stringify({ method, subscription: { type: 'fastAssetCtxs' } });
     default:
       throw refused('the reader does not subscribe to this');
   }

@@ -59,6 +59,7 @@ export interface DepthHubOptions {
   readonly registry?: MarketRegistry;
   readonly maxPendingDeltas?: number;
   readonly clock?: () => number;
+  readonly onWatched?: (markets: readonly string[]) => void;
 }
 
 export interface HubLogger {
@@ -74,6 +75,7 @@ interface Subscription {
   readonly since: number | null;
   lagTicks: number;
   lagging: boolean;
+  verified: boolean;
   closed: boolean;
 }
 
@@ -96,12 +98,15 @@ const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 export class DepthHub {
   readonly #source: DepthSource;
   readonly #registry: MarketRegistry;
-  readonly #options: Required<Omit<DepthHubOptions, 'registry' | 'muxMaxConnections'>>;
+  readonly #options: Required<Omit<DepthHubOptions, 'registry' | 'muxMaxConnections' | 'onWatched'>>;
   readonly #log: HubLogger;
   readonly #muxMax: number | undefined;
+  readonly #onWatched: ((markets: readonly string[]) => void) | undefined;
 
   readonly #subscriptions = new Set<Subscription>();
   readonly #connectionListeners = new Set<(count: number) => void>();
+  readonly #watchedListeners = new Set<(markets: readonly string[]) => void>();
+  #watched = '';
   readonly #books = new Map<string, DepthBook>();
   readonly #recent = new Map<string, DepthDelta[]>();
   #resumes = 0;
@@ -117,8 +122,9 @@ export class DepthHub {
   readonly #unavailable = new Set<string>();
 
   constructor(source: DepthSource, options: DepthHubOptions, log: HubLogger = NO_LOG) {
-    const { registry, muxMaxConnections, ...rest } = options;
+    const { registry, muxMaxConnections, onWatched, ...rest } = options;
     this.#muxMax = muxMaxConnections;
+    this.#onWatched = onWatched;
     this.#source = source;
     this.#registry = registry ?? source;
     this.#options = { maxPendingDeltas: 512, clock: Date.now, ...rest };
@@ -136,9 +142,29 @@ export class DepthHub {
     };
   }
 
+  onWatchedChange(listener: (markets: readonly string[]) => void): () => void {
+    if (!this.#onWatched && this.#watchedListeners.size === 0) {
+      this.#watched = this.activeMarkets.sort().join('\n');
+    }
+    this.#watchedListeners.add(listener);
+    return () => {
+      this.#watchedListeners.delete(listener);
+    };
+  }
+
   #notifyConnections(): void {
     const count = this.#subscriptions.size;
     for (const listener of this.#connectionListeners) listener(count);
+  }
+
+  #noteWatched(): void {
+    if (!this.#onWatched && this.#watchedListeners.size === 0) return;
+    const markets = this.activeMarkets.sort();
+    const key = markets.join('\n');
+    if (key === this.#watched) return;
+    this.#watched = key;
+    this.#onWatched?.(markets);
+    for (const listener of this.#watchedListeners) listener(markets);
   }
 
   get muxConnections(): number {
@@ -161,7 +187,7 @@ export class DepthHub {
 
   get activeMarkets(): string[] {
     const active = new Set<string>();
-    for (const sub of this.#subscriptions) if (!sub.closed) active.add(sub.marketId);
+    for (const sub of this.#subscriptions) if (!sub.closed && sub.verified) active.add(sub.marketId);
     return [...active];
   }
 
@@ -228,8 +254,19 @@ export class DepthHub {
       return null;
     }
 
-    const sub: Subscription = { marketId, sink, mux, pending: [], since, lagTicks: 0, lagging: false, closed: false };
+    const sub: Subscription = {
+      marketId,
+      sink,
+      mux,
+      pending: [],
+      since,
+      lagTicks: 0,
+      lagging: false,
+      verified: this.#knownMarkets.has(marketId),
+      closed: false,
+    };
     this.#subscriptions.add(sub);
+    if (sub.verified) this.#noteWatched();
     this.#notifyConnections();
     void this.#open(sub);
 
@@ -237,7 +274,10 @@ export class DepthHub {
       sub.closed = true;
       const removed = this.#subscriptions.delete(sub);
       this.#forgetIdleBook(marketId);
-      if (removed) this.#notifyConnections();
+      if (removed) {
+        this.#noteWatched();
+        this.#notifyConnections();
+      }
     };
   }
 
@@ -248,6 +288,10 @@ export class DepthHub {
         return;
       }
       if (sub.closed) return;
+      if (!sub.verified) {
+        sub.verified = true;
+        this.#noteWatched();
+      }
 
       if (!this.#books.has(sub.marketId)) await this.#seed(sub.marketId);
       if (sub.closed) {
@@ -534,7 +578,10 @@ export class DepthHub {
       sub.sink.close(code, reason);
     } catch {}
     this.#forgetIdleBook(sub.marketId);
-    if (removed) this.#notifyConnections();
+    if (removed) {
+      this.#noteWatched();
+      this.#notifyConnections();
+    }
   }
 
   closeAll(code: number, reason: string): void {

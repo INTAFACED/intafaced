@@ -1,3 +1,4 @@
+import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
 import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
@@ -115,6 +116,7 @@ describe('the price is away', () => {
     last().say('trades', [trade('BTC', 1, START + 1)]);
     heard();
     const first = last();
+    const initial = first.subscribed();
     stop(first);
     await vi.advanceTimersByTimeAsync(withinMs);
     expect(heard()).toEqual(['away BTC ETH']);
@@ -123,7 +125,7 @@ describe('the price is away', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(sockets).toHaveLength(2);
     last().open();
-    expect(last().subscribed()).toEqual(first.subscribed().slice(0, 7));
+    expect(last().subscribed()).toEqual(initial);
     last().say('l2', { u: change('BTC', [[], []], [[], []]) });
     expect(heard()).toEqual([]);
     real(last());
@@ -266,4 +268,31 @@ it('an open chart is read once, and one read puts every timeframe right after a 
   await pass(60);
   await every();
   expect(asked).toEqual(['1m']);
+});
+
+// Catches: fastAssetCtxs inventing an oracle price before assetCtxs arrives, dropping live list prices when a packed frame is unreadable, or failing to move mark prices between 20s assetCtxs ticks (project-state#5640); types and schemas do not exercise delta merging or raw-DEFLATE fallback.
+it('fastAssetCtxs updates mark prices between assetCtxs ticks without inventing oracle prices, and falls back on bad frames', async () => {
+  const { last, heard, warned } = await following(['BTC', 'ETH']);
+  const pack = (payload: unknown) => deflateRawSync(JSON.stringify(payload)).toString('base64');
+  // Before assetCtxs supplies a real oracle price, fastAssetCtxs must not emit an invented price.
+  last().say('fastAssetCtxs', pack({ BTC: { markPx: '100.5', midPx: '100.4' } }));
+  expect(heard()).toEqual([]);
+
+  real(last());
+  expect(heard()).toEqual([...REAL, 'prices ETH 10.0']);
+
+  // A delta with only midPx or a zero mark is ignored; a positive markPx moves only the changed coin immediately.
+  last().say('fastAssetCtxs', pack({ BTC: { midPx: '101.0' }, ETH: { markPx: '0' } }));
+  expect(heard()).toEqual([]);
+  last().say('fastAssetCtxs', pack({ BTC: { markPx: '101.5' }, OTHER: { markPx: '9.9' } }));
+  expect(heard()).toEqual(['prices BTC 101.5']);
+
+  // An unreadable fastAssetCtxs frame unsubscribes fastAssetCtxs and keeps assetCtxs flowing without taking coins away.
+  const before = last().subscribed().length;
+  last().say('fastAssetCtxs', 'not-valid-deflate');
+  expect(heard()).toEqual([]);
+  expect(warned.some((w) => w.includes('fast prices'))).toBe(true);
+  expect(last().subscribed().slice(before)).toEqual(['unsubscribe fastAssetCtxs:']);
+  last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
+  expect(heard()).toEqual(['prices BTC 100.0']);
 });
