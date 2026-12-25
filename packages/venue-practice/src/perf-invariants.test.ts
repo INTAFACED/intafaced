@@ -25,6 +25,36 @@ const codeOf = async (work: Promise<unknown>): Promise<unknown> =>
   );
 
 describe('practice store async backup, batched points, and conservation invariants', () => {
+  // Catches: an order still shown as open after cancellation, a changed older page or history from another account.
+  it('shows the latest committed status for the same order id and agrees with the reopened file', async () => {
+    const w = world();
+    try {
+      w.live('BTC', { bid: '100000', ask: '100010' });
+      const resting = order('buy', { amount: '0.02', price: '98000' });
+      expect(taken(await send(w, ann, resting))).toBe(true);
+      const list = async () => (await w.venue.orderHistory(ann.account)).value;
+      const before = await list();
+      expect(before.map((r) => r.order.status)).toEqual(['open']);
+      expect(taken(await send(w, ben, market('buy', { amount: '0.01', price: '101000' })))).toBe(true);
+      const other = (await w.venue.orderHistory(ben.account)).value;
+      expect(taken(await send(w, ann, market('buy', { amount: '0.03', price: '101000' })))).toBe(true);
+      const both = await list();
+      expect(both.map((r) => r.order.status)).toEqual(['filled', 'open']);
+      expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: resting.clientOrderKey }))).toBe(true);
+      const after = await list();
+      expect(after.map((r) => r.order.status)).toEqual(['filled', 'canceled']);
+      expect(after[1]?.order.venueClientOrderId).toBe(before[0]?.order.venueClientOrderId);
+      expect(after[0]).toEqual(both[0]);
+      expect(both[1]?.order.status).toBe('open');
+      expect(before[0]?.order.status).toBe('open');
+      w.restart();
+      expect(await list()).toEqual(after);
+      expect((await w.venue.orderHistory(ben.account)).value).toEqual(other);
+    } finally {
+      w.close();
+    }
+  });
+
   // Catches: a backup that fails under EXCLUSIVE locking mode, loses data, or leaves a half-written .next file on error.
   it('copies a live EXCLUSIVE-locked database asynchronously into a standalone readable store and cleans up .next on failure', async () => {
     const w = world();
