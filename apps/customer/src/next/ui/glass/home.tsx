@@ -127,15 +127,9 @@ function HomeDetail({ way, lead }: { way: RoomProps; lead: string | undefined })
   const asset = useAsset(id);
   if (reading?.snapshot)
     return (
-      <Pane className={'stage dock' + (market ? ' two' : '')} edge={20}>
+      <Pane className="stage dock read-chart" edge={20}>
         <CoinIs id={id} shown={null} free={false} readOnly />
-        {market ? (
-          <div className="side">
-            <div className="s-page">
-              <TradeCard market={market} a={asset} quiet />
-            </div>
-          </div>
-        ) : null}
+        {market ? <TradeCard market={market} a={asset} quiet /> : null}
       </Pane>
     );
   return <Dock {...way} trail={way.trail.length ? way.trail : [{ k: 'coin', id }]} />;
