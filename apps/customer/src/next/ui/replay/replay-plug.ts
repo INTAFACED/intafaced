@@ -237,6 +237,8 @@ export function draftToDecision(
         orderIds: draft.orders === 'all' ? 'all' : [...draft.orders],
         symbol: draft.market ?? null,
       };
+    case 'ladder':
+      return { error: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.' };
     case 'withdraw':
       return { error: 'Withdrawals are not part of a ten-minute trade replay.' };
     case 'top up':
@@ -742,6 +744,15 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         },
         after: { equity: scenario.startEquity, free: newFree, marginUsed: scenario.marginUsed },
       };
+    }
+
+    if (draft.do === 'ladder') {
+      problems.push({
+        field: 'market',
+        words: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.',
+        weight: 'stops',
+      });
+      return baseEmpty;
     }
 
     if (draft.do === 'cancel') {
