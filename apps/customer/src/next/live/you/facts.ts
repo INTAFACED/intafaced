@@ -16,7 +16,6 @@ const time = (iso: string | null | undefined): number | null => {
   const at = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(at) ? null : at;
 };
-const PHONE = /iPhone|iPad|Android/;
 /** "Chrome on a Mac". What a program calls itself is never shown as it is. */
 export function nameOf(agent: string | null | undefined): string {
   const name = deviceName({ userAgent: agent ?? null, device: null });
@@ -26,7 +25,6 @@ export function nameOf(agent: string | null | undefined): string {
     .replace('macOS', 'a Mac')
     .replace('Android', 'an Android phone');
 }
-export const isPhone = (name: string): boolean => PHONE.test(name);
 
 // ---------------------------------------------------------------- how they get in
 
