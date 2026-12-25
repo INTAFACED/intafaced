@@ -825,15 +825,15 @@ async function serveSession(opts) {
     }
 
     // Brief human visual settle
-    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-    await waitMs(650);
+    await page.waitForLoadState('networkidle', { timeout: 1200 }).catch(() => {});
+    await waitMs(350);
     const elapsedMs = Date.now() - t0;
 
     const diag = await inspectPage(page, { foreignIdentifiers, secretValues: domSecrets });
     layoutHistory.push({ step: stepNum, ...diag });
     observedTextAll += `\n${diag.bodyTextSnippet}`;
     const figs = await captureScreenFigures(page);
-    if (figs.deskEquity || figs.deskAvailable) lastFigures = { ...lastFigures, ...figs };
+    lastFigures = figs;
 
     // Detect stage transitions
     const nextStage = inferStage(diag.url, diag.bodyTextSnippet, currentStage);
