@@ -829,6 +829,40 @@ describe('what isn’t known', () => {
     expect(w.state.submits).toBe(0);
   });
 
+  // Catches: a long-lived setting read twice from the same browser cache, even after another device changed it.
+  it.each(['open', 'flip', 'close'] as const)('asks for a new leverage read only when needed at confirm: %s', async (way) => {
+    const w = world();
+    if (way !== 'open') w.state.position = { side: 'long', size: '1' };
+    const tab = w.tab();
+    const made = await reviewed(
+      tab,
+      way === 'open'
+        ? buy()
+        : way === 'flip'
+          ? { do: 'flip', market: 'ETH-PERP' }
+          : { do: 'close', market: 'ETH-PERP', kind: 'market', share: '1' },
+    );
+    const checks = () => w.venue.leverage.mock.calls.filter((args: unknown[]) => args[4] === true);
+    expect(checks()).toHaveLength(0);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(checks()).toHaveLength(way === 'close' ? 0 : 1);
+  });
+
+  // A reversal first closes the position. Nothing may leave until the opening side can be checked too.
+  it.each(['review', 'confirm'])('keeps the trade when leverage cannot be read at %s', async (at) => {
+    const w = world();
+    w.state.position = { side: 'long', size: '1' };
+    const tab = w.tab();
+    const flip = { do: 'flip', market: 'ETH-PERP' } as const;
+    const made = at === 'confirm' ? await reviewed(tab, flip) : null;
+    w.venue.leverage.mockResolvedValue({ ok: false, reason: 'error', message: 'No leverage.' });
+    if (made) expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_unread' });
+    else expect(await tab.review(flip)).toMatchObject({ refused: 'next.account_unread' });
+    expect(w.state.position).toEqual({ side: 'long', size: '1' });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.submits).toBe(0);
+  });
+
   // The mark changes a cross trade's required margin while a person reads. A different position or an isolated transfer needs a new review.
   // Catches: "ETH isolated" that says "still being read" for good, because nobody asked for a market that no page looks at.
   it('reads how a market stands when somebody only names it', async () => {
