@@ -21,6 +21,41 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   context,
 }) => {
   test.setTimeout(480_000);
+  // Diagnostics on an isolated branch. Only record timing and geometry. Keep every tap and assertion.
+  page.on('console', (msg) => {
+    if (/^FRAMES [0-9 ,.-]+$/.test(msg.text())) console.log(msg.text());
+  });
+  await page.addInitScript(() => {
+    let frames = 0,
+      late = 0,
+      last = 0,
+      max = 0,
+      moves = 0,
+      x,
+      y,
+      size;
+    const frame = (now) => {
+      const elapsed = now - last;
+      last = now;
+      frames++;
+      if (elapsed > 150) late++;
+      max = Math.max(max, elapsed);
+      const b = [...document.querySelectorAll('[role=dialog] button.go')].at(-1);
+      if (b) {
+        const r = b.getBoundingClientRect();
+        if (r.x !== x || r.y !== y || r.width !== size) moves++;
+        x = r.x;
+        y = r.y;
+        size = r.width;
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    setInterval(() => {
+      console.log('FRAMES ' + [Math.round(performance.now()), frames, late, Math.round(max), moves, x, y, size].join(','));
+      frames = late = max = moves = 0;
+    }, 3000);
+  });
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();

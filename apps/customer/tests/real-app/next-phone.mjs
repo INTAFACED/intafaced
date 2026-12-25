@@ -89,8 +89,11 @@ export async function openReview(sheet, review, asked, browserWallet) {
     const open = await pages.count(),
       before = browserWallet?.requests.length;
     try {
+      console.log('START review', i, Date.now());
       await review.tap({ timeout: 5000 });
+      console.log('DONE review', i, Date.now());
     } catch (e) {
+      console.log('FAILED review', i, Date.now(), /performing tap action/.test(e.message));
       if (i === 5 || /performing tap action/.test(e.message)) throw e;
       continue;
     }
