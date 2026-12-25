@@ -255,7 +255,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   const short = trade('BTC-PERP', 'short', null);
   expect(asked({ ...plug(short), dangers: warning }, risk, false)?.lines[0]?.text).toBe('no limit');
   const gaps = live([{ id: 'wallet-base', where: 'wallet' as const, words: 'Wallet on Base unread', asset: null, amount: null, since: 0 }]);
-  const withGaps = { ...plug(fullStop), money: partial<Money>({ gaps }) };
+  const withGaps = { ...plug(fullStop), money: partial<Money>({ people: live([]), places: live([]), gaps }) };
   expect(asked(withGaps, risk, false)?.lines[0]?.text).toBe('−$1,001.01');
   expect(asked(withGaps, risk, false)?.foot).toContain('Wallet on Base unread');
   const noRows = asked({ ...withGaps, positions: live([]) }, risk, false);
