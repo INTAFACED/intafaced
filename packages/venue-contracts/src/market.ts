@@ -38,36 +38,6 @@ export interface VenueMarket {
   readonly observedAt: Date;
 }
 
-export function unifiedSymbol(base: string, quote: string, settle?: string | null): string {
-  const spot = `${base.toUpperCase()}/${quote.toUpperCase()}`;
-  return settle ? `${spot}:${settle.toUpperCase()}` : spot;
-}
-
-export function parseUnifiedSymbol(symbol: string): { base: string; quote: string; settle: string | null } | null {
-  const match = /^([A-Z0-9]+)\/([A-Z0-9]+)(?::([A-Z0-9]+))?$/.exec(symbol);
-  if (!match) return null;
-  return { base: match[1]!, quote: match[2]!, settle: match[3] ?? null };
-}
-
-export class NonPositiveTickError extends Error {
-  constructor() {
-    super('non-positive tick');
-    this.name = 'NonPositiveTickError';
-  }
-}
-
-export function roundToTick(price: Amount, tick: Amount, side: 'buy' | 'sell'): Amount {
-  if (tick <= 0n) throw new NonPositiveTickError();
-  const remainder = price % tick;
-  if (remainder === 0n) return price;
-  return side === 'buy' ? price - remainder : price - remainder + tick;
-}
-
-export function roundToLot(amount: Amount, lot: Amount): Amount {
-  if (lot <= 0n) return amount;
-  return amount - (amount % lot);
-}
-
 /**
  * External: The DEX a venue symbol is listed on, when the venue runs more than one: a Hyperliquid HIP-3 market keeps its
  * deployer's DEX in its symbol, lower case before a colon (`xyz:TSLA-PERP`). A symbol check tests the shape of what

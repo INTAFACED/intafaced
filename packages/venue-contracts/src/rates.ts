@@ -11,25 +11,6 @@ export interface FundingRate {
   readonly observedAt: Date;
 }
 
-export interface BorrowRate {
-  readonly venueId: string;
-  readonly asset: string;
-  readonly hourlyRate: Amount;
-  readonly available: Amount | null;
-  readonly observedAt: Date;
-}
-
-export interface VenueTrade {
-  readonly venueId: string;
-  readonly symbol: string;
-  readonly tradeId: string | null;
-  readonly price: Amount;
-  readonly amount: Amount;
-  readonly takerSide: 'buy' | 'sell' | null;
-  readonly tradedAt: Date;
-  readonly observedAt: Date;
-}
-
 const SECONDS_PER_YEAR = 31_536_000;
 
 export class FundingIntervalError extends Error {

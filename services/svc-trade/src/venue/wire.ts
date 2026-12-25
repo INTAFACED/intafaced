@@ -14,11 +14,8 @@ import { env } from '../env.js';
 import { createMarketMaintenanceReader } from '../market-maintenance-read.js';
 import type { RankPerksSource } from '../spot/rank-perks.js';
 import { builderFeesAt } from './builder-fee-versions.js';
-import { createFeeSaverClient } from './fee-saver-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
-import { registerInternalVenueDeposits } from './internal-deposits.js';
-import { registerInternalOurFills } from './internal-our-fills.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
@@ -108,9 +105,6 @@ export function wireUserVenue(deps: {
           ),
       }),
   );
-  const feeSaverCoupons = env.CAMPAIGNS_URL.trim()
-    ? createFeeSaverClient(env.CAMPAIGNS_URL.trim(), env.INTERNAL_SERVICE_SECRET, outS2s)
-    : null;
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
   const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
@@ -206,7 +200,7 @@ export function wireUserVenue(deps: {
               return null;
             }
           },
-          coupons: feeSaverCoupons,
+          coupons: null,
           skipped: (what, userId, orderKey) =>
             process.stderr.write(
               `${JSON.stringify({ level: 'warn', msg: 'trade.builder_fee_discount_skipped', what, userId, orderKey })}\n`,
@@ -217,12 +211,6 @@ export function wireUserVenue(deps: {
   const userVenue = userVenueDoors[0] ?? null;
   const userVenueRouter =
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
-  registerInternalVenueDeposits(app, { door: userVenue, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-  registerInternalOurFills(app, {
-    fills: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
-    secret: env.INTERNAL_SERVICE_SECRET,
-    s2s: doorS2s,
-  });
   registerInternalRealised(app, {
     realised: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
     secret: env.INTERNAL_SERVICE_SECRET,

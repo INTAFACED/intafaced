@@ -416,20 +416,27 @@ function scrubContextLiterals(text, canaryContext) {
   if (!canaryContext || typeof canaryContext !== 'object') return text;
   let out = text;
   const targets = [];
-  if (typeof canaryContext.viewerEmail === 'string' && canaryContext.viewerEmail.trim()) {
-    const email = canaryContext.viewerEmail.trim();
-    targets.push(email, email.replace(/@/g, '%40'), encodeURIComponent(email));
+  const rawEmail =
+    typeof canaryContext.viewerEmail === 'string' && canaryContext.viewerEmail.trim()
+      ? canaryContext.viewerEmail.trim()
+      : typeof canaryContext.accessEmail === 'string' && canaryContext.accessEmail.trim()
+        ? canaryContext.accessEmail.trim()
+        : '';
+  if (rawEmail) {
+    targets.push(rawEmail, rawEmail.replace(/@/g, '%40'), encodeURIComponent(rawEmail));
   }
   if (typeof canaryContext.viewerToken === 'string' && canaryContext.viewerToken.trim()) {
     const slug = canaryContext.viewerToken.trim();
     targets.push(slug, encodeURIComponent(slug));
   }
-  if (Array.isArray(canaryContext.testAddresses)) {
-    for (const addr of canaryContext.testAddresses) {
-      if (typeof addr === 'string' && addr.trim()) {
-        const a = addr.trim();
-        targets.push(a, a.replace(/@/g, '%40'), encodeURIComponent(a));
-      }
+  const addrList = [
+    ...(Array.isArray(canaryContext.testAddresses) ? canaryContext.testAddresses : []),
+    ...(Array.isArray(canaryContext.testEmails) ? canaryContext.testEmails : []),
+  ];
+  for (const addr of addrList) {
+    if (typeof addr === 'string' && addr.trim()) {
+      const a = addr.trim();
+      targets.push(a, a.replace(/@/g, '%40'), encodeURIComponent(a));
     }
   }
   for (const target of targets) {
@@ -533,10 +540,16 @@ export function scrubStorageEntry(area, key, value, opts = {}) {
  */
 export function scrubInputEvent(ev, opts = {}) {
   if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return null;
-  const rawVal = ev.value === undefined || ev.value === null ? '' : String(ev.value);
+  const hasValue = ev.value !== undefined && ev.value !== null;
+  const rawVal = hasValue ? String(ev.value) : '';
+  const safeLength = hasValue
+    ? rawVal.length
+    : typeof ev.length === 'number' && Number.isFinite(ev.length) && ev.length >= 0
+      ? Math.trunc(ev.length)
+      : 0;
   const base = {};
   for (const [k, v] of Object.entries(ev)) {
-    if (k === 'value' || k === 'allowlistedTradeField') continue;
+    if (k === 'value' || k === 'allowlistedTradeField' || k === 'redacted' || k === 'length') continue;
     if (k === 'route' || k === 'url' || k === 'href') {
       base[k] = typeof v === 'string' ? scrubRoute(v, opts) : null;
     } else if (isSensitiveKey(k)) {
@@ -545,7 +558,7 @@ export function scrubInputEvent(ev, opts = {}) {
       base[k] = scrubDeep(v, opts);
     }
   }
-  if (ev.allowlistedTradeField === true) {
+  if (ev.allowlistedTradeField === true && hasValue && ev.redacted !== true) {
     const scrubbedVal = scrubString(rawVal, opts);
     const leaks = findSecretLeaks(rawVal, opts?.canaryContext);
     if (scrubbedVal === rawVal && leaks.length === 0) {
@@ -553,7 +566,7 @@ export function scrubInputEvent(ev, opts = {}) {
     }
     return { ...base, allowlistedTradeField: true, redacted: true, length: rawVal.length };
   }
-  return { ...base, redacted: true, length: rawVal.length };
+  return { ...base, redacted: true, length: safeLength };
 }
 
 /**
@@ -812,22 +825,26 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, nowM
  */
 export function scrubEvent(ev, opts = {}) {
   if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return null;
-  if (ev.type === 'storage') {
+  if (ev.type === 'storage' || ev.kind === 'storage.seed') {
     const entry = scrubStorageEntry(ev.area, ev.key, ev.value, opts);
     if (!entry) return null;
     return {
-      type: 'storage',
+      ...(ev.type !== undefined ? { type: ev.type } : {}),
+      ...(ev.kind !== undefined ? { kind: ev.kind } : {}),
+      ...(typeof ev.seq === 'number' ? { seq: ev.seq } : {}),
+      ...(typeof ev.tMs === 'number' ? { tMs: ev.tMs } : {}),
       ...(typeof ev.ts === 'number' ? { ts: ev.ts } : {}),
       ...entry,
     };
   }
-  if (ev.type === 'input') {
+  if (ev.type === 'input' || ev.kind === 'ui.input') {
     return scrubInputEvent(ev, opts);
   }
   const scrubbed = scrubDeep(ev, opts);
   if (typeof ev.route === 'string') scrubbed.route = scrubRoute(ev.route, opts);
   if (typeof ev.url === 'string') scrubbed.url = scrubRoute(ev.url, opts);
   if (typeof ev.href === 'string') scrubbed.href = scrubRoute(ev.href, opts);
+  if (typeof ev.path === 'string') scrubbed.path = scrubRoute(ev.path, opts);
   return scrubbed;
 }
 
@@ -926,8 +943,14 @@ export function findSecretLeaks(serializedText, context = {}) {
 
   if (context && typeof context === 'object') {
     const lower = text.toLowerCase();
-    if (typeof context.viewerEmail === 'string' && context.viewerEmail.trim()) {
-      const e = context.viewerEmail.trim().toLowerCase();
+    const rawEmail =
+      typeof context.viewerEmail === 'string' && context.viewerEmail.trim()
+        ? context.viewerEmail.trim()
+        : typeof context.accessEmail === 'string' && context.accessEmail.trim()
+          ? context.accessEmail.trim()
+          : '';
+    if (rawEmail) {
+      const e = rawEmail.toLowerCase();
       if (lower.includes(e) || lower.includes(e.replace(/@/g, '%40')) || lower.includes(encodeURIComponent(e).toLowerCase())) {
         categories.add('viewer_email');
       }
@@ -938,14 +961,16 @@ export function findSecretLeaks(serializedText, context = {}) {
         categories.add('viewer_token');
       }
     }
-    if (Array.isArray(context.testAddresses)) {
-      for (const addr of context.testAddresses) {
-        if (typeof addr !== 'string' || !addr.trim()) continue;
-        const a = addr.trim().toLowerCase();
-        if (lower.includes(a) || lower.includes(a.replace(/@/g, '%40')) || lower.includes(encodeURIComponent(a).toLowerCase())) {
-          categories.add('test_address');
-          break;
-        }
+    const addrList = [
+      ...(Array.isArray(context.testAddresses) ? context.testAddresses : []),
+      ...(Array.isArray(context.testEmails) ? context.testEmails : []),
+    ];
+    for (const addr of addrList) {
+      if (typeof addr !== 'string' || !addr.trim()) continue;
+      const a = addr.trim().toLowerCase();
+      if (lower.includes(a) || lower.includes(a.replace(/@/g, '%40')) || lower.includes(encodeURIComponent(a).toLowerCase())) {
+        categories.add('test_address');
+        break;
       }
     }
   }

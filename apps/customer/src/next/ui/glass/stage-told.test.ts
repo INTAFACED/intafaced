@@ -1,7 +1,10 @@
 /** A figure that nobody knows right now is never told as zero. */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { isDec, neg } from '../../base/dec.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Day, Money } from '../../plug/money.ts';
+import type { Day, Money, Results } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -18,6 +21,8 @@ import type {
   Quote,
   Trade,
 } from '../../plug.ts';
+import { Moves } from '../columns/coin.tsx';
+import { HouseIs, type House } from '../columns/kit.tsx';
 import { countedOf } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
 
@@ -515,4 +520,83 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   it('what can be lost begins with the stop of the coin', () => {
     expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its stop');
   });
+});
+
+// Catches: IEEE-754 float rounding ($1.00 instead of $1.01 on 1.005), float subtraction/negation precision loss, and scientific-notation carry stringification; types and lint allow Number(...).toFixed(2) and String(-Number(...)) on Dec strings.
+it('rounds half-cent amounts half-up and keeps carry negation exact without scientific notation', () => {
+  const results = partial<Results>({
+      since: Date.UTC(2026, 0, 1),
+      total: '1.005',
+      closed: '0',
+      openNow: '10000000000000001.005',
+      openBefore: '10000000000000000',
+      coins: '-1.005',
+      funding: '-0.005',
+      fees: '-0.004',
+      won: 1,
+      lost: 0,
+    }),
+    pos = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      mark: '50000',
+      value: '50000',
+      leverage: '5',
+      profit: '0',
+      paid: { fees: '1.005', funding: '0' },
+      carry: { next: Date.now() + 3_600_000, amount: '-0.00000024', day: '-0.00000024' },
+    }),
+    plug: Plug = {
+      ...plugWith('1.005', {}),
+      positions: live([pos]),
+      money: partial<Money>({ people: live([]), places: live([]), results: () => live(results) }),
+    };
+
+  expect(title(plug, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $1.01');
+
+  const ever = asked(plug, 'how much did i make all-time', false);
+  expect(ever?.title).toMatch(/^You made \$1\.01 since /);
+  expect(ever?.lines).toEqual(
+    expect.arrayContaining([
+      { words: 'Your open trades', text: '+$1.01', good: true },
+      { words: 'Your coins', text: '−$1.01', good: false },
+      { words: 'Funding', text: '−$0.01', good: false },
+      { words: 'Fees', text: '$0.00', good: true },
+    ]),
+  );
+
+  const cost = asked(plug, 'what did my btc trade cost me', false);
+  expect(cost?.title).toBe('Your BTC long has cost you $1.01 so far');
+  expect(cost?.lines).toEqual([
+    { words: 'Fees', text: '−$1.01', good: false },
+    { words: 'Funding', text: '$0.00', good: true },
+    { words: 'Funding in a day, at the rate of now', text: '$0.00', good: true },
+  ]);
+
+  expect(neg('0.00000024')).toBe('-0.00000024');
+  expect(isDec(neg('0.00000024'))).toBe(true);
+
+  const carryHtml = (carry: string): string =>
+    renderToStaticMarkup(
+      createElement(
+        HouseIs.Provider,
+        {
+          value: partial<House>({
+            plug: {
+              ...plug,
+              daily: partial<MarketsPart>({
+                ...plug.daily,
+                board: live(partial<Board>({ groups: [], rows: { BTC: partial<Figures>({ carry }) } })),
+                facts: () => live({ alike: [], against: [], usual: [], best: null, worst: null }),
+              }),
+            },
+          }),
+        },
+        createElement(Moves, { a: asset, bare: true }),
+      ),
+    );
+  expect(carryHtml('0.00000024')).toContain('$0.00');
+  expect(carryHtml('0.00000024')).not.toContain('e-');
+  expect(carryHtml('-9007199254740993')).toContain('+$9,007,199,254,740,993.00');
 });

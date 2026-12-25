@@ -17,6 +17,7 @@ import {
   ZERO,
   type Amount,
 } from '@intafaced/ledger-client/money';
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
@@ -80,6 +81,9 @@ export interface RoundTrip {
 
 const signed = (side: 'buy' | 'sell', amount: Amount): Amount => (side === 'buy' ? amount : neg(amount));
 const sign = (a: Amount): -1 | 0 | 1 => compare(a, ZERO);
+const USD_SETTLEMENT_ASSETS: ReadonlySet<string> = new Set(['USDC', 'USDT', 'USD']);
+/** Whether an asset is a USD settlement coin (normalizing futures collateral names such as `USDC-PERP`). */
+const isUsdSettlementAsset = (asset: string): boolean => USD_SETTLEMENT_ASSETS.has(coinName(asset.trim().toUpperCase()));
 
 function executionOrder(fills: readonly UserVenueFill[], startPosition: ReadonlyMap<string, Amount>): UserVenueFill[] {
   const tied = new Map<string, { symbol: string; fills: UserVenueFill[] }>();
@@ -337,7 +341,7 @@ function keepingRules(args: {
   readonly long: boolean;
   readonly entry: Amount;
   readonly size: Amount;
-  readonly fees: Amount;
+  readonly fees: Amount | null;
   readonly net: Amount | null;
   readonly worst: Amount | null;
   readonly stop: Amount | null;
@@ -368,7 +372,7 @@ function keepingRules(args: {
   });
   if (warned) return out('left_out', ZERO);
   if (cooledDown) return out('cooled_down', ZERO);
-  if (net === null) return out('incomplete', null);
+  if (net === null || fees === null) return out('incomplete', null);
   if (stop === null || oneR === null) return out('no_stop', net);
   if (widenedStop === null) return out('kept', net);
   if (worst === null) return out('incomplete', null);
@@ -439,6 +443,8 @@ export function journalTrade(
   const venueFees = sum(trip.parts.map((p) => p.venueFee));
   const builderFees = sum(trip.parts.map((p) => p.builderFee));
   const fees = add(venueFees, builderFees);
+  // Perp realisedPnl is in USD; never subtract non-USD fees (such as HYPE) or add non-USD funding into USD totals.
+  const feesPriced = isUsdSettlementAsset(feeAsset) || trip.parts.every((p) => isZero(add(p.venueFee, p.builderFee)));
   const { openedAt, closedAt } = trip;
   const paid = (funding ?? []).filter(
     (f) =>
@@ -447,9 +453,10 @@ export function journalTrade(
       f.periodAt.getTime() > openedAt.getTime() &&
       f.periodAt.getTime() <= closedAt.getTime(),
   );
-  const fundingTotal = sum(paid.map((f) => f.amount));
+  const fundingPriced = funding !== null && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
+  const fundingTotal = fundingPriced ? sum(paid.map((f) => f.amount)) : ZERO;
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
-  const net = realised === null || funding === null ? null : add(sub(realised, fees), fundingTotal);
+  const net = realised === null || !fundingPriced || !feesPriced ? null : add(sub(realised, fees), fundingTotal);
 
   const fromEntry = candles.filter((c) => c.openAt.getTime() >= bucketOf(openedAt)).sort((a, b) => a.openAt.getTime() - b.openAt.getTime());
   const shared = new Set(read.boundary?.shared ?? []);
@@ -508,8 +515,12 @@ export function journalTrade(
       const targetHit = target !== null && (long ? compare(c.highPrice, target) >= 0 : compare(c.lowPrice, target) <= 0);
       const level = stopHit ? stop : targetHit ? target : null;
       if (level === null) continue;
-      const result = sub(mul(mul(sub(level, entry), opened), dir), fees);
-      disciplined = { exit: stopHit ? 'stop' : 'target', exitPrice: formatAmount(level), netPnl: formatAmount(result) };
+      const result = feesPriced ? sub(mul(mul(sub(level, entry), opened), dir), fees) : null;
+      disciplined = {
+        exit: stopHit ? 'stop' : 'target',
+        exitPrice: formatAmount(level),
+        netPnl: result === null ? null : formatAmount(result),
+      };
       break;
     }
   }
@@ -539,7 +550,7 @@ export function journalTrade(
     realisedPnl: realised === null ? null : formatAmount(realised),
     venueFees: formatAmount(venueFees),
     builderFees: formatAmount(builderFees),
-    funding: funding === null ? null : formatAmount(fundingTotal),
+    funding: fundingPriced ? formatAmount(fundingTotal) : null,
     fundingPayments: funding === null ? null : paid.length,
     netPnl: net === null ? null : formatAmount(net),
     plannedStop: levels.stop === null ? null : formatAmount(levels.stop),
@@ -553,7 +564,7 @@ export function journalTrade(
       long,
       entry,
       size,
-      fees,
+      fees: feesPriced ? fees : null,
       net,
       worst: mae === null ? null : parseAmount(mae.price),
       stop: levels.stop,

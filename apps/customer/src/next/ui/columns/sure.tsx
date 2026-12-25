@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -301,7 +301,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
               </>
-            ) : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
+            ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
               <Fact name="Stop">
                 <span className="warn">none</span>
               </Fact>

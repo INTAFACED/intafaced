@@ -100,7 +100,6 @@ COPY services/svc-quant/package.json         services/svc-quant/
 COPY services/svc-ops/package.json           services/svc-ops/
 COPY services/svc-trade/package.json         services/svc-trade/
 COPY services/svc-edge/package.json          services/svc-edge/
-COPY services/svc-campaigns/package.json     services/svc-campaigns/
 COPY services/svc-indexer/package.json       services/svc-indexer/
 COPY services/svc-ws/package.json            services/svc-ws/
 

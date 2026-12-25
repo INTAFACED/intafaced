@@ -12,14 +12,6 @@ import {
   crmErasureBeginInputSchema,
   crmErasureAdvanceInputSchema,
 } from './crm-privacy.js';
-import {
-  crmCampaignWriteInputSchema,
-  crmCampaignSchema,
-  crmSourceMappingWriteInputSchema,
-  crmSourceMappingSchema,
-  crmMetricsInputSchema,
-  crmMetricsSchema,
-} from './crm-workflows.js';
 import { crmListInputSchema, crmOpportunityPageSchema } from './outreach-crm.js';
 
 const base = { service: 'svc-ops', module: 'ops', transport: 'trpc' } as const;
@@ -55,60 +47,6 @@ export const OPS_OUTREACH_OWNERS = defineProcedure({
     })
     .strict(),
   samples: [{ verdict: 'accept' }],
-});
-
-export const OPS_OUTREACH_UPSERT_CAMPAIGN = defineProcedure({
-  ...base,
-  name: 'ops.outreach.upsertCampaign',
-  kind: 'mutation',
-  path: 'outreach.upsertCampaign',
-  access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
-  refusals: {},
-  input: crmCampaignWriteInputSchema,
-  output: crmCampaignSchema,
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        requestId: '11111111-1111-4111-8111-111111111111',
-        id: '11111111-1111-4111-8111-111111111111',
-        expectedRevision: 0,
-        name: 'USDC',
-        channel: 'USDC',
-        status: 'active',
-        documentRef: 'USDC',
-        providerLinkId: 'USDC',
-        reason: 'USDC',
-      },
-    },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const OPS_OUTREACH_UPSERT_SOURCE_MAPPING = defineProcedure({
-  ...base,
-  name: 'ops.outreach.upsertSourceMapping',
-  kind: 'mutation',
-  path: 'outreach.upsertSourceMapping',
-  access: { caller: 'scope', scope: 'ops:write', check: 'authority' },
-  refusals: {},
-  input: crmSourceMappingWriteInputSchema,
-  output: crmSourceMappingSchema,
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        requestId: '11111111-1111-4111-8111-111111111111',
-        id: '11111111-1111-4111-8111-111111111111',
-        expectedRevision: 0,
-        sourceKey: '11111111-1111-4111-8111-111111111111',
-        campaignId: '11111111-1111-4111-8111-111111111111',
-        status: 'active',
-        reason: 'USDC',
-      },
-    },
-    { verdict: 'refuse', input: 42 },
-  ],
 });
 
 export const OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS = defineProcedure({
@@ -278,26 +216,5 @@ export const OPS_OUTREACH_LIST_OPPORTUNITIES = defineProcedure({
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
     { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const OPS_OUTREACH_METRICS = defineProcedure({
-  ...base,
-  name: 'ops.outreach.metrics',
-  kind: 'query',
-  path: 'outreach.metrics',
-  access: { caller: 'scope', scope: 'ops:read', check: 'authority' },
-  refusals: {},
-  input: crmMetricsInputSchema,
-  checks: { crm_metrics_input_holds: { at: 'input', says: 'Capture interval must be increasing' } },
-  output: crmMetricsSchema,
-  samples: [
-    { verdict: 'accept', input: {} },
-    { verdict: 'refuse', input: 42 },
-    {
-      verdict: 'refuse',
-      by: 'crm_metrics_input_holds',
-      input: { capturedFrom: '2026-01-01T00:00:00.000Z', capturedBefore: '2026-01-01T00:00:00.000Z' },
-    },
   ],
 });

@@ -42,12 +42,6 @@ export const opsEnvSchema = baseEnvSchema
       OPS_RESTORE_ARCHIVE_URL: blankAsAbsent(z.string().url().optional()),
       /** Owner storage target for restored data. Blank → restore.start and restore.finalize refuse ops.restore_target_unset. Never invented. */
       OPS_RESTORE_TARGET: blankAsAbsent(z.string().min(1).max(256).optional()),
-      OPS_HOME_WORK_LIST_CAP: blankAsAbsent(z.string().optional()),
-      OPS_HOME_WORK_LIST_ORDER: blankAsAbsent(z.string().optional()),
-      OPS_HOME_SEARCH_RESULT_CAP: blankAsAbsent(z.string().optional()),
-      OPS_HOME_NOTICE_STRIP_LIMIT: blankAsAbsent(z.string().optional()),
-      OPS_HOME_RECENT_ACTIVITY_LIMIT: blankAsAbsent(z.string().optional()),
-      OPS_VALUATION_TEST_PRICES: blankAsAbsent(z.string().optional()),
       BANK_URL: blankAsAbsent(z.string().url().optional()),
       PAY_URL: blankAsAbsent(z.string().url().optional()),
       /** How often a still-failing reconciliation alert may notify again, in seconds (OPS-reconciliation-03).

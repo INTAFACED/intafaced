@@ -17,16 +17,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
     IDENTITY_URL: urlOf('identity'),
     LEDGER_URL: urlOf('ledger'),
     ...(fastRecon() ? { OPS_RECON_POLL_MS: '500', OPS_RELAY_POLL_MS: '500' } : {}),
-    OPS_HOME_WORK_LIST_CAP: testValue('OPS_HOME_WORK_LIST_CAP'),
-    OPS_HOME_WORK_LIST_ORDER: testValue('OPS_HOME_WORK_LIST_ORDER'),
-    ...(process.env.LOCAL_STACK_OPS_HOME_SEARCH_RESULT_CAP === 'off'
-      ? {}
-      : { OPS_HOME_SEARCH_RESULT_CAP: testValue('OPS_HOME_SEARCH_RESULT_CAP') }),
-    OPS_HOME_NOTICE_STRIP_LIMIT: testValue('OPS_HOME_NOTICE_STRIP_LIMIT'),
-    ...(process.env.LOCAL_STACK_OPS_HOME_RECENT_ACTIVITY_LIMIT === 'off'
-      ? {}
-      : { OPS_HOME_RECENT_ACTIVITY_LIMIT: testValue('OPS_HOME_RECENT_ACTIVITY_LIMIT') }),
-    ...(process.env.LOCAL_STACK_VALUATION_PRICES === 'test' ? { OPS_VALUATION_TEST_PRICES: testValue('OPS_VALUATION_TEST_PRICES') } : {}),
     OPS_RECON_ALERT_REPEAT_SECONDS: testValue('OPS_RECON_ALERT_REPEAT_SECONDS'),
     OPS_RESTORE_ARCHIVE_URL: testValue('OPS_RESTORE_ARCHIVE_URL'),
     OPS_RESTORE_TARGET: testValue('OPS_RESTORE_TARGET'),

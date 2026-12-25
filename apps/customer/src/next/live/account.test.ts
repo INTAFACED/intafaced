@@ -106,6 +106,40 @@ describe('eventsOf', () => {
       { id: 'usdt-in', what: 'transfer', words: 'USDT received', amount: '250', state: 'done' },
     ]);
   });
+
+  // Catches: a non-dollar fee on a later fill being subtracted from the whole order's dollar result.
+  it('omits the effect of a mixed-fee order and keeps the dollar effect of a separate order', () => {
+    const fill = {
+      fillId: 'first',
+      venueClientOrderId: 'mixed',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      role: 'taker',
+      amount: '1',
+      price: '100',
+      positionBefore: '2',
+      realisedPnl: '5',
+      venueFee: '0.5',
+      builderFee: '0',
+      feeAsset: 'USDC-PERP',
+      filledAt: '2026-12-25T05:01:00.000Z',
+    } as const;
+    const out = eventsOf(
+      [],
+      [],
+      [
+        { ...fill, fillId: 'second', positionBefore: '1', feeAsset: 'HYPE', filledAt: '2026-12-25T05:02:00.000Z' },
+        fill,
+        { ...fill, fillId: 'other', venueClientOrderId: 'dollar', realisedPnl: '10', filledAt: '2026-12-25T05:00:00.000Z' },
+      ],
+      [],
+    );
+
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ id: 'first', what: 'trade', amount: '10' });
+    expect(out[0]).not.toHaveProperty('effect');
+    expect(out[1]).toMatchObject({ id: 'other', what: 'trade', amount: '10', effect: '9.5' });
+  });
 });
 
 describe('shared account.mode cadence', () => {

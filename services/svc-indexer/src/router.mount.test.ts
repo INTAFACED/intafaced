@@ -5,8 +5,10 @@ import { MemoryProjectionStore } from './projection/memory-store.js';
 import { MemoryChainSource, NullChainSource } from './chain/memory-source.js';
 import { ChainUnavailableError } from './chain/evm/availability.js';
 import type { ChainBlock, ChainHead, ChainSource } from './chain/source.js';
+import type { AddressTxFact } from './explorer/address.js';
 import { Indexer } from './indexer.js';
-import { createIndexerRouter, type ChainProbe } from './router.js';
+import { readinessOf } from './ready.js';
+import { createIndexerRouter } from './router.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -22,6 +24,7 @@ process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 const SECRET = 'an-indexer-mount-test-edge-secret-length';
 const USER = '11111111-1111-4111-8111-111111111111';
+const ACCOUNT = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-indexer' });
 
@@ -45,7 +48,7 @@ function signed(p: Principal = principal(), region = 'DE') {
   return edgeContext({
     headers: {
       'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, region),
       'x-intafaced-region': region,
     },
     id: 'req-signed',
@@ -55,45 +58,38 @@ function signed(p: Principal = principal(), region = 'DE') {
 describe('svc-indexer mount — §22 permissionless reads', () => {
   it('refuses a signed request with unconfigured screening before reading the projection', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
-    const read = vi.spyOn(store, 'book');
+    const readHead = vi.spyOn(store, 'head');
+    const readAccount = vi.fn(async () => ({ balanceWei: 0n, isContract: false }));
+    const readTxs = vi.fn(async (): Promise<AddressTxFact[]> => []);
     const indexer = new Indexer({ source: new NullChainSource(CHAIN_ID), store, finalityDepth: 64, ingestEnabled: () => false });
     const router = createIndexerRouter({
       store,
       indexer,
       chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => false,
       chainSource: 'memory',
+      explorer: { listLimit: { ok: true, limit: 50 } },
+      address: { txs: readTxs, traced: async () => true },
+      addressPage: { state: { account: readAccount } },
     });
     vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', undefined);
     vi.stubEnv('INTAFACED_REGION_FAIL_CLOSED', undefined);
     try {
-      await expect(router.createCaller(signed()).book({ market: 'IFC-USD', depth: 10 })).rejects.toMatchObject({
+      await expect(router.createCaller(signed()).explorer.address.summary({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
         code: 'FORBIDDEN',
         cause: { decision: { code: 'denied.screening_unconfigured' } },
       });
-      expect(read).not.toHaveBeenCalled();
+      await expect(router.createCaller(signed()).explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+        cause: { decision: { code: 'denied.screening_unconfigured' } },
+      });
+      expect(readHead).not.toHaveBeenCalled();
+      expect(readAccount).not.toHaveBeenCalled();
+      expect(readTxs).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }
   });
 });
-
-function productionNullProbe(): () => Promise<ChainProbe> {
-  return async () => ({
-    kind: 'null',
-    rpcUrl: null,
-    venue: null,
-    reachable: false,
-    observedChainId: null,
-    chainHeight: null,
-    venueDeployed: false,
-    refusalCode: 'indexer.chain_not_configured',
-    reason:
-      'INDEXER_RPC_URL is not set, so this service is following no chain. Everything it serves is whatever ' +
-      'was projected before, and nothing is advancing it. (SOCKET §13 socket.evm-rpc)',
-  });
-}
 
 class UnreachableChainSource implements ChainSource {
   constructor(readonly chainId: number) {}
@@ -105,8 +101,8 @@ class UnreachableChainSource implements ChainSource {
   }
 }
 
-describe('svc-indexer mount — status is honest', () => {
-  it('puts lastError on the wire when a sync pass fails with a typed code', async () => {
+describe('svc-indexer mount — serving honesty', () => {
+  it('records lastError and refuses explorer reads and readiness when a sync pass fails with a typed code', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
     const indexer = new Indexer({
       source: new UnreachableChainSource(CHAIN_ID),
@@ -119,30 +115,32 @@ describe('svc-indexer mount — status is honest', () => {
       code: 'indexer.chain_unreachable',
       message: expect.stringContaining('hermetic mount test'),
     });
+    expect(Number.isNaN(indexer.lastError!.at.getTime())).toBe(false);
+    expect(readinessOf(indexer.halted, true, undefined, indexer.lastError)).toMatchObject({
+      httpStatus: 503,
+      body: { ready: false },
+    });
 
     const router = createIndexerRouter({
       store,
       indexer,
       chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
       chainSource: 'evm',
-      chainProbe: productionNullProbe(),
+      explorer: { listLimit: { ok: true, limit: 50 } },
+      address: { txs: async () => [], traced: async () => true },
+      addressPage: { state: { account: async () => ({ balanceWei: 0n, isContract: false }) } },
     });
 
     const caller = router.createCaller(anonymous());
-    const status = await caller.status();
-    expect(status.lastError).not.toBeNull();
-    expect(status.lastError).toMatchObject({
-      code: 'indexer.chain_unreachable',
-      message: expect.stringContaining('hermetic mount test'),
+    await expect(caller.explorer.address.summary({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
     });
-    expect(typeof status.lastError!.at).toBe('string');
-    expect(Number.isNaN(Date.parse(status.lastError!.at))).toBe(false);
-    await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    await expect(caller.explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 
-  it('refuses book/fills/positions when halted — status still answers', async () => {
+  it('refuses explorer reads and readiness when halted by a deep reorg', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
     const source = new MemoryChainSource(CHAIN_ID);
     source.append([{ kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' }]);
@@ -155,25 +153,26 @@ describe('svc-indexer mount — status is honest', () => {
     source.reorg(0, [[], [], []]);
     await expect(indexer.sync()).rejects.toThrow(/deeper than retained history/);
 
+    expect(readinessOf(indexer.halted, true)).toMatchObject({
+      httpStatus: 503,
+      body: { ready: false, reason: expect.stringMatching(/re-index/) },
+    });
+
     const caller = createIndexerRouter({
       store,
       indexer,
       chainId: CHAIN_ID,
-      finalityDepth: 1,
-      ingestEnabled: () => true,
       chainSource: 'memory',
+      explorer: { listLimit: { ok: true, limit: 50 } },
+      address: { txs: async () => [], traced: async () => true },
+      addressPage: { state: { account: async () => ({ balanceWei: 0n, isContract: false }) } },
     }).createCaller(anonymous());
 
-    await expect(caller.status()).resolves.toMatchObject({
-      halted: expect.objectContaining({ reason: expect.stringMatching(/re-index/) }),
-    });
-
-    await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({
+    await expect(caller.explorer.address.summary({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
-    await expect(caller.positions({ account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', limit: 2 })).rejects.toMatchObject({
+    await expect(caller.explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
     });
-    await expect(caller.explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   });
 });

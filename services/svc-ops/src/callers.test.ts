@@ -14,16 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const PUBLIC = [
-  'health',
-  'home.config',
-  'outreach.addInterests',
-  'outreach.answer',
-  'outreach.capture',
-  'outreach.publicSettings',
-  'outreach.resume',
-  'valuation.prices',
-];
+const PUBLIC = ['health', 'outreach.addInterests', 'outreach.answer', 'outreach.capture', 'outreach.resume'];
 
 const NEEDS: Record<string, readonly string[]> = {
   'admin:treasury': [
@@ -36,16 +27,7 @@ const NEEDS: Record<string, readonly string[]> = {
     'restore.start',
     'restore.step',
   ],
-  'admin:write': ['alerts.acknowledge', 'alerts.snooze', 'alerts.unsnooze', 'compliance.inboxes.define', 'consoleMode.set'],
-  'admin:compliance': [
-    'compliance.cases.getById',
-    'compliance.cases.list',
-    'compliance.cases.next',
-    'compliance.cases.open',
-    'compliance.inboxes.access',
-    'compliance.inboxes.list',
-    'compliance.inboxes.setFavourite',
-  ],
+  'admin:write': ['alerts.acknowledge', 'alerts.snooze', 'alerts.unsnooze', 'consoleMode.set'],
   'admin:read': [
     'alerts.get',
     'alerts.list',
@@ -58,17 +40,9 @@ const NEEDS: Record<string, readonly string[]> = {
     'restore.runs',
     'restore.watermarks',
   ],
-  'ops:write': [
-    'outreach.privacyAdvance',
-    'outreach.privacyBegin',
-    'outreach.privacyRetentionReview',
-    'outreach.setPublicSettings',
-    'outreach.upsertCampaign',
-    'outreach.upsertSourceMapping',
-  ],
+  'ops:write': ['outreach.privacyAdvance', 'outreach.privacyBegin', 'outreach.privacyRetentionReview'],
   'ops:read': [
     'outreach.listOpportunities',
-    'outreach.metrics',
     'outreach.owners',
     'outreach.privacyPreview',
     'outreach.privacyRetentionReviewStatus',
@@ -120,7 +94,7 @@ async function outcome(principal: Principal, path: string): Promise<string> {
 
 describe('svc-ops callers', () => {
   it('every procedure names who may call it', () => {
-    expect(rows.length).toBeGreaterThan(40);
+    expect(rows.length).toBeGreaterThan(30);
     expect(rows.filter((r) => r.caller === undefined).map((r) => r.path)).toEqual([]);
   });
 

@@ -62,7 +62,6 @@ export function runProjectionConformance(label: string, makeHarness: () => Promi
       expect(view).toMatchObject({ market: MARKET, chainId: CHAIN_ID, asOfHeight: null, asOfHash: null });
       expect(view.bids).toEqual([]);
       expect(view.asks).toEqual([]);
-      expect(await store.markets(10)).toEqual([]);
     });
 
     it('projects levels, fills and positions from a block', async () => {
@@ -85,8 +84,6 @@ export function runProjectionConformance(label: string, makeHarness: () => Promi
       const pos = await store.position(MARKET, ALICE);
       expect(formatAmount(pos!.size)).toBe('-4');
       expect(formatAmount(pos!.entryPrice)).toBe('100.25');
-
-      expect(await store.markets(10)).toEqual([MARKET]);
     });
 
     it('orders bids descending and asks ascending, and honours depth', async () => {
@@ -261,48 +258,6 @@ export function runProjectionConformance(label: string, makeHarness: () => Promi
       expect(levels(before.bids)).toEqual([['100', '4']]);
       expect(await store.prune(3)).toBeGreaterThan(0);
       expect(await store.book(MARKET, 10, 3)).toEqual(before);
-    });
-
-    it('bookFinalized is one snapshot: a prune landing after the head read cannot drop a live level', async () => {
-      source.append(block(level(MARKET, 'ask', '101', '2'), level(MARKET, 'ask', '102', '2')));
-      source.append(block());
-      source.append(block());
-      const shallow = newIndexer(1);
-      await shallow.sync();
-      expect((await store.head())!.height).toBe(2);
-
-      const realHead = store.head.bind(store);
-      let armed = true;
-      store.head = async () => {
-        const head = await realHead();
-        if (armed) {
-          armed = false;
-          source.append(block(level(MARKET, 'ask', '101', '5')));
-          source.append(block());
-          await shallow.sync();
-        }
-        return head;
-      };
-      try {
-        const view = await store.bookFinalized(MARKET, 10, 1);
-        expect(levels(view.asks).map(([price]) => price)).toEqual(['101', '102']);
-        expect(view.asOfHeight).not.toBeNull();
-      } finally {
-        store.head = realHead;
-      }
-    });
-
-    it('bookFinalized is the book at head - finalityDepth, and empty with no finalized block', async () => {
-      expect(await store.bookFinalized(MARKET, 10, 1)).toMatchObject({ asOfHeight: null, asOfHash: null, bids: [], asks: [] });
-
-      source.append(block(level(MARKET, 'bid', '100', '5')));
-      source.append(block(level(MARKET, 'bid', '100', '6')));
-      source.append(block(level(MARKET, 'bid', '100', '7')));
-      await indexer.sync();
-
-      expect(await store.bookFinalized(MARKET, 10, 1)).toEqual(await store.book(MARKET, 10, 1));
-      expect(await store.bookFinalized(MARKET, 10, 0)).toEqual(await store.book(MARKET, 10));
-      expect((await store.bookFinalized(MARKET, 10, 50)).asOfHeight).toBe(0);
     });
 
     it('unwinds an orphaned block and matches the NEW canonical chain', async () => {
@@ -505,18 +460,6 @@ export function runProjectionConformance(label: string, makeHarness: () => Promi
       expect(await store.fillsForAccount('0x' + '9'.repeat(40), 10)).toHaveLength(0);
     });
 
-    it('lists an account positions across markets, newest version only', async () => {
-      source.append(block(position('A-USD', ALICE, '1', '10'), position('B-USD', ALICE, '2', '20')));
-      source.append(block(position('A-USD', ALICE, '5', '11')));
-      await indexer.sync();
-
-      const rows = await store.positionsOf(ALICE, 10);
-      expect(rows.map((p) => [p.market, formatAmount(p.size)])).toEqual([
-        ['A-USD', '5'],
-        ['B-USD', '2'],
-      ]);
-    });
-
     it('treats mixed-case address spellings as one account — newest size wins', async () => {
       const mixed = '0xAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAa';
       const lower = mixed.toLowerCase();
@@ -531,7 +474,6 @@ export function runProjectionConformance(label: string, makeHarness: () => Promi
         expect(pos, `position via ${query}`).not.toBeNull();
         expect(formatAmount(pos!.size)).toBe('9');
         expect(pos!.account).toBe(lower);
-        expect(await store.positionsOf(query, 10)).toHaveLength(1);
       }
     });
 

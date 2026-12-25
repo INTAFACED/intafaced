@@ -1,7 +1,7 @@
 {
   "scope": "Independent public invitation; customer/trading and founder CRM remain separate",
   "framework": "React 19 + Vite 7.3.6; original React registry sources locally modified",
-  "provenance": "src/components/SOURCE-PROVENANCE.json and LICENSES.txt",
+  "provenance": "src/components/SOURCE-PROVENANCE.json and public/component-licenses.txt",
   "states": [
     "native validation",
     "disabled/pending",

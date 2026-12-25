@@ -3,6 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { ratio, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/plain';
 import type { Dec, Order, OrderRecord, Past } from '../../plug';
+import { isDollar } from '../money/past';
 import { feeForNext } from '../trades-of';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
 import { endedBy } from './words';
@@ -84,15 +85,15 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
   const closing = parts.filter((_, i) => does[i] !== 'opened' && does[i] !== 'added');
   const made = closing.map((one) => dec(one.realisedPnl));
   // The receipt lists the full order fee. Its closing result pays only for the size taken off the old position.
-  const closeFee = sumOf(
-    closing.map((one) => {
-      const cost = feeOf(one),
-        amount = dec(one.amount)!,
-        before = size(dec(one.positionBefore)!);
-      return sub(cost, feeForNext(cost, sub(amount, before), amount));
-    }),
-  );
-  const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), closeFee));
+  const closeFees = closing.map((one) => {
+    const cost = feeOf(one),
+      amount = dec(one.amount)!,
+      before = size(dec(one.positionBefore)!);
+    return sub(cost, feeForNext(cost, sub(amount, before), amount));
+  });
+  // A non-zero fee in a non-dollar asset (such as HYPE) cannot be subtracted from USD realised PnL.
+  const priced = isDollar(coinName(feeIn.trim().toUpperCase())) || closeFees.every((one) => one === ZERO);
+  const brings = closing.length === 0 || made.includes(null) || !priced ? null : str(sub(sumOf(made as Scaled[]), sumOf(closeFees)));
   const end = parts.find((_, i) => does[i] === 'closed' || does[i] === 'turned');
   const whole = end ? wholeOf(market, Date.parse(end.filledAt), end.fillId) : null;
   return { ...same, did: said, brings, ...(whole === undefined ? {} : { whole }) };

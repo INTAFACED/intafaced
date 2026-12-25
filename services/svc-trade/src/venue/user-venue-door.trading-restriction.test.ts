@@ -276,14 +276,40 @@ describe("identity's trading restriction read", () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-  it('asks the record path for the person once and answers its restricted flag, self-freeze flag, email proof and optional rank discount', async () => {
+  it('asks the record path for the person once and answers its restricted flag, self-freeze flag, email proof, optional rank discount and optional tradeCrypto state', async () => {
     const asked: string[] = [];
     const read = reading((url) => {
       asked.push(url);
-      return json({ userId: ID, restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+      return json({
+        userId: ID,
+        restricted: true,
+        selfFrozen: true,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 25,
+        tradeCrypto: 'inactive',
+      });
     });
-    expect(await read.read(ID)).toEqual({ restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+    expect(await read.read(ID)).toEqual({
+      restricted: true,
+      selfFrozen: true,
+      emailProof: 'missing',
+      rankFeeDiscountBps: 25,
+      tradeCrypto: 'inactive',
+    });
     expect(asked).toEqual([`http://identity.test/internal/trading-restriction/${ID}`]);
+  });
+
+  it('leaves tradeCrypto undefined when omitted by an older identity service and fails closed on an unknown tradeCrypto value', async () => {
+    const older = await reading(() => json({ userId: ID, restricted: false, selfFrozen: false, emailProof: 'accepted' })).read(ID);
+    expect(older).toEqual({ restricted: false, selfFrozen: false, emailProof: 'accepted' });
+    expect('tradeCrypto' in older).toBe(false);
+
+    await expect(
+      reading(() => json({ userId: ID, restricted: false, selfFrozen: false, emailProof: 'accepted', tradeCrypto: 'allowed' })).read(ID),
+    ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
+    await expect(
+      reading(() => json({ userId: ID, restricted: false, selfFrozen: false, emailProof: 'accepted', tradeCrypto: null })).read(ID),
+    ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
   });
 
   it('a refusal, an answer for another person, or a reply off the record is unavailable, never unrestricted', async () => {

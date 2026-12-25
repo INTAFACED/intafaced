@@ -591,7 +591,7 @@ export function Moves({
             <Fact
               open
               name="A long of $1,000 costs a day"
-              b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
+              b={<span className={tone(neg(r.carry))}>{cash(neg(r.carry), true)}</span>}
               c=""
             />
           ) : null}

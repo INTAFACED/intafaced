@@ -50,6 +50,7 @@ import {
   type FetchLike,
   type HyperliquidNonceSource,
 } from './venue.js';
+import type { VenueWeightMinute } from './core.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { BOX_WEIGHT_BUDGET } from './budget.js';
@@ -138,6 +139,7 @@ function fakeVenue(): Fake {
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
       userAbstraction: () => 'default',
       frontendOpenOrders: () => [],
+      userTwapSliceFillsByTime: () => [],
     },
     fetch: async (url, init) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -1787,6 +1789,28 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
   });
 
+  // Catches: portfolio-margin accounts dividing main-DEX maintenance margin by the main-DEX accountValue slice (producing bogus 100%+ marginRatio false alarms) instead of reporting marginRatio as unknown while whole account equity is unknown.
+  it('accountSummary: portfolio_margin leaves marginRatio unknown alongside whole: { known: false }', async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100', totalMarginUsed: '95' },
+      crossMaintenanceMarginUsed: '110',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    const summary = (await venueWith(fake).accountSummary(account)).value;
+    expect(summary).toMatchObject({
+      asset: 'USDC',
+      equity: a('100'),
+      usedMargin: a('95'),
+      maintenanceMargin: a('110'),
+      whole: { known: false },
+      marginRatio: { known: false },
+    });
+  });
+
   // Catches: an account with one balance told that it can use and take out nothing, and that all of its margin is in use, because the futures
   // state holds only the part its positions use.
   it('accountSummary: one balance says itself what may leave and what a trade may use, not the futures state', async () => {
@@ -1826,6 +1850,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await read(apart!.clearinghouseState, apart!.spotClearinghouseState)).toMatchObject({
       free: a('960.970795'),
       withdrawable: a('960.970795'),
+    });
+  });
+
+  describe('accountSummary: what a trade may use beside what the venue keeps back for each position', () => {
+    const held = (coin: string, type: 'cross' | 'isolated', leverage: number, marginUsed: string, positionValue: string) => ({
+      type: 'oneWay',
+      position: { coin, szi: '1', marginUsed, positionValue, unrealizedPnl: '0', entryPx: '1', leverage: { type, value: leverage } },
+    });
+    const stateOf = (cross: Record<string, string>, withdrawable: string, ...assetPositions: unknown[]) => ({
+      marginSummary: cross,
+      crossMarginSummary: cross,
+      crossMaintenanceMarginUsed: '0',
+      withdrawable,
+      assetPositions,
+      time: NOW,
+    });
+    const read = async (state: unknown, mode = 'default', spot: unknown = { balances: [] }) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => state as never;
+      fake.info.spotClearinghouseState = () => spot as never;
+      fake.info.userAbstraction = () => mode;
+      const { free, withdrawable } = (await venueWith(fake).accountSummary(account)).value;
+      return { free, withdrawable };
+    };
+    // Kept back: 3000 for the 3x coin and 4000, a tenth, for BTC at 40x, together 7000. Margin in use: 3000 + 1000.
+    const alt = held('SOL', 'cross', 3, '3000', '9000');
+    const btc = held('BTC', 'cross', 40, '1000', '40000');
+    const mixed = { accountValue: '10000', totalNtlPos: '49000', totalMarginUsed: '4000' };
+
+    // Catches: a tenth of all positions together, where the high margin of one hides the tenth kept back for another, so the desk
+    // offers 3900 of the 6000 this account may use; both are valid amounts of it.
+    it('one coin at 3x beside BTC at 40x: the tenth kept back for BTC may still be traded', async () => {
+      expect(await read(stateOf(mixed, '3000', alt, btc))).toEqual({ free: a('6000'), withdrawable: a('3000') });
+      // 500 that resting orders hold stays out.
+      expect(await read(stateOf(mixed, '2500', alt, btc))).toEqual({ free: a('5500'), withdrawable: a('2500') });
+    });
+
+    // Catches: a tenth also counted for a position with margin of its own, so the desk offers 2000 that resting orders hold.
+    it('a position with margin of its own adds nothing to what may be traded', async () => {
+      const cross = { accountValue: '10000', totalNtlPos: '9000', totalMarginUsed: '3000' };
+      const isolated = held('BTC', 'isolated', 40, '500', '20000');
+      expect(await read(stateOf(cross, '4000', alt, isolated))).toEqual({ free: a('4000'), withdrawable: a('4000') });
+    });
+
+    // Catches: the futures state's own `withdrawable` added to what may leave the one balance, which counts the same 500 twice:
+    // that balance's `hold` is the state's value less its `withdrawable`, here 8500 - 500.
+    it('one balance: what may leave it is its total less the hold, and the futures withdrawable is not added', async () => {
+      const state = stateOf({ ...mixed, accountValue: '8500' }, '500', alt, btc);
+      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8000', entryNtl: '0' }] };
+      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('12000') });
     });
   });
 
@@ -2405,6 +2479,242 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
+  // Catches: Hyperliquid TWAP slice fills omitted by userFillsByTime breaking fill history and daily-loss position chains; types accept any array and existing tests only stub userFillsByTime.
+  it('fills: merges userTwapSliceFillsByTime chronologically with realisedPnl, positionBefore, origin, unlisted perp, and deduplicates by fillId', async () => {
+    const fake = fakeVenue();
+    const sharedFill = {
+      coin: 'ETH',
+      px: '2020',
+      sz: '0.2',
+      side: 'B',
+      time: NOW + 200,
+      dir: 'Open Long',
+      startPosition: '0.6',
+      closedPnl: '0.0',
+      oid: 102,
+      crossed: true,
+      fee: '0.1',
+      builderFee: '0.02',
+      tid: 2,
+      feeToken: 'USDC',
+      cloid: '0xbb',
+    };
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2000',
+        sz: '1.0',
+        side: 'B',
+        time: NOW + 100,
+        dir: 'Open Long',
+        startPosition: '0.0',
+        closedPnl: '0.0',
+        oid: 101,
+        crossed: true,
+        fee: '0.4',
+        tid: 1,
+        feeToken: 'USDC',
+      },
+      sharedFill,
+      {
+        coin: 'ETH',
+        px: '2100',
+        sz: '0.8',
+        side: 'A',
+        time: NOW + 300,
+        dir: 'Close Long',
+        startPosition: '0.8',
+        closedPnl: '12.5',
+        oid: 103,
+        crossed: false,
+        fee: '0.15',
+        tid: 3,
+        feeToken: 'USDC',
+      },
+    ];
+    fake.info.userTwapSliceFillsByTime = () => [
+      { twapId: 41, fill: { ...sharedFill, builderFee: undefined, twapId: 41 } },
+      {
+        twapId: 42,
+        fill: {
+          coin: 'ETH',
+          px: '2050',
+          sz: '0.4',
+          side: 'A',
+          time: NOW + 150,
+          dir: 'Close Long',
+          startPosition: '1.0',
+          closedPnl: '20.0',
+          hash: `0x${'1'.repeat(64)}`,
+          oid: 8801,
+          crossed: true,
+          fee: '0.12',
+          tid: 901,
+          feeToken: 'USDC',
+          twapId: 42,
+        },
+      },
+      {
+        twapId: 43,
+        fill: {
+          coin: 'OLDPERP',
+          px: '10',
+          sz: '2',
+          side: 'B',
+          time: NOW + 250,
+          dir: 'Close Short',
+          startPosition: '-2.0',
+          closedPnl: '5.5',
+          hash: `0x${'2'.repeat(64)}`,
+          oid: 8802,
+          crossed: true,
+          fee: '0.01',
+          tid: 902,
+          feeToken: 'USDC',
+          twapId: 43,
+          liquidation: { liquidatedUser: OWNER, markPx: '10', method: 'market' },
+        },
+      },
+    ];
+    const fills = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(
+      fills.map((f) => [f.fillId, f.symbol, f.filledAt.getTime(), f.realisedPnl, f.positionBefore, f.venueFee, f.builderFee, f.origin]),
+    ).toEqual([
+      [`${NOW + 100}:ETH:1`, 'ETH-PERP', NOW + 100, null, ZERO, a('0.4'), ZERO, undefined],
+      [`${NOW + 150}:ETH:901`, 'ETH-PERP', NOW + 150, a('20'), a('1'), a('0.12'), ZERO, undefined],
+      [`${NOW + 200}:ETH:2`, 'ETH-PERP', NOW + 200, null, a('0.6'), a('0.08'), a('0.02'), undefined],
+      [`${NOW + 250}:OLDPERP:902`, 'OLDPERP-PERP', NOW + 250, a('5.5'), a('-2'), a('0.01'), ZERO, 'liquidation'],
+      [`${NOW + 300}:ETH:3`, 'ETH-PERP', NOW + 300, a('12.5'), a('0.8'), a('0.15'), ZERO, undefined],
+    ]);
+    expect(fills[1]!.venueOrderId).toBe('8801');
+
+    // Safeguard 1: liquidations() does not spend weight on userTwapSliceFillsByTime.
+    fake.infoTypes.length = 0;
+    await venueWith(fake).liquidations(account, new Date(NOW));
+    expect(fake.infoTypes).not.toContain('userTwapSliceFillsByTime');
+  });
+
+  // Catches: userTwapSliceFillsByTime paginating infinitely on identical-ms boundaries or truncating at the 2,000-row venue cap.
+  it('fills: paginates userTwapSliceFillsByTime past the 2,000-row cap across identical-ms boundaries and refuses >2,000 slices in one millisecond', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [];
+    const slice = (tid: number, time: number) => ({
+      twapId: 7,
+      fill: {
+        coin: 'ETH',
+        px: '2000',
+        sz: '0.01',
+        side: 'B',
+        time,
+        dir: 'Open Long',
+        startPosition: '0',
+        closedPnl: '0',
+        oid: 1,
+        crossed: true,
+        fee: '0.01',
+        tid,
+        feeToken: 'USDC',
+        twapId: 7,
+      },
+    });
+    const all = Array.from({ length: 2050 }, (_, i) => slice(i + 1, i < 1990 ? NOW + i : NOW + 1990));
+    const starts: number[] = [];
+    fake.info.userTwapSliceFillsByTime = (b) => {
+      starts.push(Number(b.startTime));
+      return all.filter((row) => row.fill.time >= Number(b.startTime)).slice(0, FILLS_PAGE_CAP);
+    };
+    const fills = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect(fills).toHaveLength(2050);
+    expect(new Set(fills.map((f) => f.fillId)).size).toBe(2050);
+    expect(fills.at(-1)!.fillId).toBe(`${NOW + 1990}:ETH:2050`);
+    expect(starts).toEqual([NOW, NOW + 1990]);
+
+    const sameMs = Array.from({ length: FILLS_PAGE_CAP + 1 }, (_, i) => slice(i + 1, NOW));
+    fake.info.userTwapSliceFillsByTime = () => sameMs.slice(0, FILLS_PAGE_CAP);
+    await refusedWith(venueWith(fake).fills(account, new Date(NOW)), 'venue_rejected');
+  });
+
+  // Catches: a failed userTwapSliceFillsByTime silently returning partial fills from userFillsByTime alone, which corrupts daily loss and P&L.
+  it('fills: fails instead of returning partial history when userTwapSliceFillsByTime fails', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2000',
+        sz: '0.5',
+        side: 'B',
+        time: NOW,
+        dir: 'Open Long',
+        startPosition: '0',
+        closedPnl: '0',
+        oid: 2,
+        crossed: true,
+        fee: '0.4',
+        tid: 9001,
+        feeToken: 'USDC',
+      },
+    ];
+    const baseFetch = fake.fetch;
+    const failingFetch: FetchLike = async (url, init) => {
+      const body = JSON.parse(init.body) as { type?: string };
+      if (url.endsWith('/info') && body.type === 'userTwapSliceFillsByTime') {
+        return { ok: false, status: 500, text: async () => 'upstream error' };
+      }
+      return baseFetch(url, init);
+    };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: failingFetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+    });
+    const error = await refusedWith(venue.fills(account, new Date(NOW)), 'venue_down');
+    expect(error.refusal.detail).toContain('userTwapSliceFillsByTime');
+  });
+
+  // Catches: userTwapSliceFillsByTime omitted from PER_ITEM_READS, undercounting Hyperliquid's per-20-item rate-limit weight on TWAP accounts.
+  it('PER_ITEM_READS accounts extra weight per 20 rows answered by userTwapSliceFillsByTime', async () => {
+    const fake = fakeVenue();
+    fake.info.allMids = () => ({});
+    fake.info.userFillsByTime = () => [];
+    fake.info.userTwapSliceFillsByTime = () =>
+      Array.from({ length: 200 }, (_, i) => ({
+        twapId: 9,
+        fill: {
+          coin: 'ETH',
+          px: '2000',
+          sz: '0.01',
+          side: 'B',
+          time: NOW + i,
+          dir: 'Open Long',
+          startPosition: '0',
+          closedPnl: '0',
+          oid: i + 1,
+          crossed: true,
+          fee: '0.01',
+          tid: i + 1,
+          feeToken: 'USDC',
+          twapId: 9,
+        },
+      }));
+    let now = NOW;
+    const minutes: VenueWeightMinute[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(now),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+      onWeightMinute: (spent) => minutes.push(spent),
+    });
+    await venue.fills(account, new Date(NOW));
+    now += 60_000;
+    await venue.mids();
+    expect(minutes).toHaveLength(1);
+    expect(minutes[0]!.byType.userTwapSliceFillsByTime).toEqual({ requests: 1, weight: 30, accounts: 1 });
+  });
+
   // Catches: wire figures with more than 18 fractional digits throwing MoneyError and failing fills/positions reads; types accept any string and existing fixtures have at most 6 decimals.
   it('wire amounts with more than 18 decimal places are cut toward zero instead of throwing; non-decimals still throw', async () => {
     expect(amt('0.12345678901234567899', 'positive')).toBe(a('0.123456789012345678'));
@@ -2674,11 +2984,95 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       margin: a('105'),
       leverageBps: 100_000,
       liquidationPrice: { known: false, none: true },
+      maintenanceMargin: { known: false },
     });
     const answer = fake.info.clearinghouseState!({}) as { assetPositions: { position: Record<string, unknown> }[] };
     delete answer.assetPositions[0]!.position.liquidationPx;
     fake.info.clearinghouseState = () => answer;
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
+  });
+
+  // Catches: Hyperliquid positions omitting maintenanceMargin so flip previews treat kept maintenance as 0 and isolated ratio/liquidation risk alerts stay blind, or passing signed notional / reporting 0 when margin tiers are unavailable; types allow maintenanceMargin to be omitted.
+  it('positions: maintenanceMargin uses deducted market tiers on abs(positionValue) for longs and shorts, and { known: false } when tiers are unavailable', async () => {
+    const fake = fakeVenue();
+    fake.info.meta = () => ({
+      universe: [
+        { name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 54 },
+        { name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 53 },
+        { name: 'ISO', szDecimals: 0, maxLeverage: 3, onlyIsolated: true },
+      ],
+      marginTables: [
+        [
+          53,
+          {
+            description: 'tiered 25x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 25 },
+              { lowerBound: '20000.0', maxLeverage: 10 },
+              { lowerBound: '50000.0', maxLeverage: 5 },
+            ],
+          },
+        ],
+        [
+          54,
+          {
+            description: 'tiered 40x',
+            marginTiers: [
+              { lowerBound: '0.0', maxLeverage: 40 },
+              { lowerBound: '10000.0', maxLeverage: 25 },
+              { lowerBound: '50000.0', maxLeverage: 10 },
+            ],
+          },
+        ],
+      ],
+    });
+    const position = (coin: string, szi: string, entryPx: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        entryPx,
+        positionValue,
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 5 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [
+        // BTC short in tier 3 (notional 65730.15992 > 50000): 65730.15992 * 0.05 - 1575 = 1711.507996
+        position('BTC', '-1.26902', '52763.3', '65730.15992'),
+        // ETH long in tier 2 (notional 20280.56696 > 20000): 20280.56696 * 0.05 - 600 = 414.028348
+        position('ETH', '12.9937', '1574.33', '20280.56696'),
+        // ISO listed without marginTableId: tiers absent -> { known: false }, never 0
+        position('ISO', '10', '100', '1000'),
+      ],
+    });
+    const venue = venueWith(fake);
+    const listed = (await venue.positions(account)).value;
+    expect(listed.map((p) => [p.symbol, p.side, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', 'short', { known: true, value: a('1711.507996') }],
+      ['ETH-PERP', 'long', { known: true, value: a('414.028348') }],
+      ['ISO-PERP', 'long', { known: false }],
+    ]);
+    // Markets are cached after the first lookup, so multiple positions do not N+1 fetch meta.
+    expect(fake.infoTypes.filter((t) => t === 'meta')).toHaveLength(1);
+
+    // Signed negative positionValue still uses abs(positionValue), and an unlisted coin reports { known: false }.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: [position('BTC', '-1.26902', '52763.3', '-65730.15992'), position('UNLISTED', '1', '100', '100')],
+    });
+    const edge = (await venue.positions(account)).value;
+    expect(edge.map((p) => [p.symbol, p.maintenanceMargin])).toEqual([
+      ['BTC-PERP', { known: true, value: a('1711.507996') }],
+      ['UNLISTED', { known: false }],
+    ]);
   });
 
   // The bridge's own test token on the network it pays on: the token its deposits take.
@@ -3409,6 +3803,129 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     const later = hip3Venue();
     Object.assign(later.fake.info, fake.info);
     expect((await later.venue.balances(account)).value.map((row) => row.marginFor && formatAmount(row.marginFor.amount))).toEqual(['5']);
+  });
+
+  // Catches: unified accountSummary ignoring USDC HIP-3 DEX margin (under-reporting usedMargin, maintenanceMargin, and marginRatio), summing non-USDC DEX margin into USDC, or silently swallowing a failed USDC HIP-3 DEX read and returning main-only margin.
+  it('accountSummary: unified mode sums main + USDC HIP-3 DEX margin, excludes non-USDC DEXs, and throws if a USDC DEX read or metadata fails', async () => {
+    const FLX_META = {
+      universe: [{ name: 'flx:GOLD', szDecimals: 3, maxLeverage: 10 }],
+      collateralToken: 2,
+    };
+    const FLX_CTXS = [{ markPx: '2500', openInterest: '10', funding: '0.0' }];
+    const ALL_DEXS = [
+      ...PERP_DEXS,
+      { name: 'flx', fullName: 'FLX', deployer: '0x0000000000000000000000000000000000000f10', assetToStreamingOiCap: [] },
+    ];
+    const makeVenue = (perpDexs: readonly string[]) => {
+      const fake = fakeVenue();
+      fake.info.spotMeta = () => ({
+        ...SPOT_META,
+        tokens: [...SPOT_META.tokens, { name: 'USDH', szDecimals: 8, weiDecimals: 8, index: 2 }],
+      });
+      fake.info.perpDexs = () => ALL_DEXS;
+      fake.info.metaAndAssetCtxs = (b) => {
+        if (b.dex === 'xyz') return [XYZ_META, XYZ_CTXS];
+        if (b.dex === 'flx') return [FLX_META, FLX_CTXS];
+        return [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+      };
+      fake.info.spotClearinghouseState = () => ({
+        balances: [{ coin: 'USDC', token: 0, total: '1000', hold: '300', entryNtl: '0' }],
+      });
+      fake.info.userAbstraction = () => 'unifiedAccount';
+      const venue = new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        fetch: fake.fetch,
+        clock: () => new Date(NOW),
+        timeoutMs: 50,
+        perpDexs,
+        warn: () => undefined,
+      });
+      return { fake, venue };
+    };
+
+    const { fake, venue } = makeVenue(['xyz', 'flx']);
+    const clearinghouseDexs: (string | undefined)[] = [];
+    fake.info.clearinghouseState = (b) => {
+      clearinghouseDexs.push(typeof b.dex === 'string' ? b.dex : undefined);
+      if (b.dex === 'xyz') {
+        return {
+          marginSummary: { accountValue: '80', totalMarginUsed: '79.5' },
+          crossMaintenanceMarginUsed: '39.75',
+          withdrawable: '0',
+          assetPositions: [{ position: { coin: 'xyz:TSLA', szi: '1', marginUsed: '79.5', positionValue: '378.82' } }],
+          time: NOW,
+        };
+      }
+      if (b.dex === 'flx') {
+        return {
+          marginSummary: { accountValue: '500', totalMarginUsed: '350' },
+          crossMaintenanceMarginUsed: '175',
+          withdrawable: '0',
+          assetPositions: [{ position: { coin: 'flx:GOLD', szi: '1', marginUsed: '350', positionValue: '2500' } }],
+          time: NOW,
+        };
+      }
+      return {
+        marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+        crossMaintenanceMarginUsed: '60.25',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+
+    const unified = (await venue.accountSummary(account)).value;
+    expect(unified).toMatchObject({
+      asset: 'USDC',
+      equity: a('1000'),
+      whole: { known: true, value: a('1000') },
+      usedMargin: a('200'),
+      maintenanceMargin: a('100'),
+      marginRatio: { known: true, value: a('0.1') },
+    });
+    expect(clearinghouseDexs).not.toContain('flx');
+
+    // Standard mode stays untouched (main DEX only).
+    fake.info.userAbstraction = () => 'default';
+    const standard = (await venue.accountSummary(account)).value;
+    expect(standard).toMatchObject({
+      asset: PERP_COLLATERAL_ASSET,
+      equity: a('100'),
+      usedMargin: a('120.5'),
+      maintenanceMargin: a('60.25'),
+      marginRatio: { known: true, value: a('0.6025') },
+    });
+    expect(standard.whole).toBeUndefined();
+
+    // If reading a USDC HIP-3 DEX clearinghouseState fails in unified mode, refuse instead of returning main-only margin.
+    const { fake: failRead, venue: failReadVenue } = makeVenue(['xyz']);
+    failRead.info.clearinghouseState = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz down');
+      return {
+        marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+        crossMaintenanceMarginUsed: '60.25',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+    await expect(failReadVenue.accountSummary(account)).rejects.toThrow(/xyz down|venue_down|clearinghouseState/i);
+
+    // If a configured DEX's collateral metadata cannot be read, refuse rather than silently skipping it.
+    const { fake: failMeta, venue: failMetaVenue } = makeVenue(['xyz']);
+    const okMeta = failMeta.info.metaAndAssetCtxs!;
+    failMeta.info.metaAndAssetCtxs = (b) => {
+      if (b.dex === 'xyz') throw new Error('xyz meta down');
+      return okMeta(b);
+    };
+    failMeta.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100', totalMarginUsed: '120.5' },
+      crossMaintenanceMarginUsed: '60.25',
+      withdrawable: '0',
+      assetPositions: [],
+      time: NOW,
+    });
+    await expect(failMetaVenue.accountSummary(account)).rejects.toThrow(/collateral|venue_down/i);
   });
 
   // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.

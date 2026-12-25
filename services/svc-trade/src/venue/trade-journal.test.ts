@@ -426,4 +426,140 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
     expect(j.totals.rulesNetPnl).toBe('-5.2');
     expect(t.netPnl).toBe('-8.2');
   });
+
+  // Catches: non-settlement perp fees (such as HYPE on Hyperliquid) or non-USD funding being subtracted from or added to USD realisedPnl in netPnl, disciplined.netPnl, and rules.
+  it('leaves netPnl, disciplined.netPnl, and rules incomplete when fees or funding are non-zero in a non-USD asset, while computing exact USD figures for USDC, USDC-PERP, and zero-fee trades', async () => {
+    const owner = '0x1111111111111111111111111111111111111111';
+    const venueId = 'hl-test';
+    const account = { venueId, owner, subAccount: null };
+    const asOf = at('10:10:00');
+    const run = async (fills: UserVenueFill[], funding: UserVenueFundingPayment[], orders: UserVenueOrderRecord[] = btcOrders) => {
+      const v = partial<JournalVenue>({
+        venue: partial<UserVenueDescriptor>({ id: venueId, displayName: 'TEST venue', proofLevel: 'simulator' }),
+        markets: async () => ({
+          venueId,
+          asOf,
+          value: [partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })],
+        }),
+        fills: async () => ({ venueId, asOf, value: fills }),
+        positions: async () => ({ venueId, asOf, value: [] }),
+        orderHistory: async () => ({ venueId, asOf, value: orders }),
+        fundingPayments: async () => ({ venueId, asOf, value: funding }),
+        candles: async () => ({ venueId, asOf, value: btcCandles }),
+      });
+      return tradeJournalSchema.parse(
+        await readTradeJournal(
+          {
+            venue: async () => v,
+            account: async () => account,
+            ownWallets: async () => [account],
+            store: new InMemoryTradeJournalStore(),
+            now: () => asOf,
+          },
+          { owner, since: at('09:00:00').toISOString(), limit: 10 },
+          'user-1',
+        ),
+      );
+    };
+    const perpFunding = (asset: string, amount = '-0.5'): UserVenueFundingPayment => ({
+      ...payment('BTC-PERP', 'long', amount, at('10:04:00')),
+      asset,
+    });
+    const withFeeAsset = (feeAsset: string, over?: { readonly venueFee?: string; readonly builderFee?: string }) =>
+      btcFills.map((f) => ({
+        ...f,
+        feeAsset,
+        ...(over?.venueFee !== undefined ? { venueFee: a(over.venueFee) } : {}),
+        ...(over?.builderFee !== undefined ? { builderFee: a(over.builderFee) } : {}),
+      }));
+
+    // All fills charged in HYPE (non-zero): fee figures stay preserved in HYPE, USD realisedPnl & funding stay intact,
+    // while netPnl, rMultiple, disciplined.netPnl, and rules stay unknown/incomplete instead of subtracting HYPE from USD.
+    const hypeJournal = await run(withFeeAsset('HYPE'), [perpFunding('USDC-PERP')]);
+    expect(hypeJournal.trades).toHaveLength(1);
+    expect(hypeJournal.trades[0]).toMatchObject({
+      feeAsset: 'HYPE',
+      realisedPnl: '18',
+      venueFees: '0.22',
+      builderFees: '0.01',
+      funding: '-0.5',
+      fundingPayments: 1,
+      netPnl: null,
+      rMultiple: null,
+      rMissing: 'no_result',
+      disciplined: { exit: 'target', exitPrice: '112', netPnl: null },
+      rules: { verdict: 'incomplete', netPnl: null },
+    });
+    expect(hypeJournal.totals).toMatchObject({
+      count: 1,
+      netPnl: '0',
+      netUnknown: 1,
+      disciplinedCount: 0,
+      disciplinedNetPnl: '0',
+      rulesNetPnl: '0',
+    });
+
+    // Negative maker rebate in HYPE or offsetting HYPE fees across fills still cannot be valued in USD.
+    const hypeRebate = await run(
+      [
+        { ...btcFills[0]!, feeAsset: 'HYPE', venueFee: a('-0.05'), builderFee: a('0') },
+        { ...btcFills[1]!, feeAsset: 'HYPE', venueFee: a('0'), builderFee: a('0') },
+        { ...btcFills[2]!, feeAsset: 'HYPE', venueFee: a('-0.05'), builderFee: a('0') },
+      ],
+      [perpFunding('USDC-PERP')],
+    );
+    expect(hypeRebate.trades[0]).toMatchObject({ feeAsset: 'HYPE', netPnl: null, rules: { verdict: 'incomplete', netPnl: null } });
+
+    const hypeOffsetting = await run(
+      [
+        { ...btcFills[0]!, feeAsset: 'HYPE', venueFee: a('0.05'), builderFee: a('0') },
+        { ...btcFills[1]!, feeAsset: 'HYPE', venueFee: a('0'), builderFee: a('0') },
+        { ...btcFills[2]!, feeAsset: 'HYPE', venueFee: a('-0.05'), builderFee: a('0') },
+      ],
+      [perpFunding('USDC-PERP')],
+    );
+    expect(hypeOffsetting.trades[0]).toMatchObject({ feeAsset: 'HYPE', netPnl: null, rules: { verdict: 'incomplete', netPnl: null } });
+
+    // Non-USD funding payment with USDC fees cannot be added into USD funding or netPnl.
+    const hypeFunding = await run(btcFills, [perpFunding('HYPE')]);
+    expect(hypeFunding.trades[0]).toMatchObject({
+      feeAsset: 'USDC',
+      realisedPnl: '18',
+      funding: null,
+      fundingPayments: 1,
+      netPnl: null,
+      rMultiple: null,
+      rMissing: 'no_result',
+      rules: { verdict: 'incomplete', netPnl: null },
+    });
+
+    // USDC and USDC-PERP fees with USDC-PERP funding still compute exact USD netPnl, disciplined.netPnl, and rules.
+    for (const feeAsset of ['USDC', 'USDC-PERP'] as const) {
+      const usdJournal = await run(withFeeAsset(feeAsset), [perpFunding('USDC-PERP')]);
+      expect(usdJournal.trades[0]).toMatchObject({
+        feeAsset,
+        realisedPnl: '18',
+        venueFees: '0.22',
+        builderFees: '0.01',
+        funding: '-0.5',
+        fundingPayments: 1,
+        netPnl: '17.27',
+        rMissing: null,
+        disciplined: { exit: 'target', exitPrice: '112', netPnl: '21.77' },
+        rules: { verdict: 'kept', netPnl: '17.27' },
+      });
+    }
+
+    // Zero fees in a non-USD asset add $0, so exact USD netPnl still resolves.
+    const zeroHype = await run(withFeeAsset('HYPE', { venueFee: '0', builderFee: '0' }), [perpFunding('USDC-PERP')]);
+    expect(zeroHype.trades[0]).toMatchObject({
+      feeAsset: 'HYPE',
+      venueFees: '0',
+      builderFees: '0',
+      funding: '-0.5',
+      netPnl: '17.5',
+      disciplined: { exit: 'target', exitPrice: '112', netPnl: '22' },
+      rules: { verdict: 'kept', netPnl: '17.5' },
+    });
+  });
 });

@@ -45,7 +45,6 @@ import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
-import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
@@ -95,7 +94,6 @@ const SAVED_ENV = vi.hoisted(() => {
   const named = new Set([
     'AGENTS_URL',
     'APP_ENV',
-    'CAMPAIGNS_URL',
     'DATABASE_POOL_MAX',
     'DATABASE_SSL',
     'DATABASE_URL',
@@ -414,12 +412,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
     bootSchedule: feeSchedule,
     snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
-  });
-  registerTierPassGrant(app, {
-    sql,
-    secret: env.INTERNAL_SERVICE_SECRET,
-    s2s: undefined,
-    scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
   });
   registerVipRest(app, {
     ...edge,
