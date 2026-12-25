@@ -755,7 +755,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
                 ? becameWords(became, b, buys ? draft.side : '')
                 : buys
                   ? draft.side === 'long'
-                    ? 'Bought'
+                    ? 'BrokenBought'
                     : 'Sold'
                   : draft.do === 'close'
                     ? 'Sold'
