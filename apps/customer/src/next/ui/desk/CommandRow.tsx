@@ -1,4 +1,3 @@
-import { useChange } from './change';
 /** One row. The figures at its end live by themselves: a new price redraws one number and never the list. */
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import type { Row, Thing } from '../../base/command/index.ts';
@@ -110,20 +109,15 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
   const q = plug.quote(market.id),
     mark = usePart(q, (x) => x.mark),
     quote = q.read(),
-    change = useChange(market, has(quote) ? quote.value : undefined);
+    change = has(quote) ? quote.value.change24h : null;
   return (
     <>
       <span>{f.show(mark, (p) => (cmp(p, '0') > 0 ? f.price(p, market.priceStep(p)) : null))}</span>
       {mark.is === 'old' ? (
         <Age at={mark.at} />
       ) : (
-        <span
-          className="k-change"
-          style={change.stock ? { width: 'auto' } : undefined}
-          data-tone={change.value ? tone(round(change.value, 4, 'half-up')) : undefined}
-        >
-          {change.stock && <small>{change.label} NY </small>}
-          {change.value ? f.percent(change.value) : '—'}
+        <span className="k-change" data-tone={change ? tone(round(change, 4, 'half-up')) : undefined}>
+          {change ? f.percent(change) : '—'}
         </span>
       )}
     </>

@@ -1,4 +1,3 @@
-import { useChange } from './change';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Dec, Market, Side } from '../../plug';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
@@ -107,7 +106,6 @@ function RangeRow({ id }: { id: string }) {
     quote = useQuote(id),
     q = val(quote),
     day = useLastDay(id);
-  const change = useChange(useMarket(id), q);
   const bars = day?.length && q ? [...day, { t: day.at(-1)!.t, v: toPixel(q.mark) }] : day;
   return (
     <tr>
@@ -115,18 +113,14 @@ function RangeRow({ id }: { id: string }) {
         <button onClick={() => go('desk', id)}>{base(id)}</button>
       </td>
       <td>{price(q?.mark)}</td>
-      <td className={tone(change.value, 'percent')}>
-        {pct(change.value)}
-        <small>
-          {' '}
-          {change.label}
-          {change.stock ? ' NY' : ''}
-        </small>
+      <td className={tone(q?.change24h, 'percent')}>
+        {pct(q?.change24h)}
+        <small> 24h</small>
       </td>
       <td className="plotCell">
         {!!bars?.length && (
           <div className="rangeSpark">
-            <Spark points={bars} color={trendInk(change.value)} />
+            <Spark points={bars} color={trendInk(q?.change24h)} />
           </div>
         )}
       </td>
