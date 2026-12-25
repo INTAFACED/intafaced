@@ -96,8 +96,25 @@ it('offers again only what surely stayed open', () => {
     protected: true,
     parts: [
       { market: 'BTC', words: 'BTC long 0.2 closed', state: 'done' },
-      { market: 'ETH', words: 'ETH short: only 0.5 of 1 closed. The rest is still open.', state: 'refused' },
+      { market: 'ETH', words: 'ETH short: only 0.5 of 1 closed. The rest is still open.', state: 'refused', filled: '0.5' },
     ],
   };
   expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, halfFilled, open, [], true)).toBeNull();
+  // A market refused with zero filled (even if its message contains "only") is still offered to retry.
+  const zeroFilled: Outcome = {
+    result: 'accepted',
+    filled: '0.2',
+    price: null,
+    orders: [],
+    protected: true,
+    parts: [
+      { market: 'BTC', words: 'BTC long 0.2 closed', state: 'done' },
+      { market: 'ETH', words: 'ETH only lets you cancel orders right now.', state: 'refused' },
+    ],
+  };
+  expect(leftOpen({ do: 'close all', only: ['BTC', 'ETH'], share: '0.5' }, zeroFilled, open, [], true)).toEqual({
+    do: 'close all',
+    only: ['ETH'],
+    share: '0.5',
+  });
 });

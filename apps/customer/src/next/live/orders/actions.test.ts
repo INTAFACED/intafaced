@@ -173,6 +173,9 @@ describe('close everything', () => {
     });
     expect(made.words).toContain('Close half of 2 positions at market: BTC long 0.2 and ETH short 1.');
     expect(made.words).toContain('Your stops stay in place.');
+    expect(made.preview.restIfStop).toBeUndefined();
+    expect(made.preview.aheadIfStop).toBeUndefined();
+    expect(made.preview.noLiquidationAfter).toBeUndefined();
     const answer = await running(tab.send(made));
     expect(words(answer)).toBe('done: BTC long 0.2 closed | done: ETH short 1 closed');
     // Half of each position stays open, and their stops stay armed on the exchange.

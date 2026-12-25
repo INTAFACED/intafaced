@@ -4,6 +4,7 @@
  */
 import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
+import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once } from './aside';
 import { planChange } from './change';
@@ -124,7 +125,7 @@ export function together(
   const closing = draft.do === 'close all';
   const shareScaled = closing && draft.share !== undefined ? dec(draft.share) : null;
   const partial = shareScaled !== null && shareScaled < SCALE;
-  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(shareScaled * 100n))}% of `) : '';
+  const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(roundScaled(shareScaled * 100n, 2)))}% of `) : '';
   const first = plans[0];
   if (!first)
     return refusal(turned[0]?.why.refused ?? 'next.failed', turned.map((one) => `${coinOf(one.market)}: ${one.why.words}`).join(' '));
@@ -140,7 +141,8 @@ export function together(
     .filter((one) => going.includes(one.symbol))
     .map((one) => `${coinOf(one.symbol)} ${one.side} ${shown((partial ? sizeOf(byMarket.get(one.symbol)!) : null) ?? one.size)}`);
   const stays = held.filter((one) => !going.includes(one.symbol) && !turned.some((other) => other.market === one.symbol));
-  const resting = partial ? 0 : (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  const resting = (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  const hasStops = (orders ?? []).some((o) => going.includes(o.symbol) && isExit(o));
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
   const words = closing
@@ -150,8 +152,14 @@ export function together(
         earned === null
           ? "What that makes or loses can't be worked out right now."
           : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
-        ...(resting > 0 ? [`${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`] : []),
-        partial ? 'Your stops stay in place.' : 'Each stop stays until its position is closed.',
+        ...(resting > 0
+          ? [
+              partial
+                ? `${some(resting, 'resting order')} ${resting === 1 ? 'stays' : 'stay'}, and can open a new position.`
+                : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
+            ]
+          : []),
+        ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
       ]
     : [
         draft.orders === 'all'
@@ -190,6 +198,7 @@ export function together(
       arrives: undefined,
       bare: undefined,
       stood: undefined,
+      noLiquidationAfter: undefined,
       size: null,
       price: null,
       worst: null,
@@ -244,7 +253,12 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
     const size = sizeOf(plans[i]!) ?? one.filled;
     const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;
     if (!closedAll(plans[i]!, one))
-      return { market, words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`, state: 'refused' };
+      return {
+        market,
+        words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`,
+        state: 'refused',
+        ...((dec(one.filled) ?? ZERO) > ZERO ? { filled: one.filled } : {}),
+      };
     closed.push(market);
     return odd
       ? { market, words: `${name} ${shown(size)} closed. ${odd.words}`, state: odd.state, ...earns(market) }

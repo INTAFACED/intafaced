@@ -893,6 +893,7 @@ export type Outcome =
         market: MarketId;
         words: string;
         state: 'done' | 'refused' | 'unanswered';
+        /** What filled before a partial refusal, in base. Present only when some size already went through. */ filled?: Dec;
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
