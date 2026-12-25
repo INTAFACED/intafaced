@@ -1,5 +1,5 @@
 /** Phone Markets room and reusable market picker list. */
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -203,11 +203,13 @@ export function MarketsList({
     const sign = sort === 'up' ? '+' : '-';
     return ranked.filter((_, i) => sides?.[i] === sign);
   });
-  // Every market can be reached: the list goes on as the thumb nears its end.
-  const [n, longer] = useState(40),
+  // Every market can be reached: render the visible above-the-fold slice on Frame 1, expand to 40 on Frame 2, and continue on scroll.
+  const [n, longer] = useState(14),
     end = useRef<HTMLElement>(null);
   useEffect(() => {
-    longer(40);
+    longer(14);
+    const raf = requestAnimationFrame(() => startTransition(() => longer((k) => (k < 40 ? 40 : k))));
+    return () => cancelAnimationFrame(raf);
   }, [sort, group, back]);
   useEffect(() => {
     const el = end.current;

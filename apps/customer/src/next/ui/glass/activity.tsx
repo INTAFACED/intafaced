@@ -58,8 +58,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
       list = (trades ?? []).filter((t) => t.closedAt >= from && t.closedAt < to),
       by = new Map<string, Trade[]>();
-    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt))
-      by.set(keyDay(t.closedAt), [...(by.get(keyDay(t.closedAt)) ?? []), t]);
+    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt)) {
+      const k = keyDay(t.closedAt);
+      const bucket = by.get(k);
+      if (bucket) bucket.push(t);
+      else by.set(k, [t]);
+    }
     return {
       from,
       to,
