@@ -144,14 +144,14 @@ describe('money on its way is counted once', () => {
     // twenty seconds without an answer from the wallet: nothing is told as there, and the sum doesn't fall
     expect(look(21, { there: true }, '0', 0)).toEqual([['1'], 1]);
     expect(look(22, { there: true }, '99', 22)).toEqual([[], 0]);
-    // a wallet that stays silent is waited for no longer than a minute
+    // a wallet that says nothing, or of which only an old amount is known, is waited for no longer than ten minutes
     const never = createOnce();
     const silent = (t: number) => {
       vi.setSystemTime(T + t * 1000);
-      const places: Lying[] = [{ id: 'wallet', where: 'wallet', coins: [{ asset: 'USDC', amount: '0' }], at: T }];
+      const places: Lying[] = [{ id: 'wallet', where: 'wallet', coins: t === 0 ? [] : null, at: T + t * 1000 }];
       return never('ann', places, { value: t === 0 ? [out] : [{ ...out, there: true }], at: Date.now() }).flying;
     };
-    expect([silent(0), silent(5), silent(50), silent(70)]).toEqual([['1'], ['1'], ['1'], []]);
+    expect([silent(0), silent(5), silent(300), silent(700)]).toEqual([['1'], ['1'], ['1'], []]);
   });
 
   it('counts what was on its way before the page was opened, and forgets it with the person', () => {
