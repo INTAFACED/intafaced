@@ -924,3 +924,92 @@ test('isRewindAllowed is fail-closed and refuseLiveFilesUnderTest blocks live ~/
 
   assert.throws(() => refuseLiveFilesUnderTest(LIVE_REWIND_DIR), /touch live beta files/);
 });
+
+// Catches: a decimal or repeated JSON field bypassing redaction, or an unrelated hash being excused as a body reference (project-state#5648).
+test('repeated fields and short amounts still use the current viewer and exact reference allowlist', () => {
+  const canaryContext = { viewerToken: '987654' };
+  const rows = [
+    { price: '987654.25', memo: 'a%2540b%2Ecd' },
+    { price: '94200.00', memo: 'a@b.cd' },
+  ];
+  const clean = scrubDeep(rows, { canaryContext });
+  assert.equal(clean[0].price, REDACTED + '.25');
+  assert.equal(clean[1].price, '94200.00');
+  assert.ok(clean.every((row) => row.memo === REDACTED));
+  canaryContext.viewerToken = '94200';
+  assert.equal(scrubDeep(rows, { canaryContext })[1].price, REDACTED + '.00');
+  assert.ok(findSecretLeaks(JSON.stringify(rows)).includes('email'));
+  const ref = randomBytes(32).toString('hex');
+  const context = { allowedBodyRefs: [ref] };
+  assert.deepEqual(findSecretLeaks({ bodyRef: ref, reqBodyRef: ref }, context), []);
+  assert.ok(findSecretLeaks({ bodyRef: ref, note: ref }, context).includes('hex_64_secret'));
+  assert.ok(findSecretLeaks({ bodyRef: randomBytes(32).toString('hex') }, context).includes('hex_64_secret'));
+  assert.ok(findSecretLeaks({ password: 'quoted "field"' }).includes('sensitive_field_value'));
+  assert.equal(scrubString('1'.repeat(64)), REDACTED);
+});
+
+// Catches: a worker batch losing actions, crossing an expiry boundary, or failing to drain on shutdown (project-state#5648).
+test('worker combines checked events with existing gzip members and closes across hours', async (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir });
+  const ts = Date.UTC(2026, 11, 25, 11, 59, 59);
+  const actor = actorHash(store.getSalt(), 'batch');
+  const sessionId = 'sess_batch';
+  const base = { ts, actor, sessionId };
+  store.appendEvents({ ...base, header: { servedCommit: 'abcdef1', route: '/trade' } });
+  const worker = createRewindWorker({ dir });
+  t.after(() => worker.close());
+  for (let seq = 0; seq < 16; seq++) {
+    assert.ok(worker.appendEvents({ ...base, events: [{ type: 'nav', seq, route: '/markets' }] }));
+  }
+  assert.ok(worker.storeHttpBody({ ...base, rid: 'r1', rawUrl: '/api/v1/venue/positions', rawBodyBuffer: Buffer.from('[]'), status: 503 }));
+  assert.ok(worker.appendEvents({ ...base, ts: ts + 1000, events: [{ type: 'error' }] }));
+  assert.ok(worker.appendEvents({ ...base, ts: ts + 1001, events: [{ type: 'nav', route: '/home' }] }));
+  await worker.close();
+  const rows = fs
+    .readFileSync(path.join(dir, hourKeyOf(ts), 'index.ndjson'), 'utf8')
+    .trim()
+    .split('\n')
+    .map(JSON.parse);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].events, 17);
+  assert.equal(rows[1].lastRoute, '/markets');
+  const tape = store.loadSessionTape(sessionId);
+  assert.deepEqual(
+    tape.events.filter((event) => event.seq !== undefined).map((event) => event.seq),
+    Array.from({ length: 16 }, (_, i) => i),
+  );
+  assert.deepEqual(tape.httpByRid.r1.body, []);
+  const [summary] = store.listSessions();
+  assert.equal(summary.events, 20);
+  assert.equal(summary.faults, 2);
+  assert.equal(summary.lastRoute, '/home');
+  assert.equal(summary.servedCommit, 'abcdef1');
+  assert.equal(summary.endMs, ts + 1001);
+  pruneExpired(dir, { now: ts + 1000 + RETENTION_MS });
+  assert.equal(store.loadSessionTape(sessionId).events.length, 2);
+});
+
+// Catches: delayed writes re-creating a purged recording or writing anything after a leak alarm (project-state#5648).
+test('a purge or a canary trip discards pending tape and body writes', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir, batchWrites: true, eventScrubber: (event) => event });
+  const ts = Date.UTC(2026, 11, 25, 14);
+  const actor = actorHash(store.getSalt(), 'purge');
+  const base = { ts, actor, sessionId: 'sess_purge' };
+  const append = () => store.appendEvents({ ...base, events: [{ type: 'nav' }] });
+  const body = () => store.storeHttpBody({ ...base, rawUrl: '/api/v1/venue/positions', rawBodyBuffer: Buffer.from('[]') });
+  append();
+  body();
+  assert.equal(store.hasPending, true);
+  deleteActorTapes(dir, actor);
+  store.flushPending();
+  assert.equal(fs.existsSync(path.join(dir, hourKeyOf(ts))), false);
+
+  append();
+  body();
+  const before = collectAllDiskText(dir);
+  assert.equal(store.appendEvents({ ...base, events: [{ type: 'note', password: 'blocked' }] }).tripped, true);
+  store.flushPending();
+  assert.deepEqual(collectAllDiskText(dir), before);
+});

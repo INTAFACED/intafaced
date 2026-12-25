@@ -288,7 +288,7 @@ const NUMERIC_CODE_PROSE_RE =
   /\b((?:verification|login|device|reset|mailed|one[- ]time|security|confirm(?:ation)?)\s+(?:code|pin|passcode)\s+["']?)\d{4,8}\b/gi;
 const SENSITIVE_QUERY_RE =
   /([?&#])(token|code|access|email|password|passwd|pwd|secret|key|api_key|apikey|signerTicket|ticket|auth|jwt|session|for|redirect|next|ifc_rt|CF_Authorization)=([^&#\s"'`<>]+)/gi;
-const JSON_STRING_PAIR_RE = /"([^"\\]{1,120})"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+const JSON_STRING_PAIR_RE = /"([^"\\]{1,120})"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/g;
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -331,6 +331,16 @@ export function isSensitiveKey(key) {
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   return tokens.some((tok) => SENSITIVE_KEY_TOKENS.has(tok));
+}
+
+// Repeat fields in a book or position list need classifying only once per scan.
+// Keep untrusted field names local to that scan.
+function sensitiveKeyIn(key, cache) {
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  const sensitive = isSensitiveKey(key);
+  if (cache.size < 512) cache.set(key, sensitive);
+  return sensitive;
 }
 
 function isErrorDataPath(pathStack) {
@@ -412,9 +422,8 @@ export function classifyHttpPath(rawUrl) {
   return { mode: 'meta_only', reason: 'not_allowlisted', allowReqBody: false, normalizedPath: decoded };
 }
 
-function scrubContextLiterals(text, canaryContext) {
-  if (!canaryContext || typeof canaryContext !== 'object') return text;
-  let out = text;
+function contextPatterns(canaryContext) {
+  if (!canaryContext || typeof canaryContext !== 'object') return [];
   const targets = [];
   const rawEmail =
     typeof canaryContext.viewerEmail === 'string' && canaryContext.viewerEmail.trim()
@@ -439,11 +448,7 @@ function scrubContextLiterals(text, canaryContext) {
       targets.push(a, a.replace(/@/g, '%40'), encodeURIComponent(a));
     }
   }
-  for (const target of targets) {
-    if (!target) continue;
-    out = out.replace(new RegExp(escapeRegex(target), 'gi'), REDACTED);
-  }
-  return out;
+  return targets.map((target) => ({ length: target.length, pattern: new RegExp(escapeRegex(target), 'gi') }));
 }
 
 /**
@@ -451,6 +456,19 @@ function scrubContextLiterals(text, canaryContext) {
  */
 export function scrubString(text, opts = {}) {
   if (typeof text !== 'string' || text.length === 0) return text;
+  return scrubText(text, contextPatterns(opts?.canaryContext));
+}
+
+function scrubText(text, patterns) {
+  // Short decimal amounts cannot contain a pattern below, but can match viewer literals.
+  let out = text.length < 64 && /^-?\d+(?:\.\d+)?$/.test(text) ? text : scrubPatterns(text);
+  for (const { length, pattern } of patterns) {
+    if (out.length >= length) out = out.replace(pattern, REDACTED);
+  }
+  return out;
+}
+
+function scrubPatterns(text) {
   let out = text;
   out = out.replace(PEM_KEY_RE, REDACTED);
   out = out.replace(OTPAUTH_URI_RE, REDACTED);
@@ -458,15 +476,14 @@ export function scrubString(text, opts = {}) {
   out = out.replace(BEARER_BASIC_RE, REDACTED);
   out = out.replace(SESSION_COOKIE_KV_RE, (m) => (/^[\s;,"']/.test(m) ? `${m[0]}${REDACTED}` : REDACTED));
   out = out.replace(PREFIXED_KEY_RE, REDACTED);
-  out = out.replace(EMAIL_PLAIN_RE, REDACTED);
-  out = out.replace(EMAIL_ENCODED_RE, REDACTED);
+  if (out.includes('@')) out = out.replace(EMAIL_PLAIN_RE, REDACTED);
+  if (out.includes('%40') || out.includes('%2540')) out = out.replace(EMAIL_ENCODED_RE, REDACTED);
   out = out.replace(HEX_64_RE, REDACTED);
   out = out.replace(RECOVERY_GROUP_RE, (match) => (isRecoveryCodeMatch(match) ? REDACTED : match));
   out = out.replace(BIP39_CANDIDATE_RE, (match) => (isRecoveryPhraseMatch(match) ? REDACTED : match));
   out = out.replace(NUMERIC_CODE_KV_RE, `$1${REDACTED}`);
   out = out.replace(NUMERIC_CODE_PROSE_RE, `$1${REDACTED}`);
   out = out.replace(SENSITIVE_QUERY_RE, `$1$2=${REDACTED}`);
-  out = scrubContextLiterals(out, opts?.canaryContext);
   return out;
 }
 
@@ -573,8 +590,12 @@ export function scrubInputEvent(ev, opts = {}) {
  * Deep recursive scrubber for arbitrary JSON-like structures.
  */
 export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: new WeakSet() }) {
+  return scrubValue(value, { patterns: contextPatterns(opts?.canaryContext), keys: new Map() }, state);
+}
+
+function scrubValue(value, scan, state) {
   if (value === null || value === undefined) return value;
-  if (typeof value === 'string') return scrubString(value, opts);
+  if (typeof value === 'string') return scrubText(value, scan.patterns);
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (typeof value === 'bigint') return value.toString();
   if (typeof value !== 'object') return undefined;
@@ -583,7 +604,7 @@ export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: 
   state.seen.add(value);
 
   if (Array.isArray(value)) {
-    const out = value.map((item) => scrubDeep(item, opts, { depth: state.depth + 1, path: state.path, seen: state.seen }));
+    const out = value.map((item) => scrubValue(item, scan, { depth: state.depth + 1, path: state.path, seen: state.seen }));
     state.seen.delete(value);
     return out;
   }
@@ -610,11 +631,11 @@ export function scrubDeep(value, opts = {}, state = { depth: 0, path: [], seen: 
       }
       continue;
     }
-    if (isSensitiveKey(key)) {
+    if (sensitiveKeyIn(key, scan.keys)) {
       out[key] = REDACTED;
       continue;
     }
-    out[key] = scrubDeep(val, opts, {
+    out[key] = scrubValue(val, scan, {
       depth: state.depth + 1,
       path: [...state.path, key],
       seen: state.seen,
@@ -851,12 +872,9 @@ export function scrubEvent(ev, opts = {}) {
 function stripAllowedBodyRefs(text, allowedBodyRefs) {
   if (!allowedBodyRefs) return text;
   const refs = Array.isArray(allowedBodyRefs) ? allowedBodyRefs : [...allowedBodyRefs];
-  let out = text;
-  for (const ref of refs) {
-    if (typeof ref !== 'string' || !/^[0-9a-f]{64}$/i.test(ref)) continue;
-    out = out.replace(new RegExp(`"(?:bodyRef|reqBodyRef)"\\s*:\\s*"${ref}"`, 'g'), '"bodyRef":"<REF>"');
-  }
-  return out;
+  return text.replace(/"(?:bodyRef|reqBodyRef)"\s*:\s*"([0-9a-fA-F]{64})"/g, (pair, ref) =>
+    refs.includes(ref) ? '"bodyRef":"<REF>"' : pair,
+  );
 }
 
 /**
@@ -886,7 +904,11 @@ export function findSecretLeaks(serializedText, context = {}) {
   if (PREFIXED_KEY_RE.test(text)) categories.add('prefixed_api_key');
   PREFIXED_KEY_RE.lastIndex = 0;
 
-  if (EMAIL_PLAIN_RE.test(text) || EMAIL_ENCODED_RE.test(text)) categories.add('email');
+  if (
+    (text.includes('@') && EMAIL_PLAIN_RE.test(text)) ||
+    ((text.includes('%40') || text.includes('%2540')) && EMAIL_ENCODED_RE.test(text))
+  )
+    categories.add('email');
   EMAIL_PLAIN_RE.lastIndex = 0;
   EMAIL_ENCODED_RE.lastIndex = 0;
 
@@ -929,12 +951,13 @@ export function findSecretLeaks(serializedText, context = {}) {
   SENSITIVE_QUERY_RE.lastIndex = 0;
 
   const allowedSessionId = typeof context?.allowedSessionId === 'string' ? context.allowedSessionId : null;
+  const keys = new Map();
   JSON_STRING_PAIR_RE.lastIndex = 0;
   while ((m = JSON_STRING_PAIR_RE.exec(text)) !== null) {
     const [, key, val] = m;
     if (!val || val === REDACTED) continue;
     if (key === 'sessionId' && allowedSessionId !== null && val === allowedSessionId) continue;
-    if (isSensitiveKey(key)) {
+    if (sensitiveKeyIn(key, keys)) {
       categories.add('sensitive_field_value');
       break;
     }

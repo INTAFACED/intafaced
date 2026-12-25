@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { brotliDecompressSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib';
 import { classifyHttpPath, findSecretLeaks, scrubEvent, scrubHttpExchange, scrubRoute, scrubString } from './beta-rewind-scrub.mjs';
 
@@ -12,6 +13,7 @@ export const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 export const MAX_COMPRESSED_BYTES = 2 * 1024 * 1024;
 export const MAX_DECOMPRESSED_BYTES = 4 * 1024 * 1024;
 
+const MAX_BATCH_BYTES = 256 * 1024;
 const HOUR_MS = 60 * 60 * 1000;
 const HOUR_DIR_RE = /^(\d{4})-(\d{2})-(\d{2})-(\d{2})$/;
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{4,80}$/;
@@ -399,6 +401,7 @@ export class RewindStore {
     maxBytes = MAX_TOTAL_BYTES,
     eventScrubber = scrubEvent,
     httpScrubber = scrubHttpExchange,
+    batchWrites = false,
   } = {}) {
     if (!dir || typeof dir !== 'string') throw new Error('RewindStore requires dir');
     refuseLiveFilesUnderTest(dir);
@@ -412,6 +415,9 @@ export class RewindStore {
     this.tripped = false;
     this.tripReason = null;
     this._salt = null;
+    this._batchWrites = batchWrites;
+    this._pending = new Map();
+    this._pendingBytes = 0;
   }
 
   getSalt() {
@@ -435,6 +441,8 @@ export class RewindStore {
     });
     if (categories.length > 0) {
       this.tripped = true;
+      this._pending.clear();
+      this._pendingBytes = 0;
       this.tripReason = categories;
       try {
         this.onAlarm?.({ kind: 'leak_canary_tripped', categories, ts: this.now() });
@@ -451,15 +459,6 @@ export class RewindStore {
     if (typeof actor !== 'string' || !ACTOR_RE.test(actor)) {
       throw new Error('invalid rewind actor id');
     }
-  }
-
-  _ensureHourDirs(hourKey) {
-    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    const hourDir = path.join(this.dir, hourKey);
-    const blobsDir = path.join(hourDir, 'blobs');
-    fs.mkdirSync(hourDir, { recursive: true, mode: 0o700 });
-    fs.mkdirSync(blobsDir, { recursive: true, mode: 0o700 });
-    return { hourDir, blobsDir };
   }
 
   _writeBlobAtomic(blobsDir, hash, serializedJson) {
@@ -527,31 +526,10 @@ export class RewindStore {
       return { written: 0, bytes: 0, tripped: true, categories: eventCheck.categories };
     }
 
-    const gz = gzipSync(Buffer.from(ndjson, 'utf8'), { level: 1 });
-    const indexRow = {
-      sessionId,
-      actor,
-      startMs,
-      endMs,
-      servedCommit,
-      lastRoute,
-      events: lines.length,
-      faults,
-      bytes: gz.length,
-    };
-    const indexLine = `${JSON.stringify(indexRow)}\n`;
-    const indexCheck = this._checkCanary(indexLine, canaryContext, { allowedSessionId: sessionId });
-    if (!indexCheck.ok) {
-      return { written: 0, bytes: 0, tripped: true, categories: indexCheck.categories };
-    }
-
-    const hourKey = hourKeyOf(endMs);
-    const { hourDir } = this._ensureHourDirs(hourKey);
-    const tapeFile = path.join(hourDir, `${sessionId}.ndjson.gz`);
-    fs.appendFileSync(tapeFile, gz, { mode: 0o600 });
-    fs.appendFileSync(path.join(hourDir, 'index.ndjson'), indexLine, { mode: 0o600 });
-
-    return { written: lines.length, bytes: gz.length, hourKey };
+    const row = { sessionId, actor, startMs, endMs, servedCommit, lastRoute, events: lines.length, faults };
+    const result = this._appendTape(ndjson, row, [], canaryContext);
+    if (result.tripped) return { written: 0, ...result };
+    return { written: lines.length, bytes: result.bytes, hourKey: result.hourKey };
   }
 
   storeHttpBody({
@@ -678,8 +656,7 @@ export class RewindStore {
       return { stored: false, tripped: true, categories: evCheck.categories };
     }
 
-    const gz = gzipSync(Buffer.from(ndjson, 'utf8'), { level: 1 });
-    const indexRow = {
+    const row = {
       sessionId,
       actor,
       startMs: ts,
@@ -688,36 +665,85 @@ export class RewindStore {
       lastRoute: null,
       events: 1,
       faults: safeOk === false ? 1 : 0,
-      bytes: gz.length,
     };
-    const indexLine = `${JSON.stringify(indexRow)}\n`;
-    const idxCheck = this._checkCanary(indexLine, canaryContext, { allowedSessionId: sessionId });
-    if (!idxCheck.ok) {
-      return { stored: false, tripped: true, categories: idxCheck.categories };
-    }
+    const result = this._appendTape(ndjson, row, blobsToWrite, canaryContext);
+    if (result.tripped) return { stored: false, tripped: true, categories: result.categories };
+    return { stored: true, mode: exchanged.mode, bodyRef, reqBodyRef, ...result };
+  }
 
-    const hourKey = hourKeyOf(ts);
-    const { hourDir, blobsDir } = this._ensureHourDirs(hourKey);
-    let blobBytes = 0;
+  // Only the worker batches. It receives private copies of each message and
+  // checks each event and body before it can join a batch (project-state decision PR #5648).
+  _appendTape(ndjson, row, blobs, canaryContext) {
+    const hourKey = hourKeyOf(row.endMs);
+    const tape = path.join(this.dir, hourKey, `${row.sessionId}.ndjson.gz`);
+    const chunk = { hourKey, tape, ndjson, row, blobs, canaryContext };
+    if (!this._batchWrites) return this._writeTape(chunk);
+
+    const bytes = Buffer.byteLength(ndjson) + blobs.reduce((sum, b) => sum + Buffer.byteLength(b.serialized), 0);
+    let pending = this._pending.get(tape);
+    if (
+      this._pendingBytes + bytes > MAX_BATCH_BYTES ||
+      (pending && (pending.row.actor !== row.actor || !isDeepStrictEqual(pending.canaryContext, canaryContext)))
+    ) {
+      this.flushPending();
+      if (this.tripped) return { bytes: 0, tripped: true, categories: this.tripReason };
+      pending = null;
+    }
+    if (!pending) {
+      // Write the first member immediately so a separate purge can find this
+      // session. Never recreate a removed tape when a delayed write drains.
+      const stat = fs.statSync(tape, { throwIfNoEntry: false });
+      if (!stat || bytes > MAX_BATCH_BYTES) return this._writeTape(chunk);
+      this._pending.set(tape, { ...chunk, ino: stat.ino });
+    } else {
+      pending.ndjson += ndjson;
+      pending.blobs.push(...blobs);
+      const prev = pending.row;
+      prev.startMs = Math.min(prev.startMs, row.startMs);
+      prev.endMs = Math.max(prev.endMs, row.endMs);
+      if (row.servedCommit) prev.servedCommit = row.servedCommit;
+      if (row.lastRoute) prev.lastRoute = row.lastRoute;
+      prev.events += row.events;
+      prev.faults += row.faults;
+    }
+    this._pendingBytes += bytes;
+    return { bytes: 0, hourKey, buffered: true };
+  }
+
+  get hasPending() {
+    return this._pending.size > 0;
+  }
+
+  flushPending() {
+    const pending = this._pending;
+    this._pending = new Map();
+    this._pendingBytes = 0;
+    for (const chunk of pending.values()) {
+      if (this._writeTape(chunk).tripped) break;
+    }
+  }
+
+  _writeTape({ hourKey, tape, ndjson, row, blobs, canaryContext, ino }) {
+    const gz = gzipSync(ndjson, { level: 1 });
+    const indexLine = `${JSON.stringify({ ...row, bytes: gz.length })}\n`;
+    const check = this._checkCanary(indexLine, canaryContext, { allowedSessionId: row.sessionId });
+    if (!check.ok) return { bytes: 0, tripped: true, categories: check.categories };
+
+    const hourDir = path.dirname(tape);
+    const blobsDir = path.join(hourDir, 'blobs');
+    if (ino === undefined) fs.mkdirSync(blobsDir, { recursive: true, mode: 0o700 });
+    else if (fs.statSync(tape, { throwIfNoEntry: false })?.ino !== ino) return { bytes: 0 };
+    let bytes = gz.length;
     let deduplicated = false;
-    for (const b of blobsToWrite) {
-      const res = this._writeBlobAtomic(blobsDir, b.hash, b.serialized);
-      blobBytes += res.bytes;
-      if (res.deduplicated) deduplicated = true;
+    for (const b of blobs) {
+      const result = this._writeBlobAtomic(blobsDir, b.hash, b.serialized);
+      bytes += result.bytes;
+      if (result.deduplicated) deduplicated = true;
     }
-
-    fs.appendFileSync(path.join(hourDir, `${sessionId}.ndjson.gz`), gz, { mode: 0o600 });
-    fs.appendFileSync(path.join(hourDir, 'index.ndjson'), indexLine, { mode: 0o600 });
-
-    return {
-      stored: true,
-      mode: exchanged.mode,
-      hourKey,
-      bodyRef,
-      reqBodyRef,
-      bytes: gz.length + blobBytes,
-      deduplicated,
-    };
+    const options = ino === undefined ? { mode: 0o600 } : { flag: fs.constants.O_WRONLY | fs.constants.O_APPEND };
+    fs.appendFileSync(tape, gz, options);
+    fs.appendFileSync(path.join(hourDir, 'index.ndjson'), indexLine, options);
+    return { bytes, hourKey, deduplicated };
   }
 
   listSessions({ actor = null, sinceMs = null, untilMs = null } = {}) {
