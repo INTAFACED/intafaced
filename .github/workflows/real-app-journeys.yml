@@ -197,7 +197,7 @@ jobs:
             n=$((n + 1))
             if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
               own+=("$n")
-            elif [[ "$WARM" = true && "$files" != *" "* ]]; then
+            elif [[ "$WARM" = true ]]; then
               early+=("$n")
             else
               matrix+=("$n")
