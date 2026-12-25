@@ -236,7 +236,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       'public keys only',
     );
     assert.throws(() => s2sEnv({ s2sKeys }, 'svc-trade', 'keypair'), /off or dual/);
-    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-agents/);
+    assert.throws(() => s2sEnv({}, 'svc-trade', 'dual'), /no stack key for svc-bank/);
     assert.equal(localTestServiceEnvs().find((d) => d.env.SERVICE_NAME === 'svc-trade').env.S2S_SIGNING_KID, 'svc-trade.local');
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_S2S;
@@ -287,20 +287,20 @@ console.log('local-test-stack: 6 refusal checks passed');
 
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const { localStackState } = await import('./local-test-state.mjs');
   const services = localTestServiceEnvs();
-  const p2p = services.find((service) => service.name === 'p2p');
-  assert.ok(p2p, 'p2p service missing');
-  assert.equal(p2p.env.APP_ENV, 'dev');
-  assert.equal(p2p.env.LOCAL_TEST_KMS, '1');
-  assert.equal(p2p.env.LOCAL_TEST_KMS_DIR, join(localStackState(), 'p2p-kms'));
-  assert.equal(p2p.env.P2P_FEE_BPS, '0');
+  assert.equal(
+    services.find((service) => service.name === 'p2p'),
+    undefined,
+    'retired p2p service must not be in local stack services',
+  );
+  const edge = services.find((service) => service.name === 'edge');
+  assert.ok(edge, 'edge service missing');
+  assert.ok(edge.env.EDGE_UPSTREAMS_OFF?.split(',').includes('P2P_URL'), 'edge must disable P2P_URL via EDGE_UPSTREAMS_OFF');
   for (const service of services) {
-    if (service.name === 'p2p') continue;
     assert.equal(service.env.LOCAL_TEST_KMS, undefined, `${service.name} must not set LOCAL_TEST_KMS`);
     assert.equal(service.env.LOCAL_TEST_KMS_DIR, undefined, `${service.name} must not set LOCAL_TEST_KMS_DIR`);
   }
-  console.log('local-test-stack: p2p local-test kms env checks passed');
+  console.log('local-test-stack: retired p2p service absent and edge disables P2P_URL');
 }
 
 {
@@ -338,32 +338,17 @@ console.log('local-test-stack: 6 refusal checks passed');
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const envs = localTestServiceEnvs();
-  const bank = envs.find((service) => service.name === 'bank');
-  const pay = envs.find((service) => service.name === 'pay');
-  assert.equal(bank.env.PAY_URL, `http://127.0.0.1:${pay.env.HTTP_PORT}`);
-  console.log('local-test-stack: bank reads deposit custody from the stack svc-pay');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const bankEnv = () => localTestServiceEnvs().find((service) => service.name === 'bank').env;
-  const before = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-  try {
-    delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    const on = bankEnv();
-    assert.ok(on.PAY_URL);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'off';
-    const off = bankEnv();
-    assert.equal('PAY_URL' in off, false);
-    const { PAY_URL: _payUrl, ...rest } = on;
-    assert.deepEqual(off, rest);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'OFF';
-    assert.throws(bankEnv, /LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "OFF"/);
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    else process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = before;
+  const edge = envs.find((service) => service.name === 'edge');
+  const off = (edge.env.EDGE_UPSTREAMS_OFF ?? '').split(',').map((s) => s.trim());
+  assert.ok(off.includes('PAY_URL'), 'edge keeps PAY_URL disabled via EDGE_UPSTREAMS_OFF after svc-pay removal');
+  assert.equal('PAY_URL' in edge.env, false);
+  for (const name of ['bank', 'identity', 'ops']) {
+    const svc = envs.find((service) => service.name === name);
+    assert.equal('PAY_URL' in svc.env, false, `${name} must not wire PAY_URL`);
   }
-  console.log('local-test-stack: bank can start with deposit custody unset');
+  const identity = envs.find((service) => service.name === 'identity');
+  assert.equal('IDENTITY_CLOSURE_PAY_URL' in identity.env, false);
+  console.log('local-test-stack: svc-pay is unwired and disabled at edge via EDGE_UPSTREAMS_OFF');
 }
 
 {
@@ -419,7 +404,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);

@@ -1,9 +1,17 @@
 {
   "inputs": {
-    "facts.coin": { "sample": "{\"asset\":\"placeholder\"}", "sample-nulls": "{\"asset\":null}" },
-    "facts.dayLines": { "sample": "{}", "sample-nulls": "{}" },
-    "facts.marketDays": { "sample": "{}", "sample-nulls": "{}" },
-    "facts.optionsVolume": { "sample": "{\"asset\":\"placeholder\"}", "sample-nulls": "{\"asset\":null}" },
+    "facts.coin": {
+      "sample": "{\"asset\":\"placeholder\"}",
+      "sample-nulls": "{\"asset\":null}"
+    },
+    "facts.dayLines": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
+    "facts.marketDays": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
     "facts.pastPrices": {
       "sample": "{\"symbols\":[\"1\"],\"every\":\"15m\",\"count\":1}",
       "sample-nulls": "{\"symbols\":null,\"every\":null,\"count\":null}"
@@ -22,12 +30,6 @@
     "{\"result\":{\"data\":{\"kept\":false,\"markets\":{}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.marketDays\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.marketDays\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"asset\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"No options quote source is set (TRADE_OPTIONS_QUOTE_SOURCE) [trade.options_volume_source_unset]\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"trade.options_volume_source_unset\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"asset\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.optionsVolume\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"facts.pastPrices\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"trade:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"facts.pastPrices\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"facts.pastPrices\",\"requestId\":\"replay-request\"}}}",
@@ -57,24 +59,16 @@
       "400 10": "null anon | null no-scope | null trader | null all | null all-US | null svc-trade | null svc-ops | null svc-identity | null svc-campaigns | null svc-bank | null svc-token | null svc-support | null svc-market | null svc-agents | null svc-tax",
       "400 11": "wrong-type anon | wrong-type no-scope | wrong-type trader | wrong-type all | wrong-type all-US | wrong-type svc-trade | wrong-type svc-ops | wrong-type svc-identity | wrong-type svc-campaigns | wrong-type svc-bank | wrong-type svc-token | wrong-type svc-support | wrong-type svc-market | wrong-type svc-agents | wrong-type svc-tax"
     },
-    "facts.optionsVolume": {
-      "400 12": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
-      "400 13": "null anon | null no-scope | null trader | null all | null all-US | null svc-trade | null svc-ops | null svc-identity | null svc-campaigns | null svc-bank | null svc-token | null svc-support | null svc-market | null svc-agents | null svc-tax",
-      "400 14": "wrong-type anon | wrong-type no-scope | wrong-type trader | wrong-type all | wrong-type all-US | wrong-type svc-trade | wrong-type svc-ops | wrong-type svc-identity | wrong-type svc-campaigns | wrong-type svc-bank | wrong-type svc-token | wrong-type svc-support | wrong-type svc-market | wrong-type svc-agents | wrong-type svc-tax",
-      "400 15": "empty anon | empty no-scope | empty trader | empty all | empty all-US | empty svc-trade | empty svc-ops | empty svc-identity | empty svc-campaigns | empty svc-bank | empty svc-token | empty svc-support | empty svc-market | empty svc-agents | empty svc-tax",
-      "412 16": "sample anon | sample no-scope | sample trader | sample all | sample all-US | sample svc-trade | sample svc-ops | sample svc-identity | sample svc-campaigns | sample svc-bank | sample svc-token | sample svc-support | sample svc-market | sample svc-agents | sample svc-tax",
-      "400 17": "sample-nulls anon | sample-nulls no-scope | sample-nulls trader | sample-nulls all | sample-nulls all-US | sample-nulls svc-trade | sample-nulls svc-ops | sample-nulls svc-identity | sample-nulls svc-campaigns | sample-nulls svc-bank | sample-nulls svc-token | sample-nulls svc-support | sample-nulls svc-market | sample-nulls svc-agents | sample-nulls svc-tax"
-    },
     "facts.pastPrices": {
-      "401 18": "absent anon | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax | null anon | null svc-trade | null svc-ops | null svc-identity | null svc-campaigns | null svc-bank | null svc-token | null svc-support | null svc-market | null svc-agents | null svc-tax | wrong-type anon | wrong-type svc-trade | wrong-type svc-ops | wrong-type svc-identity | wrong-type svc-campaigns | wrong-type svc-bank | wrong-type svc-token | wrong-type svc-support | wrong-type svc-market | wrong-type svc-agents | wrong-type svc-tax | empty anon | empty svc-trade | empty svc-ops | empty svc-identity | empty svc-campaigns | empty svc-bank | empty svc-token | empty svc-support | empty svc-market | empty svc-agents | empty svc-tax | sample anon | sample svc-trade | sample svc-ops | sample svc-identity | sample svc-campaigns | sample svc-bank | sample svc-token | sample svc-support | sample svc-market | sample svc-agents | sample svc-tax | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-ops | sample-nulls svc-identity | sample-nulls svc-campaigns | sample-nulls svc-bank | sample-nulls svc-token | sample-nulls svc-support | sample-nulls svc-market | sample-nulls svc-agents | sample-nulls svc-tax",
-      "403 19": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 20": "absent trader | absent all",
-      "403 21": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 22": "null trader | null all",
-      "400 23": "wrong-type trader | wrong-type all",
-      "400 24": "empty trader | empty all",
-      "503 25": "sample trader | sample all",
-      "400 26": "sample-nulls trader | sample-nulls all"
+      "401 12": "absent anon | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax | null anon | null svc-trade | null svc-ops | null svc-identity | null svc-campaigns | null svc-bank | null svc-token | null svc-support | null svc-market | null svc-agents | null svc-tax | wrong-type anon | wrong-type svc-trade | wrong-type svc-ops | wrong-type svc-identity | wrong-type svc-campaigns | wrong-type svc-bank | wrong-type svc-token | wrong-type svc-support | wrong-type svc-market | wrong-type svc-agents | wrong-type svc-tax | empty anon | empty svc-trade | empty svc-ops | empty svc-identity | empty svc-campaigns | empty svc-bank | empty svc-token | empty svc-support | empty svc-market | empty svc-agents | empty svc-tax | sample anon | sample svc-trade | sample svc-ops | sample svc-identity | sample svc-campaigns | sample svc-bank | sample svc-token | sample svc-support | sample svc-market | sample svc-agents | sample svc-tax | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-ops | sample-nulls svc-identity | sample-nulls svc-campaigns | sample-nulls svc-bank | sample-nulls svc-token | sample-nulls svc-support | sample-nulls svc-market | sample-nulls svc-agents | sample-nulls svc-tax",
+      "403 13": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 14": "absent trader | absent all",
+      "403 15": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 16": "null trader | null all",
+      "400 17": "wrong-type trader | wrong-type all",
+      "400 18": "empty trader | empty all",
+      "503 19": "sample trader | sample all",
+      "400 20": "sample-nulls trader | sample-nulls all"
     }
   }
 }

@@ -290,6 +290,8 @@ body {
   z-index: -1;
   border-radius: inherit;
   background: linear-gradient(rgba(var(--g2), 0.6), rgba(var(--g1), 0.7));
+}
+.ph .float::before {
   -webkit-backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
   backdrop-filter: blur(24px) saturate(0.85) brightness(0.86);
 }
@@ -2200,10 +2202,12 @@ body {
   isolation: isolate;
   outline: 0;
 }
-.ph .sh::before {
-  background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
-  -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
-  backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
+/* WebKit can accept backdrop-filter without painting the blur behind a sheet.
+   Blur the covered page and older sheets themselves so their words cannot show through. */
+.ph .scene[inert],
+.ph .sh.under,
+[data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  filter: blur(10px);
 }
 .ph .sh.typing {
   transition-property: bottom;
@@ -2217,6 +2221,7 @@ body {
   border-radius: calc(11px * var(--k)) calc(11px * var(--k)) 0 0;
 }
 .ph .sh::before {
+  background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
   opacity: var(--body, 1);
 }
 .ph .c-name b {
@@ -3490,6 +3495,125 @@ body {
 .ph .f-say.warn {
   color: var(--warn);
 }
+.ph .f-say.impact {
+  color: var(--w1);
+}
+.ph .f-say.impact.unknown {
+  color: var(--w3);
+}
+.ph .f-say .f-mark {
+  color: var(--down);
+  font-weight: 560;
+}
+.ph .f-say .f-cut {
+  display: inline;
+  margin-inline-start: 6px;
+  padding: 0;
+  color: var(--w1);
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(var(--t3), 0.6);
+}
+.ph .ph-bills {
+  & .ph-b-add {
+    font-size: 12px;
+    color: var(--w2);
+    padding: 2px 6px;
+  }
+  & .ph-b-form {
+    display: grid;
+    gap: 8px;
+    padding-block: 6px 12px;
+    padding-inline: var(--pad);
+  }
+  & .ph-b-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 8px;
+  }
+  & .ph-b-field {
+    display: grid;
+    gap: 3px;
+    & span {
+      font-size: 11px;
+      color: var(--w3);
+    }
+    & input {
+      width: 100%;
+      height: 34px;
+      padding-inline: 10px;
+      border-radius: 8px;
+      background: rgba(var(--t1), 0.05);
+      border: 1px solid rgba(var(--t1), 0.1);
+      color: var(--w1);
+      font-size: 13px;
+    }
+  }
+  & .ph-b-save {
+    height: 34px;
+    border-radius: 8px;
+    background: rgba(var(--t1), 0.08);
+    border: 1px solid rgba(var(--t1), 0.12);
+    color: var(--w1);
+    font-size: 13px;
+    font-weight: 560;
+  }
+  & .ph-b-list {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    padding-block: 4px 10px;
+    padding-inline: var(--pad);
+    margin: 0;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  & .ph-b-err {
+    padding: 0;
+    color: var(--down);
+  }
+  & .ph-b-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  & .ph-b-name {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    & b {
+      color: var(--w1);
+      font-weight: 540;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & small {
+      flex: none;
+      font-size: 11px;
+      color: var(--w3);
+    }
+  }
+  & .ph-b-amt {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--w1);
+    font-weight: 540;
+  }
+  & .ph-b-del {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    color: var(--w3);
+    font-size: 15px;
+    line-height: 1;
+  }
+}
 .ph .f-say.old {
   color: var(--w3);
 }
@@ -3744,11 +3868,34 @@ body {
   .ph .float::before {
     background: rgb(var(--g2));
   }
+}
+@supports not (filter: blur(1px)) {
   .ph .sh::before {
-    background: linear-gradient(rgb(var(--g2)), rgb(var(--g1)) 40%);
+    background: rgb(var(--g2));
   }
 }
+/* Fall back to solid glass when the phone stalls during interaction. */
+[data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
+  --main-blur: none;
+}
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
+[data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  filter: none;
+}
+.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .lensed {
+  display: none;
+}
 @media (prefers-reduced-transparency: reduce) {
+  .ph .scene[inert],
+  .ph .sh.under,
+  [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+    filter: none;
+  }
   .ph .float::before,
   .ph .sh::before {
     -webkit-backdrop-filter: none;

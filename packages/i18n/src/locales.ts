@@ -164,38 +164,3 @@ export function isRtl(code: string): boolean {
 export function dir(code: string): Direction {
   return isRtl(code) ? 'rtl' : 'ltr';
 }
-
-export function rtlLocales(): readonly LocaleDescriptor[] {
-  return SUPPORTED_LOCALES.filter((l) => l.rtl);
-}
-
-export function negotiateLocale(requested: readonly string[], fallback: LocaleCode = DEFAULT_LOCALE): LocaleCode {
-  for (const raw of requested) {
-    const tag = raw.split(';')[0]?.trim();
-    if (!tag) continue;
-
-    const exact = locale(tag);
-    if (exact) return exact.code;
-
-    const primary = tag.split('-')[0]?.toLowerCase();
-    if (!primary) continue;
-
-    const byPrimary = locale(primary) ?? SUPPORTED_LOCALES.find((l) => l.code.toLowerCase().split('-')[0] === primary);
-    if (byPrimary) return byPrimary.code;
-  }
-  return fallback;
-}
-
-export function parseAcceptLanguage(header: string): string[] {
-  return header
-    .split(',')
-    .map((part) => {
-      const [tag = '', ...params] = part.split(';').map((s) => s.trim());
-      const q = params.find((p) => p.startsWith('q='));
-      const quality = q ? Number.parseFloat(q.slice(2)) : 1;
-      return { tag, quality: Number.isFinite(quality) ? quality : 0 };
-    })
-    .filter((entry) => entry.tag.length > 0 && entry.quality > 0)
-    .sort((a, b) => b.quality - a.quality)
-    .map((entry) => entry.tag);
-}

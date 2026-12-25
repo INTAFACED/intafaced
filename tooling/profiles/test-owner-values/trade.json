@@ -36,16 +36,6 @@
       "value": "{\"published\": true, \"version\": \"test-zero-fee\", \"makerBps\": \"0\", \"takerBps\": \"0\", \"perpetual\": {\"makerBps\": \"0\", \"takerBps\": \"0\"}}",
       "note": "Zero fee schedule, spot and perpetual, so the order paths post no fee. Without the perpetual block futures orders refuse."
     },
-    "TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS": {
-      "service": "trade",
-      "value": "20",
-      "note": "TEST maximum chart alert age of 20 seconds, so J-copy-bots-otc-20 #2 sees an hour-old alert refused as stale. Not an owner decision."
-    },
-    "TRADE_SIGNAL_WEBHOOK_DAYS": {
-      "service": "trade",
-      "value": "30",
-      "note": "TEST life of 30 days for a chart alert webhook's place grant, so J-copy-bots-otc-20 can create one. Not an owner decision."
-    },
     "TRADE_BOTS_VERIFICATION_LEVEL": {
       "service": "trade",
       "value": "full",
@@ -160,11 +150,6 @@
       "service": "trade",
       "value": "30000",
       "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price. As long as a review lasts in the app: at 15 seconds a person who read it first was refused."
-    },
-    "TRADE_PAPER_OPTIONS_START_BALANCE": {
-      "service": "trade",
-      "value": "100000",
-      "note": "TEST paper options starting amount per account, in USDC paper figures; never a real balance (#13806)."
     }
   }
 }

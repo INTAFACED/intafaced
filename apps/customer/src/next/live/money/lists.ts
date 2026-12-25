@@ -8,6 +8,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { paidElsewhere } from './copied';
 import { movedOf, namedIn, type Apart, type Cost, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
@@ -293,6 +294,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
   const says = get(venueSays);
+  const elsewhere = paidElsewhere(get);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
@@ -316,6 +318,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
+    ...(elsewhere ? { elsewhere } : {}),
+    ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {

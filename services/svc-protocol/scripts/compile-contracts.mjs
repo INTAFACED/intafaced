@@ -78,7 +78,6 @@ for (const suite of SUITES) {
       const bytecode = `0x${artefact.evm.bytecode.object}`;
       if (bytecode === '0x') continue;
       if (artefact.abi.length === 0 && new RegExp(`^library ${contractName}\\b`, 'm').test(sources[sourceName].content)) continue;
-      if (suite.name === 'meme' && contractName === 'LaunchLpLock') continue;
 
       textByFileName.set(
         `${contractName}.json`,

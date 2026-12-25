@@ -65,7 +65,6 @@ function shiftRight(value: DecimalParts, places: number): DecimalParts {
 
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 const dateFormatCache = new Map<string, Intl.DateTimeFormat>();
-const relativeFormatCache = new Map<string, Intl.RelativeTimeFormat>();
 const digitCache = new Map<string, readonly string[]>();
 const separatorCache = new Map<string, string>();
 
@@ -327,42 +326,6 @@ export function formatNumber(value: string | number | bigint, locale: string = D
   return joinParts(formatNumberToParts(value, locale, options));
 }
 
-export interface CompactFormatOptions {
-  readonly currency?: string;
-  readonly display?: Exclude<CurrencyDisplay, 'none' | 'name'>;
-  readonly signDisplay?: SignDisplay;
-}
-
-export function formatCompactToParts(value: string, locale: string = DEFAULT_LOCALE, options: CompactFormatOptions = {}): FormatPart[] {
-  const parts = splitDecimal(value);
-  const tag = intlTagFor(locale);
-  const code = options.currency?.trim().toUpperCase();
-  const known = code ? fiat(code) : undefined;
-  const signDisplay = options.signDisplay ?? 'auto';
-
-  const standardFrac = known ? known.minorUnits : 2;
-  if (BigInt(roundDecimal(parts, standardFrac).whole) < 1000n) {
-    if (code) return formatMoneyToParts(value, code, locale, { signDisplay, ...(known ? {} : { maxFractionDigits: 2 }) });
-    return formatNumberToParts(value, locale, { maxFractionDigits: 2, signDisplay });
-  }
-
-  const sign = shownSign(parts.negative, false, signDisplay);
-  const style: Intl.NumberFormatOptions = known
-    ? { style: 'currency', currency: known.code, currencyDisplay: options.display ?? 'symbol' }
-    : { style: 'decimal' };
-  const nf = numberFormat(tag, { ...style, notation: 'compact', signDisplay: sign === 'plus' ? 'always' : 'auto' });
-  let raw = nf.formatToParts(signedWhole(BigInt(parts.whole), sign));
-  if (!raw.some((part) => part.type === 'compact')) {
-    raw = nf.formatToParts(signedWhole(BigInt(roundDecimal(parts, 0).whole), sign));
-  }
-  const out = raw.map(toPart);
-  return code && !known ? [...out, { type: 'literal', value: ' ' }, { type: 'unit', value: code }] : out;
-}
-
-export function formatCompact(value: string, locale: string = DEFAULT_LOCALE, options: CompactFormatOptions = {}): string {
-  return joinParts(formatCompactToParts(value, locale, options));
-}
-
 export interface PercentFormatOptions {
   readonly minFractionDigits?: number;
   readonly maxFractionDigits?: number;
@@ -431,16 +394,6 @@ export function isolate(text: string, direction: 'ltr' | 'rtl' | 'auto' = 'ltr')
   return `${ISOLATE_OPEN[direction]}${text}${POP_ISOLATE}`;
 }
 
-export function formatIban(iban: string): string {
-  const compact = iban.replace(/\s+/g, '').toUpperCase();
-  return compact.replace(/(.{4})(?=.)/g, '$1 ');
-}
-
-export function shortenIdentifier(value: string, head = 6, tail = 4): string {
-  if (value.length <= head + tail + 1) return value;
-  return `${value.slice(0, head)}…${value.slice(value.length - tail)}`;
-}
-
 export type DateInput = Date | number | string;
 
 function toDate(value: DateInput): Date {
@@ -465,47 +418,4 @@ export function formatDate(
   options: Intl.DateTimeFormatOptions = { dateStyle: 'medium' },
 ): string {
   return dateFormat(intlTagFor(locale), options).format(toDate(value));
-}
-
-export function formatDateTime(
-  value: DateInput,
-  locale: string = DEFAULT_LOCALE,
-  options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' },
-): string {
-  return dateFormat(intlTagFor(locale), options).format(toDate(value));
-}
-
-export interface RelativeTimeOptions {
-  readonly now?: DateInput;
-  readonly numeric?: 'auto' | 'always';
-}
-
-const RELATIVE_UNITS: ReadonlyArray<{ unit: Intl.RelativeTimeFormatUnit; ms: number }> = [
-  { unit: 'year', ms: 365 * 24 * 60 * 60 * 1000 },
-  { unit: 'month', ms: 30 * 24 * 60 * 60 * 1000 },
-  { unit: 'week', ms: 7 * 24 * 60 * 60 * 1000 },
-  { unit: 'day', ms: 24 * 60 * 60 * 1000 },
-  { unit: 'hour', ms: 60 * 60 * 1000 },
-  { unit: 'minute', ms: 60 * 1000 },
-  { unit: 'second', ms: 1000 },
-];
-
-export function formatRelativeTime(value: DateInput, locale: string = DEFAULT_LOCALE, options: RelativeTimeOptions = {}): string {
-  const tag = intlTagFor(locale);
-  const numeric = options.numeric ?? 'auto';
-  const key = `${tag}|${numeric}`;
-  let rtf = relativeFormatCache.get(key);
-  if (!rtf) {
-    rtf = new Intl.RelativeTimeFormat(tag, { numeric });
-    relativeFormatCache.set(key, rtf);
-  }
-
-  const from = toDate(options.now ?? Date.now()).getTime();
-  const delta = toDate(value).getTime() - from;
-  const magnitude = Math.abs(delta);
-
-  for (const { unit, ms } of RELATIVE_UNITS) {
-    if (magnitude >= ms) return rtf.format(Math.round(delta / ms), unit);
-  }
-  return rtf.format(0, 'second');
 }

@@ -1,5 +1,4 @@
 import type { VenueMarginSamples } from './venue/venue-margin-samples.js';
-import { attachApiKeyRotationRoutes, type ApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, tradeTier, type Principal } from '@intafaced/auth';
 import { attachTogether } from './together.js';
@@ -21,9 +20,16 @@ import {
   REGULAR_FEE_TIER,
   type OwnerFeeSchedule,
 } from './spot/fee-schedule.js';
-import { TradeError, type FillRecord, type Market, type OrderAmendment, type OrderRecord, type OrderStatus } from './spot/types.js';
+import {
+  TradeError,
+  type FillRecord,
+  type Market,
+  type OrderAmendment,
+  type OrderRecord,
+  type OrderStatus,
+  type PlaceOrderInput,
+} from './spot/types.js';
 import { type StopTriggerStore } from './spot/stop-trigger-door.js';
-import type { PlaceOrderInput } from './spot/paper-option-orders.js';
 import { createBodyRefusal } from './create-body-refusal.js';
 import type { OrderHold } from './spot/order-holds.js';
 import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
@@ -61,7 +67,6 @@ const TRADE_ACCOUNT_TRADES_LIMIT_UNSET = 'trade.account_trades_limit_unset' as c
 const ORDER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PrivateRestDeps {
-  apiKeyRotation?: ApiKeyRotationClient;
   edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
@@ -640,7 +645,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   });
   attachLedgerHistory(app, deps.ledgerPages, requirePrincipal);
   attachTogether(app, { requirePrincipal });
-  attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
 
   function tradeAccessDecision(req: FastifyRequest, principal: Principal, kycTier = principal.tier) {
     const { region } = contextFrom(req);

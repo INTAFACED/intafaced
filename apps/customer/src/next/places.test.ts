@@ -162,8 +162,6 @@ describe('an address from before', () => {
     ['/money/balance/ETH', { room: 'coin', part: 'ETH' }],
     ['/trade/spot', { room: 'markets' }],
     ['/trade/positions', { room: 'home' }],
-    ['/replay', { room: 'home' }],
-    ['/replay/?symbol=BTC-PERP', { room: 'home' }],
     ['/login/returnUrl/x', { room: 'door' }],
     ['/trade/orders/0198-abc', { room: 'activity' }],
     ['/trade/journal', { room: 'activity' }],
@@ -202,7 +200,9 @@ describe('an address from before', () => {
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
   it('leaves no room of the house without a place', () => {
     for (const room of PLACES)
-      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door']).toContain(whereIs({ room }).room);
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay']).toContain(whereIs({ room }).room);
+    expect(visitAt({ pathname: '/replay', search: '' })).toEqual({ room: 'replay' });
+    expect(hrefOf({ room: 'replay' })).toBe('/replay');
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
     expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
     expect(whereIs({ room: 'agents', part: 'new' })).toEqual({ room: 'home', part: 'gone' });

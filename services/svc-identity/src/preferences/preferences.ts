@@ -2,17 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
-import { ACCOUNT_DISPLAY_NAMESPACE, parseAccountDisplay, type AccountDisplayValue } from './account-display.js';
 import { UI_VIEW_NAMESPACE, parseUiView, type UiViewValue } from './ui-view.js';
-import { HOME_TILES_NAMESPACE, parseHomeTiles, type HomeTilesValue } from './home-tiles.js';
-import {
-  PERP_ONE_CLICK_NAMESPACE,
-  TRADE_INSTANT_NAMESPACE,
-  parsePerpOneClick,
-  parseTradeInstant,
-  type PerpOneClickValue,
-  type TradeInstantValue,
-} from './trade-instant.js';
 import {
   ADDRESS_WATCHES_NAMESPACE,
   TOKEN_WATCHLIST_NAMESPACE,
@@ -33,74 +23,30 @@ import {
   type WatchlistCaps,
 } from './watchlists.js';
 import {
-  DESK_LAYOUTS_NAMESPACE,
-  NO_DESK_LAYOUT_LIMITS,
-  checkDeskLayoutGrowth,
-  parseDeskLayoutsShape,
-  type DeskLayoutLimits,
-  type DeskLayoutsValue,
-} from './desk-layouts.js';
-import { CHART_TEMPLATES_NAMESPACE, parseChartTemplates, type ChartTemplatesValue } from './chart-templates.js';
-import { DESK_SETTINGS_NAMESPACE, parseDeskSettings, type DeskSettingsValue } from './desk-settings.js';
-import { FAVORITES_NAMESPACE, parseFavorites, type FavoritesValue } from './favorites.js';
-import { SOCIAL_SETTINGS_NAMESPACE, parseSocialSettings, type SocialSettingsValue } from './social-settings.js';
-import { TICKET_DEFAULTS_NAMESPACE, parseTicketDefaults, type TicketDefaultsValue } from './ticket-defaults.js';
-import {
   PREFERENCES_CLIENT_ID_UNSET,
   PREFERENCES_IDEMPOTENCY_CONFLICT,
   PREFERENCES_NAMESPACE_UNKNOWN,
   PREFERENCES_VALUE_INVALID,
   PREFERENCES_VERSION_CONFLICT,
   PREFERENCES_VERSION_UNSET,
-  TRADE_VIEWS_NAMESPACE,
-  parseTradeViews,
-  stableJson,
-  type TradeViewsValue,
-} from './trade-views.js';
+} from './preference-codes.js';
+import { stableJson } from './stable-json.js';
 
 const RECEIPT_RETENTION_DAYS = 30;
 
 export type PreferenceNamespace =
-  | typeof TRADE_VIEWS_NAMESPACE
-  | typeof ACCOUNT_DISPLAY_NAMESPACE
   | typeof UI_VIEW_NAMESPACE
-  | typeof HOME_TILES_NAMESPACE
-  | typeof TRADE_INSTANT_NAMESPACE
-  | typeof PERP_ONE_CLICK_NAMESPACE
   | typeof WATCHLISTS_NAMESPACE
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
-  | typeof ADDRESS_WATCHES_NAMESPACE
-  | typeof DESK_LAYOUTS_NAMESPACE
-  | typeof CHART_TEMPLATES_NAMESPACE
-  | typeof DESK_SETTINGS_NAMESPACE
-  | typeof FAVORITES_NAMESPACE
-  | typeof SOCIAL_SETTINGS_NAMESPACE
-  | typeof TICKET_DEFAULTS_NAMESPACE;
-export type PreferenceValue =
-  | TradeViewsValue
-  | AccountDisplayValue
-  | UiViewValue
-  | HomeTilesValue
-  | TradeInstantValue
-  | PerpOneClickValue
-  | WatchlistsValue
-  | SavedScreensValue
-  | TokenWatchlistValue
-  | AddressWatchesValue
-  | DeskLayoutsValue
-  | ChartTemplatesValue
-  | DeskSettingsValue
-  | FavoritesValue
-  | SocialSettingsValue
-  | TicketDefaultsValue;
+  | typeof ADDRESS_WATCHES_NAMESPACE;
+export type PreferenceValue = UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue;
 
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
   readonly watchlists?: WatchlistCaps;
-  readonly deskLayouts?: DeskLayoutLimits;
 };
-const NO_SETTINGS: PreferenceSettings = { displayCurrencies: [], watchlists: NO_WATCHLIST_CAPS, deskLayouts: NO_DESK_LAYOUT_LIMITS };
+const NO_SETTINGS: PreferenceSettings = { displayCurrencies: [], watchlists: NO_WATCHLIST_CAPS };
 
 export class PreferencesError extends Error {
   constructor(
@@ -114,22 +60,11 @@ export class PreferencesError extends Error {
 }
 
 export type PreferenceView =
-  | { readonly namespace: typeof TRADE_VIEWS_NAMESPACE; readonly version: number; readonly value: TradeViewsValue | null }
-  | { readonly namespace: typeof ACCOUNT_DISPLAY_NAMESPACE; readonly version: number; readonly value: AccountDisplayValue | null }
   | { readonly namespace: typeof UI_VIEW_NAMESPACE; readonly version: number; readonly value: UiViewValue | null }
-  | { readonly namespace: typeof HOME_TILES_NAMESPACE; readonly version: number; readonly value: HomeTilesValue | null }
-  | { readonly namespace: typeof TRADE_INSTANT_NAMESPACE; readonly version: number; readonly value: TradeInstantValue | null }
-  | { readonly namespace: typeof PERP_ONE_CLICK_NAMESPACE; readonly version: number; readonly value: PerpOneClickValue | null }
   | { readonly namespace: typeof WATCHLISTS_NAMESPACE; readonly version: number; readonly value: WatchlistsValue | null }
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
-  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
-  | { readonly namespace: typeof DESK_LAYOUTS_NAMESPACE; readonly version: number; readonly value: DeskLayoutsValue | null }
-  | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null }
-  | { readonly namespace: typeof DESK_SETTINGS_NAMESPACE; readonly version: number; readonly value: DeskSettingsValue | null }
-  | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null }
-  | { readonly namespace: typeof SOCIAL_SETTINGS_NAMESPACE; readonly version: number; readonly value: SocialSettingsValue | null }
-  | { readonly namespace: typeof TICKET_DEFAULTS_NAMESPACE; readonly version: number; readonly value: TicketDefaultsValue | null };
+  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -155,12 +90,7 @@ interface Namespace {
 }
 
 const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
-  [TRADE_VIEWS_NAMESPACE]: { shape: (value) => parseTradeViews(value) },
-  [ACCOUNT_DISPLAY_NAMESPACE]: { shape: (value, settings) => parseAccountDisplay(value, settings.displayCurrencies) },
   [UI_VIEW_NAMESPACE]: { shape: (value) => parseUiView(value) },
-  [HOME_TILES_NAMESPACE]: { shape: (value) => parseHomeTiles(value) },
-  [TRADE_INSTANT_NAMESPACE]: { shape: (value) => parseTradeInstant(value) },
-  [PERP_ONE_CLICK_NAMESPACE]: { shape: (value) => parsePerpOneClick(value) },
   [WATCHLISTS_NAMESPACE]: {
     shape: (value) => parseWatchlistsShape(value),
     growth: (next, stored, settings) =>
@@ -173,16 +103,6 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   },
   [TOKEN_WATCHLIST_NAMESPACE]: { shape: (value) => parseTokenWatchlist(value) },
   [ADDRESS_WATCHES_NAMESPACE]: { shape: (value) => parseAddressWatches(value) },
-  [DESK_LAYOUTS_NAMESPACE]: {
-    shape: (value) => parseDeskLayoutsShape(value),
-    growth: (next, stored, settings) =>
-      checkDeskLayoutGrowth(next as DeskLayoutsValue, stored as DeskLayoutsValue | null, settings.deskLayouts ?? NO_DESK_LAYOUT_LIMITS),
-  },
-  [CHART_TEMPLATES_NAMESPACE]: { shape: (value) => parseChartTemplates(value) },
-  [DESK_SETTINGS_NAMESPACE]: { shape: (value) => parseDeskSettings(value) },
-  [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
-  [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
-  [TICKET_DEFAULTS_NAMESPACE]: { shape: (value) => parseTicketDefaults(value) },
 };
 
 function requireNamespace(namespace: string): PreferenceNamespace {

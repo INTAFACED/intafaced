@@ -6,7 +6,7 @@ The retired statement and dataset exports, developer portal, headlines, venue co
 
 ## Where an order goes
 
-Every customer order goes through the user-venue door (below) to the person's own account on an outside venue, with no hold in our ledger. We run no order book of our own (project-state decision PR #5488), so the staff's reconcile sweep and trade bust left with it (project-state decision PR #5507). The doors that only it could serve refuse with a typed error (`src/own-book-doors.ts`, and `POST /api/v1/orders` answers `trade.spot_disabled` for every market but a paper option); the tables and rows it wrote stay and are still read.
+Every customer order goes through the user-venue door (below) to the person's own account on an outside venue, with no hold in our ledger. We run no order book of our own (project-state decision PR #5488), so the staff's reconcile sweep and trade bust left with it (project-state decision PR #5507), and the unused options, paper-options, desk, greeks, signals, outcomes, and key-rotation doors left with it too (project-state decision PR #5314). The doors that only an own book could serve refuse with a typed error (`src/own-book-doors.ts`, and `POST /api/v1/orders` answers `trade.spot_disabled`); the tables and rows it wrote stay and are still read.
 
 ## API
 
@@ -39,7 +39,7 @@ The ledger lets this service post our own money only (project-state decision PR 
 
 ## Operations
 
-- `TRADE_FUTURES_ENABLED` opens the practice options and nothing else; the venue's markets don't read it.
+- `TRADE_FUTURES_ENABLED` gates legacy market lifecycle readiness only; the venue's markets don't read it.
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk.
 - A stop on a coin (`src/venue/spot-conditionals.ts`) runs on our engine, because the exchange has none: while it waits it holds nothing. When it fires it sells at most what the person still has of the coin, and first takes down their own sales that hold it. It ends by itself (`nothing_left`) when the coin was sold another way. It signs with the key of the protections permission, like an algo on a coin: the exchange gives an account three places for named agents and every device that trades takes one. Taking that permission back ends everything it signs for, and the answer about it says how much else that is (`otherUses`). An agent of its own, approved before that, stays the one for coins until it is taken back.
 - Automatic top-up (`src/venue/auto-top-up.ts`) adds margin to a trade with its own when what it holds falls to a level. It signs with the key of the protections permission too, so taking that back turns it off (`otherUses` counts it), and turning it off leaves that permission alone. Each trade has a cap; `capsAddUp` makes the total for all trades the sum of those instead of a number of its own. It ends once its trade is missing from the exchange's list for a minute, so the next trade in that market gets nothing from it.

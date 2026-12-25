@@ -17,9 +17,6 @@ const secret = () => kept(randomBytes(32).toString('hex'));
 
 /** Without these a service or compose itself refuses to start: whoever runs the platform decides them, none is a price. */
 const TO_START = {
-  AGENTS_FEE_ASSET_ID: 'USDC',
-  AGENTS_METERING_ENABLED: 'false',
-  AGENTS_USAGE_WINDOW_MINUTES: '60',
   DATABASE_POOL_MAX: '10',
   EDGE_BODY_LIMIT_BYTES: '1048576',
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
@@ -87,14 +84,10 @@ function given(posture) {
     PROTOCOL_RPC_URL: 'https://node.intafaced.test/',
     INDEXER_RPC_URL: 'https://node.intafaced.test/',
     INDEXER_VENUE_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032',
-    // Compose reads them although the AI gateway isn't started.
-    LITELLM_CONFIG_PATH: '/dev/null',
-    LITELLM_MASTER_KEY: secret(),
   };
   const own = {
     'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge },
     'svc-ws': { IDENTITY_OWNERSHIP_SECRET: pair.ws },
-    'svc-pay': { IDENTITY_ADMISSION_SECRET: pair.pay },
     'svc-trade': { IDENTITY_ADMISSION_SECRET: pair.trade, TRADE_AGENT_KEY_SEED: secret(), TRADE_VIP_PROOF_KEY: secret() },
     'svc-identity': {
       IDENTITY_EDGE_AUTHORITY_SECRET: pair.edge,

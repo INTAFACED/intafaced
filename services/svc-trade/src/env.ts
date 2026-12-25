@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
-import { OPTION_QUOTE_SOURCES } from './spot/options-outside-quotes.js';
 
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
@@ -87,7 +86,6 @@ const schema = serviceEnvSchema
       PROTOCOL_URL: z.string().default(''),
       PROTOCOL_PQ_ACCOUNT_URL: z.string().default(''),
       AGENTS_URL: z.string().default(''),
-      QUANT_URL: z.string().default(''),
       TRADE_QUANT_LIVE: z.string().default(''),
       /** Owner value: the heartbeat interval a live run's process is watched by, in milliseconds (at least 200). A run with no heartbeat for this long reads unknown and goes to the reconciler. Blank refuses every start quant.heartbeat_interval_unset. */
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
@@ -150,29 +148,9 @@ const schema = serviceEnvSchema
         .default(false)
         .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()))),
 
-      /** OPTIONS SETTLEMENT ASSET LAW stamp (trade.options / D26-P0-05).
-       * NO DEFAULT trade.options_settlement_law_unset */
-      TRADE_OPTIONS_SETTLEMENT_ASSET_LAW: z.string().default(''),
-
-      TRADE_OPTIONS_TEST_QUOTES: z.string().default(''),
-
-      /** The paper options starting amount per account (spot/paper-options.ts), a decimal string in the paper contracts' quote asset. An owner value: blank refuses every paper option order and read with `trade.paper_options_balance_unset`. The local stack sets a labelled TEST amount. Paper only: never a real balance. */
-      TRADE_PAPER_OPTIONS_START_BALANCE: z.string().default(''),
-
-      TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: z.string().default(''),
-
-      TRADE_OPTIONS_QUOTE_SOURCE: z.enum(OPTION_QUOTE_SOURCES).default(''),
-
       /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
 
-      TRADE_OPTIONS_SETTLEMENT_FIXING: z.string().default(''),
-
-      /** Auto delta-hedge owner sockets (R-E6 / PTX-M11-R09 / PX-S08-O11).
-       * NO DEFAULT */
-      TRADE_DELTA_HEDGE_TARGET: z.string().default(''),
-      TRADE_DELTA_HEDGE_RANGE: z.string().default(''),
-      TRADE_DELTA_HEDGE_INSTRUMENT: z.string().default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */
@@ -183,10 +161,6 @@ const schema = serviceEnvSchema
 
       /** The key VIP application proof files are encrypted with (spot/vip-applications.ts): 32 bytes as base64 or 64 hex characters. NO DEFAULT: blank or malformed → every application refuses `vip.proof_key_unset`; no key is improvised. */
       TRADE_VIP_PROOF_KEY: z.string().default(''),
-
-      TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: z.string().default(''),
-
-      TRADE_SIGNAL_WEBHOOK_DAYS: z.string().default(''),
 
       /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
        * NO DEFAULT */

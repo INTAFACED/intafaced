@@ -99,6 +99,7 @@
       "viem>ws": "8.23.0"
     },
     "patchedDependencies": {
+      "metal-fx@2.0.11": "patches/metal-fx@2.0.11.patch",
       "typescript@7.0.2": "patches/typescript@7.0.2.patch",
       "typescript@5.9.3": "patches/typescript@5.9.3.patch"
     }

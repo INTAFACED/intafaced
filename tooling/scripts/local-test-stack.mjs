@@ -10,9 +10,9 @@
  *
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
- *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
- *   More door, Notifications and P2P (svc-p2p, -support,
- *   -notify, -agents, -quant, -tax) · svc-ops (the outreach intake and CRM) ·
+ *   svc-trade · svc-bank · the services behind the Customer's
+ *   More door and Notifications (svc-support,
+ *   -notify, -tax) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -70,7 +70,6 @@ import {
   chainStatus,
   CHAIN_PORTS,
   GATE_URL,
-  NAVIGATOR_SIGNER_URL,
   PQ_RELAY_URL,
   runSeedScript,
   SECOND_CHAIN_ID,
@@ -137,7 +136,6 @@ import {
   SITES,
 } from './local-test-site.mjs';
 import { encodeHostSpawnEnv, extractUrlValues, hostArgv, hostRequest, hostSocketPath, isHostArgv } from './local-test-host.mjs';
-import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
@@ -146,10 +144,7 @@ import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
-import p2p from './local-stack-services/p2p.mjs';
-import pay from './local-stack-services/pay.mjs';
 import protocol from './local-stack-services/protocol.mjs';
-import quant from './local-stack-services/quant.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import ws from './local-stack-services/ws.mjs';
@@ -239,22 +234,7 @@ const INVITATION_ORIGIN = `http://${HOST}:${PORTS.invitation}`;
 const APEX_ORIGIN = `http://${HOST}:${PORTS.apex}`;
 const DB_NAME = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
-const SCHEMAS = [
-  'identity',
-  'ledger',
-  'trade',
-  'pay',
-  'bank',
-  'agents',
-  'p2p',
-  'notify',
-  'support',
-  'quant',
-  'tax',
-  'ops',
-  'protocol',
-  'indexer',
-];
+const SCHEMAS = ['identity', 'ledger', 'trade', 'bank', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
 const STREAM_PREFIX = 'LOCAL_TEST';
 const MIN_FREE_GB = 14;
 
@@ -416,17 +396,13 @@ export function loadOrCreateSecrets() {
 }
 
 export const S2S_SERVICES = [
-  'svc-agents',
   'svc-bank',
   'svc-edge',
   'svc-identity',
   'svc-ledger',
   'svc-notify',
   'svc-ops',
-  'svc-p2p',
-  'svc-pay',
   'svc-protocol',
-  'svc-quant',
   'svc-support',
   'svc-tax',
   'svc-trade',
@@ -627,7 +603,6 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
         ...baseEnv(),
         GATE_URL,
         SECOND_GATE_URL,
-        NAVIGATOR_SIGNER_URL,
         PQ_RELAY_URL,
         ANVIL_URL: `http://${HOST}:${CHAIN_PORTS.anvil}`,
         INDEXER_SEARCH_NETWORKS: JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]),
@@ -656,8 +631,8 @@ function hostCovers(health, units) {
  * The host's answer, waited for while its process lives. A full machine's host can take longer than one look, and taken for none
  * it lost its socket to a second host while it kept its ports.
  */
-async function answeringHost() {
-  const rec = Object.values(readProcs()).find((r) => isHostedRec(r));
+async function answeringHost(knownRec = activeHost) {
+  const rec = Object.values(readProcs()).find((r) => isHostedRec(r)) ?? knownRec;
   for (const until = Date.now() + 60_000; ; await sleep(250)) {
     const health = await hostHealth();
     if (health || !rec || Date.now() >= until || !ownedAlive(rec)) return health;
@@ -688,44 +663,49 @@ export async function settleHost(secrets) {
   return names;
 }
 
-async function shutdownHost() {
+export async function shutdownHost() {
   const procs = readProcs();
   const hostedNames = Object.entries(procs)
     .filter(([, rec]) => isHostedRec(rec))
     .map(([name]) => name);
   const sock = hostSocketPath(STATE);
-  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : null);
+  const hostRec = (await hostHealth()) ?? (hostedNames.length ? procs[hostedNames[0]] : activeHost);
   const pid = hostRec?.pid ?? null;
-  if (fs.existsSync(sock)) {
-    try {
-      await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
-    } catch {}
-  }
-  if (pid && hostRec && ownedAlive(hostRec)) {
-    for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
-    if (ownedAlive(hostRec)) {
+  try {
+    if (fs.existsSync(sock)) {
       try {
-        process.kill(pid, 'SIGTERM');
+        await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
       } catch {}
-      for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+    }
+    if (pid && hostRec && ownedAlive(hostRec)) {
+      for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
       if (ownedAlive(hostRec)) {
         try {
-          process.kill(pid, 'SIGKILL');
+          process.kill(pid, 'SIGTERM');
         } catch {}
-        // It holds its ports until it is gone, and the next host asks for them at once.
-        for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        if (ownedAlive(hostRec)) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {}
+          // It holds its ports until it is gone, and the next host asks for them at once.
+          for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+        }
       }
     }
+    fs.rmSync(sock, { force: true });
+    if (hostedNames.length) {
+      const next = readProcs();
+      for (const name of hostedNames) delete next[name];
+      writeProcs(next);
+    }
+    return hostedNames.length;
+  } finally {
+    activeHost = null;
   }
-  fs.rmSync(sock, { force: true });
-  if (hostedNames.length) {
-    const next = readProcs();
-    for (const name of hostedNames) delete next[name];
-    writeProcs(next);
-  }
-  return hostedNames.length;
 }
 
+let activeHost = null;
 let ensureHostLock = null;
 async function ensureHost(requiredUnit = null, secrets = null) {
   while (ensureHostLock) await ensureHostLock;
@@ -735,7 +715,16 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   });
   try {
     const wantMark = currentHostMark();
-    const health = await answeringHost();
+    if (
+      activeHost &&
+      stillRuns(activeHost) &&
+      fs.existsSync(hostSocketPath(STATE)) &&
+      activeHost.hostMark === wantMark &&
+      (!requiredUnit || hostCovers(activeHost, [requiredUnit]))
+    ) {
+      return activeHost;
+    }
+    const health = await answeringHost(activeHost);
     if (health) {
       const procs = readProcs();
       const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
@@ -743,7 +732,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
       const markOk = !existing?.hostMark || existing.hostMark === wantMark;
       const urlsOk = !requiredUnit || hostCovers(health, [requiredUnit]);
       if (ownedAlive(liveRec) && markOk && urlsOk) {
-        return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: health.pid,
+          argv: health.argv,
+          startedAt: health.startedAt,
+          kernelStart: health.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: health.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
     }
     await shutdownHost();
@@ -768,7 +765,15 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
       const h = await hostHealth();
       if (h && h.pid === child.pid) {
-        return { pid: h.pid, argv: h.argv, startedAt: h.startedAt, kernelStart: h.kernelStart, hostMark: wantMark };
+        activeHost = {
+          pid: h.pid,
+          argv: h.argv,
+          startedAt: h.startedAt,
+          kernelStart: h.kernelStart,
+          hostMark: wantMark,
+          bootUrlValues: h.bootUrlValues ?? [],
+        };
+        return activeHost;
       }
       if (!readKernelStart(child.pid) && !psCommand(child.pid)) {
         fail(`local-test-host exited during start. Log ${logPath}:\n${logTail('host')}`);
@@ -782,7 +787,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
   }
 }
 
-async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
+export async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
   let res;
   try {
@@ -1082,11 +1087,8 @@ const BACKEND_PKGS = [
   'svc-edge',
   'svc-identity',
   'svc-trade',
-  'svc-pay',
-  'svc-p2p',
   'svc-notify',
   'svc-support',
-  'svc-quant',
   'svc-ops',
   'svc-protocol',
   'svc-indexer',
@@ -1844,33 +1846,6 @@ async function migrate(secrets, schemas = SCHEMAS) {
   say(`  migrations: ${schemas.length ? schemas.join(', ') : 'none needed'} applied (idempotent)`);
 }
 
-async function resetAgentsEmptyCatalogue(secrets) {
-  psql(secrets, `DROP DATABASE IF EXISTS ${AGENTS_EMPTY_CATALOGUE_DB} WITH (FORCE)`);
-  psql(secrets, `CREATE DATABASE ${AGENTS_EMPTY_CATALOGUE_DB}`);
-  psql(
-    secrets,
-    `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE SCHEMA IF NOT EXISTS agents AUTHORIZATION svc_agents;
-GRANT USAGE ON SCHEMA public TO svc_agents;`,
-    { db: AGENTS_EMPTY_CATALOGUE_DB },
-  );
-  await runPnpmAsync(
-    ['migrate'],
-    'migrate-agents-empty-catalogue',
-    { DATABASE_URL: onEmptyAgentsDb(dbUrl('svc_agents', secrets)) },
-    rustBin('agents'),
-  );
-}
-
-function emptyAgentsCatalogue(secrets) {
-  psql(secrets, 'DELETE FROM agents.agent_definitions', { db: AGENTS_EMPTY_CATALOGUE_DB });
-  say(`  agents: empty-catalogue profile on ${AGENTS_EMPTY_CATALOGUE_DB} (LOCAL_STACK_AGENTS_CATALOGUE=off), made new`);
-}
-
-const agentsCatalogueFile = () => path.join(STATE, 'agents-catalogue');
-const agentsCatalogueWas = () => (fs.existsSync(agentsCatalogueFile()) ? fs.readFileSync(agentsCatalogueFile(), 'utf8').trim() : 'on');
-const agentsCatalogueWanted = () => (agentsCatalogueOff() ? 'off' : 'on');
-
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
   edgePrincipalPrivateKey: mintLocalTestSecret('edgePrincipalPrivateKey'),
@@ -1938,20 +1913,16 @@ const EDGE_UPSTREAMS = {
   IDENTITY_URL: 'identity',
   TRADE_URL: 'trade',
   BANK_URL: 'bank',
-  PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
-  AGENTS_URL: 'agents',
-  P2P_URL: 'p2p',
   NOTIFY_URL: 'notify',
   SUPPORT_URL: 'support',
-  QUANT_URL: 'quant',
   TAX_URL: 'tax',
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
 };
 
-const SERVICES = [ledger, identity, trade, pay, bank, p2p, support, ops, notify, agents, quant, tax, protocol, indexer, ws, edge];
+const SERVICES = [ledger, identity, trade, bank, support, ops, notify, tax, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
@@ -3296,7 +3267,6 @@ async function cmdSwitch(flags) {
   await takeSlot();
   await refuseOtherStack();
   checkedS2sMode();
-  if (agentsCatalogueOff()) fail('an emptied catalogue needs a whole start', 3);
   const secrets = readJson(P.secrets);
   const procs = readProcs();
   const on = (name) => !profileOff(name);
@@ -3759,8 +3729,6 @@ async function cmdStart(flags) {
   });
   const again = await settleHost(secrets);
   const wanted = serviceDefs(secrets).filter((d) => (!only || only.includes(d.name)) && on(d.name));
-  if (wanted.some((d) => d.name === 'agents') && ownedAlive(readProcs().agents) && agentsCatalogueWas() !== agentsCatalogueWanted())
-    await cmdStop(['agents']);
   const staleWanted = wanted.filter((d) => ownedAlive(readProcs()[d.name]) && !onCurrentBuild(readProcs()[d.name], markOf(d)));
   if (staleWanted.length) {
     const procsBefore = readProcs();
@@ -3894,10 +3862,7 @@ async function cmdStart(flags) {
     await ensurePostgres(secrets);
     resolvePgReady();
     const started = await stopThenMigrate({ wanted, procs: readProcs(), secrets });
-    const agentsEmptyLocal = agentsCatalogueOff() && started.some((d) => d.name === 'agents');
-    if (agentsEmptyLocal) await resetAgentsEmptyCatalogue(secrets);
-    if (started.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
-    return { toStart: started, agentsEmpty: agentsEmptyLocal };
+    return { toStart: started };
   })();
   const natsPromise = (async () => {
     await startNats();
@@ -3919,7 +3884,7 @@ async function cmdStart(flags) {
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
-  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'pay', 'notify', 'support', 'quant', 'tax', 'ops', 'ws']);
+  const NON_CHAIN_SERVICES = new Set(['ledger', 'identity', 'notify', 'support', 'tax', 'ops', 'ws']);
   const bootstrapIdentity =
     on('identity') &&
     has('identity') &&
@@ -3938,7 +3903,7 @@ async function cmdStart(flags) {
     has('identity') &&
     has('edge');
 
-  const [{ toStart, agentsEmpty }] = await Promise.all([pgMigratePromise, natsPromise]);
+  const [{ toStart }] = await Promise.all([pgMigratePromise, natsPromise]);
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   const earlyDefs = wanted.filter((d) => NON_CHAIN_SERVICES.has(d.name) && !(deferOps && d.name === 'ops'));
   const earlyNames = new Set(earlyDefs.map((d) => d.name));
@@ -3952,10 +3917,7 @@ async function cmdStart(flags) {
 
   const chainRenewed = await chainAndAdaptersPromise;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
-  const extra = await migrateRenewed({ renewed, toStart, secrets });
-  const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
-  if (agentsEmptyExtra) await resetAgentsEmptyCatalogue(secrets);
-  if (extra.includes('agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
+  await migrateRenewed({ renewed, toStart, secrets });
 
   const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
   const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
@@ -3963,7 +3925,6 @@ async function cmdStart(flags) {
   await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   if (edgeDef) await startServices([edgeDef]);
-  if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
     if (bootstrapIdentity && !isHostedRec(readProcs().identity) && runsInHost('identity')) {

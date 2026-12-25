@@ -1,11 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
-import { useWhenSet } from '../../../shared/outside';
 import { clearsWithAccount } from '../../../shared/account-stands';
-import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
-import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
+import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
+import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
@@ -23,6 +21,8 @@ export type SharedRead<T> = {
 
 export interface LiveRead<T> {
   readonly channel: LiveChannel;
+  /** Optional bootstrap from a complete live snapshot before the first HTTP read returns. */
+  readonly seed?: (update: LiveUpdate) => T | undefined;
   readonly apply: (read: T, update: LiveUpdate) => T | undefined;
   readonly skips?: (read: T, update: LiveUpdate) => boolean;
   /** Periodic full HTTP refresh while the live stream stays up, for fields the stream does not push. */
@@ -58,6 +58,7 @@ type Entry = {
   pausedHidden: boolean;
   reconcileSoon: boolean;
   startedFromKept: boolean;
+  awaitingSeed: boolean;
   inFlight: boolean;
   startedAt: number;
   again: () => void;
@@ -77,11 +78,12 @@ const KEPT_MOST = 40;
 const AHEAD_AT_ONCE = 4;
 /** Two wake triggers (visibilitychange + feed-link woke + online) inside this window share one in-flight refresh instead of aborting each other. */
 const WAKE_COALESCE_MS = 250;
+/** Brief head start for an already-open live stream to deliver a full snapshot before firing a redundant HTTP fallback. */
+const WS_SEED_WAIT_MS = 150;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
 const answers = new WeakMap<object, Entry>();
-const activityWatchers = new Set<() => void>();
 const confirmedCancels = new Map<string, Map<string, { expiresAt: number; fastRetries: number }>>();
 const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined, live: false };
 
@@ -181,17 +183,8 @@ export function onLookAgain(hear: () => void): () => void {
 }
 const isAccountKey = (key: string): boolean => /^(?:p|o|b|perps-account-summary):/.test(key);
 
-const isAccountActivityKey = (key: string): boolean => key.startsWith('o:') || key.startsWith('p:');
 const isEmptyValueList = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && 'value' in data && Array.isArray(data.value) && data.value.length === 0;
-const notifyActivity = (key: string) => {
-  if (!isAccountActivityKey(key)) return;
-  for (const watcher of activityWatchers) watcher();
-};
-const watchActivity = (watcher: () => void) => {
-  activityWatchers.add(watcher);
-  return () => void activityWatchers.delete(watcher);
-};
 function isAccountFlat(owner: string | null): boolean {
   if (!owner) return false;
   const orders = entries.get(`o:${owner}`)?.snapshot;
@@ -204,36 +197,6 @@ function isAccountFlat(owner: string | null): boolean {
     isEmptyValueList(orders.data) &&
     isEmptyValueList(positions.data)
   );
-}
-export function useAccountPollMs(owner: string | null): number {
-  const flat = useSyncExternalStore(
-    watchActivity,
-    () => isAccountFlat(owner),
-    () => false,
-  );
-  return flat ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
-}
-
-const watchBalanceCadence = (watcher: () => void) => {
-  const stopActivity = watchActivity(watcher);
-  const stopLive = watchAccountStreamLive(watcher);
-  return () => {
-    stopActivity();
-    stopLive();
-  };
-};
-
-/**
- * Balances drop to the idle cadence only while a live venue account stream is pushing clearinghouse/spot/fill updates.
- * Without a live stream, balances stay at VENUE_POLL_MS (2 s) so external fills and incoming funds are never delayed.
- */
-export function useAccountBalancePollMs(owner: string | null): number {
-  const slow = useSyncExternalStore(
-    watchBalanceCadence,
-    () => isAccountFlat(owner) && isAccountStreamLive(owner),
-    () => false,
-  );
-  return slow ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
 }
 
 const pageHidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -299,9 +262,6 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
-export const VenueReadContext = createContext<VenueReadOverride | null>(null);
-
 /** What a read knows now. The same object until something changes. */
 export const readSnapshot = (key: string): SharedRead<unknown> => entries.get(key)?.snapshot ?? NOTHING_YET;
 
@@ -317,35 +277,6 @@ export function readFreshAnswer<T>(key: string, maxAgeMs: number): T | null {
     return kept.snapshot.data as T;
   }
   return null;
-}
-
-export function useVenueRead<T>(
-  load: Load<T>,
-  key: string | null,
-  everyMs: number,
-  live?: LiveRead<T>,
-  retryMs = everyMs,
-  keepsLastAnswer = false,
-): SharedRead<T> {
-  const override = useContext(VenueReadContext);
-  const activeKey = override ? null : key;
-  const now = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined, keepsLastAnswer };
-  const latest = useRef(now);
-  latest.current = now;
-  const subscribe = useCallback(
-    (listener: () => void) => (activeKey === null ? () => undefined : attachRead(activeKey, latest, listener)),
-    [activeKey],
-  );
-  const snapshot = useCallback(() => {
-    if (activeKey === null) return NOTHING_YET as SharedRead<T>;
-    const shared = entries.get(activeKey)?.snapshot ?? (keepsLastAnswer ? lastAnswerOf(activeKey)?.snapshot : undefined);
-    return (shared ?? NOTHING_YET) as SharedRead<T>;
-  }, [activeKey, keepsLastAnswer]);
-  const liveResult = useSyncExternalStore(subscribe, snapshot, snapshot);
-  useWhenSet(activeKey === null ? null : `${activeKey}:${everyMs}:${retryMs}`, () => {
-    if (activeKey !== null) rescheduleCadence(activeKey);
-  });
-  return (override && key !== null ? override(load as Load<unknown>, key) : liveResult) as SharedRead<T>;
 }
 
 export function attachRead(key: string, subscriber: Subscriber, listener: () => void): () => void {
@@ -374,6 +305,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       pausedHidden: false,
       reconcileSoon: false,
       startedFromKept: false,
+      awaitingSeed: false,
       inFlight: false,
       startedAt: 0,
       again: () => undefined,
@@ -392,11 +324,31 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
   }
   const own = entry;
   own.subscribers.add(subscriber);
-  own.listeners.add(listener);
-  if (own.goodAt !== null && own.expiry === undefined) arm(own);
-  if (own.controller === null) start(own, own.goodAt === null ? 0 : own.goodAt + every(own) - Date.now());
+  const before = own.snapshot;
+  const keptGoodAt = own.goodAt;
   const live = subscriber.current.live;
   if (own.live === null && live) watch(own, live);
+  // Register listener after watch() so a synchronous cached replay updates snapshot without re-entering derive/link before unsub is stored.
+  own.listeners.add(listener);
+  if (own.snapshot !== before) {
+    queueMicrotask(() => {
+      if (own.listeners.has(listener)) listener();
+    });
+  }
+  if (own.goodAt !== null && own.expiry === undefined) arm(own);
+  if (own.controller === null) {
+    const seededByWatch = own.live?.up === true && own.snapshot.data !== null && !own.startedFromKept && !behind(own) && !unsettled(own);
+    const seedWait =
+      !seededByWatch &&
+      own.goodAt === null &&
+      own.snapshot.failure === null &&
+      own.live?.read.seed !== undefined &&
+      market.isOpen?.() === true;
+    own.awaitingSeed = seedWait;
+    const firstInMs =
+      keptGoodAt === null ? (seedWait ? WS_SEED_WAIT_MS : 0) : (own.startedFromKept ? keptGoodAt : own.goodAt!) + every(own) - Date.now();
+    start(own, firstInMs, seededByWatch);
+  }
   unlink ??= watchTheLink();
   return () => {
     own.subscribers.delete(subscriber);
@@ -413,10 +365,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     own.live?.stop();
     own.live = null;
     own.paint.drop();
-    if (entries.get(key) === own) {
-      entries.delete(key);
-      notifyActivity(key);
-    }
+    if (entries.get(key) === own) entries.delete(key);
     if (entries.size > 0) return;
     paceStartsAfresh();
     unlink?.();
@@ -435,19 +384,7 @@ function scheduleNext(entry: Entry, waitMs: number) {
   entry.timer = setTimeout(entry.again, untilBeat(waitMs));
 }
 
-function rescheduleCadence(key: string) {
-  const entry = entries.get(key);
-  if (!entry || entry.controller === null || entry.parked || entry.goodAt === null) return;
-  if (entry.timer === undefined && !entry.pausedHidden) return;
-  const { failure } = entry.snapshot;
-  const baseMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
-  const waitMs = isNotOffered(failure) ? Math.max(baseMs, NOT_OFFERED_RETRY_MS) : baseMs;
-  arm(entry);
-  if (entry.pausedHidden) return;
-  scheduleNext(entry, Math.max(0, entry.goodAt + waitMs - Date.now()));
-}
-
-function start(entry: Entry, firstInMs = 0) {
+function start(entry: Entry, firstInMs = 0, parkNow = false) {
   const controller = new AbortController();
   entry.controller = controller;
   entry.pausedHidden = false;
@@ -460,7 +397,13 @@ function start(entry: Entry, firstInMs = 0) {
       scheduleNext(entry, RECONCILE_POLL_MS);
       return;
     }
-    if (entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) return park(entry, entry.live);
+    if (entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) {
+      const firstMs =
+        entry.snapshot.failure === null && entry.goodAt !== null
+          ? Math.min(QUIET_LIVE_MS, Math.max(every(entry), QUIET_LIVE_MS - (Date.now() - entry.goodAt)))
+          : QUIET_LIVE_MS;
+      return park(entry, entry.live, firstMs);
+    }
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     // Five minutes between complete histories left Home waiting just as long for a price the venue
@@ -477,9 +420,18 @@ function start(entry: Entry, firstInMs = 0) {
     entry.timer = undefined;
     entry.parked = false;
     entry.pausedHidden = false;
-    mayWait(controller.signal);
+    const wasAwaitingSeed = entry.awaitingSeed;
+    entry.awaitingSeed = false;
+    if (!wasAwaitingSeed) mayWait(controller.signal);
     void loop();
   };
+  if (parkNow && entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) {
+    const left = standsFor(entry.live, entry);
+    if (left > 0) {
+      park(entry, entry.live, left);
+      return;
+    }
+  }
   if (firstInMs > 0) scheduleNext(entry, firstInMs);
   else void loop();
 }
@@ -524,6 +476,7 @@ function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LI
 function stop(entry: Entry) {
   entry.parked = false;
   entry.pausedHidden = false;
+  entry.awaitingSeed = false;
   entry.inFlight = false;
   entry.controller?.abort();
   entry.controller = null;
@@ -591,13 +544,29 @@ clearsWithAccount((owner) => {
     for (const entry of emptied) {
       for (const listener of Array.from(entry.listeners)) listener();
       for (const clock of Array.from(entry.clocks)) clock();
-      notifyActivity(entry.key);
     }
   };
 });
 
 export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
+}
+
+/** An order cannot change another coin's past prices. The compact read asks for whole history, but a fallback candle array may lack its newest minutes. */
+function currentOtherChart(entry: Entry, asset: string): boolean {
+  const other = /^next-past:([A-Z0-9]+)-(?:PERP|USDC) (?:15m|30m|2h|1d)$/.exec(entry.key)?.[1];
+  if (!other || other === asset) return false;
+  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
+    return false;
+  const data = entry.snapshot.data;
+  const value = plain(data) ? data.value : null;
+  if (!plain(value) || typeof value.close !== 'string' || !value.close) return false;
+  return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
+}
+
+export function reloadAfterOrder(market: string) {
+  const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
+  for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
 }
 
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
@@ -623,7 +592,8 @@ async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
   if (!newest) return;
-  if (entry.live && entry.live.read.refreshMs === undefined && entry.goodAt !== null) entry.live.sinceRead = null;
+  entry.awaitingSeed = false;
+  if (entry.live && entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
   entry.inFlight = true;
   entry.startedAt = Date.now();
   try {
@@ -637,17 +607,37 @@ async function read(entry: Entry, signal: AbortSignal) {
     } else if (result.ok) {
       const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
       const now = Date.now();
+      const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
+      entry.reconcileSoon = reconciled.retry;
+      const overtook = entry.live?.sinceRead;
+      const seeded = entry.live?.read.seed !== undefined;
+      // Causal order (no client-vs-server clock comparison): if a live snapshot arrived while HTTP was in flight,
+      // merge HTTP metadata with the newer live snapshot once and preserve the live snapshot's true age.
+      if (seeded && entry.live?.up && overtook) {
+        entry.live.sinceRead = null;
+        const merged = entry.live.read.apply(reconciled.data, overtook);
+        if (merged !== undefined) {
+          const at = overtook.at > 0 ? Math.min(overtook.at, now) : now;
+          entry.live.heardAt = at;
+          entry.goodAt = at;
+          entry.readAt = now;
+          entry.lastReadFailedAt = null;
+          entry.unsure = false;
+          entry.startedFromKept = false;
+          arm(entry);
+          if (wasSilent) answeredAgain();
+          publish(entry, merged, null);
+          return;
+        }
+      }
       entry.goodAt = now;
       entry.readAt = now;
       entry.lastReadFailedAt = null;
       entry.unsure = false;
       entry.startedFromKept = false;
       arm(entry);
-      const reconciled = reconcileOpenOrdersFromRead(entry.key, result.data);
-      entry.reconcileSoon = reconciled.retry;
-      publish(entry, reconciled.data, null);
       if (wasSilent) answeredAgain();
-      const overtook = entry.live?.sinceRead;
+      publish(entry, reconciled.data, null);
       if (entry.live && overtook) {
         if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
         takeLive(entry, entry.live, overtook, true);
@@ -688,10 +678,15 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
   const down = () => {
     if (entry.live !== live) return;
     live.sinceRead = null;
-    if (!live.up) return;
+    if (!live.up) {
+      if (entry.awaitingSeed) restart(entry);
+      return;
+    }
     live.up = false;
     publish(entry, newestOf(entry), entry.snapshot.failure);
-    if (entry.parked) restart(entry);
+    if (entry.parked || (entry.inFlight && live.read.seed !== undefined && entry.goodAt !== null && entry.goodAt > entry.startedAt)) {
+      restart(entry);
+    }
   };
   live.stop = market.watch(read.channel, {
     update: (update) => {
@@ -714,25 +709,55 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
 
 function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate, justRead = false) {
   const newest = newestOf(entry);
-  if (newest === null || (!justRead && behind(entry))) return;
+  if (newest === null) {
+    if (!live.read.seed || (!justRead && behind(entry))) return;
+    const now = Date.now();
+    // Never bootstrap from a stale/replayed frame (e.g. after sleep) as if it were live.
+    if (now - update.at >= QUIET_LIVE_MS) return;
+    const seeded = live.read.seed(update);
+    if (seeded === undefined) return;
+    const at = Math.min(update.at, now);
+    live.up = true;
+    live.heardAt = at;
+    entry.goodAt = at;
+    entry.unsure = false;
+    entry.startedFromKept = false;
+    entry.awaitingSeed = false;
+    arm(entry);
+    if (entry.controller !== null && entry.timer !== undefined && !entry.parked && !unsettled(entry)) {
+      clearTimeout(entry.timer);
+      park(entry, live, standsFor(live, entry));
+    }
+    return publish(entry, seeded, null);
+  }
+  if (!justRead && behind(entry)) return;
   if (!justRead && live.read.skips?.(newest, update)) {
     if (entry.timer === undefined) return;
     restart(entry);
     live.sinceRead = update;
     return;
   }
+  const now = Date.now();
+  const seeded = live.read.seed !== undefined;
+  if (seeded) {
+    if (update.at <= 0 || now - update.at >= QUIET_LIVE_MS) return;
+    // Never let an older cached replay replace a newer kept or live book (same browser clock: goodAt vs update.at).
+    if (entry.goodAt !== null && (entry.startedFromKept ? update.at <= entry.goodAt : update.at < entry.goodAt)) return;
+  }
   const next = live.read.apply(newest, update);
   if (next === undefined) return;
+  const at = seeded ? Math.min(update.at, now) : now;
   live.up = true;
-  live.heardAt = Date.now();
+  live.heardAt = at;
+  if (seeded) entry.startedFromKept = false;
   if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept && !unsettled(entry)) {
     clearTimeout(entry.timer);
-    park(entry, live);
+    park(entry, live, standsFor(live, entry));
   }
-  entry.goodAt = Date.now();
+  entry.goodAt = at;
   entry.unsure = false;
   arm(entry);
-  if (justRead) return publish(entry, next, null);
+  if (justRead || entry.snapshot.data === null) return publish(entry, next, null);
   entry.unpainted = next;
   entry.paint.ask();
 }
@@ -889,7 +914,6 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid, ...(unsure ? { unsure } : {}) };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
-  notifyActivity(entry.key);
   if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
     const owner = entry.key.slice(2);
     if (owner && owner !== 'null' && isAccountFlat(owner)) {
@@ -911,21 +935,6 @@ function stampWith(entry: Entry, stamp: string | null) {
 }
 
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
-
-export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
-  return useClock(answer, (iso) => iso);
-}
-
-function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {
-  // the same answer can get another read behind it, such as one that was read ahead: then the clock is that read's
-  const entry = answer ? answers.get(answer) : undefined;
-  const clock = useMemo(() => clockOf(answer, entry), [answer, entry]);
-  const now = () => {
-    const at = clock.asOf();
-    return at === null ? null : pick(at);
-  };
-  return useSyncExternalStore(clock.watch, now, now);
-}
 
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
 export function clockOf(

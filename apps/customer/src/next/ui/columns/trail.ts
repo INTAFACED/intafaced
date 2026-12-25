@@ -69,7 +69,7 @@ export type Page =
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
-  | { k: 'people'; asset?: string }
+  | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
   /** `said`: what was typed for it, where it came from a typed line. */
@@ -79,11 +79,6 @@ export type Page =
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. */
   | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number };
-export interface Step {
-  page: Page;
-  pick: string | null;
-}
-export type Trail = readonly Step[];
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.
@@ -161,7 +156,6 @@ export function houseRoom(p: {
 
 export const known = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 export const keyOf = (p: Page): string => JSON.stringify(p);
-export const same = (a: Page | undefined, b: Page | undefined): boolean => !!a && !!b && keyOf(a) === keyOf(b);
 
 export const baseOf = (plug: Plug, m: MarketId): string =>
   known(plug.markets.read())?.find((x) => x.id === m)?.base ?? m.replace(/^.*:/, '').replace(/-.*$/, '');
@@ -400,32 +394,3 @@ export function largest(plug: Plug): string {
   const open = (known(plug.positions.read()) ?? [])[0];
   return own?.asset ?? (open ? idOf(plug, open.market) : (known(plug.daily?.assets.read())?.[0]?.id ?? 'BTC'));
 }
-/** The line that is chosen before anybody chooses. */
-export function first(plug: Plug, page: Page): { id: string; page: Page } | null {
-  switch (page.k) {
-    case 'home': {
-      const n = needs(plug)[0];
-      if (n) return { id: n.id, page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page };
-      const id = largest(plug),
-        own = known(plug.holdings.read())?.some((h) => h.asset === id),
-        open = known(plug.positions.read())?.find((p) => idOf(plug, p.market) === id);
-      return { id: own ? `have:${id}` : open ? `trade:${open.market}` : `follow:${id}`, page: { k: 'coin', id } };
-    }
-    // A coin's actions and a ready repair are only shown; what opens by itself is never a form or a review.
-    default:
-      return null;
-  }
-}
-export function extend(plug: Plug, trail: Trail): Trail {
-  let t = trail;
-  for (let i = 0; i < 3; i++) {
-    const last = t.at(-1);
-    if (!last || last.pick) break;
-    const f = first(plug, last.page);
-    if (!f) break;
-    t = [...t.slice(0, -1), { ...last, pick: f.id }, { page: f.page, pick: null }];
-  }
-  return t;
-}
-/** How many units of the grid a page takes when there is room. */
-export const spanOf = (p: Page): 1 | 2 => (p.k === 'coin' || p.k === 'exit' ? 2 : 1);

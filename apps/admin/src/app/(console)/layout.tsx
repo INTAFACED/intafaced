@@ -5,7 +5,6 @@ import { ConsoleModeBanner } from '@/components/console-mode-banner';
 import { ConsoleSearch } from '@/components/console-search';
 import { Nav } from '@/components/nav';
 import { FounderSessionBar } from '@/components/founder-session-bar';
-import { StaffHeartbeat } from '@/components/support-staff-heartbeat';
 import { loadConsoleMode } from '@/lib/console-mode/server';
 import { requireFounderPage } from '@/lib/founder-page';
 import { enabledModuleIds } from '@/lib/modules';
@@ -18,7 +17,6 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   const consoleMode = await loadConsoleMode(founder);
   return (
     <div className="adm-shell">
-      {modules.includes('support') && <StaffHeartbeat />}
       <header className="adm-topbar">
         <a className="adm-brand" href="/" data-testid="console-home-link">
           <span className="adm-lockup" role="img" aria-label="INTAFACED" />

@@ -11,9 +11,9 @@ import { isStopOf } from './stop-cover';
 import { wholeTiersOf } from './venue-calculator-logic';
 
 /** Later than this the line stays away: an order never waits for it. */
-export const LINE_WITHIN_MS = 2_000;
+const LINE_WITHIN_MS = 2_000;
 const DAY_MS = 86_400_000;
-export const DAYS_REPLAYED = 400;
+const DAYS_REPLAYED = 400;
 /** Each of those days is a start, so one more close stands before them, and today's bar isn't whole yet. */
 const DAYS_ASKED = DAYS_REPLAYED + 2;
 /** A move smaller than one part in this many counts as nothing changed, or the line would flicker with every price. */
@@ -76,7 +76,7 @@ export function accountOf(read: AccountRead, crossAvailable: string): ReplayAcco
 }
 
 /** The whole days up to the last one that has ended. A day without prices ends a market's past. */
-export function pastDays({ asOf, value }: { readonly asOf: string; readonly value: readonly VenueCandle[] }): PastDays {
+function pastDays({ asOf, value }: { readonly asOf: string; readonly value: readonly VenueCandle[] }): PastDays {
   const byDay = new Map(value.map((bar) => [Date.parse(bar.openAt) / DAY_MS, bar]));
   const past = { high: [] as Amount[], low: [] as Amount[], close: [] as Amount[] };
   for (let day = Math.floor(Date.parse(asOf) / DAY_MS) - 1; past.close.length < DAYS_ASKED - 1; day -= 1) {

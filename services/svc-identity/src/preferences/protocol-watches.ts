@@ -7,7 +7,7 @@ import {
   type TokenWatchlistValue,
 } from '@intafaced/contracts/protocol-watch-preferences';
 import type { ZodType } from 'zod';
-import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
+import { PREFERENCES_VALUE_INVALID } from './preference-codes.js';
 
 export { ADDRESS_WATCHES_NAMESPACE, TOKEN_WATCHLIST_NAMESPACE };
 export type { AddressWatchesValue, TokenWatchlistValue };

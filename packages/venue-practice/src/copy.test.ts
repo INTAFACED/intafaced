@@ -522,6 +522,9 @@ describe('nothing is lost and nothing happens twice', () => {
     expect(await fillsOf(w, who)).toEqual([]);
     expect(await coinsOf(w, who)).toEqual({ USDC: '7025' });
 
+    // Catches: money that arrived long ago told as still on its way, because the account that stands here never got it.
+    expect([(await view(w, neighbour)).paidElsewhere, (await view(w, who)).paidElsewhere]).toEqual([[], [paid.ref]]);
+
     // What they do on the copy goes with it only when they say so.
     await send(w, who, buys('0.01'));
     expect(await cleared(w, who, copy)).toMatchObject({ refused: 'has_traded', stands: copy.stands });
@@ -531,6 +534,7 @@ describe('nothing is lost and nothing happens twice', () => {
       traded: true,
       copy: null,
       reading: null,
+      paidElsewhere: [later.ref],
     });
     expect({ coins: await coinsOf(w, who), position: await positionOf(w, who), fills: await fillsOf(w, who) }).toEqual(mine);
     // Late calls of before: the copy doesn't come again, and what stands here isn't cleared.

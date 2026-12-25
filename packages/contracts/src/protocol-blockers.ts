@@ -30,12 +30,9 @@ export const protocolChainStatusSchema = z.object({
   blockNumber: z.string().nullable(),
   suiteConfigured: z.boolean(),
   suiteDeployed: z.boolean(),
-  tokenFactoryConfigured: z.boolean(),
-  tokenFactoryDeployed: z.boolean(),
   refusalCode: z.string().nullable(),
   reason: z.string().nullable(),
   usable: z.boolean(),
-  launchUsable: z.boolean(),
 });
 export const protocolAuditStatusSchema = z.object({
   id: z.string(),
@@ -119,7 +116,6 @@ export const PROTOCOL_ACTIONS = [
   'createPool',
   'smartAccount',
   'sessionKey',
-  'launchToken',
   'bridge',
   'stake',
   'unstake',
@@ -138,7 +134,6 @@ export const BLOCKER_CODES = [
   'chain_unreachable',
   'chain_mismatch',
   'suite_missing',
-  'token_factory_missing',
   'amm_unwired',
   'relay_disabled',
   'venue_not_live',
@@ -163,7 +158,6 @@ export const BLOCKER_REFUSAL: Readonly<Record<BlockerCode, 'rail.crypto' | 'chai
   chain_unreachable: 'rail.crypto',
   chain_mismatch: null,
   suite_missing: null,
-  token_factory_missing: null,
   amm_unwired: null,
   relay_disabled: null,
   venue_not_live: null,
@@ -223,7 +217,6 @@ const chainUp = needs('chain', (c) => {
   return null;
 });
 const suite = needs('chain', (c) => (c.suiteDeployed ? null : blocker('suite_missing')));
-const tokenFactory = needs('chain', (c) => (c.tokenFactoryDeployed ? null : blocker('token_factory_missing')));
 const amm = needs('dex', (d) => (d.ammVenueWired ? null : blocker('amm_unwired')));
 const relay = needs('health', (h) => (h.relayEnabled ? null : blocker('relay_disabled')));
 const venue = needs('indexer', (i) =>
@@ -248,7 +241,6 @@ const CHECKS: Record<ProtocolAction, readonly Check[]> = {
   createPool: [chainUp, amm, always('no_execution_path'), always('not_audited'), network],
   smartAccount: [chainUp, suite, relay, always('not_audited'), network],
   sessionKey: [chainUp, suite, relay, policy, always('not_audited'), network],
-  launchToken: [chainUp, tokenFactory, always('not_audited'), network],
   bridge: [p1, always('no_bridge_service'), always('not_audited'), network],
   stake: [p1, always('no_chain_service'), always('not_audited'), network],
   unstake: [p1, always('no_chain_service'), always('not_audited'), network],

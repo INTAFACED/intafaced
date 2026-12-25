@@ -6,7 +6,7 @@ import { LedgerError } from '@intafaced/ledger-client';
 import { partial } from '@intafaced/service-kit/testing';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import { fakeMarket } from './public-rest.js';
-import type { PlaceOrderInput } from './spot/paper-option-orders.js';
+import type { PlaceOrderInput } from './spot/types.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

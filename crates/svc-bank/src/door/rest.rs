@@ -21,33 +21,17 @@ pub enum BodyCheck {
     Schema,
 }
 
-pub const DOORS: [RestDoor; 2] = [
-    RestDoor {
-        path: "/internal/closure-check",
-        caller: "svc-identity",
-        forbidden: (
-            "closure check is for the identity service only",
-            "bank.closure_check_forbidden",
-        ),
-        invalid: ("closure check input is invalid", "bank.closure_check_input"),
-        body: BodyCheck::ClosureCheck,
-        slice: Slice::PartnerAccount,
-    },
-    RestDoor {
-        path: "/internal/agents/usage-payment",
-        caller: "svc-agents",
-        forbidden: (
-            "agent usage payment is for the agents service only",
-            "bank.usage_payment_forbidden",
-        ),
-        invalid: (
-            "usage payment request is invalid",
-            "bank.usage_payment_input",
-        ),
-        body: BodyCheck::Schema,
-        slice: Slice::Partner,
-    },
-];
+pub const DOORS: [RestDoor; 1] = [RestDoor {
+    path: "/internal/closure-check",
+    caller: "svc-identity",
+    forbidden: (
+        "closure check is for the identity service only",
+        "bank.closure_check_forbidden",
+    ),
+    invalid: ("closure check input is invalid", "bank.closure_check_input"),
+    body: BodyCheck::ClosureCheck,
+    slice: Slice::PartnerAccount,
+}];
 
 impl RestDoor {
     pub fn name(&self) -> String {
@@ -268,13 +252,6 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
         return Some(reply(403, rest.forbidden.0, rest.forbidden.1));
     }
     Some(match body_ok(rest, &body) {
-        Ok(true) if rest.slice == Slice::Partner => {
-            let parsed = inputs::parse_named(&rest.name(), body)
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or(Value::Undefined);
-            crate::partner::usage_payment::answer(door.partner(), door.store(), &parsed, door.now())
-        }
         Ok(true) if rest.slice == Slice::PartnerAccount => {
             crate::partner_account::closure_check(&door.partner_account(), &body)
         }

@@ -125,6 +125,8 @@ export interface Way {
   takes: number | null;
   /** What the person has to do on the way. */
   needs: readonly ('code' | 'signature')[];
+  /** Out of trading into the wallet: the coin it lacks to go on from there, because that network takes its fee in it. Null: it lacks none. Missing: nobody knows. */
+  dry?: string | null;
   /** Two when the money rests in the person's own wallet halfway. */
   legs: 1 | 2;
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
@@ -264,6 +266,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
+  /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
+  elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
   now: { where: Where | 'on its way' | 'somebody' | 'outside' | 'not known'; words: string };
   steps: readonly MoveStep[];
@@ -366,6 +370,8 @@ export interface Line extends Event {
   effect: Dec | null;
   /** The fee inside it, positive. Null: not known. */
   fee: Dec | null;
+  /** A coin bought or sold: what arrived for it, a fee in the same asset paid, as in `OrderRecord.arrives`. Absent: it is no such line, or nobody can say. */
+  arrives?: { amount: Dec; asset: string };
   where: Where | null;
   /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
   aside?: true;

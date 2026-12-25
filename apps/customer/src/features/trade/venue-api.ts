@@ -291,7 +291,7 @@ const sharedStatuses = new WeakMap<
   { inFlight: Promise<ApiResult<VenueStatus>> | null; status: VenueStatus | null; at: number }
 >();
 
-export function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<VenueStatus>>): void {
+function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<VenueStatus>>): void {
   const box = sharedStatuses.get(api) ?? { inFlight: null, status: null, at: 0 };
   box.inFlight = flight;
   sharedStatuses.set(api, box);
@@ -345,7 +345,7 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
       return null;
     }
     const reader = code.walletReader(target, undefined, async (owner) => {
-      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
+      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner }, { timeoutMs: 3_000 });
       if (!read.ok) return read;
       const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
       const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
@@ -390,7 +390,7 @@ export function heldReadSeconds(answer: ApiResult<unknown>): number | null {
   return typeof s === 'number' && Number.isInteger(s) && s > 0 ? s : null;
 }
 
-export const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
+const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
 
 export type HoldWait = {
   readonly onWait?: (seconds: number | null) => void;
@@ -411,7 +411,7 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
+async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
   let answer = await call();
   let waitedMs = 0;
   for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {
@@ -430,7 +430,7 @@ type Refused = Extract<ApiResult<never>, { ok: false }>;
 const named = <T>(answer: ApiResult<T>): ApiResult<T> =>
   answer.ok ? answer : { ...answer, message: serviceWords(answer.message, answer.code) };
 /** The answer to a call that only checks an order or prepares what gets signed. When it is lost, there is no order to look for. */
-export const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
+const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
   !answer.ok && answer.reason === 'uncertain' && answer.messageCopy !== undefined
     ? { ...answer, ...authoredRefusal(answer.reason, { key: 'checkUnanswered' }, answer.status) }
     : answer;
@@ -493,6 +493,7 @@ export function venueApi(api: ApiClient) {
     },
     signal?: AbortSignal,
     readerOf: typeof walletReaderOf = ownReaderOf,
+    fresh = false,
   ): Promise<ApiResult<T>> => {
     if (!query.subAccount) {
       const reader = await readerOf(api);
@@ -511,9 +512,10 @@ export function venueApi(api: ApiClient) {
                 : which === 'leverage' || which === 'isolatedMargin'
                   ? query.symbol
                   : query.since,
+          fresh,
         );
     }
-    return read(path, schema, query, signal);
+    return read(path, schema, fresh && which === 'leverage' ? { ...query, fresh: '1' } : query, signal);
   };
   /**
    * Another person's fills, positions and open orders, for a trade they shared. Where the browser reads the exchange itself,
@@ -610,8 +612,8 @@ export function venueApi(api: ApiClient) {
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
-    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
-      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
+    leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string, fresh = false) =>
+      ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal, ownReaderOf, fresh),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
     openingRoom: async (owner: string, symbol: string, signal?: AbortSignal) => {
       const reader = await walletReaderOf(api);
@@ -670,7 +672,10 @@ export function venueApi(api: ApiClient) {
       }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
-      (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
+      const kind = orderActions.delete(actionKey) ? 'order' : undefined;
+      const kept = walletReaders.get(api);
+      if (kept?.built) kept.built.reader.forgetOwnReads(kind);
+      else if (kept) void kept.reader.then((reader) => reader?.forgetOwnReads(kind));
       return answer;
     },
     /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */

@@ -132,6 +132,29 @@ describe('one confirmation takes money out once', () => {
     expect(w.state.submits).toBe(1);
   });
 
+  // Catches: edge.module_killed or edge.upstream_unwired ending a withdrawal and clearing its step-up approval instead of keeping it open to retry.
+  it.each(['edge.module_killed', 'edge.upstream_unwired'] as const)(
+    'keeps a withdrawal waiting with its approval when prepare returns %s (project-state#5683)',
+    async (code) => {
+      const w = world();
+      w.state.prepareFail = { code, message: 'Something went wrong. Try again.', afterApproval: true };
+      const tab = w.tab();
+      const made = await reviewed(tab);
+      const first = await tab.send(made);
+      expect(first).toEqual({ result: 'accepted', move: made.id });
+      expect(w.kept()[0]).toMatchObject({ is: 'sign', approval: 'approval-1', why: 'Prepare unread.' });
+      expect(w.row().move.state).toBe('needs you');
+      expect(w.proofs).toHaveLength(1);
+      expect(w.paid).toHaveLength(0);
+
+      w.state.prepareFail = null;
+      const resumed = await tab.reply(made.id, 'go on');
+      expect(resumed).toEqual({ ok: true });
+      expect(w.proofs).toHaveLength(1);
+      expect(w.paid).toHaveLength(1);
+    },
+  );
+
   it('pays once when two tabs confirm at once, and refuses what was read before the other one left', async () => {
     const w = world();
     const [a, b] = [w.tab(), w.tab()];

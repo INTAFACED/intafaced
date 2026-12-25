@@ -132,8 +132,8 @@ export function RestoreRoom({
     <div className="dk-stack" data-testid="restore-room">
       <h2>Joint restore</h2>
       <p className="dk-muted">
-        A restore is one cut-off that the ledger, identity, bank and pay must all agree on. Each service is read live and compared with its
-        own stamp. As of {formatAsOf(room.asOf)}.
+        A restore is one cut-off that the ledger, identity and bank must all agree on. Each service is read live and compared with its own
+        stamp. As of {formatAsOf(room.asOf)}.
       </p>
       {writes && <WritesParked writes={writes} />}
 
