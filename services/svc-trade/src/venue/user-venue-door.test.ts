@@ -967,9 +967,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     const stripFromWire = (p: PreparedVenueAction) => {
       const encoded = encodeVenueWire(p);
       if (encoded !== null && typeof encoded === 'object' && !Array.isArray(encoded)) {
-        const copy = { ...encoded };
-        delete copy.typedData;
-        return copy;
+        return Object.fromEntries(Object.entries(encoded).filter(([key]) => key !== 'typedData'));
       }
       return encoded;
     };
@@ -1061,7 +1059,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
 
     const store = partial<PreparedActionStore>({
       find: async (userId, businessKey) => rows.get(`${userId}\u0000${businessKey}`) ?? null,
-      recordOutcome: async () => ({ definite: false, reason: 'timeout' }),
+      recordOutcome: async () => ({ outcome: { definite: false, reason: 'timeout' }, recorded: false, claimCleared: false }),
     });
 
     const d = door({
