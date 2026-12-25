@@ -1,11 +1,15 @@
+import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it } from 'vitest';
-import { isValidLine } from '../../../base/one-line.ts';
+import { EMPTY_SILENCE, isValidLine } from '../../../base/one-line.ts';
+import { still } from '../../../base/still.ts';
 import type { VenueMarket, VenuePosition } from '../../../../features/trade/venue-api.ts';
 import { hurtFixture, stopOrder, waitingOrder } from '../../../../features/trade/risk/__fixtures__/hurt-fixture.ts';
 import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
 import { judgeClose } from '../../orders/rules.ts';
 import type { Facts as OrderFacts } from '../../orders/facts.ts';
-import { chooseLine } from '../index.ts';
+import { chooseLine, createLines } from '../index.ts';
+import { cell } from '../../cell.ts';
+import type { Answer, Store } from '../../store.ts';
 import {
   formatDec,
   parseDec,
@@ -25,8 +29,8 @@ import {
   ordinaryFall,
   type MarketHistory,
 } from './index.ts';
-import { bruteForceBestCut, oracleVerifySingleCut } from './__verify__/brute-oracle.testkit.ts';
-import { generateCrashCase, loadAllRecordedOpenAccounts } from './__verify__/fuzz-generator.testkit.ts';
+import { bruteForceBestCut, oracleVerifySingleCut } from './__tests__/brute-oracle.testkit.ts';
+import { generateCrashCase, loadAllRecordedOpenAccounts } from './__tests__/fuzz-generator.testkit.ts';
 
 const NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
 const DAY_MS = 86_400_000;
@@ -163,7 +167,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     const targetQ = parseDec('15.62')!;
     const share = closeShareForSize(absSize, targetQ, lotSize);
 
-    const venueMarket = {
+    const venueMarket = partial<VenueMarket>({
       symbol: 'SOL-PERP',
       kind: 'perpetual',
       status: 'trading',
@@ -188,7 +192,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       listedBy: { known: false },
       session: { known: false },
       feed: { known: false },
-    } as unknown as VenueMarket;
+    });
 
     const heldPos: VenuePosition = {
       symbol: 'SOL-PERP',
@@ -203,11 +207,11 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       liquidationPrice: { known: false },
     };
 
-    const facts = {
+    const facts = partial<OrderFacts>({
       market: venueMarket,
-      best: { bid: '100', ask: '100.01' },
-      status: { venue: { id: 'hl', practice: false }, closeSlippageBps: 500, builder: null },
-      summary: { asset: 'USDC', equity: '5000', free: '1000', usedMargin: '4000', crossAvailable: { known: true, value: '3700' } },
+      best: { symbol: 'SOL-PERP', bid: '100', ask: '100.01' },
+      status: partial({ venue: partial({ id: 'hl', practice: false }), closeSlippageBps: 500, builder: null }),
+      summary: partial({ asset: 'USDC', equity: '5000', free: '1000', usedMargin: '4000', crossAvailable: { known: true, value: '3700' } }),
       positions: [heldPos],
       orders: [],
       leverage: { symbol: 'SOL-PERP', leverageBps: 100_000, marginMode: 'cross' },
@@ -217,7 +221,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       soFar: null,
       ownRule: null,
       rulesUnread: false,
-    } as unknown as OrderFacts;
+    });
 
     const judged = judgeClose({ do: 'close', market: 'SOL-PERP', share, kind: 'market' }, facts);
     expect(judged.problems.filter((p) => p.weight === 'stops')).toEqual([]);
@@ -523,23 +527,24 @@ describe('BEST CUT — every open account in the recorded data verified against 
 
         // Verify survival + strict minimality against independent clean-room oracle!
         if (ours.status === 'cut' && ours.best.kind === 'single') {
-          const v = oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, ours.best.cutBase);
+          const best = ours.best;
+          const v = oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, best.cutBase);
           expect(v.ok).toBe(true);
           expect(v.survives).toBe(true);
-          expect(v.exitCost).toBe(ours.best.exitCost);
-          expect(v.cutNotional).toBe(ours.best.cutNotional);
-          expect(v.equityAfterFall).toBe(ours.best.equityAfterFall);
-          expect(v.mmAfterFall).toBe(ours.best.mmAfterFall);
+          expect(v.exitCost).toBe(best.exitCost);
+          expect(v.cutNotional).toBe(best.cutNotional);
+          expect(v.equityAfterFall).toBe(best.equityAfterFall);
+          expect(v.mmAfterFall).toBe(best.mmAfterFall);
 
           // Strict minimality: one lot smaller must NOT survive (unless at minOrderNotional floor)
-          const mkt = account.markets.find((m) => m.symbol === ours.best.symbol)!;
+          const mkt = account.markets.find((m) => m.symbol === best.symbol)!;
           const lot = parseDec(mkt.lotSize)!;
-          const cutQ = parseDec(ours.best.cutBase)!;
+          const cutQ = parseDec(best.cutBase)!;
           const prevQ = cutQ - lot;
           const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
-          const mk = parseDec(account.positions.find((p) => p.symbol === ours.best.symbol)!.markPrice)!;
+          const mk = parseDec(account.positions.find((p) => p.symbol === best.symbol)!.markPrice)!;
           if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
-            expect(oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, formatDec(prevQ)).survives).toBe(false);
+            expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
           }
         }
 
@@ -612,24 +617,230 @@ describe('BEST CUT — deterministic differential fuzz against clean-room brute-
       const { account, scenario } = generateCrashCase(90_000 + i, true);
       const ours = findBestCut(account, scenario);
       if (ours.status === 'cut' && ours.best.kind === 'single') {
-        const v = oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, ours.best.cutBase);
+        const best = ours.best;
+        const v = oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, best.cutBase);
         expect(v.ok, `large seed ${90_000 + i}`).toBe(true);
         expect(v.survives, `large seed ${90_000 + i}`).toBe(true);
-        expect(v.exitCost).toBe(ours.best.exitCost);
-        expect(v.cutNotional).toBe(ours.best.cutNotional);
-        expect(v.equityAfterFall).toBe(ours.best.equityAfterFall);
-        expect(v.mmAfterFall).toBe(ours.best.mmAfterFall);
+        expect(v.exitCost).toBe(best.exitCost);
+        expect(v.cutNotional).toBe(best.cutNotional);
+        expect(v.equityAfterFall).toBe(best.equityAfterFall);
+        expect(v.mmAfterFall).toBe(best.mmAfterFall);
 
-        const mkt = account.markets.find((m) => m.symbol === ours.best.symbol)!;
+        const mkt = account.markets.find((m) => m.symbol === best.symbol)!;
         const lot = parseDec(mkt.lotSize)!;
-        const cutQ = parseDec(ours.best.cutBase)!;
+        const cutQ = parseDec(best.cutBase)!;
         const prevQ = cutQ - lot;
         const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
-        const mk = parseDec(account.positions.find((p) => p.symbol === ours.best.symbol)!.markPrice)!;
+        const mk = parseDec(account.positions.find((p) => p.symbol === best.symbol)!.markPrice)!;
         if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
-          expect(oracleVerifySingleCut(account, scenario, ours.best.poolKey, ours.best.symbol, formatDec(prevQ)).survives).toBe(false);
+          expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
         }
       }
     }
   }, 60_000);
+});
+
+describe('BEST CUT — live createLines wiring behind off-by-default one-line switch', () => {
+  it('stays completely silent and subscribes to nothing when one-line switch is off, and speaks with forced urgency when on', () => {
+    let riskedWatchCount = 0;
+    const solClose: string[] = [];
+    const ethClose: string[] = [];
+    for (let d = 0; d < 90; d += 1) {
+      const cycle = d % 28;
+      if (cycle >= 12 && cycle < 20) {
+        const step = Math.min(5, cycle - 11);
+        solClose.push((100 - step * 2.2).toFixed(2));
+        ethClose.push((2000 - step * 24).toFixed(2));
+      } else {
+        solClose.push((100 + ((d % 5) - 2) * 0.4).toFixed(2));
+        ethClose.push((2000 + ((d % 5) - 2) * 5).toFixed(2));
+      }
+    }
+    const firstDay = new Date(NOW - 90 * DAY_MS).toISOString().slice(0, 10);
+    const marketDaysStore: Store<
+      Answer<
+        Readonly<
+          Record<
+            string,
+            {
+              firstDay: string;
+              close: readonly string[];
+              since: string;
+              top: { at: string; price: string };
+              weekAgo: null;
+            }
+          >
+        >
+      >
+    > = {
+      read: () => ({
+        value: {
+          'SOL-PERP': { firstDay, close: solClose, since: firstDay, top: { at: firstDay, price: '101' }, weekAgo: null },
+          'ETH-PERP': { firstDay, close: ethClose, since: firstDay, top: { at: firstDay, price: '2010' }, weekAgo: null },
+        },
+        at: NOW,
+      }),
+      watch: () => () => {},
+    };
+
+    const hurt: HurtAccount = {
+      mode: 'standard',
+      equity: '4000',
+      positions: [
+        {
+          symbol: 'SOL-PERP',
+          side: 'long',
+          size: '100',
+          entryPrice: '100',
+          markPrice: '100',
+          unrealisedPnl: '0',
+          marginMode: 'cross',
+          margin: '1000',
+          leverageBps: 100_000,
+          liquidationPrice: { known: false },
+        },
+        {
+          symbol: 'ETH-PERP',
+          side: 'long',
+          size: '20',
+          entryPrice: '2000',
+          markPrice: '2000',
+          unrealisedPnl: '0',
+          marginMode: 'cross',
+          margin: '1600',
+          leverageBps: 250_000,
+          liquidationPrice: { known: false },
+        },
+      ],
+      orders: [],
+      markets: [
+        {
+          symbol: 'SOL-PERP',
+          tickSize: '0.01',
+          marginTiers: {
+            known: true,
+            value: [{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }],
+          },
+          listedBy: { known: false },
+          marginAccount: { known: false },
+        },
+        {
+          symbol: 'ETH-PERP',
+          tickSize: '0.01',
+          marginTiers: {
+            known: true,
+            value: [{ fromNotional: '0', maxLeverageBps: 250_000, maintenanceRate: '0.02', maintenanceDeduction: '0' }],
+          },
+          listedBy: { known: false },
+          marginAccount: { known: false },
+        },
+      ],
+    };
+
+    const venueMarketsStore: Store<Answer<readonly VenueMarket[]>> = {
+      read: () => ({
+        value: [
+          partial<VenueMarket>({
+            symbol: 'SOL-PERP',
+            kind: 'perpetual',
+            quoteAsset: 'USDC',
+            mark: { known: true, value: '100' },
+            tickSize: '0.01',
+            lotSize: '0.01',
+            minOrderNotional: '10',
+            maxLeverageBps: 100_000,
+            takerFeeBps: { known: true, value: '4.5' },
+            makerFeeBps: { known: true, value: '1.5' },
+            funding: { known: false },
+            marginTiers: {
+              known: true,
+              value: [{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }],
+            },
+            listedBy: { known: false },
+            marginAccount: { known: false },
+          }),
+          partial<VenueMarket>({
+            symbol: 'ETH-PERP',
+            kind: 'perpetual',
+            quoteAsset: 'USDC',
+            mark: { known: true, value: '2000' },
+            tickSize: '0.01',
+            lotSize: '0.001',
+            minOrderNotional: '10',
+            maxLeverageBps: 250_000,
+            takerFeeBps: { known: true, value: '4.5' },
+            makerFeeBps: { known: true, value: '1.5' },
+            funding: { known: false },
+            marginTiers: {
+              known: true,
+              value: [{ fromNotional: '0', maxLeverageBps: 250_000, maintenanceRate: '0.02', maintenanceDeduction: '0' }],
+            },
+            listedBy: { known: false },
+            marginAccount: { known: false },
+          }),
+        ],
+        at: NOW,
+      }),
+      watch: () => () => {},
+    };
+
+    const riskedStore: Store<Answer<HurtAccount>> = {
+      read: () => ({ value: hurt, at: NOW }),
+      watch: () => {
+        riskedWatchCount += 1;
+        return () => {};
+      },
+    };
+
+    const silenceCell = cell({ is: 'known' as const, value: EMPTY_SILENCE, at: NOW });
+    const dayOfferedCell = cell({ is: 'known' as const, value: false, at: NOW });
+    const sharedDeps = {
+      mode: () => 'practice' as const,
+      account: still({ is: 'known' as const, value: partial({ equity: '4000', free: '1400', usedMargin: '2600' }), at: NOW }),
+      positions: still({ is: 'known' as const, value: [], at: NOW }),
+      orders: still({ is: 'known' as const, value: [], at: NOW }),
+      markets: still({ is: 'known' as const, value: [], at: NOW }),
+      quotes: still({ is: 'known' as const, value: {}, at: NOW }),
+      dangers: still({ is: 'known' as const, value: [], at: NOW }),
+      risked: riskedStore,
+      venueMarkets: venueMarketsStore,
+      marketDays: marketDaysStore,
+      silence: {
+        read: silenceCell.read,
+        watch: silenceCell.watch,
+        set: (v: typeof EMPTY_SILENCE) => silenceCell.set({ is: 'known', value: v, at: NOW }),
+      },
+      dayOffered: {
+        read: dayOfferedCell.read,
+        watch: dayOfferedCell.watch,
+        set: (v: boolean) => dayOfferedCell.set({ is: 'known', value: v, at: NOW }),
+      },
+      now: () => NOW,
+    };
+
+    // 1. Switch OFF: completely silent, subscribes to nothing
+    const off = createLines({ ...sharedDeps, on: false });
+    expect(off.lines.on).toBe(false);
+    expect(off.lines.now.read()).toEqual({ is: 'known', value: null, at: 0 });
+    const stopOff = off.start();
+    expect(riskedWatchCount).toBe(0);
+    stopOff();
+
+    // 2. Switch ON: BEST CUT fires with forced urgency, partial-close Draft, and ignores cannot silence it
+    const on = createLines({ ...sharedDeps, on: true });
+    expect(on.lines.on).toBe(true);
+    const got = on.lines.now.read();
+    expect(got.is).toBe('known');
+    if (got.is !== 'known' || !got.value) throw new Error('expected BEST CUT line');
+    expect(got.value.moment).toBe('open');
+    expect(got.value.urgency).toBe('forced');
+    expect(got.value.market).toBe('SOL-PERP');
+    expect(got.value.press).toMatchObject({ do: 'close', market: 'SOL-PERP' });
+    expect(isValidLine(got.value, NOW)).toBe(true);
+
+    // Ignoring 5 times must NEVER silence a forced-close line
+    for (let k = 0; k < 5; k += 1) on.lines.ignore(got.value);
+    const afterIgnore = on.lines.now.read();
+    expect(afterIgnore.is === 'known' && afterIgnore.value?.id).toBe(got.value.id);
+  });
 });

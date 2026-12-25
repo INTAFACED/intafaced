@@ -7,7 +7,7 @@
 import { dec, SCALE, ZERO, type Scaled } from '../../../../data/decimal.ts';
 import type { Dec, MarketId } from '../../../plug.ts';
 import type { Line, LineFigure } from '../../../plug/lines.ts';
-import { lineId } from '../index.ts';
+import { lineId } from '../speakers.ts';
 import { coinOf } from '../../orders/words.ts';
 import { cash, pct } from '../../risk/words.ts';
 import type { OrdinaryFallDirection } from './ordinary-fall.ts';

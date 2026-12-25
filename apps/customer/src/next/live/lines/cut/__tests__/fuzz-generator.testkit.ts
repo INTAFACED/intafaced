@@ -524,8 +524,7 @@ export function loadAllRecordedOpenAccounts(): readonly RecordedAccountCase[] {
 
     for (const p of raw.positions) {
       const hm = hurtMktBySym.get(p.symbol)!;
-      const isHip3 = hm.listedBy.known && hm.listedBy.value.kind === 'hip3';
-      const dex = isHip3 ? hm.listedBy.value.name : '';
+      const dex = hm.listedBy.known && hm.listedBy.value.kind === 'hip3' ? hm.listedBy.value.name : '';
       const tiers: MarginTier[] = hm.marginTiers.value.map((t) => ({
         lowerBound: t.fromNotional,
         maxLeverage: Math.max(1, Math.floor(t.maxLeverageBps / 10_000)),

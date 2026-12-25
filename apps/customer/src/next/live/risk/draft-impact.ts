@@ -5045,7 +5045,6 @@ export function cutBreakpointsForPosition(ctx: CutContext, poolKey: string, symb
   let isProvablyMonotone = false;
   if (internal.basePool.shared && constantBookLevel && symEventCount === 0 && mkt.tiers && mkt.tiers.length > 0) {
     const adverseMove = pos.side === 'long' ? to <= pos.mark : to >= pos.mark;
-    const minPx = to < pos.mark ? to : pos.mark;
     let minTierRate = mkt.tiers[0]!.rate;
     for (let i = 1; i < mkt.tiers.length; i += 1) {
       if (mkt.tiers[i]!.rate < minTierRate) minTierRate = mkt.tiers[i]!.rate;

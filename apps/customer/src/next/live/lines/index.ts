@@ -34,6 +34,29 @@ export {
 } from '../../base/one-line.ts';
 export { day, suggestDayLimit } from './day.ts';
 export { leave } from './leave.ts';
+export {
+  assessLiveBestCut,
+  bestCutLine,
+  closeShareForSize,
+  evaluateBestCutHeadless,
+  findBestCut,
+  historyFromMarketDays,
+  makeCutSpeaker,
+  ordinaryFall,
+  type BestCutOptions,
+  type BestCutResult,
+  type CutWordsOptions,
+  type FallLabel,
+  type LiveCutAssessment,
+  type LiveCutInputs,
+  type MarketHistory,
+  type OrdinaryFallDirection,
+  type OrdinaryFallOptions,
+  type OrdinaryFallResult,
+  type PoolCutPlan,
+  type PoolUniformCut,
+  type SingleTradeCut,
+} from './cut/index.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';
 export {
