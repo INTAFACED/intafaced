@@ -368,7 +368,7 @@ export function Buffered({ of: s, children }: { of: Known<unknown>; children: Re
     <div className="pending">{s.is === 'unknown' && s.why ? <span className="muted">{calmly(s.why)}</span> : <State of={s} />}</div>
   ) : (
     <>
-      {s.is === 'old' && <State of={s} />}
+      {s.is === 'old' && <Age at={s.at} say />}
       {children}
     </>
   );

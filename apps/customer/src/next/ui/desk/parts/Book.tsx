@@ -137,7 +137,8 @@ function useWay(last: string | null | undefined, id: string) {
 export function Book({ m }: { m: Market }) {
   const p = usePlug(),
     quote = useQuote(m.id),
-    q = val(useDisplay(quote)),
+    q = val(quote),
+    shownQuote = useDisplay(quote),
     way = useWay(q?.last, m.id);
   // Subscribe to complete depth at the selected tick. Faster best-bid updates
   // can run right through the last twenty levels before the next full book.
@@ -153,7 +154,7 @@ export function Book({ m }: { m: Market }) {
   const step = group || tick || undefined;
   const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
-    { h } = useBox(ref);
+    { h } = useBox(ref, 'laid out');
   const study = usePricePoint();
   const opening = useOpening();
   const source = useDisplay(frozen ?? book),
@@ -216,9 +217,13 @@ export function Book({ m }: { m: Market }) {
             >
               <Ladder rows={asks} max={max} ask m={m} />
               <div className="mid">
-                <b className={way}>{q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}</b>
+                <b className={way}>
+                  {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
+                </b>
                 <small>
-                  {source.is === 'old' ? (
+                  {shownQuote.is === 'old' ? (
+                    <State of={shownQuote} />
+                  ) : source.is === 'old' ? (
                     <State of={source} />
                   ) : frozen ? (
                     'Paused'
