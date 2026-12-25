@@ -46,6 +46,13 @@ const unsaid = ({ coins, unread }: Network, asset: string): string | null =>
     : unread.includes(asset)
       ? `The ${asset} in your wallet can’t be read right now.`
       : null;
+/** What a wallet has there: only a coin whose contract is known for sure. */
+const holds = ({ coins }: Network): readonly Coin[] => (has(coins) ? coins.value.filter((one) => one.sure && of(one.amount) > ZERO) : []);
+/** The coin a network takes its fee in, where the wallet has nothing of it. Null: it has some. Undefined: nobody knows. */
+function lacksGas(net: Network): string | null | undefined {
+  if (!has(net.coins) || net.gas === null || net.unread.includes(net.gas)) return undefined;
+  return holds(net).some((one) => one.asset === net.gas) ? null : net.gas;
+}
 /** A wallet with nothing in it stays so until something comes in. */
 const empty = (most: Scaled, why: Way['off']): Way['off'] => (why && most <= ZERO ? { ...why, closed: true } : why);
 
@@ -102,12 +109,10 @@ export function waysOf(all: WaysIn): Way[] {
   // ---- out of the wallet, network by network
   for (const net of networks) {
     if (!has(net.coins) && net.coins.missing === 'loading') continue;
-    const coins = has(net.coins) ? net.coins.value.filter((one) => one.sure && of(one.amount) > ZERO) : [];
+    const coins = holds(net);
     const gas = net.gas;
-    const dry =
-      has(net.coins) && gas !== null && !net.unread.includes(gas) && !coins.some((one) => one.asset === gas)
-        ? `You need ${gas} on ${net.name} for the network’s fee.`
-        : null;
+    const lacks = lacksGas(net);
+    const dry = lacks ? `You need ${lacks} on ${net.name} for the network’s fee.` : null;
     const feeWords = gas === null ? 'The network takes a fee' : `The network’s fee is paid in ${gas}`;
     if (door && door.chainId === net.chainId && door.credits !== 'account') {
       const most = sumOf(coins.filter((one) => one.asset === coin).map((one) => of(one.amount)));
@@ -180,6 +185,8 @@ export function waysOf(all: WaysIn): Way[] {
     const cost = costOf(way);
     const least = way.fees.networkFee.known ? add(cost ?? ZERO, CENT) : null;
     const network = nameOf(way.chainId, way.network);
+    const net = networks.find((one) => one.chainId === way.chainId);
+    const dry = net && lacksGas(net);
     out.push({
       id: `trading-wallet-${dollar}${way === ways[0] ? '' : `-${way.id}`}`,
       from: 'trading',
@@ -194,6 +201,7 @@ export function waysOf(all: WaysIn): Way[] {
       legs: 1,
       off: all.stays ? PLAY : off(whyNot(least)),
       ...(network ? { network } : {}),
+      ...(dry === undefined ? {} : { dry }),
       dangers: [],
     });
   }

@@ -350,8 +350,8 @@ function NothingToSend(): JSX.Element {
     <Why what="What you can send" of={[money?.ways, money?.gaps]} none="There is nothing in your wallet to send yet." />
   );
 }
-export function People({ asset }: { asset?: string }): JSX.Element {
-  const what = asset ? { asset } : {};
+export function People({ asset, amount }: { asset?: string; amount?: string }): JSX.Element {
+  const what = { ...(asset ? { asset } : {}), ...(amount ? { amount } : {}) };
   const plug = usePlug(),
     open = useOpen(),
     people = useKnown(plug.money?.people) ?? [],

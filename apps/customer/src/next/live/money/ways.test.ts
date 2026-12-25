@@ -96,6 +96,36 @@ it('warns against real money only where an address takes none', () => {
   expect(dangers('Arbitrum', 42_161)).toEqual([0, 0]);
 });
 
+// Catches: money sent into a wallet from where it can't go on, because it holds nothing of the coin which that network takes its fee in.
+it('says on the way into the wallet what the wallet lacks to go on, and nothing where nobody knows', () => {
+  const terms = {
+    fees: { networkFee: { known: true, value: '1' }, fee: { known: false } },
+    arrivalSeconds: 60,
+    arrivesOn: { chainId: route.chainId, network: 'Test', token: '0xt', tokenDecimals: 6 },
+  };
+  const dry = (coins: Network['coins'], unread: readonly string[] = [], chainId = route.chainId) =>
+    waysOf({
+      address: '0xme',
+      exchange: 'The exchange',
+      route: { value: route as never, at: 1 },
+      networks: [{ chainId, name: 'Test', coins, unread, gas: 'ETH' }],
+      leaves: '10',
+      stays: false,
+      dollar: 'USDC',
+      terms: { value: terms as never, at: 1 },
+      spending: null,
+      into: null,
+    }).find((one) => one.id === 'trading-wallet-USDC')?.dry;
+  expect(dry({ value: [], at: 1 })).toBe('ETH');
+  expect(dry({ value: [{ asset: 'ETH', amount: '0.1', sure: true }], at: 1 })).toBeNull();
+  // a coin that only calls itself so pays for nothing
+  expect(dry({ value: [{ asset: 'ETH', amount: '0.1', sure: false }], at: 1 })).toBe('ETH');
+  expect(dry({ value: [], at: 1 }, ['ETH'])).toBeUndefined();
+  expect(dry({ missing: 'unread', why: 'No answer.' })).toBeUndefined();
+  // it arrives on a network that isn't among the wallet's here
+  expect(dry({ value: [], at: 1 }, [], 1)).toBeUndefined();
+});
+
 // Catches: raw API network slugs (or an absent network string) leaking onto the outside deposit route instead of the chain's name.
 it('names the outside trading deposit network through nameOf', () => {
   const wayFor = (network: string | undefined, chainId: number) =>
