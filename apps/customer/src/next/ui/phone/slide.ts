@@ -1,3 +1,4 @@
+import { totals } from './measure.ts';
 /**
  * How glass moves when a hand lets go of it. It keeps the speed the finger had, never swings past where it goes, and is there in about a third
  * of a second. The way is worked out once and handed to the browser as a whole, so it stays even while the page is busy with prices; and at
@@ -89,9 +90,15 @@ export class Slide {
       k0 === kTo ? kTo : kTo < k0 ? kTo + (k0 - kTo) * (1 - soft(t / 170)) : k0 + (kTo - k0) * soft((t - 30) / Math.max(120, ms - 60));
     this.p = to;
     this.k = kTo;
+    const start = performance.now();
     const still = !!calm?.matches,
       end = (): void => {
         if (this.run?.end !== end) return;
+        if (this.fades) {
+          totals.sheetMoves++;
+          totals.sheetIntendedMs += this.run.ms;
+          totals.sheetElapsedMs += performance.now() - start;
+        }
         this.drop();
         done?.();
       };

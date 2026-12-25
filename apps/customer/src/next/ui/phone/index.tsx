@@ -1,3 +1,4 @@
+import { totals, watch, layers } from './measure.ts';
 /**
  * The phone, a product of its own. A dark liquid scrolls with the page and quiet glass lies in it; one dock floats under the thumb; whatever is
  * touched comes up as a sheet of glass from below and is thrown down again. It shares its material with the desktop, never its pages.
@@ -63,6 +64,13 @@ function begin(at: Visit | undefined): { room: Room; page: Page | null; first: R
 }
 
 export default function Phone({ plug, at, leave, out, href, elsewhere, under = false }: ProductProps): JSX.Element {
+  const started = performance.now();
+  useEffect(watch, []);
+  useLayoutEffect(() => {
+    totals.phone++;
+    totals.phoneLayoutMs += performance.now() - started;
+    layers(stack.length);
+  });
   const [begun] = useState(() => begin(at)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<Room>(begun.room),

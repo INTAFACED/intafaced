@@ -1,3 +1,4 @@
+import { totals } from './measure.ts';
 /** What scrolls, with the liquid inside it, and the panes of glass that lie in that liquid. Glass over letters (the dock, a sheet) is drawn by the page itself. */
 import {
   createContext,
@@ -72,8 +73,10 @@ export function Pool({
     let l: Liquid | null = null,
       still = 0;
     try {
+      totals.pool++;
       l = new Liquid(ink.current!, seed ? Number(seed) : null);
     } catch {
+      totals.bare++;
       setBare(true);
     }
     made.current = shown.liquid = l;

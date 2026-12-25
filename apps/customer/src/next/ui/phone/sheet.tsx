@@ -1,3 +1,4 @@
+import { totals } from './measure.ts';
 /**
  * A sheet of glass from below. It rises over the page, which steps back a little. It follows the finger from anywhere on its head, and from its
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
@@ -70,6 +71,11 @@ const comesDown = (box: HTMLElement): boolean =>
 /** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
 const NAME_UP = 22;
 export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
+  const started = performance.now();
+  useLayoutEffect(() => {
+    totals.sheet++;
+    totals.sheetLayoutMs += performance.now() - started;
+  });
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
     keys = useKeyboard(),

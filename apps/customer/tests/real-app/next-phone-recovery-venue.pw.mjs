@@ -1,4 +1,5 @@
 // World: book, restart
+import { observe } from './phone-cost.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
@@ -22,6 +23,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
 }) => {
   test.setTimeout(480_000);
   page.setDefaultTimeout(30_000);
+  const reportCosts = observe(context);
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
   const browserWallet = await installTestWallet(page, { privateKey, chainId });
@@ -267,5 +269,6 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await close(false);
   await state(0n, null, null);
   await afterClosing(page, owner, START, true);
+  reportCosts();
   expect(await entries()).toBe(1);
 });

@@ -1,3 +1,4 @@
+import { totals, sample } from './measure.ts';
 /**
  * The thick edge of glass that floats over letters: the dock and a sheet. What is behind it is blurred by the browser; its edge is a lens, and in it
  * one sees the liquid under the page, bent as by every other pane. So light runs along the dock while the page is thrown, and a sheet's glass
@@ -88,6 +89,8 @@ class Bench {
     const { gl, canvas, at } = this,
       l = shown.liquid;
     if (this.lost || !l || w < 4 || h < 4) return;
+    totals.lens++;
+    const start = performance.now();
     const W = Math.round(w * FINE),
       H = Math.round(h * FINE),
       high = h + low;
@@ -153,7 +156,10 @@ class Bench {
     }
     const g = to.getContext('2d')!;
     g.globalCompositeOperation = 'copy';
+    const copy = performance.now();
     g.drawImage(canvas, 0, 0, W, H, 0, 0, W, H);
+    totals.copyMs += performance.now() - copy;
+    totals.lensMs += performance.now() - start;
   }
 }
 let bench: Bench | null | undefined;
@@ -194,6 +200,9 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
     };
     const draw = (now: number): void => {
       raf = 0;
+      sample(now);
+      totals.lensFrames++;
+      const readStart = performance.now();
       const gap = now - last;
       last = now;
       // The page being thrown doesn't move the box: it is measured only when something may have moved it.
@@ -203,6 +212,7 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
         b = box.getBoundingClientRect();
         if (styleDirty) readRadius();
       }
+      totals.lensReadMs += performance.now() - readStart;
       // Where a device can't keep up, the light in the glass skips pictures before the page does. The last one is always drawn.
       if (!sheet && gap > 40 && gap < 400 && rest < 2) {
         rest++;
@@ -215,6 +225,8 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
         const up = sheet ? Math.max(0, Math.min(1, (innerHeight - b.top) / b.height)) : 1,
           at = `${b.x},${b.y},${b.width},${b.height},${shown.scroll},${shown.liquid?.moment().t}`;
         if (at !== seen) {
+          if (sheet) totals.lensSheet++;
+          else totals.lensDock++;
           seen = at;
           work()?.draw(el, b.x, b.y + shown.scroll, b.width, b.height, r, Math.min(edge, b.height * 0.16) * (0.35 + 0.65 * up), low);
         }
