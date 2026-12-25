@@ -4,7 +4,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
-import { booked } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
 import { Did, summed } from '../columns/state.tsx';
 import {
@@ -472,13 +472,13 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
           <OrderRows market={made.record!.market} made={made} bare as={Told} />
         ) : (
           <>
-            {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
+            {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? listed(l.what, l.amount!)} /> : null}
             <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
           </>
         )}
         <Fact
           n={l.words.endsWith(' sold') ? 'What its price made you, after this fee' : 'What it changed in all you have'}
-          v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
+          v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : listed(l.what, l.effect, true)}
         />
         {l.proof ? (
           <Fact

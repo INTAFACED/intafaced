@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type 
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
-import { booked } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
@@ -318,7 +318,7 @@ function OneRow({
       if (ends) lamp.light(null);
     },
     sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
-  const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
+  const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l ? listed(l.what, sum, l.what !== 'transfer') : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
     colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
   return (

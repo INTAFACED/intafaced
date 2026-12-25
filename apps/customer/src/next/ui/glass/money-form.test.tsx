@@ -4,10 +4,11 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
-import type { Activity, Gap, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement } from '../../plug/money.ts';
+import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { MoveCard, Review } from './money-form.tsx';
-import { Months } from './money-lately.tsx';
+import { MoveIs } from '../columns/money.tsx';
+import { MoveCard, Review, planOf, type Till } from './money-form.tsx';
+import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
 import type { RoomProps } from './stage.tsx';
 
@@ -22,7 +23,7 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   };
 
 // Catches: a big "$25.00" over the review while it is sent, of which "$24.00" then arrives (seen on the Mac, 25 Dec 2026); and a review or a
-// card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves.
+// card that rounds what was typed, so that "$25.01" is confirmed and $25.005 leaves; the same on the phone's page of it, the line that is left and the badges (#18159).
 test.each([
   ['25', '24', '$25.00', '$24.00'],
   ['1025.005', '1024.005', '$1,025.005', '$1,024.005'],
@@ -46,7 +47,22 @@ test.each([
         steps: [],
         needs: null,
       }),
+      line = partial<Line>({
+        id: 'l',
+        what: 'transfer',
+        words: 'USDC to your wallet',
+        amount: arrives,
+        state: 'done',
+        at: 0,
+        asset: 'USDC',
+        more: null,
+      }),
       money = partial<Money>({
+        preview: () => preview,
+        activity: () =>
+          Object.assign(live(partial<Activity>({ lines: [line], sums: partial<Activity['sums']>({ in: '0', out: '0', lines: 1 }) })), {
+            older: async () => false,
+          }),
         moves: live([move]),
         people: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
@@ -67,6 +83,14 @@ test.each([
     expect(box.textContent).toContain(`Hold to withdraw ${leaves}`);
     expect(await figure(<MoveCard id="m" />)).toBe(figures);
     expect(box.textContent).toContain(`${leaves}Fee$1.00Arrives${figures}`);
+    // the phone's page of the same move
+    await figure(<MoveIs id="m" />);
+    expect(box.textContent).toContain(`Leaves${leaves}Fee$1.00Arrives${figures}`);
+    // what stands on the two places while it is typed, before any review
+    expect(planOf(plug, partial<Till>({ mode: 'move' }), draft)).toMatchObject({ leaves, lands: figures });
+    // and the line that is left of it
+    await figure(<Lately />);
+    expect(box.querySelector('.l-list .n')?.textContent).toBe(figures);
     act(() => root.unmount());
     vi.useRealTimers();
   },

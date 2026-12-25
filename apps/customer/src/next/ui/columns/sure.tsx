@@ -33,6 +33,7 @@ import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
 import { isOut } from './can.ts';
+import { sumIn } from './outcome.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -719,7 +720,9 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
       ask.current.focus();
   }, [asked]);
   const usd = draft.asset === 'USDC',
-    sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${draft.asset}`);
+    // all there is changes with every price: cents until it is sent
+    sum = (x: Dec | null | undefined): string =>
+      x === null || x === undefined ? '–' : usd && draft.amount === 'all' ? cash(x) : sumIn(draft.asset, x);
   return (
     <>
       <Head

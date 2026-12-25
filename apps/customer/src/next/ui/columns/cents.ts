@@ -11,10 +11,13 @@ export const makes = (of: Of): string => cash(of && round(of, 2, 'floor'), true)
 export const gets = (of: Of): string => cash(of && round(of, 2, 'floor'));
 export const costs = (of: Of): string => cash(of && round(of, 2, 'ceil'));
 /** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
-export const exact = (x: Dec): string => {
+export const exact = (x: Dec, plus = false): string => {
   const n = places(x);
-  return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
+  return cash(x, plus, n > 2 && n <= 6 ? n : 2);
 };
+/** One line of a list: money that moved stands to its last digit, as on its receipt, and what trading made in cents. */
+export const listed = (what: string, x: Dec, plus = false): string =>
+  what === 'deposit' || what === 'withdrawal' || what === 'transfer' ? exact(x, plus) : cash(x, plus);
 
 /** Beside what it is now, what it is once this went through. Where only the exchange can say that, such as with orders on the other side, it says so. */
 export const afterwards = (now: Of, after: Of): string => (now != null && after == null ? 'known once done' : cash(after));

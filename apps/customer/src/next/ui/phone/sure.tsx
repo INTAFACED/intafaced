@@ -20,6 +20,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
+import { sumIn } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
 import { askReview, useOn, useStill, useWaits } from '../columns/kept.ts';
@@ -445,7 +446,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       {v ? (
         <div className="facts">
           {fact('Leaves', typed(v.amount))}
-          {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None')}
+          {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sumIn(draft.asset, v.fee) : 'None')}
           {fact('Arrives', <b>{typed(v.arrives)}</b>)}
           {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
           {pairs.map((x) =>
