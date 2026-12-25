@@ -3,8 +3,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { isDec, neg } from '../../base/dec.ts';
+import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
+import { movedOf, type Left } from '../../live/money/moved.ts';
+import { movesOf, peopleOf } from '../../live/money/moves.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Day, Money, Results } from '../../plug/money.ts';
+import type { Activity, Day, Money, Results } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -82,6 +85,22 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const missing = live(partial<Account>({ equity: '100', unread: ['equity'] }));
   expect(title({ ...dark, account: missing }, 'how much money do i have')).toBe('What lies in trading isn’t known now');
 });
+// Catches: three equal coins all claiming 33.3%, or a remembered balance offered for trading today.
+it('answers with the same last tenth as Home and never offers a remembered balance', () => {
+  const one = plugWith('1', {});
+  const holdings = ['BTC', 'ETH', 'SOL'].map((asset) => partial<Holding>({ where: 'wallet', asset, amount: '1', value: '1' }));
+  const account = partial<Account>({ everything: '3', free: '100' });
+  const plug = { ...one, holdings: live(holdings), account: live(account) };
+  const part = (p: Plug) => asked(p, 'how much btc do i have', false)?.lines.find((l) => l.words === 'Of everything you have')?.text;
+  expect(part(plug)).toBe('33.4%');
+  expect(part({ ...plug, account: staleRows(account) })).toBeUndefined();
+  expect(title({ ...plug, holdings: staleRows([]) }, 'how much btc do i have')).toContain('being checked');
+  expect(title({ ...plug, holdings: staleRows([]) }, 'how much cash do i have')).toContain('being checked');
+  expect(title({ ...plug, account: staleRows(account) }, 'how much can i spend')).toContain('being checked');
+  expect(title(plug, 'how much can i spend')).toBe('You can use $100.00 in trading');
+  expect(title(plug, 'how much money do i have in my wallet')).toContain('can’t be read');
+});
+
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
@@ -723,6 +742,51 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
   expect(carryHtml('0.00000024')).toContain('$0.00');
   expect(carryHtml('0.00000024')).not.toContain('e-');
   expect(carryHtml('-9007199254740993')).toContain('+$9,007,199,254,740,993.00');
+});
+
+// Catches: a payment without an answer listed as paid, above a shortcut to send the same money again.
+it('answers about a person from completed payments and opens an unanswered one to check it', () => {
+  const paid = { ...month.left[0]!, destination: '0xmara', amount: '100.005' };
+  const waiting: Left = { ...paid, nonce: '8', status: 'pending', unanswered: true, amount: '25' };
+  const activity =
+    (coming: string[] = []) =>
+    () =>
+      Object.assign(live(partial<Activity>({ gaps: [], coming })), { older: async () => false });
+  const history = (...left: Left[]) => {
+    const moved = movedOf({ ...emptyLists, left });
+    return {
+      activity: activity(),
+      people: live(peopleOf(moved, new Map([[paid.destination, 'Mara']]))),
+      moves: live(movesOf(moved, NOW)),
+    };
+  };
+  const plug = (money: Partial<Money>) => ({ ...plugWith('1', {}), money: partial<Money>(money) });
+  const ask = (money: Partial<Money>) => asked(plug(money), 'What did I send Mara?', false);
+  const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
+  const answer = ask(both);
+  expect(answer?.title).toBe('You sent Mara money once');
+  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
+  expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
+  expect(ask(history(waiting))?.title).toContain('No confirmed payments');
+  for (const money of [
+    { ...both, moves: staleRows([]) },
+    { ...history(), moves: history(paid).moves },
+    { ...history(paid), moves: history(waiting).moves },
+    { ...history(), activity: activity(['Your withdrawals couldn’t be read']) },
+  ])
+    expect(ask(money)?.foot).toContain('incomplete');
+  const later = ask({ ...history(paid), moves: history(waiting).moves });
+  expect(later?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
+  const unknown = passed('out', 'XYZ', '2', 1, hash('a'), { sure: false, with: paid.destination });
+  const mixed = ask({ ...both, moves: live(movesOf(movedOf({ ...emptyLists, left: [paid], passed: [unknown] }), NOW)) });
+  expect(mixed?.lines.map((l) => l.text)).toContain('$99.005');
+  expect(mixed?.foot).toContain('incomplete');
+  const many = history(waiting, { ...waiting, nonce: '10' });
+  const who = asked(plug(many), 'who did i pay', false);
+  expect(who?.lines[1]).toMatchObject({ words: 'Other payments to check', text: '1' });
+  expect(who?.page?.[1].k).toBe('move');
+  expect(title(plug({ people: staleRows([]) }), 'who did i pay')).toContain('being checked');
 });
 
 // Catches: seven trades going into leverage, but only six appearing, with their values truncated to whole dollars.

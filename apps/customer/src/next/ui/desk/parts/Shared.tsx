@@ -163,7 +163,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
     taking.is === 'no' ? taking.words : (asked ?? (d && 'refused' in d ? d.words : v?.problems.find((x) => x.weight === 'stops')?.words));
   // The figures here are from a moment ago. Before the review their trade, the price and your own positions are read again.
   async function take() {
-    if (problem || busy) return;
+    if (step || problem || busy) return;
     wait(true);
     say('');
     const answer = await rec.take(link, how).catch(() => null);
@@ -222,7 +222,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           <p className="warn">{dollars(taking.words)}</p>
           {step && !taking.own && (
             <div className="orderAction">
-              <button type="button" className={'cta ' + side} {...go}>
+              <button key={step.words} type="button" className={'cta ' + side} {...go}>
                 {step.words}
               </button>
             </div>
@@ -279,11 +279,18 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             ) : null}
             <div className="orderAction">
               {step ? (
-                <button type="button" className={'cta ' + side} {...go}>
+                <button key={step.words} type="button" className={'cta ' + side} {...go}>
                   {step.words}
                 </button>
               ) : (
-                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy} onPointerDown={go.onPointerDown}>
+                <button
+                  type="submit"
+                  className={'cta ' + side}
+                  disabled={!!problem || !v?.size || busy}
+                  ref={go.ref}
+                  onPointerDown={go.onPointerDown}
+                  onKeyDown={go.onKeyDown}
+                >
                   {busy ? (
                     'Reading their trade again…'
                   ) : (

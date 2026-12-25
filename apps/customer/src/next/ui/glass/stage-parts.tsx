@@ -255,14 +255,7 @@ export function Press({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
-    <button
-      type="button"
-      className={`press${quiet ? ' quiet' : ''}`}
-      {...go}
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === 'Enter') e.preventDefault();
-      }}
-    >
+    <button key={step?.words} type="button" className={`press${quiet ? ' quiet' : ''}`} {...go}>
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}
     </button>

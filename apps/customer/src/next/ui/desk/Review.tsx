@@ -24,6 +24,7 @@ import {
   time,
   tone,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -700,7 +701,8 @@ function Receipt({
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
-    press = useMeant(stepped && step ? step.words : '', false, () => (stepped && step ? void step.start() : again?.())),
+    action = stepped && step ? step.words : '',
+    press = useMeant(action, false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
@@ -714,7 +716,7 @@ function Receipt({
               : 'Check the order before trying again.'}
         </p>
         {stepped || late ? (
-          <button className="primary" {...press}>
+          <button key={action} className="primary" {...press}>
             {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (
@@ -1219,17 +1221,24 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
     </div>
   );
 }
-export function Review({
-  draft,
-  close,
-  accepted,
-  hold,
-}: {
+interface ReviewProps {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
-}) {
+}
+/** Renew the price while the dialog is open, never the account that will give the order. */
+export function Review(props: ReviewProps) {
+  const account = useAccountScope(),
+    [opened] = useState(account),
+    changed = account !== opened;
+  const { close } = props;
+  useEffect(() => {
+    if (changed) close();
+  }, [changed, close]);
+  return changed ? null : <AccountReview {...props} />;
+}
+function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell } = useShell(),

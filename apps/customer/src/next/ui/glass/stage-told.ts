@@ -3,7 +3,6 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { alertStateLabel } from '../../base/alerts.ts';
-import { carried } from '../../base/carried.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -21,7 +20,9 @@ import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
+import { sharesOf, shareText } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
+import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -254,7 +255,7 @@ const notRead = (what: string, of: Live<unknown> | undefined): Asked | null => {
 const notSure = (what: string, of: Live<unknown>): Asked | null =>
   isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
 const noTrades = (plug: Plug): Asked | null => notRead('trades', plug.positions),
-  noCoins = (plug: Plug): Asked | null => notRead('coins and dollars', plug.holdings);
+  noCoins = (plug: Plug): Asked | null => notRead('coins and dollars', plug.holdings) ?? notSure('coins and dollars', plug.holdings);
 const mineOf = (plug: Plug, a: Asset) => {
   const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === a.symbol && cmp(h.amount, '0') > 0),
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
@@ -319,19 +320,21 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     !/\b(lost|made|make|lose|earned|trades?|positions?|stops?|orders?|alerts?|paid|pay|fees?|funding|sent|send|leverage)\b/.test(t);
   if (a) {
     if (!asks && !/^(show )?(me )?my (\S+|\S+ \S+)$/.test(t)) return null;
-    const no = noCoins(plug) ?? noTrades(plug);
+    const no = noCoins(plug) ?? noTrades(plug) ?? notSure('trades', plug.positions);
     if (no) return no;
     const x = mineOf(plug, a),
-      everything = known(plug.account.read())?.everything;
+      account = plug.account.read(),
+      share =
+        account.is === 'known' && account.value.everything && !x.all.some((h) => h.aside) && seenOf(plug).holdings.read().is === 'known'
+          ? sharesOf(plug).find((part) => part.id === a.symbol)
+          : undefined;
     const trade = x.ps.map((p) => gain(`Your ${p.side} ${p.leverage}×, worth ${usd(p.value, false).split('.')[0]}`, p.profit));
     return x.own
       ? say(
           `You own ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
-            ...(everything && cmp(everything, '0') !== 0 && x.value !== null && !x.all.some((h) => h.aside)
-              ? [says('Of everything you have', pct(div(x.value, everything, 'half-up'), 1, false))]
-              : []),
+            ...(share?.tenths != null && x.value !== null ? [says('Of everything you have', shareText(share))] : []),
             ...(x.day === null ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
           ],
@@ -339,19 +342,28 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         )
       : say(`You own no ${nameOf(a)}`, trade.length ? trade : [says('Price now', price(plug, a))], coin(a));
   }
-  const places = known(plug.money?.places.read()) ?? [],
+  const read = plug.money?.places?.read(),
+    places = known(read) ?? [],
     account = known(plug.account.read());
   if (!account) return null;
   const where = /\b(?:in|on|inside) (?:my |the )?(wallet|trading|spending)\b/.exec(t)?.[1] as keyof typeof WHERE | undefined,
     place = places.find((p) => p.where === where);
-  if (place && /\b(how much|what|money|cash)\b/.test(t) && !/\b(send|move|put|did|get)\b/.test(t)) {
-    const no = noCoins(plug);
+  if (where && /\b(how much|what|money|cash)\b/.test(t) && !/\b(send|move|put|did|get)\b/.test(t)) {
+    const no = noCoins(plug) ?? notRead('balances', plug.money?.places);
     if (no) return no;
+    if (!place || place.read === 'unknown') return say(`${place?.name ?? WHERE[where]}: ${NOT_READ}`, [], ['Open Money', { k: 'money' }]);
+    if (place.read === 'old' || read?.is === 'old')
+      return say(
+        `${hadWords(place.at, place.name)}: ${usd(place.value, false)}`,
+        [],
+        ['Open it', { k: 'place', where: place.where }],
+        'This is the last balance we read.',
+      );
     const here = (known(plug.holdings.read()) ?? []).filter((h) => h.where === where && !h.onItsWay),
       all = here.filter((h) => Number(h.value)).sort((x, y) => Number(y.value) - Number(x.value)),
       dark = here.filter((h) => h.value === null).map((h) => h.asset);
     return say(
-      `${place.name}: ${place.read === 'unknown' ? NOT_READ : usd(place.value, false)}`,
+      `${place.name}: ${usd(place.value, false)}`,
       [
         ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(inCents(h)!, false))),
         ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => inCents(h)!)), false))] : []),
@@ -360,7 +372,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open it', { k: 'place', where: place.where }],
     );
   }
-  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t))
+  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t)) {
+    const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
+    if (no) return no;
     return say(
       `You can use ${usd(account.free, false)} in trading`,
       places.map((p) => {
@@ -372,6 +386,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       }),
       ['Buy a coin', { k: 'markets', buy: true }],
     );
+  }
   const cashOnly = /\b(cash|dollars?|usdc?)\b/.test(t);
   if (
     !/\b(money|cash|dollars?|usdc?|balance|worth|total|everything|account|portfolio|coins?|assets?|own|have)\b/.test(t) ||
@@ -394,6 +409,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open Money', { k: 'money' }],
     );
   }
+  const no = notSure('balances', plug.account);
+  if (no) return no;
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
@@ -407,7 +424,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? 'What lies in trading isn’t known now'
           : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,
     [
-      ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read === 'unknown' ? NOT_READ : usd(p.value, false))),
+      ...places.map((p) =>
+        says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
+      ),
       ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
     ],
     ['Open everything', { k: 'worth' }],
@@ -934,8 +953,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     lost = tot(guarded.map((x) => x.change)),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
   if (!all.length) {
-    const unsure =
-      notSure('trades', plug.positions) ?? (missing.length ? null : (noCoins(plug) ?? notSure('coins and dollars', plug.holdings)));
+    const unsure = notSure('trades', plug.positions) ?? (missing.length ? null : noCoins(plug));
     if (unsure) return unsure;
   }
   if (holdings.is !== 'known') unconfirmed.push(says('Your coins', 'not counted, balance unconfirmed'));
@@ -1141,42 +1159,67 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 /** Somebody he sent money to. */
 function person(plug: Plug, t: string): Asked | null {
-  if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
-    const no = notRead('people', plug.money?.people);
-    if (no) return no;
-    const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
-    return say(
-      all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
-      upTo(
-        MOST,
-        all,
-        (p) =>
+  const everyone = /^who\b.*\b(send|sent|pay|paid)\b/.test(t);
+  if (!everyone && !/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
+  const money = plug.money,
+    people = known(money?.people.read()) ?? [],
+    meant = everyone ? [] : whoIn(people, t),
+    p = meant.length === 1 ? meant[0] : undefined;
+  if (!everyone && !p?.name) return null;
+  const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
+  if (!money || no) return no ?? null;
+  const history = money.activity?.({ what: 'money' }).read(),
+    moves = money.moves?.read(),
+    partial = history?.is !== 'known' || !!history.value.coming?.length || !!history.value.gaps?.length || moves?.is !== 'known',
+    all = (known(moves) ?? []).filter((m) => m.to.where === 'somebody' && (!p || m.to.address.toLowerCase() === p.address.toLowerCase())),
+    pending = all.filter((m) => m.state === 'asking' || m.state === 'moving' || m.state === 'needs you'),
+    open = pending.find((m) => m.state === 'asking') ?? pending[0],
+    sent = all.filter((m) => m.state === 'arrived'),
+    showing = p ? [p] : people.filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0)),
+    incomplete = partial || sent.length !== sum(showing.map((x) => x.times));
+  const check = open && outcomeOf(open),
+    waiting = check
+      ? [says(check.lead, check.figure), ...(pending.length > 1 ? [says('Other payments to check', String(pending.length - 1))] : [])]
+      : [],
+    next: readonly [string, Page] = open
+      ? ['Check the payment', { k: 'move', id: open.id }]
+      : incomplete
+        ? ACTIVITY
+        : p
+          ? [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }]
+          : ['Send money', { k: 'people' }];
+  const lines = p
+    ? sent.slice(0, 4).map((m) => {
+        const { lead, figure } = outcomeOf(m);
+        return says(m.arrives === null ? `${day(m.startedAt)}, ${lead}` : day(m.startedAt), figure);
+      })
+    : upTo(
+        MOST - waiting.length,
+        showing,
+        (one) =>
           says(
-            p.name ?? `${p.address.slice(0, 6)}…${p.address.slice(-4)}`,
-            `${p.times === 1 ? 'once' : `${p.times} times`}${p.lastSent ? `, last on ${day(p.lastSent)}` : ''}`,
+            one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`,
+            incomplete
+              ? 'Paid'
+              : `${one.times === 1 ? 'once' : `${one.times} times`}${one.lastSent ? `, last on ${day(one.lastSent)}` : ''}`,
           ),
         (more) => says(`${more} people`, ''),
-      ),
-      ['Send money', { k: 'people' }],
+      );
+  if (incomplete)
+    return say(
+      p ? `Payments to ${p.name}` : 'Your payments',
+      [...waiting, ...lines],
+      next,
+      'The payment history is incomplete. Check Activity before sending again.',
     );
-  }
-  if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
-    p = meant.length === 1 ? meant[0] : undefined;
-  if (!p?.name) return null;
-  const sent = (known(plug.money?.moves.read()) ?? []).filter(
-    (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',
-  );
-  return say(
-    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
-    [
-      ...sent
-        .slice(0, 4)
-        .map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(carried(m), false) : `${many(carried(m))} ${m.asset}`)),
-      ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
-    ],
-    [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],
-  );
+  const title = p
+    ? p.times
+      ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}`
+      : `No confirmed payments to ${p.name} yet`
+    : showing.length
+      ? `You sent money to ${showing.length === 1 ? 'one person' : `${showing.length} people`}`
+      : 'No confirmed payments yet';
+  return say(title, [...waiting, ...lines], next);
 }
 
 /** "What happened while I was away": the sum of the card on Home. */
