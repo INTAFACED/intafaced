@@ -5,7 +5,6 @@ on:
     branches: [windows-look]
 permissions:
   contents: read
-  actions: read # to download a build of the app
 concurrency:
   group: windows-look
   cancel-in-progress: true
@@ -17,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rooms: ['coin,coin+long', 'money,send', 'home']
+        rooms:
+          ['coin,coin+long,coin+limit', 'money,send,desk+account', 'home,home+review,home+hover']
     defaults:
       run:
         shell: bash
@@ -28,11 +28,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: windows-look
       - name: The app's build
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           cp -r . "$RUNNER_TEMP/look" && cd "$RUNNER_TEMP/look" && echo '{"private":true}' > package.json && . ./run.env
-          if [ -f dist.tgz ]; then mkdir -p fronts/customer && tar -xzf dist.tgz -C fronts/customer; else gh run download "$BUILD" --repo "$GITHUB_REPOSITORY" --name beta-fronts --dir fronts; fi
+          mkdir -p fronts/customer && tar -xzf dist.tgz -C fronts/customer
           npm install --no-save --no-audit --no-fund playwright-core@1.66.1
       - name: Look
         run: |
