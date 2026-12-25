@@ -16,18 +16,18 @@ import type { LiveRead } from './shared-read';
 type BestRead = z.infer<typeof venueBestPricesReadSchema>;
 type CandlesRead = z.infer<typeof venueCandlesReadSchema>;
 type TradesRead = z.infer<typeof venueTradesReadSchema>;
+/** Live WS book snapshots carry symbol, bids, asks, and timestamp without inventing HTTP-only venueId/test fields. */
+export type BookRead = Pick<VenueBookRead, 'asOf' | 'value'> & Partial<Pick<VenueBookRead, 'venueId' | 'test'>>;
 
 const level = ([price, amount]: readonly [string, string]) => ({ price, amount });
 
-export function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead> {
+export function liveBook(symbol: string, depth: number): LiveRead<BookRead> {
   return {
     channel: { ch: 'book', market: symbol },
     seed: (update) =>
       update.ch === 'book' && (update.bids.length > 0 || update.asks.length > 0)
         ? {
-            venueId: '',
             asOf: new Date(update.at).toISOString(),
-            test: false,
             value: {
               symbol,
               bids: update.bids.slice(0, depth).map(level),

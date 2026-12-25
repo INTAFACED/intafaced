@@ -200,11 +200,31 @@ describe('createLiveMarket wake handling', () => {
     expect(freshHeard).toHaveLength(1);
     stop2();
 
-    // After 1 hour asleep (>= 12s): cached sub.last is NOT replayed as live.
+    // Quiet book unchanged for 13s on a healthy socket (another message kept heardAt fresh): still replayed.
+    nowMs += 11_000;
+    sock.onmessage?.({ data: JSON.stringify({ op: 'pong' }) });
+    nowMs += 2_000;
+    const quietHeard: unknown[] = [];
+    const stopQuiet = market.watch({ ch: 'book', market: 'BTC-PERP' }, { update: (u) => void quietHeard.push(u), down: () => undefined });
+    expect(quietHeard).toHaveLength(1);
+    stopQuiet();
+
+    // After 1 hour asleep (>= 12s silence): cached sub.last is NOT replayed, and a buffered pre-sleep frame reopens instead of stamping wake time.
     nowMs += 3_600_000;
     const staleHeard: unknown[] = [];
     const stop3 = market.watch({ ch: 'book', market: 'BTC-PERP' }, { update: (u) => void staleHeard.push(u), down: () => undefined });
     expect(staleHeard).toEqual([]);
+    const beforeBuffered = firstHeard.length;
+    sock.onmessage?.({
+      data: JSON.stringify({
+        ch: 'book',
+        market: 'BTC-PERP',
+        data: { type: 'snapshot', marketId: 'BTC-PERP', sequence: 2, bids: [['59000', '1']], asks: [['59001', '1']] },
+      }),
+    });
+    expect(firstHeard).toHaveLength(beforeBuffered);
+    expect(sockets).toHaveLength(2);
+    expect(sock.closed).toBe(true);
     stop3();
     stop1();
   });

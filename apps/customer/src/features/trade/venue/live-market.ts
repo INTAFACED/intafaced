@@ -127,6 +127,7 @@ export function createLiveMarket(
   let op = 0;
   let heardAt = 0;
   let askedAt: number | null = null;
+  let onStale: (() => void) | null = null;
 
   const heard = () => {
     readArrived();
@@ -190,6 +191,11 @@ export function createLiveMarket(
   };
 
   const message = (raw: unknown) => {
+    // A buffered pre-sleep frame delivered after prolonged silence (past SILENT_MS + ANSWER_MS) must not be stamped as fresh.
+    if (heardAt > 0 && now() - heardAt >= SILENT_MS + ANSWER_MS) {
+      onStale?.();
+      return;
+    }
     heard();
     let body: unknown;
     try {
@@ -317,6 +323,7 @@ export function createLiveMarket(
       lost();
       close = connect(at);
     };
+    onStale = reopen;
     const listen = setInterval(() => {
       if (subs.size === 0) return;
       if (askedAt !== null && now() - askedAt >= ANSWER_MS) reopen();
@@ -332,6 +339,7 @@ export function createLiveMarket(
       }
     });
     stop = () => {
+      onStale = null;
       clearInterval(listen);
       unlink();
       close();
@@ -360,8 +368,8 @@ export function createLiveMarket(
         }
       }
       sub.watchers.add(watcher);
-      // Never replay a cached frame from a dead or quiet/sleeping socket as if it were fresh.
-      if (sub.last && send !== null && now() - sub.last.at < SILENT_MS) watcher.update(sub.last);
+      // Replay a cached snapshot only when the socket itself is open and recently heard from (quiet markets on healthy sockets stay live; silent/sleeping sockets do not).
+      if (sub.last && send !== null && now() - heardAt < SILENT_MS) watcher.update(sub.last);
       if (stop === null) start();
       const own = sub;
       return () => {

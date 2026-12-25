@@ -6,7 +6,7 @@ import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
 import { setAccountStreamLive } from './account-moves';
-import { liveBook, liveMarks } from './live-updates';
+import { liveBook, liveMarks, type BookRead } from './live-updates';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { venueRead } from './venue-reads';
 import {
@@ -1462,7 +1462,7 @@ describe('visibility pause and adaptive account polling', () => {
           value: { symbol: 'BTC-PERP', bids: [{ price: '59000', amount: '1' }], asks: [{ price: '61000', amount: '1' }] },
         },
       }));
-      const read = venueRead('venue-book:SEED-BTC', httpBook, VENUE_POLL_MS, liveBook('BTC-PERP', 20), VENUE_POLL_MS, true);
+      const read = venueRead<BookRead>('venue-book:SEED-BTC', httpBook, VENUE_POLL_MS, liveBook('BTC-PERP', 20), VENUE_POLL_MS, true);
       const stop = read.subscribe(() => undefined);
       // Open WS gets a brief head start before redundant HTTP fires.
       expect(httpBook).toHaveBeenCalledTimes(0);
@@ -1494,7 +1494,7 @@ describe('visibility pause and adaptive account polling', () => {
           value: { symbol: 'ETH-PERP', bids: [{ price: '3000', amount: '1' }], asks: [{ price: '3001', amount: '1' }] },
         },
       }));
-      const eth = venueRead('venue-book:SEED-ETH', httpFallback, VENUE_POLL_MS, liveBook('ETH-PERP', 20), VENUE_POLL_MS, true);
+      const eth = venueRead<BookRead>('venue-book:SEED-ETH', httpFallback, VENUE_POLL_MS, liveBook('ETH-PERP', 20), VENUE_POLL_MS, true);
       const stopEth = eth.subscribe(() => undefined);
       expect(httpFallback).toHaveBeenCalledTimes(0);
       for (const w of watchers.get('book:ETH-PERP')!) w.down();
@@ -1512,7 +1512,7 @@ describe('visibility pause and adaptive account polling', () => {
             resolveHttp = resolve as (v: unknown) => void;
           }),
       );
-      const sol = venueRead('venue-book:SEED-SOL', slowHttp, VENUE_POLL_MS, liveBook('SOL-PERP', 20), VENUE_POLL_MS, true);
+      const sol = venueRead<BookRead>('venue-book:SEED-SOL', slowHttp, VENUE_POLL_MS, liveBook('SOL-PERP', 20), VENUE_POLL_MS, true);
       const stopSol = sol.subscribe(() => undefined);
       expect(slowHttp).toHaveBeenCalledTimes(1);
       const olderIso = new Date(Date.now() - 500).toISOString();
@@ -1545,7 +1545,7 @@ describe('visibility pause and adaptive account polling', () => {
           value: { symbol: 'AVAX-PERP', bids: [{ price: '35', amount: '10' }], asks: [{ price: '36', amount: '10' }] },
         },
       }));
-      const avax = venueRead('venue-book:SEED-AVAX', silentHttp, VENUE_POLL_MS, liveBook('AVAX-PERP', 20), VENUE_POLL_MS, true);
+      const avax = venueRead<BookRead>('venue-book:SEED-AVAX', silentHttp, VENUE_POLL_MS, liveBook('AVAX-PERP', 20), VENUE_POLL_MS, true);
       const stopAvax = avax.subscribe(() => undefined);
       expect(silentHttp).toHaveBeenCalledTimes(0);
       await vi.advanceTimersByTimeAsync(160);
@@ -1572,7 +1572,7 @@ describe('visibility pause and adaptive account polling', () => {
             value: { symbol: 'LINK-PERP', bids: [{ price: '44', amount: '5' }], asks: [{ price: '45', amount: '5' }] },
           },
         }));
-        const link = venueRead('venue-book:SEED-LINK', linkHttp, VENUE_POLL_MS, liveBook('LINK-PERP', 20), VENUE_POLL_MS, true);
+        const link = venueRead<BookRead>('venue-book:SEED-LINK', linkHttp, VENUE_POLL_MS, liveBook('LINK-PERP', 20), VENUE_POLL_MS, true);
         const stopLink = link.subscribe(() => undefined);
         expect(link.getSnapshot().data?.value.bids[0]).toEqual({ price: '42', amount: '5' });
         expect(linkHttp).toHaveBeenCalledTimes(0);
@@ -1584,6 +1584,188 @@ describe('visibility pause and adaptive account polling', () => {
         stopLink();
       } finally {
         setLiveMarketForTests(prevSync);
+      }
+
+      // Regression (Astra #1): synchronous cached replay inside watch() must not re-enter listener before subscribe() returns.
+      let reenterCount = 0;
+      const reenterWatchers = new Set<LiveWatcher>();
+      const prevReenter = setLiveMarketForTests({
+        isOpen: () => true,
+        watch: (_ch, watcher) => {
+          reenterWatchers.add(watcher);
+          watcher.update({ ch: 'book', bids: [['77', '1']], asks: [['78', '1']], at: Date.now() });
+          return () => void reenterWatchers.delete(watcher);
+        },
+      });
+      try {
+        const reHttp = vi.fn(async () => ({
+          ok: true as const,
+          data: {
+            venueId: 'practice',
+            asOf: new Date(Date.now()).toISOString(),
+            test: true,
+            value: { symbol: 'DOT-PERP', bids: [{ price: '77', amount: '1' }], asks: [{ price: '78', amount: '1' }] },
+          },
+        }));
+        const dot = venueRead<BookRead>('venue-book:REENTER-DOT', reHttp, VENUE_POLL_MS, liveBook('DOT-PERP', 20), VENUE_POLL_MS, true);
+        let storedUnsub = false;
+        const stopDot = dot.subscribe(() => {
+          reenterCount += 1;
+          // Must only run after subscribe() returned so callers like derive/link have stored the unsub callback.
+          expect(storedUnsub).toBe(true);
+        });
+        storedUnsub = true;
+        expect(dot.getSnapshot().data?.value.bids[0]).toEqual({ price: '77', amount: '1' });
+        await Promise.resolve();
+        expect(reenterCount).toBe(1);
+        stopDot();
+        expect(reenterWatchers.size).toBe(0);
+      } finally {
+        setLiveMarketForTests(prevReenter);
+      }
+
+      // Regression (Astra #2): an older cached WS replay must never replace a newer kept HTTP book or park HTTP.
+      let cachedReplay: LiveUpdate | null = null;
+      const prevKept = setLiveMarketForTests({
+        isOpen: () => true,
+        watch: (_ch, watcher) => {
+          if (cachedReplay) watcher.update(cachedReplay);
+          return () => undefined;
+        },
+      });
+      try {
+        const keptHttp = vi.fn(async () => ({
+          ok: true as const,
+          data: {
+            venueId: 'practice',
+            asOf: new Date(Date.now()).toISOString(),
+            test: true,
+            value: { symbol: 'UNI-PERP', bids: [{ price: '120', amount: '1' }], asks: [{ price: '121', amount: '1' }] },
+          },
+        }));
+        const uni1 = venueRead<BookRead>('venue-book:KEPT-UNI', keptHttp, VENUE_POLL_MS, liveBook('UNI-PERP', 20), VENUE_POLL_MS, true);
+        const stopU1 = uni1.subscribe(() => undefined);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(uni1.getSnapshot().data?.value.bids[0]).toEqual({ price: '120', amount: '1' });
+        stopU1();
+
+        // Reopen with a 7s-older cached WS replay while kept HTTP is fresher.
+        cachedReplay = { ch: 'book', bids: [['105', '1']], asks: [['106', '1']], at: Date.now() - 7_000 };
+        const uni2 = venueRead<BookRead>('venue-book:KEPT-UNI', keptHttp, VENUE_POLL_MS, liveBook('UNI-PERP', 20), VENUE_POLL_MS, true);
+        const stopU2 = uni2.subscribe(() => undefined);
+        expect(uni2.getSnapshot().data?.value.bids[0]).toEqual({ price: '120', amount: '1' });
+        stopU2();
+      } finally {
+        setLiveMarketForTests(prevKept);
+      }
+
+      // Regression (Opus Probe D + Astra #3): client clock 1s behind server — WS frame arriving during HTTP still wins,
+      // merges real venueId/test, and preserves the WS frame's true age (not bumped to Date.now()).
+      const clockWatchers = new Set<LiveWatcher>();
+      const prevClock = setLiveMarketForTests({
+        isOpen: () => false,
+        watch: (_ch, watcher) => {
+          clockWatchers.add(watcher);
+          return () => void clockWatchers.delete(watcher);
+        },
+      });
+      try {
+        let resolveSkewHttp!: (v: ApiResult<import('../venue-api').VenueBookRead>) => void;
+        const skewHttp = vi.fn(
+          () =>
+            new Promise<ApiResult<import('../venue-api').VenueBookRead>>((resolve) => {
+              resolveSkewHttp = resolve;
+            }),
+        );
+        const arb = venueRead<BookRead>('venue-book:SKEW-ARB', skewHttp, VENUE_POLL_MS, liveBook('ARB-PERP', 20), VENUE_POLL_MS, true);
+        const stopArb = arb.subscribe(() => undefined);
+        expect(skewHttp).toHaveBeenCalledTimes(1);
+        const wsAt = Date.now() - 12_000;
+        for (const w of clockWatchers) w.update({ ch: 'book', bids: [['155', '2']], asks: [['156', '2']], at: wsAt });
+        expect(arb.getSnapshot().data?.value.bids[0]).toEqual({ price: '155', amount: '2' });
+
+        // Server clock is +5s ahead of browser clock, yet HTTP carries older bid 140.
+        resolveSkewHttp({
+          ok: true,
+          data: {
+            venueId: 'practice',
+            asOf: new Date(Date.now() + 5_000).toISOString(),
+            test: true,
+            value: { symbol: 'ARB-PERP', bids: [{ price: '140', amount: '1' }], asks: [{ price: '141', amount: '1' }] },
+          },
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(arb.getSnapshot().data?.value.bids[0]).toEqual({ price: '155', amount: '2' });
+        expect(arb.getSnapshot().data?.venueId).toBe('practice');
+        expect(arb.getSnapshot().data?.test).toBe(true);
+        // WS frame was 12s old -> quiet refresh fires in ~3s (15s - 12s), proving older HTTP did NOT renew age to Date.now().
+        await vi.advanceTimersByTimeAsync(4_000);
+        expect(skewHttp).toHaveBeenCalledTimes(2);
+        stopArb();
+      } finally {
+        setLiveMarketForTests(prevClock);
+      }
+
+      // Regression (Opus Probe A / Astra #4): refused non-seed read with repeated down() must respect retry backoff.
+      const backoffWatchers = new Set<LiveWatcher>();
+      const prevBackoff = setLiveMarketForTests({
+        isOpen: () => true,
+        watch: (_ch, watcher) => {
+          backoffWatchers.add(watcher);
+          return () => void backoffWatchers.delete(watcher);
+        },
+      });
+      try {
+        const refused = vi.fn(async (): Promise<ApiResult<number>> => ({
+          ok: false,
+          reason: 'unreachable',
+          code: 'trade.venue.not_offered',
+          message: 'not offered',
+        }));
+        const nonSeedLive: LiveRead<number> = { channel: { ch: 'trades', market: 'BTC-PERP' }, apply: (r) => r };
+        const tr = venueRead('venue-tape:REFUSED', refused, VENUE_POLL_MS, nonSeedLive, VENUE_POLL_MS, true);
+        const stopTr = tr.subscribe(() => undefined);
+        await Promise.resolve();
+        expect(refused).toHaveBeenCalledTimes(1);
+        for (let i = 0; i < 5; i += 1) {
+          await vi.advanceTimersByTimeAsync(2_000);
+          for (const w of backoffWatchers) w.down();
+          await Promise.resolve();
+        }
+        expect(refused).toHaveBeenCalledTimes(1);
+        stopTr();
+      } finally {
+        setLiveMarketForTests(prevBackoff);
+      }
+
+      // Regression (Opus Probe B): non-seed kept read (like best:) reopened with 20s-old kept answer must fetch HTTP immediately, not delay 2s.
+      const prevBest = setLiveMarketForTests({
+        isOpen: () => true,
+        watch: (_ch, watcher) => {
+          watcher.update({ ch: 'book', bids: [['60000', '1']], asks: [['60001', '1']], at: Date.now() });
+          return () => undefined;
+        },
+      });
+      try {
+        const bestHttp = vi.fn(async () => ({ ok: true as const, data: { bid: '60000', cap: '50' } }));
+        const bestLive: LiveRead<{ bid: string; cap: string }> = {
+          channel: { ch: 'book', market: 'BTC-PERP' },
+          apply: (r, u) => (u.ch === 'book' ? { ...r, bid: u.bids[0]?.[0] ?? r.bid } : undefined),
+        };
+        const b1 = venueRead('best:KEPT-BTC', bestHttp, VENUE_POLL_MS, bestLive, VENUE_POLL_MS, true);
+        const stopB1 = b1.subscribe(() => undefined);
+        await Promise.resolve();
+        expect(bestHttp).toHaveBeenCalledTimes(1);
+        stopB1();
+
+        await vi.advanceTimersByTimeAsync(20_000);
+        const b2 = venueRead('best:KEPT-BTC', bestHttp, VENUE_POLL_MS, bestLive, VENUE_POLL_MS, true);
+        const stopB2 = b2.subscribe(() => undefined);
+        expect(bestHttp).toHaveBeenCalledTimes(2);
+        stopB2();
+      } finally {
+        setLiveMarketForTests(prevBest);
       }
     } finally {
       setLiveMarketForTests(prevMarket);
