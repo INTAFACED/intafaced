@@ -119,7 +119,7 @@ FROM deps AS build
 
 # node_modules is already here from `deps` and .dockerignore keeps the host's
 # out of the context, so this cannot overwrite it with a foreign install.
-COPY . .
+COPY --link . .
 
 # Compose starts Admin from this image. The customer site builds in
 # apps/customer/Dockerfile for vendor-shell. Invitation and mobile ship
