@@ -570,8 +570,15 @@ async function main() {
     console.log(`[win-stack] svc-ledger ready on :${PORTS.ledger}`);
   }
 
+  // Boot svc-identity first so its JetStream streams exist before svc-trade subscribes.
+  {
+    const idDir = path.join(REPO, 'services', 'svc-identity');
+    const idLog = spawnSub('identity', [process.execPath, path.join(idDir, 'dist', 'index.js')], identityDef(deps).env(), idDir);
+    await waitHttp(`http://${HOST}:${PORTS.identity}/health`, 'svc-identity', 60_000, idLog);
+    console.log(`[win-stack] svc-identity ready on :${PORTS.identity}`);
+  }
+
   const svcEntries = [
-    { name: 'identity', def: identityDef(deps), port: PORTS.identity },
     { name: 'protocol', def: protocolDef(deps), port: PORTS.protocol },
     { name: 'trade', def: tradeDef(deps), port: PORTS.trade },
     { name: 'indexer', def: indexerDef(deps), port: PORTS.indexer },
@@ -584,7 +591,7 @@ async function main() {
     svcEntries.map(async ({ name, def, port }) => {
       const dir = path.join(REPO, 'services', `svc-${name}`);
       const logFile = spawnSub(name, [process.execPath, path.join(dir, 'dist', 'index.js')], def.env(), dir);
-      await waitHttp(`http://${HOST}:${port}/health`, `svc-${name}`, 60_000, logFile);
+      await waitHttp(`http://${HOST}:${port}/health`, `svc-${name}`, 90_000, logFile);
       console.log(`[win-stack] svc-${name} ready on :${port}`);
     }),
   );
