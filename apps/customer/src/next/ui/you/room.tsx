@@ -3,6 +3,7 @@
  * and the way out of trouble. Beside it stands what happened while they were away; a change to the account takes that place while it is made.
  */
 import { useContext, type JSX } from 'react';
+import { chosenName } from '../../base/named.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import type { Act } from '../columns/trail.ts';
@@ -22,7 +23,7 @@ import './you.css';
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
-    me = useKnown(person?.me),
+    called = chosenName(useKnown(person?.me)?.handle),
     broken = midway(useKnown(person?.standing)),
     { outside, left } = useOutside(),
     last = trail.at(-1),
@@ -50,7 +51,7 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               </div>
             </Pane>
             <Pane className="y-log" label="Sign-ins and changes">
-              <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
+              <Title more={called ? <span className="dim">{called}</span> : null}>Sign-ins and changes</Title>
               <div className="list">
                 <Log />
               </div>

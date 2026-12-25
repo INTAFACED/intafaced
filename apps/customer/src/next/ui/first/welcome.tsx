@@ -1,6 +1,5 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
-import { whyFirst } from '../../base/who.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
@@ -196,9 +195,9 @@ export function Balance({ children }: { children?: ReactNode }) {
         {children}
       </div>
       <strong>{account?.everything !== undefined ? cash(account.everything) : 'Reading balance…'}</strong>
-      {who?.next ? (
+      {who?.next?.wallet ? (
         <div className="ft-row">
-          <small>{whyFirst(who) ?? who.next.words}</small>
+          <small>{who.next.words}</small>
           <button type="button" className="press quiet" onClick={() => void who.next?.start()}>
             Go on
           </button>

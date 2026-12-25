@@ -38,7 +38,8 @@ vi.mock('./services', () => ({
     address: null,
   })),
   choice: { ...store(() => at.choice), set: (next: string | null) => void (at.choice = next) },
-  wallet: { connect: at.connect, start: () => undefined, stop: () => undefined },
+  signIn: store(() => ({ session: at.user && { userId: at.user }, restoring: false, restoreFailed: false })),
+  wallet: { connect: at.connect, start: () => undefined, stop: () => undefined, startAfresh: () => undefined },
 }));
 vi.mock('../../features/protocol/embedded-wallet/embedded-provider', () => ({
   EMBEDDED_WALLET_RDNS: 'com.intafaced.wallet',

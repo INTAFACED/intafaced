@@ -1,6 +1,7 @@
 /** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useMemo, type ComponentProps, type CSSProperties, type JSX } from 'react';
+import { memo, useMemo, useState, type ComponentProps, type CSSProperties, type JSX } from 'react';
+import { cutTo, largestFirst } from '../../base/all-of-it.ts';
 import { mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Day } from '../../plug/money.ts';
@@ -323,7 +324,9 @@ export function Days({
 /** Trades side by side, each as large as what it brought and with the amount under it. */
 export interface Brought {
   key: string;
-  market: string;
+  /** Null for those that have no room of their own: `name` says how many they are, and the amount is all of them together. */
+  market: string | null;
+  name?: string;
   made: Dec;
   /** The whole of it in words. */ says: string;
   press(): void;
@@ -339,10 +342,10 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
         return (
           <button key={p.key} type="button" title={p.says} aria-label={p.says} onClick={p.press}>
             <i className={v >= 0 ? 'up' : 'down'}>
-              <b style={{ width: s.width, height: s.height }} />
+              {p.market === null ? <em>{p.name}</em> : <b style={{ width: s.width, height: s.height }} />}
             </i>
             <span>
-              <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />
+              {p.market === null ? null : <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />}
               <small className={tone(p.made)}>{w > 24 + full.length * 6 ? full : nearly(p.made)}</small>
             </span>
           </button>
@@ -358,8 +361,13 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
     all = useKnown(plug.positions) ?? [],
     sum = useKnown(plug.account)?.openProfit,
     room = days * (wide + 7) - 24,
-    fits = Math.floor(room / 64),
-    list = useKept([all], () => [...all].sort((a, b) => Number(b.profit) - Number(a.profit))),
+    fits = Math.max(1, Math.floor(room / 64)),
+    /** Which of them stand first. The one place for the others turns to the next ones. */
+    [turned, turn] = useState(0),
+    list = useKept([all], () => largestFirst(all, (p) => p.profit)),
+    first = list.length ? turned % list.length : 0,
+    cut = cutTo([...list.slice(first), ...list.slice(0, first)], fits, (p) => p.profit),
+    rest = cut.others.length,
     k = Math.min(
       scale,
       ...list.map((p) => {
@@ -386,13 +394,27 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
         <Few
           k={k}
           w={room / Math.min(list.length, fits)}
-          of={list.slice(0, fits).map((p) => ({
-            key: p.market,
-            market: p.market,
-            made: p.profit,
-            says: `${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`,
-            press: () => open('', coinOf(plug, p.market)),
-          }))}
+          of={[
+            ...cut.shown.map((p) => ({
+              key: p.market,
+              market: p.market,
+              made: p.profit,
+              says: `${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`,
+              press: () => open('', coinOf(plug, p.market)),
+            })),
+            ...(rest
+              ? [
+                  {
+                    key: 'others',
+                    market: null,
+                    name: `${rest}${cut.shown.length ? ' more' : ''}`,
+                    made: cut.made!,
+                    says: `${cut.others.map((p) => baseOf(plug, p.market)).join(', ')}: ${cash(cut.made, true)} so far. Show them`,
+                    press: () => turn(first + Math.max(1, cut.shown.length)),
+                  },
+                ]
+              : []),
+          ]}
         />
       </div>
     </Pane>

@@ -121,6 +121,10 @@ export function historyOf({ found, others }: Pick<Reading, 'found' | 'others'>):
   return { points: holed(points, JOINED_MS), words: `Deposits and withdrawals affect this line.${inside}${outside}` };
 }
 
+/** Since when everything that happened is with our service: nothing from before the copy is there yet, or all of it is. */
+export const NONE_YET = Infinity;
+export const ALL_HERE = -Infinity;
+
 type Past = NonNullable<NonNullable<View['copy']>['past']>;
 /** The day where the person is: "29 Oct", and the year when it isn't this one. */
 const day = (at: string): string => {
@@ -128,18 +132,20 @@ const day = (at: string): string => {
   const year = yearOf(when, 'device');
   return `${Number(dayIn(when, 'device').slice(8))} ${monthShort(when, 'device')}${year === yearOf(now, 'device') ? '' : ` ${year}`}`;
 };
-function pastWords({ state, trades, tradesFrom, left }: Past): string {
+function pastWords({ state, trades, tradesFrom, left, older }: Past): string {
   if (state === 'coming') return 'Its past trades are still being read.';
   if (state === 'missing') return 'Hyperliquid didn’t give its past trades.';
   const since = tradesFrom === null ? '' : `, from ${day(tradesFrom)} on`;
   const more = left === 0 ? '' : ` ${shown(String(left))} in markets we don’t have yet didn’t.`;
-  return `${trades === 0 ? 'No past trade' : counted(trades, 'past trade')} came along${since}.${more}`;
+  const rest = older ? ' Its older funding is still being read.' : '';
+  return `${trades === 0 ? 'No past trade' : counted(trades, 'past trade')} came along${since}.${more}${rest}`;
 }
 export const pastOf = (past: Past): CopiedPast => ({
   state: past.state,
   trades: past.trades,
   from: past.tradesFrom === null ? null : Date.parse(past.tradesFrom),
   funding: past.fundingFrom === null ? null : Date.parse(past.fundingFrom),
+  older: past.older,
   left: past.left,
   words: pastWords(past),
 });

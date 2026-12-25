@@ -286,11 +286,15 @@ it('never says that nobody traded while the past of a copy is still coming, or n
   };
   const copied = (past: CopiedPast | null): CopyNow => partial<CopyNow>({ at: 'copied', made: partial<Copied>({ past }) });
   const past = (state: CopiedPast['state']) =>
-    beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
+    beforeOf({
+      is: 'known',
+      at: NOW,
+      value: copied({ state, trades: 0, from: null, funding: null, older: false, left: 0, words: 'It gave none.' }),
+    });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
   const [here, days] = [
-    { state: 'here' as const, trades: 3, from: null, funding: null, left: 0, words: '' },
+    { state: 'here' as const, trades: 3, from: null, funding: null, older: false, left: 0, words: '' },
     [fill(on(22), '-1'), fill(on(23), '-1')],
   ];
   const listed = (rows: Row[]) => ({ at: NOW, value: { ...nothing.value, from: { rows } as never } });
@@ -339,7 +343,7 @@ it('counts only what was opened once the funding is known, and says from when th
       untold: [],
       rows,
       cut: false,
-      came: { state: 'here', trades: 30, from: null, funding: on(1), left: 0, words: '', ...came },
+      came: { state: 'here', trades: 30, from: null, funding: on(1), older: false, left: 0, words: '', ...came },
     });
   expect(of({})).toMatchObject({ start: null, left: false, untold: [] });
   const known = of({ funding: on(4, 0) });
@@ -366,7 +370,9 @@ it('counts only what was opened once the funding is known, and says from when th
   expect(foundLately((await workedOut(of({ left: 2 }), () => false))!.weeks, NOW)).toEqual([]);
 
   const none = await workedOut(of({ funding: NOW }), () => false);
-  expect(pastOf({ at: NOW, value: none! }, { state: 'here', trades: 30, from: null, funding: NOW, left: 0, words: '' })).toMatchObject({
+  expect(
+    pastOf({ at: NOW, value: none! }, { state: 'here', trades: 30, from: null, funding: NOW, older: false, left: 0, words: '' }),
+  ).toMatchObject({
     state: 'unread',
     words: 'What you paid in funding is known only since 24 Dec, so older trades can’t be counted.',
   });

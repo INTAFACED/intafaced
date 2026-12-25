@@ -27,7 +27,7 @@ const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as co
 
 export type Question =
   | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since>; readonly address: string }
-  | { readonly of: Since; readonly address: string; readonly sinceMs: number }
+  | { readonly of: Since; readonly address: string; readonly sinceMs: number; readonly untilMs?: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
@@ -78,11 +78,16 @@ function timeOf(value: unknown): number {
   return value;
 }
 
+const spanOf = ({ sinceMs, untilMs }: { readonly sinceMs: number; readonly untilMs?: number }) => ({
+  startTime: timeOf(sinceMs),
+  ...(untilMs === undefined ? {} : { endTime: timeOf(untilMs) }),
+});
+
 /** Writes each question field by field, so nothing a caller adds can travel with it. */
 export function questionBody(question: Question): string {
   if ('address' in question && Object.hasOwn(ABOUT_ACCOUNT, question.of)) {
     // One order that was filled by many others at the same moment is one line, so the same answer reaches much further back.
-    const more = question.of === 'fills' ? { aggregateByTime: true } : 'sinceMs' in question ? { startTime: timeOf(question.sinceMs) } : {};
+    const more = question.of === 'fills' ? { aggregateByTime: true } : 'sinceMs' in question ? spanOf(question) : {};
     return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address), ...more });
   }
   if (question.of === 'coins' || question.of === 'lists') return JSON.stringify({ type: ABOUT_ALL[question.of] });

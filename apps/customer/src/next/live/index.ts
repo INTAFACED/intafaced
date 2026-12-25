@@ -6,7 +6,7 @@ import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import { onLookAgain, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadAccountReads, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
@@ -28,6 +28,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { moneyWith } from './money/rooms';
+import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
@@ -256,7 +257,7 @@ const typed: SayDeps = {
   orders: account.orders,
   holdings: money.holdings,
   watchlist,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
@@ -388,11 +389,17 @@ const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
   changed() {
+    const { address } = owner.read();
     standsAnew();
-    reloadAllVenueReads();
+    if (address) reloadAccountReads(address);
     orders.lookAgain();
   },
   coming: pastComes,
+  grew() {
+    const { address } = owner.read();
+    if (address) reloadVenueReads(everyFundingKey(address));
+  },
+  whole: then.wholeSince,
 });
 asksWhich(which);
 const withVisitors = forVisitors({

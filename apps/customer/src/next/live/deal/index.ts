@@ -5,6 +5,7 @@ import type { Hold, Known as KnownNow, Live, Told } from '../../plug';
 import type { Deal } from '../../plug/deal';
 import * as account from '../account';
 import { listed as everything } from '../money/lists';
+import { isHere } from '../money/settled';
 import { endOf, openOf, type Listed } from '../orders/record';
 import { api } from '../services';
 import { all, has, kept, live, LOADING, perKey, type Answer, type Get } from '../store';
@@ -140,6 +141,8 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
       const silent = every.value.gaps.find((one) => one.of === 'trading' && !one.came);
       if (silent) return { missing: 'unread', why: `${silent.words}.` };
       const long = look(get, market, id, every.value.fills, every.value.funding);
+      // what it paid before then isn't here yet, so nobody knows what it came to
+      if (long && !('missing' in long) && !isHere(get, long.openedAt ?? Date.now())) return LOADING;
       if (long) return 'missing' in long ? long : { ...every, value: long };
       return {
         missing: 'unread',

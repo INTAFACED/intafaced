@@ -8,12 +8,12 @@ afterEach(() => vi.useRealTimers());
 const fetchImpl: ReaderFetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => '[]' });
 
 // Catches: many people copying a public account at once, and nobody's chart loading for the rest of that minute.
-it('copies of public accounts take less than half of what may be asked, and a chart never waits behind them', async () => {
+it('copies of public accounts take no more than their share, and a chart never waits behind them', async () => {
   const line = new InfoLine(fetchImpl, Date.now);
   let let_in = 0;
   for (let i = 0; i < 100; i += 1) void line.room(20, 'person').then(() => (let_in += 1));
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(let_in).toBe(25);
+  expect(let_in).toBe(28);
   const chart = vi.fn();
   void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(chart);
   await vi.advanceTimersByTimeAsync(1_000);
@@ -42,7 +42,7 @@ it('the past of a copied account comes before what nobody waits for, and leaves 
   let past = 0;
   for (let i = 0; i < 20; i += 1) void line.room(20, 'past').then(() => (past += 1));
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(past).toBe(17);
+  expect(past).toBe(14);
 
   const account = vi.fn();
   void line.room(160, 'person').then(account);
@@ -53,15 +53,51 @@ it('the past of a copied account comes before what nobody waits for, and leaves 
   line.close();
 });
 
+// Catches: somebody's account waiting behind the charts of a busy minute, until the page said that the exchange didn't answer (seen on the beta, 25 Dec 2026).
+it('an account that somebody waits for goes before the charts, and however many come, a third of each minute stays with the charts', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const draw = () => line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer;
+  const [charts, account] = [vi.fn(), vi.fn()];
+  for (let i = 0; i < 100; i += 1) void draw().then(charts, () => undefined);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(charts.mock.calls.length).toBeGreaterThanOrEqual(30);
+  for (let i = 0; i < 200; i += 1) void line.room(20, 'person').then(account, () => undefined);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(account.mock.calls.length).toBeGreaterThanOrEqual(14);
+
+  await vi.advanceTimersByTimeAsync(60_000);
+  charts.mockClear();
+  for (let second = 0; second < 60; second += 1) {
+    void draw().then(charts, () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  expect(charts.mock.calls.length * 20).toBeGreaterThanOrEqual(1_000 / 3);
+  line.close();
+});
+
+// Catches: an account copied right after another one that waits for the prices of the coins behind everything that one still asks, until the page said that
+// the exchange didn't answer (seen on the beta, 25 Dec 2026).
+it('what every account needs is asked at once, however much is still asked about the accounts before it', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  for (let i = 0; i < 40; i += 1) void line.room(20, 'person');
+  for (let i = 0; i < 40; i += 1) void line.room(20, 'past');
+  const [prices, next] = [vi.fn(), vi.fn()];
+  void line.room(20, 'first').then(prices);
+  void line.room(20, 'person').then(next);
+  await vi.advanceTimersByTimeAsync(100);
+  expect([prices.mock.calls.length, next.mock.calls.length]).toEqual([1, 0]);
+  line.close();
+});
+
 // Catches: a reading that waited fifteen seconds in our own line, and nothing that says so but "the exchange didn't answer".
 it('says what each turn asked in the last minute, and how long somebody waited in it', async () => {
   const line = new InfoLine(fetchImpl, Date.now);
   for (let i = 0; i < 20; i += 1) void line.room(20, 'past');
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(line.report()).toMatchObject({ past: { asked: 17, weight: 340, waitedMs: 0 }, person: { asked: 0, weight: 0 }, waiting: 0 });
+  expect(line.report()).toMatchObject({ past: { asked: 14, weight: 280, waitedMs: 0 }, person: { asked: 0, weight: 0 }, waiting: 0 });
   await vi.advanceTimersByTimeAsync(60_000);
   const { past } = line.report();
-  expect(past).toMatchObject({ asked: 3, weight: 60 });
+  expect(past).toMatchObject({ asked: 6, weight: 120 });
   expect(past.waitedMs).toBeGreaterThan(58_000);
   expect(line.report().past).toEqual({ asked: 0, weight: 0, waitedMs: 0 });
   line.close();

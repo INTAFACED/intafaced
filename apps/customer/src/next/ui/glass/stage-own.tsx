@@ -1,12 +1,12 @@
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { shareCovered } from '../../base/cover.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
-import { add, cmp, mul, neg, toStep, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { heldIn, type Held, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId } from '../../plug.ts';
-import type { Asset } from '../../plug/markets.ts';
+import type { Asset, Facts } from '../../plug/markets.ts';
 import { sharesOf } from '../columns/home.tsx';
 import {
   Away,
@@ -478,6 +478,16 @@ export const Usual = memo(function Usual({ a }: { a: Asset }): JSX.Element | nul
   );
 });
 
+/** So many stretches after each other have to lie in what was read, before they say what one usually does. */
+const APART = 10;
+/**
+ * The stretches that the past really carries, and how many days that past is. Three months hold three months one after the other: in a market that only
+ * fell they said "−$160 to −$85, 8 of 10 times" of $500, as if a loss were certain.
+ */
+export function carried(usual: readonly Facts['usual'][number][]): { rows: Facts['usual']; days: number } | null {
+  const rows = usual.filter((u) => u.count + u.days >= APART * u.days);
+  return rows.length ? { rows, days: Math.max(...rows.map((u) => u.count + u.days)) } : null;
+}
 /** What this much of it usually does in a day, a week and a month, in dollars and on one scale, so that he sees what waiting means before he pays. */
 export function Could({
   a,
@@ -492,9 +502,10 @@ export function Could({
 }): JSX.Element | null {
   const plug = usePlug(),
     facts = useKnown(plug.daily?.facts?.(a.id));
-  if (!facts?.usual.length || !Number(worth)) return null;
+  const told = carried(facts?.usual ?? []);
+  if (!told || !Number(worth)) return null;
   const word: Record<number, string> = { 1: 'In a day', 7: 'In a week', 30: 'In a month' },
-    rows = facts.usual.map((u) => {
+    rows = told.rows.map((u) => {
       const lo = mul(worth, u.low, 'half-up'),
         hi = mul(worth, u.high, 'half-up');
       const worst = short ? neg(hi) : lo;
@@ -504,7 +515,7 @@ export function Could({
   return (
     <Group
       name={`What ${cash(Number(worth) >= 100 ? toStep(worth, '1', 'half-up') : worth).replace(/\.00$/, '')} could do`}
-      more="8 of 10 times"
+      more={`8 of 10 times, last ${told.days} days`}
       className="could"
     >
       {rows.map((r) => (
@@ -522,6 +533,9 @@ export function Could({
   );
 }
 
+/** So many trades that are over have a line of their own. */
+const LISTED = 12;
+const Together = ({ of }: { of: Dec }): JSX.Element => <span className={tone(of)}>{cash(of, true)}</span>;
 /** Every trade that is over, as one small bar: up when it won. */
 function Did({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
@@ -534,7 +548,9 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const bars = trades.slice(0, 32).reverse(),
     most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result)))),
     /** With one trade its result is the sum, the best and the worst at once: it is said a single time, with its day. */
-    one = did.trades === 1 ? (trades[0] ?? null) : null;
+    one = did.trades === 1 ? (trades[0] ?? null) : null,
+    listed = one ? [] : trades.slice(0, trades.length > LISTED ? LISTED - 1 : LISTED),
+    others = one ? 0 : did.trades - listed.length;
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
@@ -589,11 +605,16 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       <div className="did-list">
-        {(one ? [] : trades.slice(0, 12)).map((t) => (
+        {listed.map((t) => (
           <Tell key={t.id} name={what(t)} was={when(t.closedAt)}>
             <span className={tone(t.result)}>{cash(t.result, true)}</span>
           </Tell>
         ))}
+        {listed.length && others > 0 ? (
+          <Tell name={`${others} earlier`} was="">
+            <Together of={sub(did.closed, add('0', ...listed.map((t) => t.result)))} />
+          </Tell>
+        ) : null}
       </div>
     </Group>
   );

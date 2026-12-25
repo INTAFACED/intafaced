@@ -224,7 +224,9 @@ const step = (s: Seen, id: string, title: string, note: string, act: Do, off: st
 });
 
 function marketRow(s: Seen, m: Market, by: Shelf['by']): Row {
-  return row(s, `market:${m.id}`, label(m, by), m.name && m.name !== m.base ? m.name : m.kind === 'spot' ? 'coin' : m.group, {
+  const name = m.name && m.name !== m.base ? m.name : m.kind === 'spot' ? null : m.group;
+  // Bitcoin is there twice: to own, and to go long or short on. Which one it is stands in words.
+  return row(s, `market:${m.id}`, label(m, by), [name, m.kind === 'spot' ? 'the coin itself' : 'future'].filter(Boolean).join(', '), {
     is: 'market',
     market: m,
   });
@@ -782,7 +784,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
   for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
-  if (!typedNow && (!line || line.off)) {
+  // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.
+  const waits = (line?.thing as Line | undefined)?.said.problems.some((x) => x.reading);
+  if (!typedNow && (!line || (line.off && !waits))) {
     const acts = actRows(s, names, typed);
     for (const r of acts) hits.push({ part: 'do', row: r, tier: -2, weight: 0 });
     if (line && acts.some((r) => !TRADES.test(r.id)))
@@ -851,6 +855,10 @@ export function find(s: Seen, raw: string): readonly Group[] {
   }
   const best = new Map<Part, number>();
   for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.tier));
+  // A market that begins with these letters stands above what they led to before: one "borrow" once put eight actions above Bitcoin at every "b".
+  // Only what they name exactly, and a sentence that was understood, comes before it.
+  const market = best.get('markets');
+  if (market !== undefined && market >= 0 && market <= BEGUN) best.set('markets', -0.5);
   const parts = ORDER.filter((p) => best.has(p)).sort((a, b) => best.get(a)! - best.get(b)! || rank(a) - rank(b));
   return parts.map((p) => ({
     title:

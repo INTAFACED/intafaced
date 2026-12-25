@@ -1,3 +1,4 @@
+import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
@@ -298,6 +299,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
           bookOf: (id) => books?.addressOf(id) ?? null,
+          past: (no, source, record) => this.beginPast(no, source, record),
           took: options.took,
           warn: (message) => options.warn?.(message),
         })
@@ -308,10 +310,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           missing: () =>
             this.store
               .withoutPast<KeptCopy>()
-              .flatMap(({ no, body: { address, at, futures = null }, begins }) =>
-                address === null ? [] : [{ no, address, at, futures, begins }],
+              .flatMap(({ no, body: { address, at, positions, futures = null }, begins }) =>
+                address === null ? [] : [{ no, address, at, positions, futures, begins }],
               ),
           keep: (no, past) => this.store.keepPast(no, past),
+          older: () =>
+            this.store
+              .withoutOlder<KeptCopy>()
+              .flatMap(({ body: { address, positions }, ...one }) => (address === null ? [] : [{ ...one, address, positions }])),
+          keepOlder: (no, part) => this.store.keepOlder(no, part),
           cloidOf: (no, id) => this.copiedOrder(no, id),
           madeNow: (no) => {
             const s = this.loaded(no);
@@ -1589,13 +1596,32 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no),
-      copy: copy && { ...toldOf(copy.body), past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
+      copy: copy && { ...toldOf(copy.body), past: this.pastTold(no, copy.body.address !== null) },
       before: copy?.before ?? null,
     };
   }
 
-  private noPastYet(no: number): AccountCopyPast {
-    return { state: this.pasts?.notHere(no) ?? 'missing', trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
+  /** `readable`: its address is still here, so what is missing can be read. */
+  private pastTold(no: number, readable: boolean): AccountCopyPast | null {
+    const kept = this.store.pastOf(no);
+    if (kept) {
+      const { olderTo, ...told } = kept;
+      return { ...told, older: olderTo !== null && readable && this.pasts !== null && this.pasts.olderComes(no) };
+    }
+    if (!readable) return null;
+    return { state: this.pasts?.notHere(no) ?? 'missing', trades: 0, tradesFrom: null, fundingFrom: null, left: 0, older: false };
+  }
+
+  /** What happened there before is read while they look at it. Whose a borrowed book is stays unread. */
+  private async beginPast(no: number, source: CopySource, record: Promise<RealRecord>): Promise<void> {
+    const { address, shown, real } = source;
+    if (!shown || !this.pasts) return;
+    const positions = real.lists.reduce((sum, list) => sum + list.positions.length, 0);
+    await this.pasts.begin({ address, at: new Date(real.atMs), positions }, record, () => {
+      const tx = this.successor(no);
+      const now = this.writeCopy(tx, source) && this.riskIn(tx.state);
+      return now && madeOf(tx.state, now.equity);
+    });
   }
 
   /** The name here of an order from there. */

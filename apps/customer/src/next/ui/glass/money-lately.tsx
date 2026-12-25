@@ -2,7 +2,7 @@
 import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
-import type { Line, Statement, Year } from '../../plug/money.ts';
+import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { Why } from '../columns/state.tsx';
@@ -37,6 +37,22 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
       }
     : null;
 };
+const inOut = (s: Sums): string =>
+  [Number(s.in) ? `${cash(s.in)} came in` : '', Number(s.out) ? `${cash(s.out.replace('-', ''))} went out` : ''].filter(Boolean).join(', ');
+/** What came before the lines that have room, with its own sums. */
+function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
+  const open = useOpen(),
+    a = useKnown(usePlug().money?.activity({ what: 'money', to }));
+  return (
+    <button type="button" className="item" onClick={() => open('', { k: 'activity' })}>
+      <Sign of="line" />
+      <span className="name">
+        {n} earlier
+        <small>{a ? inOut(a.sums) : ''}</small>
+      </span>
+    </button>
+  );
+}
 export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
@@ -45,25 +61,15 @@ export function Lately(): JSX.Element {
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
-    lines = all.slice(0, cols * fit),
-    rows = Math.max(3, h > 340 ? Math.ceil(lines.length / cols) : Math.min(fit, Math.max(5, Math.ceil(lines.length / cols))));
+    // the newest, and one line for what came before them: the sums above are of all of it
+    ever = a?.sums.lines ?? 0,
+    lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
+    before = ever - lines.length,
+    places = lines.length + (before > 0 ? 1 : 0),
+    rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title
-        press={() => open('', { k: 'activity' })}
-        more={
-          a ? (
-            <span className="dim">
-              {[
-                Number(a.sums.in) ? `${cash(a.sums.in)} came in` : '',
-                Number(a.sums.out) ? `${cash(a.sums.out.replace('-', ''))} went out` : '',
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </span>
-          ) : null
-        }
-      >
+      <Title press={() => open('', { k: 'activity' })} more={a ? <span className="dim">{inOut(a.sums)}</span> : null}>
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
@@ -98,6 +104,7 @@ export function Lately(): JSX.Element {
             </button>
           );
         })}
+        {lines.length && before > 0 ? <Before to={lines.at(-1)!.at} many={before} /> : null}
         {lines.length ? null : (
           <Why
             what="What moved"
@@ -129,7 +136,7 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
     all = useKnown(plug.money?.statements) ?? [],
     [id, pick] = useState<string | null>(null),
     s = all.find((x) => x.id === id) ?? all[0],
-    [box, { w }] = useSize<HTMLDivElement>();
+    [box, { w, h }] = useSize<HTMLDivElement>();
   if (each && all.length > 1)
     return (
       <>
@@ -160,7 +167,7 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
       </header>
       <div className="mo-in" ref={box}>
         {s ? (
-          <Month key={s.id} s={s} />
+          <Month key={s.id} s={s} low={h > 0 && h < LOW} />
         ) : (
           <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
         )}
@@ -168,8 +175,10 @@ export function Months({ each }: { each?: boolean }): JSX.Element {
     </Pane>
   );
 }
-/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. */
-function Month({ s }: { s: Statement }): JSX.Element {
+/** Below this many pixels eight lines, the note and the button don't all have room. */
+const LOW = 210;
+/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
+function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
   const plug = usePlug(),
     [said, tell] = useState('');
   const lines: readonly (readonly [string, Dec])[] = [
@@ -182,11 +191,13 @@ function Month({ s }: { s: Statement }): JSX.Element {
   ];
   // Only for drawing: where each step begins and ends.
   let at = Number(s.start);
-  const steps = lines.map(([name, v]) => {
-      const a = at;
-      at += Number(v);
-      return { name, v, a, z: at };
-    }),
+  const steps = lines
+      .filter(([, v]) => !low || !isZero(v))
+      .map(([name, v]) => {
+        const a = at;
+        at += Number(v);
+        return { name, v, a, z: at };
+      }),
     lo = Math.min(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
     hi = Math.max(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
     pad = (hi - lo) * 0.04 || 1,
@@ -211,14 +222,15 @@ function Month({ s }: { s: Statement }): JSX.Element {
       ))}
       <div className="mo-line last">
         <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
-        <i>
-          <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
-            {said || 'Save it as a file'}
-          </button>
-        </i>
+        <i />
         <span className="n">{cash(s.end)}</span>
       </div>
-      {s.note ? <p className="words">{s.note}</p> : null}
+      <div className="mo-foot">
+        <p className="words">{s.note}</p>
+        <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
+          {said || 'Save it as a file'}
+        </button>
+      </div>
     </>
   );
 }

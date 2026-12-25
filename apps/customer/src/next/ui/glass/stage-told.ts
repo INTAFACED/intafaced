@@ -615,14 +615,16 @@ function lists(plug: Plug, t: string): Asked | null {
     if (unsure) return unsure;
     return say(
       all.length ? `${some(all.length, 'order')} ${all.length === 1 ? 'waits' : 'wait'} for a price` : 'No order waits',
-      all
-        .slice(0, 6)
-        .map((o) =>
+      upTo(
+        MOST,
+        all,
+        (o) =>
           says(
             `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size, 4)} ${b(o.market)}`,
             `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`,
           ),
-        ),
+        (more) => says(`${more} orders`, ''),
+      ),
       ['What comes next', { k: 'next' }],
     );
   }
@@ -632,7 +634,12 @@ function lists(plug: Plug, t: string): Asked | null {
     const all = (known(plug.daily?.alerts.read())?.list ?? []).filter((x) => x.state === 'watching' && !x.on);
     return say(
       all.length ? `${some(all.length, 'price alert')} ${all.length === 1 ? 'waits' : 'wait'}` : 'No price alert waits',
-      all.slice(0, 6).map((x) => says(b(x.market), priced(marketsBy(plug).get(x.market) ?? null, x.price))),
+      upTo(
+        MOST,
+        all,
+        (x) => says(b(x.market), priced(marketsBy(plug).get(x.market) ?? null, x.price)),
+        (more) => says(`${more} alerts`, ''),
+      ),
       ['What comes next', { k: 'next' }],
     );
   }

@@ -12,7 +12,15 @@ export interface Refusal {
   readonly words: string;
   /** What the person has to allow first. */
   readonly allow?: Offered;
+  /** Nobody refused it: something couldn't be read just now, so the same is worth asking again. */
+  readonly passes?: true;
 }
+/** What the rules say of a figure they couldn't get. A market that the exchange doesn't list isn't one of them. */
+const UNREAD = /(?:_unread|(?<!market)_unknown|\.exchange_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
+export const passes = ({ refused, passes: said, allow }: Refusal): boolean => !allow && (said === true || UNREAD.test(refused));
+/** No answer at all, or one that nobody could read. */
+export const unheard = (answer: Extract<ApiResult<unknown>, { ok: false }>): Pick<Refusal, 'passes'> =>
+  answer.reason === 'unreachable' || answer.reason === 'invalid_response' || answer.reason === 'uncertain' ? { passes: true } : {};
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */
 export function shown(value: string): string {
@@ -122,7 +130,7 @@ function ownWords(code: string | null | undefined): string | undefined {
 /** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
   const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
-  return { refused: answer.code ?? `next.${answer.reason}`, words };
+  return { refused: answer.code ?? `next.${answer.reason}`, words, ...unheard(answer) };
 }
 
 /** What stopped an action before the exchange took it. Null when it may have gone out, or did. */

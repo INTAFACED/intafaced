@@ -1,6 +1,7 @@
 /** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
+import { largestFirst } from '../../base/all-of-it.ts';
 import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
 import { booked, sumDigits } from '../columns/cents.ts';
@@ -163,6 +164,8 @@ function Outcomes({ of, day: on }: { of: readonly Trade[]; day: number | null })
           .sort((a, b) => a.closedAt - b.closedAt),
       [of, fits, many],
     ),
+    /** What the trades without a place here brought, so that all that stands here is all there was. */
+    others = useMemo(() => together(of.filter((t) => !shown.includes(t))), [of, shown]),
     vs = shown.map((t) => Number(t.result)),
     won = Math.sqrt(Math.max(0, ...vs)),
     lost = Math.sqrt(Math.max(0, ...vs.map((v) => -v))),
@@ -188,7 +191,10 @@ function Outcomes({ of, day: on }: { of: readonly Trade[]; day: number | null })
           className="more"
           onClick={() => put({ span: on === null ? null : daySpan(on), market: null, kind: 'trades', text: '', open: null })}
         >
-          and {of.length - shown.length} more
+          <span>
+            and {of.length - shown.length} more
+            <b className={tone(others)}>{cash(others, true)}</b>
+          </span>
         </button>
       ) : null}
       {of.length ? null : <p className="words">No trade has ended yet.</p>}
@@ -290,37 +296,37 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     const sold = by === 'coin' ? [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))] : [],
       brought = (market: string): Dec =>
         days.flatMap((d) => (d.markets ?? []).filter((x) => x.market === market)).reduce<Dec>((n, x) => add(n, x.booked), '0');
-    return [...m, ...sold.map((key): [string, Trade[]] => [key, []])]
-      .map(([key, all]) => ({
-        key,
-        all,
-        sum: all.length ? together(all) : brought(key),
-        name:
-          by === 'coin'
-            ? baseOf(plug, key)
-            : by === 'end'
-              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
-                  key
-                ]!
-              : key === 'long'
-                ? 'Long'
-                : 'Short',
-        face:
-          by === 'coin' ? (
-            <Face of={baseOf(plug, key)} share={key.includes(':')} />
-          ) : (
-            <Sign
-              of={
-                by === 'end'
-                  ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
-                  : key === 'long'
-                    ? 'chart'
-                    : 'out'
-              }
-            />
-          ),
-      }))
-      .sort((a, b) => Number(b.sum) - Number(a.sum));
+    const all = [...m, ...sold.map((key): [string, Trade[]] => [key, []])].map(([key, all]) => ({
+      key,
+      all,
+      sum: all.length ? together(all) : brought(key),
+      name:
+        by === 'coin'
+          ? baseOf(plug, key)
+          : by === 'end'
+            ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated', unknown: 'Not known' }[
+                key
+              ]!
+            : key === 'long'
+              ? 'Long'
+              : 'Short',
+      face:
+        by === 'coin' ? (
+          <Face of={baseOf(plug, key)} share={key.includes(':')} />
+        ) : (
+          <Sign
+            of={
+              by === 'end'
+                ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
+                : key === 'long'
+                  ? 'chart'
+                  : 'out'
+            }
+          />
+        ),
+    }));
+    // the list goes on below the edge: what cost most stands as high as what brought most
+    return largestFirst(all, (g) => g.sum);
   }, [trades, days, by, plug]);
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),

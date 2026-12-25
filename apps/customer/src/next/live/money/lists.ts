@@ -35,8 +35,10 @@ const allFills = account.own<VenueFill[]>(
   LONG_MS,
   AGAIN_MS,
 );
+/** Its read is asked for again by itself when older funding came to our service. */
+export const everyFundingKey = (one: string): string => `next-funding-all:${one}`;
 const allFunding = account.own<VenueFundingPayment[]>(
-  (one) => `next-funding-all:${one}`,
+  everyFundingKey,
   (from, one, signal) => orNone(from.fundingPayments(one, BEGINNING, signal)),
   LONG_MS,
   AGAIN_MS,

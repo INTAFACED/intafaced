@@ -15,10 +15,10 @@ const PEOPLE_LEFT_MS = 120_000;
 const AT_ONCE_WEIGHT = 600;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
-/** What the reader of public accounts may ask of it in a minute, less than half. It waits here like every other read. */
-const BESIDE_WEIGHT = 500;
+/** What the reader of public accounts may ask of it in a minute: two or three of them, and a third stays with the charts. */
+const BESIDE_WEIGHT = 560;
 /** The past of one account leaves room for the next person, who waits for the account itself. */
-const BESIDE_PAST_WEIGHT = 340;
+const BESIDE_PAST_WEIGHT = 280;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
 const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'later'];
@@ -83,16 +83,21 @@ export class InfoLine {
     this.beside = new MinuteBudget(clock);
   }
 
-  /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
+  /**
+   * The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. Whoever waits for
+   * an account waits for all of it, so it goes before the charts. Its share is what leaves them theirs. What every account needs is asked once for
+   * all of them (`first`): it counts, and never waits for the past of somebody else's.
+   */
   async room(weight: number, turn: ReadTurn): Promise<void> {
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
     const askedMs = this.clock();
-    for (let waitMs = this.beside.waitMs(weight, most); waitMs > 0; waitMs = this.beside.waitMs(weight, most)) {
+    const full = () => (turn === 'first' ? 0 : this.beside.waitMs(weight, most));
+    for (let waitMs = full(); waitMs > 0; waitMs = full()) {
       await new Promise((ready) => setTimeout(ready, waitMs).unref?.());
       if (this.closed) break;
     }
     this.beside.spend(weight);
-    await this.queue({ request: null, weight, askedMs }, turn).answer;
+    await this.queue({ request: null, weight, askedMs }, turn === 'person' ? 'first' : turn).answer;
   }
 
   /** The exchange turned it away for asking too often. That holds for everybody here. */

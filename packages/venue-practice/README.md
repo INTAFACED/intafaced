@@ -26,11 +26,14 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - Taking the copy back puts the account from before in its place again, as it was. Orders sent before go with the person from one to the
     other, so none of them is filled twice.
   - The reading is the copy's key. One reading makes one copy, also when the call comes twice or the server stops in the middle.
-  - **What happened there before stands beside the copy** (`src/past.ts`), some seconds later and once. Its fills and its funding begin with
-    `copied:` and only `fills` and `fundingPayments` with `past` tell them, as `arrivals`, `departures` and `ownMoves` do the money that came and went:
-    they moved no dollar here, so no fee tier, daily limit or notice counts
-    them. `past` says from when on nothing is missing. The line of what it was worth is worked out from those lists and from what futures made in the
-    exchange's record, and begins where they stop explaining that record. A stop in the middle leaves the copy without it, and the next start reads it.
+  - **What happened there before stands beside the copy** (`src/past.ts`). Its fills and its funding begin with `copied:` and only `fills` and
+    `fundingPayments` with `past` tell them, as `arrivals`, `departures` and `ownMoves` do the money that came and went: they moved no dollar here,
+    so no fee tier, daily limit or notice counts them. `past` says from when on nothing is missing. The line of what it was worth is worked out from
+    those lists and from what futures made in the exchange's record, and begins where they stop explaining that record.
+  - **All that the first screen shows comes with the copy:** the record, every fill, every move and the funding of at least the last day are asked for
+    at once while the account itself is shown, in as few questions as that takes: who copies in the same minute shares the minute. What isn't there after two seconds comes behind the copy (`coming`). The funding from before those days
+    follows by itself, the newest first, and `older` says that some is still on its way. Each part is written once. A stop in the middle leaves the
+    copy without the rest, and the next start reads it.
   - The address lies only in this file, and no log line holds it. It goes on one press (`forgetCopied`), out of every copy of theirs, and with a copy that is taken back:
     a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
   - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.

@@ -51,6 +51,8 @@ export function comeAlong(): void {
   const at = visitAt(location),
     is = productOf(at);
   void (at.room === 'door' ? behindDoor(is) : bring(is)).catch(() => undefined);
+  // A name and its coin's sign come together, also the first time. The desk shows none.
+  if (is !== 'desk') void import('./ui/app/coin').then((coin) => coin.askFirst()).catch(() => undefined);
 }
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. */

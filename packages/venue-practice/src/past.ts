@@ -18,7 +18,7 @@ import {
   type UserVenueFundingPayment,
   type UserVenueOwnMove,
 } from '@intafaced/venue-contracts';
-import { hourOf } from './account.js';
+import { HOUR_MS, hourOf } from './account.js';
 import { coinSymbol } from './coins.js';
 import { DOLLAR, isDollar, OWNABLE } from './copy.js';
 import type { Took } from './copies.js';
@@ -41,30 +41,57 @@ export type PastMove =
 
 /** What happened there before the copy, in the words of this exchange. None of it moved a dollar here. */
 export interface Past {
-  readonly told: AccountCopyPast;
+  readonly told: Omit<AccountCopyPast, 'older'>;
+  /** Older funding isn't here yet and is still to be read, back to here. */
+  readonly olderTo: Date | null;
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
   readonly moves: readonly PastMove[];
   readonly points: readonly PastPoint[];
 }
 
-export interface Unread {
-  readonly no: number;
+/** An account as it was read, whose time before that is asked for. */
+export interface Before {
   readonly address: string;
   /** When it was read. Up to here it happened there, and from here on it happens on the copy, however long the person took for their yes. */
   readonly at: Date;
+  /** Its open trades then. Each of them pays or gets funding every hour, so they say how long a time one answer holds. */
+  readonly positions: number;
+}
+
+export interface Unread extends Before {
+  readonly no: number;
   /** What trading futures had ever made there by then. Null: not known. */
   readonly futures: Amount | null;
   /** What the copy was worth when it opened, and what it counted as made then. The line from before ends there. */
   readonly begins: { readonly value: Amount; readonly pnl: Amount } | null;
 }
 
+/** The funding from before `from` isn't here yet. It is asked for as far back as `to`. */
+export interface Older {
+  readonly no: number;
+  readonly address: string;
+  readonly positions: number;
+  readonly from: Date;
+  readonly to: Date;
+}
+/** A part of it. `after`: where the funding that was here already begins. */
+export interface OlderPart {
+  readonly after: Date;
+  readonly from: Date;
+  readonly olderTo: Date | null;
+  readonly fundings: readonly UserVenueFundingPayment[];
+}
+
 export interface PastsDeps {
   readonly now: () => number;
   /** Copies whose past isn't here yet, those made last first. */
   readonly missing: () => readonly Unread[];
-  /** Writes it all at once, and once only. */
+  /** Writes the past at once, and once only. */
   readonly keep: (no: number, past: Past) => void;
+  /** Copies whose oldest funding isn't here yet, those made last first. */
+  readonly older: () => readonly Older[];
+  readonly keepOlder: (no: number, part: OlderPart) => void;
   readonly cloidOf: (no: number, orderId: string) => string;
   /** What the copy counts as made now, while nothing was done on it. Null: something was, or a price is away. */
   readonly madeNow: (no: number) => Amount | null;
@@ -72,7 +99,7 @@ export interface PastsDeps {
   readonly took?: Took;
 }
 
-const DAY_MS = 86_400_000;
+const DAY_MS = 24 * HOUR_MS;
 /** Where the exchange tells of no trade at all. */
 const FUNDING_DAYS = 30;
 /** The longest line the app draws goes back so far, and every move in it has to be told. */
@@ -85,27 +112,37 @@ const LISTED_LATE_MS = 15 * 60_000;
 const DOLLAR_OFF = parseAmount('1000');
 const AGAIN_MS = 60_000;
 const TRIES = 5;
-
 /**
- * Reads what happened on a public account before it was copied, one account after the other. It stands beside what happens here and never in it:
- * no fee tier, no daily limit and no notice looks at it. A stop at any moment leaves an account without its past, and the next start reads it.
+ * The first screen tells the last 24 hours, from a moment up to an hour before they begin. One answer holds them, and up to weeks before; for many open
+ * trades it takes some more, all asked at once. Every question more would be one less for whoever copies an account in the same minute.
  */
-export class AccountPasts {
+const [SHOWN_FIRST_HOURS, FIRST_ASKED_MOST] = [26, 8];
+/** External: an answer holds 500 lines. A little less is asked for, because a trade may have been open that is closed now. */
+const LINES_ASKED = 450;
+/** Older funding is asked for this often at most, for one account. After a time the exchange sums it up to a day each, so that is a long time. */
+const OLDER_ASKED_MOST = 16;
+/** What was read and not copied is forgotten after this long, as the reading itself is. */
+const BEGUN_MS = 15 * 60_000;
+const BEGUN_MOST = 50;
+
+const hoursIn = (positions: number): number => Math.max(1, Math.floor(LINES_ASKED / Math.max(1, positions)));
+
+/** What waits to be read, one after the other. One that failed is tried again later, and after some tries no more. */
+class Waiting<T extends { readonly no: number }> {
   private running = false;
   private againAt = 0;
   private readonly failed = new Map<number, { readonly tries: number; readonly againAt: number }>();
 
   constructor(
-    private readonly reads: PastReads,
-    private readonly deps: PastsDeps,
+    private readonly all: () => readonly T[],
+    private readonly read: (one: T) => Promise<void>,
+    private readonly deps: Pick<PastsDeps, 'now' | 'warn'>,
   ) {}
 
-  /** What to say while it isn't here. */
-  notHere(no: number): 'coming' | 'missing' {
-    return (this.failed.get(no)?.tries ?? 0) >= TRIES ? 'missing' : 'coming';
+  gaveUp(no: number): boolean {
+    return (this.failed.get(no)?.tries ?? 0) >= TRIES;
   }
 
-  /** Somebody made a copy. */
   wake(): void {
     this.againAt = 0;
     this.tick();
@@ -117,10 +154,10 @@ export class AccountPasts {
     void this.work().finally(() => (this.running = false));
   }
 
-  private next(): Unread | null {
+  private next(): T | null {
     const now = this.deps.now();
     let soonest = Number.POSITIVE_INFINITY;
-    for (const one of this.deps.missing()) {
+    for (const one of this.all()) {
       const { tries, againAt } = this.failed.get(one.no) ?? { tries: 0, againAt: 0 };
       if (tries >= TRIES) continue;
       if (againAt <= now) return one;
@@ -134,7 +171,7 @@ export class AccountPasts {
     for (let one = this.next(); one; one = this.next()) {
       const { no } = one;
       try {
-        this.deps.keep(no, await this.read(one));
+        await this.read(one);
         this.failed.delete(no);
       } catch (error) {
         const tries = (this.failed.get(no)?.tries ?? 0) + 1;
@@ -143,38 +180,174 @@ export class AccountPasts {
       }
     }
   }
+}
 
-  private async read({ no, address, at, futures, begins }: Unread): Promise<Past> {
+/** All the first screen needs of the time before. */
+interface First extends RealPast {
+  /** What the copy counts as made when the record was asked. Null: not known. */
+  readonly made: Amount | null;
+  /** The record was asked so soon after the account that both were still the same. */
+  readonly soon: boolean;
+}
+interface Begun {
+  readonly first: Promise<First>;
+  readonly since: number;
+  is: First | null;
+}
+const keyOf = ({ address, at }: Before): string => `${address}:${at.getTime()}`;
+
+/**
+ * Reads what happened on a public account before it was copied. It stands beside what happens here and never in it: no fee tier, no daily limit and
+ * no notice looks at it. All that the first screen shows is read while the account itself is, so it is there with the copy. Older funding follows
+ * by itself, the newest first. A stop at any moment leaves an account without a part of it, and the next start reads that part.
+ */
+export class AccountPasts {
+  private readonly begun = new Map<string, Begun>();
+  private readonly firsts: Waiting<Unread>;
+  private readonly olders: Waiting<Older>;
+  /** How often older funding was asked for, and how long a time the next answer should hold. */
+  private readonly paces = new Map<number, { readonly asked: number; readonly hours: number }>();
+
+  constructor(
+    private readonly reads: PastReads,
+    private readonly deps: PastsDeps,
+  ) {
+    this.firsts = new Waiting(deps.missing, (one) => this.readFirst(one), deps);
+    this.olders = new Waiting(deps.older, (one) => this.readOlder(one), deps);
+  }
+
+  /** What to say while it isn't here. */
+  notHere(no: number): 'coming' | 'missing' {
+    return this.firsts.gaveUp(no) ? 'missing' : 'coming';
+  }
+
+  /** Whether the older funding that isn't here still comes. */
+  olderComes(no: number): boolean {
+    return !this.olders.gaveUp(no);
+  }
+
+  /**
+   * Somebody looks at this account and may copy it, so its past is read at once. `record`: it is asked for anyway. `made`: what a copy of it would
+   * count as made now. It ends when everything is there or something didn't come, and then it is read again once the copy stands.
+   */
+  async begin(one: Before, record: Promise<RealRecord>, made: () => Amount | null): Promise<void> {
+    const key = keyOf(one);
+    const known = this.begun.get(key);
+    const begun = known ?? { first: this.first(one, { record, made, turn: 'person' }), since: this.deps.now(), is: null };
+    this.begun.set(key, begun);
+    for (const [old] of [...this.begun].slice(0, Math.max(0, this.begun.size - BEGUN_MOST))) this.begun.delete(old);
+    await begun.first.then(
+      (first) => {
+        begun.is = first;
+        this.keepBegun();
+      },
+      () => this.begun.delete(key),
+    );
+  }
+
+  /** Somebody made a copy. */
+  wake(): void {
+    this.keepBegun();
+    this.firsts.wake();
+    this.olders.wake();
+  }
+
+  tick(): void {
+    const old = this.deps.now() - BEGUN_MS;
+    for (const [key, { since }] of this.begun) if (since < old) this.begun.delete(key);
+    this.firsts.tick();
+    this.olders.tick();
+  }
+
+  /** Whoever copies an account whose past was read already has both in the same moment. */
+  private keepBegun(): void {
+    if (this.begun.size === 0) return;
+    for (const one of this.deps.missing()) {
+      const first = this.begun.get(keyOf(one))?.is;
+      if (first) this.keep(one, first);
+    }
+  }
+
+  private async readFirst(one: Unread): Promise<void> {
+    const { now, madeNow } = this.deps;
+    // While its person waits for it, it comes before what nobody waits for.
+    const turn = now() - one.at.getTime() < SAME_MS ? 'person' : 'past';
+    const alone = () => this.first(one, { record: this.reads.record(one.address, turn), made: () => madeNow(one.no), turn });
+    const first = await (this.begun.get(keyOf(one))?.first.catch(alone) ?? alone());
+    // It may be there since: whoever began it writes it down as well.
+    if (this.deps.missing().some(({ no }) => no === one.no)) this.keep(one, first);
+  }
+
+  private async first(
+    { address, at, positions }: Before,
+    from: { readonly record: Promise<RealRecord>; readonly made: () => Amount | null; readonly turn: 'person' | 'past' },
+  ): Promise<First> {
     const { now, took } = this.deps;
+    const { turn } = from;
     const began = now();
-    const record = await this.reads.record(address, 'past');
-    const recorded = now();
     // The record ends with the moment it was asked, so what the copy has made by then is taken before anything else is waited for.
-    const [made, soon] = [this.deps.madeNow(no), this.deps.now() - at.getTime() < SAME_MS];
-    const [fills, coins, moves] = await Promise.all([
-      this.reads.fills(address),
+    const recorded = from.record.then((record) => ({ record, made: from.made(), soon: now() - at.getTime() < SAME_MS }));
+    const [told, fills, coins, moves, paid] = await Promise.all([
+      recorded,
+      this.reads.fills(address, turn),
       this.reads.coins(),
-      this.reads.moves(address, at.getTime() - MOVES_DAYS * DAY_MS),
+      this.reads.moves(address, at.getTime() - MOVES_DAYS * DAY_MS, turn),
+      this.lastDays({ address, at, positions }, turn),
     ]);
     // As far back as the trades: what one of them came to is wrong without the funding it paid.
     const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
-    const listed = now();
-    const funding = await this.reads.funding(address, since);
     took?.('past', {
       behindMs: began - at.getTime(),
-      recordMs: recorded - began,
-      listsMs: listed - recorded,
-      fundingMs: now() - listed,
+      tookMs: now() - began,
       fills: fills.lines.length,
-      fundings: funding.lines.length,
+      fundings: paid.lines.length,
+      fundingHours: Math.round((at.getTime() - paid.fromMs) / HOUR_MS),
       moves: moves.lines.length,
     });
+    const funding = { fromMs: Math.max(paid.fromMs, since), lines: paid.lines };
+    return { ...told, fills, coins, moves, funding, olderMs: paid.fromMs > since ? since : null };
+  }
+
+  /** The funding of the last days, up to the end of the hour of the reading: the copy pays from the next one on. */
+  private async lastDays({ address, at, positions }: Before, turn: 'person' | 'past'): Promise<{ fromMs: number; lines: RealFunding[] }> {
+    const hours = hoursIn(positions);
+    const end = hourOf(at.getTime()) + HOUR_MS;
+    const spans = Array.from({ length: Math.min(FIRST_ASKED_MOST, Math.ceil(SHOWN_FIRST_HOURS / hours)) }, (_, i) => ({
+      fromMs: end - (i + 1) * hours * HOUR_MS,
+      untilMs: end - i * hours * HOUR_MS - 1,
+    }));
+    const answers = await Promise.all(spans.map(async (span) => ({ span, lines: await this.reads.funding(address, span, turn) })));
+    let [fromMs, lines]: [number, readonly RealFunding[]] = [end, []];
+    for (const one of answers) {
+      if (one.lines === null) break;
+      [fromMs, lines] = [one.span.fromMs, [...one.lines, ...lines]];
+    }
+    return { fromMs, lines: [...lines] };
+  }
+
+  private async readOlder({ no, address, positions, from, to }: Older): Promise<void> {
+    const { asked, hours } = this.paces.get(no) ?? { asked: 0, hours: hoursIn(positions) };
+    const [untilMs, last] = [from.getTime() - 1, to.getTime()];
+    const fromMs = Math.max(last, from.getTime() - hours * HOUR_MS);
+    const lines = await this.reads.funding(address, { fromMs, untilMs }, 'past');
+    const all = asked + 1 + Math.floor((lines?.length ?? 0) / 500);
+    const end = lines === null || fromMs === last || all >= OLDER_ASKED_MOST;
+    const next = lines?.length ? Math.floor((hours * LINES_ASKED) / lines.length) : hours * 4;
+    if (end) this.paces.delete(no);
+    else this.paces.set(no, { asked: all, hours: Math.max(1, Math.min(next, hours * 4)) });
+    const begins = lines === null ? from : new Date(fromMs);
+    this.deps.keepOlder(no, { after: from, from: begins, olderTo: end ? null : to, fundings: paidOf(lines ?? []) });
+  }
+
+  private keep({ no, at, futures, begins }: Unread, first: First): void {
+    const { record, fills, coins, made, soon } = first;
     const traded = fills.lines.some((one) => one.atMs > at.getTime() && !isCoin(one, coins));
     const kept = futures === null ? null : sub(futures, record.now.futures);
     // While nobody traded on either of the two, the copy knows it to the second. After a while a market that isn't here has moved as well.
     const same = begins === null || made === null || traded ? null : sub(begins.pnl, made);
     const madeThen = soon ? (same ?? kept) : (kept ?? same);
-    return pastOf({ record, fills, coins, funding, moves }, { at, begins, madeThen, cloidOf: (id) => this.deps.cloidOf(no, id) });
+    this.deps.keep(no, pastOf(first, { at, begins, madeThen, cloidOf: (id) => this.deps.cloidOf(no, id) }));
+    this.olders.wake();
   }
 }
 
@@ -183,6 +356,8 @@ interface RealPast {
   readonly fills: RealLines<RealFill>;
   readonly coins: RealCoins;
   readonly funding: RealLines<RealFunding>;
+  /** Older funding than that is there and wasn't read yet, back to here. */
+  readonly olderMs?: number | null;
   readonly moves: RealLines<RealMove>;
 }
 
@@ -210,8 +385,22 @@ const isSwap = ({ coin }: RealFill, { pairs }: RealCoins): boolean => {
   return pair !== undefined && isDollar(pair.token) && isDollar(pair.paidIn);
 };
 
+/** What holding a position cost, as this exchange tells its own. */
+const paidOf = (lines: readonly RealFunding[]): UserVenueFundingPayment[] =>
+  lines.map((one) => ({
+    paymentId: `${COPIED}${one.coin}:${one.atMs}`,
+    symbol: symbolOf(one.coin),
+    side: one.size < ZERO ? 'short' : 'long',
+    size: abs(one.size),
+    markPrice: null,
+    rate: one.rate,
+    amount: one.amount,
+    asset: ASSET,
+    periodAt: new Date(one.atMs),
+  }));
+
 export function pastOf(
-  { record, fills, coins, funding, moves: told }: RealPast,
+  { record, fills, coins, funding, olderMs = null, moves: told }: RealPast,
   into: Pick<Unread, 'at' | 'begins'> & {
     /** What trading futures had made at the reading, counted as the record does: up to its end. Null: not known, and then there is no line. */
     readonly madeThen: Amount | null;
@@ -246,19 +435,7 @@ export function pastOf(
     ];
   });
   // The copy pays for every full hour after the one it was read in (`fundedThrough`), so exactly those hours are left out here.
-  const paid = funding.lines
-    .filter(({ atMs }) => hourOf(atMs) <= hourOf(until))
-    .map((one): UserVenueFundingPayment => ({
-      paymentId: `${COPIED}${one.coin}:${one.atMs}`,
-      symbol: symbolOf(one.coin),
-      side: one.size < ZERO ? 'short' : 'long',
-      size: abs(one.size),
-      markPrice: null,
-      rate: one.rate,
-      amount: one.amount,
-      asset: ASSET,
-      periodAt: new Date(one.atMs),
-    }));
+  const paid = paidOf(funding.lines.filter(({ atMs }) => hourOf(atMs) <= hourOf(until)));
   const came = before(moves.lines).flatMap((one) => moveOf(one, coins));
   return {
     told: {
@@ -268,6 +445,7 @@ export function pastOf(
       fundingFrom: when(funding.fromMs),
       left: listed.length - made.length,
     },
+    olderTo: when(olderMs),
     fills: made,
     fundings: paid,
     moves: came,

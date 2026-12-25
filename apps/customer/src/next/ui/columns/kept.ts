@@ -1,5 +1,5 @@
 /** Things that are made, or happen, only when something named becomes another one. Whatever else they read is taken as it is at that moment. */
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { unheld } from '../../base/use-hold.ts';
 import type { Refused } from '../../plug.ts';
 
@@ -32,8 +32,28 @@ export function useStill<T>(now: T, still: boolean): T {
 }
 
 const AGAIN_MS = 4000;
+/** Where nobody said no, and something just couldn't be read: the next try may well have it. */
+const SOON_MS = 1200;
+/** An answer takes less than a second. After this long the person hears that it is the exchange, and that nothing is lost. */
+const SLOW_MS = 3000;
+/** What stands in the place of a review for as long as there is none. */
+export function useWaits(waits: boolean): string {
+  const [slow, set] = useState(false);
+  useEffect(() => {
+    set(false);
+    if (!waits) return;
+    const t = setTimeout(() => set(true), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [waits]);
+  return slow
+    ? 'The exchange takes longer than usual. Your order stays here, and nothing is sent yet.'
+    : 'Reading the price and the rules…';
+}
+/** The refusal of something that couldn't be read. It is asked again by itself, so nobody is told to do that. */
+export const triesAgain = (no: string): string =>
+  `${no.replace(/ ?(?:Please )?try again(?: in a (?:moment|minute))?\.$/i, '').trim()} Your order stays here. Trying again…`;
 /**
- * Asks for a review, and after a refusal once more, 4 seconds after that answer came. Counted from the question instead, an answer that took longer was thrown
+ * Asks for a review, and after a refusal once more, some seconds after that answer came. Counted from the question instead, an answer that took longer was thrown
  * away for the next one each time, and on a slow day the review never came back. `until`: how long the review that stands there now is good. A new one never
  * takes its place under a hand that holds it.
  */
@@ -53,18 +73,19 @@ export function askReview<R extends object>(
     await next.start().catch(() => {});
     if (on) heard.again();
   };
-  const not = (words: string, next?: Refused['next']): void => {
+  const not = (words: string, next?: Refused['next'], tries = false): void => {
     if (!on) return;
-    heard.not(words, next && { ...next, start: () => give(words, next) });
-    t = setTimeout(heard.again, AGAIN_MS);
+    if (tries) heard.not(triesAgain(words), { words: 'Try again now', start: async () => heard.again() });
+    else heard.not(words, next && { ...next, start: () => give(words, next) });
+    t = setTimeout(heard.again, tries ? SOON_MS : AGAIN_MS);
   };
   t = setTimeout(() => {
     ask().then(
       (x) => {
-        if ('refused' in x) not(x.words, x.next);
+        if ('refused' in x) not(x.words, x.next, x.again);
         else if (on) drop = unheld(() => heard.got(x), until);
       },
-      () => not('No answer. Try again.'),
+      () => not('No answer. Try again.', undefined, true),
     );
   }, wait);
   return () => {

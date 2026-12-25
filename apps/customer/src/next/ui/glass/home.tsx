@@ -4,7 +4,6 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
-import { whyFirst } from '../../base/who.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -411,12 +410,12 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
             </Item>
           ))
         )}
-        {who?.next ? (
+        {/* What an order needs besides the wallet is asked in its review. */}
+        {who?.next?.wallet ? (
           <Item press={() => void who.next!.start()} className="need">
             <Sign of="person" />
             <span className="name">
               <b>{who.next.words}</b>
-              {whyFirst(who) ? <small>{whyFirst(who)}</small> : null}
             </span>
           </Item>
         ) : null}
@@ -439,7 +438,10 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     fit = Math.max(3, Math.floor(h / 30));
   return (
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
-      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself, from now</span>}>
+      <Title
+        press={() => open('', { k: 'next' })}
+        more={<span className="dim">{h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now'}</span>}
+      >
         Comes next
       </Title>
       <div className="list" ref={box}>

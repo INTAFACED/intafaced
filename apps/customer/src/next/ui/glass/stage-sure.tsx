@@ -6,7 +6,7 @@ import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import { costs, gets, makes } from '../columns/cents.ts';
+import { costs, gets, makes, afterwards } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { useStands } from '../columns/stands.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
@@ -248,7 +248,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect';
   // An order book that nobody watched has no price to promise.
@@ -324,7 +324,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
         title={title}
         figure={figure}
         no={no}
-        words={r ? plain(r.words) : 'Reading the price and the rules…'}
+        words={r ? plain(r.words) : waits}
         changed={r?.changed}
       >
         {v?.removes?.length ? <Say warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Say> : null}
@@ -406,7 +406,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : (
                   <Tell key={w} name={w} was={cash(a)}>
-                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</i>
+                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</i>
                   </Tell>
                 ),
               )}

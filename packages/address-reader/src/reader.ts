@@ -57,8 +57,11 @@ const HELD_MS = 10_000;
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
 
-/** 6,000 lines: one open trade for eight months, or ten of them for 25 days. */
+/** 6,000 lines. */
 const SINCE_ASKED_MOST = 12;
+
+/** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
+type Turn = Parameters<Allowance['room']>[1];
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
@@ -154,7 +157,7 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question, turn: 'person' | 'past' = 'person'): Promise<Json> {
+  private async ask(question: Question, turn: Turn = 'person'): Promise<Json> {
     const { allowance } = this.options;
     for (let tries = 0; ; tries++) {
       await allowance.room(weightOf(question), turn);
@@ -176,7 +179,7 @@ export class AddressReader {
     const now = this.clock();
     const before = this.kept.get(of);
     if (before && before.untilMs > now) return before.answer;
-    const answer = this.ask({ of });
+    const answer = this.ask({ of }, 'first');
     this.kept.set(of, { untilMs: now + forMs, answer });
     answer.catch(() => this.kept.delete(of));
     return answer;
@@ -228,30 +231,37 @@ export class AddressReader {
   }
 
   /**
-   * The fills the exchange still tells of. The past asks after everybody who waits for a price or for the account itself. An order that is
-   * worked off in slices is told in a list of its own, and the past begins where both lists tell everything.
+   * The fills the exchange still tells of. An order that is worked off in slices is told in a list of its own, and the past begins where both lists
+   * tell everything.
    */
-  async fills(address: string): Promise<RealLines<RealFill>> {
-    const told = [];
-    for (const of of ['fills', 'slices'] as const) {
-      const lines = await this.parsed(this.ask({ of, address }, 'past'), (answer) => read.fillsOf(answer, address));
-      // A full answer ends somewhere among the fills of its first moment.
-      told.push({ lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 });
-    }
+  async fills(address: string, turn: Turn = 'past'): Promise<RealLines<RealFill>> {
+    const told = await Promise.all(
+      (['fills', 'slices'] as const).map(async (of) => {
+        const lines = await this.parsed(this.ask({ of, address }, turn), (answer) => read.fillsOf(answer, address));
+        // A full answer ends somewhere among the fills of its first moment.
+        return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
+      }),
+    );
     const fromMs = Math.max(...told.map((list) => list.fromMs));
     const lines = told.flatMap((list) => list.lines).filter(({ atMs }) => atMs >= fromMs);
     return { fromMs: fromMs || null, lines: lines.sort((a, b) => a.atMs - b.atMs) };
   }
 
-  /** What holding positions cost since then. An account with so many that the newest are out of reach has none here: a sum with a hole is wrong. */
-  async funding(address: string, sinceMs: number): Promise<RealLines<RealFunding>> {
-    const lines = await this.since({ of: 'funding', address, sinceMs }, read.fundingOf, (one) => `${one.coin}:${one.atMs}`);
-    return lines ? { fromMs: sinceMs, lines } : { fromMs: this.clock(), lines: [] };
+  /**
+   * What holding positions cost between two moments, both of them in it, the oldest first. The exchange tells the oldest lines first, so whoever wants
+   * the newest asks for a short time. Null: more happened in it than this reader asks for, and a sum with a hole is wrong.
+   */
+  funding(
+    address: string,
+    { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs: number },
+    turn: Turn = 'past',
+  ): Promise<readonly RealFunding[] | null> {
+    return this.since({ of: 'funding', address, sinceMs: fromMs, untilMs, turn }, read.fundingOf, (one) => `${one.coin}:${one.atMs}`);
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number): Promise<RealLines<RealMove>> {
-    const rows = await this.since({ of: 'moves', address, sinceMs }, (data) => read.movesOf(data, address), idOf);
+  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
+    const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
     const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
@@ -260,23 +270,23 @@ export class AddressReader {
 
   /** A list that goes on from a moment, answer after answer, the oldest first. Null: its newest lines are out of reach. */
   private async since<T extends { readonly atMs: number }>(
-    { of, address, sinceMs }: { readonly of: Since; readonly address: string; readonly sinceMs: number },
+    { sinceMs, turn, ...asked }: Extract<Question, { readonly of: Since }> & { readonly turn: Turn },
     how: (answer: Json) => T[],
     key: (one: T) => string,
-  ): Promise<T[] | null> {
+  ): Promise<readonly T[] | null> {
     const found = new Map<string, T>();
     let from = sinceMs;
-    for (let asked = 0; asked < SINCE_ASKED_MOST; asked++) {
-      const lines = await this.parsed(this.ask({ of, address, sinceMs: from }, 'past'), how);
+    for (let n = 0; n < SINCE_ASKED_MOST; n++) {
+      const lines = await this.parsed(this.ask({ ...asked, sinceMs: from }, turn), how);
       for (const one of lines) found.set(key(one), one);
-      if (lines.length < LINES_MOST[of]) return [...found.values()].sort((a, b) => a.atMs - b.atMs);
+      if (lines.length < LINES_MOST[asked.of]) return [...found.values()].sort((a, b) => a.atMs - b.atMs);
       from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
     }
     return null;
   }
 
   /** What the exchange counts for the address in all, now and over time. */
-  record(address: string, turn: 'person' | 'past' = 'person'): Promise<RealRecord> {
+  record(address: string, turn: Turn = 'person'): Promise<RealRecord> {
     return this.parsed(this.ask({ of: 'total', address }, turn), read.recordOf);
   }
 
