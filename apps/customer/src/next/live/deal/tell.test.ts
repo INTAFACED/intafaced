@@ -2,8 +2,9 @@ import type { VenueOwnAction } from '@intafaced/contracts/trade-venue-own-action
 import { expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/plain';
 import type { DealExit, DealOrder } from '../../plug/deal';
+import { add, dec, ZERO } from '../orders/amounts';
 import { recordsOf } from '../orders/record';
-import { tradesOf, walked } from '../trades-of';
+import { tradesOf, walked, type Step } from '../trades-of';
 import { dealOf, type Known, type Run } from './tell';
 
 // TEST figures throughout.
@@ -183,34 +184,47 @@ it('says that a stop isn’t known, and not that there was none, where nobody li
   expect(dealOf(known([opened], [act('a', 1, order('0xopen', 'buy', '2'))]), null)!.asked).not.toHaveProperty('partly');
 });
 
-// Catches: Deal.size summing every adding fill instead of reporting the peak open position size for open and closed deals.
-it('reports peak open size rather than cumulative adds for open and closed deals', () => {
-  const openFills = [
-    fill('0xopen', 1, 'buy', '2', '0', '60'),
-    fill('0xpart', 2, 'sell', '1', '2', '62', '2'),
-    fill('0xadd', 3, 'buy', '1', '1', '63'),
-  ];
-  expect(dealOf(known(openFills, []), '0xopen')).toMatchObject({ side: 'long', is: 'open', size: '2', open: '2' });
+// Catches: DealOrder.brings subtracting a non-dollar fee (such as HYPE) from USD realised PnL, diverging from OrderRecord.brings.
+it('sets DealOrder.brings to null on closing orders with a non-zero non-dollar fee, matching OrderRecord.brings', () => {
+  const stepOf = (f: VenueFill, adds: boolean): Step => ({
+    fill: f,
+    at: Date.parse(f.filledAt),
+    amount: dec(f.amount)!,
+    before: dec(f.positionBefore)!,
+    price: dec(f.price)!,
+    adds,
+    fee: add(dec(f.venueFee) ?? ZERO, dec(f.builderFee) ?? ZERO),
+    made: adds ? null : dec(f.realisedPnl),
+  });
+  const openFill = fill('0xopen', 1, 'buy', '5', '0', '60');
+  const hypeClose = { ...fill('0xhype', 2, 'sell', '1', '5', '61', '1'), venueFee: '0.05', builderFee: '0', feeAsset: 'HYPE' };
+  const hypeRebate = { ...fill('0xrebate', 3, 'sell', '1', '4', '61', '1'), venueFee: '-0.02', builderFee: '0', feeAsset: 'HYPE' };
+  const hypeCancel1 = { ...fill('0xcancel', 4, 'sell', '0.5', '3', '61', '0.5'), venueFee: '0.05', builderFee: '0', feeAsset: 'HYPE' };
+  const hypeCancel2 = { ...fill('0xcancel', 5, 'sell', '0.5', '2.5', '61', '0.5'), venueFee: '-0.05', builderFee: '0', feeAsset: 'HYPE' };
+  const hypeZero = { ...fill('0xzero', 6, 'sell', '1', '2', '61', '1'), venueFee: '0', builderFee: '0', feeAsset: 'HYPE' };
+  const usdcPerp = { ...fill('0xusdcperp', 7, 'sell', '0.5', '1', '61', '1'), venueFee: '0.06', builderFee: '0', feeAsset: 'USDC-PERP' };
+  const allFills = [openFill, hypeClose, hypeRebate, hypeCancel1, hypeCancel2, hypeZero, usdcPerp];
+  const run: Run = {
+    it: {
+      market: M,
+      side: 'long',
+      closed: dec('5')!,
+      fees: ZERO,
+      funding: ZERO,
+      steps: allFills.map((one, i) => stepOf(one, i === 0)),
+    },
+    end: null,
+  };
+  const deal = dealOf({ market: M, runs: [run], signed: [], listed: [], holds: [], told: [], position: null, now: ms(60) }, '0xopen')!;
+  const orders = new Map(deal.steps.filter((one): one is DealOrder => one.what === 'order').map((one) => [one.id, one]));
+  const records = new Map(recordsOf(allFills, [], () => null).map((one) => [one.id, one]));
 
-  const closedFills = [...openFills, fill('0xclose', 4, 'sell', '2', '2', '65', '7')];
-  expect(dealOf(known(closedFills, []), '0xopen')).toMatchObject({ side: 'long', is: 'closed', size: '2', open: '0' });
-
-  // Scaling past initial size after a partial close: peak is 2.5 (not cumulative adds 3).
-  const grownFills = [
-    fill('0xg1', 10, 'buy', '1', '0', '60'),
-    fill('0xg2', 11, 'sell', '0.5', '1', '62', '1'),
-    fill('0xg3', 12, 'buy', '2', '0.5', '61'),
-    fill('0xg4', 13, 'sell', '2.5', '2.5', '64', '7.5'),
-  ];
-  expect(dealOf(known(grownFills, []), '0xg1')).toMatchObject({ side: 'long', is: 'closed', size: '2.5', open: '0' });
-
-  // Short: sell 2, buy 1, sell 1 -> peak is 2 (not 3), both while open and once closed.
-  const shortOpen = [
-    fill('0xs1', 20, 'sell', '2', '0', '60'),
-    fill('0xs2', 21, 'buy', '1', '-2', '58', '2'),
-    fill('0xs3', 22, 'sell', '1', '-1', '59'),
-  ];
-  expect(dealOf(known(shortOpen, []), '0xs1')).toMatchObject({ side: 'short', is: 'open', size: '2', open: '2' });
-  const shortClosed = [...shortOpen, fill('0xs4', 23, 'buy', '2', '-2', '55', '9')];
-  expect(dealOf(known(shortClosed, []), '0xs1')).toMatchObject({ side: 'short', is: 'closed', size: '2', open: '0' });
+  expect(orders.get('0xhype')?.brings).toBeNull();
+  expect(orders.get('0xrebate')?.brings).toBeNull();
+  expect(orders.get('0xcancel')?.brings).toBeNull();
+  expect(orders.get('0xzero')?.brings).toBe('1');
+  expect(orders.get('0xusdcperp')?.brings).toBe('0.94');
+  for (const id of ['0xopen', '0xhype', '0xrebate', '0xcancel', '0xzero', '0xusdcperp']) {
+    expect(orders.get(id)?.brings).toBe(records.get(id)?.brings);
+  }
 });

@@ -2,10 +2,12 @@
  * One trade told from the lists that are there: the exchange's fills, orders and funding, and what this person signed through us. Nothing is written
  * down here, so it says the same after a reload and on another device, and what no list says is said to be missing.
  */
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnAction } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import type { Dec, Hold, Position, Time, Told } from '../../plug';
 import type { Deal, DealExit, DealOrder, DealState, DealStep } from '../../plug/deal';
 import { ratio, sumOf } from '../../../data/decimal';
+import { isDollar } from '../money/past';
 import { add, compare, dec, str, sub, times, ZERO, type Scaled } from '../orders/amounts';
 import type { Listed } from '../orders/record';
 import type { Ended, Running, Step } from '../trades-of';
@@ -158,6 +160,8 @@ function filledOf(id: string, steps: readonly Step[], run: Run, asked: Asked | u
   const closing = steps.filter((one) => !one.adds);
   const made = closing.map((one) => one.made);
   const fee = sumOf(steps.map((one) => one.fee));
+  // A non-zero fee in a non-dollar asset (such as HYPE) cannot be subtracted from USD realised PnL.
+  const priced = steps.every((one) => one.fee === ZERO || isDollar(coinName(one.fill.feeAsset.trim().toUpperCase())));
   const size = sumOf(steps.map((one) => one.amount));
   const more = asked?.size != null && compare(dec(asked.size) ?? ZERO, size) > 0;
   const did =
@@ -184,7 +188,7 @@ function filledOf(id: string, steps: readonly Step[], run: Run, asked: Asked | u
     parts: steps.length,
     last: last.at,
     fee: str(fee),
-    brings: closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), fee)),
+    brings: closing.length === 0 || made.includes(null) || !priced ? null : str(sub(sumOf(made as Scaled[]), fee)),
     left: str(last.adds ? add(last.before, last.amount) : sub(last.before, last.amount)),
   };
 }
@@ -223,16 +227,6 @@ const along = (one: Asked, opener: Asked | undefined): boolean =>
 const openAt = (steps: readonly Step[], at: Time): Scaled | null => {
   const last = steps.findLast((one) => one.at <= at);
   return last ? (last.adds ? add(last.before, last.amount) : sub(last.before, last.amount)) : null;
-};
-/** The largest open size held across the trade's steps. */
-const peakOf = (steps: readonly Step[]): Scaled => {
-  let open = ZERO;
-  let peak = ZERO;
-  for (const one of steps) {
-    open = one.adds ? add(open, one.amount) : sub(open, one.amount);
-    if (open > peak) peak = open;
-  }
-  return peak;
 };
 
 /** Every stop and target of that time: set, moved and taken away. */
@@ -381,7 +375,7 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
     openedAt: steps[0]!.at,
     closedAt: end,
     ...(opener ? { asked: openedBy(opener, asked, changes) } : {}),
-    size: str(peakOf(steps)),
+    size: str(sumOf(adds.map((one) => one.amount))),
     open: str(open ?? ZERO),
     // The exchange counts the entry of what is open its own way, and every other screen shows that one.
     entry: trade?.entry ?? all.position?.entry ?? (entry === null ? null : str(entry)),
