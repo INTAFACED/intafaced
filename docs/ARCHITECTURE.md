@@ -11,7 +11,7 @@
 
 ## Where an order and the money go
 
-INTAFACED holds no customer money ([`adr/2026-11-10-launch-money-model.md`](adr/2026-11-10-launch-money-model.md)). A customer's order goes from `svc-edge` to `svc-trade`'s user-venue door, and from there to their own account on an outside venue (`packages/venue-adapter`, `packages/venue-hyperliquid`). Their wallet signs it, and our ledger records only INTAFACED's own money, such as our fee.
+INTAFACED holds no customer money ([`adr/2026-11-10-launch-money-model.md`](adr/2026-11-10-launch-money-model.md)). A customer's order goes from `svc-edge` to `svc-trade`'s user-venue door, and from there to their own account on an outside venue (`packages/venue-contracts`, `packages/venue-hyperliquid`). Their wallet signs it, and our ledger records only INTAFACED's own money, such as our fee.
 
 We have no order book of our own: its server left the code on 23 December 2026 (project-state decision PR #5488).
 
