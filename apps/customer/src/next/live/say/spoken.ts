@@ -1080,10 +1080,14 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
         const before = str.slice(Math.max(0, offset - 40), offset);
         const sameClause = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf('.')) + 1);
         if (/\b(?:if|when|wenn|falls|stopp?|sl|target|tp)\b/i.test(sameClause)) return match;
+        const isExplicitSubjectCommentary = /^\s*(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is)\b/i.test(match);
+        // Never strip a percentage in the same clause as a closing/reducing verb ("cut my btc down 25%", "cut down 25% of my btc", "sell down 40% of my sol")
+        // unless it has an explicit commentary subject ("I'm up 5%", "it's down 5%").
         if (
-          !/^\s*(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is)\b/i.test(match) &&
-          /\b(?:cut|trim|reduce|scale|pare|bring|size|knock)\b/i.test(sameClause) &&
-          /\bdown\s+by\b/i.test(match)
+          !isExplicitSubjectCommentary &&
+          /\b(?:cut|trim|reduce|scale|pare|bring|size|knock|shave|chop|close|sell|exit|take|dump|pull|flatten|unwind|liquidate)\b/i.test(
+            sameClause,
+          )
         ) {
           return match;
         }

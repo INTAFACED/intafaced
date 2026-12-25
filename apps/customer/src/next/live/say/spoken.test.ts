@@ -733,6 +733,28 @@ describe('spoken trades', () => {
       });
       expect(run('cut everything, im down 5%').draft).toEqual<Draft>({ do: 'close all' });
       expect(run('trim btc down by 25%').draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+      expect(run('cut my btc down 25%').draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+      expect(run('cut down 25% of my btc').draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+    });
+
+    it('only applies portfolio leverage/margin filter guards when a portfolio group is named', () => {
+      expect(run('sell 500 dollars of eth 10x stop 1500', { profile: 'empty' }).draft).toEqual<Draft>({
+        do: 'open',
+        market: 'ETH-PERP',
+        side: 'short',
+        size: { in: 'quote', amount: '500' },
+        kind: 'market',
+        leverage: '10',
+        stop: '1500',
+        target: 'none',
+      });
+      // Group-level leverage/margin filtering still refuses safely
+      const groupLev = run('close all positions with 10x leverage');
+      expect(groupLev.draft).toBeNull();
+      expect(groupLev.problems.some((p) => p.weight === 'stops')).toBe(true);
+      const groupIso = run('close all my losers with isolated margin');
+      expect(groupIso.draft).toBeNull();
+      expect(groupIso.problems.some((p) => p.weight === 'stops')).toBe(true);
     });
   });
 

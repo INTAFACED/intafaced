@@ -148,10 +148,10 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   const low = foldDe(cleaned);
   // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!
   const hasSpecificGroup =
-    /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|biggest|largest|smallest|worst|best|longs|short\s+positions?|long\s+positions?|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*)\b/.test(
+    /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|negative|positive|up\s+money|making\s+money|bleeding\s+the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|making\s+(?:me\s+)?the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|biggest|largest|smallest|worst|best|longs|short\s+positions?|long\s+positions?|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*|verlust\w*|gewinn\w*|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*)\b/.test(
       low,
     );
-  const hasPortfolioGroup = hasSpecificGroup || /\b(?:everything|alles)\b/.test(low);
+  const hasPortfolioGroup = hasSpecificGroup || /\b(?:everything|alles|allem|all|alle|every|each|saemtliche\w*)\b/.test(low);
   const guardLow = low.replace(/\b(?:market\s+orders?|at\s+market)\b/g, ' ');
   const isTakeProfitOrder =
     /\b(?:put|set|add|place|move|raise|lower|trail\w*|tighten|widen|adjust|change|update|cancel|remove|delete|drop|clear|kill|cut|pull|setz\w*|leg\w*|stell\w*|aender\w*|verschieb\w*|loesch\w*|stornier\w*|a|an|the|my|their|our|new|ein\w*|den|das|mein\w*)\s+(?:(?:a|an|the|my|their|our|new|ein\w*|den|das|mein\w*)\s+)?take[- ]?profits?\b/.test(
@@ -272,9 +272,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     }
   }
 
-  // IRON SAFETY GUARD 1b: If the utterance asks to keep/leave/spare something and `leaveMatch` did NOT resolve it,
+  // IRON SAFETY GUARD 1b: If the utterance targets a portfolio group and asks to keep/leave/spare something that `leaveMatch` did NOT resolve,
   // NEVER fall through and close the very positions the person asked to keep!
   if (
+    hasPortfolioGroup &&
+    !hasNamedMarketGuard &&
     /\b(?:keep|leave|spare|hands\s+off|hold\s+onto|don'?t\s+touch|in\s+ruhe|weiterlaufen)\b|\blass\w*\s+.*?(?:offen|stehen|laufen)\b/.test(
       low,
     )
@@ -282,9 +284,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     return stopResult('market', 'Which positions do you want to close?');
   }
 
-  // IRON SAFETY GUARD 1c: Refuse any negation scoping over closing OR over a group filter ("I don't want to close my losers", "close everything that isn't red", "close all positions that are not in profit", "non-profitable").
+  // IRON SAFETY GUARD 1c: Refuse any negation scoping over a portfolio close or group filter ("I don't want to close my losers", "close everything that isn't red", "close all positions that are not in profit", "non-profitable").
   const lowWithoutWorth = low.replace(/\bnot\s+(?:even\s+)?worth\b/g, ' ');
   if (
+    hasPortfolioGroup &&
+    !hasNamedMarketGuard &&
     /\b(?:don'?t|do\s+not|doesn'?t|didn'?t|won'?t|will\s+not|wouldn'?t|would\s+not|shouldn'?t|should\s+not|isn'?t|aren'?t|wasn'?t|weren'?t|never|rather\s+not|prefer\s+not|better\s+not|non-[a-z]+|non\s+[a-z]+|not|nicht|niemals)\b/.test(
       lowWithoutWorth,
     )
@@ -298,6 +302,9 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     const choices = s.unread || s.old ? [] : s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
     return stopResult('market', 'Which position do you want to close?', choices);
   }
+
+  // Non-portfolio single-market lines (e.g. "sell 500 dollars of eth 10x stop 1500") belong to the core reader, not portfolio filters.
+  if (!hasPortfolioGroup) return null;
 
   // IRON SAFETY GUARD 1d: NEVER widen an unrecognized group/category filter ("close all my stock positions", "close half of all my memecoins") into closing EVERY position!
   const ALLOWED_GROUP_MODS = new Set([
@@ -414,13 +421,15 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
   // IRON SAFETY GUARD 1f: NEVER silently drop a trailing qualifier after "positions/everything/all/losers/winners/longs/shorts"
   // ("close all my positions in shib", "close all my positions in solan", "close all positions with isolated margin", "close all positions on xyz")!
-  if (/\b(?:isolated|cross|isoliert|margin|leverage|hebel|\d+x)\b/.test(low)) {
+  // Only applies when a portfolio group (with no single named target market) is being filtered.
+  if (!hasNamedMarketGuard && /\b(?:isolated|cross|isoliert|margin|leverage|hebel|\d+x)\b/.test(low)) {
     return stopResult('market', 'I can’t filter positions by margin mode or leverage. Name the markets, longs/shorts, or winners/losers.');
   }
-  const trailingQual =
-    /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|opened|entered|auf|mit|bei|ueber|unter|seit)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
-      low,
-    );
+  const trailingQual = !hasNamedMarketGuard
+    ? /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|opened|entered|auf|mit|bei|ueber|unter|seit)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
+        low,
+      )
+    : null;
   if (trailingQual) {
     const prep = trailingQual[1]!;
     const rest = trailingQual[2]!;
