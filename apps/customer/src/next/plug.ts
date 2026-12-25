@@ -493,7 +493,7 @@ export interface Lasts {
 
 /** What could hurt this person, worst first. Arithmetic only, no guess. `fix` is one step away from its review. */
 export interface Danger {
-  /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
+  /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. `bill`: an upcoming bill no longer has enough cash left to pay it. */
   kind:
     | 'no stop'
     | 'stop fired'
@@ -506,7 +506,8 @@ export interface Danger {
     | 'funding'
     | 'crash'
     | 'weekend'
-    | 'away';
+    | 'away'
+    | 'bill';
   market: MarketId | null;
   words: string;
   /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */
@@ -805,8 +806,60 @@ export interface Preview {
    * where nobody can read how the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
   aheadIfStop?: Dec | null;
   aheadIfTarget?: Dec | null;
+  /**
+   * What this drafted order does to other open trades (shared-margin contagion) and upcoming bills over the next 45 days,
+   * together with the smallest cut in whole steps that keeps them safe. Absent when no size is drafted yet.
+   */
+  impact?: DraftImpact;
   before: Short;
   after: Short;
+}
+
+/** An upcoming bill the person wants kept safe over the next 45 days (for example rent on the 1st). Empty until the person enters one. */
+export interface Bill {
+  readonly id: string;
+  readonly name: string;
+  readonly amount: Dec;
+  /** Calendar due date in UTC milliseconds, when entered as a date. */
+  readonly dueAt?: Time;
+  /** Whole days until due (0..45) when `dueAt` is absent. */
+  readonly dueDays: number;
+  /** True when already covered outside the trading account so the order check leaves it aside. */
+  readonly locked?: boolean;
+}
+
+/** What a drafted order does to other open trades and upcoming bills, and the smallest cut that keeps them safe. */
+export interface DraftImpact {
+  readonly status: 'safe' | 'danger' | 'unknown';
+  readonly unknownReasons: readonly string[];
+  readonly withdrawableBefore: Dec | null;
+  readonly withdrawableAfter: Dec | null;
+  readonly tradesInDanger: readonly {
+    readonly market: MarketId;
+    readonly side: Side;
+    readonly liqBefore: Dec | null;
+    readonly liqAfter: Dec | null;
+    readonly roomBefore: Dec | null;
+    readonly roomAfter: Dec | null;
+    readonly reasons: readonly ('liquidated_now' | 'stop_invalidated' | 'near_liquidation' | 'liquidated_in_crash' | 'unknown')[];
+  }[];
+  readonly billsInDanger: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly amount: Dec;
+    readonly dueDays: number;
+    readonly shortfallBefore: Dec | null;
+    readonly shortfallAfter: Dec | null;
+    readonly beforeLiquidation: boolean;
+  }[];
+  readonly smallestCut: {
+    readonly is: 'none_needed' | 'cut' | 'skip_order' | 'unknown';
+    readonly maxSafeSize: Dec | null;
+    readonly minCutBase: Dec | null;
+    readonly minCutQuote: Dec | null;
+    readonly belowMinOrder: boolean;
+    readonly why?: string;
+  };
 }
 
 /** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
@@ -1089,6 +1142,8 @@ export interface Plug {
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
+  bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
   preview(draft: Draft): Preview;
   /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */

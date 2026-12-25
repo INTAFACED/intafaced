@@ -51,6 +51,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { createBills } from './risk/bills';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
@@ -278,7 +279,28 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: orders.terms });
+const risk = createRisk({
+  holds: orders.holds,
+  preview: orders.preview,
+  setting: orders.terms,
+  bills: {
+    read: () => bills.read(),
+    watch: (onChange) => bills.watch(onChange),
+  },
+  have: money.have,
+  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+});
+let previewTick = 0;
+const previewChanges: Live<number> = derive((get) => {
+  get(orders.looks);
+  const activeBills = get(bills);
+  if ((activeBills.is === 'known' || activeBills.is === 'old') && activeBills.value.some((one) => !one.locked)) {
+    get(money.have);
+  }
+  get(account.risked);
+  previewTick += 1;
+  return { is: 'known', value: previewTick, at: 0 };
+});
 const counted = derive((get): Counted | null => {
   const { address } = get(owner);
   const [positions, openOrders] = [account.orNull(account.heldPositions(get)), account.orNull(account.openOrders(get))];
@@ -429,6 +451,12 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
+const billsScope = derive((get): string | null => {
+  const w = get(account.who);
+  if (!(w.is === 'known' || w.is === 'old') || w.value.as !== 'person') return null;
+  return get(riskScope);
+});
+const bills = createBills(billsScope);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -578,14 +606,15 @@ const plug: Plug = {
   told: orders.told,
   became: orders.became,
   watchlist,
+  bills,
   kept,
-  previewChanges: orders.looks,
+  previewChanges,
   setting,
   preview(draft) {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-    if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
-    return opensFirst(orders.preview(draft));
+    if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+    return risk.withImpact(draft, opensFirst(orders.preview(draft)));
   },
   marginFor: orders.marginFor,
   topUp: topUps.of,
