@@ -91,6 +91,23 @@ it('never offers a close or market order under stop, target or alert phrases eve
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop away');
 });
 
+// Catches: the command box falling back to a runnable suggestion once the prefilled form refuses an explicit number.
+it('leaves only a correction when a number in a command cannot be read exactly', () => {
+  const opened = vi.fn();
+  const box = new Command(basePlug(), { here: () => 'ETH-PERP', open: opened });
+  box.open();
+  for (const line of ['buy $500 eth at 0.0000000000000000001', 'stop eth at 1.2.3', 'auto top up eth max 1e-9']) {
+    box.type(line);
+    const rows = box.read().rows;
+    expect(rows).toMatchObject([{ off: expect.stringContaining('decimal') }]);
+    box.run(rows[0]);
+    expect(box.read().step).toBe('list');
+    expect(opened).not.toHaveBeenCalled();
+  }
+  box.type('close half eth');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
+});
+
 // Catches: negated lines ("don't close eth", "never flip eth", "don't close everything") offering an executable order action
 // or letting `elsewhere` splice out the parser's refusal row.
 it('refuses negated commands without offering trade actions or splicing away the refusal row', () => {

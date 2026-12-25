@@ -16,7 +16,7 @@ import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, b
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
-import { numbersIn } from './numbers.ts';
+import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { keys } from '../keys.ts';
@@ -663,6 +663,10 @@ export function find(s: Seen, raw: string): readonly Group[] {
     ];
   const used = s.plug.copy && usedIn(text);
   if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
+  if (badNumberIn(s.host.owns ? text : numbersIn(text))) {
+    const why = 'Use a decimal number with at most 18 places after the point.';
+    return [{ title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] }];
+  }
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
   // A row is only made when it fits: hundreds of past trades are asked on every key.
