@@ -125,6 +125,8 @@ export interface Way {
   takes: number | null;
   /** What the person has to do on the way. */
   needs: readonly ('code' | 'signature')[];
+  /** Out of trading into the wallet: the coin it lacks to go on from there, because that network takes its fee in it. Null: it lacks none. Missing: nobody knows. */
+  dry?: string | null;
   /** Two when the money rests in the person's own wallet halfway. */
   legs: 1 | 2;
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
