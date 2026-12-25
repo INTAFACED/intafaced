@@ -81,7 +81,7 @@ test('what an absence made goes with the account it was made on', () => {
 });
 
 // Catches: "It takes longer than usual" on the first screen of a fresh copy, as if something were wrong (a trader on the beta, 25 Dec 2026).
-test('the last day of a fresh copy says that its past is still on its way, and nobody else reads that', () => {
+test('the last day of a fresh copy says that its past is still on its way until it stands there, and nobody else reads that', () => {
   vi.useFakeTimers();
   const copied = (state: 'coming' | 'here') =>
     known<CopyNow>({
@@ -95,17 +95,23 @@ test('the last day of a fresh copy says that its past is still on its way, and n
   const plug = partial<Plug>({ copy: partial<CopyPart>({ now }) });
   const box = document.createElement('div');
   const root = createRoot(box);
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug })}>
-        <WhatChanged of={[cell({ is: 'loading' })]} />
-      </HouseIs.Provider>,
-    ),
-  );
+  const draw = (key: string) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <WhatChanged key={key} of={[cell({ is: 'loading' })]} />
+        </HouseIs.Provider>,
+      ),
+    );
+  draw('a fresh copy');
   expect(box.textContent).toBe('Reading what changed…');
   act(() => void vi.advanceTimersByTime(10_000));
   expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
+  // it has come, and the page reads the figures
   act(() => now.set(copied('here')));
+  expect(box.textContent).toBe('Reading what changed… What happened before the copy is still on its way.');
+  draw('a later visit');
+  act(() => void vi.advanceTimersByTime(10_000));
   expect(box.textContent).toBe('Reading what changed… It takes longer than usual.');
   act(() => root.unmount());
   vi.useRealTimers();

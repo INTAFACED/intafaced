@@ -59,8 +59,11 @@ const usePastComes = (): boolean =>
 export const useNoLine = (none: string): string => (usePastComes() ? 'What it was worth before is still being read' : none);
 /** Why the sum of a time that began before the copy isn't there. Nothing is wrong: its past is read behind it. */
 export function WhatChanged({ of }: { of: readonly Source[] }): JSX.Element | null {
-  const comes = usePastComes();
-  return <Why what="What changed" of={of} {...(comes ? { long: 'What happened before the copy is still on its way.' } : {})} />;
+  const comes = usePastComes(),
+    [came, set] = useState(comes);
+  // once it is there the page still reads what it shows, and that is the last of the same wait
+  if (comes && !came) set(true);
+  return <Why what="What changed" of={of} {...(came ? { long: 'What happened before the copy is still on its way.' } : {})} />;
 }
 /** What some lines did together. Null as soon as one of them isn't known: a sum without it would be wrong. */
 export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
