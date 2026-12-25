@@ -146,6 +146,7 @@ export function createMoves({
         if (!row || (row.status !== 'limit_only' && row.status !== 'cancel_only')) return null;
         return {
           status: row.status,
+          pricesAway: row.feed.known && row.feed.value.state === 'stale',
           pair: {
             symbol: row.symbol,
             base: row.baseAsset,

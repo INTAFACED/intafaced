@@ -4,7 +4,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
-import { ColIs, Face, Moved, Price, Sign, day, everyTrade, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { useLive } from '../../base/use-live.ts';
+import { tradeHistory } from '../../base/ended.ts';
+import { isZero } from '../../base/dec.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { sinceWhen } from '../columns/rest.tsx';
 import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
@@ -19,8 +24,10 @@ import './activity.css';
 
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null },
   OWN: ReadonlySet<string> = new Set(['activity', 'month']),
-  WEEKS = 5;
+  WEEKS = 5,
+  NO_PAST = { weeks: null, trades: null, untold: null, uncounted: undefined };
 
+const NONE: readonly Trade[] = [];
 export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const plug = usePlug(),
     [look, set] = useState<Look>(NOTHING),
@@ -28,14 +35,17 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     put = useCallback((p: Partial<Look>) => set((l) => ({ ...l, ...p })), []),
     room = useMemo<Room>(() => ({ look, put, lamp }), [look, put, lamp]),
     [page, turn] = useState(0);
-  const days = useKnown(plug.money?.days?.('ALL')),
-    byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
-    trades = useKnown(everyTrade(plug)),
-    untold = useKnown(plug.money?.untold),
+  // One reading for all of it. Each for itself, the headline had other fees than the days beside it.
+  const now = useLive(plug.seen?.activity ?? NOT_YET),
+    from = sinceWhen(now),
+    { weeks: byWeek, trades, untold, uncounted } = 'value' in now ? now.value : NO_PAST,
+    days = 'value' in now && !uncounted ? now.value.days : null,
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
-  const fresh = !!days && !!trades && !trades.length && !days.some((d) => Number(d.booked));
+  // Only a complete, current reading can say there has never been a trade, even when every day nets to zero.
+  const history = tradeHistory(now),
+    fresh = history === 'none' && !!days && days.every((d) => isZero(d.booked));
   const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
     const mon = monday(Date.now()),
       began = beganAt(days, trades),
@@ -62,23 +72,16 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       more: !fresh && from > began,
     };
   });
-  const window_ = useMemo(
-      () => plug.money?.activity(page || s.more ? { from: s.from, to: s.to - 1 } : {}),
-      [plug, s.from, s.to, page, s.more],
-    ),
-    // Until the days are read, only what surely belongs to these weeks: the sum of everything ever stood here, and then became theirs.
-    told = useKnown(window_)?.sums ?? null,
-    sums = days || s.more ? told : null,
-    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]),
+  const all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]),
     left = useMemo(() => (untold ?? []).filter((one) => one.at >= s.from && one.at < s.to), [untold, s.from, s.to]);
   // Escape goes back one step at a time: the open line, then the day or the coin, then the words.
   const box = useRef<HTMLDivElement>(null),
-    now = useRef(look);
-  now.current = look;
+    looked = useRef(look);
+  looked.current = look;
   useEffect(() => {
     if (over) return;
     const f = (e: KeyboardEvent): void => {
-      const l = now.current;
+      const l = looked.current;
       if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
       const part: Partial<Look> | null = l.open
         ? { open: null }
@@ -99,9 +102,9 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     /** One day is no stretch of time: it goes by its own name. */
     one = shown.length === 1 ? longDay(shown[0]!.at) : null,
     name = one
-      ? `Trading ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}`
+      ? `Trading ${/^(Today|Yesterday)$/.test(one) ? one.toLowerCase() : `on ${one}`}${from ? `, until ${from}` : ''}`
       : shown.length
-        ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}`
+        ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : (from ?? 'today')}`
         : s.more
           ? `Trading made, ${day(s.from)} to today`
           : 'What trading made';
@@ -109,10 +112,12 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>
         <div className={`activity${fresh ? ' fresh' : ''}`} ref={box}>
-          <Lead sums={sums} days={shown} trades={s.trades} name={name} left={left} />
+          <Lead history={history} read={!!days} days={shown} trades={s.trades} name={name} left={left} />
           <Days
             s={s}
-            why={days ? null : <Why what="Your days" of={[plug.money?.days?.('ALL')]} />}
+            left={left}
+            checking={history === 'checking'}
+            why={uncounted ? <p className="words">{uncounted}</p> : days ? null : <Why what="Your days" of={[plug.seen?.activity]} />}
             turn={
               s.more || page ? (
                 <span className="a-turn">
@@ -134,7 +139,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <Extremes trades={s.list} left={left} />
             </div>
           )}
-          <List days={all} trades={trades ?? []} />
+          <List days={all} trades={trades ?? NONE} seen={now} />
         </div>
       </ColIs.Provider>
       {over ? <Stage trail={trail} back={back} shut={shut} /> : null}

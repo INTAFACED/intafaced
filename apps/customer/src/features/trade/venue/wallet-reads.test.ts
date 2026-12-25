@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { venueOrderSchema } from '@intafaced/contracts/trade-venue-door';
 import { createApiClient } from '../../../shared/api';
 import { keptHere } from '../../../shared/kept-here';
 import { venueApi } from '../venue-api';
+import { walletReader, type OwnOrderLabels } from './wallet-reads';
 
 const OWNER = '0x00000000000000000000000000000000000000AA';
 const STATUS = {
@@ -219,5 +222,78 @@ describe("the desk's own-wallet reads", () => {
     const next = door({ ...STATUS, walletReads: NAMED });
     await venueApi(next.api).balances(OWNER);
     expect([next.asked, sent.length > read]).toEqual([[], true]);
+  });
+
+  it('skips labels RPC when orders have no client IDs, singleflights concurrent label reads, and invalidates via labelsGen on forgetOwnReads', async () => {
+    const emptyFetch: typeof fetch = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      if (body.type === 'frontendOpenOrders') return new Response(JSON.stringify([]), { status: 200 });
+      return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+    });
+    const labelsEmpty = vi.fn<OwnOrderLabels>(async () => ({ ok: true, data: { labels: new Map(), types: new Map() } }));
+    const emptyReader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, emptyFetch, labelsEmpty);
+    const asOfOrders = z.object({ venueId: z.string(), asOf: z.string(), value: z.array(venueOrderSchema) });
+    const emptyRes = await emptyReader.read('openOrders', OWNER, asOfOrders);
+    expect(emptyRes.ok && emptyRes.data.value).toEqual([]);
+    expect(labelsEmpty).not.toHaveBeenCalled();
+
+    // Concurrent openOrders + orderHistory singleflight labels(owner) to a single RPC, and forgetOwnReads invalidates in-flight results.
+    let releaseFirst!: () => void;
+    let firstLabelsStarted!: () => void;
+    const labelsStarted = new Promise<void>((r) => (firstLabelsStarted = r));
+    let labelCall = 0;
+    const labelsConcurrent = vi.fn<OwnOrderLabels>(async () => {
+      labelCall += 1;
+      const callNum = labelCall;
+      if (callNum === 1) {
+        firstLabelsStarted();
+        await new Promise<void>((r) => (releaseFirst = r));
+      }
+      return {
+        ok: true,
+        data: {
+          labels: new Map([['0x000000000000000000000000000000ab', callNum === 1 ? 'first-label' : 'fresh-label']]),
+          types: new Map(),
+        },
+      };
+    });
+    const fetchedTypes = new Set<string>();
+    let resolveBothFetched!: () => void;
+    const bothFetched = new Promise<void>((r) => (resolveBothFetched = r));
+    const fullFetch: typeof fetch = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const type = String(body.type);
+      fetchedTypes.add(type);
+      if (fetchedTypes.has('frontendOpenOrders') && fetchedTypes.has('historicalOrders')) resolveBothFetched();
+      return new Response(JSON.stringify(VENUE[type] ?? null), { status: 200 });
+    });
+    const reader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, fullFetch, labelsConcurrent);
+    const historySchema = z.object({ venueId: z.string(), asOf: z.string(), orders: z.array(z.object({ order: venueOrderSchema })) });
+    const p1 = reader.read('openOrders', OWNER, asOfOrders);
+    const p2 = reader.read('orderHistory', OWNER, historySchema, {});
+    await Promise.all([labelsStarted, bothFetched]);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(labelsConcurrent).toHaveBeenCalledTimes(1);
+
+    // Trigger forgetOwnReads while first labels RPC is in flight -> subsequent read must fetch fresh labels and not be poisoned by call 1.
+    reader.forgetOwnReads('order');
+    const p3 = reader.read('openOrders', OWNER, asOfOrders);
+    releaseFirst();
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    const abId = '0x000000000000000000000000000000ab';
+    expect(r1.ok && r1.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBe('first-label');
+    expect(r2.ok && r2.data.orders.find((o) => o.order.venueClientOrderId === abId)?.order.label).toBe('first-label');
+    expect(r3.ok && r3.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBe('fresh-label');
+    expect(labelsConcurrent).toHaveBeenCalledTimes(2);
+
+    // Subsequent openOrders hits cached fresh labels without another RPC.
+    const r4 = await reader.read('openOrders', OWNER, asOfOrders);
+    expect(r4.ok && r4.data.value.find((o) => o.venueClientOrderId === abId)?.label).toBe('fresh-label');
+    expect(labelsConcurrent).toHaveBeenCalledTimes(2);
+
+    // Invalid schema falls back to safeParse with exact invalid_response code & message.
+    const bad = await reader.read('openOrders', OWNER, z.object({ impossibleField: z.string() }));
+    expect(bad).toMatchObject({ ok: false, reason: 'invalid_response', code: 'trade.venue.wallet_read_invalid' });
+    expect(!bad.ok && bad.message.length).toBeGreaterThan(0);
   });
 });

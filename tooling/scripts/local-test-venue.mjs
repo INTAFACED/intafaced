@@ -353,10 +353,10 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
-    // The made-up market has no people, so no public account can be copied from it.
-    ...(market ? { reader: market.reader, addresses: null } : {}),
+    // The made-up market has no people, so no public account is ever found there.
+    ...(market ? { reader: market.reader, addresses: market.addresses } : {}),
   });
-  if (market) movePricesAt(started.server, market);
+  if (market) answerTestsAt(started.server, market);
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void started.close().finally(() => process.exit(0)));
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', url: started.url, venue: started.venue.venue.id, kind: 'practice' })}\n`,
@@ -364,20 +364,24 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
   return started;
 }
 
-/** `POST /test/set-mark` moves a TEST price, as it does on the simulator. Every other request is the exchange's own. */
-function movePricesAt(server, market) {
+/** What a test may do to the made-up market: move a price, as on the simulator, and cut the line to it for some seconds. Every other request is the exchange's own. */
+function answerTestsAt(server, market) {
+  const does = {
+    '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
+    '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
+  };
   const [exchange] = server.listeners('request');
   server.removeAllListeners('request');
   server.on('request', async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/test/set-mark') return exchange(req, res);
-    let moved = false;
+    const act = req.method === 'POST' && Object.hasOwn(does, req.url) ? does[req.url] : null;
+    if (!act) return exchange(req, res);
+    let ok = false;
     try {
-      const { symbol, price } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString());
-      moved = market.setPrice(symbol, price);
+      ok = act(JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString()));
     } catch {
-      moved = false;
+      ok = false;
     }
-    res.writeHead(moved ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify({ moved }));
+    res.writeHead(ok ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok }));
   });
 }
 

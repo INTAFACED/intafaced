@@ -588,4 +588,9 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(open('BTC-PERP', { in: 'base', amount: '0.5' })).toBe('Long BTC, 0.5 BTC');
   expect(open('BTC-PERP', { in: 'quote', amount: '500' })).toBe('Long BTC, 500 USDC');
   expect(open('BTC-PERP', { in: 'risk', amount: '200' })).toBe('Long BTC, risk 200 USDC');
+  // A sale and a close share the same draft shape, but only one sells a coin the person owns.
+  const close = (market: MarketId, share: string) => describeDraft({ do: 'close', market, share, kind: 'market' }, by, label).title;
+  expect(close(btcSpot.id, '0.5')).toBe('Sell half of your BTC');
+  expect(close(btcSpot.id, '1')).toBe('Sell all of your BTC');
+  expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
 });

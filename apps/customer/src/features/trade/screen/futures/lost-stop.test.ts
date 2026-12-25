@@ -106,6 +106,22 @@ describe('when the open position began', () => {
     const began = positionStart(LONG, [fill('buy', '0.01', '10:40:14')]);
     expect(began).toMatchObject({ start: Date.parse('2026-12-05T10:40:14.000Z'), complete: false });
   });
+
+  it('indexes fills once across multiple symbols and updates on a new fills array', () => {
+    const btcFill = { ...fill('buy', '0.5', '10:15:00', '0xbtc'), symbol: 'BTC-PERP' };
+    const shared = [fill('buy', '0.03', '10:40:14', '0xeth'), btcFill];
+    expect(positionStart(LONG, shared)).toMatchObject({ start: Date.parse('2026-12-05T10:40:14.000Z'), complete: true });
+    expect(positionStart({ symbol: 'BTC-PERP', side: 'long', size: '0.5' }, shared)).toMatchObject({
+      start: Date.parse('2026-12-05T10:15:00.000Z'),
+      complete: true,
+    });
+    const newer = [...shared, { ...fill('buy', '0.5', '10:25:00', '0xbtc2'), symbol: 'BTC-PERP' }];
+    expect(positionStart({ symbol: 'BTC-PERP', side: 'long', size: '1' }, newer)).toMatchObject({
+      start: Date.parse('2026-12-05T10:15:00.000Z'),
+      orders: new Set(['0xbtc', '0xbtc2']),
+      complete: true,
+    });
+  });
 });
 
 // Catches: Exit orders opening on a cancelled stop, with the one that still protects the position under it; a status is a word no type ranks, and the other cases hold one exit.

@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { Fact, Go, Head, Left, Part, Row, Sign, Words, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
-import { Why } from '../columns/state.tsx';
+import { Why, useNoMoves } from '../columns/state.tsx';
 import { outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 
@@ -28,6 +28,7 @@ export function AddMoney(): JSX.Element {
     ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
     own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
     moves = useKnown(plug.money?.moves) ?? [],
+    none = useNoMoves(),
     [said, tell] = useState('');
   useKnown(plug.events);
   return (
@@ -94,7 +95,7 @@ export function AddMoney(): JSX.Element {
                 c={when(e.at)}
               />
             ))}
-        {moves.length || came(plug).length ? null : <p className="empty">No money has moved yet.</p>}
+        {moves.length || came(plug).length ? null : <p className="empty">{none}</p>}
       </div>
     </>
   );

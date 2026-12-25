@@ -315,7 +315,7 @@ it.each(['long', 'short'] as const)(
     const equityAfter = await equity(w, who);
     expect(equityAfter).toBe(sub(equityBefore, closeFill.venueFee));
 
-    const db = new DatabaseSync(w.copy(), { readOnly: true });
+    const db = new DatabaseSync(await w.copy(), { readOnly: true });
     const coveredRows = db.prepare("SELECT amount FROM entries WHERE kind = 'covered'").all() as { amount: string }[];
     const bookedSum = (db.prepare('SELECT amount FROM entries JOIN copies USING (account)').all() as { amount: string }[]).reduce(
       (sum, r) => sum + BigInt(r.amount),

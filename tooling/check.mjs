@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENSURE_BUILT_DONE_ENV, builtPackagesOf, isBuildMissing, localTurboOptions } from './scripts/ensure-built.mjs';
+import { ENSURE_BUILT_DONE_ENV, builtPackagesOf, isBuildMissing, localTurboOptions, withBuildCache } from './scripts/ensure-built.mjs';
 import { localJobs } from './scripts/local-jobs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -142,13 +142,29 @@ export function testsFor(files, git) {
   const escapeStem = (stem) => stem.replace(/[.+$]/g, '\\$&');
   const pattern = (name) => `(from|import|mock|importActual)[( ]*['"]([^'"]*/)?${name}(\\.[cm]?[jt]sx?)?['"]`;
 
+  // A superset of TEST, including files directly in the package. Avoid scanning assets and production code.
+  const testPaths = (where) =>
+    process.env.GIT_LITERAL_PATHSPECS || !/^[\w./@-]+$/.test(where)
+      ? [where]
+      : [`:(glob)${where}/**/*.test.*`, `:(glob)${where}/**/*.spec.*`];
+
   // One working-tree scan per package. Only combine literal stems whose Git and JS regexes agree.
   function batch(where, stems) {
     if (stems.length < 2 || stems.length > 64 || !stems.every((s) => /^[\w.+$-]+$/.test(s))) return;
     const combined = pattern(`(${stems.map(escapeStem).join('|')})`);
     if (combined.length > 4096) return;
     try {
-      const output = git(['grep', '-zE', '--no-color', '--no-line-number', '--no-column', combined, '--', where]);
+      const output = git([
+        'grep',
+        '-zE',
+        '--threads=1',
+        '--no-color',
+        '--no-line-number',
+        '--no-column',
+        combined,
+        '--',
+        ...testPaths(where),
+      ]);
       if (output.length > 4 * 1024 * 1024 || output.includes('\ufffd')) return;
       const hits = new Map(stems.map((s) => [s, new Set()]));
       const matchers = stems.map((s) => [new RegExp(pattern(escapeStem(s))), hits.get(s)]);
@@ -167,7 +183,7 @@ export function testsFor(files, git) {
 
   function single(where, stem) {
     try {
-      return lines(git(['grep', '-lE', pattern(escapeStem(stem)), '--', where])).filter((t) => TEST.test(t));
+      return lines(git(['grep', '-lE', '--threads=1', pattern(escapeStem(stem)), '--', ...testPaths(where)])).filter((t) => TEST.test(t));
     } catch {
       return [];
     }
@@ -325,8 +341,10 @@ async function main(argv = process.argv.slice(2)) {
   const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
   if (pretty.length || crates.length)
     await step('format', async () => {
+      // A second check revisits every file since main. The commit hook has its own cache.
+      const cache = '--cache-location=node_modules/.cache/prettier-write';
       const all = await Promise.all([
-        pretty.length ? run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]) : { out: '' },
+        pretty.length ? run(bin('prettier'), ['--write', '--cache', cache, '--log-level', 'warn', ...pretty]) : { out: '' },
         crates.length ? run('cargo', ['fmt', ...crates]) : { out: '' },
       ]);
       return all
@@ -431,14 +449,11 @@ async function main(argv = process.argv.slice(2)) {
     (async () => {
       if (needs.length) {
         await step('build of what it depends on', async () => {
-          const filters = [...new Set(needs)].map((n) => `--filter=${n}`);
+          const filters = needs.map((n) => `--filter=${n}`);
           const local = localTurboOptions({ cwd: ROOT });
-          const { code, out } = await run(
-            bin('turbo'),
-            ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters],
-            ROOT,
-            local.env,
-          );
+          const build = () => run(bin('turbo'), ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters], ROOT, local.env);
+          const remaining = LIMIT_MS - (Date.now() - started);
+          const { code, out } = await withBuildCache(ROOT, needs, { ...process.env, ...local.env }, build, Math.min(15_000, remaining));
           const errors = lines(out).filter((l) => /error TS\d+/.test(l));
           return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
         });

@@ -168,6 +168,8 @@ test.each([
     { asset: 'ETH', amount: '0.0001', worth: '0.2' },
     '0.0002 ETH at most',
   ],
+  ['a fraction of a cent', 'trading', 'USDC', '0.001', undefined, '$0.001'],
+  ['a fee in a coin', 'trading', 'ETH', '0.000002', undefined, '0.000002 ETH'],
   ['out of trading', 'trading', 'USDC', '1', undefined, '$1.00'],
   ['out of Spending', 'spending', 'USDC', '0', undefined, 'None'],
 ] as const)('the fee ahead says all that it costs: %s', (_what, from, asset, fee, gas, says) => {
