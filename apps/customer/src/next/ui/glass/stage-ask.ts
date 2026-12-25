@@ -3,7 +3,7 @@
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
 import { numberWords } from '../columns/locale.ts';
-import { add, cmp, mul, toPixel } from '../../base/dec.ts';
+import { add, cmp, isDec, mul, places, round, toPixel } from '../../base/dec.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn, priceWord } from '../../base/command/numbers.ts';
@@ -17,9 +17,13 @@ import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../co
 import { cash, many, marketsBy } from '../columns/kit.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
+const exactWords = (x: Dec, max = 8): string => {
+  if (!isDec(x)) return x;
+  const r = round(x, max, 'half-up');
+  return cash(r, false, places(r)).replace('$', '');
+};
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
-const inSum = (much: Dec): string =>
-  /\.\d\d\d*[1-9]/.test(much) ? `$${numberWords(toPixel(much), { maximumFractionDigits: 8 })}` : cash(much).replace(/\.00$/, '');
+const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
 /** Said around the name of a thing, never the name itself. */
 const AROUND = words(
@@ -376,7 +380,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     },
     thing = (id: string): Asset | null => known(plug.daily?.asset(id).read()),
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
-    has = (x: Asset): string => String(holdings.filter((h) => h.asset === x.symbol).reduce((n, h) => n + toPixel(h.amount), 0));
+    has = (x: Asset): Dec => holdings.filter((h) => h.asset === x.symbol).reduce<Dec>((n, h) => add(n, h.amount), '0');
   const { n, sum, coins } = numberIn(rest, a),
     aim = aimIn(rest, a, t);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
@@ -539,7 +543,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       [
         `${way === 'buy' ? 'Buy' : 'Sell'} ${nameOf(x)}`,
         ...(amount ? [dollars && much ? inSum(much) : `${many(much ?? amount)} ${x.symbol}`] : []),
-        ...(price ? [`at ${numberWords(toPixel(price), { maximumFractionDigits: 8 })}`] : []),
+        ...(price ? [`at ${exactWords(price)}`] : []),
       ].join(', '),
       chases
         ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`

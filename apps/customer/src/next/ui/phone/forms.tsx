@@ -8,7 +8,7 @@ import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
-import { add, cmp, div, isDec, min, mul, neg, round, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
@@ -325,7 +325,7 @@ const betters = (mark: Dec | null | undefined, m: Market | null, down: boolean):
 const away = (mark: Dec | null | undefined, m: Market | null, share: number, down: boolean): Dec =>
   mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '';
 const far = (price: Dec | null, mark: Dec | null | undefined): string =>
-  price && mark && !isZero(mark) ? pct(String(Math.round((toPixel(price) / toPixel(mark) - 1) * 1000) / 1000), 1) : '–';
+  price && mark && !isZero(mark) ? pct(sub(div(price, mark, 'half-up'), '1'), 1) : '–';
 
 /** A stop or a target as a price that can be typed; the chart and the distances under it belong to the one that was touched. Left empty, it goes back to what was offered. */
 export function End({

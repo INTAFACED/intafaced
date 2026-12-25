@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
-import { add, sub, toStep, isZero } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
@@ -119,7 +119,7 @@ export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
 }
 const payers = (plug: Plug, asset: string): Where[] =>
   waysOf(plug)
-    .filter((w) => w.to === 'somebody' && w.asset === asset && Number(w.most) > 0)
+    .filter((w) => w.to === 'somebody' && w.asset === asset && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0)
     .map((w) => w.from as Where)
     .sort((a) => (a === 'wallet' ? -1 : 1));
 const payFrom = (plug: Plug, t: Till): Where => {
@@ -211,6 +211,35 @@ function Lands({
   );
 }
 
+/** Power-of-10 slider increment (~60–600 steps across `most`), computed in exact Dec without float logs. */
+const sliderStep = (most: Dec, money: boolean): Dec => {
+  const floorExp = money ? -2 : -18;
+  const sixth = div(most, '60', 'floor');
+  let exp = floorExp;
+  if (!isZero(sixth)) {
+    const [whole = '0', frac = ''] = sixth.split('.');
+    if (whole !== '0') exp = whole.length - 1;
+    else {
+      const first = frac.search(/[1-9]/);
+      if (first >= 0) exp = -(first + 1);
+    }
+  }
+  exp = Math.max(floorExp, exp);
+  return exp >= 0 ? `1${'0'.repeat(exp)}` : `0.${'0'.repeat(-exp - 1)}1`;
+};
+/** Exact amount for a slider share in [0, 1]: snaps down to a clean power-of-10 step and never overshoots `most` or drifts in float. */
+export function sliderAmount(most: Dec | null | undefined, share: number | Dec, money: boolean): string {
+  if (!most || !isDec(most) || cmp(most, '0') <= 0) return '';
+  const k: Dec | null =
+    typeof share === 'string' ? (isDec(share) ? share : null) : Number.isFinite(share) ? Math.max(0, Math.min(1, share)).toFixed(6) : null;
+  if (k === null || cmp(k, '0.004') <= 0) return '';
+  const cap = money ? cents(most) : plainDec(most);
+  if (cmp(cap, '0') <= 0) return '';
+  if (cmp(k, '0.995') >= 0) return cap;
+  const out = min(toStep(mul(most, k, 'floor'), sliderStep(most, money), 'floor'), cap);
+  return cmp(out, '0') > 0 ? out : '';
+}
+
 /** How much, typed or poured: the tube under the figure is everything that may leave. */
 function Amount({
   text,
@@ -230,22 +259,15 @@ function Amount({
   onUnit?: (() => void) | undefined;
 }): JSX.Element {
   const typed = useNumber(text, set, { group: true }),
-    n = Number(text) || 0,
-    all = Number(most ?? 0),
-    at = all ? Math.max(0, Math.min(1, n / all)) : 0,
+    current = good(text),
+    ratio: Dec = current && most && isDec(most) && cmp(most, '0') > 0 ? min(div(current, most, 'half-up'), '1') : '0',
+    at = toPixel(ratio),
     bar = useRef<HTMLDivElement>(null),
     drag = useRef(false),
     money = usd(asset);
-  const nice = (k: number): string => {
-    if (k >= 0.995) return money ? cents(most) : (most ?? '');
-    if (k <= 0.004 || !(all > 0)) return '';
-    const v = k * all,
-      step = 10 ** Math.floor(Math.log10(all / 60));
-    return String(Number((Math.floor(v / step) * step).toPrecision(8)));
-  };
   const put = (x: number): void => {
     const b = bar.current!.getBoundingClientRect();
-    set(nice((x - b.x) / b.width));
+    if (b.width > 0) set(sliderAmount(most, (x - b.x) / b.width, money));
   };
   return (
     <div className={`m-amount${wrong ? ' wrong' : ''}`}>
@@ -304,10 +326,10 @@ function Amount({
           drag.current = false;
         }}
         onKeyDown={(e) => {
-          const s = e.key === 'ArrowRight' ? 0.02 : e.key === 'ArrowLeft' ? -0.02 : 0;
+          const s = e.key === 'ArrowRight' ? '0.02' : e.key === 'ArrowLeft' ? '-0.02' : null;
           if (s) {
             e.preventDefault();
-            set(nice(at + s));
+            set(sliderAmount(most, add(ratio, s), money));
           }
         }}
       >
@@ -528,7 +550,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     step = useStep('wallet'),
     money = plug.money!,
     people = useKnown(money.people) ?? [],
-    ways = waysOf(plug).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
+    ways = waysOf(plug).filter((w) => w.to === 'somebody' && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0),
     coins = [...new Set(ways.map((w) => w.asset))],
     from = payFrom(plug, t),
     froms = payers(plug, t.asset),
@@ -699,10 +721,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     </>
   );
 }
-const part = (most: Dec | null | undefined, by: number): Dec => {
-  const n = Number(most ?? 0) / by;
-  return n ? String(Number(n.toPrecision(6))) : '0';
-};
+/** Exact fraction of an available balance (Quarter, Half), floored so it never overshoots or turns into scientific notation. */
+export const part = (most: Dec | null | undefined, by: number): Dec =>
+  most && isDec(most) && cmp(most, '0') > 0 && Number.isInteger(by) && by > 0 ? div(most, String(by), 'floor') : '0';
 export const Dot = ({ name }: { name: string }): JSX.Element => (
   <i className="m-dot">{name.startsWith('0x') ? <Sign of="person" /> : name.slice(0, 1).toUpperCase()}</i>
 );
