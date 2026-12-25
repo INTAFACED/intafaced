@@ -668,6 +668,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -710,6 +711,37 @@ jobs:
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
+      - name: Lay out the two TEST phone captures at their original size
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for pair in 17839995988:glass 17839099669:solid; do
+            name=${pair#*:}
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${pair%:*}/zip" > "$RUNNER_TEMP/$name.zip"
+            unzip -p "$RUNNER_TEMP/$name.zip" "stop-$name.png" > "$RUNNER_TEMP/$name.png"
+          done
+      - name: Photograph both captures side by side
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from '@playwright/test';
+          import { readFileSync } from 'node:fs';
+          const dir = process.env.RUNNER_TEMP;
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage({ viewport: {width: 786, height: 852} });
+            const original = ['glass','solid'].map(name => '<img src="data:image/png;base64,' + readFileSync(dir + '/' + name + '.png').toString('base64') + '">');
+            await page.setContent('<body style="margin:0;display:flex">' + original.join(''));
+            const dimensions = await page.locator('img').evaluateAll(images => images.map(img => [img.naturalWidth,img.naturalHeight]));
+            if (JSON.stringify(dimensions) !== '[[393,852],[393,852]]') throw new Error('Unexpected phone size');
+            await page.screenshot({path: dir + '/night.png'});
+          } finally { await browser.close(); }
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-night
+          path: ${{ runner.temp }}/night.png
+          if-no-files-found: error
+          retention-days: 3
       # Docker builds from source. The Playwright process outside Docker imports only this run's compiled packages.
       - name: Get the same run's build for the walk
         id: packages
