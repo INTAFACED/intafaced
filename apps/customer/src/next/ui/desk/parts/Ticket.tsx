@@ -271,7 +271,16 @@ function OrderTicket({ m }: { m: Market }) {
   }, [link, m.id, byRisk, picking, stopTo]);
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
-    t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
+    t.when != null && !selected ? (
+      'trigger order'
+    ) : selected ? (
+      'close ' + t.sizeValue + '%'
+    ) : (
+      <>
+        {pos?.side === side ? 'add to ' : ''}
+        <span className="direction">{side}</span>
+      </>
+    );
   const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
@@ -717,7 +726,7 @@ function OrderTicket({ m }: { m: Market }) {
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>{ENTER}</kbd>
+                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

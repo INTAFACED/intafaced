@@ -175,7 +175,7 @@
   & .side button{flex:1;height:100%;font-weight:550}
   & .short{--act:var(--down)}
   & .long{--act:var(--up)}
-  & .long,& .short{color:var(--act);background:color-mix(in srgb,var(--act) 9%,transparent);box-shadow:var(--action-edge)}
+  & .side :is(.long,.short){color:var(--act);background:color-mix(in srgb,var(--act) 9%,transparent);box-shadow:var(--action-edge)}
   & .field{height:32px;border-radius:var(--corner);gap:8px;padding:0 8px;background:var(--inset);box-shadow:var(--hair)}
   & .field:focus-within{box-shadow:var(--focus)}
   & .field label{color:var(--soft);white-space:nowrap}
@@ -190,9 +190,9 @@
   & .orderForm .pair{min-height:var(--row)}
   & .useMost{display:inline;padding:0 0 0 4px;color:var(--fg);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
   & .orderAction small{display:block;min-height:23px;line-height:16px;padding-bottom:5px}
-  & .cta{height:32px;width:100%;font-weight:590;border-radius:var(--corner)}
-  & .cta:enabled:hover{background:color-mix(in srgb,var(--act) 17%,transparent)}
-  & .cta kbd{margin-left:6px;color:inherit;background:color-mix(in srgb,var(--act) 9%,transparent);box-shadow:none}
+  & .cta{height:32px;width:100%;border-radius:var(--corner)}
+  & .cta:enabled .direction{color:var(--act)}
+  & .cta kbd{margin-left:6px;color:inherit;background:#ffffff1a;box-shadow:none}
   & .profile svg{height:72px;width:100%}
   & .levels button{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;text-align:right;height:var(--row);font-size:var(--sm)}
   & .levels button span:first-child{text-align:left}
@@ -231,7 +231,7 @@
   & .window .impact,& .facts{border-top:1px solid var(--line);padding-top:12px}
   & .window .address{overflow-wrap:anywhere}
   & .primary{width:100%;padding:8px 14px;border-radius:var(--corner);font-weight:610}
-  & .primary:not(.long,.short),& .orderAction .cta[type=button]{position:relative;--lip:0px}
+  & .primary:not(.long,.short),& .orderAction .cta{position:relative;--lip:0px}
   & .primary:focus-visible{outline-offset:2px}
   & .statement:focus-visible,& .pending:focus-visible{outline:none}
   & .primary kbd{margin-left:6px;color:inherit;background:#ffffff1a;box-shadow:none}
@@ -487,7 +487,6 @@
 .summit {
   & .workArea{display:contents}
   & .side button{gap:4px}
-  & .orderAction .cta{font-weight:600}
   & .ticket .profile svg{overflow:visible;touch-action:none;cursor:ew-resize}
   & .ticket .orderAction small:empty{display:none}
   & .ticket .orderAction small:not(:empty){min-height:18px}
