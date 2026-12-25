@@ -1,4 +1,4 @@
-import { splitNeeds, TradeRisks } from '../first/trade-risks.tsx';
+import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
@@ -316,7 +316,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const has = known(plug.holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
-    { need, repairs } = splitNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(plug),
     stranger = useVisits(under),
@@ -391,7 +391,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {need.length || (!first.visible && !repairs.size) ? <Needs all={need} trades={trades.length > 0} /> : null}
+          {need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} /> : null}
           <Received />
         </>
       ) : null}

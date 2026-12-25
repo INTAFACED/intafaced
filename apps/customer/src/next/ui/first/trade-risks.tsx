@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { coverOf, shareCovered } from '../../base/cover.ts';
+import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
@@ -11,7 +12,7 @@ import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
 // with stop protection taking priority over a general link to the coin.
-export function splitNeeds(all: readonly Need[], positions: readonly Position[] | null) {
+export function useTradeNeeds(all: readonly Need[], positions: readonly Position[] | null) {
   const markets = new Set(positions?.map((p) => p.market));
   const repairs = new Map<string, Need>();
   const need = all.filter((n) => {
@@ -19,7 +20,22 @@ export function splitNeeds(all: readonly Need[], positions: readonly Position[] 
     if (!repairs.has(n.market) || n.page.k === 'exit' || n.act === 'Cover it') repairs.set(n.market, n);
     return false;
   });
-  return { need, repairs };
+  // A refresh can take the repair away before it brings the orders back.
+  // Never mistake that interval, or a missing stop action, for an all-clear.
+  const plug = usePlug();
+  const protectedTrades = usePart(plug.positions, (rows) =>
+    rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
+  );
+  const current = usePart(plug.account, () => true);
+  const calm =
+    !repairs.size &&
+    (!positions?.length ||
+      (current.is === 'known' &&
+        protectedTrades.is === 'known' &&
+        protectedTrades.value &&
+        plug.orders.read().is === 'known' &&
+        plug.dangers.read().is === 'known'));
+  return { need, repairs, calm };
 }
 
 function reasons(p: Position, dangers: readonly Danger[]) {
