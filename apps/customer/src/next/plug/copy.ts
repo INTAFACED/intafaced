@@ -164,6 +164,8 @@ export interface CopiedPast {
 }
 
 export type Copied = Omit<Found, 'history' | 'dollars' | 'trades' | 'orders' | 'coins'> & {
+  /** A borrowed balance line returned separately after the temporary reading ends. */
+  readonly chart?: Found['history'];
   readonly copied: Time;
   readonly trades: number;
   readonly orders: number;

@@ -4,9 +4,7 @@ export interface BusLifecycleConnectResult {
   readonly close: () => Promise<void>;
   readonly tradesUp: boolean;
   readonly privateUp: boolean;
-  readonly dropCopyUp?: boolean;
   readonly retryPrivate?: () => Promise<boolean>;
-  readonly retryDropCopy?: () => Promise<boolean>;
   readonly sessionLost?: Promise<void>;
 }
 
@@ -23,7 +21,6 @@ export interface BusLifecycle {
   stop(): Promise<void>;
   readonly tradesBus: () => boolean;
   readonly privateBus: () => boolean;
-  readonly dropCopyBus: () => boolean;
 }
 
 const DEFAULT_INITIAL_MS = 1_000;
@@ -43,25 +40,21 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
   let handle: BusLifecycleConnectResult | null = null;
   let tradesUp = false;
   let privateUp = false;
-  let dropCopyUp = false;
 
   function apply(result: BusLifecycleConnectResult | null): void {
     handle = result;
     tradesUp = result?.tradesUp === true;
     privateUp = result?.privateUp === true;
-    dropCopyUp = result?.dropCopyUp === true;
   }
 
-  function patch(partial: Partial<Pick<BusLifecycleConnectResult, 'tradesUp' | 'privateUp' | 'dropCopyUp'>>): void {
+  function patch(partial: Partial<Pick<BusLifecycleConnectResult, 'tradesUp' | 'privateUp'>>): void {
     const base = handle;
     if (!base) return;
     apply({
       close: base.close,
       tradesUp: partial.tradesUp ?? base.tradesUp,
       privateUp: partial.privateUp ?? base.privateUp,
-      dropCopyUp: partial.dropCopyUp ?? base.dropCopyUp === true,
       retryPrivate: base.retryPrivate,
-      retryDropCopy: base.retryDropCopy,
       sessionLost: base.sessionLost,
     });
   }
@@ -114,48 +107,20 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
     }
   }
 
-  async function retryDropCopyHalf(result: BusLifecycleConnectResult, startBackoff: number, watch: HalfRetryWatch): Promise<void> {
-    let backoff = startBackoff;
-    while (!stopped && !watch.gone()) {
-      await pauseForRetry(backoff, watch);
-      if (stopped || watch.gone()) return;
-      try {
-        const up = await result.retryDropCopy!();
-        if (stopped || watch.gone()) return;
-        if (up) {
-          patch({ tradesUp: true, dropCopyUp: true });
-          log.info({ tradesBus: true, dropCopyBus: true }, 'svc-ws: drop-copy bus consumer attached after retry');
-          return;
-        }
-      } catch (err) {
-        if (stopped || watch.gone()) return;
-        log.warn(
-          { err: String(err), backoffMs: backoff },
-          'svc-ws: drop-copy bus still unavailable — trade tape still attached; retrying drop-copy independently of private',
-        );
-      }
-      backoff = Math.min(backoff * 2, maxBackoffMs);
-    }
-  }
-
   function halvesSettled(result: BusLifecycleConnectResult): boolean {
     const privateOk = result.privateUp || result.retryPrivate === undefined;
-    const dropOk = result.dropCopyUp === true || result.retryDropCopy === undefined;
-    return result.tradesUp && privateOk && dropOk;
+    return result.tradesUp && privateOk;
   }
 
   function needsHalfRetry(result: BusLifecycleConnectResult): boolean {
-    if (!result.tradesUp) return false;
-    const needPrivate = result.retryPrivate !== undefined && !result.privateUp;
-    const needDrop = result.retryDropCopy !== undefined && result.dropCopyUp !== true;
-    return needPrivate || needDrop;
+    return result.tradesUp && result.retryPrivate !== undefined && !result.privateUp;
   }
 
   async function afterAttach(result: BusLifecycleConnectResult, backoffReset: { value: number }): Promise<'lost' | 'done'> {
     if (!result.sessionLost) return 'done';
     await result.sessionLost;
     if (stopped) return 'done';
-    log.warn({ tradesBus: false, privateBus: false, dropCopyBus: false }, 'svc-ws: bus session lost — depth still serves; re-attaching');
+    log.warn({ tradesBus: false, privateBus: false }, 'svc-ws: bus session lost — depth still serves; re-attaching');
     await result.close().catch(() => undefined);
     apply(null);
     backoffReset.value = initialBackoffMs;
@@ -174,10 +139,7 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
         }
         apply(result);
         if (halvesSettled(result)) {
-          log.info(
-            { tradesBus: true, privateBus: result.privateUp, dropCopyBus: result.dropCopyUp === true },
-            'svc-ws: bus consumers attached',
-          );
+          log.info({ tradesBus: true, privateBus: result.privateUp }, 'svc-ws: bus consumers attached');
           if ((await afterAttach(result, backoff)) === 'lost' && !stopped) continue;
           return;
         }
@@ -186,15 +148,11 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
             {
               tradesBus: true,
               privateBus: result.privateUp,
-              dropCopyBus: result.dropCopyUp === true,
             },
-            'svc-ws: bus consumers attached (private and/or drop-copy still retrying)',
+            'svc-ws: bus consumers attached (private still retrying)',
           );
           const watch = watchSession(result);
-          const retries = Promise.all([
-            result.retryPrivate && !result.privateUp ? retryPrivateHalf(result, backoff.value, watch) : Promise.resolve(),
-            result.retryDropCopy && result.dropCopyUp !== true ? retryDropCopyHalf(result, backoff.value, watch) : Promise.resolve(),
-          ]);
+          const retries = retryPrivateHalf(result, backoff.value, watch);
           if (watch.gonePromise) {
             const outcome = await Promise.race([retries.then(() => 'halves' as const), watch.gonePromise.then(() => 'lost' as const)]);
             if (outcome === 'lost') {
@@ -209,11 +167,8 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
           if ((await afterAttach(live, backoff)) === 'lost' && !stopped) continue;
           return;
         }
-        if (result.tradesUp || result.privateUp || result.dropCopyUp === true) {
-          log.info(
-            { tradesBus: result.tradesUp, privateBus: result.privateUp, dropCopyBus: result.dropCopyUp === true },
-            'svc-ws: bus consumers attached',
-          );
+        if (result.tradesUp || result.privateUp) {
+          log.info({ tradesBus: result.tradesUp, privateBus: result.privateUp }, 'svc-ws: bus consumers attached');
           if ((await afterAttach(result, backoff)) === 'lost' && !stopped) continue;
           return;
         }
@@ -252,6 +207,5 @@ export function createBusLifecycle(options: BusLifecycleOptions): BusLifecycle {
     },
     tradesBus: () => tradesUp,
     privateBus: () => privateUp,
-    dropCopyBus: () => dropCopyUp,
   };
 }

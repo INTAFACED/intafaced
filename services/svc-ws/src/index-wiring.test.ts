@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const calls = vi.hoisted(() => ({
   authority: [] as unknown[][],
   privateGateway: [] as Record<string, unknown>[],
-  dropCopyGateway: [] as Record<string, unknown>[],
   publicGateway: [] as Record<string, unknown>[],
   mux: [] as Record<string, unknown>[],
   closeBusSession: [] as Record<string, unknown>[],
@@ -54,14 +53,6 @@ vi.mock('./private/gateway.js', async (importOriginal) => ({
   },
 }));
 
-vi.mock('./drop-copy/gateway.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./drop-copy/gateway.js')>()),
-  createDropCopyWebSocketGateway: (input: Record<string, unknown>) => {
-    calls.dropCopyGateway.push(input);
-    return { close: async () => undefined };
-  },
-}));
-
 vi.mock('./ws/gateway.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./ws/gateway.js')>()),
   createWebSocketGateway: (input: Record<string, unknown>) => {
@@ -86,7 +77,6 @@ vi.mock('./bus-lifecycle.js', () => ({
       stop: async () => undefined,
       tradesBus: () => false,
       privateBus: () => false,
-      dropCopyBus: () => false,
     };
   },
 }));
@@ -135,7 +125,6 @@ function reset(): void {
   for (const list of [
     calls.authority,
     calls.privateGateway,
-    calls.dropCopyGateway,
     calls.publicGateway,
     calls.mux,
     calls.closeBusSession,

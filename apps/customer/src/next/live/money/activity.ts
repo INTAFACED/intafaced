@@ -66,11 +66,32 @@ export function rowsOf(
     if (known) known.push(trade);
     else of.set(trade.market, [trade]);
   }
+  for (const list of of.values()) list.sort((a, b) => a.openedAt - b.openedAt);
   const sales = soldOf(moved);
-  const tradeAt = (one: Moved) =>
-    one.market === null
-      ? undefined
-      : (endedByFill.get(one.id) ?? of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id);
+  const tradeAt = (one: Moved): string | undefined => {
+    if (one.market === null) return undefined;
+    const hit = endedByFill.get(one.id);
+    if (hit !== undefined) return hit;
+    const list = of.get(one.market);
+    if (!list || list.length === 0) return undefined;
+    // Binary search for the last trade with openedAt <= one.at, then check enclosing window.
+    let lo = 0;
+    let hi = list.length - 1;
+    let idx = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid]!.openedAt <= one.at) {
+        idx = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    for (let i = idx; i >= 0; i -= 1) {
+      const trade = list[i]!;
+      if (one.at <= trade.closedAt) return trade.id;
+      if (i < idx && trade.closedAt < one.at) break;
+    }
+    return undefined;
+  };
   return moved.map((one) => {
     // what they did beside a copied account is told, with its own fee, and is in none of its sums
     const aside = only !== undefined && !touches(one, only);
@@ -469,9 +490,12 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 // ---------------------------------------------------------------- on paper
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY = 86_400_000;
+const dayOn = (at: Time): string => `${new Date(at).getUTCDate()} ${NAMES[new Date(at).getUTCMonth()]}`;
 /**
  * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
- * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
+ * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them. Of a time long ago the
+ * exchange keeps one record a week: a month that begins or ends days away from the first says so.
  */
 export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
@@ -489,6 +513,9 @@ export function statementsOf({ moments, note }: Past): Statement[] {
     // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
     if (a.t === b.t) continue;
     const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
+    const off = a.t < Date.UTC(year, month) - DAY || (!running && b.t < Date.UTC(year, month + 1) - DAY);
+    const dates = off ? `From ${dayOn(a.t)} to ${dayOn(b.t)}: the exchange recorded nothing nearer to the first of the month.` : null;
+    const words = [dates, note].filter((one) => one !== null).join(' ');
     out.unshift({
       id: `${year}-${String(month + 1).padStart(2, '0')}`,
       name: `${NAMES[month]} ${year}`,
@@ -504,7 +531,7 @@ export function statementsOf({ moments, note }: Past): Statement[] {
       funding,
       fees,
       end: to,
-      ...(note === null ? {} : { note }),
+      ...(words === '' ? {} : { note: words }),
     });
   }
   return out;

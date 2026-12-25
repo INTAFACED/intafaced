@@ -1,7 +1,7 @@
 // World: restart, stack
 import { expect, test } from './journey.mjs';
 import { randomUUID } from 'node:crypto';
-import { MINUTE, closedMinute, utcMinuteOf } from './clock.mjs';
+import { SECOND, closedSecond, utcSecondOf } from './clock.mjs';
 import {
   choose,
   consolePropose,
@@ -20,8 +20,8 @@ import {
 } from './recon-controls.mjs';
 
 // J-ops-console-07, the runs at a past instant (OPS-reconciliation-01 and -02): #4, and #5's evidence of our own records then
-// and now. Each waits for real minutes to pass and needs nothing another step made, so they run in a file of their own, with
-// their own founder sign-in, beside the steps that follow one control from draft to retired (J-ops-console-07.pw.mjs).
+// and now. Each waits for whole past seconds to close and needs nothing another step made, so they run in a file of their own,
+// with their own founder sign-in, beside the steps that follow one control from draft to retired (J-ops-console-07.pw.mjs).
 
 const tag = randomUUID().slice(0, 8);
 const { founders, pages, define, twoFounderRun, lifecycle } = createReconDesk(tag);
@@ -54,15 +54,15 @@ async function serviceRun(controlId, asOf, margin) {
 }
 
 /**
- * Waits until the minute now falls in has closed, and returns its end: a whole past instant the run desk can type, after
+ * Waits until the second now falls in has closed, and returns its end: a whole past instant the run desk can type, after
  * everything done so far and before anything done next.
  */
-async function nextMinute(page) {
-  return new Date((await closedMinute(page, new Date())) + MINUTE);
+async function nextSecond(page) {
+  return new Date((await closedSecond(page, new Date())) + SECOND);
 }
 
-/** An instant as the desk's "At a past instant" field takes it (minutes, UTC). */
-const minuteText = (instant) => utcMinuteOf(instant);
+/** An instant as the desk's "At a past instant" field takes it (seconds, UTC). */
+const secondText = (instant) => utcSecondOf(instant);
 
 test('J-ops-console-07 #4 a past run reads our records at the instant minus the margin against the venue and partner reports for that instant; not reported is never a match; blank margin, typed 0 and a future instant', async ({
   browser,
@@ -116,16 +116,19 @@ test('J-ops-console-07 #4 a past run reads our records at the instant minus the 
   expect(zero).toContain(`balances read at ${past.toISOString()} (margin 0 s)`);
 
   // The ledger's own TEST records with a TEST venue and a TEST partner, each also written in that party's own report
-  // (`seed-own-record`: the reporter's line first, then our record through its real recipe). The venue's lands a
-  // minute before the partner's, so one past instant falls between them. Every expected figure and as-of below is
-  // read directly from the TEST venue's and TEST partner's loopback records (`venueRecord`), never through our app.
+  // (`seed-own-record`: the reporter's line first, then our record through its real recipe). The venue's lands before the
+  // partner's across a closed second boundary, so one past instant falls between them. Every expected figure and as-of
+  // below is read directly from the TEST venue's and TEST partner's loopback records (`venueRecord`), never through our app.
   const venue = `ltv-${tag}`;
   const partner = `ltp-${tag}`;
   await seedOwnRecord('venue', venue, 'USDT', '5', `ops07v-${tag}`);
-  const between = await nextMinute(a);
+  const between = await nextSecond(a);
   await seedOwnRecord('partner', partner, 'USDT', '3', `ops07p-${tag}`);
-  const after = await nextMinute(a);
-  const readAt = new Date(after.getTime() - 60_000).toISOString();
+  const after = await nextSecond(a);
+  const marginSeconds = Math.round((after.getTime() - between.getTime()) / SECOND);
+  expect(marginSeconds > 0, '`after` must fall strictly after `between` so the margin shifts read_at back').toBe(true);
+  const readAt = new Date(after.getTime() - marginSeconds * SECOND).toISOString();
+  expect(readAt).toBe(between.toISOString());
 
   const venueAtBetween = await ownReportRecord('venue', venue, between.toISOString());
   const partnerAtBetween = await ownReportRecord('partner', partner, between.toISOString());
@@ -153,7 +156,7 @@ test('J-ops-console-07 #4 a past run reads our records at the instant minus the 
 
   // Between the two: the venue had reported, the partner had not. The partner's side reads "not reported" and the run is
   // UNSET, never a match; the venue's side carries its own report's as-of against our records as of the instant.
-  const early = await twoFounderRun(reportsId, { instant: minuteText(between), margin: '0' });
+  const early = await twoFounderRun(reportsId, { instant: secondText(between), margin: '0' });
   expect(early).toMatch(/Run [0-9a-f-]{36}: UNSET\./);
   expect(early).toContain(`As of ${between.toISOString()}; balances read at ${between.toISOString()} (margin 0 s).`);
   expect(early).toContain(`Sources: ledger as of ${between.toISOString()};`);
@@ -165,16 +168,16 @@ test('J-ops-console-07 #4 a past run reads our records at the instant minus the 
   expect(early).toContain(`Partner ${partner} report: not reported for this instant, never a match.`);
   expect(early).not.toMatch(/: PASS\./);
 
-  // After both, with a margin of 60 s: our records as of the instant minus the margin, and each report for that same
-  // read instant with its own as-of. The partner's line is after the read instant, so it still reads "not reported".
-  const margined = await twoFounderRun(reportsId, { instant: minuteText(after), margin: '60' });
-  expect(margined).toContain(`As of ${after.toISOString()}; balances read at ${readAt} (margin 60 s).`);
+  // After both, with a margin reaching back to `between`: our records as of the instant minus the margin, and each report
+  // for that same read instant with its own as-of. The partner's line is after the read instant, so it still reads "not reported".
+  const margined = await twoFounderRun(reportsId, { instant: secondText(after), margin: String(marginSeconds) });
+  expect(margined).toContain(`As of ${after.toISOString()}; balances read at ${readAt} (margin ${marginSeconds} s).`);
   expect(margined).toContain(`Sources: ledger as of ${readAt};`);
   expect(margined).toContain(`Venue ${venue} report: as of ${venueAtBetween.asOf}.`);
   expect(margined).toContain(`Partner ${partner} report: not reported for this instant, never a match.`);
 
   // With a margin of 0 both had reported: each side compared with its own report, and the sums agree. PASS.
-  const both = await twoFounderRun(reportsId, { instant: minuteText(after), margin: '0' });
+  const both = await twoFounderRun(reportsId, { instant: secondText(after), margin: '0' });
   expect(both).toMatch(/Run [0-9a-f-]{36}: PASS\./);
   expect(both).toContain(`balances read at ${after.toISOString()} (margin 0 s).`);
   expect(both).toContain(`Venue ${venue} report: as of ${venueAtAfter.asOf}.`);
@@ -203,8 +206,8 @@ test('J-ops-console-07 #5 the evidence is the ledger’s: two assets of our own 
   const venue = `ltv5-${tag}`;
   await seedOwnRecord('venue', venue, 'USDT', '2.5', `ops07e1-${tag}`);
   await seedOwnRecord('venue', venue, 'USDC', '1', `ops07e2-${tag}`);
-  // The past instant is the next whole minute after the USDT and first USDC records, and before the second USDC one.
-  const instant = await nextMinute(a);
+  // The past instant is the next whole second after the USDT and first USDC records, and before the second USDC one.
+  const instant = await nextSecond(a);
   await seedOwnRecord('venue', venue, 'USDC', '2', `ops07e3-${tag}`);
   const reportAtPast = await ownReportRecord('venue', venue, instant.toISOString());
   const reportNow = await ownReportRecord('venue', venue, new Date().toISOString());
@@ -228,7 +231,7 @@ test('J-ops-console-07 #5 the evidence is the ledger’s: two assets of our own 
   try {
     // At the past instant (margin 0) the ledger and TEST venue held the USDT record and the first USDC record, not yet
     // the second: both assets are compared from decimal figures, and USDC is its balance then, not now.
-    const past = await twoFounderRun(ownId, { instant: minuteText(instant), margin: '0' });
+    const past = await twoFounderRun(ownId, { instant: secondText(instant), margin: '0' });
     expect(past).toMatch(/Run [0-9a-f-]{36}: PASS\./);
     expect(past).toContain(`balances read at ${instant.toISOString()} (margin 0 s)`);
     expect(past).toContain('2 records compared');

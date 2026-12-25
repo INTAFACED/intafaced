@@ -220,8 +220,8 @@ export interface Position {
   /** Its stop fired and still has a part to go. Then nobody may say "no stop" either: `base/fired.ts` has the words. */
   fired?: Fired;
   guards?: readonly Guard[];
-  /** `unknown`: the guards couldn't be read. Then nobody may say "no stop". */
-  guardsRead?: 'known' | 'old' | 'unknown';
+  /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
+  guardsRead: 'known' | 'old' | 'unknown';
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
   taken?: Dec;
@@ -337,6 +337,8 @@ export interface Trade {
   side: Side;
   /** The largest it was. */
   size: Dec;
+  /** Sum of all increases to the position, present only when it exceeds the peak size. */
+  traded?: Dec;
   entry: Dec;
   exit: Dec;
   openedAt: Time;

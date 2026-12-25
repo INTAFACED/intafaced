@@ -392,9 +392,13 @@ export class Command {
       for (const r of this.s.rows) this.changed.set(r.id, now);
       return;
     }
+    // Run `find` once and reuse its rows by id so live ticks avoid O(rows * deeds) rebuilds via `again`.
+    const foundGroups = find(this.seen, text);
+    const byId = new Map<string, Row>();
+    for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
     const turned = (was: Row): Row => {
-      const r = again(this.seen, was, text);
+      const r = byId.get(was.id) ?? again(this.seen, was, text);
       if (!r) {
         if (was.gone) return was;
         same = false;
@@ -408,7 +412,7 @@ export class Command {
       return r;
     };
     const kept: Group[] = groups.map((g) => ({ title: g.title, rows: g.rows.map(turned) }));
-    const late = find(this.seen, text).flatMap((g) => {
+    const late = foundGroups.flatMap((g) => {
       const fresh = g.rows.filter((r) => !names.has(r.id) && r.thing.is !== 'more' && !/^(market|place):/.test(r.id));
       return fresh.length ? [{ title: g.title, rows: fresh }] : [];
     });

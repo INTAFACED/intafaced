@@ -134,11 +134,19 @@ const lost = (answer: ApiResult<View>): boolean =>
   !answer.ok &&
   (answer.reason === 'unreachable' || answer.reason === 'uncertain' || (answer.reason === 'error' && (answer.status ?? 0) >= 500));
 
-function madeOf({ reading, copy }: View): Copied | null {
+function madeOf({ reading, copy, chart }: View): Copied | null {
   if (!copy) return null;
   const { positions: trades, orders, coins, copiedAt, past } = copy;
   const of = reading?.id === copy.reading ? reading : null;
-  return { ...sourceOf(copy, of), copied: Date.parse(copiedAt), trades, orders, coins, past: past && pastOf(past) };
+  return {
+    ...sourceOf(copy, of),
+    ...(copy.address === null && chart ? { chart: historyOf({ found: { ...copy, history: chart }, others: [] }) } : {}),
+    copied: Date.parse(copiedAt),
+    trades,
+    orders,
+    coins,
+    past: past && pastOf(past),
+  };
 }
 
 /** `pressed`: the last press on this page. Without one, a reading that failed on an earlier visit is no news any more. */

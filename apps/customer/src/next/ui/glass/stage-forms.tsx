@@ -1,5 +1,6 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
 import { openPart } from '../../base/cover.ts';
+import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
@@ -1029,9 +1030,11 @@ function One({
       {part ? <Say warn>{`Now ${openPart(part, p.size, a?.symbol ?? id, many)} has no stop. This one is for all of it.`}</Say> : null}
       {stops && !p.stop ? (
         <Say>
-          {p.read !== 'known'
-            ? 'Its stop can’t be read right now, so it may have one already.'
-            : `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`}
+          {p.fired
+            ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
+            : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`
+              : 'Its stop can’t be read right now, so it may have one already.'}
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>

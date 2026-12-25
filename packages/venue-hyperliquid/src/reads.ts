@@ -236,7 +236,7 @@ export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
 }
 
 function venueLiquidationPx(px: Json | undefined): LiquidationPrice {
-  if (typeof px === 'string') return { known: true, value: parseAmount(px) };
+  if (typeof px === 'string') return { known: true, value: amt(px, 'liquidationPx') };
   return px === null ? { known: false, none: true } : { known: false };
 }
 
@@ -1334,13 +1334,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const totalFee = amt(f.fee, 'fill fee');
       const builderFee = f.builderFee !== undefined ? amt(f.builderFee, 'fill builderFee') : ZERO;
       const dir = typeof f.dir === 'string' ? f.dir : '';
-      const perp = m?.kind === 'perpetual';
+      const perp = m !== undefined ? m.kind === 'perpetual' : isUnlistedPerpFill(coin, dir);
       list.push({
         fillId,
         tid: String(int(f.tid, 'tid')),
         venueClientOrderId: typeof f.cloid === 'string' ? f.cloid.toLowerCase() : null,
         ...(typeof f.oid === 'number' ? { venueOrderId: String(f.oid) } : {}),
-        symbol: m?.symbol ?? coin,
+        symbol: m?.symbol ?? (perp ? `${coin}-PERP` : coin),
         side: f.side === 'B' ? 'buy' : 'sell',
         price: amt(f.px, 'fill px'),
         amount: amt(f.sz, 'fill sz'),
@@ -1425,7 +1425,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
             : 'short';
       list.push({
         liquidationId,
-        symbol: m?.symbol ?? coin,
+        symbol: perpSymbolOf(m, coin),
         side,
         state: 'done',
         parts: sorted.map((f) => ({
@@ -1479,7 +1479,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const szi = amt(delta.szi, 'funding szi');
       list.push({
         paymentId,
-        symbol: m?.symbol ?? coin,
+        symbol: perpSymbolOf(m, coin),
         side: compare(szi, ZERO) < 0 ? 'short' : 'long',
         size: abs(szi),
         markPrice: null,
@@ -2321,6 +2321,27 @@ function withTraded(order: UserVenueOrder, { size, price }: Traded): UserVenueOr
 
 function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
+}
+
+/**
+ * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
+ * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
+ * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
+ * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
+ */
+const NON_PERP_COIN = /^[@#+]|\//;
+const SPOT_FILL_DIRS: ReadonlySet<string> = new Set(['Buy', 'Sell', 'Spot Dust Conversion']);
+
+function isPerpCoin(coin: string): boolean {
+  return coin !== '' && !NON_PERP_COIN.test(coin);
+}
+
+function isUnlistedPerpFill(coin: string, dir: string): boolean {
+  return isPerpCoin(coin) && dir !== '' && !SPOT_FILL_DIRS.has(dir);
+}
+
+function perpSymbolOf(m: HlMarket | undefined, coin: string): string {
+  return m?.symbol ?? (isPerpCoin(coin) ? `${coin}-PERP` : coin);
 }
 
 /** The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */

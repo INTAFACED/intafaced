@@ -161,6 +161,7 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
       market,
       side: open.side,
       size: str(open.peak),
+      ...(part.amount > open.peak ? { traded: str(part.amount) } : {}),
       entry: str(part.price),
       exit: str(whole.price),
       openedAt: first.at,

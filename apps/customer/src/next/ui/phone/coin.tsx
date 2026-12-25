@@ -41,6 +41,7 @@ const GROUP: Record<string, string> = {
 };
 
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
@@ -50,7 +51,14 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     [more, turn] = useState(false),
     open = useOpens(),
     plug = usePlug(),
-    row = useKnown(plug.daily?.board)?.rows[a?.id ?? id];
+    rowId = a?.id ?? id;
+  usePart(plug.daily?.board ?? NO_BOARD, (b) => {
+    const r = b.rows[rowId];
+    return r
+      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
+      : '';
+  });
+  const row = known(plug.daily?.board?.read())?.rows[rowId];
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x

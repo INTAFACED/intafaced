@@ -217,7 +217,7 @@ describe('what a finished trade earned', () => {
       ] as never,
       [],
     );
-    expect(long).toMatchObject({ side: 'long', size: '2', entry: '101', exit: '114' });
+    expect(long).toMatchObject({ side: 'long', size: '2', traded: '3', entry: '101', exit: '114' });
     // Scales past initial size after a partial close: buy 1, sell 0.5, buy 2 (peak 2.5), sell 2.5.
     const [grown] = tradesOf(
       [
@@ -228,7 +228,7 @@ describe('what a finished trade earned', () => {
       ] as never,
       [],
     );
-    expect(grown?.size).toBe('2.5');
+    expect(grown).toMatchObject({ size: '2.5', traded: '3' });
     // Short: sell 2, buy 1, sell 1, buy 2 -> peak is 2 (not 3).
     const [short] = tradesOf(
       [
@@ -239,7 +239,11 @@ describe('what a finished trade earned', () => {
       ] as never,
       [],
     );
-    expect(short).toMatchObject({ side: 'short', size: '2', entry: '99', exit: '86' });
+    expect(short).toMatchObject({ side: 'short', size: '2', traded: '3', entry: '99', exit: '86' });
+    // Ordinary trade without a partial-close-then-readd omits traded (equals peak size).
+    const [simple] = tradesOf([step('13:00', 'buy', '2', '100', '0', '0'), step('13:10', 'sell', '2', '110', '2', '20')] as never, []);
+    expect(simple?.size).toBe('2');
+    expect(simple).not.toHaveProperty('traded');
   });
   // Catches: non-dollar fees (such as HYPE) subtracted directly from USDC trade results instead of marking the trade untold.
   it('treats a trade with a non-zero non-dollar fee as untold, while keeping dollar-denominated and zero fees', () => {

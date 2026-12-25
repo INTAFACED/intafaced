@@ -53,6 +53,7 @@ import {
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { BOX_WEIGHT_BUDGET } from './budget.js';
+import { amt } from './wire-json.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -2118,6 +2119,62 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
+  // Catches: wire figures with more than 18 fractional digits throwing MoneyError and failing fills/positions reads; types accept any string and existing fixtures have at most 6 decimals.
+  it('wire amounts with more than 18 decimal places are cut toward zero instead of throwing; non-decimals still throw', async () => {
+    expect(amt('0.12345678901234567899', 'positive')).toBe(a('0.123456789012345678'));
+    expect(amt('-42.12345678901234567899', 'negative')).toBe(a('-42.123456789012345678'));
+    expect(amt('-0.0000000000000000009', 'tiny negative')).toBe(ZERO);
+    for (const bad of ['NaN', '1e-5', '', '123.', '.5', '+1', '1.2.3', '100000000000000000000']) {
+      expect(() => amt(bad, 'bad'), bad).toThrow();
+    }
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [
+      {
+        coin: 'ETH',
+        px: '2100.12345678901234567899',
+        sz: '0.5',
+        side: 'A',
+        time: NOW,
+        dir: 'Close Long',
+        startPosition: '0.50000000000000000099',
+        closedPnl: '12.12345678901234567899',
+        oid: 3,
+        crossed: true,
+        fee: '0.0000000000000000009',
+        tid: 9010,
+        feeToken: 'USDC',
+      },
+    ];
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100' },
+      withdrawable: '100',
+      time: NOW,
+      assetPositions: [
+        {
+          position: {
+            coin: 'ETH',
+            szi: '0.5',
+            entryPx: '2000',
+            positionValue: '1050',
+            unrealizedPnl: '50',
+            marginUsed: '100',
+            liquidationPx: '1850.12345678901234567899',
+            leverage: { type: 'cross', value: 10 },
+          },
+        },
+      ],
+    });
+    const [fill] = (await venueWith(fake).fills(account, new Date(NOW))).value;
+    expect([fill!.price, fill!.venueFee, fill!.realisedPnl, fill!.positionBefore]).toEqual([
+      a('2100.123456789012345678'),
+      ZERO,
+      a('12.123456789012345678'),
+      a('0.5'),
+    ]);
+    const [pos] = (await venueWith(fake).positions(account)).value;
+    expect(pos!.liquidationPrice).toEqual({ known: true, value: a('1850.123456789012345678') });
+  });
+
   it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
     const fake = fakeVenue();
     const fill = (over: Record<string, unknown>) => ({
@@ -3201,6 +3258,75 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     ]);
     const open = (await venue.openOrders(account)).value;
     expect(open.map((o) => [o.symbol, o.price])).toEqual([['xyz:TSLA-PERP', a('300')]]);
+  });
+
+  // Catches: historical fills on delisted perps or 0-OI HIP-3 perps losing realisedPnl, positionBefore, and -PERP symbols when marketOfCoin returns undefined; types allow null/undefined and existing fill tests only use listed markets.
+  it('fills, funding and liquidations on delisted or zero-OI perpetuals keep realisedPnl, positionBefore and -PERP symbols while unlisted spot/prediction fills stay non-perp', async () => {
+    const { fake, venue } = hip3Venue();
+    const row = (over: Record<string, unknown>) => ({
+      px: '100',
+      sz: '1',
+      side: 'A',
+      time: NOW,
+      oid: 10,
+      crossed: true,
+      fee: '0.05',
+      feeToken: 'USDC',
+      closedPnl: '0',
+      startPosition: '0',
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      // Delisted main-DEX perp: open then close + liquidation
+      row({ coin: 'OLDPERP', side: 'B', time: NOW + 1, tid: 1, dir: 'Open Long', startPosition: '0', closedPnl: '0' }),
+      row({ coin: 'OLDPERP', side: 'A', time: NOW + 2, tid: 2, dir: 'Close Long', startPosition: '2', closedPnl: '12.5' }),
+      // 0-OI HIP-3 perp (filtered out by core.ts openInterest === 0): close short
+      row({ coin: 'xyz:SKHX', side: 'B', time: NOW + 3, tid: 3, dir: 'Close Short', startPosition: '-1.5', closedPnl: '-4.25' }),
+      // Delisted HIP-3 perp (filtered out by core.ts isDelisted): settlement + liquidation
+      row({
+        coin: 'xyz:URANIUM',
+        side: 'A',
+        time: NOW + 4,
+        tid: 4,
+        oid: 44,
+        dir: 'Settlement',
+        startPosition: '0.5',
+        closedPnl: '3.75',
+        liquidation: { liquidatedUser: OWNER, markPx: '85', method: 'market' },
+      }),
+      // Unlisted spot, prediction, and dust conversion fills must NOT be treated as perpetuals
+      row({ coin: '@999', side: 'B', time: NOW + 5, tid: 5, dir: 'Buy', startPosition: '0', closedPnl: '0' }),
+      row({ coin: 'FOO/USDC', side: 'A', time: NOW + 6, tid: 6, dir: 'Sell', startPosition: '1', closedPnl: '1' }),
+      row({ coin: '#14881', side: 'A', time: NOW + 7, tid: 7, dir: 'Settlement', startPosition: '10', closedPnl: '5' }),
+      row({ coin: 'DUST', side: 'A', time: NOW + 8, tid: 8, dir: 'Spot Dust Conversion', startPosition: '0.001', closedPnl: '0' }),
+    ];
+    fake.info.userFunding = () => [
+      {
+        time: NOW + 1,
+        hash: `0x${'0'.repeat(64)}`,
+        delta: { type: 'funding', coin: 'OLDPERP', usdc: '-0.2', szi: '2', fundingRate: '0.0001' },
+      },
+      {
+        time: NOW + 2,
+        hash: `0x${'0'.repeat(64)}`,
+        delta: { type: 'funding', coin: 'xyz:SKHX', usdc: '0.35', szi: '-1.5', fundingRate: '0.0001' },
+      },
+    ];
+    const fills = (await venue.fills(account, new Date(NOW))).value;
+    expect(fills.map((f) => [f.symbol, f.realisedPnl, f.positionBefore])).toEqual([
+      ['OLDPERP-PERP', null, ZERO],
+      ['OLDPERP-PERP', a('12.5'), a('2')],
+      ['xyz:SKHX-PERP', a('-4.25'), a('-1.5')],
+      ['xyz:URANIUM-PERP', a('3.75'), a('0.5')],
+      ['@999', null, undefined],
+      ['FOO/USDC', null, undefined],
+      ['#14881', null, undefined],
+      ['DUST', null, undefined],
+    ]);
+    const funding = (await venue.fundingPayments(account, new Date(NOW))).value;
+    expect(funding.map((p) => p.symbol)).toEqual(['OLDPERP-PERP', 'xyz:SKHX-PERP']);
+    const liquidations = (await venue.liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol])).toEqual([['44', 'xyz:URANIUM-PERP']]);
   });
 
   const USDC_TOKEN = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054';

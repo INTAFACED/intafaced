@@ -122,167 +122,15 @@ export const SHARED_POT_ACTIVITY_KINDS = [
   'card_unfrozen',
 ] as const;
 
-export const STATEMENT_REPORTS = ['statement', 'ledger', 'trades', 'balances'] as const;
-
-export const lineTotalOutput = z.object({
-  asset: z.string(),
-  net: z.string().regex(/^-?\d+(\.\d{1,18})?$/),
-  lines: z.number().int().nonnegative(),
-});
-
-export const statementOutput = z.object({
-  format: z.enum(['csv', 'pdf']),
-  filename: z.string(),
-  contentType: z.string(),
-  bodyBase64: z.string(),
-  sha256: z.string(),
-  signature: z.string(),
-  rowCount: z.number().int().nonnegative(),
-  totals: z.array(lineTotalOutput).optional(),
-  generatedAt: z.string().datetime(),
-  proof: z.object({
-    holderUserId: z.string().guid(),
-    from: z.string(),
-    to: z.string(),
-    assetId: assetIdSchema.nullable(),
-    spaceId: z.string().nullable(),
-    report: z.enum(['statement', 'ledger', 'trades']),
-    rowCount: z.number().int().nonnegative(),
-    generatedAt: z.string().datetime(),
-    sha256: z.string(),
-  }),
-});
-
-export const requestInput = z
-  .object({
-    from: z.string().datetime({ offset: true }),
-    to: z.string().datetime({ offset: true }),
-    assetId: assetIdSchema.min(1).max(16).optional(),
-    spaceId: z.string().guid().optional(),
-    format: z.enum(['csv', 'pdf']),
-    report: z.enum(STATEMENT_REPORTS).optional(),
-  })
-  .strict();
-
 export const REGISTRY_ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
 
 export const ASSET_ACTIONS = ['deposit', 'withdraw', 'trade', 'transfer'] as const;
 
 export const ASSET_STATES = ['active', 'halted', 'retired'] as const;
 
-export const signedAmountString = z.string().regex(/^-?\d+(\.\d{1,18})?$/);
-
-export const ALLOCATION_CLASSES = ['fiat', 'stablecoin', 'crypto', 'commodity', 'earn', 'unclassified'] as const;
-
-export const ALLOCATION_TYPES = ['available', 'locked'] as const;
-
-export const allocationOutput = z.object({
-  totalValueUsd: signedAmountString,
-  classes: z.array(
-    z.object({
-      class: z.enum(ALLOCATION_CLASSES),
-      valueUsd: signedAmountString,
-      share: signedAmountString,
-      assets: z.array(z.object({ asset: z.string(), valueUsd: signedAmountString, share: signedAmountString })),
-    }),
-  ),
-  classesRefused: z.literal('bank.asset_registry_unavailable').nullable(),
-  types: z.array(z.object({ type: z.enum(ALLOCATION_TYPES), valueUsd: signedAmountString, share: signedAmountString })),
-  unpriced: z.array(z.object({ asset: z.string(), amount: z.string(), reason: z.enum(['no_market', 'no_price_yet']) })),
-  asOf: z.number().int(),
-});
-
-export const balanceEntriesOutput = z.object({
-  assetId: assetIdSchema,
-  entries: z.array(
-    z.object({
-      entryId: z.string().nullable(),
-      txId: z.string(),
-      accountId: z.string(),
-      reason: z.string(),
-      direction: z.enum(['debit', 'credit']),
-      amount: signedAmountString,
-      postedAt: z.string(),
-      state: z.literal('completed'),
-      fee: z
-        .string()
-        .regex(/^\d+(\.\d{1,18})?$/)
-        .nullable(),
-    }),
-  ),
-  nextCursor: z.string().nullable(),
-  sumCheck: z.object({ ok: z.literal(true), entriesSum: signedAmountString, balance: signedAmountString, entryCount: z.number().int() }),
-});
-
-export const usd2String = z.string().regex(/^-?\d+\.\d{2}$/);
-
-export const portfolioSummaryOutput = z.object({
-  totalUsd: usd2String.nullable(),
-  change24hUsd: usd2String.nullable(),
-  cashUsd: usd2String.nullable(),
-  cryptoUsd: usd2String.nullable(),
-  priced: z.array(
-    z.object({
-      asset: z.string(),
-      amount: z.string(),
-      priceUsd: z.string(),
-      valueUsd: z.string(),
-      change24hUsd: signedAmountString.nullable(),
-      pair: z.string().nullable(),
-    }),
-  ),
-  unpriced: z.array(z.object({ asset: z.string(), amount: z.string(), reason: z.enum(['no_market', 'no_price_yet']) })),
-  asOf: z.number().int(),
-  windowStart: z.number().int().nullable(),
-  btc: z
-    .object({
-      total: z.string().nullable(),
-      priceUsd: z.string().nullable(),
-      reason: z.enum(['no_price_published', 'nothing_priced']).nullable(),
-    })
-    .optional(),
-});
-
-export const balanceBreakdownOutput = z.object({
-  assets: z.array(
-    z.object({
-      assetId: assetIdSchema,
-      total: signedAmountString,
-      available: signedAmountString,
-      locked: z.array(
-        z.object({
-          kind: z.string(),
-          amount: signedAmountString,
-          claims: z.array(z.object({ purpose: z.string(), amount: signedAmountString })),
-        }),
-      ),
-    }),
-  ),
-});
-
 export const spaceOutput = bankSpaceSchema;
 
 export const potStateOutput = spaceOutput.pick({ id: true, goalTarget: true, lockedUntil: true, unlocksAt: true, unlockRequestedAt: true });
-
-export const SORTER_MAX_LEGS = 10;
-
-export const sorterView = z.object({
-  id: z.string(),
-  assetId: assetIdSchema,
-  status: z.enum(['active', 'cancelled']),
-  legs: z.array(z.object({ spaceId: z.string(), shareBp: z.number().int() })),
-  createdAt: z.string(),
-  cancelledAt: z.string().nullable(),
-});
-
-export const businessAccountOutput = z.object({
-  id: z.string(),
-  name: z.string(),
-  assetId: assetIdSchema,
-  spendThreshold: amountString,
-  status: z.enum(['active', 'closed']),
-  createdAt: z.string(),
-});
 
 export const cardOutput = z.object({
   id: z.string(),
@@ -363,31 +211,8 @@ export const quote = z.object({
   simulated: z.literal(true),
 });
 
-export const ACCOUNT_DETAIL_REQUEST_STATES = ['pending_user', 'requirements_fulfilled', 'done'] as const;
-
-export const detailSet = z.object({
-  id: z.string(),
-  accountNumber: z.string().nullable(),
-  sortCode: z.string().nullable(),
-  routingNumber: z.string().nullable(),
-  bsb: z.string().nullable(),
-  iban: z.string().nullable(),
-  bic: z.string().nullable(),
-  partnerBank: z.string(),
-  restrictions: z.array(z.string()),
-});
-
-export const currencyDetails = z.object({
-  currency: z.string(),
-  state: z.enum(['unavailable', ...ACCOUNT_DETAIL_REQUEST_STATES]),
-  blocker: z.literal('rail.bank').nullable(),
-  sets: z.array(detailSet),
-});
-
 export const asset = z.string().regex(/^[A-Z0-9]{2,16}$/);
 
 export const wallet = z.string().regex(/^0x[0-9a-f]{40}$/, 'a lower-case EVM address');
 
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
-
-export const plainWords = z.string().refine((value) => ![...value].some((c) => c < ' '), 'text has a control character');

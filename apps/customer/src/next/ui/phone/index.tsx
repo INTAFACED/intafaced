@@ -342,7 +342,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
               <Dock
                 plug={plug}
                 open={open}
-                under={live.length > 0}
+                under={under}
+                covered={live.length > 0 || asks}
                 here={hereOf(live.at(-1)?.page, plug)}
                 room={room}
                 visit={visit}

@@ -21,7 +21,6 @@ export const CRITICAL = [
       app('features/session/'),
       app('features/public/(way-in|[^/]*(auth|sign-?(in|up)|second-?step|device-?approval|password|mfa))'),
       app('features/account/[^/]*(auth|passkey|sign-?in|session|step-?up|mfa)'),
-      app('app/(way-in|SignInPanel|SessionNotice)'),
       service('svc-identity', 'affiliates|agents|membership|ops|orgs|preferences|profile|rank|waitlist'),
       app('shared/(device-(session|signing)-key|passkey|step-up)'),
       'services/svc-edge/src/',
@@ -81,14 +80,13 @@ export const CRITICAL = [
   {
     // Every room of it can prepare or send an order, and none of the walks above opens it. What it shares with them is in their rows.
     flow: 'the new front',
-    paths: [app('next/'), app('app/(front|next-door)\\.ts$'), 'apps/customer/tests/real-app/next-front\\.mjs$'],
+    paths: [app('next/'), app('app/'), 'apps/customer/tests/real-app/next-front\\.mjs$'],
     journeys: [NEXT],
   },
   {
     flow: 'what I hold',
     paths: [
       money('(holdings|screen/([^/]*(balance|portfolio|holding|where|total|standing|held|partner-read|set-?aside|money-?(room|part))))'),
-      app('features/home/screen/(balance|home-portfolio|PortfolioWorkspace)'),
       'packages/money-math/src/',
       'services/svc-ws/src/(?!(public|depth|drop-copy|test-support)/|depth)',
       contracts('(bank-portfolio|ledger-holdings|protocol-portfolio)'),
@@ -109,7 +107,7 @@ export const CRITICAL = [
       '\\.github/(workflows/real-app-journeys\\.yml$|actions/)',
       'packages/(config|db|events|service-kit)/src/',
       'crates/service-kit/',
-      app('(main\\.tsx|app/App\\.tsx|shared/api\\.ts|data/fetchers\\.ts)$'),
+      app('(main\\.tsx|shared/api\\.ts)$'),
     ],
     journeys: [NEXT],
   },

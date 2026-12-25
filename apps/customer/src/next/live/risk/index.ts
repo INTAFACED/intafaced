@@ -4,7 +4,7 @@ import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, positions, readFills, risked, whose } from '../account';
 import type { After } from '../act';
-import { markets, quotes } from '../market';
+import { markets, quote } from '../market';
 import { has, lingering, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { supposed } from './suppose';
@@ -28,7 +28,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     const waiting = valueOf(get(holds));
     const all = valueOf(get(markets));
     const rows = valueOf(get(positions)) ?? [];
-    const now = valueOf(get(quotes));
+    const fundingByMarket = new Map(rows.map((row) => [row.market, valueOf(get(quote(row.market)))?.funding ?? null]));
     const made = readFills(get);
     return {
       account: own,
@@ -45,7 +45,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
         return one ? one.closed : 'We do not know whether this market is open.';
       },
       silent: (market) => waiting === null || waiting.some((one) => one.market === market),
-      funding: (market) => now?.[market]?.funding ?? null,
+      funding: (market) => fundingByMarket.get(market) ?? valueOf(quote(market).read())?.funding ?? null,
       now: Date.now(),
     };
   };

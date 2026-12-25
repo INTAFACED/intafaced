@@ -2,14 +2,14 @@
   "_generated": "pnpm --filter @intafaced/svc-protocol contracts:build — do not edit by hand",
   "contractName": "MockERC20",
   "sourceName": "test/MockERC20.sol",
-  "suite": "vaults",
+  "suite": "lending",
   "solcVersion": "0.8.28",
   "evmVersion": "paris",
   "optimizer": {
     "enabled": true,
     "runs": 200
   },
-  "sourceHash": "0xf41d38cb45c9b0b61c4aba38a02a276f3821cef946a621d4bbe932fab06ab358",
+  "sourceHash": "0x0d90146f8bba8073827294d2ae133c8862626ea05aaec86ccb35c3b2dbdad43b",
   "abi": [
     {
       "inputs": [

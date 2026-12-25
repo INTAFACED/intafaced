@@ -3,9 +3,9 @@ import { add, dec, str, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance } from '../../../features/trade/venue-api';
-import type { Quote, Known, MarketId } from '../../plug';
+import type { Known } from '../../plug';
 import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
-import { quotes } from '../market';
+import { quote } from '../market';
 import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
 import type { Around } from './dangers';
@@ -61,7 +61,7 @@ const heldBook = perKey((market) =>
 );
 
 const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';
-const quotesOf = (one: Known<Readonly<Record<MarketId, Quote>>>) => (one.is === 'known' || one.is === 'old' ? one.value : {});
+const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
 /**
  * What an account that shares its money is worth. The balance beside it holds the open results at some exchanges and not at others, so it
@@ -90,16 +90,17 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
   const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
-  const index = quotesOf(get(quotes));
+  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
+  const indexByMarket = new Map(open.map((one) => [one.symbol, valueOf(get(quote(one.symbol)))?.index ?? null]));
   return {
     now,
     at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
-    positions: positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO),
+    positions: open,
     orders: orders.value,
     placedAt: new Map((orNull(dated) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)])),
     markets: orNull(listed) ?? [],
     pricedAt: has(listed) && !listed.late ? listed.at : null,
-    index: (market) => index[market]?.index ?? null,
+    index: (market) => indexByMarket.get(market) ?? valueOf(quote(market).read())?.index ?? null,
     book: (market) => {
       const one = books.get(market);
       if (!one || !has(one)) return null;

@@ -170,12 +170,16 @@ export function countedOf(plug: Plug): Counted {
   const gaps = held(plug.money?.gaps.read()) ?? [];
   return is.includes('unknown') || gaps.some((one) => one.id === 'trading') ? 'unread' : 'all';
 }
-export function ifAll(plug: Plug, n: Now, move: number): If {
+/** Use the exchange's exact figures for the account, before converting to pixels for the line. */
+export function projectAll(plug: Plug, n: Now, move: number) {
   const opening = n.orders.flatMap(({ market }) => {
     const mark = n.positions.has(market) ? null : n.quotes[market]?.mark;
     return mark ? [{ market, mark }] : [];
   });
-  const x = ifMoved(plug.whatIf, [...n.positions.values()], n.lying, move.toFixed(12), opening);
+  return ifMoved(plug.whatIf, [...n.positions.values()], n.lying, move.toFixed(12), opening);
+}
+export function ifAll(plug: Plug, n: Now, move: number): If {
+  const x = projectAll(plug, n, move);
   const trades = toPixel(x.trades ?? '0');
   return {
     move,

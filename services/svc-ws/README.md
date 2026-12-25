@@ -28,13 +28,13 @@ Ledger: none; `@intafaced/ledger-client` only for its `/money` subpath. A write-
 
 ## Configuration
 
-Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_WATER_BYTES` 1048576, `WS_MAX_LAG_TICKS` 20, `WS_MAX_CONNECTIONS` 5000, `WS_PRIVATE_MAX_CONNECTIONS_PER_USER` 16, `WS_TRADE_RECENT_LIMIT` 50, `WS_DROP_COPY_RECENT_LIMIT` 50. Never invent these. `WS_TRADES_DURABLE` is unique per replica; `WS_TRUST_PROXY` must list the proxy's exact IPs.
+Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_WATER_BYTES` 1048576, `WS_MAX_LAG_TICKS` 20, `WS_MAX_CONNECTIONS` 5000, `WS_PRIVATE_MAX_CONNECTIONS_PER_USER` 16, `WS_TRADE_RECENT_LIMIT` 50. Never invent these. `WS_TRADES_DURABLE` is unique per replica; `WS_TRUST_PROXY` must list the proxy's exact IPs.
 
-## Private stream and drop-copy
+## Private stream
 
 - Need `JWT_ACCESS_SECRET`, `IDENTITY_URL`, `IDENTITY_OWNERSHIP_SECRET`; there is no order book of our own, so the orders and fills channels answer `orders.engine_unavailable`, never a blank blotter.
 - An unknown catalog status is `unknown`, never `ack`; positions frames only from `positionUpdated`.
-- Drop-copy: an empty session is `RECOVERY_REQUIRED`; `replayDurable: false` stays honest; not exactly-once evidence. Replay rings and `dropCopySeq` are process-local; a restart loses them.
+- Drop-copy left the code until its turn and waits in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
 
 ## Not built
 

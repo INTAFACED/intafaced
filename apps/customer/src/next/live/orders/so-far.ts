@@ -30,7 +30,7 @@ interface Deal {
   readonly amount: Amount;
   readonly venueFee: Amount;
   readonly builderFee: Amount;
-  readonly pricedFee: boolean;
+  readonly feeAsset: string;
   readonly filledAt: Date;
   readonly positionBefore: Amount;
   readonly made: Amount | null;
@@ -56,7 +56,7 @@ function dealOf(one: VenueFill): Deal | null {
     amount,
     venueFee,
     builderFee,
-    pricedFee: dollarFee(one, add(venueFee, builderFee)),
+    feeAsset: one.feeAsset,
     filledAt: new Date(one.filledAt),
     positionBefore,
     made: dec(one.realisedPnl),
@@ -109,15 +109,15 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
         const after = one.side === 'buy' ? add(before, one.amount) : sub(before, one.amount);
         const fee = add(one.venueFee, one.builderFee);
         held = after;
+        if (!dollarFee(one, fee)) {
+          open = null;
+          continue;
+        }
         if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
-          if (!one.pricedFee) {
-            open = null;
-            continue;
-          }
           // One fill can end a trade and begin the next: its fee is shared by size.
           const share = up(fee * bare(after), one.amount);
           open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
-        } else if (after === ZERO || !one.pricedFee) open = null;
+        } else if (after === ZERO) open = null;
         else if (open && bare(after) > bare(before)) {
           open.fees += fee;
           open.carried += fee;

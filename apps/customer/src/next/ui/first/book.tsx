@@ -1,5 +1,5 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
 import { against, byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -18,6 +18,7 @@ import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
+import { Scenario, question, useQuestion } from './scenario.tsx';
 
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
@@ -38,8 +39,11 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   }, [live, stamp, plug]);
   const found = state?.at === 'read' || (state?.at === 'copied' && !live) ? state.found : null;
   const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
+  const line = useContext(HouseIs).times?.line;
+  const move = useQuestion(line);
+  const source = first.active ? (read ?? (live ? plug : null)) : plug;
+  if (move !== null && line && source) return <Scenario plug={source} move={move} back={() => line.now()} />;
   if (!first.active) return children;
-  const source = read ?? (live ? plug : null);
   if (!source)
     return (
       <div className="ft-first">
@@ -76,6 +80,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
   const stage = first.visitor ? 'visitor' : made && !snapshot ? made.copied : 'read';
   const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
+  useLayoutEffect(() => () => preview(null), []);
   const move = scenario?.stage === stage ? scenario.value : null;
   const change = (value: number | null) => preview(value === null ? null : { stage, value });
   const [all, together] = useState(false);
@@ -434,7 +439,7 @@ function Keep() {
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 
 /** Keep the projection in the same place even if the exchange never sends a history. */
-function Exposure({ phone }: { phone: boolean }) {
+function Exposure({ phone, note }: { phone: boolean; note: string }) {
   const { account, ranked } = useReading()!;
   const plug = usePlug();
   const sides = (['long', 'short'] as const).map((side) => {
@@ -467,7 +472,7 @@ function Exposure({ phone }: { phone: boolean }) {
           </div>
         ))}
         <div className="ft-caption">
-          <span>No history yet</span>
+          <span>{note}</span>
           <span>{cash(add(...sides.map((s) => s.value)))}</span>
           <span>{cash(account?.marginUsed)}</span>
           <span className={tone(account?.openProfit)}>{cash(account?.openProfit, true)}</span>
@@ -491,7 +496,7 @@ function Exposure({ phone }: { phone: boolean }) {
           {result !== null ? <span className={tone(result)}>{cash(result, true)}</span> : null}
         </div>
       ))}
-      <div className="ft-caption">No history yet</div>
+      <div className="ft-caption">{note}</div>
     </div>
   );
 }
@@ -514,11 +519,16 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
     if (found?.history || !info?.address || info.address !== previous?.address) keep(found);
   }, [found, info?.address, previous?.address]);
   const saved = useKnown(made?.address ? original.copy?.history : undefined);
-  const history = found?.history ?? (info?.address && info.address === previous?.address ? previous.history : null) ?? saved;
+  const history = found?.history ?? made?.chart ?? (info?.address && info.address === previous?.address ? previous.history : null) ?? saved;
+  const note = history
+    ? 'No history yet'
+    : reading.first.waits || (found && tick - found.at < AGO_MS)
+      ? 'Reading history…'
+      : 'History unavailable';
   const read = history && history.points.length >= 2 ? history : null;
   // A new practice account can initially have just one point. Never replace the read with a shorter line
   // or with the previous practice account's values while the copy is being confirmed.
-  const live = !snapshot && made?.address ? original.worth('ALL', 'everything') : undefined;
+  const live = !snapshot && made && (made.address || (!read && !found)) ? original.worth('ALL', 'everything') : undefined;
   const own = useKnown(live);
   const current = live?.read();
   const record =
@@ -531,7 +541,12 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
       (own.length >= read.points.length &&
         own[0]!.t <= read.points[0]!.t &&
         own[own.length - 1]!.t >= read.points[read.points.length - 1]!.t))
-      ? { points: own, words: 'What your account here is worth. Deposits and withdrawals affect this line.' }
+      ? {
+          points: own,
+          words: borrowed
+            ? 'Since this copy was made. Earlier history unavailable.'
+            : 'What your account here is worth. Deposits and withdrawals affect this line.',
+        }
       : read;
   const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
   const knownLine = points.length && points.every((p) => p !== null);
@@ -589,17 +604,13 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 {every ? 'Move ' + symbol + ' only' : 'Move all prices'}
               </button>
             ) : null}
-            {project ? (
-              <b>
-                {every ? 'Every price' : symbol} {mark(move ?? 0)}
-              </b>
-            ) : null}
+            {project ? <b>{every ? question((move ?? 0) / 100) : symbol + ' ' + mark(move ?? 0)}</b> : null}
           </div>
         )}
       </header>
       {knownLine || record ? (
         <div className="ft-plot">
-          {record ? <Past history={record} /> : <Exposure phone={phone} />}
+          {record ? <Past history={record} /> : <Exposure phone={phone} note={note} />}
           {knownLine ? (
             <div className="ft-forecast">
               <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>

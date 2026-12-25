@@ -31,9 +31,6 @@ describe('every function with an address input in the compiled contracts is clas
       "moves only the order owner's tokens under that owner's own EIP-712 signature and permits: the output goes to the signed owner and the fee to the caller who paid the gas; the caller's own assets never move",
     'IsolatedLendingMarket.liquidate(address,uint256)':
       'seized collateral is paid to msg.sender (the account); the borrower argument only picks whom to liquidate',
-    'MerchantAccept.pay(address,uint256,bytes32)':
-      'payout recipients are constructor-fixed (merchant, feeRecipient); amount is uncapped, which is the ERC20 spend-cap follow-up',
-    'MerchantAccept.rescue(address,uint256)': 'merchant-only and pays the merchant',
     'MockERC20.mint(address,uint256)': 'test token faucet; not a deployed protocol surface',
     'MockERC20Dec.mint(address,uint256)': 'test token faucet; not a deployed protocol surface',
     'TestToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
@@ -60,8 +57,6 @@ describe('every function with an address input in the compiled contracts is clas
       "sends the post-quantum account's own HyperEVM USDC (held by that account, not by the calling account) only to one of its waited addresses, within the day's limit, only under one of its two post-quantum keys' signature, which no session key holds",
     'PoolFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
     'LiquidityFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
-    'RwaRegistry.register(address,bytes32)': 'registry entry keyed by msg.sender as issuer; moves no asset',
-    'RwaRegistry.unlist(address)': 'issuer-only registry entry; moves no asset',
     'ScopedPaymaster.setAllowlisted(address,bool)': 'operator-gated paymaster policy; moves no funds',
     'ScopedPaymaster.validatePaymasterUserOp((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes),bytes32,uint256)':
       'EntryPoint-only; reserves the paymaster float and does not pay the userOp sender',
@@ -76,10 +71,6 @@ describe('every function with an address input in the compiled contracts is clas
       'owner-only; unreachable by a session (self-target is forbidden)',
     'SmartAccount.validateUserOp((address,uint256,bytes,bytes,bytes32,uint256,bytes32,bytes,bytes),bytes32,uint256)':
       'EntryPoint-only; unreachable by a session (self-target is forbidden)',
-    'SovereignNft.mint(address)': 'mints a NEW token; no asset of the account moves',
-    'UserElectedRecovery.executeRecovery(address)':
-      'permissionless: lands only a new owner that the threshold of guardians already backs after the delay; the caller adds nothing and no asset moves',
-    'StealthAnnouncer.announce(uint256,address,bytes,bytes)': 'emits an event; moves nothing',
   };
 
   const functions = readdirSync(outDir)

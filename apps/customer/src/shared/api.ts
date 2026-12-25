@@ -7,6 +7,7 @@ import {
 } from '@intafaced/contracts/procedure';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { gatherer } from './together';
+import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
   errorEnvelopeSchema,
@@ -112,11 +113,20 @@ export function createApiClient(
   } = {},
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const credentials = options.credentials ?? 'same-origin';
   const together = gatherer((url, token) =>
     fetcher(url, {
       headers: { authorization: `Bearer ${token}` },
-      credentials: options.credentials ?? 'same-origin',
+      credentials,
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+    }),
+  );
+  const batcher = trpcBatcher((url, token, signal) =>
+    fetcher(url, {
+      method: 'GET',
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      credentials,
+      signal,
     }),
   );
   /** A second try that went nowhere leaves the first one as it was: without an answer. */
@@ -160,7 +170,11 @@ export function createApiClient(
     try {
       const kept =
         method === 'GET'
-          ? (takePrimed(primedKey(url, token, options.credentials ?? 'same-origin')) ?? together(url, token, requestOptions.signal))
+          ? (takePrimed(primedKey(url, token, credentials)) ??
+            together(url, token, requestOptions.signal) ??
+            (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
+              ? batcher(url, token, credentials, controller.signal)
+              : undefined))
           : undefined;
       const response =
         (kept && (await untilAborted(kept, controller.signal))) ??

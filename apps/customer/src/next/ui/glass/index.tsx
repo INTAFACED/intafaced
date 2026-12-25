@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
+import { cmp } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
@@ -148,7 +149,13 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   const [tuner, tune] = useTuner();
   useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
-  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
+  usePart(plug.holdings, (h) =>
+    h
+      .filter((x) => !x.aside && !x.onItsWay && cmp(x.amount, '0') > 0)
+      .map((x) => x.asset)
+      .sort()
+      .join(),
+  );
   const some = sharesOf(plug).length > 2;
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
@@ -169,7 +176,13 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <span className="brand">
                 <Mark />
               </span>
-              <Palette plug={plug} cmd={cmd} go={(p) => open('home', 0, '', p)} />
+              <Palette
+                plug={plug}
+                cmd={cmd}
+                go={(p) => open('home', 0, '', p)}
+                home={room === 'home' && !under && !trail.length && !asks}
+                reviewing={trail.some((p) => p.k === 'sure' || p.k === 'suresell' || p.k === 'suremoney')}
+              />
               <Who plug={plug} leave={leave} out={out} account={plug.person ? () => visit('account') : null} />
             </header>
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">

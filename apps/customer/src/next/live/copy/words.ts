@@ -113,7 +113,13 @@ export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof 
 /** External: Hyperliquid draws an account's whole life with points two weeks apart at most, and its last month, week and day closer. */
 const JOINED_MS = 15 * 86_400_000;
 /** What it was worth before it was read. The exchange counts vaults and staking in, and nothing of the person's other accounts. */
-export function historyOf({ found, others }: Pick<Reading, 'found' | 'others'>): Found['history'] {
+export function historyOf({
+  found,
+  others,
+}: {
+  found: Pick<NonNullable<Reading['found']>, 'address' | 'elsewhere' | 'history'> | null;
+  others: Reading['others'];
+}): Found['history'] {
   if (!found?.history) return null;
   const inside = !found.address || (found.elsewhere !== null && sign(found.elsewhere) !== 0) ? ' Includes vaults and staking.' : '';
   const outside = others.length > 0 ? ' Excludes other accounts.' : '';
