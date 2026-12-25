@@ -64,7 +64,7 @@ export function askReview<R extends object>(
   until = 0,
 ): () => void {
   let on = true,
-    t: ReturnType<typeof setTimeout>,
+    t: ReturnType<typeof setTimeout> | undefined,
     drop = (): void => undefined;
   /** What is missing is given right here, and then the same is asked again at once: whoever just agreed doesn't wait for the next look. */
   const give = async (words: string, next: NonNullable<Refused['next']>): Promise<void> => {
@@ -79,7 +79,8 @@ export function askReview<R extends object>(
     else heard.not(words, next && { ...next, start: () => give(words, next) });
     t = setTimeout(heard.again, tries ? SOON_MS : AGAIN_MS);
   };
-  t = setTimeout(() => {
+  const start = (): void => {
+    if (!on) return;
     ask().then(
       (x) => {
         if ('refused' in x) not(x.words, x.next, x.again);
@@ -87,7 +88,9 @@ export function askReview<R extends object>(
       },
       () => not('No answer. Try again.', undefined, true),
     );
-  }, wait);
+  };
+  if (wait > 0) t = setTimeout(start, wait);
+  else queueMicrotask(start);
   return () => {
     on = false;
     clearTimeout(t);

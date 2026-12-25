@@ -90,7 +90,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     if (still) return;
     return askReview(
       () => ask(draft),
-      90,
+      0,
       {
         got(x) {
           refuse(null);

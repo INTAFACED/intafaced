@@ -521,12 +521,12 @@ const plug: Plug = {
     if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
     if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
-    lasting.shown(draft);
     return opensFirst(orders.preview(draft));
   },
   marginFor: orders.marginFor,
   topUp: topUps.of,
   lasts: lasting.lasts,
+  warmLasts: lasting.shown,
   usualStop,
   reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
