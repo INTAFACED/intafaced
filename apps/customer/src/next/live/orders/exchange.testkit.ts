@@ -441,7 +441,12 @@ export function exchange() {
         initialMarginBps: null,
         maintenanceMarginBps: null,
         ...(margins.has(one.symbol)
-          ? { marginTiers: { known: true, value: [{ maintenanceRate: '0.01', maintenanceDeduction: '0' }] } }
+          ? {
+              marginTiers: {
+                known: true,
+                value: [{ fromNotional: '0', maxLeverageBps: 500_000, maintenanceRate: '0.01', maintenanceDeduction: '0' }],
+              },
+            }
           : {}),
       })),
     ),

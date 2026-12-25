@@ -50,6 +50,7 @@ function planOf(draft: Draft, held: Held | null): WaitPlan | Refused {
         ...(draft.kind === 'limit' && draft.price ? { price: draft.price } : {}),
         ...(target === 'none' ? {} : { target }),
       };
+      if (size.in === 'risk' && size.atReach) return only('Choose a size for a waiting order.');
       if (size.in === 'risk') return stop === 'none' ? only('A size from a risk needs a stop.') : { ...order, risk: size.amount, stop };
       if (size.in === 'free') return only('Say the size in dollars, in coins or as a risk.');
       return { ...order, ...(stop === 'none' ? {} : { stop }), ...(size.in === 'quote' ? { value: size.amount } : { size: size.amount }) };

@@ -1,3 +1,5 @@
+import { lossStop, NO_RANGE } from '../../../base/loss.ts';
+import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
 import { useMargins } from '../margins';
@@ -112,8 +114,9 @@ export function usePlan(m: Market) {
   const [options] = useTicketOptions();
   const [side, sideTo] = useState<Side>(pos?.side ?? 'long'),
     [kind, kinds] = useState<'market' | 'limit'>(options.kind);
+  const preference = useLossUnit(p, 'desk', m.kind === 'perp');
   const [size, sizeTo] = useState<string | null>(null),
-    [unit, unitTo] = useState<Size['in'] | 'percent'>('quote');
+    [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(null);
   const picked = useMargins(m.id);
   const [limit, limitTo] = useState<Dec | null>(null);
   const [stop, stopTo] = useState<Dec | null>(null),
@@ -132,12 +135,20 @@ export function usePlan(m: Market) {
     [count, counts] = useState<number>(RUNGS.first),
     /** Where its untouched ends stand: worked out when it is asked for, and forgotten with it. */
     [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null);
+  const unit = pickedUnit ?? (preference.preferred === 'loss' && (laddered || when != null) ? 'quote' : preference.preferred);
+  const byLoss = unit === 'loss';
+  const leaveLoss = () => {
+    if (!byLoss) return;
+    unitTo('quote');
+    sizeTo('');
+  };
   const ladderTo = (on: boolean) => {
     ladders(on);
     fromTo(null);
     toTo(null);
     bandTo(null);
     counts(RUNGS.first);
+    if (on) leaveLoss();
     // All of its orders wait: a way to fill that it doesn't have never stands beside it.
     if (on && lasts !== 'maker only') lastsFor('rests');
   };
@@ -151,7 +162,10 @@ export function usePlan(m: Market) {
   };
   const waitFor = (at: string | null) => {
     triggers(at);
-    if (at != null) ladderTo(false);
+    if (at != null) {
+      ladderTo(false);
+      leaveLoss();
+    }
   };
   const takeOver = useEffectEvent(() => {
     if (events.limit?.market === m.id) {
@@ -171,7 +185,7 @@ export function usePlan(m: Market) {
     kindTo(options.kind);
     ladderTo(false);
     sizeTo(null);
-    unitTo('quote');
+    unitTo(null);
     limitTo(null);
     stopTo(null);
     targetTo(null);
@@ -190,9 +204,11 @@ export function usePlan(m: Market) {
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
+    // A late first-trade answer must never reinterpret an amount already being edited.
+    if (preference.enabled) unitTo(unit);
     if (raw.endsWith('%') && valid(raw.slice(0, -1))) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
-      if (unit === 'risk' && !reduce) {
+      if ((unit === 'risk' || byLoss) && !reduce) {
         if (a) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
         return;
       }
@@ -240,13 +256,16 @@ export function usePlan(m: Market) {
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
   const protect =
-    protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all));
+    byLoss ||
+    (protected0 ??
+      (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
-  const stopValue =
-    stop ??
-    // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
-    (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
-    (reference && valid(reference) ? stopPrice(m, reference, side) : '');
+  const stopValue = byLoss
+    ? (stop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
+    : (stop ??
+      // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
+      (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
+      (reference && valid(reference) ? stopPrice(m, reference, side) : ''));
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
@@ -298,6 +317,7 @@ export function usePlan(m: Market) {
     }
     if (!a) return;
     if (unit === 'percent') {
+      unitTo('percent');
       sizeTo(times(s, '100'));
       return;
     }
@@ -338,11 +358,11 @@ export function usePlan(m: Market) {
       toTo(null);
       bandTo(null);
       counts(RUNGS.first);
-      unitTo('quote');
+      unitTo(preference.enabled ? null : 'quote');
       protectTo(null);
       processed.current = d;
     }
-  }, [events.accepted, m.id, m.kind, options.kind]);
+  }, [events.accepted, m.id, m.kind, options.kind, preference.enabled]);
   const timed = kind === 'limit' && !selected && when == null && lasts === 'time';
   function stepProblem(label: string, v: string | undefined | null) {
     if (!v || !valid(v)) return null;
@@ -365,7 +385,9 @@ export function usePlan(m: Market) {
             : !selected && when != null && !valid(when)
               ? 'Enter a trigger price'
               : !selected && protect && !valid(stopValue)
-                ? 'Enter a stop price'
+                ? byLoss && stop === null
+                  ? NO_RANGE
+                  : 'Enter a stop price'
                 : !selected && targetValue && !valid(targetValue)
                   ? 'Enter a target price'
                   : timed && !(until > Date.now())
@@ -383,8 +405,11 @@ export function usePlan(m: Market) {
                             (targetEnabled ? stepProblem('Target', targetValue) : null))
                           : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
-  const requested: Size =
-    unit === 'percent' ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') } : { in: unit, amount: sizeValue };
+  const requested: Size = byLoss
+    ? { in: 'risk', amount: sizeValue, atReach: true }
+    : unit === 'percent'
+      ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') }
+      : { in: unit, amount: sizeValue };
   const margin = { leverage: lev, ...(m.kind === 'perp' && mode ? { marginMode: mode } : {}) };
   const opens = (size: Size): Draft => ({
     ...order,
@@ -395,7 +420,7 @@ export function usePlan(m: Market) {
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
     stop: protect ? stopValue : 'none',
     target: targetValue || 'none',
-    ...(protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
+    ...(!byLoss && protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
   const asks = (size: Size): Draft =>
     ladder
@@ -443,7 +468,7 @@ export function usePlan(m: Market) {
   }, [p, warmKey]);
   const wrong = preview?.problems.find((i) => i.weight === 'stops'),
     issue = blocked ?? invalid ?? wrong?.words,
-    fits = blocked || invalid ? undefined : wrong?.fits;
+    fits = blocked || invalid || byLoss ? undefined : wrong?.fits;
   const warning = preview?.problems.find((i) => i.weight === 'warns')?.words;
   // The last permission can arrive between two prices. While the preview stops the ticket, recheck it on that answer too.
   useFeed(wrong && !blocked ? (p.previewChanges ?? NOT_YET) : NOT_YET);
@@ -466,6 +491,12 @@ export function usePlan(m: Market) {
     kindTo,
     unit,
     unitTo,
+    offerLoss: preference.enabled && !ladder && when == null,
+    chooseUnit: (next: typeof unit) => {
+      unitTo(next);
+      if (next !== 'free') preference.remember(next);
+      if (next === 'loss' && !protect) stopTo(null);
+    },
     lev,
     /** The margin the next order uses, as it stands on the screen. Null: neither read nor picked. */
     mode,

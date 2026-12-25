@@ -3,12 +3,25 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { LOSS_QUESTION, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type FocusEvent,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
@@ -145,26 +158,24 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
   );
 }
 /** What the amount means: what the trade is worth, or what it may lose. */
-const By = ({ on, turn }: { on: 'worth' | 'risk'; turn(to: 'worth' | 'risk'): void }): JSX.Element => (
+type Basis = 'worth' | 'risk' | 'loss';
+const By = ({ on, turn, offer }: { on: Basis; turn(to: Basis): void; offer: boolean }): JSX.Element => (
   <span className="f-by">
-    {(
-      [
-        ['worth', 'Worth'],
-        ['risk', 'Can lose'],
-      ] as const
-    ).map(([k, w]) => (
-      <button
-        key={k}
-        type="button"
-        aria-pressed={on === k}
-        onClick={(e) => {
-          e.preventDefault();
-          turn(k);
-        }}
-      >
-        {w}
-      </button>
-    ))}
+    {([['worth', 'Worth'], ['risk', offer ? 'Risk' : 'Can lose'], ...(offer ? [['loss', 'Can lose'] as const] : [])] as const).map(
+      ([k, w]) => (
+        <button
+          key={k}
+          type="button"
+          aria-pressed={on === k}
+          onClick={(e) => {
+            e.preventDefault();
+            turn(k);
+          }}
+        >
+          {w}
+        </button>
+      ),
+    )}
   </span>
 );
 /** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
@@ -472,7 +483,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     positions = useKnown(plug.positions),
     bills = useKnown(plug.bills),
     hasBills = bills?.some((b) => !b.locked) ?? false,
-    mark = known(useLive(plug.quote(market)))?.mark,
+    quote = useLive(plug.quote(market)),
+    mark = known(quote)?.mark,
     marks = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills ? plug.money?.places : undefined);
@@ -480,7 +492,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const most = m?.maxLeverage || 1,
     up = side === 'long',
     [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
-    [by, count] = useState<'worth' | 'risk'>(page.risk === undefined ? 'worth' : 'risk');
+    preference = useLossUnit(plug, 'phone', m?.kind === 'perp'),
+    [chosen, count] = useState<Basis | null>(
+      page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
+    ),
+    by = chosen ?? (preference.preferred === 'loss' || preference.preferred === 'risk' ? preference.preferred : 'worth');
   const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
     [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
@@ -495,7 +511,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     ),
     less = !!against,
     lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
-    byRisk = by === 'risk' && !against;
+    byLoss = by === 'loss' && !against,
+    byRisk = (by === 'risk' || byLoss) && !against;
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
     if (less) count('worth');
@@ -516,7 +533,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
-    stopAt: Dec | 'none' | null = less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? offer) : good(stop),
+    automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
+    stopAt: Dec | 'none' | null =
+      less || stop === 'none' ? 'none' : stop === null ? (byLoss ? automatic : (same?.stop?.trigger ?? offer)) : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
       ? null
@@ -531,11 +550,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     return edge && (below ? cmp(p, edge) > 0 : cmp(p, edge) < 0) ? edge : p;
   };
   // As a share of what they trade with. Nothing typed and nothing picked is the first of them, as it was where they came from.
-  const part_ = byRisk ? (share ?? (text === '' ? FIRST_RISK : null)) : null,
+  const part_ = byRisk ? (share ?? (!byLoss && text === '' ? FIRST_RISK : null)) : null,
     risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null;
   const size: Size | null = byRisk
     ? risk
-      ? { in: 'risk', amount: risk }
+      ? { in: 'risk', amount: risk, ...(byLoss ? { atReach: true } : {}) }
       : null
     : amount
       ? { in: 'quote', amount }
@@ -544,7 +563,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         : null;
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
   const draft: Draft | null =
-    blocked || (kind === 'at' && !limit)
+    blocked || (kind === 'at' && !limit) || (byLoss && (!preference.enabled || stopAt === 'none'))
       ? null
       : less
         ? part
@@ -573,7 +592,15 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
-      blocked ?? (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
+      blocked ??
+      (byLoss && stop === null && !automatic ? NO_RANGE : null) ??
+      (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
+  const lossLine =
+    byLoss && v?.size && stopAt ? (
+      <>
+        {many(v.size, 8)} {m?.base} · Stop {priced(m, stopAt)}
+      </>
+    ) : null;
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
@@ -600,14 +627,15 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
     often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
-    turnTo = (to: 'worth' | 'risk'): void => {
+    turnTo = (to: Basis): void => {
       if (to === by) return;
       tick(4);
       count(to);
+      preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
       set('');
       // What it may lose is counted to its stop, so there has to be one.
-      if (to === 'risk' && stop === 'none') put(null);
+      if (to !== 'worth' && stop === 'none') put(null);
     };
   return (
     <>
@@ -632,13 +660,16 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           market={market}
         />
         <Amount
-          label={byRisk ? 'Loss at the stop' : 'Worth'}
+          label={byLoss ? LOSS_QUESTION : byRisk ? 'Loss at the stop' : 'Worth'}
           unit="$"
           text={text}
-          set={set}
+          set={(value) => {
+            if (preference.enabled) count(by);
+            set(value);
+          }}
           share={part_ ?? share}
           pick={pick}
-          {...(against ? {} : { tabs: <By on={by} turn={turnTo} /> })}
+          {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} /> })}
           {...(byRisk ? { shares: RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
           {...(against
             ? {
@@ -822,6 +853,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 className="f-cut"
                 onClick={() => {
                   tick(4);
+                  if (byLoss && stopAt) put(stopAt);
                   count('worth');
                   pick(null);
                   set(impactNotice.safeQuote!);
@@ -839,10 +871,12 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
-        note={stuck ? <span className="warn">{stuck}</span> : <>You can use {cash(account?.free)}</>}
+        note={stuck ? <span className="warn">{stuck}</span> : byLoss ? (lossLine ?? LOSS_QUESTION) : <>You can use {cash(account?.free)}</>}
         answer={
           stuck ? (
             stuck
+          ) : lossLine ? (
+            lossLine
           ) : !v ? null : less ? (
             v.earns ? (
               <>
