@@ -54,10 +54,20 @@ export interface Moving {
   readonly still: (now: Facts) => Refusal | null;
 }
 
+/** One order of a ladder: which one it is, and what the review called it ("buy 0.01 BTC at 49,500"). It leaves only once every one before it was taken. */
+export interface RungOf {
+  readonly index: number;
+  readonly of: number;
+  readonly name: string;
+}
+/** What an order of a ladder is called wherever it is told what became of it. */
+export const rungName = ({ index, of, name }: RungOf): string => `Order ${index} of ${of} (${name})`;
+
 /** What sending does, one step after another. Each may leave the browser once, and each gets an answer of its own. */
 export type Step = {
   readonly words: string;
   readonly moves?: Moving;
+  readonly rung?: RungOf;
   /** What is true when it doesn't go out: it was refused, or something before it was. */
   readonly without?: string;
 } & (
@@ -69,7 +79,7 @@ export type Step = {
       readonly replaces?: { readonly id: string; readonly filled: string };
       /** Goes only when nothing is open in this market any more. */
       readonly onceFlat?: true;
-      /** Goes only when the exchange itself says that the market stands like this: a step before it has set it. */
+      /** The exchange must confirm this setting after a change and before each order of a ladder. */
       readonly onceSet?: Standing;
     }
   | {
@@ -131,7 +141,8 @@ export interface Plan {
 }
 
 type Standing = NonNullable<Facts['leverage']>;
-export const sameSetting = (a: Standing, b: Standing): boolean => a.leverageBps === b.leverageBps && a.marginMode === b.marginMode;
+export const sameSetting = (a: Standing | null, b: Standing | null): boolean =>
+  a?.leverageBps === b?.leverageBps && a?.marginMode === b?.marginMode;
 
 let counter = 0;
 export const newDraft = () => draftId(Date.now(), counter++);
@@ -149,12 +160,11 @@ export const CHANGED: Refusal = {
   refused: 'next.account_changed',
   words: 'Your account has changed since your review. Nothing was sent. Review it again.',
 };
-/** The market has to stand as it was reviewed. Where a step `sets` it before the order it only has to be read: the order then waits for that. */
-export function settingMoved(then: Standing | null, now: Standing | null, sets = false): Refusal | null {
-  if (!then) return null;
-  if (!now)
+/** Check the starting setting even when a later step will change it. The position can move before the market read catches up. */
+export function settingMoved(then: Facts, now: Facts, sets = false): Refusal | null {
+  if (!now.leverage && (then.leverage || sets))
     return { refused: 'next.leverage_unread', words: "The leverage can't be read right now. Nothing was sent. Try again in a moment." };
-  return sets || sameSetting(then, now) ? null : CHANGED;
+  return sameSetting(then.leverage, now.leverage) && sameSetting(positionIn(then), positionIn(now)) ? null : CHANGED;
 }
 
 /**
@@ -238,6 +248,36 @@ const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['
 export const leftovers = (f: Pick<Facts, 'orders' | 'market'>): VenueOrder[] =>
   f.orders.filter((o) => o.symbol === f.market.symbol && o.reduceOnly && !o.waitsForEntry && (!o.trigger || o.trigger.state === 'waiting'));
 
+/** What goes before an order that opens something: what an old trade left behind here is cancelled, and the leverage is set. */
+export function goesFirst(
+  draft: Parameters<typeof leverageFor>[0],
+  f: Facts,
+): { steps: Step[]; wanted: ReturnType<typeof leverageFor> } | Refusal {
+  const coin = coinOf(f.market.symbol);
+  const steps: Step[] = [];
+  const old = positionIn(f) ? [] : leftovers(f);
+  const oldIds = namesOf(old);
+  if (oldIds.length < old.length)
+    return {
+      refused: 'next.exit_not_ours',
+      words: `An old stop still rests in ${coin} and wasn't set here. Cancel it where you set it, or it would sit on this trade.`,
+    };
+  if (old.length > 0)
+    steps.push(
+      cancelStep(
+        f,
+        oldIds,
+        old.every(isExit)
+          ? `The old ${old.length === 1 ? 'stop or target' : 'stops and targets'} in ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`
+          : `${old.length === 1 ? 'An old order that only closes' : `${old.length} old orders that only close`} ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`,
+        true,
+      ),
+    );
+  const wanted = leverageFor(draft, f);
+  if (wanted.changes && wanted.leverage) steps.push(leverageStep(f, wanted.leverage));
+  return { steps, wanted };
+}
+
 export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth: Depth | null): Planned {
   const { problems, order, preview } = judgeOpen(draft, f, depth);
   if (!order) return { ok: false, refusal: first(problems)! };
@@ -269,27 +309,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
-  const steps: Step[] = [];
-  const old = positionIn(f) ? [] : leftovers(f);
-  const oldIds = namesOf(old);
-  if (oldIds.length < old.length)
-    return no(
-      'next.exit_not_ours',
-      `An old stop still rests in ${coin} and wasn't set here. Cancel it where you set it, or it would sit on this trade.`,
-    );
-  if (old.length > 0)
-    steps.push(
-      cancelStep(
-        f,
-        oldIds,
-        old.every(isExit)
-          ? `The old ${old.length === 1 ? 'stop or target' : 'stops and targets'} in ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`
-          : `${old.length === 1 ? 'An old order that only closes' : `${old.length} old orders that only close`} ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`,
-        true,
-      ),
-    );
-  const wanted = leverageFor(draft, f);
-  if (wanted.changes && wanted.leverage) steps.push(leverageStep(f, wanted.leverage));
+  const sooner = goesFirst(draft, f);
+  if ('refused' in sooner) return { ok: false, refusal: sooner };
+  const { steps, wanted } = sooner;
   const before = steps.map((step) => step.words);
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
@@ -338,7 +360,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
-        const set = settingMoved(wanted.leverage, now.leverage, wanted.changes);
+        const set = settingMoved(f, now, wanted.changes);
         if (set) return set;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);

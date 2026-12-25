@@ -123,25 +123,30 @@ const TYPES = [
 
 function door(status: unknown, told: Promise<void> = Promise.resolve()) {
   const asked: string[] = [];
+  const settings: (string | null)[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
       if (path === '/venue/status') return told.then(() => Response.json(status));
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
+      if (path === '/venue/leverage') {
+        settings.push(new URL(String(input), 'http://app.test').searchParams.get('fresh'));
+        return Response.json({ venueId: 'hyperliquid-testnet', value: null, asOf: new Date(0).toISOString() });
+      }
       if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
       return Response.json({ venueId: 'hyperliquid-testnet', value: [], asOf: new Date(0).toISOString() });
     },
   });
-  return { api, asked };
+  return { api, asked, settings };
 }
 
-function testNetwork() {
+function testNetwork(answers = VENUE) {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const fetchMock = vi.fn(async (url: string, init: { body: string }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
     sent.push({ url, body });
-    return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
+    return new Response(JSON.stringify(answers[String(body.type)] ?? null), { status: 200 });
   });
   vi.stubGlobal('fetch', fetchMock);
   return sent;
@@ -166,6 +171,40 @@ describe("the desk's own-wallet reads", () => {
       expect(plain.asked).toEqual(['/venue/balances', '/venue/fills']);
     }
     expect(sent).toEqual([]);
+  });
+
+  // Catches: a confirmation losing its request for a new reading on a venue read through the service.
+  it('asks the service for a fresh setting only at confirmation', async () => {
+    const { api, settings } = door(STATUS);
+    const venue = venueApi(api);
+    for (const fresh of [false, true, false]) {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      expect(answer.ok).toBe(true);
+    }
+    expect(settings).toEqual([null, '1', null]);
+  });
+
+  // Catches: an order relying on a setting another device changed while the review was open.
+  it('reads the leverage again before sending while ordinary looks keep sharing the answer', async () => {
+    const replies = {
+      ...VENUE,
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      activeAssetData: { leverage: { type: 'cross', value: 5 } },
+    };
+    const requests = testNetwork(replies);
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const setting = async (fresh = false) => {
+      const answer = await venue.leverage(OWNER, 'BTC-PERP', undefined, undefined, fresh);
+      return answer.ok && answer.data.value;
+    };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    replies.activeAssetData = { leverage: { type: 'isolated', value: 10 } };
+    expect(await setting()).toMatchObject({ leverageBps: 50_000, marginMode: 'cross' });
+    expect(await setting(true)).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(await setting()).toMatchObject({ leverageBps: 100_000, marginMode: 'isolated' });
+    expect(requests.filter((r) => r.body.type === 'activeAssetData')).toHaveLength(2);
+    expect(asked).toEqual([]);
   });
 
   it("the page's desk parts share one read of an account, and the person's own submit makes the next read fresh", async () => {

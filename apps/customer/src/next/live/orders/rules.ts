@@ -57,7 +57,7 @@ type Protect = Extract<Draft, { do: 'protect' }>;
  * What a stop makes where it may still fill at the farthest. A trade that the exchange closes by force before that price never gets there: then this is where
  * it does so, and what goes with it is counted for the whole account (`atMost` in live/risk). Null: nothing is known about it.
  */
-function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | null, end: string | null): Pick<Preview, 'stopReach'> {
+export function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | null, end: string | null): Pick<Preview, 'stopReach'> {
   if (!reach) return {};
   if (end !== null && stopPastLiquidation({ side, stop: reach, liquidation: end, reduceOnly: false }))
     return { stopReach: { price: end, makes: null, forced: true } };
@@ -65,7 +65,7 @@ function reaches(side: 'buy' | 'sell', reach: string | null, makes: string | nul
 }
 
 /** How far past its price the exchange may still fill a stop, as our service sends it. Null: it doesn't say. */
-function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
+export function reachOf(closes: 'buy' | 'sell', stop: string, { status, market }: Pick<Facts, 'status' | 'market'>): string | null {
   const [from, bps] = [dec(stop), status.closeSlippageBps];
   if (from === null || !bps) return null;
   const [one, by] = [10_000n, BigInt(bps)];
@@ -103,6 +103,13 @@ export const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStop
   delisted: 'is no longer traded on the exchange',
   halted: 'is halted by the exchange',
 };
+
+/** Where the exchange closes it by force. A price can't fall to nothing: one at zero or below never comes. `at` null without `never`: it isn't known. */
+export function forcedAt(figures: ReturnType<typeof ticketSummary>): { readonly at: string | null; readonly never: boolean } {
+  const reached = figures?.liquidationGap === null ? (figures.liquidation ?? figures.liquidationOnAccount) : null;
+  const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
+  return { at: never ? null : reached, never };
+}
 
 /** Null where the account couldn't be read: nobody knows, and that is never zero. */
 const short = (f: Facts): Short => ({
@@ -280,7 +287,7 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
 }
 
 /** The stop that the price meets first on the position an order adds to, and whether the stops there are for all of it. */
-function oldStop(draft: Open, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
+function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
   const held = positionIn(f);
   if (!held || held.side !== draft.side) return null;
   const { parts, bare } = standing(held, f.orders, 'stop_loss');
@@ -295,11 +302,32 @@ function oldStop(draft: Open, f: Facts): { readonly at: string; readonly was: 'a
  * stand there, the order stays as it was written, and the reason is said.
  */
 export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  return withOldStop(draft, f, {
+    judge: (stop) => judgeAmount({ ...draft, stop }, f, depth),
+    say: (order, says) => ({ ...order, ending: (end) => says(order.ending(end)) }),
+    fills: 'this order fills',
+  });
+}
+
+/** The same for whatever adds: one order, or several in one press (`ladder.ts`). `judge`: all of it with this stop. */
+export function withOldStop<T>(
+  draft: Pick<Open, 'side' | 'stop' | 'cover'>,
+  f: Facts,
+  {
+    judge,
+    say: tells,
+    fills,
+  }: {
+    readonly judge: (stop: Open['stop']) => Judged<T>;
+    readonly say: (order: T, says: (preview: Preview) => Preview) => T;
+    readonly fills: string;
+  },
+): Judged<T> {
   const old = draft.cover === undefined ? null : oldStop(draft, f);
   const own = draft.stop !== 'none';
-  if (!old || (own && dec(draft.stop) !== dec(old.at))) return judgeAmount(draft, f, depth);
-  const bare = judgeAmount({ ...draft, stop: 'none' }, f, depth);
-  const along = judgeAmount({ ...draft, stop: old.at }, f, depth);
+  if (!old || (own && dec(draft.stop) !== dec(old.at))) return judge(draft.stop);
+  const bare = judge('none');
+  const along = judge(old.at);
   const { stops } = bare.preview;
   // An old stop that is for more than is open covers what comes back too.
   if (stops && stops.covers === stops.of) return own ? along : bare;
@@ -313,12 +341,12 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   const why =
     taken || !hinder
       ? {}
-      : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before this order fills.` : hinder.words };
+      : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before ${fills}.` : hinder.words };
   const say = (preview: Preview): Preview => ({ ...preview, cover: { stop: old.at, adds, was: old.was, taken, ...why } });
   const { order } = judged;
   return {
     ...judged,
-    order: order && { ...order, ending: (end) => say(order.ending(end)) },
+    order: order && tells(order, say),
     preview: say(judged.preview),
   };
 }
@@ -567,10 +595,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     reduceOnly: false,
     builderFeeBps: builderBps,
   });
-  const reached = figures?.liquidationGap === null ? (figures.liquidation ?? figures.liquidationOnAccount) : null;
-  // A price can't fall to nothing: a liquidation at zero or below is one that never comes.
-  const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
-  const liquidation = never ? null : reached;
+  const { at: liquidation, never } = forcedAt(figures);
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
@@ -601,7 +626,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (held?.side !== draft.side) return null;
     const mine = exitAt(role);
     const exits = [...exitsOn(held, f.orders, role), ...(mine === null ? [] : [{ trigger: { price: mine }, remaining: size! }])];
-    return onceAdded(held, { size: size!, price: price!, inBps: basis.entryFeeBps }, exits, role, f, end);
+    return onceAdded(held, { parts: [{ size: size!, price: price! }], inBps: basis.entryFeeBps }, exits, role, f, end);
   };
   const targets = grown('take_profit', null);
   const reach = atStop && reachOf(side === 'buy' ? 'sell' : 'buy', exitAt('stop_loss')!, f);
@@ -889,7 +914,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
  * counted as the exchange does it: its margin from the mark price, and what it pays above that price is lost at once. With margin of its own
  * that loss is laid in beside it, and the fee comes out of it (Hyperliquid's test network, 25 Dec 2026).
  */
-function afterOpen(
+export function afterOpen(
   f: Facts,
   {
     side,
@@ -1073,7 +1098,7 @@ export function wholeAtStops(f: Facts): Scaled | null {
   return !sum || left === null ? null : add(dec(sum.net)!, left);
 }
 
-const standsOn = (position: VenuePosition, f: Facts) => {
+export const standsOn = (position: VenuePosition, f: Facts) => {
   const at = (role: ExitLeg[0]) => standing(position, f.orders, role).parts[0]?.at ?? null;
   return { stop: at('stop_loss'), target: at('take_profit') };
 };
@@ -1107,40 +1132,37 @@ interface Grown {
   /** Only what they close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
-function onceAdded(
+/** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
+export function onceAdded(
   held: VenuePosition,
-  added: { readonly size: string; readonly price: string; readonly inBps: string | null },
+  added: { readonly parts: readonly { readonly size: string; readonly price: string }[]; readonly inBps: string | null },
   exits: readonly Closing[],
   role: ExitLeg[0],
   f: Facts,
   end: string | null,
 ): Grown {
-  const [had, more, from, price] = [held.size, added.size, held.entryPrice, added.price].map((one) => dec(one) ?? ZERO) as [
-    Scaled,
-    Scaled,
-    Scaled,
-    Scaled,
-  ];
-  const of = add(had, more);
+  const [had, from] = [dec(held.size) ?? ZERO, dec(held.entryPrice) ?? ZERO];
+  const more = added.parts.map((one) => ({ size: dec(one.size) ?? ZERO, price: dec(one.price) ?? ZERO }));
+  const of = add(had, sumOf(more.map((one) => one.size)));
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
   const first = parts[0]?.at ?? null;
   const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
   if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
-  const worth = had * from + more * price;
+  const worth = had * from + sumOf(more.map((one) => one.size * one.price));
   // What went in for what they close, never rounded in the person's favour: a long's cost up, what a short brought in down.
   const paid = long ? up(worth * closes, of * SCALE) : (worth * closes) / (of * SCALE);
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
-  const fee = up(up(more * price, SCALE) * inBps, dec('10000')!);
+  const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
   if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
   return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
 }
 
 /** What the stops of a position cover once this order is in. */
-export const coverWords = ({ closes, of }: Pick<Grown, 'closes' | 'of'>, coin: string, rests: boolean): string => {
-  const stops = `${rests ? 'Once it fills, the' : 'The'} stops cover`;
+export const coverWords = ({ closes, of }: Pick<Grown, 'closes' | 'of'>, coin: string, rests: boolean, fills = 'it fills'): string => {
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} stops cover`;
   return closes < of
     ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no stop.`
     : `${stops} all ${shown(str(of))} ${coin}.`;
