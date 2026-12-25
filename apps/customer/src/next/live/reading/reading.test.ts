@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
+import { chartValue } from '../../../shared/chart-value';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
 import type { Copied, CopiedPast, CopyNow } from '../../plug/copy';
 import type { Finding } from '../../plug/reading';
@@ -8,7 +9,7 @@ import type { Answer } from '../store';
 import type { Ended } from '../trades-of';
 import { bestOf } from './choose';
 import { factsOf } from './facts';
-import { before, type Found } from './habits';
+import { before, KINDS, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { beforeOf, bookedOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
@@ -278,6 +279,19 @@ it('never takes a trade for the one before itself', () => {
     ['b', 'a'],
     ['c', 'b'],
   ]);
+});
+
+// Catches: the reading missing a trade opened after a loss because it closed on the next UTC day.
+it('counts from the moment the daily limit is reached through the last opening before midnight', () => {
+  const trades = Array.from({ length: 30 }, (_, i) => {
+    const at = Date.UTC(2026, 10, 1 + i * 3, 1);
+    const first = ended(`first-${i}`, at, '-11');
+    return i < 8 ? [first, ended(`next-${i}`, at + 60_000, '-50'), ended(`overnight-${i}`, at + 23 * 3_600_000, '-50')] : [first];
+  }).flat();
+  const facts = factsOf(trades).map((one) => ({ ...one, share: chartValue(one.id.startsWith('first-') ? '-0.11' : '-0.50') }));
+  const found = KINDS.map((kind) => kind({ facts, since: null, booked: null })).find((one) => one?.id === 'after a bad start');
+  expect(found?.trades).toEqual(Array.from({ length: 8 }, (_, i) => [`overnight-${7 - i}`, `next-${7 - i}`]).flat());
+  expect(found?.figures.map((one) => one.amount)).toEqual(['-10', '-800', '-330', '8', '16']);
 });
 
 // Catches: somebody who signs in on the same page being shown what was read from the trades of the person before them.
