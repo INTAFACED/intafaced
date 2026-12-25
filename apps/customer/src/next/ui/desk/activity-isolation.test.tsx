@@ -7,6 +7,7 @@ import type { Draft, Known, Live, Outcome, Plug, Position, Reviewed } from '../.
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
+import { Small } from '../glass/small.tsx';
 import { Engine, Shell } from './core.tsx';
 import { RowExit, type RowHold } from './parts/RowExit.tsx';
 import { Review } from './Review.tsx';
@@ -299,5 +300,56 @@ describe('React <Activity> hidden room isolation', () => {
     await pass(1_000);
     expect(holdBtn.classList.contains('held')).toBe(false);
     expect(confirmed).not.toHaveBeenCalled();
+  });
+
+  // Catches: Small sparkline canvases leaking contextrestored/pointermove/pointerleave listeners across Activity hide/show cycles.
+  it('Small sparkline canvases clean up all canvas listeners across Activity hide/show cycles', async () => {
+    const adds: Record<string, number> = {};
+    const removes: Record<string, number> = {};
+    const origAdd = HTMLCanvasElement.prototype.addEventListener;
+    const origRemove = HTMLCanvasElement.prototype.removeEventListener;
+    vi.spyOn(HTMLCanvasElement.prototype, 'addEventListener').mockImplementation(function (
+      this: HTMLCanvasElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      adds[type] = (adds[type] ?? 0) + 1;
+      return origAdd.call(this, type, listener, options);
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'removeEventListener').mockImplementation(function (
+      this: HTMLCanvasElement,
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | EventListenerOptions,
+    ) {
+      removes[type] = (removes[type] ?? 0) + 1;
+      return origRemove.call(this, type, listener, options);
+    });
+
+    const path = [
+      { t: 0, at: 1, p: 100, v: 0 },
+      { t: 1, at: 2, p: 101, v: 0.01 },
+    ];
+    const renderSmall = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <Small path={path} />
+          </Activity>,
+        ),
+      );
+
+    await renderSmall('visible');
+    for (let i = 0; i < 5; i++) {
+      await renderSmall('hidden');
+      await renderSmall('visible');
+    }
+    await renderSmall('hidden');
+
+    for (const type of ['contextrestored', 'pointermove', 'pointerleave']) {
+      expect(adds[type]).toBe(6);
+      expect(removes[type]).toBe(6);
+    }
   });
 });

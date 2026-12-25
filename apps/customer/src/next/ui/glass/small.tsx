@@ -169,6 +169,7 @@ class Chart {
   private on: Slot | null = null;
   private x: number | null = null;
   private g: CanvasRenderingContext2D | null = null;
+  private readonly off: () => void;
   readonly el: HTMLCanvasElement;
   get held(): boolean {
     return this.x !== null;
@@ -178,20 +179,27 @@ class Chart {
     by.set(el, this);
     all.add(this);
     watch(el);
-    onBlank(el, () => {
+    const offBlank = onBlank(el, () => {
       this.drawn = '';
       book(this);
     });
-    el.addEventListener('pointermove', (e) => {
+    const move = (e: PointerEvent): void => {
       if (e.pointerType === 'touch') return;
       const r = el.getBoundingClientRect();
       this.x = (e.clientX - r.left) / (r.width / (el.clientWidth || 1) || 1);
       book(this);
-    });
-    el.addEventListener('pointerleave', () => {
+    };
+    const leave = (): void => {
       this.x = null;
       book(this);
-    });
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerleave', leave);
+    this.off = () => {
+      offBlank();
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerleave', leave);
+    };
   }
   set(s: Shows): void {
     const was = this.shows;
@@ -246,6 +254,8 @@ class Chart {
     else tell(this, h, on.x / k);
   }
   gone(): void {
+    this.off();
+    by.delete(this.el);
     all.delete(this);
     due.delete(this);
     size?.unobserve(this.el);
