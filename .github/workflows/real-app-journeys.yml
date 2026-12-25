@@ -197,7 +197,7 @@ jobs:
             n=$((n + 1))
             if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then
               own+=("$n")
-            elif [[ "$WARM" = true && "$files" != *" "* ]]; then
+            elif [[ "$WARM" = true ]]; then
               early+=("$n")
             else
               matrix+=("$n")
@@ -636,7 +636,7 @@ jobs:
             done
           }
 
-  # Prepare the browsers for walks long enough to have their own machine while the shared build runs.
+  # Prepare every browser while the shared build runs when the exact Rust binaries are cached.
   early:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan]
