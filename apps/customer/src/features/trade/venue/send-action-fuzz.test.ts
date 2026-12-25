@@ -11,7 +11,7 @@ const TYPED_DATA = {
   primaryType: 'Agent',
   message: { source: 'b' },
 };
-const SCALE = Math.max(1, Number(process.env.PULL_THE_PLUG_FUZZ_SCALE ?? '1'));
+const SCALE = Math.max(1, Number(process.env.PULL_THE_PLUG_FUZZ_SCALE ?? (process.env.CI ? '4' : '1')));
 
 function makeRng(seed: number) {
   let state = seed >>> 0;
@@ -61,15 +61,22 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
       let maxConcurrentSubmits = 0;
 
       const makeBrowserSession = (prev?: { keptSig?: { digest: string; signature: string; signedBy: string } }) => {
-        let nextPrepareFault: 'ok' | '502_html' | '502_edge' | '503_killed' | '503_unwired' | 'network_throw' = 'ok';
-        let nextSubmitFault: 'ok_accept' | 'ok_refuse' | '502_html_after' | '502_html_before' | '503_down' = 'ok_accept';
+        let nextPrepareFault: 'ok' | '502_html' | '502_edge' | '503_killed' | '503_unwired' | 'network_throw' | '403_expired' = 'ok';
+        let nextSubmitFault: 'ok_accept' | 'ok_refuse' | '502_html_after' | '502_html_before' | '503_down' | '503_not_sent' = 'ok_accept';
         let abortDuringSign: AbortController | null = null;
+        let declineNextConnect = false;
 
         const transport = createApiClient({
           fetch: async (input) => {
             const url = String(input);
             if (url.endsWith('/venue/prepare')) {
               if (nextPrepareFault === 'network_throw') throw new Error('TEST: offline');
+              if (nextPrepareFault === '403_expired') {
+                return new Response(
+                  JSON.stringify({ code: 'WalletExpired', intafacedCode: 'trade.wallet_connection_expired', message: 'TEST expired' }),
+                  { status: 403 },
+                );
+              }
               if (nextPrepareFault === '502_html') return new Response('<!doctype html><title>Restarting</title>', { status: 502 });
               if (nextPrepareFault === '502_edge')
                 return new Response(JSON.stringify({ error: 'away', code: 'edge.upstream_unavailable' }), { status: 502 });
@@ -108,6 +115,9 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
             maxConcurrentSubmits = Math.max(maxConcurrentSubmits, concurrentSubmits);
             await Promise.resolve();
             try {
+              if (nextSubmitFault === '503_not_sent') {
+                return new Response(JSON.stringify({ code: 'edge.not_sent', message: 'TEST not sent', sent: false }), { status: 503 });
+              }
               if (nextSubmitFault === '502_html_before') return new Response('<!doctype html>502', { status: 502 });
               serverSigned = true;
               if (nextSubmitFault === '503_down') {
@@ -183,7 +193,13 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
           owner: OWNER,
           venue: venue as unknown as Acting['venue'],
           sign,
-          connect: async () => ({ ok: true }),
+          connect: async () => {
+            if (declineNextConnect) {
+              declineNextConnect = false;
+              return { ok: false, detail: 'TEST declined connect' };
+            }
+            return { ok: true };
+          },
           session: () => null,
           say: (words) => words,
         };
@@ -193,10 +209,16 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
           actions,
           releases,
           prevSig: prev?.keptSig,
-          setFaults(prep: typeof nextPrepareFault, sub: typeof nextSubmitFault, abortCtrl: AbortController | null = null) {
+          setFaults(
+            prep: typeof nextPrepareFault,
+            sub: typeof nextSubmitFault,
+            abortCtrl: AbortController | null = null,
+            declineConn = false,
+          ) {
             nextPrepareFault = prep;
             nextSubmitFault = sub;
             abortDuringSign = abortCtrl;
+            declineNextConnect = declineConn;
           },
         };
       };
@@ -205,12 +227,65 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
       let everUnknown = false;
       let resolvedDefinite = false;
 
-      const STEPS = 8;
+      const STEPS = 10;
       for (let step = 0; step < STEPS; step += 1) {
         totalOps += 1;
         const prepFault = rng.pick(['ok', 'ok', 'ok', '502_html', '502_edge', '503_killed', '503_unwired', 'network_throw'] as const);
-        const subFault = rng.pick(['ok_accept', 'ok_accept', '502_html_after', '502_html_before', '503_down'] as const);
-        const op = rng.pick(['single', 'double_press', 'lid_close_during_sign', 'concurrent_resend', 'reload_resend'] as const);
+        const subFault = rng.pick(['ok_accept', 'ok_accept', '502_html_after', '502_html_before', '503_down', '503_not_sent'] as const);
+        const op = rng.pick([
+          'single',
+          'double_press',
+          'lid_close_during_sign',
+          'concurrent_resend',
+          'reload_resend',
+          'send_prepared',
+          'declined_connect_resend',
+        ] as const);
+
+        if (op === 'declined_connect_resend') {
+          const sig = tab.actions.keptSignature(key);
+          if (!sig) continue;
+          tab.setFaults('403_expired', 'ok_accept', null, true);
+          const res = await tab.actions.resend(order(key));
+          if (everUnknown && !resolvedDefinite) {
+            expect(res.kind, `seed=${seed} step=${step} declined connect lost unknown`).toBe('unknown');
+          } else {
+            expect(['wallet_failed', 'unknown']).toContain(res.kind);
+          }
+          continue;
+        }
+
+        if (op === 'send_prepared') {
+          tab.setFaults('ok', subFault);
+          const snap = serverOutcome as { definite: true; accepted: boolean; venueRef: string | null; order: null; asOf: string } | null;
+          const answer = {
+            actionKey: key,
+            prepared: {
+              venueId: 'practice',
+              signer: { role: 'owner' as const, address: OWNER },
+              nonce: String(100 + seed),
+              venueClientOrderId: `0xcloid${seed}`,
+              typedData: TYPED_DATA,
+              digest: `0x${'ab'.repeat(32)}`,
+            },
+            reused: serverPrepared,
+            signed: serverSigned,
+            lastOutcome: snap
+              ? snap.accepted
+                ? { ...snap, definite: true as const, accepted: true as const }
+                : {
+                    definite: true as const,
+                    accepted: false as const,
+                    refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'refused' },
+                    asOf: snap.asOf,
+                  }
+              : null,
+          };
+          const res = await tab.actions.sendPrepared(answer, { intent: null });
+          if (res.kind === 'unknown') everUnknown = true;
+          if (res.kind === 'outcome') resolvedDefinite = true;
+          continue;
+        }
 
         if (op === 'lid_close_during_sign' && !everUnknown && !resolvedDefinite && !tab.actions.keptSignature(key)) {
           const ctrl = new AbortController();
@@ -234,6 +309,11 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
           if (everUnknown && !resolvedDefinite && prepFault !== 'ok') {
             // After a reload with a kept signature, an unreadable prepare fault MUST stay unknown, never refused!
             if (sig) expect(res.kind, `seed=${seed} step=${step} reload_resend downgraded unknown to ${res.kind}`).toBe('unknown');
+          }
+          if (sig && prepFault === 'ok' && subFault === '503_not_sent' && res.kind === 'unknown') {
+            // When prepare succeeds and submit returns sent:false, clientOrderId & nonce MUST be populated (never stuck null)!
+            expect(res.clientOrderId, `seed=${seed} step=${step} lost real clientOrderId`).toBe(`0xcloid${seed}`);
+            expect(res.nonce, `seed=${seed} step=${step} lost real nonce`).toBe(String(100 + seed));
           }
           if (res.kind === 'unknown') everUnknown = true;
           if (res.kind === 'outcome') resolvedDefinite = true;
@@ -278,6 +358,6 @@ describe('PULL THE PLUG — browser send-action interruption fuzzing (project-st
       void serverLanded;
     }
 
-    expect(totalOps).toBeGreaterThanOrEqual(1200 * SCALE);
+    expect(totalOps).toBeGreaterThanOrEqual(1500 * SCALE);
   });
 });

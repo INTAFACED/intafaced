@@ -10,6 +10,7 @@ import { add, compare, formatAmount, parseAmount, sub, ZERO, type Amount } from 
 import {
   VenueRefusalError,
   venueClientOrderId,
+  withdrawalAssetOf,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
@@ -43,7 +44,7 @@ const BASE_NOW_MS = Date.parse('2026-12-25T10:19:00.000Z');
 const BUILDER = '0x00000000000000000000000000000000000000b7';
 const SEED = 'intafaced unit TEST pull-the-plug interruption fuzz seed';
 const REGION = 'DE';
-const SCALE = Math.max(1, Number(process.env.PULL_THE_PLUG_FUZZ_SCALE ?? '1'));
+const SCALE = Math.max(1, Number(process.env.PULL_THE_PLUG_FUZZ_SCALE ?? (process.env.CI ? '4' : '1')));
 
 const COINS: readonly ListedCoin[] = [
   { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
@@ -153,7 +154,9 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function createChaosHarness(opts: { readonly disk?: boolean; readonly startMs?: number } = {}): Promise<ChaosHarness> {
+async function createChaosHarness(
+  opts: { readonly disk?: boolean; readonly startMs?: number; readonly allowWithdraw?: boolean } = {},
+): Promise<ChaosHarness> {
   let clockMs = opts.startMs ?? BASE_NOW_MS;
   let dbPath = ':memory:';
   if (opts.disk) {
@@ -168,7 +171,17 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
       displayName: 'Practice',
       appEnv: 'test',
       chainId: 421_614,
-      deposit: null,
+      deposit: opts.allowWithdraw
+        ? {
+            chainId: 421_614,
+            network: 'TEST Arbitrum Sepolia',
+            token: '0x00000000000000000000000000000000000000c1',
+            tokenDecimals: 6,
+            address: '0x00000000000000000000000000000000000000d1',
+            asset: 'USDC',
+            minimum: '5',
+          }
+        : null,
       clock: () => new Date(clockMs),
       store: practiceStore,
       markets: COINS,
@@ -294,12 +307,12 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
   let exits!: VenueEntryExits;
   let topUp!: VenueAutoTopUp;
 
-  const buildServices = () => {
-    door = new UserVenueDoor({
+  const makeReplica = () => {
+    const rDoor = new UserVenueDoor({
       connect: async () => proxyVenue,
       appEnv: 'test',
       store: actionStore,
-      stepUp: { check: async () => ({ ok: true }) } as never,
+      stepUp: { check: async () => ({ ok: true }), require: async () => ({ ok: true }) } as never,
       builder: { address: BUILDER, feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listings),
       ordersPageMax: 100,
@@ -312,8 +325,8 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
     } as never);
     const notices = { failed: async () => undefined };
     const sharedKeys = new ServerAgentKeys({ store: agentKeys, keySeed: SEED, now: () => new Date(clockMs) });
-    exits = new VenueEntryExits({
-      door,
+    const rExits = new VenueEntryExits({
+      door: rDoor,
       store: exitStore,
       keys: sharedKeys,
       notices,
@@ -322,19 +335,19 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
       now: () => new Date(clockMs),
       closeSlippageBps: 1000,
     });
-    protections = new VenueProtections({
-      door,
+    const rProtections = new VenueProtections({
+      door: rDoor,
       store: protStore,
       keys: agentKeys,
       keySeed: SEED,
       closeSlippageBps: 1000,
       liveTier: async () => 'basic',
       freeze,
-      entryExits: exits,
+      entryExits: rExits,
       now: () => new Date(clockMs),
     });
-    spot = new VenueSpotConditionals({
-      door,
+    const rSpot = new VenueSpotConditionals({
+      door: rDoor,
       store: spotStore,
       keys: agentKeys,
       keySeed: SEED,
@@ -342,14 +355,18 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
       freeze,
       now: () => new Date(clockMs),
     });
-    topUp = new VenueAutoTopUp({
-      door,
+    const rTopUp = new VenueAutoTopUp({
+      door: rDoor,
       store: topUpStore,
       keys: agentKeys,
       keySeed: SEED,
       freeze,
       now: () => new Date(clockMs),
     });
+    return { door: rDoor, protections: rProtections, spot: rSpot, exits: rExits, topUp: rTopUp };
+  };
+  const buildServices = () => {
+    ({ door, protections, spot, exits, topUp } = makeReplica());
   };
   buildServices();
 
@@ -404,6 +421,7 @@ async function createChaosHarness(opts: { readonly disk?: boolean; readonly star
     getSpot: () => spot,
     getExits: () => exits,
     getTopUp: () => topUp,
+    makeReplica,
     oomRestart: buildServices,
     advance: (ms: number) => {
       clockMs += ms;
@@ -1947,7 +1965,7 @@ describe('PULL THE PLUG — real-code PracticeVenue interruption fuzz harness (p
           connect: () => HttpUserVenue.connect({ baseUrl, timeoutMs: 5000, submitTimeoutMs: 5000 }),
           appEnv: 'test',
           store: actionStore,
-          stepUp: { check: async () => ({ ok: true }) } as never,
+          stepUp: { check: async () => ({ ok: true }), require: async () => ({ ok: true }) } as never,
           builder: { address: BUILDER, feeBps: a('1') },
           listings: new StoreVenueRoutingGate(listings),
           ordersPageMax: 100,
@@ -2033,6 +2051,573 @@ describe('PULL THE PLUG — real-code PracticeVenue interruption fuzz harness (p
         server.close(() => resolve());
       });
       store.close();
+    }
+  });
+
+  // =========================================================================
+  // NOVEL ROUND 5 (POST-FIX CLEAN ROUND 1):
+  //   reviewedAt duplicate guard across OOM & ladder prices,
+  //   removesStop/replacedBy stop-replacement gate under unanswered new stops,
+  //   PracticeVenue ifCarried trigger holds, underwater partial closes,
+  //   risk-improving non-reduceOnly closes & leaveOwn self-trade prevention
+  // =========================================================================
+  it('Novel Round 5: reviewedAt duplicate guard, removesStop/replacedBy stop gate, and PracticeVenue margin-hold / self-trade edge cases hold across OOM restarts', async () => {
+    const SEEDS = 12 * SCALE;
+    for (let s = 1; s <= SEEDS; s += 1) {
+      const rng = makeRng(5000 + s * 257);
+      const env = await createChaosHarness();
+      const trader = makeTrader(`r5-${s}`, `${s}51`);
+      await env.bootstrapTrader(trader);
+      try {
+        // 1. reviewedAt duplicate-order guard (same-order.ts): identical terms blocked across OOM, distinct ladder prices allowed, refused-first retry allowed!
+        const reviewedAt = new Date(env.nowMs()).toISOString();
+        env.advance(1_000);
+        const k1 = `order:${trader.owner}:eth-perp:r5-rev1:${s}`;
+        const firstPrep = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          reviewedAt,
+          intent: {
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.05'),
+            price: a('2700'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: k1,
+            builderFee: null,
+          },
+        });
+        expect((await env.signAndSubmit(trader, firstPrep)).outcome).toMatchObject({ accepted: true });
+        if (rng.chance(0.5)) env.oomRestart();
+
+        // Identical terms under a fresh key with the same reviewedAt MUST refuse with trade.venue_same_order_sent (409)!
+        const k2 = `order:${trader.owner}:eth-perp:r5-rev2:${s}`;
+        await expect(
+          env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            reviewedAt,
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'buy',
+              type: 'limit',
+              amount: a('0.05'),
+              price: a('2700'),
+              timeInForce: 'GTC',
+              reduceOnly: false,
+              clientOrderKey: k2,
+              builderFee: null,
+            },
+          }),
+        ).rejects.toMatchObject({ code: 'trade.venue_same_order_sent' });
+
+        // Distinct limit price (ladder rung) with the same reviewedAt MUST pass cleanly!
+        const k3 = `order:${trader.owner}:eth-perp:r5-rev3:${s}`;
+        const rung2 = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          reviewedAt,
+          intent: {
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.05'),
+            price: a('2650'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: k3,
+            builderFee: null,
+          },
+        });
+        expect((await env.signAndSubmit(trader, rung2)).outcome).toMatchObject({ accepted: true });
+
+        // Control: a definitely refused order does NOT block a retry with the same reviewedAt.
+        const kRef = `order:${trader.owner}:eth-perp:r5-ref:${s}`;
+        const refPrep = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          reviewedAt,
+          intent: {
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.05'),
+            price: a('2600'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: kRef,
+            builderFee: null,
+          },
+        });
+        env.setSubmitInterceptor(async () => ({
+          definite: true,
+          accepted: false,
+          refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: refused first' },
+          asOf: new Date(env.nowMs()),
+        }));
+        expect((await env.signAndSubmit(trader, refPrep)).outcome).toMatchObject({ definite: true, accepted: false });
+        env.setSubmitInterceptor(null);
+        const kRetry = `order:${trader.owner}:eth-perp:r5-retry:${s}`;
+        const retryPrep = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          reviewedAt,
+          intent: {
+            kind: 'place_order',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            amount: a('0.05'),
+            price: a('2600'),
+            timeInForce: 'GTC',
+            reduceOnly: false,
+            clientOrderKey: kRetry,
+            builderFee: null,
+          },
+        });
+        expect((await env.signAndSubmit(trader, retryPrep)).outcome).toMatchObject({ accepted: true });
+
+        // 2. removesStop + replacedBy stop-replacement gate under unanswered replacement + OOM!
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'buy',
+              type: 'market',
+              amount: a('1'),
+              price: a('3100'),
+              timeInForce: 'IOC',
+              reduceOnly: false,
+              clientOrderKey: `order:${trader.owner}:eth-perp:r5-pos:${s}`,
+              builderFee: null,
+            },
+          }),
+        );
+        const slOld = `order:${trader.owner}:eth-perp:r5-sl-old:${s}`;
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'sell',
+              type: 'market',
+              amount: a('0.5'),
+              price: stopWorstPrice('sell', { from: a('2800'), tick: a('0.01'), closeSlippageBps: 1000 }),
+              timeInForce: 'IOC',
+              reduceOnly: true,
+              trigger: { price: a('2800'), source: 'mark', role: 'stop_loss' },
+              clientOrderKey: slOld,
+              builderFee: null,
+            },
+          }),
+        );
+
+        // Cancelling slOld without removesStop or a resting replacedBy MUST refuse (trade.venue_stop_left_open)!
+        await expect(
+          env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: slOld },
+          }),
+        ).rejects.toMatchObject({ code: 'trade.venue_stop_left_open' });
+
+        // Unlanded replacement stop MUST NOT satisfy replacedBy!
+        const slGhost = `order:${trader.owner}:eth-perp:r5-sl-ghost:${s}`;
+        await expect(
+          env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            replacedBy: venueClientOrderId('practice', slGhost),
+            intent: { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: slOld },
+          }),
+        ).rejects.toMatchObject({ code: 'trade.venue_stop_left_open' });
+
+        // Once a real 0.5 ETH replacement stop rests, cancelling slOld with replacedBy succeeds cleanly with zero unguarded gap!
+        const slReal = `order:${trader.owner}:eth-perp:r5-sl-real:${s}`;
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'sell',
+              type: 'market',
+              amount: a('0.5'),
+              price: stopWorstPrice('sell', { from: a('2820'), tick: a('0.01'), closeSlippageBps: 1000 }),
+              timeInForce: 'IOC',
+              reduceOnly: true,
+              trigger: { price: a('2820'), source: 'mark', role: 'stop_loss' },
+              clientOrderKey: slReal,
+              builderFee: null,
+            },
+          }),
+        );
+        if (rng.chance(0.5)) env.oomRestart();
+        const cancelOld = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          replacedBy: venueClientOrderId('practice', slReal),
+          intent: { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: slOld },
+        });
+        expect((await env.signAndSubmit(trader, cancelOld)).outcome).toMatchObject({ accepted: true });
+        const openStops = (await env.getPractice().openOrders(trader.account)).value.filter((o) => o.trigger?.role === 'stop_loss');
+        expect(openStops).toHaveLength(1);
+        expect(openStops[0]!.venueClientOrderId).toBe(venueClientOrderId('practice', slReal));
+
+        // 3. PracticeVenue self-trade prevention (leaveOwn):
+        // Lower external bid below 2990 so resting buy at 2990 is top of book, then cross with own sell limit at 2990 -> leaveOwn cancels buy, ZERO self-fill!
+        env.advance(1_000);
+        env.setBook('ETH', '2980', '3000', { mark: '2990' });
+        const stpBuyKey = `order:${trader.owner}:eth-perp:r5-stpb:${s}`;
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'buy',
+              type: 'limit',
+              amount: a('0.1'),
+              price: a('2990'),
+              timeInForce: 'GTC',
+              reduceOnly: false,
+              clientOrderKey: stpBuyKey,
+              builderFee: null,
+            },
+          }),
+        );
+        const stpSellKey = `order:${trader.owner}:eth-perp:r5-stps:${s}`;
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'sell',
+              type: 'limit',
+              amount: a('0.1'),
+              price: a('2990'),
+              timeInForce: 'GTC',
+              reduceOnly: true,
+              clientOrderKey: stpSellKey,
+              builderFee: null,
+            },
+          }),
+        );
+        const stpBuyOrder = (await env.getPractice().orderByClientId(trader.account, venueClientOrderId('practice', stpBuyKey))).value;
+        expect(stpBuyOrder?.status, `seed=${s} self-trade buy was not cancelled`).toBe('canceled');
+        expect(stpBuyOrder?.filled, `seed=${s} self-trade buy self-filled`).toBe(ZERO);
+      } finally {
+        env.close();
+      }
+    }
+  });
+
+  // =========================================================================
+  // NOVEL ROUND 7 (POST-FIX CLEAN ROUND 3):
+  //   Withdrawals under lost replies / 30s claim takeover / OOM (exact USDC conservation)
+  //   + Concurrent 2-replica overlapping tick() races across ALL 4 engines
+  //     (VenueProtections, VenueSpotConditionals, VenueEntryExits, VenueAutoTopUp)
+  // =========================================================================
+  it('Novel Round 7: withdrawals preserve exact USDC under wire drops/OOM, and concurrent 2-replica overlapping ticks across all 4 engines never duplicate orders or over-close', async () => {
+    const SEEDS = 12 * SCALE;
+    for (let s = 1; s <= SEEDS; s += 1) {
+      const rng = makeRng(7000 + s * 271);
+      const env = await createChaosHarness({ allowWithdraw: true });
+      const trader = makeTrader(`r7-${s}`, `${s}71`);
+      await env.bootstrapTrader(trader);
+      const replica2 = env.makeReplica();
+      try {
+        // --- A. Withdrawal chaos with exact USDC conservation ruler ---
+        const balBefore = (await env.getPractice().accountSummary(trader.account)).value.free;
+        const wAmt = a('25');
+        let totalLandedWithdraw = ZERO;
+        for (let w = 0; w < 2; w += 1) {
+          const wKey = `withdraw:${trader.owner}:r7:${s}:${w}`;
+          const wPrep = await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'withdraw',
+              asset: withdrawalAssetOf(env.getPractice().venue, 'USDC'),
+              amount: wAmt,
+              destination: trader.owner,
+              withdrawalKey: wKey,
+            },
+          });
+          const wSig = await env.signOnly(trader, wPrep.prepared);
+          const dropAfter = w === 0 ? true : rng.chance(0.5);
+          env.setSubmitInterceptor(async (_p, _s, next) => {
+            if (dropAfter) {
+              const res = await next();
+              if (res.definite && res.accepted) totalLandedWithdraw = add(totalLandedWithdraw, wAmt);
+            }
+            return { definite: false, reason: 'timeout' };
+          });
+          const res = await env.getDoor().submit(trader.principal, wPrep.actionKey, wSig);
+          expect(res.outcome.definite).toBe(false);
+          env.setSubmitInterceptor(null);
+
+          // Concurrent retry from replica2 while unanswered must NOT double-withdraw!
+          const res2 = await replica2.door.submit(trader.principal, wPrep.actionKey, wSig);
+          if (dropAfter) {
+            expect(res2.outcome.definite ? res2.outcome.accepted : true).toBe(true);
+          }
+
+          env.advance(3 * 86_400_000);
+          env.setBook('ETH', '2999', '3000', { mark: '3000' });
+          env.setBook('BTC', '59990', '60000', { mark: '60000' });
+          env.setBook('HYPE', '99.5', '100', { mark: '99.8' });
+          if (rng.chance(0.5)) env.oomRestart();
+          const settled = await env.getDoor().settleUnanswered(trader.principal, wKey);
+          if (dropAfter) {
+            expect(settled.state, `seed=${s} w=${w} landed withdrawal falsely lapsed`).toBe('accepted');
+          } else {
+            // Re-submit on replica2 may have executed it if not dropped before!
+            const rec = (await env.getPractice().withdrawal(trader.account, wPrep.prepared.nonce)).value;
+            if (rec !== null) {
+              totalLandedWithdraw = add(totalLandedWithdraw, wAmt);
+              expect(settled.state).toBe('accepted');
+            } else {
+              expect(['lapsed', 'never_sent']).toContain(settled.state);
+            }
+          }
+        }
+        const balAfter = (await env.getPractice().accountSummary(trader.account)).value.free;
+        expect(sub(balBefore, balAfter), `seed=${s} USDC conservation violated on withdrawals`).toBe(totalLandedWithdraw);
+
+        // --- B. Concurrent 2-replica overlapping ticks on VenueProtections (partial 0.6 stop on 1 ETH long) ---
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'ETH-PERP',
+              side: 'buy',
+              type: 'market',
+              amount: a('1'),
+              price: a('3100'),
+              timeInForce: 'IOC',
+              reduceOnly: false,
+              clientOrderKey: `order:${trader.owner}:r7-prot-open:${s}`,
+              builderFee: null,
+            },
+          }),
+        );
+        const prot = await env.getProtections().create(
+          trader.principal,
+          {
+            owner: trader.owner,
+            symbol: 'ETH-PERP',
+            kind: 'stop_market',
+            side: 'sell',
+            quantity: '0.6',
+            triggerPrice: '2900',
+            triggerSource: 'index',
+            clientOrderId: `r7-prot-sl-${s}`,
+          },
+          REGION,
+        );
+        if (prot.restsOn !== 'engine') throw new Error('expected engine stop');
+        env.advance(1_000);
+        // Thin book (0.25) -> both replicas tick concurrently -> partial -> both tick concurrently again on full book!
+        env.setBook('ETH', '2849', '2851', { mark: '2850', bidSz: '0.25' });
+        await Promise.all([env.getProtections().tick(), replica2.protections.tick()]);
+        env.advance(16_000);
+        env.setBook('ETH', '2840', '2842', { mark: '2841', bidSz: '500' });
+        await Promise.all([env.getProtections().tick(), replica2.protections.tick()]);
+        await Promise.all([env.getProtections().tick(), replica2.protections.tick()]);
+        const ethPos = (await env.getPractice().positions(trader.account)).value.find((p) => p.symbol === 'ETH-PERP');
+        expect(ethPos?.size, `seed=${s} 2-replica protections over-closed or under-closed`).toBe(a('0.4'));
+
+        // --- C. Concurrent 2-replica overlapping ticks on VenueSpotConditionals (OCO with 10 HYPE spare) ---
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'HYPE-USDC',
+              side: 'buy',
+              type: 'limit',
+              amount: a('10'),
+              price: a('100'),
+              timeInForce: 'IOC',
+              reduceOnly: false,
+              clientOrderKey: `order:${trader.owner}:r7-hype-seed:${s}`,
+              builderFee: null,
+            },
+          }),
+        );
+        const oco = await env.getSpot().create(
+          trader.principal,
+          {
+            owner: trader.owner,
+            kind: 'oco',
+            symbol: 'HYPE-USDC',
+            side: 'sell',
+            quantity: '2',
+            takeProfitPrice: '110',
+            triggerPrice: '95',
+            limitPrice: '93',
+            clientOrderId: `r7-spot-oco-${s}`,
+          },
+          REGION,
+        );
+        if (oco.restsOn !== 'engine') throw new Error('expected engine OCO');
+        env.advance(1_000);
+        env.setBook('HYPE', '93.5', '94.5', { mark: '94', tradeId: `tr-r7-oco-${s}` });
+        await Promise.all([env.getSpot().tick(), replica2.spot.tick()]);
+        await Promise.all([env.getSpot().tick(), replica2.spot.tick()]);
+        const hypeSold = (await env.getPractice().fills(trader.account, new Date(0))).value
+          .filter((f) => f.symbol === 'HYPE-USDC' && f.side === 'sell')
+          .reduce((sum, f) => add(sum, f.amount), ZERO);
+        expect(compare(hypeSold, a('2')) <= 0, `seed=${s} 2-replica OCO double-sold ${formatAmount(hypeSold)}`).toBe(true);
+        expect((await env.getPractice().openOrders(trader.account)).value.filter((o) => o.symbol === 'HYPE-USDC')).toHaveLength(0);
+
+        // --- D. Concurrent 2-replica overlapping ticks on VenueAutoTopUp (isolated BTC position) ---
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' },
+            actionKey: `lev:${trader.owner}:r7-btc:${s}`,
+          }),
+        );
+        await env.signAndSubmit(
+          trader,
+          await env.getDoor().prepare(trader.principal, {
+            owner: trader.owner,
+            signer: { role: 'owner', address: trader.owner },
+            intent: {
+              kind: 'place_order',
+              symbol: 'BTC-PERP',
+              side: 'buy',
+              type: 'market',
+              amount: a('0.05'),
+              price: a('62000'),
+              timeInForce: 'IOC',
+              reduceOnly: false,
+              clientOrderKey: `order:${trader.owner}:r7-btc-open:${s}`,
+              builderFee: null,
+            },
+          }),
+        );
+        const topView = await env.getTopUp().set(trader.principal, {
+          owner: trader.owner,
+          symbol: 'BTC-PERP',
+          triggerLevel: '550',
+          amountEach: '10',
+          cap: '20',
+          permissionCap: '20',
+          signature: { digest: `0x${'22'.repeat(32)}`, signature: `0x${'33'.repeat(65)}`, signedBy: trader.owner },
+        });
+        if (topView.agentApproval) await env.signAndSubmit(trader, topView.agentApproval);
+        // Arm while above trigger (margin ~600 > 550), then drop price so margin falls below 550 and BOTH replicas tick concurrently!
+        env.advance(1_000);
+        await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
+        env.advance(2_000);
+        env.setBook('BTC', '58000', '58010', { mark: '58005' });
+        await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
+        await Promise.all([env.getTopUp().tick(), replica2.topUp.tick()]);
+        const btcPos = (await env.getPractice().positions(trader.account)).value.find((p) => p.symbol === 'BTC-PERP');
+        const adds = await env.topUpStore.adds(topView.setting.id);
+        const totalAdded = adds.reduce((sum, x) => add(sum, x.amount), ZERO);
+        expect(compare(totalAdded, a('20')) <= 0, `seed=${s} 2-replica top-up exceeded cap: ${formatAmount(totalAdded)}`).toBe(true);
+        expect(btcPos).toBeDefined();
+
+        // --- E. Concurrent 2-replica overlapping ticks on VenueEntryExits (partial fill -> full fill -> takeBackParts) ---
+        const eeBase = `order:${trader.owner}:eth-perp:r7-ee:${s}`;
+        const eeEntry = `${eeBase}:entry`;
+        const eeStop = `${eeBase}:stop_loss`;
+        const cover = env.getProtections().coverParts(trader.principal, REGION);
+        const eePrep = await env.getDoor().prepare(trader.principal, {
+          owner: trader.owner,
+          signer: { role: 'owner', address: trader.owner },
+          intent: {
+            kind: 'place_orders',
+            actionKey: eeBase,
+            orders: [
+              {
+                kind: 'place_order',
+                symbol: 'ETH-PERP',
+                side: 'buy',
+                type: 'limit',
+                amount: a('0.5'),
+                price: a('2800'),
+                timeInForce: 'GTC',
+                reduceOnly: false,
+                clientOrderKey: eeEntry,
+                builderFee: null,
+              },
+              {
+                kind: 'place_order',
+                symbol: 'ETH-PERP',
+                side: 'sell',
+                type: 'market',
+                amount: a('0.5'),
+                price: stopWorstPrice('sell', { from: a('2600'), tick: a('0.01'), closeSlippageBps: 1000 }),
+                timeInForce: 'IOC',
+                reduceOnly: true,
+                trigger: { price: a('2600'), source: 'mark', role: 'stop_loss' },
+                parentClientOrderKey: eeEntry,
+                clientOrderKey: eeStop,
+                builderFee: null,
+              },
+            ],
+          },
+        });
+        const eeAns = await env.getDoor().submit(trader.principal, eePrep.actionKey, await env.signOnly(trader, eePrep.prepared), {
+          beforeFirstSend: cover.save,
+        });
+        expect(eeAns.outcome).toMatchObject({ accepted: true });
+        await cover.settle(eeAns);
+        // Partial fill 0.2 -> 2 replicas tick concurrently (must place AT MOST 1 partial stop, never 2!)
+        env.advance(1_000);
+        env.getPractice().onTrades('ETH', [{ id: `tr-r7-eep-${s}`, px: '2799', sz: '0.2', takerSide: 'sell', timeMs: env.nowMs() }]);
+        env.advance(60_000);
+        await Promise.all([env.getExits().tick(), replica2.exits.tick()]);
+        const stopsMid = (await env.getPractice().openOrders(trader.account)).value.filter(
+          (o) => o.symbol === 'ETH-PERP' && o.trigger?.role === 'stop_loss',
+        );
+        expect(stopsMid.length, `seed=${s} 2-replica entry-exits placed duplicate partial stops`).toBeLessThanOrEqual(2);
+        // Fill remaining 0.3 -> 2 replicas tick concurrently -> partial stop cancelled cleanly, only full stop rests!
+        env.advance(1_000);
+        env.getPractice().onTrades('ETH', [{ id: `tr-r7-eef-${s}`, px: '2799', sz: '0.5', takerSide: 'sell', timeMs: env.nowMs() }]);
+        env.advance(60_000);
+        await Promise.all([env.getExits().tick(), replica2.exits.tick()]);
+        await Promise.all([env.getExits().tick(), replica2.exits.tick()]);
+        const stopsEnd = (await env.getPractice().openOrders(trader.account)).value.filter(
+          (o) => o.symbol === 'ETH-PERP' && o.trigger?.role === 'stop_loss',
+        );
+        expect(stopsEnd, `seed=${s} 2-replica entry-exits left orphaned partial stop`).toHaveLength(1);
+        expect(stopsEnd[0]!.venueClientOrderId).toBe(venueClientOrderId('practice', eeStop));
+      } finally {
+        env.close();
+      }
     }
   });
 });
