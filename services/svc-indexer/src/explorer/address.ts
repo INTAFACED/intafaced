@@ -1,7 +1,12 @@
 import type { ChainTxLog } from '../chain/source.js';
-import type { ExplorerTxCursor } from './tx.js';
 
 export const ERC20_TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
+export interface ExplorerTxCursor {
+  readonly height: number;
+  readonly index: number;
+  readonly hash: string;
+}
 
 export interface TransferFact {
   readonly logIndex: number;
@@ -66,12 +71,9 @@ export interface AddressTxFact {
 
 export type ExplorerAddressTxs = (q: { address: string; cursor?: ExplorerTxCursor; limit: number }) => Promise<AddressTxFact[]>;
 
-export type ExplorerTokensBySymbol = (q: { symbol: string; limit: number }) => Promise<TokenFact[]>;
-
 export interface ExplorerAddressSource {
   readonly txs: ExplorerAddressTxs;
   readonly traced: () => Promise<boolean>;
-  readonly tokensBySymbol: ExplorerTokensBySymbol;
 }
 
 export type TransferDirection = 'in' | 'out' | 'self';
@@ -95,65 +97,12 @@ export async function listAddressTxPage(
   return { rows, nextCursor };
 }
 
-export interface InternalCallFact {
-  readonly path: string;
-  readonly kind: 'call' | 'create' | 'selfdestruct';
-  readonly from: string;
-  readonly to: string;
-  readonly valueWei: bigint;
-}
-
-export interface AddressInternalFact {
-  readonly hash: string;
-  readonly blockHeight: number;
-  readonly index: number;
-  readonly timestamp: number;
-  readonly calls: readonly InternalCallFact[];
-}
-
-export interface TraceGapsFact {
-  readonly blocks: number;
-  readonly fromHeight: number | null;
-  readonly toHeight: number | null;
-  readonly reasons: readonly string[];
-}
-
 export const TRACE_NOT_RECORDED = 'indexer.trace_not_recorded';
-
-export interface BlockMarkFact {
-  readonly height: number;
-  readonly timestamp: number;
-}
-
-export type ExplorerAddressInternal = (q: { address: string; cursor?: ExplorerTxCursor; limit: number }) => Promise<AddressInternalFact[]>;
-
-export interface ExplorerAddressReads {
-  readonly internal: ExplorerAddressInternal;
-  readonly traceGaps: () => Promise<TraceGapsFact>;
-  readonly tokens: (q: { address: string; limit: number }) => Promise<TokenFact[]>;
-  readonly blockBefore: (time: Date) => Promise<BlockMarkFact | null>;
-  readonly blockAt: (height: number) => Promise<BlockMarkFact | null>;
-  readonly earliestHeight: () => Promise<number | null>;
-}
 
 export interface AddressStateSource {
   readonly account: (address: string, height: number) => Promise<{ balanceWei: bigint; isContract: boolean }>;
-  readonly balance: (address: string, height: number) => Promise<bigint>;
-  readonly tokenBalances: (tokens: readonly string[], address: string, height: number) => Promise<Array<bigint | null>>;
 }
 
 export interface AddressPageSource {
-  readonly reads: ExplorerAddressReads;
   readonly state: AddressStateSource;
-}
-
-export async function listAddressInternalPage(
-  list: ExplorerAddressInternal,
-  q: { address: string; cursor?: ExplorerTxCursor; limit: number },
-): Promise<{ rows: AddressInternalFact[]; nextCursor: ExplorerTxCursor | null }> {
-  const fetched = await list(q);
-  const rows = fetched.slice(0, q.limit);
-  const last = rows[rows.length - 1];
-  const nextCursor = fetched.length > q.limit && last ? { height: last.blockHeight, index: last.index, hash: last.hash } : null;
-  return { rows, nextCursor };
 }

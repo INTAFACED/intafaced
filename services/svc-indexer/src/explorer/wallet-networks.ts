@@ -2,8 +2,14 @@ import { createPublicClient, http, numberToHex, type Hex, type PublicClient } fr
 import { z } from 'zod';
 import { ChainUnavailableError, classifyChainError, rpcUrlForShow } from '../chain/evm/availability.js';
 import { TokenMetaReader } from '../chain/evm/token-meta.js';
-import { ERC20_TRANSFER_TOPIC, transferOf, type AddressTransferFact, type NativeMoveFact, type TokenFact } from './address.js';
-import type { ExplorerTxCursor } from './tx.js';
+import {
+  ERC20_TRANSFER_TOPIC,
+  transferOf,
+  type AddressTransferFact,
+  type ExplorerTxCursor,
+  type NativeMoveFact,
+  type TokenFact,
+} from './address.js';
 import { CALLS_PER_REQUEST, WalletCoinReader, type CoinFee } from './wallet-coin.js';
 
 const REQUEST_TIMEOUT_MS = 8_000;
