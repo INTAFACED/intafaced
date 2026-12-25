@@ -4,6 +4,7 @@
  */
 import { dec, sumOf, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
+import { aged } from '../../base/held';
 import { resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';
@@ -194,8 +195,9 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const [risk, sums] = [get(account.risked), get(account.soFars)];
   const [coins, days] = [answer(get(holdings)), get(everyDay)];
   const fills = account.orNull(account.readFills(get));
-  return map(answer(get(account.positions)), (trades) => ({
-    trades,
+  const positions = get(account.positions);
+  return map(answer(positions), (trades) => ({
+    trades: positions.is === 'old' ? trades.map(aged) : trades,
     coins: has(coins) ? coins.value : null,
     ...(has(coins) ? { lying: lyingIn(get, coins.value) } : {}),
     opening: has(risk) ? openingIn(risk.value) : [],

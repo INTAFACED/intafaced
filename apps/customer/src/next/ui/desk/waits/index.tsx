@@ -1,7 +1,7 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
-import { coversRest, currentPosition } from '../../../base/cover.ts';
+import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -359,7 +359,7 @@ export function LeavingLine() {
         </p>
       )}
       <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no stop\.$/, '') : l.words}</p>
-      {d && !there && p.mode !== 'watching' && (
+      {d && !there && canOfferFix(open, d) && p.mode !== 'watching' && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
             ? coversRest(currentPosition(open, d.market), d)
@@ -415,7 +415,7 @@ export function RiskList() {
                       ),
                     )}
                   </button>
-                  {d.fix && p.mode !== 'watching' && (
+                  {d.fix && canOfferFix(open, d.fix) && p.mode !== 'watching' && (
                     <button className="minor" onClick={() => review(d.fix!)}>
                       {fixes(d.fix, coversRest(currentPosition(open, d.market), d.fix))}
                     </button>

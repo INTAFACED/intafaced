@@ -42,6 +42,10 @@ export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, c
 export function currentPosition(positions: Known<readonly Position[]>, market: Position['market'] | null): Position | undefined {
   return positions.is === 'known' ? positions.value.find((p) => p.market === market) : undefined;
 }
+/** A proposed stop is a shortcut to review, unlike a price a person enters in the editor. */
+export function canOfferFix(positions: Known<readonly Position[]>, fix: Draft): boolean {
+  return fix.do !== 'protect' || currentPosition(positions, fix.market)?.guardsRead === 'known';
+}
 /** This repair is that press: the price stays, and the trade is covered to its end. */
 export function coversRest(p: (Of & Pick<Position, 'market'>) | undefined, fix: Draft): boolean {
   const all = p && fix.do === 'protect' && fix.market === p.market && fix.target === 'keep' ? coverAll(p) : null;

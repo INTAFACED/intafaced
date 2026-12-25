@@ -35,9 +35,9 @@ import {
   rough,
 } from '../columns/kit.tsx';
 import { inWallet, sells } from '../columns/can.ts';
-import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { topUpWords, useTopUp } from '../columns/top-up.ts';
-import { known, type Page, leadsTo } from '../columns/trail.ts';
+import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { Why } from '../columns/state.tsx';
@@ -133,16 +133,7 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
   useLeft();
   const plug = usePlug(),
     go = useGo(),
-    all = (useKnown(plug.dangers) ?? []).filter(
-      (d) =>
-        !isLeft(d) &&
-        d.market &&
-        a.markets.includes(d.market) &&
-        !d.draft &&
-        // that it has no stop says the trade itself, unless a stop stands there for a part of it
-        (!['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away'].includes(d.kind) ||
-          (d.kind === 'no stop' && !!d.fix && leadsTo(plug, d.market, d.fix).covers)),
-    );
+    all = coinRisks(a.markets, useKnown(plug.positions), useKnown(plug.dangers) ?? []);
   if (!all.length) return null;
   return (
     <>

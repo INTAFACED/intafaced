@@ -110,6 +110,10 @@ describe('what stands open', () => {
     expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop, at 52,000.']);
     expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
     expect(first?.figures[0]).toMatchObject({ name: 'Without a stop', amount: '85500' });
+    for (const guardsRead of ['old', 'unknown'] as const) {
+      const last = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop, guardsRead }] }));
+      expect(last.some((one) => one.id === 'part stop')).toBe(false);
+    }
     const { orderId, trigger, result, open: made } = stop;
     const whole = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop: { orderId, trigger, result, open: made } }] }));
     expect(whole.some((one) => one.id === 'part stop')).toBe(false);
