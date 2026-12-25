@@ -1149,10 +1149,10 @@ function person(plug: Plug, t: string): Asked | null {
     p = meant.length === 1 ? meant[0] : undefined;
   if (!everyone && !p?.name) return null;
   const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
-  if (!money || no) return no;
+  if (!money || no) return no ?? null;
   const history = money.activity?.({ what: 'money' }).read(),
     moves = money.moves?.read(),
-    partial = history?.is !== 'known' || !!history.value.coming?.length || !!history.value.gaps.length || moves?.is !== 'known',
+    partial = history?.is !== 'known' || !!history.value.coming?.length || !!history.value.gaps?.length || moves?.is !== 'known',
     all = (known(moves) ?? []).filter((m) => m.to.where === 'somebody' && (!p || m.to.address.toLowerCase() === p.address.toLowerCase())),
     pending = all.filter((m) => m.state === 'asking' || m.state === 'moving' || m.state === 'needs you'),
     open = pending.find((m) => m.state === 'asking') ?? pending[0],
