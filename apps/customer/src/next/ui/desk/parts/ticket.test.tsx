@@ -7,6 +7,7 @@ import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Previe
 import { SEEN } from '../../columns/meant';
 import { type DeskEventState, Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
+import { openVeil } from '../../../base/veil';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
 
@@ -388,7 +389,7 @@ test('the ticket asks for exactly what was typed, and Max and a risk are never r
   expect(box().value).toBe('12.34');
 });
 
-test('pressing Cut to on an impact warning snaps Desk size to exact safe base without submitting', async () => {
+test('pressing Cut to on an impact warning snaps Desk size to exact safe base without submitting and respects Hide my amounts', async () => {
   says = {
     impact: {
       status: 'danger',
@@ -421,11 +422,26 @@ test('pressing Cut to on an impact warning snaps Desk size to exact safe base wi
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500');
     box().dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const notice = document.querySelector('.impactNotice');
-  expect(notice?.textContent).toContain('Puts Rent on the 1st (in 3d) $1,500 short — before any liquidation.');
+  const notice = document.querySelector('.orderAction small.impact');
+  expect(notice?.textContent).toContain('Leaves $1,500 too little for Rent on the 1st.');
+  expect(notice?.querySelector('.impactMark')?.textContent).toBe('$1,500');
   const cutBtn = notice?.querySelector<HTMLButtonElement>('button.useMost');
-  expect(cutBtn?.textContent).toBe('Cut to $125.06');
-  await act(async () => cutBtn!.click());
+  expect(cutBtn?.textContent).toBe('Cut to $125.69');
+
+  // Turning on "Hide my amounts" masks both the missing amount and the cut amount cleanly.
+  const closeVeil = openVeil({ read: () => true, watch: () => () => {} });
+  try {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '501');
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(document.querySelector('.orderAction small.impact .impactMark')?.textContent).toBe('$••••');
+    expect(document.querySelector('.orderAction small.impact button.useMost')?.textContent).toBe('Cut to $••••');
+  } finally {
+    closeVeil();
+  }
+
+  await act(async () => document.querySelector<HTMLButtonElement>('.orderAction small.impact button.useMost')!.click());
   expect(document.querySelector<HTMLSelectElement>('[aria-label="Size in"]')!.value).toBe('base');
   expect(box().value).toBe('1.25');
   expect(review).not.toHaveBeenCalled();

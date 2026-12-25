@@ -1,6 +1,7 @@
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useState, type JSX } from 'react';
 import { cmp, isDec } from '../../base/dec.ts';
+import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Bill } from '../../plug.ts';
@@ -34,6 +35,10 @@ const billDaysLeft = (b: Bill): number =>
   b.dueAt !== undefined && Number.isFinite(b.dueAt) ? Math.ceil((b.dueAt - Date.now()) / DAY_MS) : Math.trunc(b.dueDays);
 const billDueLabel = (left: number): string =>
   left < 0 ? 'overdue' : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : `in ${left}d`;
+
+function PhoneBillAmount({ amount }: { amount: string }): JSX.Element {
+  return <span className="ph-b-amt">{useCovered(cash(amount))}</span>;
+}
 
 function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
@@ -126,12 +131,12 @@ function PhoneBills(): JSX.Element | null {
             </label>
           </div>
           {error ? (
-            <p className="words warn" role="status">
+            <p className="words ph-b-err" role="status">
               {error}
             </p>
           ) : null}
           <button type="submit" className="ph-b-save">
-            Guard while trading
+            Save bill
           </button>
         </form>
       ) : list.length === 0 ? (
@@ -139,20 +144,12 @@ function PhoneBills(): JSX.Element | null {
       ) : (
         <ul className="ph-b-list">
           {list.map((b) => (
-            <li key={b.id} className={`ph-b-row${b.locked ? ' locked' : ''}`}>
+            <li key={b.id} className="ph-b-row">
               <span className="ph-b-name">
                 <b>{b.name}</b>
                 <small>{billDueLabel(billDaysLeft(b))}</small>
               </span>
-              <span className="ph-b-amt">{cash(b.amount)}</span>
-              <button
-                type="button"
-                className="ph-b-act"
-                aria-label={b.locked ? `Count ${b.name} while trading` : `Set ${b.name} aside`}
-                onClick={() => plug.bills!.set(list.map((x) => (x.id === b.id ? { ...x, locked: !x.locked } : x)))}
-              >
-                {b.locked ? 'Aside' : 'Guarded'}
-              </button>
+              <PhoneBillAmount amount={b.amount} />
               <button
                 type="button"
                 className="ph-b-del"

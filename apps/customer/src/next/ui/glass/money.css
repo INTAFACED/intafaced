@@ -1867,6 +1867,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 11px;
 }
 .money .costs {
   flex: 0 1 auto;
@@ -2280,27 +2281,14 @@
     color: var(--w3);
   }
 }
-/* Upcoming bills guarded while trading (45-day Due Line). */
+/* Upcoming bills kept free while trading (45-day Due Line). */
 .money .m-bills {
   flex: none;
-  padding: 12px 16px 14px;
-  & .mb-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-block-end: 8px;
-  }
-  & h3 {
-    font-size: 12px;
-    line-height: 16px;
-    font-weight: 560;
-    color: var(--w2);
-  }
   & .mb-add {
     padding: 3px 8px;
     border-radius: calc(5px * var(--k));
-    font-size: 11.5px;
+    font-size: 13px;
+    font-weight: 560;
     color: var(--w2);
     transition:
       background 0.16s,
@@ -2309,6 +2297,9 @@
   & .mb-add:hover {
     background: var(--wash);
     color: var(--w1);
+  }
+  & .mb-body {
+    padding: 0 18px 14px;
   }
   & .mb-empty {
     font-size: 11.5px;
@@ -2345,7 +2336,7 @@
   }
   & .mb-err {
     font-size: 11.5px;
-    color: var(--warn);
+    color: var(--down);
   }
   & .mb-save {
     height: 30px;
@@ -2377,9 +2368,6 @@
     margin-inline: -6px;
     border-radius: calc(5px * var(--k));
     font-size: 12px;
-    &.locked {
-      opacity: 0.55;
-    }
   }
   & .mb-name {
     flex: 1 1 0;
@@ -2405,18 +2393,6 @@
     font-variant-numeric: tabular-nums;
     color: var(--w1);
     font-weight: 540;
-  }
-  & .mb-act {
-    flex: none;
-    padding: 2px 7px;
-    border-radius: calc(4px * var(--k));
-    font-size: 11px;
-    color: var(--w2);
-    border: 1px solid var(--hair);
-  }
-  & .mb-act:hover {
-    background: var(--wash);
-    color: var(--w1);
   }
   & .mb-del {
     flex: none;

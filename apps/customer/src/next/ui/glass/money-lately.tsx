@@ -1,6 +1,6 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
 import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
@@ -299,7 +299,7 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
   );
 }
 /** What it costs, apart from the network: moving money, and trading with it. */
-export function Costs(): JSX.Element {
+export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
     fees = useKnown(plug.money?.fees),
     ways = useKnown(plug.money?.ways) ?? [],
@@ -375,6 +375,7 @@ export function Costs(): JSX.Element {
           ) : null}
         </div>
       </Pane>
+      {under}
     </div>
   );
 }

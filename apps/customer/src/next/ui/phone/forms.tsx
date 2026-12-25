@@ -5,8 +5,9 @@
  */
 import { openPart } from '../../base/cover.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
@@ -552,16 +553,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ? { do: 'open', market, side, size, ...how, leverage: lever, stop: stopAt, target: targetAt ?? 'none' }
           : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
+    hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills,
-    shortPx = [v?.price, v?.worst, from].reduce<Dec | null>((best, p) => (!p ? best : !best || cmp(p, best) < 0 ? p : best), null),
-    sizingPx = limit ?? (side === 'short' ? shortPx : (v?.price ?? from ?? null)),
+    sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
         ? impactLine(v?.impact, {
             base: a?.symbol ?? '',
             price: sizingPx,
+            sizeStep: m?.sizeStep ?? null,
             hasContext,
             sized: Boolean(draft?.do === 'open' && v?.size),
           })
@@ -799,8 +801,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
         {impactNotice ? (
-          <p className={`f-say${impactNotice.warn ? ' warn' : ''}`} role="status">
-            {impactNotice.sentence}
+          <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+            {impactNotice.parts.map((part, idx) => {
+              const line = hidden ? cover(part.text) : part.text;
+              return part.red ? (
+                <span key={idx} className="f-mark">
+                  {line}
+                </span>
+              ) : (
+                line
+              );
+            })}
             {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
               <button
                 type="button"
@@ -812,7 +823,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   set(impactNotice.safeQuote!);
                 }}
               >
-                {impactNotice.cutLabel}
+                {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
               </button>
             ) : null}
           </p>
@@ -916,15 +927,18 @@ export function SwapForm({
       ? { from: buys ? 'USDC' : a.symbol, to: buys ? a.symbol : 'USDC', give, ...(limit ? { at: limit } : {}) }
       : null;
   const s = ask && plug.daily ? plug.daily.swap(ask) : null,
+    hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
     ready = !!s?.draft,
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
+    swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
     impactNotice =
       trouble?.weight !== 'stops'
         ? impactLine(swapPreview?.impact, {
             base: a?.symbol ?? '',
-            price: limit ?? swapPreview?.price ?? mark ?? null,
+            price: swapSizingPx,
+            sizeStep: m?.sizeStep ?? null,
             unit: buys ? 'usd' : 'coin',
             hasContext,
             sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
@@ -985,8 +999,17 @@ export function SwapForm({
         </div>
         <Say of={trouble} />
         {impactNotice ? (
-          <p className={`f-say${impactNotice.warn ? ' warn' : ''}`} role="status">
-            {impactNotice.sentence}
+          <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+            {impactNotice.parts.map((part, idx) => {
+              const line = hidden ? cover(part.text) : part.text;
+              return part.red ? (
+                <span key={idx} className="f-mark">
+                  {line}
+                </span>
+              ) : (
+                line
+              );
+            })}
             {impactNotice.cutLabel && (buys ? impactNotice.safeQuote : impactNotice.safeBase) ? (
               <button
                 type="button"
@@ -998,7 +1021,7 @@ export function SwapForm({
                   if (nextVal && cmp(nextVal, '0') > 0) set(nextVal);
                 }}
               >
-                {impactNotice.cutLabel}
+                {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
               </button>
             ) : null}
           </p>

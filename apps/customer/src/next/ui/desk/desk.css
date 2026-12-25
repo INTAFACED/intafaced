@@ -946,17 +946,19 @@
   }
   & .orderAction small {
     display: block;
-    min-height: 23px;
+    min-height: 37px;
     line-height: 16px;
-    padding-bottom: 5px;
-  }
-  & .impactNotice {
-    display: block;
-    line-height: 16px;
-    color: var(--dim);
+    padding-block-end: 5px;
     text-wrap: pretty;
-    &.warn {
-      color: var(--warn);
+    &.impact {
+      color: var(--fg);
+    }
+    &.impact.unknown {
+      color: var(--dim);
+    }
+    & .impactMark {
+      color: var(--down);
+      font-weight: 560;
     }
   }
   & .cta {

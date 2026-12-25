@@ -3490,6 +3490,16 @@ body {
 .ph .f-say.warn {
   color: var(--warn);
 }
+.ph .f-say.impact {
+  color: var(--w1);
+}
+.ph .f-say.impact.unknown {
+  color: var(--w3);
+}
+.ph .f-say .f-mark {
+  color: var(--down);
+  font-weight: 560;
+}
 .ph .f-say .f-cut {
   display: inline;
   margin-inline-start: 6px;
@@ -3554,15 +3564,16 @@ body {
     max-height: 220px;
     overflow-y: auto;
   }
+  & .ph-b-err {
+    padding: 0;
+    color: var(--down);
+  }
   & .ph-b-row {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: 32px;
     font-size: 13px;
-    &.locked {
-      opacity: 0.55;
-    }
   }
   & .ph-b-name {
     flex: 1 1 0;
@@ -3588,14 +3599,6 @@ body {
     font-variant-numeric: tabular-nums;
     color: var(--w1);
     font-weight: 540;
-  }
-  & .ph-b-act {
-    flex: none;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    color: var(--w2);
-    border: 1px solid rgba(var(--t1), 0.12);
   }
   & .ph-b-del {
     flex: none;

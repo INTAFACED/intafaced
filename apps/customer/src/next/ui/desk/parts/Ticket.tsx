@@ -1,5 +1,6 @@
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
+import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
@@ -11,7 +12,7 @@ import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
-import { useRef, useEffect, useEffectEvent, useState } from 'react';
+import { useRef, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import type { Bill, Live, Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -246,11 +247,19 @@ function OrderTicket({ m }: { m: Market }) {
   useFeed(!selected && impactContext && t.p.previewChanges ? t.p.previewChanges : STILL_ZERO);
   useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
   useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
+  const hidden = useSyncExternalStore(veil.watch, veil.on);
+  const sizingPx =
+    t.kind === 'limit' && valid(t.limitValue)
+      ? t.limitValue
+      : side === 'long'
+        ? (v?.worst ?? v?.price ?? q?.mark ?? null)
+        : (v?.price ?? q?.mark ?? null);
   const impactNotice =
     !selected && !t.issue && !t.next
       ? impactLine(v?.impact, {
           base: m.base,
-          price: v?.price ?? q?.mark ?? null,
+          price: sizingPx,
+          sizeStep: m.sizeStep,
           hasContext: impactContext,
           sized: Boolean(t.draft?.do === 'open' && v?.size),
         })
@@ -704,42 +713,63 @@ function OrderTicket({ m }: { m: Market }) {
           </div>
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
-        {impactNotice && (
-          <small role="status" className={`impactNotice${impactNotice.warn ? ' warn' : ''}`}>
-            {impactNotice.sentence}
-            {impactNotice.cutLabel && impactNotice.safeBase && (
-              <button
-                type="button"
-                className="useMost"
-                onClick={() => {
-                  t.unitTo('base');
-                  t.sizeTo(impactNotice.safeBase!);
-                }}
-              >
-                {impactNotice.cutLabel}
-              </button>
-            )}
-          </small>
-        )}
         <div className="orderAction">
-          <small role="status" className={!t.next && (t.issue || t.warning) ? 'warn' : ''}>
-            {t.sizeText === '' && t.issue === 'Enter a size above zero'
-              ? ''
-              : ((t.issue && dollars(t.issue)) ??
-                (t.warning && dollars(t.warning)) ??
-                (t.protect && !selected ? (
-                  t.when != null || t.kind === 'limit' ? (
-                    'Stop waits for a fill'
-                  ) : v?.price && valid(t.stopValue) ? (
-                    <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
+          <small
+            role="status"
+            className={
+              !t.next && (t.issue || t.warning)
+                ? 'warn'
+                : !t.next && !t.issue && !t.warning && impactNotice
+                  ? impactNotice.warn
+                    ? 'impact'
+                    : 'impact unknown'
+                  : ''
+            }
+          >
+            {t.sizeText === '' && t.issue === 'Enter a size above zero' ? (
+              ''
+            ) : (t.issue && dollars(t.issue)) ? (
+              dollars(t.issue)
+            ) : (t.warning && dollars(t.warning)) ? (
+              dollars(t.warning)
+            ) : !t.next && impactNotice ? (
+              <>
+                {impactNotice.parts.map((part, idx) => {
+                  const text = hidden ? cover(part.text) : part.text;
+                  return part.red ? (
+                    <span key={idx} className="impactMark">
+                      {text}
+                    </span>
                   ) : (
-                    'With a stop'
-                  )
-                ) : !selected && m.kind === 'perp' ? (
-                  'No stop'
-                ) : (
-                  ''
-                )))}
+                    text
+                  );
+                })}
+                {impactNotice.cutLabel && impactNotice.safeBase && (
+                  <button
+                    type="button"
+                    className="useMost"
+                    onClick={() => {
+                      t.unitTo('base');
+                      t.sizeTo(impactNotice.safeBase!);
+                    }}
+                  >
+                    {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                  </button>
+                )}
+              </>
+            ) : t.protect && !selected ? (
+              t.when != null || t.kind === 'limit' ? (
+                'Stop waits for a fill'
+              ) : v?.price && valid(t.stopValue) ? (
+                <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
+              ) : (
+                'With a stop'
+              )
+            ) : !selected && m.kind === 'perp' ? (
+              'No stop'
+            ) : (
+              ''
+            )}
             {t.fits && (
               <button
                 type="button"

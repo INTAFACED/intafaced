@@ -134,8 +134,11 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
               </Guard>
             </div>
           </Pane>
-          {(form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? <Costs /> : null}
-          {form ? <BillsPane /> : null}
+          {(form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
+            <Costs under={form ? <BillsPane /> : null} />
+          ) : form ? (
+            <BillsPane />
+          ) : null}
           {vast && months > 2 ? <Years tall /> : null}
         </div>
       </div>

@@ -21,6 +21,7 @@ describe('draft-impact-words', () => {
     expect(impactLine(undefined, { base: 'BTC', sized: false, hasContext: true })).toBeNull();
     expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: true })).toEqual({
       sentence: 'Other trades and bills can’t be checked right now.',
+      parts: [{ text: 'Other trades and bills can’t be checked right now.' }],
       warn: false,
       cutLabel: null,
       safeBase: null,
@@ -28,7 +29,7 @@ describe('draft-impact-words', () => {
     });
   });
 
-  it('writes one clear sentence for a bill breached before liquidation with a floored safe quote cut', () => {
+  it('writes one short sentence for a bill with only the missing amount highlighted in red', () => {
     const out = impactLine(
       baseImpact({
         status: 'danger',
@@ -36,57 +37,61 @@ describe('draft-impact-words', () => {
           {
             id: 'rent',
             name: 'Rent on the 1st',
-            amount: '2500',
+            amount: '8000',
             dueDays: 4,
             shortfallBefore: '0',
-            shortfallAfter: '1540.5',
+            shortfallAfter: '3667.48',
             beforeLiquidation: true,
           },
         ],
         smallestCut: {
           is: 'cut',
-          maxSafeSize: '0.829',
-          minCutBase: '0.171',
-          minCutQuote: '15390',
+          maxSafeSize: '0.02656',
+          minCutBase: '0.07409',
+          minCutQuote: '3661.26',
           belowMinOrder: false,
         },
       }),
-      { base: 'BTC', price: '90000' },
+      { base: 'BTC', price: '49441.27', sizeStep: '0.00001' },
     );
     expect(out?.warn).toBe(true);
-    expect(out?.sentence).toBe('Puts Rent on the 1st (in 4d) $1,540.50 short — before any liquidation. Cut by $15,390 to keep it safe.');
-    expect(out?.cutLabel).toBe('Cut to $74,610');
-    expect(out?.safeBase).toBe('0.829');
-    expect(out?.safeQuote).toBe('74610');
+    expect(out?.sentence).toBe('Leaves $3,667.48 too little for Rent on the 1st.');
+    expect(out?.parts).toEqual([
+      { text: 'Leaves ' },
+      { text: '$3,667.48', red: true },
+      { text: ' too little for Rent on the 1st.' },
+    ]);
+    expect(out?.cutLabel).toBe('Cut to $1,313.17');
+    expect(out?.safeBase).toBe('0.02656');
+    expect(out?.safeQuote).toBe('1313.17');
   });
 
-  it('writes one sentence for another trade whose liquidation moves past its stop, including sub-dollar coins without false $0.00', () => {
-    const out = impactLine(
+  it('writes one short sentence for another trade in danger, including near liquidation and sub-dollar coins', () => {
+    const near = impactLine(
       baseImpact({
         status: 'danger',
         tradesInDanger: [
           {
-            market: 'ETH-PERP',
+            market: 'SOL-PERP',
             side: 'long',
-            liqBefore: '2512.9',
-            liqAfter: '2751',
-            roomBefore: '0.162',
-            roomAfter: '0.083',
-            reasons: ['stop_invalidated', 'near_liquidation'],
+            liqBefore: '45.10',
+            liqAfter: '58.2',
+            roomBefore: '0.26',
+            roomAfter: '0.048',
+            reasons: ['near_liquidation'],
           },
         ],
-        smallestCut: {
-          is: 'cut',
-          maxSafeSize: '1.1',
-          minCutBase: '0.9',
-          minCutQuote: '81000',
-          belowMinOrder: false,
-        },
+        smallestCut: { is: 'cut', maxSafeSize: '0.5', minCutBase: '0.5', minCutQuote: '25000', belowMinOrder: false },
       }),
-      { base: 'BTC', price: '90000' },
+      { base: 'BTC', price: '50000' },
     );
-    expect(out?.sentence).toBe('Pulls ETH liquidation to $2,751, past its stop. Cut by $81,000 to keep ETH safe.');
-    expect(out?.cutLabel).toBe('Cut to $99,000');
+    expect(near?.sentence).toBe('Moves the liquidation of your SOL long to 58.20, 4.8% away.');
+    expect(near?.parts).toEqual([
+      { text: 'Moves the liquidation of your SOL long to ' },
+      { text: '58.20, 4.8% away', red: true },
+      { text: '.' },
+    ]);
+    expect(near?.cutLabel).toBe('Cut to $25,000');
 
     const cheap = impactLine(
       baseImpact({
@@ -106,7 +111,7 @@ describe('draft-impact-words', () => {
       }),
       { base: 'DOGE', price: '0.1', unit: 'coin' },
     );
-    expect(cheap?.sentence).toContain('Pulls PUMP liquidation to $0.0031, past its stop.');
+    expect(cheap?.sentence).toBe('Moves the liquidation of your PUMP long to 0.0031, past your stop.');
     expect(cheap?.cutLabel).toBe('Cut to 8000 DOGE');
   });
 
@@ -119,6 +124,7 @@ describe('draft-impact-words', () => {
     expect(impactLine(unk, { base: 'BTC', hasContext: false })).toBeNull();
     expect(impactLine(unk, { base: 'BTC', hasContext: true })).toEqual({
       sentence: 'Other trades and bills can’t be checked right now: the exchange’s margin rules aren’t loaded yet.',
+      parts: [{ text: 'Other trades and bills can’t be checked right now: the exchange’s margin rules aren’t loaded yet.' }],
       warn: false,
       cutLabel: null,
       safeBase: null,
@@ -126,68 +132,67 @@ describe('draft-impact-words', () => {
     });
   });
 
-  it('rounds sub-cent shortfalls up to $0.01, names multi-bill dangers, and avoids promising safety when already short', () => {
+  it('rounds sub-cent shortfalls up to $0.01, names multi-bill dangers, and combines trade + bill cleanly', () => {
     const subCent = impactLine(
       baseImpact({
         status: 'danger',
         billsInDanger: [
-          { id: 'r1', name: 'Rent', amount: '100', dueDays: 1, shortfallBefore: '10', shortfallAfter: '0.004', beforeLiquidation: true },
-          { id: 'r2', name: 'Power', amount: '50', dueDays: 2, shortfallBefore: '0', shortfallAfter: '50', beforeLiquidation: true },
+          {
+            id: 'rent',
+            name: 'Rent',
+            amount: '2000',
+            dueDays: 0,
+            shortfallBefore: '10',
+            shortfallAfter: '0.004',
+            beforeLiquidation: true,
+          },
+          {
+            id: 'tax',
+            name: 'Tax',
+            amount: '500',
+            dueDays: 10,
+            shortfallBefore: '0',
+            shortfallAfter: '500',
+            beforeLiquidation: true,
+          },
         ],
+        smallestCut: { is: 'skip_order', maxSafeSize: '0', minCutBase: '1', minCutQuote: '90000', belowMinOrder: true },
+      }),
+      { base: 'BTC', price: '90000' },
+    );
+    expect(subCent?.sentence).toBe('Leaves $0.01 too little for Rent and 1 more bill. Skip this order.');
+    expect(subCent?.cutLabel).toBeNull();
+
+    const both = impactLine(
+      baseImpact({
+        status: 'danger',
         tradesInDanger: [
           {
             market: 'ETH-PERP',
-            side: 'long',
-            liqBefore: '2500',
-            liqAfter: '3000',
-            roomBefore: '0.16',
-            roomAfter: '0',
-            reasons: ['liquidated_now'],
+            side: 'short',
+            liqBefore: '2800',
+            liqAfter: '2450.5',
+            roomBefore: '0.2',
+            roomAfter: '0.06',
+            reasons: ['stop_invalidated'],
           },
         ],
-        smallestCut: { is: 'skip_order', maxSafeSize: '0', minCutBase: '1', minCutQuote: '90000', belowMinOrder: false },
-      }),
-      { base: 'BTC', price: '90000', hasContext: true },
-    );
-    expect(subCent?.sentence).toContain('Rent (tomorrow) and 1 more bill $0.01 short');
-    expect(subCent?.sentence).toContain('Skip this order to avoid making it worse.');
-  });
-
-  it('shows known danger even when another check is unknown, and labels overdue bills honestly', () => {
-    const out = impactLine(
-      baseImpact({
-        status: 'danger',
-        unknownReasons: ['Trading withdrawable cash is unknown.'],
-        tradesInDanger: [
-          {
-            market: 'ETH-PERP',
-            side: 'long',
-            liqBefore: '2500',
-            liqAfter: '3000',
-            roomBefore: '0.16',
-            roomAfter: '0',
-            reasons: ['liquidated_now'],
-          },
-        ],
-        smallestCut: { is: 'unknown', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false },
-      }),
-      { base: 'BTC', price: '90000', hasContext: true },
-    );
-    expect(out?.warn).toBe(true);
-    expect(out?.sentence).toBe('Liquidates ETH now. Other checks unavailable right now.');
-    expect(out?.cutLabel).toBeNull();
-
-    const overdue = impactLine(
-      baseImpact({
-        status: 'danger',
         billsInDanger: [
-          { id: 'r', name: 'Rent', amount: '2000', dueDays: -2, shortfallBefore: '0', shortfallAfter: '500', beforeLiquidation: true },
+          {
+            id: 'rent',
+            name: 'Rent on the 1st',
+            amount: '2000',
+            dueDays: 3,
+            shortfallBefore: '0',
+            shortfallAfter: '450',
+            beforeLiquidation: true,
+          },
         ],
-        smallestCut: { is: 'skip_order', maxSafeSize: '0', minCutBase: '1', minCutQuote: '90000', belowMinOrder: false },
+        smallestCut: { is: 'cut', maxSafeSize: '0.4', minCutBase: '0.6', minCutQuote: '30000', belowMinOrder: false },
       }),
-      { base: 'BTC', price: '90000', hasContext: true },
+      { base: 'BTC', price: '50000' },
     );
-    expect(overdue?.sentence).toContain('Rent (overdue)');
-    expect(overdue?.sentence).toContain('Skip this order to keep it safe.');
+    expect(both?.sentence).toBe('Moves the liquidation of your ETH short to 2,450.50 and leaves $450.00 too little for Rent on the 1st.');
+    expect(both?.cutLabel).toBe('Cut to $20,000');
   });
 });
