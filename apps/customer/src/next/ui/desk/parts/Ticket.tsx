@@ -328,7 +328,13 @@ function OrderTicket({ m }: { m: Market }) {
         )}
       </Head>
       <form
-        onFocus={() => edit(true)}
+        onFocus={(e) => {
+          // Pointer focus comes before click. Inserting Exposure here moves the action out from under the press.
+          if (!e.target.matches('.orderAction .cta') || e.target.matches(':focus-visible')) edit(true);
+        }}
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('.orderAction .cta')) edit(true);
+        }}
         onChange={() => edit(true)}
         className="scroll orderForm"
         data-open={t.typed || undefined}
