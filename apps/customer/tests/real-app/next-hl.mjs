@@ -29,7 +29,6 @@ export function nextOnHyperliquid(name, open) {
       await clear(key);
       await endPermissions(key);
     }
-    await restartService('identity', venue.settings);
   });
   const venue = open();
   const exchange = exchangeOf(venue.kind);
@@ -53,11 +52,13 @@ export function nextOnHyperliquid(name, open) {
       // The desk opens on BTC and asks for permission there, so that market looks at the mark price as well.
       for (const symbol of ['BTC-PERP', 'ETH-PERP'])
         expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
-      await restartService('trade', venue.settings);
     }
     // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
-    await restartService('protocol', { ...venue.settings, LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
-    await restartService('identity', venue.settings);
+    // On the simulator, trade restarts alongside protocol in one stack call so it reloads the switches above.
+    await restartService(exchange.live ? 'protocol' : ['trade', 'protocol'], {
+      ...venue.settings,
+      LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600',
+    });
     if (!exchange.live) return;
     await endPermissions(privateKeyToAccount(venue.key));
     const page = await browser.newPage();
