@@ -3,9 +3,10 @@
  * and where a person looks for it, the same sentence says why. The play engine of the private pages takes everything the screens can draw.
  */
 import { cmp } from '../../base/dec.ts';
+import { mayHold, unreadOf } from '../../base/total.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import type { Way, Where } from '../../plug/money.ts';
+import type { Gap, Way, Where } from '../../plug/money.ts';
 import { known, type Page } from './trail.ts';
 
 /** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
@@ -71,12 +72,16 @@ export function staysHome(plug: Plug): string | null {
  */
 export const isUnread = (plug: Plug, where: Where, asset: string): boolean =>
   (known(plug.money?.gaps.read()) ?? []).some(
-    (g) =>
-      g.where === where &&
-      g.amount === null &&
-      /^(trading|spending)$|^wallet-/.test(g.id) &&
-      (g.coins ? g.coins.includes(asset) : g.asset === null || g.asset === asset),
+    (g) => g.where === where && g.amount === null && /^(trading|spending)$|^wallet-/.test(g.id) && mayHold(g, asset),
   );
+/** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
+export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
+  const gaps = plug.money?.gaps?.read();
+  if (!gaps) return [];
+  return 'value' in gaps
+    ? unreadOf(gaps.value, asset)
+    : [{ id: 'gaps', where: null, words: 'Some balances couldn’t be read', asset: null, amount: null, since: Date.now() }];
+}
 
 /** Whether some of this coin can be sold from here: what lies in trading, and what lies in the wallet only where the engine sells from there. */
 export const sells = (plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all: readonly Holding[]): boolean =>

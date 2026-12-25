@@ -11,7 +11,7 @@ import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type St
 import { movedOf, namedIn, type Apart, type Cost, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
-import { credits, intoSpending, mine, spending, takenName } from './reads';
+import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -228,30 +228,45 @@ export interface Listed {
   }[];
 }
 const NONE: readonly never[] = [];
+/** Two ask: with only what answers now, and with what was said before (`listedWith`). Most of the time it is the same, and is made once. */
+const SIDES = 2;
 /** The whole list, with what the read of its last week says of the same rows. */
 const newest = <T>(id: (one: T) => string) =>
-  kept(({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [
-    ...new Map([...all, ...fresh].map((one) => [id(one), one])).values(),
-  ]);
+  kept(
+    ({ all, fresh }: { all: readonly T[]; fresh: readonly T[] }) => [...new Map([...all, ...fresh].map((one) => [id(one), one])).values()],
+    SIDES,
+  );
 const newestFills = newest<VenueFill>((one) => one.fillId);
 const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
-const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat());
-const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat());
-const everyMove = kept(movedOf);
-const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called));
+const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
+const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
+const everyMove = kept(movedOf, SIDES);
+const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called), SIDES);
 
 /** The exchange's own lists, each as it was read last. */
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
-/** Everything that happened, from every list that answers. While one is still being read, the whole is. */
-export const listed: Store<Answer<Listed>> = derive((get) => {
+/** May give a list that doesn't answer what it said before. `words`: the name of the list. */
+export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
+const asIs: Recall = (one) => one;
+
+/** How far the wallet's list may be behind the time it gives. */
+const BEHIND_MS = 15_000;
+/** `drawn`: for the eye only. No money is counted from it, so it may know a little earlier where a deposit came from. */
+function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const { address } = get(owner);
   const whole = allFills(get);
   if (address === null) return has(whole) ? LOADING : whole;
   const gaps: Listed['gaps'][number][] = [];
   let [waits, at, late] = [false, Infinity, false];
-  const take = <T>(one: Answer<T>, of: Listed['gaps'][number]['of'], words: string, more?: { came?: true; chainId?: number }): T | null => {
+  const take = <T>(
+    read: Answer<T>,
+    of: Listed['gaps'][number]['of'],
+    words: string,
+    more?: { came?: true; chainId?: number },
+  ): T | null => {
+    const one = recall(read, words);
     if (has(one)) {
       [at, late] = [Math.min(at, one.at), late || one.late === true];
       return one.value;
@@ -267,7 +282,8 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const went = take(account.withdrawals(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
   const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
-  const passed = passages(get).flatMap(
+  const wallets = passages(get);
+  const passed = wallets.flatMap(
     ({ name, chainId, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`, { chainId }) ?? [],
   );
   const bank = spending(get) !== null;
@@ -280,6 +296,11 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
+  const home = has(says) ? wallets.find((one) => one.chainId === says.value?.chainId)?.now : undefined;
+  const walletTo = drawn && home && has(home) && !home.late && home.value.from !== null ? home.at - BEHIND_MS : null;
+  // asked for only when it matters: with another time the whole list would be made again
+  const route = walletTo !== null && came?.some((one) => Date.parse(one.arrivedAt) > walletTo) ? depositRoute(get) : LOADING;
+  const newer = has(route) && route.value !== null && route.value.credits !== 'account';
   const moved = everyMove({
     address: address.toLowerCase(),
     fills: traded,
@@ -295,10 +316,16 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
+    ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {
     value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };
-});
+}
+
+/** Everything that happened, from every list that answers. While one is still being read, the whole is. */
+export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
+/** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */
+export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get), true));

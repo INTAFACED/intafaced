@@ -71,6 +71,7 @@ interface Subscription {
   readonly marketId: string;
   readonly sink: DepthSink;
   readonly mux: boolean;
+  readonly attachedAt: number;
   pending: DepthDelta[] | null;
   readonly since: number | null;
   lagTicks: number;
@@ -104,10 +105,15 @@ export class DepthHub {
   readonly #onWatched: ((markets: readonly string[]) => void) | undefined;
 
   readonly #subscriptions = new Set<Subscription>();
+  readonly #byMarket = new Map<string, Set<Subscription>>();
+  #muxSeats = 0;
+  #directSeats = 0;
+  #fanOutId = 0;
   readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #watchedListeners = new Set<(markets: readonly string[]) => void>();
   #watched = '';
   readonly #books = new Map<string, DepthBook>();
+  readonly #snapshotCache = new Map<string, { readonly book: DepthBook; readonly frame: string }>();
   readonly #recent = new Map<string, DepthDelta[]>();
   #resumes = 0;
   readonly #seeding = new Map<string, Promise<void>>();
@@ -175,10 +181,33 @@ export class DepthHub {
     return this.#muxMax;
   }
 
+  #addSubscription(sub: Subscription): void {
+    this.#subscriptions.add(sub);
+    let bucket = this.#byMarket.get(sub.marketId);
+    if (!bucket) {
+      bucket = new Set();
+      this.#byMarket.set(sub.marketId, bucket);
+    }
+    bucket.add(sub);
+    if (sub.mux) this.#muxSeats += 1;
+    else this.#directSeats += 1;
+  }
+
+  #removeSubscription(sub: Subscription): boolean {
+    const removed = this.#subscriptions.delete(sub);
+    if (!removed) return false;
+    const bucket = this.#byMarket.get(sub.marketId);
+    if (bucket) {
+      bucket.delete(sub);
+      if (bucket.size === 0) this.#byMarket.delete(sub.marketId);
+    }
+    if (sub.mux) this.#muxSeats -= 1;
+    else this.#directSeats -= 1;
+    return true;
+  }
+
   #seats(mux: boolean): number {
-    let n = 0;
-    for (const sub of this.#subscriptions) if (sub.mux === mux) n += 1;
-    return n;
+    return mux ? this.#muxSeats : this.#directSeats;
   }
 
   get maxConnections(): number | undefined {
@@ -186,9 +215,16 @@ export class DepthHub {
   }
 
   get activeMarkets(): string[] {
-    const active = new Set<string>();
-    for (const sub of this.#subscriptions) if (!sub.closed && sub.verified) active.add(sub.marketId);
-    return [...active];
+    const active: string[] = [];
+    for (const [marketId, subs] of this.#byMarket) {
+      for (const sub of subs) {
+        if (!sub.closed && sub.verified) {
+          active.push(marketId);
+          break;
+        }
+      }
+    }
+    return active;
   }
 
   get matchingAvailable(): boolean {
@@ -258,6 +294,7 @@ export class DepthHub {
       marketId,
       sink,
       mux,
+      attachedAt: this.#fanOutId,
       pending: [],
       since,
       lagTicks: 0,
@@ -265,14 +302,14 @@ export class DepthHub {
       verified: this.#knownMarkets.has(marketId),
       closed: false,
     };
-    this.#subscriptions.add(sub);
+    this.#addSubscription(sub);
     if (sub.verified) this.#noteWatched();
     this.#notifyConnections();
     void this.#open(sub);
 
     return () => {
       sub.closed = true;
-      const removed = this.#subscriptions.delete(sub);
+      const removed = this.#removeSubscription(sub);
       this.#forgetIdleBook(marketId);
       if (removed) {
         this.#noteWatched();
@@ -400,12 +437,25 @@ export class DepthHub {
   #forgetIdleBook(marketId: string): void {
     if (this.#hasLiveSubscriber(marketId)) return;
     this.#books.delete(marketId);
+    this.#snapshotCache.delete(marketId);
     this.#recent.delete(marketId);
   }
 
   #hasLiveSubscriber(marketId: string): boolean {
-    for (const sub of this.#subscriptions) if (!sub.closed && sub.marketId === marketId) return true;
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return false;
+    for (const sub of subs) if (!sub.closed) return true;
     return false;
+  }
+
+  #snapshotFrame(book: DepthBook): string {
+    const cached = this.#snapshotCache.get(book.marketId);
+    if (cached !== undefined && cached.book === book) return cached.frame;
+    const frame = JSON.stringify(toSnapshot(book));
+    if (this.#books.get(book.marketId) === book) {
+      this.#snapshotCache.set(book.marketId, { book, frame });
+    }
+    return frame;
   }
 
   ingest(snapshot: DepthSnapshot): DepthDelta | null {
@@ -420,14 +470,17 @@ export class DepthHub {
     if (!previous && !bookHasRestingDepth(next)) {
       return null;
     }
-    this.#books.set(snapshot.marketId, next);
 
     if (!previous) {
+      this.#books.set(snapshot.marketId, next);
+      this.#snapshotCache.delete(snapshot.marketId);
       this.#fanOut(next, null);
       return null;
     }
 
     if (next.sequence < previous.sequence) {
+      this.#books.set(snapshot.marketId, next);
+      this.#snapshotCache.delete(snapshot.marketId);
       this.#log.warn({ marketId: snapshot.marketId, was: previous.sequence, now: next.sequence }, 'ws: upstream sequence went backwards');
       this.#fanOut(next, null, true);
       return null;
@@ -435,17 +488,21 @@ export class DepthHub {
 
     if (next.sequence === previous.sequence) {
       if (!sidesEqual(previous.bids, next.bids) || !sidesEqual(previous.asks, next.asks)) {
+        this.#books.set(snapshot.marketId, next);
+        this.#snapshotCache.delete(snapshot.marketId);
         this.#log.warn(
           { marketId: snapshot.marketId, sequence: next.sequence },
           'ws: same-sequence level change — forcing snapshot repair',
         );
         this.#fanOut(next, null, true);
       } else {
-        this.#fanOut(next, null);
+        this.#fanOut(previous, null);
       }
       return null;
     }
 
+    this.#books.set(snapshot.marketId, next);
+    this.#snapshotCache.delete(snapshot.marketId);
     const delta = diffDepth(previous, next);
     this.#fanOut(next, delta);
     return delta;
@@ -454,12 +511,15 @@ export class DepthHub {
   #fanOut(book: DepthBook, delta: DepthDelta | null, forceRepair = false): void {
     if (this.isEngineUnavailable(book.marketId)) return;
     this.#remember(book.marketId, delta, forceRepair);
+    const subs = this.#byMarket.get(book.marketId);
+    if (!subs || subs.size === 0) return;
     let snapshotFrame: string | null = null;
-    const snapshot = (): string => (snapshotFrame ??= JSON.stringify(toSnapshot(book)));
+    const snapshot = (): string => (snapshotFrame ??= this.#snapshotFrame(book));
     const deltaFrame = delta === null ? null : JSON.stringify(delta);
 
-    for (const sub of [...this.#subscriptions]) {
-      if (sub.closed || sub.marketId !== book.marketId) continue;
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (sub.closed || sub.attachedAt >= tick) continue;
 
       if (sub.pending !== null) {
         if (delta !== null) this.#queue(sub, delta);
@@ -547,7 +607,7 @@ export class DepthHub {
 
     const missed = sub.since === null ? null : this.#resumeFrom(book, sub.since);
     if (missed === null) {
-      this.#write(sub, JSON.stringify(toSnapshot(book)));
+      this.#write(sub, this.#snapshotFrame(book));
     } else {
       this.#resumes += 1;
       for (const delta of missed) this.#write(sub, JSON.stringify(delta));
@@ -573,7 +633,7 @@ export class DepthHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    const removed = this.#subscriptions.delete(sub);
+    const removed = this.#removeSubscription(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}
@@ -587,6 +647,8 @@ export class DepthHub {
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
     this.#books.clear();
+    this.#snapshotCache.clear();
+    this.#byMarket.clear();
   }
 
   bookFor(marketId: string): DepthBook | undefined {
@@ -596,11 +658,13 @@ export class DepthHub {
   repairLagging(marketId: string): void {
     const book = this.#books.get(marketId);
     if (!book) return;
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return;
     const highWater = this.#options.highWaterBytes;
     const checkWater = isPublishedHighWaterBytes(highWater);
     let needsPass = false;
-    for (const sub of this.#subscriptions) {
-      if (sub.closed || sub.marketId !== marketId) continue;
+    for (const sub of subs) {
+      if (sub.closed) continue;
       if (sub.lagging || sub.pending !== null || (checkWater && sub.sink.bufferedBytes > highWater)) {
         needsPass = true;
         break;
@@ -632,7 +696,7 @@ export class DepthHub {
     sub.lagging = false;
     sub.lagTicks = 0;
     this.#repairs += 1;
-    this.#write(sub, JSON.stringify(toSnapshot(book)));
+    this.#write(sub, this.#snapshotFrame(book));
     return 'sent';
   }
 
@@ -644,9 +708,12 @@ export class DepthHub {
     const first = !this.#unavailable.has(marketId);
     this.#unavailable.add(marketId);
     if (!first) return;
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return;
     const frame = depthEngineUnavailableFrame(marketId);
-    for (const sub of [...this.#subscriptions]) {
-      if (sub.closed || sub.marketId !== marketId) continue;
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (sub.closed || sub.attachedAt >= tick) continue;
       this.#write(sub, frame);
     }
   }

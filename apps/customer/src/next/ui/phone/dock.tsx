@@ -30,13 +30,13 @@ import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
-import { turn } from '../glass/tuner.tsx';
+import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { fills, useKeyboard, type Open } from './opens.ts';
 import { useKept } from '../columns/kept.ts';
-import { NewDot } from '../you/news.tsx';
+import { NewDot } from '../you/new-mark.tsx';
 
 const LIST = 'found-lines';
 export type Room = 'home' | 'markets' | 'money' | 'activity';
@@ -55,6 +55,7 @@ export function Dock({
   here,
   room,
   visit,
+  near,
   box,
 }: {
   plug: Plug;
@@ -64,6 +65,7 @@ export function Dock({
   here: MarketId | null;
   room: Room;
   visit(r: Room): void;
+  near?(r: Room): void;
   box: RefObject<HTMLDivElement | null>;
 }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
@@ -202,7 +204,7 @@ export function Dock({
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
     times = useContext(HouseIs).times!;
-  const suggestion = useExample(plug);
+  const { suggestion, placeholder } = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
     cmd.c.type(text);
@@ -414,7 +416,8 @@ export function Dock({
               ref={field}
               value={typed.text}
               enterKeyHint="go"
-              placeholder={`Search, or say it: “${suggestion}”`}
+              data-open=""
+              placeholder={placeholder}
               aria-label="Search or say what to do"
               autoComplete="off"
               autoCorrect="off"
@@ -422,7 +425,10 @@ export function Dock({
               spellCheck={false}
               onFocus={() => {
                 setFocus(true);
-                if (!cmd.c.read().open) cmd.c.open();
+                if (cmd.c.read().open) return;
+                cmd.c.open();
+                // What was done a moment ago would stand here unmarked, and the next words would be typed behind it.
+                if (cmd.c.read().text) cmd.c.type('');
               }}
               onBlur={() => setTimeout(() => setFocus(false), 60)}
               onChange={(e) => {
@@ -471,6 +477,8 @@ export function Dock({
               type="button"
               aria-current={r === room ? 'page' : undefined}
               style={{ '--i': i } as CSSProperties}
+              onPointerEnter={near ? () => near(r) : undefined}
+              onFocus={near ? () => near(r) : undefined}
               onClick={() => {
                 if (r === room && box.current?.dataset['small'] !== undefined) wake();
                 else {

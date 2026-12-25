@@ -40,6 +40,7 @@ interface Subscription {
   readonly marketId: string;
   readonly sink: TradeSink;
   readonly mux: boolean;
+  readonly attachedAt: number;
   pending: boolean;
   lagTicks: number;
   closed: boolean;
@@ -54,10 +55,15 @@ export class TradeHub {
   readonly #log: HubLogger;
 
   readonly #subscriptions = new Set<Subscription>();
+  readonly #byMarket = new Map<string, Set<Subscription>>();
+  #muxSeats = 0;
+  #directSeats = 0;
+  #fanOutId = 0;
   readonly #recent = new Map<string, StoredPrint[]>();
+  readonly #recentFrames = new Map<string, (string | null)[]>();
   readonly #seen = new Map<string, Set<number>>();
   readonly #seeding = new Map<string, Promise<void>>();
-  readonly #status = new Map<string, VenueTradesStatus>();
+  readonly #status = new Map<string, { readonly code: VenueTradesStatus; readonly frame: string }>();
   #watched = '';
 
   #droppedFrames = 0;
@@ -81,10 +87,33 @@ export class TradeHub {
     return this.#options.muxMaxConnections;
   }
 
+  #addSubscription(sub: Subscription): void {
+    this.#subscriptions.add(sub);
+    let bucket = this.#byMarket.get(sub.marketId);
+    if (!bucket) {
+      bucket = new Set();
+      this.#byMarket.set(sub.marketId, bucket);
+    }
+    bucket.add(sub);
+    if (sub.mux) this.#muxSeats += 1;
+    else this.#directSeats += 1;
+  }
+
+  #removeSubscription(sub: Subscription): boolean {
+    const removed = this.#subscriptions.delete(sub);
+    if (!removed) return false;
+    const bucket = this.#byMarket.get(sub.marketId);
+    if (bucket) {
+      bucket.delete(sub);
+      if (bucket.size === 0) this.#byMarket.delete(sub.marketId);
+    }
+    if (sub.mux) this.#muxSeats -= 1;
+    else this.#directSeats -= 1;
+    return true;
+  }
+
   #seats(mux: boolean): number {
-    let n = 0;
-    for (const sub of this.#subscriptions) if (sub.mux === mux) n += 1;
-    return n;
+    return mux ? this.#muxSeats : this.#directSeats;
   }
 
   get maxConnections(): number | undefined {
@@ -133,21 +162,30 @@ export class TradeHub {
       return null;
     }
 
-    const sub: Subscription = { marketId, sink, mux, pending: true, lagTicks: 0, closed: false };
-    this.#subscriptions.add(sub);
+    const sub: Subscription = { marketId, sink, mux, attachedAt: this.#fanOutId, pending: true, lagTicks: 0, closed: false };
+    this.#addSubscription(sub);
     this.#noteWatched();
     void this.#open(sub);
 
     return () => {
       sub.closed = true;
-      this.#subscriptions.delete(sub);
+      this.#removeSubscription(sub);
       this.#forgetIdleMarket(marketId);
     };
   }
 
   #noteWatched(): void {
     if (!this.#options.onWatched) return;
-    const markets = [...new Set([...this.#subscriptions].filter((s) => !s.closed).map((s) => s.marketId))].sort();
+    const markets: string[] = [];
+    for (const [marketId, subs] of this.#byMarket) {
+      for (const s of subs) {
+        if (!s.closed) {
+          markets.push(marketId);
+          break;
+        }
+      }
+    }
+    markets.sort();
     const key = markets.join('\n');
     if (key === this.#watched) return;
     this.#watched = key;
@@ -159,17 +197,21 @@ export class TradeHub {
   }
 
   status(marketId: string, code: VenueTradesStatus): void {
-    if (!this.#hasWatcher(marketId) || this.#status.get(marketId) === code) return;
-    this.#status.set(marketId, code);
+    if (!this.#hasWatcher(marketId) || this.#status.get(marketId)?.code === code) return;
     const frame = statusFrame(marketId, code);
-    for (const sub of this.#subscriptions) if (!sub.closed && !sub.pending && sub.marketId === marketId) this.#write(sub, frame);
+    this.#status.set(marketId, { code, frame });
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return;
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (!sub.closed && !sub.pending && sub.attachedAt < tick) this.#write(sub, frame);
+    }
   }
 
   #forgetIdleMarket(marketId: string): void {
-    for (const s of this.#subscriptions) {
-      if (!s.closed && s.marketId === marketId) return;
-    }
+    if (this.#hasWatcher(marketId)) return;
     this.#recent.delete(marketId);
+    this.#recentFrames.delete(marketId);
     this.#seen.delete(marketId);
     this.#status.delete(marketId);
     this.#noteWatched();
@@ -229,19 +271,19 @@ export class TradeHub {
   #flush(sub: Subscription): void {
     if (sub.closed || !sub.pending) return;
 
-    const ring = this.#recent.get(sub.marketId);
-    if (ring && ring.length > 0) {
-      for (const print of ring) {
+    const frames = this.#recentFrames.get(sub.marketId);
+    if (frames && frames.length > 0) {
+      for (const frame of frames) {
         if (sub.closed) return;
-        if (isLiveZeroTapePayload(print)) {
+        if (frame === null) {
           this.#log.warn({ marketId: sub.marketId }, 'ws: refused live-zero tape frame');
           continue;
         }
-        this.#write(sub, JSON.stringify(print));
+        this.#write(sub, frame);
       }
     }
     const status = this.#status.get(sub.marketId);
-    if (status && !sub.closed) this.#write(sub, statusFrame(sub.marketId, status));
+    if (status && !sub.closed) this.#write(sub, status.frame);
     sub.pending = false;
   }
 
@@ -277,44 +319,54 @@ export class TradeHub {
     seen.add(print.sequence);
     this.#seen.set(print.marketId, seen);
 
+    const frame = isLiveZeroTapePayload(print) ? null : JSON.stringify(print);
+
     const ring = this.#recent.get(print.marketId) ?? [];
+    const frames = this.#recentFrames.get(print.marketId) ?? [];
     ring.push(print);
+    frames.push(frame);
     while (ring.length > limit) {
       const dropped = ring.shift();
+      frames.shift();
       if (dropped) seen.delete(dropped.sequence);
     }
     this.#recent.set(print.marketId, ring);
+    this.#recentFrames.set(print.marketId, frames);
 
     this.#prints += 1;
-    this.#fanOut(print);
+    this.#fanOut(print, frame);
     return print;
   }
 
   #hasWatcher(marketId: string): boolean {
-    for (const s of this.#subscriptions) {
-      if (!s.closed && s.marketId === marketId) return true;
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return false;
+    for (const s of subs) {
+      if (!s.closed) return true;
     }
     return false;
   }
 
   #hasLiveWatcher(marketId: string): boolean {
-    for (const s of this.#subscriptions) {
-      if (!s.closed && !s.pending && s.marketId === marketId) return true;
+    const subs = this.#byMarket.get(marketId);
+    if (!subs) return false;
+    for (const s of subs) {
+      if (!s.closed && !s.pending) return true;
     }
     return false;
   }
 
-  #fanOut(print: StoredPrint): void {
-    if (isLiveZeroTapePayload(print)) {
+  #fanOut(print: StoredPrint, frame: string | null): void {
+    if (frame === null) {
       this.#log.warn({ marketId: print.marketId }, 'ws: refused live-zero tape frame');
       return;
     }
-    const frame = JSON.stringify(print);
+    const subs = this.#byMarket.get(print.marketId);
+    if (!subs || subs.size === 0) return;
 
-    for (const sub of [...this.#subscriptions]) {
-      if (sub.closed || sub.marketId !== print.marketId) continue;
-
-      if (sub.pending) continue;
+    const tick = ++this.#fanOutId;
+    for (const sub of subs) {
+      if (sub.closed || sub.pending || sub.attachedAt >= tick) continue;
 
       if (isPublishedHighWaterBytes(this.#options.highWaterBytes) && sub.sink.bufferedBytes > this.#options.highWaterBytes) {
         sub.lagTicks += 1;
@@ -346,7 +398,7 @@ export class TradeHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    this.#subscriptions.delete(sub);
+    this.#removeSubscription(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}

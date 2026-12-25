@@ -257,7 +257,13 @@ function Batch({ changes, close, done }: { changes: Change[]; close: () => void;
     wait(false);
   }
   return (
-    <Window kind="review" title={answers ? 'Receipt' : 'Review · Size to keep'} busy={busy} close={answers ? done : close}>
+    <Window
+      kind="review"
+      title={answers ? 'Receipt' : 'Review · Size to keep'}
+      busy={busy}
+      beside={!!answers}
+      close={answers ? done : close}
+    >
       <p className="statement" tabIndex={-1} data-start>
         Reduce {changes.length} position{changes.length === 1 ? '' : 's'} at market.{' '}
         {all.length ? 'Closing ' + all.join(' and ') + ' also cancels its waiting orders.' : 'Waiting orders stay open.'}

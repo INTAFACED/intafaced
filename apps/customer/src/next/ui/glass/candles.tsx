@@ -1,9 +1,10 @@
 /** The large chart: the price between everything of yours that waits on it. Light on glass, so it has no ground and no frame of its own. */
 import { dateWords } from '../columns/locale.ts';
-import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
+import { onBlank } from '../../base/blank.ts';
 import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
@@ -536,12 +537,19 @@ export const Candles = memo(function Candles({
       });
     o.observe(el);
     void document.fonts?.load('500 11px Glass').then(again);
+    const end = onBlank(el, again);
     return () => {
+      end();
       o.disconnect();
       cancelAnimationFrame(frame.current);
       frame.current = 0;
     };
   }, [again]);
+  // What a line says is painted together with the form that says the same, and never one picture later. The price goes with it.
+  useLayoutEffect(() => {
+    price.current = toPixel(known(plug.quote(priced).read())?.mark ?? '0') || price.current;
+    latest.current();
+  }, [lines, bands, plug, priced]);
   useEffect(() => {
     again();
   });

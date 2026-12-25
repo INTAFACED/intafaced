@@ -6,7 +6,10 @@ import { githubFetch } from './github-fetch.mjs';
 
 export const SWITCH_BRANCH = 'factory-switch';
 export const SWITCH_FILE = 'FACTORY';
-const WAIT_MS = 15_000;
+export const WAIT_FAST_MS = 4_000;
+export const WAIT_SLOW_MS = 15_000;
+const FAST_TRIES = 8;
+export const waitMsFor = (n) => (n <= FAST_TRIES ? WAIT_FAST_MS : WAIT_SLOW_MS);
 
 export function judgeSwitch(text) {
   const state = typeof text === 'string' ? text.trim() : '';
@@ -52,7 +55,7 @@ export async function judgeAgain({ repo, sha, get, post, tries = 1, sleep = (ms)
         throw new Error(`could not re-run the seal (run ${run.id}): HTTP ${status} ${message}`);
     }
     if (n >= tries) return 'its seal is running now';
-    await sleep(WAIT_MS);
+    await sleep(waitMsFor(n));
   }
 }
 
@@ -80,7 +83,7 @@ async function main() {
   const { REPO, GH_TOKEN } = process.env;
   if (!REPO || !GH_TOKEN) throw new Error('factory-switch needs REPO and GH_TOKEN');
   if (process.argv.includes('--again')) {
-    console.log(await judgeAgain({ repo: REPO, sha: process.env.SHA, ...apiFor(GH_TOKEN), tries: 280 }));
+    console.log(await judgeAgain({ repo: REPO, sha: process.env.SHA, ...apiFor(GH_TOKEN), tries: 285 }));
     return;
   }
   const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });

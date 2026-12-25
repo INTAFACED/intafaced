@@ -421,4 +421,114 @@ describe('the margin-use warning, on by default', () => {
       accounts: [{ owner, accountValue: '100', marginUsed: '95', marginUse: '95' }],
     });
   });
+
+  it('caches margin marks in memory across steady ticks while updating changed ratios, re-arming on recovery, and batching healthy accounts', async () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    let now = Date.UTC(2026, 11, 25, 5, 0, 0);
+    const nth = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+    const accounts = Array.from({ length: 6 }, (_, i) => ({ userId: PERSON, owner: nth(i + 1), subAccount: null }));
+    let usedByOwner: Record<string, string> = Object.fromEntries(accounts.map((x) => [x.owner, '50']));
+    let inFlight = 0;
+    let peakInFlight = 0;
+
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
+      positions: async () => ({ venueId: VENUE_ID, value: [partial<UserVenuePosition>({ symbol: 'BTC-PERP' })], asOf: new Date(now) }),
+      accountSummary: async ({ owner }) => {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        await Promise.resolve();
+        inFlight -= 1;
+        return {
+          venueId: VENUE_ID,
+          value: {
+            asset: 'USDC',
+            equity: a('100'),
+            free: a('0'),
+            usedMargin: a(usedByOwner[owner] ?? '0'),
+            maintenanceMargin: a('0'),
+            marginRatio: { known: false },
+          },
+          asOf: new Date(now),
+        };
+      },
+    });
+
+    const store = new InMemoryMarginUseStore();
+    for (const acc of accounts) await store.setRead(VENUE_ID, { owner: acc.owner, subAccount: null, open: true, readAt: new Date(now) });
+    let markReads = 0;
+    let markWrites = 0;
+    const realMark = store.mark.bind(store);
+    const realSetMark = store.setMark.bind(store);
+    store.mark = async (...args) => {
+      markReads += 1;
+      return realMark(...args);
+    };
+    store.setMark = async (...args) => {
+      markWrites += 1;
+      return realSetMark(...args);
+    };
+
+    const warnings: MarginUseWarning[] = [];
+    const watch = new MarginUseWatch({
+      venue: async () => venue,
+      accounts: async () => accounts,
+      orderedSince: async () => [],
+      store,
+      keepForMarginHistory: async () => undefined,
+      publish: async (w) => {
+        warnings.push(w);
+      },
+      levels: LEVELS,
+      now: () => new Date(now),
+    });
+
+    // Tick 1: warms mark cache (6 accounts × 2 levels = 12 reads, 0 writes) and runs parallel batches (probe 1, then batch 4, then 1).
+    expect(await watch.tick()).toMatchObject({ accounts: 6, read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(0);
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(4);
+
+    // Tick 2 (steady healthy): 0 store.mark reads and 0 store.setMark writes.
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(0);
+
+    // Tick 3: account 1 crosses 80% -> publishes once and writes 1 mark, 0 extra store.mark reads.
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '85' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 1 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(1);
+
+    // Tick 4: account 1 stays at 85% -> 0 extra store.mark reads and 0 extra store.setMark writes!
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(1);
+
+    // Tick 5: account 1 rises to 88% -> updates stored ratio (1 write) without re-alerting.
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '88' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 0 });
+    expect(markReads).toBe(12);
+    expect(markWrites).toBe(2);
+    expect((await watch.workItems(PERSON))[0]?.ratio).toBe('0.88');
+
+    // Tick 6 + 7: recovers below 80% (re-arms) then crosses 80% again -> publishes crossing :1!
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '50' };
+    now += 15_000;
+    await watch.tick();
+    expect(await watch.workItems(PERSON)).toEqual([]);
+    usedByOwner = { ...usedByOwner, [accounts[0]!.owner]: '85' };
+    now += 15_000;
+    expect(await watch.tick()).toMatchObject({ read: 6, failed: 0, published: 1 });
+    expect(warnings.map((w) => w.alertKey)).toEqual([
+      `margin-use:${PERSON}:${VENUE_ID}:${accounts[0]!.owner}:-:80:0`,
+      `margin-use:${PERSON}:${VENUE_ID}:${accounts[0]!.owner}:-:80:1`,
+    ]);
+    expect(markReads).toBe(12);
+  });
 });

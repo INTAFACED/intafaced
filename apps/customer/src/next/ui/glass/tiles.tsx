@@ -4,7 +4,7 @@ import { useReading } from '../first/book.tsx';
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
  */
 import { toPixel } from '../../base/dec.ts';
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useMemo, useState, type JSX } from 'react';
 import { useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
 import type { Board, PathPoint } from '../../plug/markets.ts';
@@ -137,7 +137,8 @@ export function Tiles({
     open = useOpen(),
     paths = useKnown(plug.daily?.paths?.('1D')),
     b = usePart(plug.daily?.board ?? NEVER, (x) => Object.keys(x.rows).length),
-    listed = useKnown(plug.daily?.assets)?.length ?? 0,
+    assets = usePart(plug.daily?.assets ?? (NEVER as never), (x: readonly unknown[]) => x.length),
+    listed = 'value' in assets ? assets.value : 0,
     al = usePart(plug.daily?.alerts ?? (NEVER as never), (x: { list: readonly { market: string; state: string }[] }) =>
       x.list
         .filter((y) => y.state === 'watching')
@@ -145,17 +146,12 @@ export function Tiles({
         .sort()
         .join(),
     ),
-    wl = usePart(plug.watchlist, () => 1),
+    wl = usePart(plug.watchlist, (x) => [...x].sort().join()),
     ready = 'value' in b && 'value' in al && 'value' in wl,
     now = useNow(60_000),
-    [late, waited] = useState(false),
-    can = ready || (late && (b.is !== 'loading' || listed > 0)),
-    key = `${n}|${begins}|${ready}|${[...mine].sort().join()}|${'value' in al ? al.value : ''}`;
-  // Don't hold Home tiles blank for 2.5 s waiting on slow alerts or the 1.2 MB day-lines payload; sparklines fill in as soon as `paths` arrives.
-  useEffect(() => {
-    const t = setTimeout(() => waited(true), 250);
-    return () => clearTimeout(t);
-  }, []);
+    // Render market tiles as soon as assets/board are ready; alerts and watchlist overlay cleanly when they resolve.
+    can = ready || listed > 0 || (b.is !== 'loading' && assets.is !== 'loading'),
+    key = `${n}|${begins}|${'value' in b ? 1 : 0}|${ready}|${[...mine].sort().join()}|${'value' in al ? al.value : ''}|${'value' in wl ? wl.value : ''}`;
   // While there are too few of them, every market that comes in may be one more.
   const grown = `${'value' in b ? b.value : 0}|${listed}`;
   const list = useMemo(() => {

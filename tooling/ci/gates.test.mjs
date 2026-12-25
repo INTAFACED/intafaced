@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, gateAnnotation, gatesToRun, changedSinceMain } from './gates.mjs';
+import { GATES, GATES_LAST, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const now = ids(GATES).filter((id) => id !== 'cross-package-reads');
@@ -91,4 +91,34 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   } finally {
     r.done();
   }
+});
+
+test('money-property-mutation runs concurrently with the other gates instead of serialising last', async () => {
+  assert.equal(GATES_LAST.has('money-property-mutation'), false);
+  const active = new Set();
+  let concurrentWithMoney = false;
+  const subset = GATES.filter((g) => ['brand', 'boundary', 'money-property-mutation', 'lint-ratchet'].includes(g.id));
+  const allStarted = Promise.withResolvers();
+  const results = await runGates(
+    subset,
+    async (gate) => {
+      active.add(gate.id);
+      if (active.has('money-property-mutation') && active.size > 1) concurrentWithMoney = true;
+      if (active.size === subset.length) {
+        allStarted.resolve();
+      } else {
+        await Promise.race([allStarted.promise, Promise.resolve().then(() => Promise.resolve())]);
+      }
+      if (active.has('money-property-mutation') && active.size > 1) concurrentWithMoney = true;
+      active.delete(gate.id);
+      return { ok: true, output: gate.id, ms: 0 };
+    },
+    4,
+  );
+  assert.equal(concurrentWithMoney, true, 'money-property-mutation overlapped with peer gates');
+  assert.deepEqual(
+    results.map((r) => r.output),
+    subset.map((g) => g.id),
+    'results stay in GATES order even when heavy gates launch first',
+  );
 });
