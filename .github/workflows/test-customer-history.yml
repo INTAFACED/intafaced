@@ -1,0 +1,351 @@
+name: Test isolated customer changes
+on:
+  push:
+    branches: ['never-again/history-*']
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Test public repairs on the exact parent
+        env:
+          SHARD: ${{ matrix.index }}
+        run: |
+          git switch --detach HEAD^
+          pnpm install --frozen-lockfile
+          pnpm --filter '@intafaced/customer^...' run build
+          cat > "$RUNNER_TEMP/replay-public.py" <<'PY'
+          #!/usr/bin/env python3
+          """Public fix(next) single-hunk projection, not a replay of the whole change. In a disposable GitHub-hosted Linux job at the repository root:
+            python3 "$RUNNER_TEMP/replay-public.py" discover
+            python3 "$RUNNER_TEMP/replay-public.py" replay 0 8  # zero-based matrix index, count <= 12
+          Use a full checkout with persist-credentials: false, no secrets and no write permissions.
+          Install the normal locked workspace dependencies before replay. Discovery needs only Git.
+          No historical tests, workflows, config or other packages are applied. This is an independent
+          projection onto all production .ts/.tsx files under src/next, not a full PR rollback.
+          """
+          import collections
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import signal
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          
+          ROOT = Path.cwd()
+          APP = ROOT / "apps/customer"
+          NEXT = "apps/customer/src/next/"
+          SCOPE = (":(glob)" + NEXT + "**/*.ts", ":(glob)" + NEXT + "**/*.tsx")
+          CUT = "68e881379d9"
+          START = "2026-12-23T00:00:00+08:00"
+          LAWS = {f"src/next/{s}.test.ts" for s in ("wall", "laws-base", "laws-live")}
+          JOB_SECONDS = 25 * 60
+          LIMIT = 59
+          TEST = re.compile(r"\.(?:test|spec)\.tsx?$")
+          NONPROD = re.compile(r"(?:^|[./_-])(?:testing|tests?|specs?|fixtures?|mocks?|__\w+__|stories|e2e|setup|vitest|playwright|bench)(?:[./_-]|$)", re.I)
+          SAFE_PATH = re.compile(r"apps/customer/src/next/[\w./-]+\.tsx?")
+          # Exclude whole changes, never just the sensitive hunk. Conservative public-scope filters.
+          RESTRICTED = re.compile(
+              r"\b(?:auth(?:orization|entication)?|privacy|private|security|passkey|password|credential|secret|session|"
+              r"passphrase|recovery|permissions?|signature|proof|log[ -]?(?:in|out)|sign(?:ed|ing)?[ -]?(?:in|out|up)|"
+              r"visitors?|2fa|otp|mfa|access|door|devices?|api[ -]?key|seed phrase|private key|freeze|guard(?:s)?|safeguards?)\b|"
+              r"allow trading|may trade|agreed to|agree to|a code|stranger could|way back in|closed wallet|open your wallet|"
+              r"closing account|change to the account|keeps no key|eye reads|another person's|another account|first send asks",
+              re.I,
+          )
+          RESTRICTED_PATH = re.compile(r"(^|/)(?:you|door|wallet|person|access|guards?|allow|visitor|lock|keys|session|login|auth|identity|veil|eye)(?:[./-]|$)", re.I)
+          SENSITIVE_EDIT = re.compile(
+              rb"(?:passkeys?|password|privateKey|apiKey|recoveryCode|recoveryPhrase|seedPhrase|secretKey|credential|"
+              rb"\bsign(?:In|Out|Up)\b|\blog(?:In|Out)\b|\b(?:auth|session|permission|privacy|authorization)\b|"
+              rb"eslint-disable|oxlint-disable|@ts-(?:ignore|nocheck)|\.skip\(|\.only\(|\.todo\()", re.I,
+          )
+          IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\b(?:vi\.)?(?:mock|require)\(\s*)['"](\.[^'"]+)['"]""")
+          ASSERTION = re.compile(r"^\s*AssertionError(?: \[ERR_ASSERTION\])?:")
+          SURFACE = re.compile(r"SyntaxError|ReferenceError|TypeError|Cannot find module|does not provide an export|transform failed|"
+                               r"failed to (?:load|resolve|import)|Unexpected token|ERR_MODULE_NOT_FOUND|\[plugin:vite", re.I)
+          ENV = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "CI": "true", "TZ": "UTC",
+                 "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"}
+          
+          
+          def git(*args, data=None, check=True):
+              return subprocess.run(["git", *args], input=data, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, env=ENV, check=check, timeout=40)
+          
+          
+          def files(*args):
+              return [os.fsdecode(f) for f in git(*args).stdout.split(b"\0") if f]
+          
+          
+          def clean():
+              if git("status", "--porcelain", "--untracked-files=all", "--", *SCOPE).stdout:
+                  raise RuntimeError("unclean next sources")
+          
+          
+          def protected(path):
+              return (not SAFE_PATH.fullmatch(path) or ".." in Path(path).parts or
+                      RESTRICTED_PATH.search(path) or RESTRICTED.search(path) or
+                      Path(path).resolve() != ROOT / path)
+          
+          
+          def source_key(path):
+              return re.sub(r"(?:\.(?:test|spec))?\.[jt]sx?$", "", path.lower())
+          
+          
+          def suites():
+              by_source = collections.defaultdict(set)
+              found = set()
+              for path in files("ls-files", "-z", "--", *SCOPE):
+                  if not TEST.search(path) or protected(path):
+                      continue
+                  name = os.path.relpath(path, APP)
+                  found.add(name)
+                  by_source[source_key(path)].add(name)
+                  body = re.sub(r"\b(?:import|export)\s+type\b[^;]*;", "", Path(path).read_text())
+                  for spec in IMPORT.findall(body):
+                      target = source_key(os.path.normpath(os.path.join(os.path.dirname(path), spec)))
+                      by_source[target].add(name)
+                      by_source[target + "/index"].add(name)
+              if not LAWS <= found:
+                  raise RuntimeError("missing law suites")
+              return found, by_source
+          
+          
+          def census():
+              found, related = suites()
+              # Use the real first parent even if the path-limited log omitted adjacent commits.
+              log = git("log", "--first-parent", "--reverse", "--since-as-filter=" + START,
+                        "--format=%H%x09%s", CUT, "--", *SCOPE).stdout.decode()
+              excluded = collections.Counter()
+              eligible = []
+              for line in log.splitlines():
+                  sha, title = line.split("\t", 1)
+                  if not title.startswith("fix(next):"):
+                      continue
+                  if RESTRICTED.search(title):
+                      excluded["out_of_scope"] += 1
+                      continue
+                  diff = ("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color")
+                  typed = files(*diff, "--name-only", "-z", sha, sha + "^1", "--", *SCOPE)
+                  prod = [p for p in typed if not TEST.search(p) and not NONPROD.search(p)]
+                  if not prod:
+                      excluded["no_product_source"] += 1
+                      continue
+                  if any(protected(p) for p in typed):
+                      excluded["out_of_scope"] += 1
+                      continue
+                  patch = git(*diff, "--unified=1", "--full-index", "--src-prefix=a/", "--dst-prefix=b/",
+                              sha, sha + "^1", "--", *prod).stdout
+                  if (not patch or b"Binary files " in patch or re.search(rb"(?m)^.*mode (?:120000|160000)", patch)
+                          or any(SENSITIVE_EDIT.search(line) for line in patch.splitlines() if line.startswith((b"+", b"-")))):
+                      excluded["out_of_scope"] += 1
+                      continue
+                  ref = re.search(r"\(#(\d+)\)$", title)
+                  label = "#" + ref.group(1) if ref else sha[:12]
+                  if label in ['#18160', '#18130', '#18107', '#18105', '#18026', '#18013', '#17950', '#17935', '#17926', '#17924', '#17892', '#17849', '#17843', '#17777', '#17772', '#17738', '#17702', '#17674', '#17663', '#17665', '#17662', '#17650', '#17645', '#17641', '#17628', '#17539', '#17489', '#17487', '#17481', '#17454', '#17437', '#17349', '#17291', '#17285', '#17228', '#17177', '#17120', '#17057']:
+                      excluded["already_exercised"] += 1
+                      continue
+          
+                  # A single public production hunk, excluding definitions, import moves and comments.
+                  # Require an exact, unique preimage with adjacent context. No fuzzy substitutions.
+                  options=[]
+                  for file_patch in re.split(rb"(?m)(?=^diff --git )", patch):
+                      pieces=re.split(rb"(?m)(?=^@@ -)",file_patch)
+                      header=pieces[0]
+                      path=re.search(rb"(?m)^--- a/([^\n]+)$",header)
+                      if not path or b"+++ b/" not in header or b"old mode " in header: continue
+                      name=path.group(1).decode()
+                      if name not in prod or not Path(name).is_file(): continue
+                      body=Path(name).read_bytes()
+                      for number,hunk in enumerate(pieces[1:],1):
+                          lines=hunk.splitlines(keepends=True)[1:]
+                          delta=[l[1:].strip() for l in lines if l[:1] in (b"+",b"-") and l[1:].strip()]
+                          before=b"".join(l[1:] for l in lines if l.startswith((b" ",b"-")))
+                          if not lines or not lines[0].startswith(b" ") or not lines[-1].startswith(b" "): continue
+                          if not (1<=len(delta)<=16) or len(before)<65 or body.count(before)!=1: continue
+                          if not any(l.startswith(b"-") for l in lines) or not any(l.startswith(b"+") for l in lines): continue
+                          if any(l.startswith((b"import ",b"export ",b"//",b"/*",b"* ",b"function ",b"interface ",b"type ")) for l in delta): continue
+                          if not any(re.search(rb"[a-z][a-zA-Z]*[.?(]|===|!==|&&|[|][|]|[?][?]|[><]=?|\breturn\b",l) for l in delta): continue
+                          only=header+hunk
+                          options.append((len(delta),name,number,only))
+                  if not options:
+                      excluded['no_unique_local_change']+=1
+                      continue
+                  size,name,num,patch=min(options)
+                  prod=[name]
+                  label=label+'@'+name[len(NEXT):]+'@'+str(num)
+                  tests = LAWS | (found & {os.path.relpath(p, APP) for p in typed if TEST.search(p)})
+                  for p in prod:
+                      tests.update(related[source_key(p)])
+                  eligible.append((label, prod, patch, tests))
+              return excluded, eligible
+          
+          
+          def report(path, tests, baseline, code):
+              """A catch requires the same named tests and an assertion failure in a test that passed cleanly."""
+              obj = json.loads(path.read_bytes())
+              seen = collections.Counter()
+              suites_seen, failures = set(), set()
+              count = 0
+              for suite in obj["testResults"]:
+                  name = os.path.relpath(suite["name"], APP) if os.path.isabs(suite["name"]) else suite["name"]
+                  if name not in tests or name in suites_seen or not suite["assertionResults"]:
+                      return "incomplete", None
+                  suites_seen.add(name)
+                  for case in suite["assertionResults"]:
+                      seen[name, case["fullName"]] += 1
+                      if case["status"] == "passed":
+                          continue
+                      if case["status"] != "failed":
+                          return "skipped", None
+                      errors = case.get("failureMessages", [])
+                      if not errors or not all(ASSERTION.match(e) and not SURFACE.search(e) for e in errors):
+                          return "non_assertion", None
+                      failures.add(name)
+                      count += 1
+                  if suite["status"] != ("failed" if name in failures else "passed"):
+                      return "suite_error", None
+              if (suites_seen != tests or obj["numTotalTests"] != sum(seen.values()) or
+                      obj["numFailedTests"] != count or obj.get("numPendingTests") or obj.get("numTodoTests") or
+                      obj.get("unhandledErrors") or code != int(bool(count)) or obj["success"] != (count == 0)):
+                  return "incomplete", None
+              if baseline is None:
+                  return ("baseline_failed", None) if failures else ("baseline_pass", seen)
+              if seen != {key: n for key, n in baseline.items() if key[0] in tests}:
+                  return "changed_cases", None
+              if not failures:
+                  return "missed", None
+              if failures <= LAWS:
+                  return "law", None
+              return ("both" if failures & LAWS else "matching"), None
+          
+          
+          def vitest(tests, baseline, limit):
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+                  out = Path(tmp) / "result.json"
+                  command = ["node_modules/.bin/vitest", "run", "--reporter=json", "--outputFile=" + str(out),
+                             "--maxWorkers=2", "--no-cache", "--no-color", *sorted(tests)]
+                  with subprocess.Popen(command, cwd=APP, env={**ENV, "HOME": tmp, "TMPDIR": tmp},
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, start_new_session=True) as child:
+                      try:
+                          code = child.wait(timeout=limit)
+                      except subprocess.TimeoutExpired:
+                          try:
+                              os.killpg(child.pid, signal.SIGKILL)
+                          except ProcessLookupError:
+                              pass
+                          child.wait()
+                          return "timeout", None
+                  try:
+                      return report(out, tests, baseline, code)
+                  except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                      return "invalid_report", None
+          
+          
+          def replay(prod, patch, tests, baseline):
+              clean()
+              saved = {p: (p.read_bytes(), p.stat().st_mode) if p.exists() else None for p in map(Path, prod)}
+              start = time.monotonic()
+              try:
+                  if git("apply", "--whitespace=nowarn", "-", data=patch, check=False).returncode:
+                      return "apply_failed", None
+                  if any((p.read_bytes() if p.exists() else None) == (old[0] if old else None) for p, old in saved.items()):
+                      return "unchanged_source", None
+                  result, _ = vitest(tests, baseline, max(0.1, LIMIT - (time.monotonic() - start)))
+                  ms = int((time.monotonic() - start) * 1000)
+                  return ("timeout" if ms >= 60_000 else result), ms
+              finally:
+                  for path, old in saved.items():
+                      if old is None:
+                          path.unlink(missing_ok=True)
+                      else:
+                          path.parent.mkdir(parents=True, exist_ok=True)
+                          path.write_bytes(old[0])
+                          path.chmod(old[1])
+                  clean()
+          
+          
+          def emit(**record):
+              print(json.dumps(record, separators=(",", ":"), sort_keys=True), flush=True)
+          
+          
+          def main():
+              start = time.monotonic()
+              if (os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("RUNNER_TEMP")
+                      or sys.platform != "linux" or git("rev-parse", "--is-shallow-repository").stdout.strip() != b"false"):
+                  raise RuntimeError("requires full ephemeral GitHub Actions checkout")
+              if sys.argv[1:] == ["discover"]:
+                  mode, index, count = "discover", 0, 1
+              else:
+                  mode, i, n = sys.argv[1:]
+                  index, count = int(i), int(n)
+                  if mode != "replay" or not 0 <= index < count <= 12:
+                      raise ValueError("invalid shard")
+              git("merge-base", "--is-ancestor", CUT, "HEAD")
+              clean()
+              excluded, pool = census()
+              ready, conflicts = [], []
+              for candidate in pool:
+                  if git("apply", "--check", "--whitespace=nowarn", "-", data=candidate[2], check=False).returncode:
+                      conflicts.append(candidate[0])
+                  else:
+                      ready.append(candidate)
+              group = ready[index::count]
+              tests = set().union(*(x[3] for x in group))
+              emit(mode=mode, head=git("rev-parse", "HEAD").stdout.decode().strip(), index=index, shards=count,
+                   public=len(pool), excluded=excluded, applicable=len(ready), conflicts=len(conflicts),
+                   conflict_refs=conflicts if index == 0 else [], selected=[x[0] for x in group],
+                   baseline_suites=len(tests), source_candidates=len(pool) + sum(excluded.values()))
+              if mode == "discover":
+                  return
+              if not group:
+                  emit(selected=0, caught=0, missed=0, inconclusive=0, refs={})
+                  return
+              status, baseline = vitest(tests, None, 180)
+              emit(control=status, passed=sum(baseline.values()) if baseline else 0)
+              if not baseline:
+                  raise SystemExit(2)
+              grouped = collections.defaultdict(list)
+              for ref, prod, patch, affected in group:
+                  if time.monotonic() - start >= JOB_SECONDS - 65:
+                      grouped["unrun"].append(ref)
+                      continue
+                  result, ms = replay(prod, patch, affected, baseline)
+                  grouped[result].append(ref)
+                  emit(pr=ref, result=result, elapsed_ms=ms, suites=len(affected))
+              caught = sum(len(grouped.get(k, [])) for k in ("law", "matching", "both"))
+              missed = len(grouped.get("missed", []))
+              emit(selected=len(group), caught=caught, missed=missed, inconclusive=len(group) - caught - missed, refs=grouped)
+              if len(group) > caught + missed:
+                  raise SystemExit(3)
+          
+          
+          if __name__ == "__main__":
+              try:
+                  main()
+              except Exception as err:
+                  # Never dump source, paths, test output, environment or Git error text into public logs.
+                  emit(aborted=type(err).__name__)
+                  raise SystemExit(2)
+          PY
+          python3 "$RUNNER_TEMP/replay-public.py" replay "$SHARD" 8
+          git diff --exit-code -- apps/customer/src/next
