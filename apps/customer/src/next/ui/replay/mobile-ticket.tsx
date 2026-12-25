@@ -1,12 +1,12 @@
 /**
- * Mobile one-decision ticket & review sheet for Phone size (< 600px).
- * Uses 16px inputs (so mobile browsers never auto-zoom), exact decimal math, and one review before running.
+ * Mobile one-decision ticket & review panel for Phone size (< 600px).
+ * Styled in ui/phone Night liquid glass (`press.css` + `primary.css`, no white plates),
+ * uses 16px inputs so iOS never auto-zooms, exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, quantity, usd } from './format';
-
 import { liquidationFirst, replayStep, suggestedStop } from './prices';
 
 type Tab = 'stop' | 'close' | 'margin' | 'flip';
@@ -28,7 +28,7 @@ export function MobileTicket({
   const market = scenario.markets.find((m) => m.symbol === selectedSymbol) ?? scenario.markets[0];
   const [tab, setTab] = useState<Tab>('stop');
   const [stopText, setStopText] = useState(() => (pos && market ? suggestedStop(pos, market) : ''));
-  const [closeShare, setCloseShare] = useState<'0.5' | '1'>('1');
+  const [closeShare, setCloseShare] = useState<'0.5' | '1' | 'all'>('1');
   const [marginText, setMarginText] = useState(() =>
     cmp(scenario.free, '800') >= 0 ? '800' : toStep(div(scenario.free, '2', 'floor'), '1', 'floor'),
   );
@@ -47,12 +47,9 @@ export function MobileTicket({
   useEffect(() => {
     if (reviewing) review.current?.scrollIntoView?.({ block: 'nearest' });
   }, [reviewing]);
+
   if (!market) {
-    return (
-      <div className="rp-card">
-        <p className="rp-dim">No market data available at T0.</p>
-      </div>
-    );
+    return <p className="dim">No market data available at the start of these ten minutes.</p>;
   }
 
   if (!pos) {
@@ -84,7 +81,7 @@ export function MobileTicket({
       const fee = div(mul(notional, scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
       const needed = add(div(notional, String(lev), 'ceil'), fee);
       if (cmp(needed, scenario.free) > 0) {
-        setError(`Needs ${usd(needed)} free cash (margin + fee); ${usd(scenario.free)} is free at T0.`);
+        setError(`Needs ${usd(needed)} free cash (margin + fee); ${usd(scenario.free)} is free at this minute.`);
         return;
       }
       setReviewing({
@@ -101,7 +98,7 @@ export function MobileTicket({
           reduceOnly: false,
         },
         summary: `${openSide === 'long' ? 'Long' : 'Short'} ${quantity(sz)} ${coin} at market`,
-        detail: `Opens a ${usd(notional)} ${coin} position at the simulated ${openSide === 'long' ? 'ask' : 'bid'} of ${px(quote, market.tickSize)} while Future A holds.`,
+        detail: `Opens a ${usd(notional)} ${coin} position at the simulated ${openSide === 'long' ? 'ask' : 'bid'} of ${px(quote, market.tickSize)} while the other version does nothing.`,
       });
     };
     return (
@@ -109,14 +106,14 @@ export function MobileTicket({
         {!reviewing ? (
           <div className="rp-m-body">
             <p className="rp-m-note">
-              No open {coin} position at T0. Open a {coin} hedge here
+              No open {coin} position at this minute. Open a {coin} hedge here
               {firstPos && onSelectSymbol ? ` or switch back to ${coinOf(firstPos.symbol)}.` : '.'}
             </p>
-            <div className="rp-m-seg">
-              <button type="button" className={openSide === 'long' ? 'on' : ''} onClick={() => setOpenSide('long')}>
+            <div className="rp-m-seg picks">
+              <button type="button" aria-pressed={openSide === 'long'} onClick={() => setOpenSide('long')}>
                 Long {coin}
               </button>
-              <button type="button" className={openSide === 'short' ? 'on' : ''} onClick={() => setOpenSide('short')}>
+              <button type="button" aria-pressed={openSide === 'short'} onClick={() => setOpenSide('short')}>
                 Short {coin}
               </button>
             </div>
@@ -125,40 +122,41 @@ export function MobileTicket({
               <input
                 type="text"
                 inputMode="decimal"
+                data-open=""
                 value={openUsd}
                 onChange={(e) => setOpenUsd(e.target.value)}
                 placeholder="Order value"
               />
             </label>
             {error ? (
-              <p className="rp-err" role="alert">
+              <p className="down rp-m-err" role="alert">
                 {error}
               </p>
             ) : null}
             <div className="rp-m-actions">
               {firstPos && onSelectSymbol ? (
-                <button type="button" className="rp-btn" onClick={() => onSelectSymbol(firstPos.symbol)}>
+                <button type="button" className="press quiet" onClick={() => onSelectSymbol(firstPos.symbol)}>
                   Back to {coinOf(firstPos.symbol)}
                 </button>
               ) : null}
-              <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={reviewHedge}>
+              <button type="button" className="press" disabled={running} onClick={reviewHedge}>
                 Review decision
               </button>
             </div>
           </div>
         ) : (
           <div ref={review} className="rp-m-review" role="region" aria-label="Review your decision">
-            <div className="rp-m-rev-kicker">Simulation · Account untouched</div>
+            <div className="dim rp-m-kicker">Simulation · Account untouched</div>
             <div className="rp-m-rev-title">{reviewing.summary}</div>
             <p className="rp-m-note">
               {reviewing.detail} Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.
             </p>
             <div className="rp-m-actions">
-              <button type="button" className="rp-btn" disabled={running} onClick={() => setReviewing(null)}>
+              <button type="button" className="press quiet" disabled={running} onClick={() => setReviewing(null)}>
                 Back
               </button>
-              <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={() => onRun(reviewing.decision)}>
-                {running ? 'Running…' : 'Run both futures (10s)'}
+              <button type="button" className="press" disabled={running} onClick={() => onRun(reviewing.decision)}>
+                {running ? 'Running…' : 'Run both futures'}
               </button>
             </div>
           </div>
@@ -209,12 +207,20 @@ export function MobileTicket({
           targetPrice: null,
         },
         summary: `Set ${coin} stop at ${px(accepted, step)}`,
-        detail: `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while A holds. In this model, stops fill at the trigger within a minute or at the opening quote if price gaps past it.`,
+        detail: `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while the other version does nothing. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`,
       });
       return;
     }
 
     if (tab === 'close') {
+      if (closeShare === 'all' && scenario.positions.length > 1) {
+        setReviewing({
+          decision: { kind: 'close_all' },
+          summary: `Close all ${scenario.positions.length} positions`,
+          detail: 'Closes every open position at the opening bid or ask while the other version does nothing.',
+        });
+        return;
+      }
       const pctLabel = closeShare === '1' ? 'all' : 'half';
       const size = closeShare === '1' ? pos.size : toStep(mul(pos.size, '0.5', 'floor'), market.lotSize, 'floor');
       if (cmp(size, '0') <= 0) {
@@ -222,9 +228,9 @@ export function MobileTicket({
         return;
       }
       setReviewing({
-        decision: { kind: 'close', symbol: pos.symbol, share: closeShare, orderType: 'market', price: null },
+        decision: { kind: 'close', symbol: pos.symbol, share: closeShare === '0.5' ? '0.5' : '1', orderType: 'market', price: null },
         summary: `Close ${pctLabel} of ${coin} at market`,
-        detail: `Exits ${quantity(size)} ${coin} at the simulated ${pos.side === 'long' ? 'bid' : 'ask'} of ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)} while Future A holds.`,
+        detail: `Exits ${quantity(size)} ${coin} at the simulated ${pos.side === 'long' ? 'bid' : 'ask'} of ${px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)} while the other version does nothing.`,
       });
       return;
     }
@@ -240,7 +246,7 @@ export function MobileTicket({
         return;
       }
       if (cmp(cleaned, scenario.free) > 0) {
-        setError(`Only ${usd(scenario.free)} is free to add at T0.`);
+        setError(`Only ${usd(scenario.free)} is free to add at this minute.`);
         return;
       }
       setReviewing({
@@ -260,12 +266,11 @@ export function MobileTicket({
 
   return (
     <div className="rp-mobile-ticket">
-      <div className="rp-m-tabs" role="tablist" aria-label="Choose one decision">
+      <div className="rp-m-tabs tabs" role="tablist" aria-label="Change one decision">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'stop'}
-          className={tab === 'stop' ? 'on' : ''}
           onClick={() => {
             setTab('stop');
             setReviewing(null);
@@ -278,7 +283,6 @@ export function MobileTicket({
           type="button"
           role="tab"
           aria-selected={tab === 'close'}
-          className={tab === 'close' ? 'on' : ''}
           onClick={() => {
             setTab('close');
             setReviewing(null);
@@ -292,7 +296,6 @@ export function MobileTicket({
             type="button"
             role="tab"
             aria-selected={tab === 'margin'}
-            className={tab === 'margin' ? 'on' : ''}
             onClick={() => {
               setTab('margin');
               setReviewing(null);
@@ -306,7 +309,6 @@ export function MobileTicket({
           type="button"
           role="tab"
           aria-selected={tab === 'flip'}
-          className={tab === 'flip' ? 'on' : ''}
           onClick={() => {
             setTab('flip');
             setReviewing(null);
@@ -322,11 +324,12 @@ export function MobileTicket({
           {tab === 'stop' ? (
             <label className="rp-m-field">
               <span>
-                Stop price ({coin} mark {px(market.markPrice, market.tickSize)})
+                Stop price ({pos.side === 'long' ? 'below' : 'above'} {px(market.markPrice, market.tickSize)})
               </span>
               <input
                 type="text"
                 inputMode="decimal"
+                data-open=""
                 value={stopText}
                 onChange={(e) => setStopText(e.target.value)}
                 placeholder="Stop price"
@@ -335,61 +338,64 @@ export function MobileTicket({
           ) : null}
 
           {tab === 'close' ? (
-            <div className="rp-m-seg">
-              <button type="button" className={closeShare === '0.5' ? 'on' : ''} onClick={() => setCloseShare('0.5')}>
-                Close half (50%)
+            <div className="rp-m-seg picks">
+              <button type="button" aria-pressed={closeShare === '0.5'} onClick={() => setCloseShare('0.5')}>
+                Close half of {coin}
               </button>
-              <button type="button" className={closeShare === '1' ? 'on' : ''} onClick={() => setCloseShare('1')}>
-                Close all (100%)
+              <button type="button" aria-pressed={closeShare === '1'} onClick={() => setCloseShare('1')}>
+                Close {coin}
               </button>
+              {scenario.positions.length > 1 ? (
+                <button type="button" aria-pressed={closeShare === 'all'} onClick={() => setCloseShare('all')}>
+                  Close everything
+                </button>
+              ) : null}
             </div>
           ) : null}
 
           {tab === 'margin' ? (
             <label className="rp-m-field">
-              <span>Add margin (free cash: {usd(scenario.free)})</span>
+              <span>Add margin in dollars (free: {usd(scenario.free)})</span>
               <input
                 type="text"
                 inputMode="decimal"
+                data-open=""
                 value={marginText}
                 onChange={(e) => setMarginText(e.target.value)}
-                placeholder="Dollars to add"
+                placeholder="Amount"
               />
             </label>
           ) : null}
 
           {tab === 'flip' ? (
             <p className="rp-m-note">
-              Close {quantity(pos.size)} {coin} {pos.side} and reverse to the same size {pos.side === 'long' ? 'short' : 'long'} at{' '}
-              {px(pos.side === 'long' ? market.bid : market.ask, market.tickSize)}.
+              Close {quantity(pos.size)} {coin} {pos.side} and open the same size {pos.side === 'long' ? 'short' : 'long'} at market.
             </p>
           ) : null}
 
           {error ? (
-            <p className="rp-err" role="alert">
+            <p className="down rp-m-err" role="alert">
               {error}
             </p>
           ) : null}
 
           <div className="rp-m-actions">
-            <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={openReview}>
+            <button type="button" className="press" disabled={running} onClick={openReview}>
               Review decision
             </button>
           </div>
         </div>
       ) : (
         <div ref={review} className="rp-m-review" role="region" aria-label="Review your decision">
-          <div className="rp-m-rev-kicker">Simulation · Account untouched</div>
+          <div className="dim rp-m-kicker">Simulation · Account untouched</div>
           <div className="rp-m-rev-title">{reviewing.summary}</div>
-          <p className="rp-m-note">
-            {reviewing.detail} Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.
-          </p>
+          <p className="rp-m-note">{reviewing.detail} Simulated fills assume unlimited depth. Actual slippage is unknown.</p>
           <div className="rp-m-actions">
-            <button type="button" className="rp-btn" disabled={running} onClick={() => setReviewing(null)}>
+            <button type="button" className="press quiet" disabled={running} onClick={() => setReviewing(null)}>
               Back
             </button>
-            <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={() => onRun(reviewing.decision)}>
-              {running ? 'Running…' : 'Run both futures (10s)'}
+            <button type="button" className="press" disabled={running} onClick={() => onRun(reviewing.decision)}>
+              {running ? 'Running…' : 'Run both futures'}
             </button>
           </div>
         </div>

@@ -1,35 +1,629 @@
 /**
- * Zero-dependency SVG charts tuned to OPERATOR's Summit dark palette:
- * - T0CandleChart: pre-T0 candles with Entry, Mark, Liquidation levels and masked right zone ("Next 10 min hidden").
- * - LiveTapeChart: synchronized 10-minute candle reveal with live price tick and event markers.
- * - DualEquityChart: synchronized Baseline vs Your Decision equity curves on one shared Y-axis with delta shading.
+ * Night liquid glass charts for ten-minute twin-future replays.
+ * Uses Night tone CSS variables, Glass typography, dark-ringed beads (hero-ink style),
+ * and respects the global hidden-amounts veil on every figure and axis label.
  */
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { cmp, toPixel } from '../../base/dec';
-import { displayedChange } from './receipt';
+import { cover, veil } from '../../base/veil';
+import type { Dec } from '../../plug';
 import type { ReplayCandle, ReplayEvent, ReplayFrame, ReplayPosition } from '../../plug/replay';
-import { coinOf, fixedDec, px, signedUsd, utcClock } from './format';
+import { coinOf, fixedDec, px, signedUsd, usd, utcClock } from './format';
+import { displayedChange } from './receipt';
 
-const UP = '#7aff90';
-const DOWN = '#f38877';
-const ACCENT = '#b0d7c2';
-const WARN = '#f9d593';
-const RISK = '#ff8285';
-const MUTED = 'rgba(220,226,225,0.45)';
-const GRID = 'rgba(221,236,233,0.08)';
-const AXIS = 'rgba(174,177,180,0.75)';
+const DOTS = '••••';
 
-function niceRange(minVal: number, maxVal: number, padRatio = 0.08): { readonly lo: number; readonly hi: number } {
-  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return { lo: 0, hi: 1 };
-  const span = maxVal - minVal;
-  if (span <= 0) {
-    const pad = Math.max(Math.abs(minVal) * 0.005, 1);
-    return { lo: minVal - pad, hi: maxVal + pad };
-  }
-  const pad = span * padRatio;
-  return { lo: minVal - pad, hi: maxVal + pad };
+function useVeiled(): boolean {
+  return useSyncExternalStore(veil.watch, veil.on);
 }
 
-/** Pre-T0 1-minute candle chart for Phone view: shows the lead-in minutes and masks the hidden 10 minutes on the right. */
+function useContainerSize<E extends HTMLElement>(fallbackW: number, fallbackH: number) {
+  const ref = useRef<E>(null);
+  const [size, setSize] = useState({ w: fallbackW, h: fallbackH });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      const w = Math.max(120, Math.round(r.width));
+      const h = Math.max(100, Math.round(r.height));
+      setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
+/** Round nice Y-axis ticks without ugly fractions. */
+function niceTicks(lo: number, hi: number, count: number): number[] {
+  const span = Math.max(1e-6, hi - lo);
+  const rough = span / Math.max(1, count - 1);
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const norm = rough / pow;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * pow;
+  const first = Math.ceil(lo / step) * step;
+  const out: number[] = [];
+  for (let v = first; v <= hi + step * 0.001 && out.length < count + 2; v += step) out.push(v);
+  return out.length >= 2 ? out : [lo, (lo + hi) / 2, hi];
+}
+
+function compactAxisUsd(v: number, compact: boolean): string {
+  const sign = v < 0 ? '−' : '';
+  const abs = Math.abs(v);
+  if (compact) {
+    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
+    if (abs >= 10_000) return `${sign}$${(abs / 1_000).toFixed(1)}K`;
+    return `${sign}$${fixedDec(String(Math.round(abs)), 0)}`;
+  }
+  return `${sign}$${fixedDec(String(Math.round(abs)), 0)}`;
+}
+
+function compactPrice(v: number): string {
+  const abs = Math.abs(v);
+  if (abs >= 1000) return fixedDec(String(Math.round(v)), 0);
+  if (abs >= 10) return v.toFixed(2);
+  if (abs >= 1) return v.toFixed(3);
+  return v.toFixed(5);
+}
+
+/**
+ * Hero two-line equity chart on one shared 10-minute axis with translucent filled separation.
+ * Respects `veil` on every dollar figure and Y-axis label.
+ */
+export function DualRaceChart({
+  baselineFrames,
+  changedFrames,
+  stepIndex,
+  startMs,
+  endMs,
+  baselineLabel,
+  changedLabel,
+  identical,
+  compact = false,
+}: {
+  readonly baselineFrames: readonly ReplayFrame[];
+  readonly changedFrames: readonly ReplayFrame[];
+  readonly stepIndex: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly baselineLabel: string;
+  readonly changedLabel: string;
+  readonly identical: boolean;
+  readonly compact?: boolean;
+}) {
+  const gradId = useId();
+  const veiled = useVeiled();
+  const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(compact ? 344 : 880, compact ? 196 : 320);
+
+  const count = Math.min(baselineFrames.length, changedFrames.length);
+  const clamped = Math.max(0, Math.min(stepIndex, Math.max(0, count - 1)));
+  const finished = clamped >= count - 1;
+  const visA = baselineFrames.slice(0, clamped + 1);
+  const visB = changedFrames.slice(0, clamped + 1);
+  const lastA = visA.at(-1);
+  const lastB = visB.at(-1);
+  const startEq = toPixel(baselineFrames[0]?.equity ?? '0');
+
+  const diff = lastA && lastB ? displayedChange(lastB.equity, lastA.equity) : '0';
+  const diffCmp = cmp(diff, '0');
+  const ahead = diffCmp > 0;
+  const behind = diffCmp < 0;
+  const fillColor = identical || diffCmp === 0 ? 'var(--t3)' : ahead ? 'var(--u)' : 'var(--d)';
+  const strokeB = identical || diffCmp === 0 ? 'rgba(var(--t2), 0.9)' : ahead ? 'var(--up)' : 'var(--down)';
+  const strokeA = identical || diffCmp === 0 ? 'rgba(var(--t3), 0.65)' : ahead ? 'var(--down)' : 'rgba(var(--t2), 0.72)';
+
+  const allVals = useMemo(() => {
+    const out: number[] = [startEq];
+    for (const f of baselineFrames) out.push(toPixel(f.equity));
+    for (const f of changedFrames) out.push(toPixel(f.equity));
+    return out;
+  }, [baselineFrames, changedFrames, startEq]);
+
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const padVal = Math.max((rawMax - rawMin) * 0.14, Math.max(Math.abs(startEq) * 0.0005, 5));
+  const lo = rawMin - padVal;
+  const hi = rawMax + padVal;
+
+  const padL = compact ? 54 : 82;
+  const padR = compact ? 14 : finished ? 178 : 24;
+  const padT = compact ? 18 : 22;
+  const padB = compact ? 26 : 30;
+  const pw = Math.max(60, w - padL - padR);
+  const ph = Math.max(60, h - padT - padB);
+
+  const spanMs = Math.max(1, endMs - startMs);
+  const xOf = (t: number) => padL + Math.max(0, Math.min(1, (t - startMs) / spanMs)) * pw;
+  const yOf = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * ph;
+
+  const yTicks = niceTicks(lo, hi, compact ? 3 : 5);
+  const xTicks = [0, 2, 4, 6, 8, 10];
+
+  const pathA = visA.map((f, i) => `${i ? 'L' : 'M'}${xOf(f.atMs).toFixed(1)},${yOf(toPixel(f.equity)).toFixed(1)}`).join(' ');
+  const pathB = visB.map((f, i) => `${i ? 'L' : 'M'}${xOf(f.atMs).toFixed(1)},${yOf(toPixel(f.equity)).toFixed(1)}`).join(' ');
+  const areaD =
+    visA.length >= 2 && visB.length >= 2
+      ? [
+          ...visB.map((f, i) => `${i ? 'L' : 'M'}${xOf(f.atMs).toFixed(1)},${yOf(toPixel(f.equity)).toFixed(1)}`),
+          ...[...visA].reverse().map((f) => `L${xOf(f.atMs).toFixed(1)},${yOf(toPixel(f.equity)).toFixed(1)}`),
+          'Z',
+        ].join(' ')
+      : '';
+
+  const xNow = lastB ? xOf(lastB.atMs) : padL;
+  const yStart = yOf(startEq);
+  const yB = lastB ? yOf(toPixel(lastB.equity)) : yStart;
+  const yA = lastA ? yOf(toPixel(lastA.equity)) : yStart;
+
+  // Avoid overlapping end labels when the two lines sit close together
+  const sep = Math.abs(yA - yB);
+  const minSep = compact ? 22 : 40;
+  let labelYB = yB;
+  let labelYA = yA;
+  if (sep < minSep) {
+    const mid = (yA + yB) / 2;
+    const bAbove = yB <= yA;
+    labelYB = bAbove ? mid - minSep / 2 : mid + minSep / 2;
+    labelYA = bAbove ? mid + minSep / 2 : mid - minSep / 2;
+  }
+  const maxLabelY = h - padB - (compact ? 16 : 18);
+  const minLabelY = padT + (compact ? 12 : 14);
+  labelYB = Math.max(minLabelY, Math.min(maxLabelY, labelYB));
+  labelYA = Math.max(minLabelY, Math.min(maxLabelY, labelYA));
+
+  // Event beads along Future B (stop / target / liquidation)
+  const triggerDots: { x: number; y: number; kind: ReplayEvent['what'] }[] = [];
+  for (const f of visB) {
+    for (const e of f.events) {
+      if (e.what === 'stop' || e.what === 'target' || e.what === 'liquidation') {
+        triggerDots.push({ x: xOf(f.atMs), y: yOf(toPixel(f.equity)), kind: e.what });
+      }
+    }
+  }
+
+  const placeRightOfPlayhead = !compact && (finished || xNow + 168 < w - padR);
+  const inlineX = placeRightOfPlayhead ? xNow + 14 : xNow - 14;
+  const inlineAnchor = placeRightOfPlayhead ? 'start' : 'end';
+
+  const phoneRightSide = compact && !finished && xNow + 96 < w - padR;
+  const phoneLabelX = phoneRightSide ? xNow + 10 : xNow - 10;
+  const phoneAnchor = phoneRightSide ? 'start' : 'end';
+
+  const shortChanged = changedLabel.length > 22 ? `${changedLabel.slice(0, 21)}…` : changedLabel;
+  const diffWord = veiled ? DOTS : identical ? 'Identical' : diffCmp === 0 ? '$0.00' : `${signedUsd(diff)} ${ahead ? 'ahead' : 'behind'}`;
+
+  return (
+    <div ref={boxRef} className="rp-chart-box" aria-label="Equity comparison across ten minutes">
+      <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" style={{ display: 'block', overflow: 'visible' }}>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={`rgb(${fillColor})`} stopOpacity={ahead ? 0.2 : behind ? 0.18 : 0.08} />
+            <stop offset="68%" stopColor={`rgb(${fillColor})`} stopOpacity={0.06} />
+            <stop offset="100%" stopColor={`rgb(${fillColor})`} stopOpacity={0.015} />
+          </linearGradient>
+        </defs>
+
+        {yTicks.map((v, i) => {
+          const y = Math.round(yOf(v)) + 0.5;
+          return (
+            <g key={i}>
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.075)" strokeWidth="1" />
+              <text
+                x={padL - 10}
+                y={y + 3.5}
+                textAnchor="end"
+                fill="rgba(var(--t3), 0.44)"
+                fontSize={compact ? 10 : 10.5}
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {veiled ? DOTS : compactAxisUsd(v, compact)}
+              </text>
+            </g>
+          );
+        })}
+
+        {xTicks.map((m) => {
+          const t = startMs + m * 60_000;
+          const x = Math.round(xOf(t)) + 0.5;
+          const revealed = !lastB || t <= lastB.atMs;
+          return (
+            <g key={m}>
+              <line x1={x} y1={padT - 4} x2={x} y2={h - padB} stroke="rgba(var(--t3), 0.055)" strokeWidth="1" />
+              <line x1={x} y1={h - padB} x2={x} y2={h - padB + 4} stroke="rgba(var(--t3), 0.28)" strokeWidth="1" />
+              <text
+                x={x}
+                y={h - 6}
+                textAnchor="middle"
+                fill={revealed ? 'rgba(var(--t3), 0.52)' : 'rgba(var(--t3), 0.26)'}
+                fontSize={compact ? 10 : 11}
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {utcClock(t)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Dotted opening equity reference */}
+        <line x1={padL} y1={yStart} x2={w - padR} y2={yStart} stroke="rgba(var(--t3), 0.34)" strokeWidth="1" strokeDasharray="2 4" />
+
+        {/* Quiet unrevealed region to the right while racing */}
+        {!finished ? (
+          <>
+            <rect x={xNow} y={padT} width={Math.max(0, w - padR - xNow)} height={ph} fill="rgba(var(--g0), 0.24)" />
+            <line x1={xNow} y1={padT} x2={xNow} y2={h - padB} stroke="rgba(var(--t2), 0.22)" strokeWidth="1" strokeDasharray="3 3" />
+          </>
+        ) : null}
+
+        {/* Translucent filled gap between the two curves */}
+        {areaD ? <path d={areaD} fill={`url(#${gradId})`} /> : null}
+
+        {/* Vertical gap line at current moment */}
+        {Math.abs(yA - yB) > 10 ? (
+          <line
+            x1={xNow}
+            y1={Math.min(yA, yB) + 5}
+            x2={xNow}
+            y2={Math.max(yA, yB) - 5}
+            stroke={`rgba(${fillColor}, 0.45)`}
+            strokeWidth="1.2"
+            strokeDasharray="2 3"
+          />
+        ) : null}
+
+        {/* Two curves on the shared axis */}
+        {pathA ? (
+          <path d={pathA} fill="none" stroke={strokeA} strokeWidth={compact ? 1.65 : 1.9} strokeLinejoin="round" strokeLinecap="round" />
+        ) : null}
+        {pathB ? (
+          <path
+            d={pathB}
+            fill="none"
+            stroke={strokeB}
+            strokeWidth={compact ? 1.85 : 2.1}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            strokeDasharray={identical ? '4 4' : undefined}
+          />
+        ) : null}
+
+        {/* Opening bead */}
+        <circle cx={padL} cy={yStart} r="4" fill="rgb(var(--g1))" />
+        <circle cx={padL} cy={yStart} r="2.2" fill="rgba(var(--t2), 0.82)" />
+
+        {/* Trigger markers on changed curve */}
+        {triggerDots.map((d, i) => (
+          <g key={i}>
+            <circle cx={d.x} cy={d.y} r="4.5" fill="rgb(var(--g1))" />
+            <circle cx={d.x} cy={d.y} r="2.6" fill={d.kind === 'liquidation' ? 'var(--down)' : 'var(--up)'} />
+          </g>
+        ))}
+
+        {/* Leading beads with dark halo (hero-ink style) */}
+        {lastA ? (
+          <>
+            <circle cx={xNow} cy={yA} r={compact ? 5.2 : 6} fill="rgb(var(--g1))" />
+            <circle cx={xNow} cy={yA} r={compact ? 3.2 : 3.6} fill={strokeA} />
+          </>
+        ) : null}
+        {lastB ? (
+          <>
+            <circle cx={xNow} cy={yB} r={compact ? 5.2 : 6} fill="rgb(var(--g1))" />
+            <circle cx={xNow} cy={yB} r={compact ? 3.2 : 3.6} fill={strokeB} />
+          </>
+        ) : null}
+
+        {/* Desktop inline labels beside the leading beads */}
+        {!compact && lastA && lastB ? (
+          <>
+            <g transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`}>
+              <text
+                x="0"
+                y="-4"
+                textAnchor={inlineAnchor}
+                fill={strokeB}
+                fontSize="11.5"
+                fontWeight="580"
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {shortChanged}
+              </text>
+              <text
+                x="0"
+                y="12"
+                textAnchor={inlineAnchor}
+                fill="rgba(var(--t1), 0.94)"
+                fontSize="12"
+                fontWeight="560"
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {veiled ? DOTS : usd(lastB.equity)}
+              </text>
+            </g>
+            {!identical ? (
+              <g transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`}>
+                <text
+                  x="0"
+                  y="-4"
+                  textAnchor={inlineAnchor}
+                  fill={strokeA}
+                  fontSize="11.5"
+                  fontWeight="580"
+                  fontFamily="Glass, system-ui, sans-serif"
+                >
+                  {baselineLabel}
+                </text>
+                <text
+                  x="0"
+                  y="12"
+                  textAnchor={inlineAnchor}
+                  fill="rgba(var(--t2), 0.82)"
+                  fontSize="12"
+                  fontWeight="520"
+                  fontFamily="Glass, system-ui, sans-serif"
+                >
+                  {veiled ? DOTS : usd(lastA.equity)}
+                </text>
+              </g>
+            ) : null}
+            {Math.abs(labelYA - labelYB) >= 72 ? (
+              <text
+                x={inlineX}
+                y={(labelYA + labelYB) / 2 + 4}
+                textAnchor={inlineAnchor}
+                fill={`rgba(${fillColor}, 0.88)`}
+                fontSize="12"
+                fontWeight="600"
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {diffWord}
+              </text>
+            ) : null}
+          </>
+        ) : null}
+
+        {/* Compact phone labels tucked cleanly inside plot, never overlapping X-axis */}
+        {compact && lastA && lastB ? (
+          <>
+            <text
+              x={phoneLabelX}
+              y={Math.max(padT + 10, labelYB - 8)}
+              textAnchor={phoneAnchor}
+              fill={strokeB}
+              fontSize="10.5"
+              fontWeight="580"
+              fontFamily="Glass, system-ui, sans-serif"
+            >
+              {shortChanged}
+            </text>
+            {!identical ? (
+              <text
+                x={phoneLabelX}
+                y={Math.min(h - padB - 14, Math.max(padT + 22, labelYA - (finished ? 18 : -4)))}
+                textAnchor={phoneAnchor}
+                fill={strokeA}
+                fontSize="10.5"
+                fontWeight="560"
+                fontFamily="Glass, system-ui, sans-serif"
+              >
+                {baselineLabel}
+              </text>
+            ) : null}
+          </>
+        ) : null}
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * Compact 1m candlestick chart for the active market during the race (beside hero on Mac, below swipeable strip on phone).
+ */
+export function MiniCandleChart({
+  leadCandles,
+  revealedCandles,
+  currentMs,
+  startMs,
+  endMs,
+  liveMark,
+  referencePrice,
+  referenceLabel,
+}: {
+  readonly leadCandles: readonly ReplayCandle[];
+  readonly revealedCandles: readonly ReplayCandle[];
+  readonly currentMs: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly liveMark: Dec | null;
+  readonly referencePrice?: Dec | null;
+  readonly referenceLabel?: string | null;
+}) {
+  const veiled = useVeiled();
+  const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(340, 220);
+
+  const lead = useMemo(() => leadCandles.filter((c) => c.openMs < startMs).slice(-9), [leadCandles, startMs]);
+  const visRevealed = useMemo(
+    () =>
+      revealedCandles
+        .filter((c) => c.openMs >= startMs && c.openMs <= currentMs)
+        .map((c) => {
+          const isCurrent = currentMs >= c.openMs && currentMs < c.openMs + 60_000;
+          if (!isCurrent || !liveMark) return c;
+          const hi = cmp(liveMark, c.openPrice) > 0 ? liveMark : c.openPrice;
+          const lo = cmp(liveMark, c.openPrice) < 0 ? liveMark : c.openPrice;
+          return { ...c, closePrice: liveMark, highPrice: hi, lowPrice: lo };
+        }),
+    [revealedCandles, startMs, currentMs, liveMark],
+  );
+  const allShown = [...lead, ...visRevealed];
+  const totalSlots = lead.length + Math.max(10, revealedCandles.length);
+
+  const padL = 8;
+  const padR = 58;
+  const padT = 10;
+  const padB = 22;
+  const pw = Math.max(60, w - padL - padR);
+  const ph = Math.max(50, h - padT - padB);
+  const slotW = pw / Math.max(1, totalSlots);
+
+  const prices: number[] = [];
+  for (const c of allShown) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
+  if (liveMark) prices.push(toPixel(liveMark));
+  if (referencePrice) prices.push(toPixel(referencePrice));
+  const rawMin = prices.length ? Math.min(...prices) : 0;
+  const rawMax = prices.length ? Math.max(...prices) : 1;
+  const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));
+  const lo = rawMin - padP;
+  const hi = rawMax + padP;
+  const yOf = (p: number) => padT + (1 - (p - lo) / (hi - lo)) * ph;
+
+  const yTicks = niceTicks(lo, hi, 3);
+  const xStart = padL + lead.length * slotW;
+  const xNow = padL + allShown.length * slotW;
+  const markNum = liveMark ? toPixel(liveMark) : allShown.length ? toPixel(allShown.at(-1)!.closePrice) : null;
+  const refNum = referencePrice ? toPixel(referencePrice) : null;
+
+  return (
+    <div ref={boxRef} className="rp-chart-box" aria-label="One-minute market candles">
+      <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" style={{ display: 'block' }}>
+        {yTicks.map((p, i) => {
+          const y = Math.round(yOf(p)) + 0.5;
+          return (
+            <g key={i}>
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.065)" strokeWidth="1" />
+              <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+                {veiled ? DOTS : compactPrice(p)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Quiet unrevealed region */}
+        {xNow < w - padR ? <rect x={xNow} y={padT} width={w - padR - xNow} height={ph} fill="rgba(var(--g0), 0.28)" /> : null}
+
+        {/* Start of ten-minute window */}
+        <line x1={xStart} y1={padT} x2={xStart} y2={h - padB} stroke="rgba(var(--t3), 0.20)" strokeWidth="1" strokeDasharray="2 3" />
+
+        {/* Reference level (closed price or stop trigger) placed cleanly on right side so it never overlaps lead-in candles */}
+        {refNum !== null && referenceLabel ? (
+          <>
+            <line
+              x1={padL}
+              y1={yOf(refNum)}
+              x2={w - padR}
+              y2={yOf(refNum)}
+              stroke="rgba(var(--u), 0.45)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            <text
+              x={w - padR - 4}
+              y={Math.max(padT + 10, yOf(refNum) - 5)}
+              textAnchor="end"
+              fill="rgba(var(--u), 0.82)"
+              fontSize="9.5"
+              fontFamily="Glass, system-ui, sans-serif"
+            >
+              {veiled ? cover(referenceLabel) : referenceLabel}
+            </text>
+          </>
+        ) : null}
+
+        {allShown.map((c, idx) => {
+          const cx = padL + (idx + 0.5) * slotW;
+          const o = toPixel(c.openPrice);
+          const cl = toPixel(c.closePrice);
+          const hiP = toPixel(c.highPrice);
+          const loP = toPixel(c.lowPrice);
+          const up = cl >= o;
+          const col = up ? 'var(--up)' : 'var(--down)';
+          const op = idx < lead.length ? 0.42 : 0.92;
+          const top = yOf(Math.max(o, cl));
+          const bot = yOf(Math.min(o, cl));
+          const bw = Math.max(3.5, slotW * 0.56);
+          return (
+            <g key={c.openMs}>
+              <line x1={cx} y1={yOf(hiP)} x2={cx} y2={yOf(loP)} stroke={col} strokeOpacity={op} strokeWidth="1.2" />
+              <rect x={cx - bw / 2} y={top} width={bw} height={Math.max(2, bot - top)} rx="1" fill={col} fillOpacity={op} />
+            </g>
+          );
+        })}
+
+        {/* Current price plate on right axis */}
+        {markNum !== null ? (
+          <g>
+            <line
+              x1={padL}
+              y1={yOf(markNum)}
+              x2={w - padR}
+              y2={yOf(markNum)}
+              stroke="rgba(var(--t1), 0.25)"
+              strokeWidth="0.8"
+              strokeDasharray="2 3"
+            />
+            <rect
+              x={w - padR + 2}
+              y={yOf(markNum) - 8}
+              width={padR - 4}
+              height="16"
+              rx="3"
+              fill="rgb(var(--g2))"
+              stroke="rgba(var(--t1), 0.34)"
+              strokeWidth="0.8"
+            />
+            <text
+              x={w - padR + (padR - 4) / 2 + 2}
+              y={yOf(markNum) + 3.2}
+              textAnchor="middle"
+              fill="rgba(var(--t1), 0.96)"
+              fontSize="9.5"
+              fontWeight="580"
+              fontFamily="Glass, system-ui, sans-serif"
+            >
+              {veiled ? DOTS : compactPrice(markNum)}
+            </text>
+          </g>
+        ) : null}
+
+        {lead[0] ? (
+          <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+            {utcClock(lead[0].openMs)}
+          </text>
+        ) : null}
+        <text
+          x={xStart}
+          y={h - 5}
+          textAnchor="middle"
+          fill="rgba(var(--t3), 0.48)"
+          fontSize="9.5"
+          fontFamily="Glass, system-ui, sans-serif"
+        >
+          {utcClock(startMs)}
+        </text>
+        {xNow - xStart > 28 && w - padR - xNow > 28 ? (
+          <text
+            x={xNow}
+            y={h - 5}
+            textAnchor="middle"
+            fill="rgba(var(--t2), 0.78)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+          >
+            {utcClock(currentMs)}
+          </text>
+        ) : null}
+        <text x={w - padR} y={h - 5} textAnchor="end" fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+          {utcClock(endMs)}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+/** Pre-run phone 1m lead-in candlestick chart (Night liquid glass — zero yellow, ending hidden). */
 export function T0CandleChart({
   symbol,
   leadCandles,
@@ -40,567 +634,120 @@ export function T0CandleChart({
   readonly symbol: string;
   readonly leadCandles: readonly ReplayCandle[];
   readonly position: ReplayPosition | null;
-  readonly markPrice: string;
+  readonly markPrice: Dec;
   readonly startMs: number;
 }) {
-  const bars = leadCandles.slice(-30);
-  const w = 360;
-  const h = 190;
+  const veiled = useVeiled();
+  const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(344, 176);
+  const candles = useMemo(() => leadCandles.filter((c) => c.openMs < startMs).slice(-24), [leadCandles, startMs]);
+
   const padL = 8;
-  const padR = 62;
-  const padT = 14;
+  const padR = 56;
+  const padT = 10;
   const padB = 22;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-  // Reserve right 24% of plot for the masked hidden 10 minutes!
-  const leadW = plotW * 0.74;
-  const hiddenX = padL + leadW;
-  const hiddenW = plotW - leadW;
+  const pw = Math.max(60, w - padL - padR);
+  const ph = Math.max(50, h - padT - padB);
+  const hiddenFrac = 0.24;
+  const liveW = pw * (1 - hiddenFrac);
+  const slotW = liveW / Math.max(1, candles.length);
 
+  const prices: number[] = [toPixel(markPrice)];
+  for (const c of candles) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
+  if (position) prices.push(toPixel(position.entryPrice));
+  const rawMin = Math.min(...prices);
+  const rawMax = Math.max(...prices);
+  const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));
+  const lo = rawMin - padP;
+  const hi = rawMax + padP;
+  const yOf = (p: number) => padT + (1 - (p - lo) / (hi - lo)) * ph;
+  const yTicks = niceTicks(lo, hi, 3);
+  const xEdge = padL + liveW;
   const markNum = toPixel(markPrice);
-  const entryNum = position ? toPixel(position.entryPrice) : null;
-  const liqNum = position?.liquidationPrice ? toPixel(position.liquidationPrice) : null;
-
-  const candleVals: number[] = [markNum];
-  for (const b of bars) candleVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
-  const cLo = Math.min(...candleVals);
-  const cHi = Math.max(...candleVals);
-  const nearSpan = Math.max((cHi - cLo) * 2.5, Math.abs(markNum) * 0.03);
-  const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
-
-  const vals: number[] = [...candleVals];
-  const entryInScale = entryNum !== null && near(entryNum);
-  const liqInScale = liqNum !== null && near(liqNum);
-  if (entryInScale && entryNum !== null) vals.push(entryNum);
-  if (liqInScale && liqNum !== null) vals.push(liqNum);
-
-  const { lo, hi } = niceRange(Math.min(...vals), Math.max(...vals), 0.1);
-  const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
-  const stepX = bars.length > 0 ? leadW / bars.length : leadW;
-  const bodyW = Math.max(2, Math.min(6, stepX * 0.62));
-
-  const ticks = [hi, (hi + lo) / 2, lo];
 
   return (
-    <div className="rp-chart-box">
-      <div className="rp-chart-head">
-        <span>{coinOf(symbol)} · 1m lead-in</span>
-        <span className="rp-dim">
-          {liqNum !== null && !liqInScale ? <span className="risk">Liq {px(position?.liquidationPrice ?? '0')} · </span> : null}
-          Ends at {utcClock(startMs)} UTC
+    <div className="rp-t0-chart">
+      <div className="rp-t0-head">
+        <strong>{coinOf(symbol)} · 1m</strong>
+        <span className="dim">
+          {position?.liquidationPrice ? `Est. liq ${px(position.liquidationPrice)} · ` : ''}
+          {utcClock(startMs)} UTC
         </span>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label={`${coinOf(symbol)} price chart before start`}>
-        <defs>
-          <pattern id="rp-hidden-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(221,236,233,0.07)" strokeWidth="2" />
-          </pattern>
-        </defs>
-        {ticks.map((t, i) => {
-          const y = yOf(t);
-          return (
-            <g key={i}>
-              <line x1={padL} y1={y} x2={padL + plotW} y2={y} stroke={GRID} strokeWidth="1" />
-              <text x={w - 4} y={y + 3} textAnchor="end" fill={AXIS} fontSize="9.5">
-                {fixedDec(t.toFixed(4), t >= 1000 ? 0 : 2)}
-              </text>
-            </g>
-          );
-        })}
+      <div ref={boxRef} className="rp-chart-box" style={{ height: 176 }}>
+        <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" style={{ display: 'block' }}>
+          {yTicks.map((p, i) => {
+            const y = Math.round(yOf(p)) + 0.5;
+            return (
+              <g key={i}>
+                <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.065)" strokeWidth="1" />
+                <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+                  {veiled ? DOTS : compactPrice(p)}
+                </text>
+              </g>
+            );
+          })}
 
-        {/* Masked hidden 10-minute zone */}
-        <rect x={hiddenX} y={padT} width={hiddenW} height={plotH} fill="url(#rp-hidden-hatch)" />
-        <line x1={hiddenX} y1={padT} x2={hiddenX} y2={padT + plotH} stroke="rgba(176,215,194,0.45)" strokeDasharray="3 3" />
-        <text x={hiddenX + hiddenW / 2} y={padT + plotH / 2 - 4} textAnchor="middle" fill={ACCENT} fontSize="9.5" fontWeight="600">
-          Next 10m
-        </text>
-        <text x={hiddenX + hiddenW / 2} y={padT + plotH / 2 + 9} textAnchor="middle" fill={AXIS} fontSize="8.5">
-          hidden
-        </text>
-
-        {/* Lead candles strictly < startMs */}
-        {bars.map((b, idx) => {
-          const o = toPixel(b.openPrice);
-          const hVal = toPixel(b.highPrice);
-          const lVal = toPixel(b.lowPrice);
-          const c = toPixel(b.closePrice);
-          const cx = padL + idx * stepX + stepX / 2;
-          const color = c >= o ? UP : DOWN;
-          const top = yOf(Math.max(o, c));
-          const bot = yOf(Math.min(o, c));
-          return (
-            <g key={b.openMs}>
-              <line x1={cx} y1={yOf(hVal)} x2={cx} y2={yOf(lVal)} stroke={color} strokeWidth="1" opacity="0.85" />
-              <rect x={cx - bodyW / 2} y={top} width={bodyW} height={Math.max(1.5, bot - top)} fill={color} rx="0.5" />
-            </g>
-          );
-        })}
-
-        {/* Entry line */}
-        {position && entryInScale && entryNum !== null ? (
-          <g>
-            <line x1={padL} y1={yOf(entryNum)} x2={hiddenX} y2={yOf(entryNum)} stroke={ACCENT} strokeWidth="1" strokeDasharray="3 2" />
-            <text x={padL + 3} y={Math.max(padT + 9, yOf(entryNum) - 3)} fill={ACCENT} fontSize="8.5">
-              Entry {px(position.entryPrice)}
-            </text>
-          </g>
-        ) : null}
-
-        {/* Liquidation line */}
-        {liqInScale && liqNum !== null ? (
-          <g>
-            <line x1={padL} y1={yOf(liqNum)} x2={padL + plotW} y2={yOf(liqNum)} stroke={RISK} strokeWidth="1" strokeDasharray="4 2" />
-            <text x={padL + 3} y={Math.min(padT + plotH - 3, yOf(liqNum) - 3)} fill={RISK} fontSize="8.5" fontWeight="600">
-              Liq {px(position?.liquidationPrice ?? '0')}
-            </text>
-          </g>
-        ) : null}
-
-        {/* Mark dot at T0 */}
-        <circle cx={hiddenX} cy={yOf(markNum)} r="3.2" fill="#f3f4f4" />
-
-        {/* X axis labels */}
-        {bars[0] ? (
-          <text x={padL} y={h - 5} fill={AXIS} fontSize="9">
-            {utcClock(bars[0].openMs)}
+          {/* Hidden 10 minutes region — calm dark smoked glass, zero yellow */}
+          <rect x={xEdge} y={padT} width={w - padR - xEdge} height={ph} fill="rgba(var(--g0), 0.34)" />
+          <line x1={xEdge} y1={padT} x2={xEdge} y2={h - padB} stroke="rgba(var(--t3), 0.24)" strokeWidth="1" strokeDasharray="3 3" />
+          <text
+            x={xEdge + (w - padR - xEdge) / 2}
+            y={padT + ph / 2 - 4}
+            textAnchor="middle"
+            fill="rgba(var(--t3), 0.56)"
+            fontSize="10"
+            fontFamily="Glass, system-ui, sans-serif"
+          >
+            Next 10m
           </text>
-        ) : null}
-        <text x={hiddenX} y={h - 5} textAnchor="middle" fill={ACCENT} fontSize="9">
-          T0 {utcClock(startMs)}
-        </text>
-      </svg>
-    </div>
-  );
-}
+          <text
+            x={xEdge + (w - padR - xEdge) / 2}
+            y={padT + ph / 2 + 10}
+            textAnchor="middle"
+            fill="rgba(var(--t3), 0.44)"
+            fontSize="10"
+            fontFamily="Glass, system-ui, sans-serif"
+          >
+            hidden
+          </text>
 
-/** Shared real 10-minute market tape revealing candle-by-candle in sync with playback step. */
-export function LiveTapeChart({
-  symbol,
-  leadCandles,
-  revealedCandles,
-  stepMarks,
-  stepIndex,
-  startMs,
-  endMs,
-  entryPrice,
-  liquidationPrice,
-  stopPrice,
-  baselineEvents,
-  changedEvents,
-  actualEvents,
-}: {
-  readonly symbol: string;
-  readonly leadCandles: readonly ReplayCandle[];
-  readonly revealedCandles: readonly ReplayCandle[];
-  readonly stepMarks: readonly { readonly atMs: number; readonly price: string }[];
-  readonly stepIndex: number;
-  readonly startMs: number;
-  readonly endMs: number;
-  readonly entryPrice: string | null;
-  readonly liquidationPrice: string | null;
-  readonly stopPrice: string | null;
-  readonly baselineEvents: readonly ReplayEvent[];
-  readonly changedEvents: readonly ReplayEvent[];
-  readonly actualEvents: readonly ReplayEvent[];
-}) {
-  const lead = leadCandles.slice(-10);
-  const w = 520;
-  const h = 216;
-  const padL = 10;
-  const padR = 64;
-  const padT = 16;
-  const padB = 24;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-  const leadCount = lead.length;
-  const totalSlots = leadCount + Math.max(10, revealedCandles.length);
-  const slotW = plotW / totalSlots;
-  const bodyW = Math.max(4, Math.min(14, slotW * 0.58));
-  const t0X = padL + leadCount * slotW;
+          {candles.map((c, idx) => {
+            const cx = padL + (idx + 0.5) * slotW;
+            const o = toPixel(c.openPrice);
+            const cl = toPixel(c.closePrice);
+            const up = cl >= o;
+            const col = up ? 'var(--up)' : 'var(--down)';
+            const top = yOf(Math.max(o, cl));
+            const bot = yOf(Math.min(o, cl));
+            const bw = Math.max(3, slotW * 0.58);
+            return (
+              <g key={c.openMs}>
+                <line x1={cx} y1={yOf(toPixel(c.highPrice))} x2={cx} y2={yOf(toPixel(c.lowPrice))} stroke={col} strokeWidth="1.1" />
+                <rect x={cx - bw / 2} y={top} width={bw} height={Math.max(2, bot - top)} rx="1" fill={col} />
+              </g>
+            );
+          })}
 
-  const currentMark = stepMarks[Math.min(stepIndex, stepMarks.length - 1)];
-  const currentMs = currentMark?.atMs ?? startMs;
-  const markText = currentMark?.price ?? revealedCandles[0]?.openPrice;
-  const currentPrice = markText ? toPixel(markText) : 0;
+          <circle cx={xEdge} cy={yOf(markNum)} r="4" fill="rgb(var(--g1))" />
+          <circle cx={xEdge} cy={yOf(markNum)} r="2.4" fill="rgba(var(--t1), 0.94)" />
 
-  // Build progressive bars for the 10-minute window up to currentMs (never spoil future bars mid-animation!)
-  const visibleTen: {
-    readonly idx: number;
-    readonly o: number;
-    readonly h: number;
-    readonly l: number;
-    readonly c: number;
-  }[] = [];
-  for (let i = 0; i < revealedCandles.length; i += 1) {
-    const bar = revealedCandles[i];
-    if (!bar) continue;
-    const barEnd = bar.openMs + 59_000;
-    if (currentMs < bar.openMs) break;
-    if (currentMs >= barEnd) {
-      visibleTen.push({
-        idx: i,
-        o: toPixel(bar.openPrice),
-        h: toPixel(bar.highPrice),
-        l: toPixel(bar.lowPrice),
-        c: toPixel(bar.closePrice),
-      });
-    } else {
-      // Partial current minute built strictly from stepMarks seen so far in this minute
-      const subMarks = stepMarks.slice(0, stepIndex + 1).filter((m) => m.atMs >= bar.openMs && m.atMs <= barEnd);
-      const o = toPixel(bar.openPrice);
-      const prices = [o, ...subMarks.map((m) => toPixel(m.price))];
-      visibleTen.push({
-        idx: i,
-        o,
-        h: Math.max(...prices),
-        l: Math.min(...prices),
-        c: prices.at(-1) ?? o,
-      });
-    }
-  }
-
-  // Scale Y-axis strictly from lead + candles revealed so far, and only include Entry/Liq when close to candle range (never squash candles flat!).
-  const candleVals: number[] = [];
-  for (const b of lead) candleVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
-  for (const b of visibleTen) candleVals.push(b.h, b.l);
-  if (candleVals.length === 0) candleVals.push(currentPrice || 1);
-  const cLo = Math.min(...candleVals);
-  const cHi = Math.max(...candleVals);
-  const refMag = Math.max(Math.abs(currentPrice), Math.abs(cHi), 1);
-  const nearSpan = Math.max((cHi - cLo) * 0.25, refMag * 0.001);
-  const near = (v: number) => v >= cLo - nearSpan && v <= cHi + nearSpan;
-
-  const entryNum = entryPrice ? toPixel(entryPrice) : null;
-  const stop = stopPrice ? toPixel(stopPrice) : null;
-  const liqNum = liquidationPrice ? toPixel(liquidationPrice) : null;
-  const entryInScale = entryNum !== null && near(entryNum);
-  const liqInScale = liqNum !== null && near(liqNum);
-
-  const allVals: number[] = [...candleVals];
-  if (stop !== null && near(stop)) allVals.push(stop);
-  if (entryInScale && entryNum !== null) allVals.push(entryNum);
-  if (liqInScale && liqNum !== null) allVals.push(liqNum);
-  const { lo, hi } = niceRange(Math.min(...allVals), Math.max(...allVals), 0.12);
-  const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
-  const xOfMs = (ms: number) => {
-    const ratio = Math.max(0, Math.min(1, (ms - startMs) / Math.max(1, endMs - startMs)));
-    return t0X + ratio * (revealedCandles.length * slotW);
-  };
-
-  const ticks = [hi, hi - (hi - lo) / 3, hi - ((hi - lo) * 2) / 3, lo];
-
-  // Merge identical A+B events at the same timestamp/price and stagger nearby labels so text never overlaps!
-  const rawPins = [
-    ...baselineEvents
-      .filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null)
-      .map((e) => ({ ...e, track: 'A' as const })),
-    ...changedEvents
-      .filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null)
-      .map((e) => ({ ...e, track: 'B' as const })),
-  ];
-  const mergedPins: {
-    readonly atMs: number;
-    readonly price: string;
-    readonly what: ReplayEvent['what'];
-    readonly tracks: Set<'A' | 'B'>;
-  }[] = [];
-  for (const p of rawPins) {
-    if (p.price === null) continue;
-    const hit = mergedPins.find((m) => m.what === p.what && Math.abs(m.atMs - p.atMs) <= 25_000 && m.tracks.has(p.track) === false);
-    if (hit) {
-      hit.tracks.add(p.track);
-    } else {
-      const sameTrack = mergedPins.find((m) => m.what === p.what && m.tracks.has(p.track) && Math.abs(m.atMs - p.atMs) <= 25_000);
-      if (!sameTrack) mergedPins.push({ atMs: p.atMs, price: p.price, what: p.what, tracks: new Set([p.track]) });
-    }
-  }
-  const placedPins = mergedPins.map((p, idx) => {
-    const ex = xOfMs(p.atMs);
-    const ey = yOf(toPixel(p.price));
-    const who = p.tracks.has('A') && p.tracks.has('B') ? 'A+B' : p.tracks.has('B') ? 'B' : 'A';
-    const isLiq = p.what === 'liquidation';
-    const fill = isLiq ? RISK : p.tracks.has('B') ? UP : MUTED;
-    const tag = isLiq ? `${who} LIQ` : p.what === 'stop' ? `${who} STOP` : p.what === 'target' ? `${who} TP` : who;
-    // Offset vertically if an earlier pin is horizontally close
-    let stack = 0;
-    for (let j = 0; j < idx; j += 1) {
-      const prev = mergedPins[j];
-      if (prev && Math.abs(xOfMs(prev.atMs) - ex) < 36) stack += 1;
-    }
-    const labelY = Math.max(padT + 10, ey - 9 - stack * 11);
-    const anchor: 'start' | 'middle' | 'end' = ex > padL + plotW - 28 ? 'end' : ex < t0X + 20 ? 'start' : 'middle';
-    return { ex, ey, fill, tag, labelY, anchor };
-  });
-  const seenActual = actualEvents.filter((e) => e.symbol === symbol && e.atMs <= currentMs && e.price !== null);
-
-  return (
-    <div className="rp-chart-box">
-      <div className="rp-chart-head">
-        <span>
-          <strong>{coinOf(symbol)}</strong> · Recorded minutes{stopPrice ? ` · Stop ${px(stopPrice)}` : null}
-          {entryPrice && !entryInScale ? ` · Entry ${px(entryPrice)}` : null}
-          {liquidationPrice && !liqInScale ? <span className="risk"> · Liq {px(liquidationPrice)}</span> : null}
-        </span>
-        <span className="rp-mono rp-fg">{markText ? px(markText) : 'Unknown'}</span>
-      </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label={`${coinOf(symbol)} synchronized ten-minute market tape`}>
-        {ticks.map((t, i) => {
-          const y = yOf(t);
-          return (
-            <g key={i}>
-              <line x1={padL} y1={y} x2={padL + plotW} y2={y} stroke={GRID} strokeWidth="1" />
-              <text x={w - 4} y={y + 3} textAnchor="end" fill={AXIS} fontSize="10">
-                {fixedDec(t.toFixed(4), t >= 1000 ? 0 : 2)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* T0 divider */}
-        <line x1={t0X} y1={padT} x2={t0X} y2={padT + plotH} stroke="rgba(176,215,194,0.38)" strokeDasharray="3 3" />
-        <text x={t0X + 4} y={padT + 9} fill={ACCENT} fontSize="9">
-          T0 {utcClock(startMs)}
-        </text>
-
-        {/* Dimmed lead context */}
-        {lead.map((b, idx) => {
-          const o = toPixel(b.openPrice);
-          const c = toPixel(b.closePrice);
-          const cx = padL + idx * slotW + slotW / 2;
-          const color = c >= o ? UP : DOWN;
-          const top = yOf(Math.max(o, c));
-          const bot = yOf(Math.min(o, c));
-          return (
-            <g key={b.openMs} opacity="0.28">
-              <line x1={cx} y1={yOf(toPixel(b.highPrice))} x2={cx} y2={yOf(toPixel(b.lowPrice))} stroke={color} strokeWidth="1" />
-              <rect x={cx - bodyW / 2} y={top} width={bodyW} height={Math.max(1.5, bot - top)} fill={color} rx="0.5" />
-            </g>
-          );
-        })}
-
-        {/* Entry and liquidation reference lines (only when within candle scale) */}
-        {stop !== null && stop >= lo && stop <= hi ? (
-          <line x1={t0X} x2={padL + plotW} y1={yOf(stop)} y2={yOf(stop)} stroke={RISK} strokeWidth="1.5" strokeDasharray="5 3" />
-        ) : null}
-        {entryInScale && entryNum !== null ? (
-          <line
-            x1={t0X}
-            y1={yOf(entryNum)}
-            x2={padL + plotW}
-            y2={yOf(entryNum)}
-            stroke={ACCENT}
-            strokeWidth="1"
-            strokeDasharray="3 3"
-            opacity="0.6"
-          />
-        ) : null}
-        {liqInScale && liqNum !== null && liquidationPrice ? (
-          <g>
-            <line
-              x1={t0X}
-              y1={yOf(liqNum)}
-              x2={padL + plotW}
-              y2={yOf(liqNum)}
-              stroke={RISK}
-              strokeWidth="1"
-              strokeDasharray="4 2"
-              opacity="0.7"
-            />
-            <text x={t0X + 4} y={Math.max(padT + 10, yOf(liqNum) - 4)} textAnchor="start" fill={RISK} fontSize="9">
-              Liq {px(liquidationPrice)}
+          {candles[0] ? (
+            <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+              {utcClock(candles[0].openMs)}
             </text>
-          </g>
-        ) : null}
-
-        {/* Progressive 10-minute candles */}
-        {visibleTen.map((b) => {
-          const cx = t0X + b.idx * slotW + slotW / 2;
-          const color = b.c >= b.o ? UP : DOWN;
-          const top = yOf(Math.max(b.o, b.c));
-          const bot = yOf(Math.min(b.o, b.c));
-          return (
-            <g key={b.idx}>
-              <line x1={cx} y1={yOf(b.h)} x2={cx} y2={yOf(b.l)} stroke={color} strokeWidth="1.2" />
-              <rect x={cx - bodyW / 2} y={top} width={bodyW} height={Math.max(2, bot - top)} fill={color} rx="1" />
-            </g>
-          );
-        })}
-
-        {/* Live cursor line */}
-        <line x1={xOfMs(currentMs)} y1={padT} x2={xOfMs(currentMs)} y2={padT + plotH} stroke="rgba(243,244,244,0.28)" strokeWidth="1" />
-
-        {/* Real trader's actual Hyperliquid fills (hollow rings) */}
-        {seenActual.map((e, i) => {
-          const ex = xOfMs(e.atMs);
-          const ey = yOf(toPixel(e.price ?? '0'));
-          return (
-            <g key={`act-${i}`}>
-              <circle cx={ex} cy={ey} r="4.5" fill="none" stroke={WARN} strokeWidth="1.5" />
-            </g>
-          );
-        })}
-
-        {/* Simulated event pins (A = baseline liq, B = stop/target/fill) — merged and staggered so labels never collide */}
-        {placedPins.map((p, i) => (
-          <g key={`ev-${i}`}>
-            <circle cx={p.ex} cy={p.ey} r="4.2" fill={p.fill} stroke="#0c0d0e" strokeWidth="1.4" />
-            <text x={p.ex} y={p.labelY} textAnchor={p.anchor} fill={p.fill} fontSize="8.5" fontWeight="700">
-              {p.tag}
-            </text>
-          </g>
-        ))}
-
-        {/* Time labels */}
-        <text x={t0X} y={h - 6} fill={AXIS} fontSize="9.5">
-          {utcClock(startMs)}
-        </text>
-        <text x={padL + plotW / 2 + (t0X - padL) / 2} y={h - 6} textAnchor="middle" fill={AXIS} fontSize="9.5">
-          {utcClock(startMs + 300_000)}
-        </text>
-        <text x={padL + plotW} y={h - 6} textAnchor="end" fill={AXIS} fontSize="9.5">
-          {utcClock(endMs)} UTC
-        </text>
-      </svg>
-      {seenActual.length > 0 && <small className="rp-dim">○ Public fills · ● Simulated fills</small>}
-    </div>
-  );
-}
-
-/** Synchronized dual equity curve chart (Baseline dashed vs Your Decision solid) on one exact Y-axis. */
-export function DualEquityChart({
-  baselineFrames,
-  changedFrames,
-  stepIndex,
-  startMs,
-  endMs,
-  identical,
-  baselineLabel,
-  changedLabel,
-}: {
-  readonly baselineFrames: readonly ReplayFrame[];
-  readonly changedFrames: readonly ReplayFrame[];
-  readonly stepIndex: number;
-  readonly startMs: number;
-  readonly endMs: number;
-  readonly identical: boolean;
-  readonly baselineLabel: string;
-  readonly changedLabel: string;
-}) {
-  const w = 520;
-  const h = 216;
-  const padL = 10;
-  const padR = 70;
-  const padT = 16;
-  const padB = 24;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-
-  const count = Math.min(baselineFrames.length, changedFrames.length);
-  const shown = Math.max(1, Math.min(count, stepIndex + 1));
-
-  // Scale strictly over frames revealed so far (with a small floor band around startEquity) so the ending is never spoiled!
-  const startEq = baselineFrames[0] ? toPixel(baselineFrames[0].equity) : 0;
-  const floorBand = Math.max(Math.abs(startEq) * 0.00001, 1);
-  const allEq: number[] = [startEq - floorBand, startEq + floorBand];
-  for (let i = 0; i < shown; i += 1) {
-    const a = baselineFrames[i];
-    const b = changedFrames[i];
-    if (a) allEq.push(toPixel(a.equity));
-    if (b) allEq.push(toPixel(b.equity));
-  }
-  const { lo, hi } = niceRange(Math.min(...allEq), Math.max(...allEq), 0.14);
-  const xOf = (idx: number) => padL + (count > 1 ? (idx / (count - 1)) * plotW : 0);
-  const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
-
-  const ptsA: string[] = [];
-  const ptsB: string[] = [];
-  for (let i = 0; i < shown; i += 1) {
-    const a = baselineFrames[i];
-    const b = changedFrames[i];
-    if (!a || !b) continue;
-    ptsA.push(`${xOf(i).toFixed(1)},${yOf(toPixel(a.equity)).toFixed(1)}`);
-    ptsB.push(`${xOf(i).toFixed(1)},${yOf(toPixel(b.equity)).toFixed(1)}`);
-  }
-
-  const lastA = baselineFrames[shown - 1];
-  const lastB = changedFrames[shown - 1];
-  const diffSign = lastA && lastB ? cmp(lastB.equity, lastA.equity) : 0;
-  const lineBColor = identical || diffSign === 0 ? ACCENT : diffSign > 0 ? UP : DOWN;
-  const areaFill =
-    identical || diffSign === 0 ? 'rgba(176,215,194,0.10)' : diffSign > 0 ? 'rgba(122,255,144,0.14)' : 'rgba(243,136,119,0.14)';
-
-  const polygonPts = shown > 1 ? [...ptsB, ...[...ptsA].reverse()].join(' ') : '';
-  const ticks = [hi, (hi + lo) / 2, lo];
-
-  return (
-    <div className="rp-chart-box">
-      <div className="rp-chart-head">
-        <span>
-          <strong>Both accounts</strong> · Same axis
-        </span>
-        <span className="rp-legend">
-          <span className="rp-leg-a">── {baselineLabel}</span>
-          <span className="rp-leg-b" style={{ color: lineBColor }}>
-            ━ {changedLabel}
-          </span>
-        </span>
+          ) : null}
+          <text
+            x={xEdge}
+            y={h - 5}
+            textAnchor="middle"
+            fill="rgba(var(--t2), 0.72)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+          >
+            {utcClock(startMs)}
+          </text>
+        </svg>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="rp-svg" role="img" aria-label="Twin account equity comparison over ten minutes">
-        {ticks.map((t, i) => {
-          const y = yOf(t);
-          return (
-            <g key={i}>
-              <line x1={padL} y1={y} x2={padL + plotW} y2={y} stroke={GRID} strokeWidth="1" />
-              <text x={w - 4} y={y + 3} textAnchor="end" fill={AXIS} fontSize="10">
-                ${fixedDec(t.toFixed(2), 0)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Starting equity baseline */}
-        <line x1={padL} y1={yOf(startEq)} x2={padL + plotW} y2={yOf(startEq)} stroke="rgba(220,226,225,0.18)" strokeDasharray="2 3" />
-
-        {/* Shaded delta ribbon between the two futures */}
-        {polygonPts ? <polygon points={polygonPts} fill={areaFill} /> : null}
-
-        {/* Future A: Do nothing (dashed muted) */}
-        {ptsA.length > 1 ? <polyline fill="none" stroke={MUTED} strokeWidth="1.8" strokeDasharray="5 3" points={ptsA.join(' ')} /> : null}
-
-        {/* Future B: Your decision (solid bright) */}
-        {ptsB.length > 1 ? <polyline fill="none" stroke={lineBColor} strokeWidth="2.3" points={ptsB.join(' ')} /> : null}
-
-        {/* Live dots */}
-        {lastA && lastB ? (
-          <g>
-            <circle cx={xOf(shown - 1)} cy={yOf(toPixel(lastA.equity))} r="3.5" fill="#9ea4a7" stroke="#0c0d0e" strokeWidth="1.2" />
-            <circle cx={xOf(shown - 1)} cy={yOf(toPixel(lastB.equity))} r="4.2" fill={lineBColor} stroke="#0c0d0e" strokeWidth="1.4" />
-            {shown > 1 ? (
-              <text
-                x={Math.min(padL + plotW - 4, xOf(shown - 1) + 6)}
-                y={Math.max(padT + 12, yOf(toPixel(lastB.equity)) - 8)}
-                textAnchor={shown > count * 0.72 ? 'end' : 'start'}
-                fill={lineBColor}
-                fontSize="10"
-                fontWeight="700"
-              >
-                {signedUsd(displayedChange(lastB.equity, lastA.equity))}
-              </text>
-            ) : null}
-          </g>
-        ) : null}
-
-        {/* Time labels */}
-        <text x={padL} y={h - 6} fill={AXIS} fontSize="9.5">
-          {utcClock(startMs)}
-        </text>
-        <text x={padL + plotW / 2} y={h - 6} textAnchor="middle" fill={AXIS} fontSize="9.5">
-          +5m
-        </text>
-        <text x={padL + plotW} y={h - 6} textAnchor="end" fill={AXIS} fontSize="9.5">
-          {utcClock(endMs)} UTC
-        </text>
-      </svg>
     </div>
   );
 }

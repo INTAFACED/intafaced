@@ -38,7 +38,6 @@ const bring = async <K extends NextPage>(is: K): Promise<void> => {
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
-const Replay = lazy(() => import('./ui/replay'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
@@ -128,10 +127,8 @@ const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', valu
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',
-    doorIs = useRef(atDoor),
-    replayIs = useRef(now.room.room === 'replay');
+    doorIs = useRef(atDoor);
   doorIs.current = atDoor;
-  replayIs.current = now.room.room === 'replay';
   // The list of markets says whether this is the practice exchange.
   const known = usePart(plug.markets, (all) => all.length > 0);
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
@@ -273,8 +270,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
     const back = (): void => {
       const at = visitAt(location);
-      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current || at.room === 'replay' || replayIs.current)
-        go(at, () => undefined);
+      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current) go(at, () => undefined);
     };
     let wide = innerWidth;
     const resized = (): void => {
@@ -293,9 +289,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   return (
     <>
       <Suspense fallback={null}>
-        {!stands ? null : now.room.room === 'replay' ? (
-          <Replay key={now.n} {...house} small={now.is === 'phone'} />
-        ) : now.is === 'desk' ? (
+        {!stands ? null : now.is === 'desk' ? (
           <DeskEntry.Provider value={now.entry ?? null}>
             <Desk {...house} version={1} bolder at={now.at} here={moved} />
           </DeskEntry.Provider>

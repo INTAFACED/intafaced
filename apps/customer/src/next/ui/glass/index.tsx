@@ -34,6 +34,9 @@ const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m
 const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
+const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
+  import('../replay/index.tsx').then((m) => m.ReplayRoom),
+);
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -42,7 +45,7 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom };
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
@@ -62,13 +65,13 @@ const FORMS = new Set([
   'people',
   'move',
 ]);
-const ICON: Record<Exclude<Room, 'account'>, string> = {
+const ICON: Record<Exclude<Room, 'account' | 'replay'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -138,10 +141,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk' | 'door' | 'replay'): void => {
+    (r: Room | 'desk' | 'door'): void => {
       // The door lies over the room they are in, which stays as it is.
       if (r === 'door') return leave?.({ room: 'door' });
-      if (r === 'desk' || r === 'replay') {
+      if (r === 'desk') {
         set([]);
         leave?.({ room: r });
         return;
@@ -164,7 +167,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       plug,
       open,
       times,
-      ...(leave ? { leave } : {}),
+      leave: (to) => (to.room === 'replay' ? visit('replay') : leave?.(to)),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
@@ -225,7 +228,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <Lens<Room>
                 tall
                 label="Rooms"
-                on={room}
+                on={room === 'replay' ? 'home' : room}
                 set={visit}
                 near={nearRoom}
                 of={NAMES.map(
@@ -258,6 +261,12 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
             ) : room === 'account' ? (
               <Guard key="account">
                 <AccountRoom {...way} />
+              </Guard>
+            ) : room === 'replay' ? (
+              <Guard key="replay">
+                <main>
+                  <ReplayRoom plug={plug} back={() => visit('home')} phone={false} leave={leave} />
+                </main>
               </Guard>
             ) : (
               <Guard key="activity">

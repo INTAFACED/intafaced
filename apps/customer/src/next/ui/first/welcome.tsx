@@ -1,6 +1,6 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
-import { useContext, useRef, useState, type ReactNode } from 'react';
-import { Face, HouseIs, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { useRef, useState, type ReactNode } from 'react';
+import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
@@ -9,7 +9,6 @@ import './first.css';
 /** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
 export function Welcome({ first, phone = false, beside }: { first: First; phone?: boolean; beside?: ReactNode }) {
   const plug = usePlug();
-  const house = useContext(HouseIs);
   const [help, explain] = useState(false),
     [why, warn] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -114,16 +113,6 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
           <small>
             {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
           </small>
-          {plug.replay && house?.leave ? (
-            <button
-              type="button"
-              className="ft-link"
-              onClick={() => house.leave?.({ room: 'replay' })}
-              title="Change one decision and replay ten minutes"
-            >
-              Replay 10 minutes ↗
-            </button>
-          ) : null}
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address
           </button>

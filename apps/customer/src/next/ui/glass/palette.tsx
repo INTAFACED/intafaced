@@ -67,11 +67,11 @@ import './palette.css';
 import { ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk' | 'door' | 'replay'): void;
+  room(r: Room | 'desk' | 'door'): void;
   here(): MarketId | null;
 }
 
@@ -107,8 +107,8 @@ export function useCommand({ plug, go, room, here }: Props) {
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
     places.push({
       id: 'replay',
-      title: 'Both futures',
-      also: 'replay ten minutes live twice hyperliquid worst decision',
+      title: 'Your costliest ten minutes',
+      also: 'both futures replay ten minutes live twice hyperliquid worst decision',
       kind: 'room',
       go: () => {
         if (looking) return;

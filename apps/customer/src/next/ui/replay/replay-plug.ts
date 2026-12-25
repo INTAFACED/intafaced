@@ -37,7 +37,7 @@ import type {
 import type { ReplayCandle, ReplayDecision, ReplayMarketInfo, ReplayPosition, ReplayScenarioPublic } from '../../plug/replay';
 
 import { liquidationFirst, replayStep } from './prices';
-import { px as showPrice } from './format';
+import { px as showPrice, usd } from './format';
 const COIN_NAMES: Readonly<Record<string, string>> = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
@@ -641,7 +641,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         const fits = add(mul(fitsBase, px, 'floor'), opposing ? mul(pos.size, px, 'floor') : '0');
         problems.push({
           field: 'size',
-          words: `Needs $${add(margin, fee)} free margin; $${scenario.free} is free at this minute.`,
+          words: `Needs ${usd(add(margin, fee))} free margin; ${usd(scenario.free)} is free at this minute.`,
           weight: 'stops',
           ...(cmp(fits, '0') > 0 ? { fits } : {}),
         });

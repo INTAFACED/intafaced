@@ -78,16 +78,18 @@ export function Strip({ m }: { m: Market }) {
       </strong>
       {hasAsOf && <small className="warn asOf">{told.say}</small>}
       {q &&
-        info.map(([label, value], i) =>
-          i === 3 ? (
+        info.map(([label, value], i) => {
+          // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
+          if (p.replayAt !== undefined && i !== 1) return null;
+          return i === 3 ? (
             <NextFunding key={label} m={m} />
           ) : (
             <div key={label} className={'stat stat' + i}>
               <small>{label}</small>
               <b>{value}</b>
             </div>
-          ),
-        )}
+          );
+        })}
       <More />
       {pos && (
         <button className={'stripPos' + (urgent ? ' urgent' : '')} onClick={() => popup(p.mode === 'watching' ? 'account' : { edit: pos })}>
@@ -149,17 +151,19 @@ export function Wallet() {
           {v && (
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
-              <small>
-                {last ? (
-                  last.from
-                ) : (
-                  <>
-                    {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·
-                    24h
-                  </>
-                )}
-                {!flat && history.is === 'old' && <State of={history} />}
-              </small>
+              {p.replayAt === undefined && (
+                <small>
+                  {last ? (
+                    last.from
+                  ) : (
+                    <>
+                      {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·
+                      24h
+                    </>
+                  )}
+                  {!flat && history.is === 'old' && <State of={history} />}
+                </small>
+              )}
               {visitor && p.look && p.mode !== 'watching' ? (
                 <form
                   className="watchAddress"
@@ -276,7 +280,8 @@ const WatchRow = memo(function WatchRow({
   reveal: ReturnType<typeof useMarketPeek>['reveal'];
   hide: () => void;
 }) {
-  const s = useQuote(id),
+  const p = usePlug(),
+    s = useQuote(id),
     q = val(s),
     m = useMarket(id);
   if (!m)
@@ -294,7 +299,7 @@ const WatchRow = memo(function WatchRow({
         hide();
         select(id);
       }}
-      title={called(id) + ' · 24h'}
+      title={p.replayAt === undefined ? called(id) + ' · 24h' : called(id)}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') reveal(id, e.currentTarget);
       }}
@@ -309,7 +314,11 @@ const WatchRow = memo(function WatchRow({
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
-          <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
+          {p.replayAt === undefined ? (
+            <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
+          ) : (
+            <span />
+          )}
         </>
       ) : (
         <State of={s} />
@@ -425,7 +434,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         <span>Market</span>
         <i className="trend" />
         <span>Mark</span>
-        <span>24h</span>
+        <span>{p.replayAt === undefined ? '24h' : ''}</span>
       </div>
       <div
         className="scroll"
