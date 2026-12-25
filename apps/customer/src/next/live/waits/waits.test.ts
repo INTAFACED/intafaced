@@ -1037,7 +1037,12 @@ describe('through the engine itself', () => {
 
   // Catches: a stop that was moved halfway told as if nothing went out, and asked for again.
   it('doesn’t ask again about a stop whose new one stands while the old one couldn’t be cancelled', async () => {
-    const { x, tab, other } = await evening('if btc closes the hour below 44k, btc stop 49000');
+    const { x, tab, other } = await evening('if btc closes the hour above 50k, btc stop 49000');
+    // Below 44,000 that stop would sell all of it at once, so it doesn't wait for it.
+    expect(tab.waits.look('if btc closes the hour below 44k, btc stop 49000', BTC)).toMatchObject({
+      ask: null,
+      problem: 'A long’s stop goes below the price, 44,000.',
+    });
     const waited = listed(tab)[0]!.draft!;
     x.faults.set(BTC, 'cancels');
     expect(await running(tab.send(await read(tab)))).toMatchObject({
