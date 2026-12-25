@@ -226,6 +226,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await move('target', '64000');
   await state(size, '58000', '64000');
   await closeSheets();
+  await button(page.getByRole('navigation', { name: 'What kind' }), 'Oil, gas').tap(wait);
   await market(page);
   await show(page, '58000', '64000');
   const close = async (part) => {
