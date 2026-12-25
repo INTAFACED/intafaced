@@ -162,6 +162,7 @@ const unknown = still<never>({ is: 'unknown', why: 'Offline' });
 test.each([
   ['copy arriving', withCopy(loading), copied],
   ['copy temporarily unavailable', copied, withCopy(unknown)],
+  ['wallet opening', withWallet(live({ used: null, made: { address: 'BUILT IN' } })), withWallet(live({ used: 'TEST' }))],
   ['wallet arriving', withWallet(loading), withWallet(live({ used: 'TEST' }))],
   ['wallet disconnecting', withWallet(live({ used: 'TEST' })), withWallet(live({ used: null, made: { address: 'OTHER' } }))],
   ['forgetting the address', copied, withCopy(live({ made: { copied: 1, address: null } }))],

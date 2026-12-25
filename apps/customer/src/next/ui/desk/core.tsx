@@ -8,8 +8,9 @@ import { price as stepped, age, money, percent, short } from '../../base/format'
 import { add, cmp, round, sub } from '../../base/dec';
 import { noBetter, noLess } from '../../base/dollars';
 export { useNow };
-import type { Account, Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec, Who } from '../../plug';
-import { useAccountScopeFor } from '../account-scope.ts';
+import type { Account, Draft, Known, Live, Looking, Market, MarketId, Plug, Order, Position, Dec, Who } from '../../plug';
+import type { CopyNow } from '../../plug/copy';
+import type { Wallets } from '../../plug/person';
 
 export type Page = import('../../base/house').Room;
 export type Popup =
@@ -132,8 +133,31 @@ const NONE: Known<null> = { is: 'known', value: null, at: 0 };
 const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
 const ACCOUNT_SCOPED = new Set(['receipt']);
 
+/**
+ * Identity of the trading account currently in view (user, wallet, copy, or watched address).
+ * Null while signed out / visitor (except in watching mode) or while the standing copy or watched account is not yet known.
+ */
 export function useAccountScope(active = true): string | null {
-  return useAccountScopeFor(usePlug(), active);
+  const p = usePlug();
+  const who = val(useFeed<Who | null>(active ? p.who : NO_LIVE));
+  const copy = useFeed<CopyNow | null>(active && p.copy ? p.copy.now : NO_LIVE);
+  const looking = val(useFeed<Looking | null>(active && p.looking ? p.looking : NO_LIVE));
+  const wallets = val(useFeed<Wallets | null>(active && p.person?.wallets ? p.person.wallets : NO_LIVE));
+  if (!active) return null;
+  if (p.mode === 'watching') {
+    if (!p.looking) return 'watching';
+    return looking?.state === 'open' ? `watching:${looking.address.toLowerCase()}` : null;
+  }
+  if (!who || who.as === 'visitor') return null;
+  const wallet = (wallets?.used ?? wallets?.made?.address ?? '').toLowerCase();
+  let copyPart = 'own';
+  if (p.copy) {
+    if (copy.is !== 'known' && copy.is !== 'old') return null;
+    const c = copy.value;
+    const made = c && 'made' in c ? c.made : null;
+    copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
+  }
+  return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
 export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {

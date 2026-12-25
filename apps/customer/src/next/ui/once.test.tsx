@@ -3,7 +3,6 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { still } from '../base/known.ts';
 import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
@@ -12,6 +11,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
+import { still } from '../base/known.ts';
 import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
@@ -421,6 +421,23 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
   expect(sent).toEqual([]);
   expect(box.textContent).toContain('account changed');
   await draw(one);
+  await hold();
+  expect(sent).toEqual([]);
+});
+
+// Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.
+test.each(PAGES)('%s stops renewing after a wallet switch even while the copy is unavailable', async (_, page) => {
+  const draw = async (used: string) => {
+    const copy = partial<NonNullable<Plug['copy']>>({ now: still({ is: 'loading' }) });
+    const person = partial<NonNullable<Plug['person']>>({ wallets: live({ used }) as never });
+    await act(async () => root.render(page(close, { ...plug, copy, person })));
+    await pass(700);
+  };
+  await draw('TEST A');
+  await draw('test a');
+  expect(box.textContent).not.toContain('account changed');
+  await draw('TEST B');
+  expect(box.textContent).toContain('account changed');
   await hold();
   expect(sent).toEqual([]);
 });
