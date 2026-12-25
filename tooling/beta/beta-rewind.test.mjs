@@ -18,6 +18,7 @@ import {
   parseCliArgs,
   parseRelativeTime,
   replayTape,
+  resolveReplay,
   resolveSession,
   runCompare,
   runWhatIf,
@@ -800,6 +801,48 @@ test('repaired code skipping old request finishes promptly with honest divergenc
     res.divergences.some((d) => d.kind === 'barrier_timeout' && d.expectedUrl === '/api/v1/venue/legacy-buggy'),
     'must report barrier_timeout honestly',
   );
+});
+
+// Catches: a time-only report picking the owner's longer tab, shifting by the
+// first upload delay, or showing a later interaction after the reported fault.
+test('time-only replay ends at the reported moment and ignores a later tab and a late release', () => {
+  const rewindDir = makeTempDir('rewind-moment-');
+  const store = new RewindStore({ dir: rewindDir });
+  const t0 = 1_760_000_000_000;
+  const env = { BETA_OWNER_EMAIL: 'owner@example.invalid' };
+  const event = (kind, tMs, extra = {}) => ({ kind, tMs, ts: t0 + tMs, ...extra });
+  const header = { servedCommit: 'deadbeef', route: '/desk' };
+  store.appendEvents({
+    sessionId: 'long_tab',
+    actor: actorHash(store.getSalt(), env.BETA_OWNER_EMAIL),
+    header,
+    ts: t0 + 15_000,
+    events: [event('ui.press', 100), event('fault', 10_000)],
+  });
+  store.appendEvents({
+    sessionId: 'short_tab',
+    actor: actorHash(store.getSalt(), 'tester'),
+    header,
+    ts: t0 + 4_500,
+    events: [
+      event('ui.press', 900),
+      event('fault', 2_000, { message: 'render failed' }),
+      event('ui.hold', 2_200, { downMs: 1_500, upMs: 2_200 }),
+      event('ui.nav', 3_000, { route: '/' }),
+    ],
+  });
+  const opts = { rewindDir, env, at: '10m', nowMs: t0 + 602_000 };
+  const { tape } = resolveReplay(opts);
+  assert.equal(tape.sessionId, 'short_tab');
+  assert.equal(tape.startedAtMs, t0);
+  assert.deepEqual(
+    tape.events.map((e) => e.kind),
+    ['ui.press', 'fault'],
+  );
+  const at = new Date(t0 + 2_000).toISOString();
+  assert.deepEqual(resolveReplay({ ...opts, sessionId: tape.sessionId, at }).tape, tape);
+  assert.throws(() => resolveReplay({ ...opts, nowMs: t0 + 900_000 }), /no recording/);
+  assert.throws(() => resolveReplay({ ...opts, nowMs: t0 }), /no recording/);
 });
 
 // ============================================================================

@@ -4,6 +4,7 @@
  * counterfactual bridge CLI, and regression test emitter (project-state#5648).
  *
  * Usage:
+ *   node tooling/beta/beta-rewind.mjs --at 10m                 # stop at the moment ten minutes ago
  *   node tooling/beta/beta-rewind.mjs                           # replays owner's latest session
  *   node tooling/beta/beta-rewind.mjs --list                    # lists recent recorded sessions
  *   node tooling/beta/beta-rewind.mjs --session <id> --compare  # recorded vs today side-by-side
@@ -474,7 +475,7 @@ export function resolveSession({
     if (pool.length === 0) {
       throw new Error(`no recorded rewind sessions matched --who in ${rewindDir}`);
     }
-  } else if (!latest) {
+  } else if (!latest && !at) {
     const distinctActors = new Set(allSessions.map((s) => s.actor));
     if (distinctActors.size > 1) {
       const salt = loadOrCreateSalt(rewindDir);
@@ -487,16 +488,27 @@ export function resolveSession({
   let chosen;
   if (at) {
     const targetMs = parseRelativeTime(at, nowMs);
-    const activeAt = pool.filter((s) => s.startMs <= targetMs && targetMs <= s.endMs);
-    if (activeAt.length > 0) {
-      chosen = activeAt[0];
-    } else {
-      chosen = [...pool].sort((a, b) => {
-        const distA = Math.min(Math.abs(a.startMs - targetMs), Math.abs(a.endMs - targetMs));
-        const distB = Math.min(Math.abs(b.startMs - targetMs), Math.abs(b.endMs - targetMs));
-        return distA - distB;
-      })[0];
-    }
+    // A report can arrive just after the tab closed. Never reach back to a
+    // previous day, or select the tab that happened to stay open longest.
+    const nearby = pool.filter((s) => s.startMs <= targetMs && s.endMs >= targetMs - 60_000);
+    if (!nearby.length) throw new Error('no recording at the requested time or in the preceding minute');
+    if (nearby.length > 1) {
+      const ranked = nearby.map((session) => {
+        let fault = -1;
+        let action = -1;
+        for (const ev of store.loadSessionTape(session.sessionId)?.events ?? []) {
+          if (!Number.isFinite(ev.ts) || ev.ts > targetMs || ev.ts < targetMs - 60_000) continue;
+          if (ev.kind === 'fault') fault = Math.max(fault, ev.ts);
+          if (['ui.press', 'ui.hold', 'ui.key', 'ui.input', 'ui.nav'].includes(ev.kind)) action = Math.max(action, ev.ts);
+        }
+        return { session, fault, action };
+      });
+      ranked.sort((a, b) => b.fault - a.fault || b.action - a.action);
+      if (ranked[0].fault === ranked[1].fault && ranked[0].action === ranked[1].action) {
+        throw new Error('multiple recordings match this time equally well. Use --list and --session to choose one');
+      }
+      chosen = ranked[0].session;
+    } else chosen = nearby[0];
   } else {
     chosen = pool[0]; // listSessions() is already sorted newest endMs first
   }
@@ -508,6 +520,19 @@ export function resolveSession({
     tape: sessionRecordToFlightTape(loaded),
     sessionMeta: chosen,
   };
+}
+
+// Keep the complete session available to callers of resolveSession. Every CLI
+// mode, including comparisons and emitted tests, uses the same bounded prefix.
+export function resolveReplay(options) {
+  const nowMs = options.nowMs ?? Date.now();
+  const resolved = resolveSession({ ...options, nowMs });
+  if (!options.at) return resolved;
+  const { tape } = resolved;
+  const cutoff = parseRelativeTime(options.at, nowMs) - tape.startedAtMs;
+  const events = tape.events.filter((ev) => (ev.kind === 'ui.hold' ? ev.upMs : ev.tMs) <= cutoff);
+  if (!events.length) throw new Error('recording has no events at or before the requested time');
+  return { ...resolved, tape: { ...tape, events } };
 }
 
 export function resolveDistDir({
@@ -1375,7 +1400,7 @@ Options:
   --tape <file>                Replay a standalone .json/.ndjson/.ndjson.gz tape
   --who <email|actor>          Filter sessions by viewer email or hashed actor id
   --latest                     Pick the latest session across all actors
-  --at <ISO|10m>               Pick the session active around a timestamp or relative time
+  --at <ISO|10m>               Stop at this time across all viewers, or limit with --who or --session
   --against <recorded|today|dir> Target build directory (default: recorded, falling back to today)
   --compare                    Replay against both recorded and today's build side-by-side
   --speed <number|max>         Virtual clock speed multiplier or "max" (default: max)
@@ -1411,7 +1436,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
     return 0;
   }
 
-  const resolved = resolveSession({
+  const resolved = resolveReplay({
     rewindDir,
     env,
     sessionId: args.session,
