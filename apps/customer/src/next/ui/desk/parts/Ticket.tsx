@@ -1,4 +1,6 @@
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
+import { impactLine } from '../../../base/draft-impact-words.ts';
+import { still } from '../../../base/still.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -10,7 +12,7 @@ import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useState } from 'react';
-import type { Market } from '../../../plug';
+import type { Bill, Live, Market } from '../../../plug';
 import { cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, noLess } from '../../../base/dollars';
@@ -42,6 +44,9 @@ import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
+const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
+const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
+const STILL_ZERO: Live<number> = still<number>({ is: 'known', value: 0, at: 0 });
 const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
   kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
@@ -233,7 +238,23 @@ function OrderTicket({ m }: { m: Market }) {
   const byRisk = !selected && t.unit === 'risk';
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { accepted, limit, instruction } = useDeskEvents(),
-    waiting = useFeed(t.p.orders);
+    waiting = useFeed(t.p.orders),
+    allPositions = useFeed(t.p.positions),
+    allBills = useFeed(t.p.bills ?? NO_BILLS),
+    hasBills = val(allBills)?.some((b) => !b.locked) ?? false,
+    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills;
+  useFeed(!selected && impactContext && t.p.previewChanges ? t.p.previewChanges : STILL_ZERO);
+  useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
+  useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
+  const impactNotice =
+    !selected && !t.issue && !t.next
+      ? impactLine(v?.impact, {
+          base: m.base,
+          price: v?.price ?? q?.mark ?? null,
+          hasContext: impactContext,
+          sized: Boolean(t.draft?.do === 'open' && v?.size),
+        })
+      : null;
   const none =
       !selected &&
       !t.protect &&
@@ -683,6 +704,23 @@ function OrderTicket({ m }: { m: Market }) {
           </div>
         )}
         <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
+        {impactNotice && (
+          <small role="status" className={`impactNotice${impactNotice.warn ? ' warn' : ''}`}>
+            {impactNotice.sentence}
+            {impactNotice.cutLabel && impactNotice.safeBase && (
+              <button
+                type="button"
+                className="useMost"
+                onClick={() => {
+                  t.unitTo('base');
+                  t.sizeTo(impactNotice.safeBase!);
+                }}
+              >
+                {impactNotice.cutLabel}
+              </button>
+            )}
+          </small>
+        )}
         <div className="orderAction">
           <small role="status" className={!t.next && (t.issue || t.warning) ? 'warn' : ''}>
             {t.sizeText === '' && t.issue === 'Enter a size above zero'

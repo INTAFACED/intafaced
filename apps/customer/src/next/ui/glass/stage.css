@@ -1303,6 +1303,19 @@
   &.warn {
     color: var(--warn);
   }
+  & .impact-cut {
+    display: inline;
+    margin-inline-start: 6px;
+    padding: 0;
+    color: var(--w1);
+    font-weight: 560;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(var(--t3), 0.6);
+  }
+  & .impact-cut:hover {
+    text-decoration-color: var(--w1);
+  }
   &.leads {
     font-size: 15px;
     line-height: 21px;

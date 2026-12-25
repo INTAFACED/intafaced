@@ -4,6 +4,7 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { openPart } from '../../base/cover.ts';
+import { impactLine } from '../../base/draft-impact-words.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
@@ -466,8 +467,14 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     m = useMarket(market),
     open = useOpens(),
     account = useKnown(plug.account),
+    positions = useKnown(plug.positions),
+    bills = useKnown(plug.bills),
+    hasBills = bills?.some((b) => !b.locked) ?? false,
     mark = known(useLive(plug.quote(market)))?.mark,
     marks = useMarks(a);
+  useKnown(plug.previewChanges);
+  useKnown(hasBills ? plug.money?.places : undefined);
+  useKnown(hasBills ? plug.money?.gaps : undefined);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
     [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
@@ -547,6 +554,18 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const v: Preview | null = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
+    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills,
+    shortPx = [v?.price, v?.worst, from].reduce<Dec | null>((best, p) => (!p ? best : !best || cmp(p, best) < 0 ? p : best), null),
+    sizingPx = limit ?? (side === 'short' ? shortPx : (v?.price ?? from ?? null)),
+    impactNotice =
+      !less && !blocked && !unread && trouble?.weight !== 'stops'
+        ? impactLine(v?.impact, {
+            base: a?.symbol ?? '',
+            price: sizingPx,
+            hasContext,
+            sized: Boolean(draft?.do === 'open' && v?.size),
+          })
+        : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
       blocked ?? (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
   const lines = useMemo<readonly Mark[]>(
@@ -779,6 +798,25 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           </Fact>
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
+        {impactNotice ? (
+          <p className={`f-say${impactNotice.warn ? ' warn' : ''}`} role="status">
+            {impactNotice.sentence}
+            {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
+              <button
+                type="button"
+                className="f-cut"
+                onClick={() => {
+                  tick(4);
+                  count('worth');
+                  pick(null);
+                  set(impactNotice.safeQuote!);
+                }}
+              >
+                {impactNotice.cutLabel}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>
@@ -844,9 +882,15 @@ export function SwapForm({
     a = useAsset(id),
     open = useOpens(),
     account = useKnown(plug.account),
+    positions = useKnown(plug.positions),
+    bills = useKnown(plug.bills),
+    hasBills = bills?.some((b) => !b.locked) ?? false,
     buys = way === 'buy',
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null);
+  useKnown(plug.previewChanges);
+  useKnown(hasBills ? plug.money?.places : undefined);
+  useKnown(hasBills ? plug.money?.gaps : undefined);
   const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
@@ -872,8 +916,20 @@ export function SwapForm({
       ? { from: buys ? 'USDC' : a.symbol, to: buys ? a.symbol : 'USDC', give, ...(limit ? { at: limit } : {}) }
       : null;
   const s = ask && plug.daily ? plug.daily.swap(ask) : null,
+    swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
-    ready = !!s?.draft;
+    ready = !!s?.draft,
+    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
+    impactNotice =
+      trouble?.weight !== 'stops'
+        ? impactLine(swapPreview?.impact, {
+            base: a?.symbol ?? '',
+            price: limit ?? swapPreview?.price ?? mark ?? null,
+            unit: buys ? 'usd' : 'coin',
+            hasContext,
+            sized: Boolean(s?.draft?.do === 'open' && swapPreview?.size),
+          })
+        : null;
   const sum = (x: { asset: string; amount: Dec } | null | undefined): string =>
     !x ? '–' : x.asset === 'USDC' ? cash(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
   return (
@@ -928,6 +984,25 @@ export function SwapForm({
           <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
         <Say of={trouble} />
+        {impactNotice ? (
+          <p className={`f-say${impactNotice.warn ? ' warn' : ''}`} role="status">
+            {impactNotice.sentence}
+            {impactNotice.cutLabel && (buys ? impactNotice.safeQuote : impactNotice.safeBase) ? (
+              <button
+                type="button"
+                className="f-cut"
+                onClick={() => {
+                  tick(4);
+                  pick(null);
+                  const nextVal = buys ? impactNotice.safeQuote : impactNotice.safeBase;
+                  if (nextVal && cmp(nextVal, '0') > 0) set(nextVal);
+                }}
+              >
+                {impactNotice.cutLabel}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>

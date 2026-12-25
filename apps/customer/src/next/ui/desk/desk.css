@@ -950,6 +950,15 @@
     line-height: 16px;
     padding-bottom: 5px;
   }
+  & .impactNotice {
+    display: block;
+    line-height: 16px;
+    color: var(--dim);
+    text-wrap: pretty;
+    &.warn {
+      color: var(--warn);
+    }
+  }
   & .cta {
     height: 32px;
     width: 100%;

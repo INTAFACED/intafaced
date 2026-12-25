@@ -16,6 +16,7 @@ import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, ty
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, planOf, useTill } from './money-form.tsx';
+import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
@@ -134,6 +135,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             </div>
           </Pane>
           {(form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? <Costs /> : null}
+          {form ? <BillsPane /> : null}
           {vast && months > 2 ? <Years tall /> : null}
         </div>
       </div>

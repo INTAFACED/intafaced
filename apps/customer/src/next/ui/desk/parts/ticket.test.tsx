@@ -387,3 +387,46 @@ test('the ticket asks for exactly what was typed, and Max and a risk are never r
   await press('1%');
   expect(box().value).toBe('12.34');
 });
+
+test('pressing Cut to on an impact warning snaps Desk size to exact safe base without submitting', async () => {
+  says = {
+    impact: {
+      status: 'danger',
+      unknownReasons: [],
+      withdrawableBefore: '2500',
+      withdrawableAfter: '500',
+      tradesInDanger: [],
+      billsInDanger: [
+        {
+          id: 'rent',
+          name: 'Rent on the 1st',
+          amount: '2000',
+          dueDays: 3,
+          shortfallBefore: '0',
+          shortfallAfter: '1500',
+          beforeLiquidation: true,
+        },
+      ],
+      smallestCut: {
+        is: 'cut',
+        maxSafeSize: '1.25',
+        minCutBase: '3.72',
+        minCutQuote: '372.19',
+        belowMinOrder: false,
+      },
+    },
+  };
+  await showTicket();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500');
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const notice = document.querySelector('.impactNotice');
+  expect(notice?.textContent).toContain('Puts Rent on the 1st (in 3d) $1,500 short — before any liquidation.');
+  const cutBtn = notice?.querySelector<HTMLButtonElement>('button.useMost');
+  expect(cutBtn?.textContent).toBe('Cut to $125.06');
+  await act(async () => cutBtn!.click());
+  expect(document.querySelector<HTMLSelectElement>('[aria-label="Size in"]')!.value).toBe('base');
+  expect(box().value).toBe('1.25');
+  expect(review).not.toHaveBeenCalled();
+});
