@@ -875,4 +875,40 @@ describe('draft-impact (WHAT KILLS ME)', () => {
     expect(perfRes.smallestCut.is).toBe('cut');
     expect(elapsed).toBeLessThan(50);
   });
+
+  it('proves trading cash is 0 for bills when the USDC pool dies in a crash even if tradingWithdrawable is null', () => {
+    const account = acct({
+      mode: 'unified',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: '0',
+      positions: [pos('ETH-PERP', 'long', '10', '2000', { leverage: 10 })],
+      markets: [
+        mkt('BTC-PERP', '90000', { maxLeverage: 20, tiers: SINGLE_TIER(20), hourlyFundingRate: '0' }),
+        mkt('ETH-PERP', '2000', { lotSize: '0.01', maxLeverage: 20, tiers: SINGLE_TIER(20), hourlyFundingRate: '0' }),
+      ],
+      bills: [
+        { id: 'rent', name: 'Rent', amount: '1000', dueDays: 0 },
+        { id: 'tax', name: 'Tax', amount: '500', dueDays: 5 },
+      ],
+    });
+    const draft: ImpactDraft = {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '0.2',
+      kind: 'market',
+      leverage: 10,
+      marginMode: 'cross',
+      assumeFilled: true,
+    };
+    const scenario: CrashScenario = {
+      prices: { 'ETH-PERP': '1700', 'BTC-PERP': '75000' },
+      horizonDays: 5,
+      includeCarry: true,
+    };
+    const res = assessDraftImpact(account, draft, scenario);
+    expect(res.status).toBe('danger');
+    expect(res.bills.every((b) => b.availableAfter === '0' && b.statusAfter === 'breached' && !b.uncertain)).toBe(true);
+    expect(res.unknownReasons).toEqual([]);
+  });
 });
