@@ -55,7 +55,6 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     sizes = useRef<ResizeObserver | null>(null),
     until = useRef(0),
     stirred = useRef(true),
-    born = useRef(new WeakMap<HTMLElement, number>()),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     calmNow = useRef(calm),
     [bare, setBare] = useState(false);
@@ -71,15 +70,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
       stir,
       add: (el, look) => {
-        const now = performance.now();
-        let since = born.current.get(el);
-        if (since === undefined) {
-          since = now;
-          born.current.set(el, since);
-        }
-        looks.current.set(el, { ...look, since });
+        looks.current.set(el, { ...look, since: looks.current.get(el)?.since ?? performance.now() });
         sizes.current?.observe(el);
-        stir(now - since > RISES ? 80 : RISES);
+        stir(RISES);
         return () => {
           looks.current.delete(el);
           sizes.current?.unobserve(el);
