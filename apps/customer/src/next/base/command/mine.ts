@@ -1,5 +1,5 @@
 /** What the box remembers of one person: what they open, their own words, their last searches. Never an address, a key or a recovery phrase, never an amount to pay out. */
-import { isPersonalText } from '@intafaced/contracts/personal-text';
+import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
 import type { Live, MarketId, Plug, Time } from '../../plug.ts';
 
 /** `line`: a whole trade with blanks, "long {market} risk {amount} stop 1%". `row`: the id of anything the box can find. */
@@ -31,8 +31,36 @@ const DAY = 86_400_000,
 const NAME = 'command';
 /** Extra token patterns beyond `isPersonalText`: prefixed API keys and JWTs shorter than the unbroken run check. */
 const SECRET_TOKEN = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|xox[baprs]|glpat)_[A-Za-z0-9_-]{8,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/;
+const UNBROKEN = /[!-~]{20,}/;
+const ONLY_WORDS = /^[a-z]{1,19}(?:[-/'.,?!][a-z]{0,19})*$/i;
 const BLANKS = /\{(?:market|amount|price|stop|target)\}/g;
 
+function hasSeedPhrase(text: string): boolean {
+  const spoken = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  let run = 0;
+  for (const word of spoken) {
+    run = word.length >= 3 && word.length <= 8 && !QUESTION_WORDS.has(word) ? run + 1 : 0;
+    if (run >= 12) return true;
+  }
+  return false;
+}
+/** Real secret shapes inside a trade line or shortcut: keys, addresses, emails, tokens, card/phone numbers, or 12+ word recovery phrases (not 6-word trade commands). */
+function isSecretTradeText(text: string): boolean {
+  const words = text.trim().split(/\s+/);
+  if (
+    words.some(
+      (w) =>
+        (UNBROKEN.test(w) && !ONLY_WORDS.test(w)) ||
+        /0x[0-9a-f]{4}/i.test(w) ||
+        /[0-9a-f]{32,}/i.test(w) ||
+        /\S@\S/.test(w) ||
+        SECRET_TOKEN.test(w),
+    )
+  )
+    return true;
+  if (/\d(?:[ -]?\d){8}/.test(text)) return true;
+  return hasSeedPhrase(text);
+}
 const isSecretText = (text: string): boolean => isPersonalText(text) || SECRET_TOKEN.test(text);
 const isSecretId = (id: string): boolean =>
   /0x[0-9a-f]{4}/i.test(id) ||
@@ -40,24 +68,24 @@ const isSecretId = (id: string): boolean =>
   /\S@\S/.test(id) ||
   /\d(?:[ -]?\d){8}/.test(id) ||
   SECRET_TOKEN.test(id) ||
-  (/\s/.test(id) && isPersonalText(id));
+  (/\s/.test(id) && hasSeedPhrase(id));
 
 function isPersonalLast(last: Last): boolean {
   return (
     isSecretId(last.row) ||
-    isSecretText(last.act) ||
-    (last.text !== undefined && isSecretText(last.text)) ||
+    isSecretTradeText(last.act) ||
+    (last.text !== undefined && isSecretTradeText(last.text)) ||
     (typeof last.here === 'string' && isSecretId(last.here))
   );
 }
-function isPersonalWord(w: Word): boolean {
-  if (isSecretText(w.word)) return true;
+export function isPersonalWord(w: Word): boolean {
+  if (isSecretTradeText(w.word)) return true;
   if ('line' in w)
     return (
-      isSecretText(w.line.replace(BLANKS, '')) ||
-      (!!w.first && Object.entries(w.first).some(([k, v]) => isSecretText(k) || isSecretText(v)))
+      isSecretTradeText(w.line.replace(BLANKS, '')) ||
+      (!!w.first && Object.entries(w.first).some(([k, v]) => isSecretTradeText(k) || isSecretTradeText(v)))
     );
-  return isSecretId(w.row) || isSecretText(w.title);
+  return isSecretId(w.row) || isSecretTradeText(w.title);
 }
 function sanitize(kept: Kept): Kept {
   const uses: Record<string, Use> = {};
@@ -171,9 +199,10 @@ export class Mine {
   wordFor(row: string): string | null {
     return this.kept.words.find((w) => 'row' in w && w.row === row)?.word ?? null;
   }
-  keep(w: Word): void {
-    if (isPersonalWord(w)) return;
+  keep(w: Word): boolean {
+    if (isPersonalWord(w)) return false;
     this.set({ words: [...this.kept.words.filter((x) => x.word !== w.word && !('row' in x && 'row' in w && x.row === w.row)), w] });
+    return true;
   }
   drop(word: string): void {
     this.set({ words: this.kept.words.filter((w) => w.word !== word) });

@@ -5,8 +5,9 @@ import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
-import { idea } from './lines.ts';
+import { blanksOf, idea } from './lines.ts';
 import { Mine, shelfOf } from './mine.ts';
+import { askOwn } from './own.ts';
 import { amountOf, describe as describeDraft } from './words.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -535,21 +536,30 @@ it('keeps private keys, recovery phrases and emails out of last-action and short
   mine.last({ row: 'line', act: 'review', text: key });
   mine.last({ row: 'line', act: 'review', text: phrase });
   mine.last({ row: 'line', act: 'review', text: email });
-  mine.keep({ word: 'k', line: key, first: {} });
-  mine.keep({ word: 's', line: phrase, first: {} });
-  mine.keep({ word: 'f', line: 'long {market} risk {amount}', first: { market: key } });
-  mine.keep({ word: 'r', row: 'place:help', title: phrase });
+  expect(mine.keep({ word: 'k', line: key, first: {} })).toBe(false);
+  expect(mine.keep({ word: 's', line: phrase, first: {} })).toBe(false);
+  expect(mine.keep({ word: 'f', line: 'long {market} risk {amount}', first: { market: key } })).toBe(false);
+  expect(mine.keep({ word: 'r', row: 'place:help', title: phrase })).toBe(false);
   expect(mine.kept.last).toBeUndefined();
   expect(mine.kept.words).toEqual([]);
 
-  mine.last({ row: 'line', act: 'review', text: 'close half' });
-  mine.keep({ word: 'scalp', line: 'long {market} risk {amount} stop 1%', first: { market: 'btc', amount: '200' } });
-  expect(mine.kept.last).toEqual({ row: 'line', act: 'review', text: 'close half' });
-  expect(mine.kept.words).toHaveLength(1);
+  // Ordinary multi-word trade commands (6+ words of 3–8 letters) must persist in both `keep` and `last`,
+  // while `askOwn` refuses secrets instead of reporting "Saved".
+  const sixWordShortcut = blanksOf('short sol risk 100 limit 150 stop 160 target 130 isolated', (t) => t === 'sol');
+  expect(mine.keep({ word: 'scalp', ...sixWordShortcut })).toBe(true);
+  mine.last({ row: 'line', act: 'review', text: 'move all btc sell orders down 100' });
+  expect(mine.kept.last).toEqual({ row: 'line', act: 'review', text: 'move all btc sell orders down 100' });
+  expect(mine.kept.words).toEqual([{ word: 'scalp', ...sixWordShortcut }]);
+  const solPlug = { ...plug, markets: live([ETH, partial<Market>({ ...ETH, id: 'SOL-PERP', base: 'SOL', name: 'Solana' })]) };
+  expect(askOwn(solPlug, null, '').done({ word: 'secret', line: `long ${key}` })).toMatchObject({ field: 'line' });
+  expect(
+    askOwn(solPlug, null, '').done({ word: 'scalp', line: 'short sol risk 100 limit 150 stop 160 target 130 isolated' }),
+  ).toMatchObject({ to: 'stay', said: expect.stringMatching(/^Saved\./) });
+
   // A rejected last action clears the previous one instead of leaving an older action behind for ⌘.
   mine.last({ row: 'line', act: 'review', text: key });
   expect(mine.kept.last).toBeUndefined();
-  expect(bag.get('intafaced:command')).not.toMatch(/ababab|winner|person@example\.com|close half/i);
+  expect(bag.get('intafaced:command')).not.toMatch(/ababab|winner|person@example\.com|move all btc/i);
 });
 
 // Catches: a max / free-margin sized order ({ in: 'free', amount: '1' }) described as "1 BTC" instead of max or a share of free margin;
