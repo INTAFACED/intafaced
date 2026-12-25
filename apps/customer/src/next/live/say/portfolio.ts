@@ -401,7 +401,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   const low = foldDe(cleaned);
   // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!
   const hasSpecificGroup =
-    /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|negative|positive|up\s+money|making\s+money|bleeding\s+the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|making\s+(?:me\s+)?the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|biggest|largest|smallest|worst|best|longs|short\s+positions?|long\s+positions?|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*|verlust\w*|gewinn\w*|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*)\b/.test(
+    /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|negative|positive|up\s+money|making\s+money|bleeding\s+the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|making\s+(?:me\s+)?the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|biggest|largest|smallest|worst|best|longs|short\s+(?:positions?|positionen|trades?|perps?)|long\s+(?:positions?|positionen|trades?|perps?)|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*|verlust\w*|gewinn\w*|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*)\b/.test(
       low,
     );
   const hasPortfolioGroup = hasSpecificGroup || /\b(?:everything|alles|allem|all|alle|every|each|saemtliche\w*)\b/.test(low);
@@ -520,8 +520,8 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
       const keepWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(keepPart);
       const keepLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(keepPart);
-      const keepLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(keepPart);
-      const keepShorts = /\b(?:shorts|short\s+positions?|short\s+positionen)\b/.test(keepPart);
+      const keepLongs = /\b(?:longs|long\s+(?:positions?|positionen|trades?|perps?))\b/.test(keepPart);
+      const keepShorts = /\b(?:shorts|short\s+(?:positions?|positionen|trades?|perps?))\b/.test(keepPart);
       const hasKeepGroup = keepWinners || keepLosers || keepLongs || keepShorts;
       if ((keepWinners && keepLosers) || (keepLongs && keepShorts) || ((keepWinners || keepLosers) && (keepLongs || keepShorts))) {
         return stopResult('market', 'Choose one group of positions to keep.');
@@ -529,8 +529,8 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
       const closeWinners = /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*)\b/.test(closePart);
       const closeLosers = /\b(?:losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*)\b/.test(closePart);
-      const closeLongs = /\b(?:longs|long\s+positions?|long\s+positionen)\b/.test(closePart);
-      const closeShorts = /\b(?:shorts|short\s+positions?|short\s+positionen)\b/.test(closePart);
+      const closeLongs = /\b(?:longs|long\s+(?:positions?|positionen|trades?|perps?))\b/.test(closePart);
+      const closeShorts = /\b(?:shorts|short\s+(?:positions?|positionen|trades?|perps?))\b/.test(closePart);
       const hasCloseGroup = closeWinners || closeLosers || closeLongs || closeShorts;
       if ((closeWinners && closeLosers) || (closeLongs && closeShorts)) {
         return stopResult('market', 'Choose one group of positions to close.');
@@ -550,7 +550,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
         // and refuse any unrecognized words left in keepPart!
         const keepRemainder = keepPart
           .replace(
-            /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*|losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*|longs|long\s+positions?|long\s+positionen|shorts|short\s+positions?|short\s+positionen)\b/g,
+            /\b(?:winners?|green|in\s+profit|profitable|gewinner\w*|im\s+plus|gruen\w*|losers?|red|underwater|in\s+a\s+loss|verlierer\w*|im\s+minus|rot\w*|longs|long\s+(?:positions?|positionen|trades?|perps?)|shorts|short\s+(?:positions?|positionen|trades?|perps?))\b/g,
             ' ',
           )
           .trim();
@@ -755,71 +755,188 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     );
   }
 
-  // Detect filter kind
+  // Split into inclusion (`beforeExcept`) and exclusion (`afterExcept`) clauses AFTER the first portfolio group token
+  // so exclusion words ("except red shorts", "except half of btc") NEVER leak into or invert inclusion filters!
+  const firstGroupHit =
+    /\b(?:everything|all|alle|alles|allem|every|each|saemtliche\w*|positions?|positionen|trades?|losers?|winners?|longs|shorts|book|perps?|ones?|verlierer\w*|gewinner\w*)\b/.exec(
+      low,
+    );
+  const exceptSearchStart = firstGroupHit ? firstGroupHit.index + firstGroupHit[0].length : 0;
+  const exceptRel =
+    /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\s+(.+)$/.exec(
+      low.slice(exceptSearchStart),
+    );
+  const beforeExcept = exceptRel ? low.slice(0, exceptSearchStart + exceptRel.index).trim() : low;
+  const rawAfterExcept = exceptRel ? exceptRel[1]!.trim() : null;
+
+  // IRON SAFETY GUARD 1g: Refuse union of two distinct groups joined by "and" ("close my winners and my shorts", "close my losers and my longs")
+  // instead of silently intersecting them into a tiny subset!
+  const pnlGroupPat =
+    '(?:winners?|winning(?:\\s+(?:positions?|trades?|perps?|ones?))?|green(?:\\s+(?:positions?|trades?|perps?|ones?))?|profitable(?:\\s+(?:positions?|trades?|perps?|ones?))?|losers?|losing(?:\\s+(?:positions?|trades?|perps?|ones?))?|red(?:\\s+(?:positions?|trades?|perps?|ones?))?|underwater(?:\\s+(?:positions?|trades?|perps?|ones?))?|gewinner\\w*|verlierer\\w*|rote\\w*(?:\\s+positionen)?|gruene\\w*(?:\\s+positionen)?)';
+  const sideGroupPat = '(?:longs|shorts|(?:long|short)\\s+(?:positions?|positionen|trades?|perps?|ones?))';
+  const detPat = '(?:(?:all|every|each|half|quarter|third|alle|alles)\\s+(?:of\\s+)?)?(?:my|the|meine\\w*|die|den)\\s+';
+  const twoGroupsAndRe = new RegExp(
+    `\\b(?:${pnlGroupPat}\\s*(?:,?\\s*(?:and|und|&|plus))\\s+(?:${detPat})?${sideGroupPat}|${sideGroupPat}\\s*(?:,?\\s*(?:and|und|&|plus))\\s+(?:${detPat})?${pnlGroupPat})\\b`,
+  );
+  if (twoGroupsAndRe.test(beforeExcept)) {
+    return stopResult('market', 'Close one group at a time, or close everything.', [
+      'close all winners',
+      'close all losers',
+      'close everything',
+    ]);
+  }
+
+  // Detect inclusion filter strictly on `beforeExcept`
   const isWorst =
     /\b(?:worst|biggest\s+loser|biggest\s+loss|bleeding\s+the\s+most|losing\s+(?:me\s+)?the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|costing\s+(?:me\s+)?(?:the\s+)?most|down\s+the\s+most|hoechsten\s+(?:offenen\s+)?(?:buch)?verlust|groessten\s+(?:offenen\s+)?(?:buch)?verlust|schlechteste\w*|groesste\w*\s+verlierer)\b/.test(
-      low,
+      beforeExcept,
     );
   const isBest =
     /\b(?:best|biggest\s+winner|making\s+(?:me\s+)?the\s+most|made\s+(?:me\s+)?the\s+most|up\s+the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|groessten\s+(?:offenen\s+)?(?:buch)?gewinn|hoechsten\s+(?:offenen\s+)?(?:buch)?gewinn|beste\w*|groesste\w*\s+gewinner)\b/.test(
-      low,
+      beforeExcept,
     );
   const isRed =
     !isWorst &&
     /\b(?:red|in the red|showing red|losers?|losing|bleeding|underwater|under\s+water|negative|in a loss|im minus|rot|rote|roten|verlustpositionen|verlierern?|im verlust)\b/.test(
-      low,
+      beforeExcept,
     );
   const isGreen =
     !isBest &&
     /\b(?:green|in the green|showing green|showing\s+(?:a\s+)?profit|winners?|winning|in profit|ones in profit|up money|making money|profitable|positive|im plus|gruen|gruene|gruenen|gewinnpositionen|gewinnern?|im gewinn)\b/.test(
-      low,
+      beforeExcept,
     );
-  const isBiggest = !isWorst && !isBest && /\b(?:biggest|largest|groesste\w*)\b/.test(low);
-  const isSmallest = /\b(?:smallest|kleinste\w*)\b/.test(low);
+  const isBiggest = !isWorst && !isBest && /\b(?:biggest|largest|groesste\w*)\b/.test(beforeExcept);
+  const isSmallest = /\b(?:smallest|kleinste\w*)\b/.test(beforeExcept);
   const isLongs =
-    /\b(?:longs|long\s+positions?|long\s+positionen|long-positionen|saemtlichen\s+long|every\s+long|each\s+long)\b/.test(low) ||
-    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?longs?\b/.test(low) ||
+    /\b(?:longs|long\s+(?:positions?|positionen|trades?|perps?)|long-positionen|saemtlichen\s+long|every\s+long|each\s+long)\b/.test(
+      beforeExcept,
+    ) ||
+    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?longs?\b/.test(beforeExcept) ||
     /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+long\b/.test(
-      low,
+      beforeExcept,
     ) ||
     /\blong\s+(?:in\s+(?:the\s+)?(?:red|green|profit|a\s+loss)|that(?:'?s|\s+is)\s+(?:red|green|losing|winning|underwater)|im\s+(?:minus|plus|verlust|gewinn))\b/.test(
-      low,
+      beforeExcept,
     );
   const isShorts =
-    /\b(?:shorts|short\s+positions?|short\s+positionen|short-positionen|saemtlichen\s+short|every\s+short|each\s+short)\b/.test(low) ||
-    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?shorts?\b/.test(low) ||
+    /\b(?:shorts|short\s+(?:positions?|positionen|trades?|perps?)|short-positionen|saemtlichen\s+short|every\s+short|each\s+short)\b/.test(
+      beforeExcept,
+    ) ||
+    /\b(?:that(?:'?s|\s+(?:is|are))|which\s+(?:is|are))\s+(?:a\s+)?shorts?\b/.test(beforeExcept) ||
     /\b(?:biggest|largest|smallest|worst|best|losing|winning|red|green|underwater|profitable|negative|positive|groesste\w*|kleinste\w*|schlechteste\w*|beste\w*|rote\w*|gruene\w*)\s+short\b/.test(
-      low,
+      beforeExcept,
     ) ||
     /\bshort\s+(?:in\s+(?:the\s+)?(?:red|green|profit|a\s+loss)|that(?:'?s|\s+is)\s+(?:red|green|losing|winning|underwater)|im\s+(?:minus|plus|verlust|gewinn))\b/.test(
-      low,
+      beforeExcept,
     );
   const isWholeBook =
-    /\b(?:whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|saemtlichen\s+(?:long|short)\s+positionen)\b/.test(
-      low,
+    /\b(?:whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?(?:positions?|trades?)|every\s+(?:open\s+)?(?:perp\s+)?(?:position|trade)|alle\s+(?:meine\s+)?positionen|saemtlichen\s+(?:long|short)\s+positionen)\b/.test(
+      beforeExcept,
     );
-  const isAll = isWholeBook || /\b(?:everything|all|alle|alles|allem|every|each|saemtlichen)\b/.test(low);
+  const isAll = isWholeBook || /\b(?:everything|all|alle|alles|allem|every|each|saemtlichen)\b/.test(beforeExcept);
 
-  // Check if user excluded a P&L/side group ("close everything but my winners" / "except my losers" / "apart from my losers" / "other than my winners")
-  const exceptGroupMatch =
-    /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\s+(?:my\s+|the\s+|meine\w*\s+|die\s+|den\s+)?(winners?|green|losers?|red|longs?|shorts?)\b/.exec(
-      low,
-    );
-  const exceptGroup = exceptGroupMatch?.[1] ?? null;
+  // Refuse ANY share/fraction/number inside the exclusion clause ("close everything except half of btc", "close all but 20% of my btc")!
+  if (
+    rawAfterExcept !== null &&
+    /\d|\b(?:half|halve|quarter|third|haelfte|halb|viertel|drittel|some|most|part|partly|partially|portion|slice|piece)\b/.test(
+      rawAfterExcept,
+    )
+  ) {
+    return stopResult('size', 'Close a share of one market on its own, or keep the whole market out with “except”.');
+  }
 
-  const hasFilter = isRed || isGreen || isBiggest || isSmallest || isWorst || isBest || !!exceptGroup;
-  const shareVal = extractShare(low);
+  // Parse `rawAfterExcept` strictly as a complete exclusion expression (markets, single groups, or compound groups like "red shorts").
+  type ExcludeSpec =
+    | { readonly kind: 'market'; readonly id: MarketId }
+    | { readonly kind: 'group'; readonly pnl: 'red' | 'green' | null; readonly dir: 1 | -1 | null };
+  const excludeSpecs: ExcludeSpec[] = [];
+  let hasExceptGroup = false;
+  let exceptNeedsProfit = false;
+  if (rawAfterExcept !== null) {
+    const cleanAfter = rawAfterExcept
+      .replace(
+        /(?:,?\s*that\s+one\s+i'?m\s+keeping|,?\s*exactly\s+where\s+they\s+are|,?\s*where\s+they\s+are|,?\s*how\s+they\s+are|,?\s*as\s+is|,?\s*die\s+beiden\s+lass\s+ich\s+laufen|,?\s*lass\s+ich\s+laufen|,?\s*please|,?\s*bitte|,?\s*thanks|,?\s*danke)\s*$/,
+        '',
+      )
+      .replace(/^(?:not\s+|keep\s+|leave\s+|spare\s+)+/, '')
+      .replace(/[.!?]+$/, '')
+      .trim();
+    if (!cleanAfter) {
+      return stopResult('market', 'Which positions do you want to exclude?');
+    }
+    if (
+      ORDINAL_RANK_RE.test(cleanAfter) ||
+      /\b(?:biggest|largest|smallest|worst|best|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*|isolated|cross|isoliert|margin|leverage|hebel|everything|alles)\b/.test(
+        cleanAfter,
+      )
+    ) {
+      return stopResult('market', 'Name the specific markets or groups you want to exclude.');
+    }
+    const parts = cleanAfter
+      .split(/\s*(?:,|\b(?:and|und)\b)\s*/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    for (const part of parts) {
+      const partClean = part.replace(/^(?:not\s+|keep\s+|leave\s+|spare\s+)+/, '').trim();
+      if (!partClean) continue;
+      // Check if this sub-clause names a listed market first (e.g. "my ethereum short", "btc", "the chainlink")
+      const hasMarketTok = partClean.split(/[^a-z0-9:-]+/).some((w) => {
+        if (!w || w.length < 2 || ORDINARY_TICKERS.has(w)) return false;
+        return all.some((m) => m.base.toLowerCase() === w || m.id.toLowerCase() === w || m.name?.toLowerCase() === w);
+      });
+      if (hasMarketTok) {
+        const found = findHeldMarketsInClause(partClean, s, all);
+        if (found.unknown) return stopResult('market', `You hold no ${found.unknown.toUpperCase()} position, so nothing is closed.`);
+        for (const id of found.ids) excludeSpecs.push({ kind: 'market', id });
+        continue;
+      }
+      const cRed =
+        /\b(?:red|in\s+the\s+red|losers?|losing|bleeding|underwater|negative|im\s+minus|rot|rote|roten|verlierer\w*|verlust\w*)\b/.test(
+          partClean,
+        );
+      const cGreen =
+        /\b(?:green|in\s+the\s+green|winners?|winning|in\s+profit|profitable|positive|im\s+plus|gruen|gruene|gruenen|gewinner\w*|gewinn\w*)\b/.test(
+          partClean,
+        );
+      const cLongs = /\b(?:longs|long\s+(?:positions?|positionen|trades?|perps?|ones?))\b/.test(partClean);
+      const cShorts = /\b(?:shorts|short\s+(?:positions?|positionen|trades?|perps?|ones?))\b/.test(partClean);
+      if ((cRed && cGreen) || (cLongs && cShorts)) {
+        return stopResult('market', 'Choose one group of positions to exclude.');
+      }
+      if (cRed || cGreen || cLongs || cShorts) {
+        const leftoverEx = partClean
+          .replace(
+            /\b(?:red|in\s+the\s+red|losers?|losing|bleeding|underwater|negative|im\s+minus|rot|rote|roten|verlierer\w*|verlust\w*|green|in\s+the\s+green|winners?|winning|in\s+profit|profitable|positive|im\s+plus|gruen|gruene|gruenen|gewinner\w*|gewinn\w*|longs|long\s+(?:positions?|positionen|trades?|perps?|ones?)|shorts|short\s+(?:positions?|positionen|trades?|perps?|ones?)|my|the|all|any|open|active|perp|perps|positions?|positionen|trades?|ones?|meine\w*|die|den|der|das|alle|offene\w*|alone|untouched|running|for|me|now)\b/g,
+            ' ',
+          )
+          .replace(/[^a-z0-9:-]+/g, ' ')
+          .trim();
+        if (leftoverEx) {
+          return stopResult('market', `I don’t know how to exclude “${leftoverEx}”. Name the markets, longs/shorts, or winners/losers.`);
+        }
+        hasExceptGroup = true;
+        if (cRed || cGreen) exceptNeedsProfit = true;
+        excludeSpecs.push({ kind: 'group', pnl: cRed ? 'red' : cGreen ? 'green' : null, dir: cLongs ? 1 : cShorts ? -1 : null });
+        continue;
+      }
+      // Fallback: check as an unheld market name or unrecognized exclusion word
+      const found = findHeldMarketsInClause(partClean, s, all);
+      if (found.unknown) return stopResult('market', `You hold no ${found.unknown.toUpperCase()} position, so nothing is closed.`);
+      if (!found.ids.length) return stopResult('market', `I don’t know how to exclude “${partClean}”.`);
+      for (const id of found.ids) excludeSpecs.push({ kind: 'market', id });
+    }
+  }
+
+  const hasInclusionFilter = isRed || isGreen || isBiggest || isSmallest || isWorst || isBest;
+  const hasFilter = hasInclusionFilter || hasExceptGroup;
+  const shareVal = extractShare(beforeExcept);
   const isMultiPartial = (isAll || isLongs || isShorts) && shareVal !== null && shareVal !== ONE;
   const isAllOfSide = (isLongs || isShorts) && isAll;
 
   if (!hasFilter && !isMultiPartial && !isWholeBook && !isAllOfSide) return null;
 
-  // Guard conflicting filters (allow biggest + best / biggest + worst when both single out a position like "my biggest position, the one that's made me the most")
-  const realRed = isRed && !(exceptGroup && /^(?:losers?|red)$/.test(exceptGroup));
-  const realGreen = isGreen && !(exceptGroup && /^(?:winners?|green)$/.test(exceptGroup));
-  const realLongs = isLongs && !(exceptGroup && /^longs?$/.test(exceptGroup));
-  const realShorts = isShorts && !(exceptGroup && /^shorts?$/.test(exceptGroup));
-  if ((realRed && realGreen) || (isBiggest && isSmallest) || (isWorst && isBest) || (realLongs && realShorts)) {
+  // Guard conflicting inclusion filters (evaluated strictly on `beforeExcept`)
+  if ((isRed && isGreen) || (isBiggest && isSmallest) || (isWorst && isBest) || (isLongs && isShorts)) {
     return stopResult('market', 'Choose one group of positions to close.', ['close all losers', 'close all winners', 'close everything']);
   }
 
@@ -827,9 +944,9 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   if (s.old) return stopResult('market', 'Checking what you have open.');
 
   if (shareVal === 'vague') {
-    const label = realRed
+    const label = isRed
       ? 'red positions'
-      : realGreen
+      : isGreen
         ? 'green positions'
         : isWorst
           ? 'worst position'
@@ -844,25 +961,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
   const share = shareVal ?? ONE;
 
-  const wantsOnlyOne = /\b(?:one\s+of|any\s+one\s+of|einen\s+(?:meiner|der)|eine\s+(?:meiner|der))\b/.test(low);
-
-  // Check if any specific position is explicitly excluded ("except btc" / "apart from my Ethereum short" / "excluding sol")
-  const exceptIds: MarketId[] = [];
-  const exceptMatch = !exceptGroup
-    ? /\b(?:except(?:\s+for)?|but|besides|apart\s+from|other\s+than|excluding|aside\s+from|save(?:\s+for)?|ausser|abgesehen\s+von)\s+(.+)$/.exec(
-        low,
-      )
-    : null;
-  if (exceptMatch) {
-    const found = findHeldMarketsInClause(exceptMatch[1]!, s, all);
-    if (found.unknown) return stopResult('market', `You hold no ${found.unknown.toUpperCase()} position, so nothing is closed.`);
-    exceptIds.push(...found.ids);
-  }
+  const wantsOnlyOne = /\b(?:one\s+of|any\s+one\s+of|einen\s+(?:meiner|der)|eine\s+(?:meiner|der))\b/.test(beforeExcept);
 
   // IRON SAFETY GUARD 1e: If an unrecognized exclusion phrase ("apart from", "other than", "excluding", "aside from", "without", "ohne") appears and was NOT resolved, NEVER close the excluded group!
   if (
-    !exceptGroup &&
-    exceptIds.length === 0 &&
+    excludeSpecs.length === 0 &&
     /\b(?:apart\s+from|other\s+than|exclud\w*|aside\s+from|save\s+for|abgesehen\s+von|without|ohne)\b/.test(low)
   ) {
     return stopResult('market', 'Which positions do you want to exclude?');
@@ -870,44 +973,35 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
 
   // IRON SAFETY GUARD 2: If a specific listed market is named OUTSIDE an exclusion clause (e.g. "close my entire ethereum short position, just close all"),
   // NEVER turn a single-market close into a portfolio-wide `close all` / `close all shorts`!
-  const beforeExcept = exceptMatch ? low.slice(0, exceptMatch.index) : low;
   const namedNonExcluded = beforeExcept.split(/[^a-z0-9:-]+/).some((w) => {
     if (!w || w.length < 2 || ORDINARY_TICKERS.has(w)) return false;
     return all.some((m) => m.base.toLowerCase() === w || m.id.toLowerCase() === w || m.name?.toLowerCase() === w);
   });
   if (namedNonExcluded) return null;
 
-  let pool = s.pos.filter((p) => !exceptIds.includes(p.market));
-  if (realLongs) pool = pool.filter((p) => p.dir === 1);
-  if (realShorts) pool = pool.filter((p) => p.dir === -1);
-  if (exceptGroup && /^longs?$/.test(exceptGroup)) pool = pool.filter((p) => p.dir !== 1);
-  if (exceptGroup && /^shorts?$/.test(exceptGroup)) pool = pool.filter((p) => p.dir !== -1);
-
-  if (realRed || realGreen || isWorst || isBest || (exceptGroup && /^(?:winners?|green|losers?|red)$/.test(exceptGroup))) {
-    if (pool.some((p) => p.profit === undefined)) {
-      return stopResult(
-        'market',
-        `Open profit for your ${realRed ? 'losers' : realGreen ? 'winners' : 'positions'} isn’t known right now.`,
-      );
-    }
+  if ((isRed || isGreen || isWorst || isBest || exceptNeedsProfit) && s.pos.some((p) => p.profit === undefined)) {
+    return stopResult('market', `Open profit for your ${isRed ? 'losers' : isGreen ? 'winners' : 'positions'} isn’t known right now.`);
   }
 
-  if (realRed || (exceptGroup && /^(?:winners?|green)$/.test(exceptGroup))) pool = pool.filter((p) => p.profit! < ZERO);
-  if (realGreen || (exceptGroup && /^(?:losers?|red)$/.test(exceptGroup))) pool = pool.filter((p) => p.profit! > ZERO);
+  const isExcluded = (p: Pos): boolean =>
+    excludeSpecs.some((spec) => {
+      if (spec.kind === 'market') return spec.id === p.market;
+      const pnlOk = spec.pnl === null ? true : spec.pnl === 'red' ? p.profit! < ZERO : p.profit! > ZERO;
+      const dirOk = spec.dir === null ? true : p.dir === spec.dir;
+      return pnlOk && dirOk;
+    });
+
+  let pool = s.pos.filter((p) => !isExcluded(p));
+  if (isLongs) pool = pool.filter((p) => p.dir === 1);
+  if (isShorts) pool = pool.filter((p) => p.dir === -1);
+  if (isRed) pool = pool.filter((p) => p.profit! < ZERO);
+  if (isGreen) pool = pool.filter((p) => p.profit! > ZERO);
 
   if (isBiggest || isSmallest) {
     const valued = pool.map((p) => ({ p, v: posValue(p, look) }));
     if (valued.some((x) => x.v === null)) return stopResult('market', 'Prices for all open positions aren’t known yet.');
     if (!valued.length) {
-      const what = realRed
-        ? 'red positions'
-        : realGreen
-          ? 'green positions'
-          : realLongs
-            ? 'longs'
-            : realShorts
-              ? 'shorts'
-              : 'open positions';
+      const what = isRed ? 'red positions' : isGreen ? 'green positions' : isLongs ? 'longs' : isShorts ? 'shorts' : 'open positions';
       return stopResult('market', `You have no ${what} to close.`);
     }
     valued.sort((a, b) => (isBiggest ? (b.v! > a.v! ? 1 : b.v! < a.v! ? -1 : 0) : a.v! > b.v! ? 1 : a.v! < b.v! ? -1 : 0));
@@ -920,20 +1014,20 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     }
     pool = [valued[0]!.p];
   } else if (isWorst || isBest) {
-    if (isBest && !realRed) pool = pool.filter((p) => p.profit! > ZERO);
-    if (isWorst && !realGreen) pool = pool.filter((p) => p.profit! < ZERO);
+    if (isBest && !isRed) pool = pool.filter((p) => p.profit! > ZERO);
+    if (isWorst && !isGreen) pool = pool.filter((p) => p.profit! < ZERO);
     if (!pool.length) {
       const what =
-        isBest && !realRed
-          ? realLongs
+        isBest && !isRed
+          ? isLongs
             ? 'winning longs'
-            : realShorts
+            : isShorts
               ? 'winning shorts'
               : 'winning positions'
-          : isWorst && !realGreen
-            ? realLongs
+          : isWorst && !isGreen
+            ? isLongs
               ? 'losing longs'
-              : realShorts
+              : isShorts
                 ? 'losing shorts'
                 : 'losing positions'
             : 'open positions';
@@ -953,7 +1047,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
 
   if (pool.length === 0) {
-    const what = realRed ? 'red positions' : realGreen ? 'green positions' : realLongs ? 'longs' : realShorts ? 'shorts' : 'open positions';
+    const what = isRed ? 'red positions' : isGreen ? 'green positions' : isLongs ? 'longs' : isShorts ? 'shorts' : 'open positions';
     return stopResult('market', `You have no ${what} to close.`);
   }
 
@@ -972,25 +1066,30 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
 
   const only = pool.map((p) => p.market);
-  const isEveryPosition = !hasFilter && !realLongs && !realShorts && exceptIds.length === 0;
-  const isExceptGroupOnly =
-    !!exceptGroup && !realRed && !realGreen && !realLongs && !realShorts && !isBiggest && !isSmallest && !isWorst && !isBest;
-  const excludedGroupIds = isExceptGroupOnly ? s.pos.filter((p) => !only.includes(p.market)).map((p) => p.market) : [];
+  const excludedIds = s.pos.filter((p) => isExcluded(p)).map((p) => p.market);
+  const hasAnyInclusion = hasInclusionFilter || isLongs || isShorts;
+  const isEveryPosition = !hasAnyInclusion && excludedIds.length === 0;
   const draft: Draft = isEveryPosition
     ? { do: 'close all', ...(share < ONE ? { share: shareText } : {}) }
-    : isExceptGroupOnly && excludedGroupIds.length > 0
-      ? { do: 'close all', except: excludedGroupIds, ...(share < ONE ? { share: shareText } : {}) }
-      : exceptIds.length > 0 && !hasFilter && !realLongs && !realShorts
-        ? { do: 'close all', except: [...new Set(exceptIds)], ...(share < ONE ? { share: shareText } : {}) }
-        : { do: 'close all', only, ...(share < ONE ? { share: shareText } : {}) };
+    : !hasAnyInclusion && excludedIds.length > 0
+      ? { do: 'close all', except: excludedIds, ...(share < ONE ? { share: shareText } : {}) }
+      : { do: 'close all', only, ...(share < ONE ? { share: shareText } : {}) };
   return { draft, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
 }
 
 const HISTORY_CUE =
-  /\b(?:same\s+(?:trade\s+|thing\s+)?(?:as|i\s+did)\s+yesterday|yesterday(?:'?s)?\s+(?:[a-z]+\s+){0,2}(?:trade|long|short)|yesterday\s+worked|(?:trade|one)\s+(?:i\s+(?:closed|did|took|had|put\s+on|traded)\s+|from\s+)?yesterday|that\s+one\s+from\s+yesterday|like\s+yesterday|repeat\s+(?:what\s+i\s+(?:traded|did)\s+yesterday|(?:the\s+|my\s+)?(?:most\s+recent\s+closed\s+trade|(?:trade\s+(?:i\s+(?:closed|did|took)\s+|from\s+)?)?(?:yesterday|last)))|run\s+(?:it\s+back|back\s+yesterday(?:'?s)?|yesterday(?:'?s)?\s+trade\s+(?:back|again))|run\s+yesterday(?:'?s)?|do\s+yesterday(?:'?s)?|do\s+my\s+last(?:\s+closed)?\s+trade|same\s+as\s+(?:my\s+)?last|wie\s+gestern|trades?\s+von\s+gestern|von\s+den\s+trades\s+gestern|gestern\s+nochmal|nochmal\s+(?:wie\s+gestern|den\s+(?:letzten\s+)?trade)|den\s+gleichen\s+trade\s+wie\s+gestern|copy\s+my\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d+(?:st|nd|rd|th)?\s+trade)\b/;
+  /\b(?:same\s+(?:trade\s+|thing\s+)?(?:as|i\s+did)\s+yesterday|yesterday(?:'?s)?\s+(?:[a-z]+\s+){0,2}(?:trade|long|short)|yesterday\s+worked|(?:trade|one)\s+(?:i\s+(?:closed|did|took|had|put\s+on|traded)\s+|from\s+)?yesterday|that\s+one\s+from\s+yesterday|like\s+yesterday|repeat\s+(?:what\s+i\s+(?:traded|did)\s+yesterday|(?:the\s+|my\s+)?(?:most\s+recent\s+closed\s+trade|(?:trade\s+(?:i\s+(?:closed|did|took)\s+|from\s+)?)?(?:yesterday|last)))|run\s+(?:it\s+back|back\s+yesterday(?:'?s)?|yesterday(?:'?s)?\s+trade\s+(?:back|again))|run\s+yesterday(?:'?s)?|do\s+yesterday(?:'?s)?|do\s+my\s+last(?:\s+closed)?\s+trade|same\s+as\s+(?:my\s+)?last(?!\s+(?:week|month|year|quarter|session|night|evening|morning|afternoon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|time|weekend)\b)|wie\s+gestern|trades?\s+von\s+gestern|von\s+den\s+trades\s+gestern|gestern\s+nochmal|nochmal\s+(?:wie\s+gestern|den\s+(?:letzten\s+)?trade)|den\s+gleichen\s+trade\s+wie\s+gestern|copy\s+my\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d+(?:st|nd|rd|th)?\s+trade)\b/;
 
-/** UTC calendar-day start for a timestamp. */
-const utcDayStart = (ms: number): number => ms - (((ms % DAY_MS) + DAY_MS) % DAY_MS);
+/** Calendar-day start in the person's local timezone (or explicit UTC+offsetMin when supplied). */
+const localDayStart = (ms: number, offsetMin?: number): number => {
+  if (offsetMin !== undefined) {
+    const off = offsetMin * 60_000;
+    const shifted = ms + off;
+    return shifted - (((shifted % DAY_MS) + DAY_MS) % DAY_MS) - off;
+  }
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
 
 /** True only when the past stop sat strictly on the losing side of entry (below for a long, above for a short). */
 const isLosingSideStop = (t: PastTrade): boolean =>
@@ -1024,6 +1123,13 @@ export function resolveHistoryTrade(
 ): Said | null {
   const low = foldDe(cleaned);
   if (/\byesterday(?:'?s)?\s+(?:high|low|close|open|range|candle|level)\b/.test(low)) return null;
+  if (
+    /\b(?:same\s+(?:trade\s+|thing\s+)?as|repeat|copy|like|wie)\s+(?:my\s+|the\s+)?(?:last\s+(?:week|month|year|quarter|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|day\s+before\s+yesterday|two\s+days\s+ago|\d+\s+days\s+ago|letzte\w*\s+(?:woche|monat|jahr)|vorgestern)\b/.test(
+      low,
+    )
+  ) {
+    return stopResult('account', 'Only yesterday’s trade or your last closed trade can be repeated here.');
+  }
   if (!HISTORY_CUE.test(low)) return null;
 
   // IRON SAFETY GUARD: refuse multi-action sentences ("same as yesterday and close btc"), negated history repeats ("don't repeat yesterday's trade"),
@@ -1101,12 +1207,17 @@ export function resolveHistoryTrade(
   }
 
   // Named historical side ("yesterday's [coin] short", "last [closed] [coin] long", "same short as yesterday", "den [coin] short von gestern")
+  // Never cross "but"/"aber"/"except" so "same as yesterday but short" flips the side instead of filtering for yesterday's short!
   const pastShort =
-    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}short\b/.test(low) ||
+    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:(?!but\b|aber\b|except\b|instead\b)[a-z0-9:-]+\s+){0,2}short\b/.test(
+      low,
+    ) ||
     /\bsame\s+(?:[a-z0-9:-]+\s+)?short\s+(?:as|from)\s+yesterday\b/.test(low) ||
     /\bshort\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/.test(low);
   const pastLong =
-    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}long\b/.test(low) ||
+    /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:(?!but\b|aber\b|except\b|instead\b)[a-z0-9:-]+\s+){0,2}long\b/.test(
+      low,
+    ) ||
     /\bsame\s+(?:[a-z0-9:-]+\s+)?long\s+(?:as|from)\s+yesterday\b/.test(low) ||
     /\blong\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/.test(low);
   if (pastLong && pastShort) {
@@ -1121,14 +1232,18 @@ export function resolveHistoryTrade(
     );
   if (histCoinSlot && !namedCoin) {
     const tok = histCoinSlot[1]!;
-    if (!/^(?:closed|winning|losing|big|small|good|bad|first|second|only|exact|same|full|whole|perp|spot)$/.test(tok)) {
+    if (
+      !/^(?:closed|winning|losing|big|small|good|bad|first|second|only|exact|same|full|whole|perp|spot|but|aber|just|only|actually|except|with|without|and|or|then|now|here|also)$/.test(
+        tok,
+      )
+    ) {
       return stopResult('market', `No ${tok.toUpperCase()} trade from yesterday was found.`);
     }
   }
 
   let matches: readonly PastTrade[];
   if (isYesterday) {
-    const today0 = utcDayStart(now);
+    const today0 = localDayStart(now, s.dayOffsetMin);
     const yest0 = today0 - DAY_MS;
     matches = trades.filter((t) => {
       const ref = t.closedAt || t.openedAt;
@@ -1163,6 +1278,42 @@ export function resolveHistoryTrade(
   const prev = matches[0]!;
   const m = look.market(prev.market);
   if (!m) return stopResult('market', `Market ${prev.market} is no longer listed.`);
+
+  // IRON SAFETY GUARD: never silently drop margin mode ("isolated" / "cross") on a history repeat!
+  if (/\b(?:isolated|cross|isoliert)\b/.test(low)) {
+    return stopResult('account', 'Change margin mode (“isolated” / “cross”) separately, not on a repeated trade.');
+  }
+
+  // IRON SAFETY GUARD: never misread scaled stop/target/risk ("half the stop", "double the stop", "half the risk") as trade size!
+  if (
+    /\b(?:half|halve|quarter|third|double|twice|triple|\d+(?:\.\d+)?x|halb\w*|haelfte|doppelt\w*|dreifach\w*)\s+(?:the\s+|my\s+|a\s+|den\s+|die\s+)?(?:stopp?|sl|target|tp|take\s+profit|risk|risiko)\b/.test(
+      low,
+    )
+  ) {
+    return stopResult('stop', 'Say the exact stop percentage or risk amount (for example “stop 2%” or “risk $50”).');
+  }
+
+  // IRON SAFETY GUARD: never treat "3x the size" / bare "2x" without explicit "leverage"/"lev"/"hebel" as leverage!
+  const explicitLevMatch =
+    /\b(\d+)x\s+(?:leverage|lev|hebel)\b/.exec(low) ?? /\b(?:leverage|lev|hebel)\s+(?:at\s+|to\s+|of\s+|auf\s+)?(\d+)x?\b/.exec(low);
+  if (!explicitLevMatch && /\b\d+(?:\.\d+)?x\b/.test(low)) {
+    const mult = /\b(\d+(?:\.\d+)?)x\b/.exec(low)![1]!;
+    if (
+      /\b\d+(?:\.\d+)?x\s+(?:the\s+)?(?:size|coins?|amount|notional|position|as\s+big|as\s+much)\b|\b(?:size|coins?|amount)\s+\d+(?:\.\d+)?x\b/.test(
+        low,
+      )
+    ) {
+      return stopResult(
+        'size',
+        `Say the exact coin or dollar size (for example “${num(mul(prev.size, parse(mult)), 6).replace(/,/g, '')} ${m.base.toLowerCase()}”).`,
+        [formatPastChoice(prev, parse(mult), look)],
+      );
+    }
+    return stopResult('size', `Did you mean ${mult}× the size or ${mult}× leverage?`, [
+      formatPastChoice(prev, parse(mult), look),
+      `${formatPastChoice(prev, ONE, look)} ${mult}x`,
+    ]);
+  }
 
   const noStop = /\b(?:no stop|without (?:a )?stop|ohne stopp?)\b/.test(low);
   const stopPctRaw =
@@ -1206,23 +1357,45 @@ export function resolveHistoryTrade(
   }
   const limitClause = limitMatch ? `limit ${limitMatch[1]}` : '';
 
-  // Strip matched stop/target/limit/leverage clauses BEFORE scanning for dollar/base size overrides so "$55" on a stop/limit NEVER hijacks trade size!
-  const sizeScan = low
+  // Risk-sizing override ("risk $50 same as yesterday stop 2%", "same as yesterday risk 1%") checked BEFORE notional dollar/base sizing!
+  const riskDollarMatch =
+    /\b(?:risk|risking|risiko|riskier\w*)\s+\$(\d+(?:\.\d+)?)\b/.exec(low) ?? /\$(\d+(?:\.\d+)?)\s+(?:risk|risiko)\b/.exec(low);
+  const riskPctMatch =
+    /\b(?:risk|risking|risiko|riskier\w*)\s+(\d+(?:\.\d+)?%)/.exec(low) ?? /(\d+(?:\.\d+)?%)\s+(?:risk|risiko)\b/.exec(low);
+  if (
+    /\b(?:risk|risking|risiko|riskier\w*|free|available|equity|account|kontowert|konto)\b/.test(low) &&
+    !riskDollarMatch &&
+    !riskPctMatch
+  ) {
+    return stopResult('size', 'Say an exact risk amount (for example “risk $50” or “risk 1%”).');
+  }
+
+  // Strip matched stop/target/limit/leverage/risk clauses BEFORE scanning for dollar/base size overrides so "$55" on a stop/limit or "risk $50" NEVER hijacks notional size!
+  let sizeScan = low
     .replace(/\b(?:stopp?|sl)\b[^,.]{0,28}?(?:at|to|bei|auf)\s*\$?\d+(?:\.\d+)?%?/g, ' ')
     .replace(/\b(?:stopp?|sl)\s+\$?\d+(?:\.\d+)?%?/g, ' ')
     .replace(/\b(?:target|tp|take\s+profit|ziel)\b[^,.]{0,24}?(?:(?:at|to|of|bei|auf)\s*)?\$?\d+(?:\.\d+)?[r%]?/g, ' ')
-    .replace(/\blimit\b[^,.]{0,16}?(?:at|bei|zu)?\s*\$?\d+(?:\.\d+)?/g, ' ')
-    .replace(/\b\d+x\b/g, ' ');
+    .replace(/\blimit\b[^,.]{0,16}?(?:at|bei|zu)?\s*\$?\d+(?:\.\d+)?/g, ' ');
+  if (explicitLevMatch) sizeScan = sizeScan.replace(explicitLevMatch[0], ' ');
+  if (riskDollarMatch) sizeScan = sizeScan.replace(riskDollarMatch[0], ' ');
+  if (riskPctMatch) sizeScan = sizeScan.replace(riskPctMatch[0], ' ');
 
   const coinPat = m.name ? `(?:${m.base.toLowerCase()}|${m.name.toLowerCase()})` : m.base.toLowerCase();
   const baseSizeMatch = new RegExp(`\\b(\\d+(?:\\.\\d+)?)\\s+${coinPat}\\b`).exec(sizeScan);
   const dollarSizeMatch = /\$(\d+(?:\.\d+)?)/.exec(sizeScan);
+  const hasRiskSize = !!riskDollarMatch || !!riskPctMatch;
+  if (hasRiskSize && (dollarSizeMatch || baseSizeMatch)) {
+    return stopResult('size', 'Two sizes were given. Keep one.');
+  }
 
   // Side override check ("same as yesterday but short", "same as yesterday but on the other side", "same as yesterday but the other way", "opposite side", "reversed", "umgekehrt", "andersrum")
   const wantsFlip =
     /\b(?:opposite\s+side|other\s+side|other\s+way(?:\s+(?:round|around))?|revers\w*|flipp?\w*|andersrum|umgekehrt|gegenteil)\b/.test(low);
   const lowWithoutPastSide = low
-    .replace(/\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:[a-z0-9:-]+\s+){0,2}(?:long|short)\b/g, ' ')
+    .replace(
+      /\b(?:yesterday(?:'?s)?|last(?:\s+closed)?|most\s+recent(?:\s+closed)?)\s+(?:(?!but\b|aber\b|except\b|instead\b)[a-z0-9:-]+\s+){0,2}(?:long|short)\b/g,
+      ' ',
+    )
     .replace(/\bsame\s+(?:[a-z0-9:-]+\s+)?(?:long|short)\s+(?:as|from)\s+yesterday\b/g, ' ')
     .replace(/\b(?:long|short)\s+(?:trade\s+)?(?:from\s+yesterday|von\s+gestern)\b/g, ' ');
   const explicitShort = /\bshort\b/.test(lowWithoutPastSide);
@@ -1246,7 +1419,8 @@ export function resolveHistoryTrade(
     );
   const hasExplicitScale =
     !overridesScaleVaguely &&
-    (!!baseSizeMatch ||
+    (hasRiskSize ||
+      !!baseSizeMatch ||
       !!dollarSizeMatch ||
       /\b(?:half|halb\w*|haelfte|50%|quarter|viertel|25%|third|drittel|double|twice|doppelt\w*|triple|dreifach\w*)\b/.test(low) ||
       /\b\d+(?:\.\d+)?%\s*(?:of\s+(?:the\s+)?(?:number|size|coins|original)|size)\b/.test(low));
@@ -1271,7 +1445,7 @@ export function resolveHistoryTrade(
   const hasScaleWord =
     /\b(?:half|halb\w*|haelfte|quarter|viertel|third|drittel|double|twice|doppelt\w*|zweifach\w*|triple|dreifach\w*)\b/.test(low) ||
     !!pctSize;
-  if (hasScaleWord && (dollarSizeMatch || baseSizeMatch)) {
+  if (hasScaleWord && (hasRiskSize || dollarSizeMatch || baseSizeMatch)) {
     return stopResult('size', 'Two sizes were given. Keep one.');
   }
   if (/\b(?:half|halb\w*|haelfte)\b/.test(low)) scale = ONE / 2n;
@@ -1332,16 +1506,18 @@ export function resolveHistoryTrade(
     stopClause = `stop ${text(computedStop)}`;
   }
 
-  let levClause = '';
-  const levMatch = /\b(\d+)x\b/.exec(low);
-  if (levMatch) levClause = `${levMatch[1]}x`;
+  const levClause = explicitLevMatch ? `${explicitLevMatch[1]}x` : '';
 
   const sideWord = effectiveDir === 1 ? 'long' : 'short';
-  const sizeExpr = dollarSizeMatch
-    ? `${m.id} $${dollarSizeMatch[1]}`
-    : baseSizeMatch
-      ? `${baseSizeMatch[1]} ${m.id}`
-      : `${text(mul(prev.size, scale))} ${m.id}`;
+  const sizeExpr = riskDollarMatch
+    ? `${m.id} risk $${riskDollarMatch[1]}`
+    : riskPctMatch
+      ? `${m.id} risk ${riskPctMatch[1]}`
+      : dollarSizeMatch
+        ? `${m.id} $${dollarSizeMatch[1]}`
+        : baseSizeMatch
+          ? `${baseSizeMatch[1]} ${m.id}`
+          : `${text(mul(prev.size, scale))} ${m.id}`;
 
   const canonical = [sideWord, sizeExpr, limitClause, levClause, stopClause, targetClause].filter(Boolean).join(' ');
 

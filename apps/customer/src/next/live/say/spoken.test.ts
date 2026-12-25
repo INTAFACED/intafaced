@@ -125,6 +125,7 @@ function mine(profile: 'full' | 'empty' | 'multi_yesterday' = 'full'): Mine {
     },
     trades,
     now: NOW,
+    dayOffsetMin: 0,
   };
 }
 
@@ -1056,6 +1057,195 @@ describe('spoken trades', () => {
         size: { in: 'quote', amount: '500' },
         kind: 'market',
         stop: '55.777',
+        target: 'none',
+      });
+    });
+
+    it('guards short/long trade filters, compound exclusions, history risk/size/date/margin, reduce-to, share-after-except, relative stop moves, group unions, stories, and local-day yesterday', () => {
+      // 1. "short trades" / "long trades" filter strictly by side
+      expect(run('Close half of all my short trades').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['ETH-PERP', 'HYPE-PERP'],
+        share: '0.5',
+      });
+      expect(run('Close half of all my long trades').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['BTC-PERP', 'SOL-PERP', 'LINK-PERP', 'AVAX-PERP'],
+        share: '0.5',
+      });
+
+      // 2. Compound exclusions never invert the inclusion filter
+      expect(run('Close all my red positions except red shorts').draft).toEqual<Draft>({
+        do: 'close all',
+        only: ['SOL-PERP', 'LINK-PERP'],
+      });
+      expect(run('Close all my green positions except green longs').draft).toEqual<Draft>({
+        do: 'close',
+        market: 'ETH-PERP',
+        share: '1',
+        kind: 'market',
+      });
+
+      // 3. Risk sizing on history repeats sizes by risk, never notional dollars
+      expect(run('Risk $50 same as yesterday stop 2%').draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'risk', amount: '50' },
+        kind: 'market',
+        stop: '56.352',
+        target: 'none',
+      });
+      expect(run('same as yesterday risk 1% stop 2%').draft).toEqual<Draft>({
+        do: 'open',
+        market: 'SOL-PERP',
+        side: 'long',
+        size: { in: 'risk', amount: '292.13' },
+        kind: 'market',
+        stop: '56.352',
+        target: 'none',
+      });
+
+      // 4. Reducing verb + "to" / "down to", nested fractions, and share after "except" / "but" all refuse
+      for (const line of [
+        'cut btc to 20%',
+        'cut btc down to 20%',
+        'trim btc to 20%',
+        'trim btc to a quarter',
+        'trim btc down to 0.1',
+        'reduce btc to 20%',
+        'reduce btc to half',
+        'reduce sol to 10',
+        'cut sol to a third',
+        'reduce btc to 1000 dollars',
+        'close half of half my btc',
+        'close all but 20% of my btc',
+        'close everything except half of btc',
+        'close all but half my btc',
+        'close everything except 25% of btc',
+        'close half of everything except half of sol',
+        'close all but 20%',
+        'schließ alles außer die hälfte von btc',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+        expect(
+          r.problems.some((p) => p.weight === 'stops'),
+          line,
+        ).toBe(true);
+      }
+
+      // 5. Relative percentage stop moves refuse (while absolute target prices and breakeven still pass)
+      for (const line of [
+        'move my btc stop down 2%',
+        'move my btc stop up 1%',
+        'raise my btc stop 1%',
+        'tighten my btc stop 1%',
+        'tighten my btc stop by 1%',
+        'move my btc stop 1% higher',
+        'btc stop up 1%',
+        'move my eth stop down 1%',
+        'move my eth stop up 1%',
+        'bring my btc stop up 1%',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+      }
+      expect(run('move my btc stop up to 44000').draft).toEqual<Draft>({
+        do: 'protect',
+        market: 'BTC-PERP',
+        stop: '44000',
+        target: 'keep',
+      });
+      expect(run('raise my btc stop to 44000').draft).toEqual<Draft>({
+        do: 'protect',
+        market: 'BTC-PERP',
+        stop: '44000',
+        target: 'keep',
+      });
+
+      // 6. History repeat safety: Nx the size, bare Nx, last week, isolated, half/double the stop, half the risk
+      for (const line of [
+        'same as yesterday 3x the size',
+        'same as yesterday but 2x',
+        'same as last week',
+        'same as the day before yesterday',
+        'wie vorgestern',
+        'same as yesterday but isolated',
+        'same as yesterday but half and double the stop',
+        'same as yesterday but half the stop',
+        'same as yesterday with half the risk',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+      }
+
+      // 7. Two groups joined by "and" refuse instead of intersecting silently
+      for (const line of [
+        'close my winners and my shorts',
+        'close my losers and my longs',
+        'close all my longs and my losers',
+        'close longs and losers',
+        'close the red ones and the shorts',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+      }
+
+      // 8. Past/unfulfilled intent, third-person stories, weak modals, and vague "up to <N>" refuse
+      for (const line of [
+        'my friend is long btc 500 stop 3%',
+        'my friend is long sol 20 coins stop 3%',
+        'she is short eth 500 dollars stop 3%',
+        'i was going to close btc',
+        'i was going to long btc 500 stop 3%',
+        'i was gonna long btc 500 stop 3%',
+        'i am long btc 500 stop 3%',
+        'i could close btc',
+        'someone told me to close btc',
+        'they want me to close btc',
+        'my wife wants me to close everything',
+        'long btc up to 500 stop 3%',
+      ]) {
+        const r = run(line);
+        expect(r.draft, line).toBeNull();
+      }
+
+      // 9. "Yesterday" resolves against the person's local calendar day (e.g. Bali UTC+8 at 07:00 on 26 Dec = 25 Dec 23:00Z)
+      const baliTrades: PastTrade[] = [
+        {
+          market: 'ETH-PERP',
+          dir: -1,
+          size: parse('1'),
+          entry: parse('1500'),
+          stop: parse('1545'),
+          openedAt: Date.parse('2026-12-25T10:00:00+08:00'),
+          closedAt: Date.parse('2026-12-25T15:00:00+08:00'),
+        },
+        {
+          market: 'SOL-PERP',
+          dir: 1,
+          size: parse('20'),
+          entry: parse('60'),
+          stop: parse('58.2'),
+          openedAt: Date.parse('2026-12-24T18:00:00+08:00'),
+          closedAt: Date.parse('2026-12-24T20:00:00+08:00'),
+        },
+      ];
+      const baliMorning: Mine = {
+        ...mine('empty'),
+        trades: baliTrades,
+        now: Date.parse('2026-12-26T07:00:00+08:00'),
+        dayOffsetMin: 480,
+      };
+      const baliRes = say(baliMorning, look, listed, 'same as yesterday', null);
+      expect(baliRes.draft).toEqual<Draft>({
+        do: 'open',
+        market: 'ETH-PERP',
+        side: 'short',
+        size: { in: 'base', amount: '1' },
+        kind: 'market',
+        stop: '1514.2',
         target: 'none',
       });
     });

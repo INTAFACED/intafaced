@@ -344,7 +344,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
 
 /** Fast heuristic: returns true when the raw line contains spoken-language features that must pass through the spoken pipeline. */
 const SPOKEN_TRIGGER =
-  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take[- ])profit|(?<!stop[- ])loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende|after|before|during|following|upon|until|till|nach|vor|während|waehrend|eod|moc|moo|at\s+(?:the\s+)?(?:open|close|bell)|on\s+(?:the\s+)?(?:open|close)|market\s+(?:open|close)|daily\s+close|weekly\s+close|candle\s+close|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b/i;
+  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take[- ])profit|(?<!stop[- ])loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende|after|before|during|following|upon|until|till|nach|vor|während|waehrend|eod|moc|moo|at\s+(?:the\s+)?(?:open|close|bell)|on\s+(?:the\s+)?(?:open|close)|market\s+(?:open|close)|daily\s+close|weekly\s+close|candle\s+close|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b|\b(?:reduce|trim|scale|bring|size|knock|shave|drop|lower|shrink)\b[^,.!?]{0,40}\bto\b|\b(?:half|quarter|third)\s+(?:of\s+)?(?:a\s+)?(?:half|quarter|third)\b/i;
 
 /** Estimate the referenced market's mark price for 100x-separated spoken price pairs ("fifty five fifty" -> 55.50 vs 5550).
  *  Uses the LAST mentioned market when multiple coins appear in rambling ("silver lags gold... long silver stop thirty nine fifty" -> Silver!). */
@@ -719,7 +719,8 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     only: 'long' | 'short' | null = null;
   const found: { t: Token; ms: readonly Market[]; except: boolean }[] = [];
   let i = 0,
-    except = false;
+    except = false,
+    shareAfterExcept = false;
   const peek = (k = 0): Token | undefined => tk[i + k];
   const skip = (list: readonly string[]): void => {
     while (peek() && list.includes(peek()!.low)) tk[i++]!.means = '';
@@ -884,10 +885,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
         continue;
       }
       if (t.unit === '%' && (j?.low === 'off' || j?.low === 'out' || verbs.some((v) => v.v === 'close'))) {
+        if (except) shareAfterExcept = true;
         has.share.push({ n: t.n / 100n, unit: '', uses: [t] });
         t.means = 'part of it';
         continue;
       }
+      if (except) shareAfterExcept = true;
       const coins = t.unit === '' && !!j && j.n === null && !KNOWN.includes(j.low) && !!called(j.low, book);
       has.size.push({ ...one(), ...(coins ? { coins } : {}) });
       t.means = t.unit === '%' ? 'part of it' : t.unit === '$' ? 'size in dollars' : 'size';
@@ -1079,6 +1082,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       continue;
     }
     if (w in PARTS) {
+      if (except) shareAfterExcept = true;
       has.share.push({ n: PARTS[w]!, unit: '', uses: [t] });
       t.means = w === 'half' ? 'half' : `a ${w}`;
       continue;
@@ -1465,6 +1469,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     return done(m ? { do: 'cancel', orders: 'all', market: m.id } : null);
   }
   if ((everything || only) && !named.length && (verb === 'close' || (verb === null && stopAim === undefined && targetAim === undefined))) {
+    if (shareAfterExcept) return no('size', 'Close a share of one market on its own, or keep the whole market out with “except”.');
     if (size)
       return no(
         'size',

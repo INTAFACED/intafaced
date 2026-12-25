@@ -55,6 +55,8 @@ export interface Mine {
   readonly tradesWhy?: string;
   /** Current clock in ms UTC for "yesterday" resolution. Defaults to Date.now(). */
   readonly now?: number;
+  /** Minutes ahead of UTC for "yesterday" calendar day (e.g. 480 for UTC+8). Defaults to the runtime's local timezone. */
+  readonly dayOffsetMin?: number;
 }
 export interface Look {
   market(id: MarketId): Market | null;

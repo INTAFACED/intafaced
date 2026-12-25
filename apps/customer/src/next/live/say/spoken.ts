@@ -1975,7 +1975,10 @@ function rewriteNaturalClauses(
       /\b(?:stopp?|sl)\s+(?:goes?\s+(?:at|to)\s+|at\s+|to\s+|bei\s+|auf\s+|is\s+)?(?:uh\s+|um\s+)?(\$?\d+(?:\.\d+)?)\b(?!\s*(?:%|under|below|above|over|down|up|away|drunter|drüber|drueber|darunter|darüber)\b)/gi,
       'stop $1',
     )
-    .replace(/(?<![\d.$])\b(\d+(?:\.\d+)?%)\s+(?:(?:protective|hard|downside|upside)\s+)?(?:stop(?:\s*loss)?|stopp|sl)\b/gi, 'stop $1')
+    .replace(
+      /(?<![\d.$])(?<!\b(?:risk|risking|risiko)\s+)\b(\d+(?:\.\d+)?%)\s+(?:(?:protective|hard|downside|upside)\s+)?(?:stop(?:\s*loss)?|stopp|sl)\b(?!\s*(?:at|to|bei|auf|is|goes?)?\s*\$?\d)/gi,
+      'stop $1',
+    )
     .replace(/(?<![\d.$])\b(\d+(?:\.\d+)?)\s+stop\s+loss\b(?!\s*(?:at|to|bei|auf)?\s*\$?\d)/gi, 'stop $1')
     .replace(/\b(?:get|put|set)\s+(?:a\s+)?(?:stopp?|sl)\s+(?:under|below|above|over)\s+/gi, 'stop ')
     .replace(/\b(?:without\s+(?:a\s+)?stop(?:\s*loss)?|no\s+stop\s+(?:needed|required)|ohne\s+stopp?|keinen?\s+stopp?)\b/gi, 'no stop')
@@ -2544,6 +2547,108 @@ function scanSafetyVetoes(
   // 8. "close my sole [remaining/open/...] position"
   if (/\bsole\s+(?:[a-z]+\s+){0,2}(?:position|positions|trade|trades|order|orders|holding|holdings)\b/i.test(rawBeforeRewrite)) {
     return { kind: 'veto', field: 'market', words: 'Which position do you want to close?', next: [] };
+  }
+
+  // 9. Reducing verb + "to" / "down to" target remaining size ("cut btc to 20%", "trim btc down to 0.1", "reduce sol to 10")
+  // Never guess whether the person meant "close 20%" or "leave 20% (close 80%)"!
+  const reduceToHit =
+    /\b(?:cut|trim|reduce|scale|pare|bring|size|knock|shave|chop|drop|lower|shrink|sell\s+down|close\s+down|reduzier\w*|verkleiner\w*|k(?:ü|ue)rz\w*)\b([^,.!?]{0,45}?)\b(?:(?:down|back)\s+)?(?:to|auf)\s+(?:a\s+|an\s+|eine?n?\s+|die\s+)?(?:half|quarter|third|h(?:ä|ae)lfte|viertel|drittel|\$?\d+(?:\.\d+)?%?(?!x\b))/i.exec(
+      rawBeforeRewrite,
+    );
+  if (
+    reduceToHit &&
+    !/\b(?:stopp?|sl|target|tp|take[- ]?profit|leverage|lev|hebel|entry|breakeven|break[- ]?even|einstand)\b/i.test(reduceToHit[1]!)
+  ) {
+    return {
+      kind: 'veto',
+      field: 'size',
+      words: 'Say how much to close (for example “close 80% btc” or “close 0.15 btc”), not the remaining size.',
+      next: [],
+    };
+  }
+
+  // 10. Nested fractions ("close half of half my btc") and vague upper bounds ("long btc up to 500")
+  if (
+    /\b(?:half|quarter|third|h(?:ä|ae)lfte|viertel|drittel)\s+(?:of\s+|von\s+)?(?:a\s+|ein(?:e[mnrs]?)?\s+)?(?:half|quarter|third|h(?:ä|ae)lfte|viertel|drittel)\b/i.test(
+      rawBeforeRewrite,
+    )
+  ) {
+    return { kind: 'veto', field: 'size', words: 'Say one exact percentage (for example “25%”).', next: [] };
+  }
+  const upToHit = /\bup\s+to\s+\$?\d+(?:\.\d+)?%?(?!\w)/i.exec(rawBeforeRewrite);
+  if (
+    upToHit &&
+    !/\b(?:slide|move|pull|bring|raise|bump|crank|push|lift|drag|shift|step|scale|dial|increase|set|put|change|switch)\b/i.test(
+      rawBeforeRewrite.slice(Math.max(0, upToHit.index - 40), upToHit.index),
+    )
+  ) {
+    return { kind: 'veto', field: 'size', words: 'Say an exact amount — nothing is guessed.', next: [] };
+  }
+
+  // 11. Relative percentage stop/target adjustments ("move my btc stop down 2%", "move my btc stop up 1%", "tighten my btc stop 1%", "btc stop up 1%")
+  // Never misinterpret a relative adjustment from an existing stop as a % distance from the current mark price!
+  const stopAdjustVerbHit =
+    /\b(?:move|raise|lower|bring|shift|pull|push|nudge|tighten|widen|adjust|bump|drop|lift|slide|drag|verschieb\w*|zieh\w*|heb\w*|senk\w*)\b([^,.!?]{0,40}?)\b(?:stopp?|sl|target|tp|take[- ]?profit)\b([^,.!?]{0,30}?)(\d+(?:\.\d+)?%)/i.exec(
+      rawBeforeRewrite,
+    );
+  if (stopAdjustVerbHit) {
+    const between = stopAdjustVerbHit[2]!;
+    if (
+      !/\bto\s*$/i.test(between.trim()) ||
+      /\b(?:up|down|higher|lower|closer|further|farther|tighter|wider|by|um|hoch|runter|rauf)\b/i.test(between)
+    ) {
+      return {
+        kind: 'veto',
+        field: 'stop',
+        words: 'Say the exact new stop price (for example “btc stop 44000”) instead of moving it by a percentage.',
+        next: [],
+      };
+    }
+  }
+  const bareStopRelHit =
+    /\b(?:stopp?|sl|target|tp|take[- ]?profit)\b\s+(?:(?:up|down|higher|lower|closer|further|farther|tighter|wider|hoch|runter|rauf)\s+(?:by\s+)?\d+(?:\.\d+)?%|\d+(?:\.\d+)?%\s+(?:higher|lower|closer|further|farther|tighter|wider|hoch|runter|rauf)\b)/i.exec(
+      rawBeforeRewrite,
+    );
+  if (
+    bareStopRelHit &&
+    !/\b(?:long|short|buy|sell|bid|risk|open|enter|same\s+as|repeat|kauf\w*|verkauf\w*)\b/i.test(
+      rawBeforeRewrite.slice(0, bareStopRelHit.index),
+    )
+  ) {
+    return {
+      kind: 'veto',
+      field: 'stop',
+      words: 'Say the exact new stop price (for example “btc stop 44000”) instead of moving it by a percentage.',
+      next: [],
+    };
+  }
+
+  // 12. Past/unfulfilled intent, weak possibility modals, current-position status reports, and third-person stories
+  // ("i was going to close btc", "i could close btc", "i am long btc 500 stop 3%", "my friend is long btc 500 stop 3%", "my wife wants me to close everything")
+  if (
+    /\b(?:i|we)\s+(?:was|were)\s+(?:going\s+to|gonna|about\s+to|planning\s+to|meant\s+to|supposed\s+to|thinking\s+(?:of|about))\b/i.test(
+      rawBeforeRewrite,
+    ) ||
+    /\b(?:i|we)\s+(?:almost|nearly)\s+(?:went|got|bought|sold|longed|shorted|closed|exited|opened|flipped)\b/i.test(rawBeforeRewrite) ||
+    /\b(?:i|we)\s+could\s+(?:go\s+)?(?:long|short|buy|sell|close|exit|flatten|cut|open|enter|flip|cancel)\b/i.test(rawBeforeRewrite) ||
+    (/^(?:(?:uh+|um+|hey|so|well|actually|yeah)\s*,?\s*)*(?:i\s+am|i'?m)\s+(?:long|short)\b/i.test(rawBeforeRewrite.trim()) &&
+      !/\b(?:go|going|getting|buying|selling|closing|moving|setting|putting|flipping|canceling|cancelling|close|exit|flatten|cut|move|set|put|flip|cancel|add|remove|take|bring|switch|change|make)\b/i.test(
+        rawBeforeRewrite,
+      ))
+  ) {
+    return { kind: 'veto', field: 'account', words: 'That sounds like a comment or past thought, not an order to prepare.', next: [] };
+  }
+  const thirdPersonHit =
+    /\b(?:my\s+(?:friend|buddy|mate|brother|sister|wife|husband|partner|boss|colleague|coworker|analyst|accountant|neighbor|neighbour|trader|dad|mom|uncle|cousin)|he|she|they|someone|somebody|everyone|everybody|a\s+guy|the\s+guy|people)\s+(?:(?:is|are|was|were|'s|'re)\s+(?:going\s+)?(?:long|short|buying|selling|closing|opening|in\s+a\s+(?:long|short))|(?:wants?|told|asked|keeps?\s+telling|advised|recommended|suggested)\s+me\s+to\s+(?:go\s+)?(?:long|short|buy|sell|close|exit|flatten|cut|open|flip|cancel))\b/i.exec(
+      rawBeforeRewrite,
+    );
+  if (
+    thirdPersonHit &&
+    !/\b(?:so|anyway|alright|fine|ok|okay|let'?s|lets|i\s+(?:want|wanna|will|'ll)|put\s+me|get\s+me|just\s+(?:long|short|buy|sell|close|exit|flip|cancel))\b/i.test(
+      rawBeforeRewrite.slice(thirdPersonHit.index + thirdPersonHit[0].length),
+    )
+  ) {
+    return { kind: 'veto', field: 'account', words: 'That sounds like a story about someone else, not an order to prepare.', next: [] };
   }
 
   return null;
