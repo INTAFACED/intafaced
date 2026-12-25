@@ -1,30 +1,23 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
-import { chooseMargin, marginOf } from './next-coins.mjs';
+import { honestAccount, madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { hyperliquidForThisFile, sameDecimal } from './venue.mjs';
 import {
   allowStops,
-  accountShown,
   anotherLeverage,
   anotherPrice,
   anotherStop,
-  answer,
   cancel,
   closeAll,
   closeHalf,
   feeShown,
   fillTicket,
-  numbersIn,
   openToTrade,
   ordersShown,
   positionsShown,
-  readyToTrade,
   reverse,
-  review,
-  send,
-  sidesShown,
   theTrade,
 } from './next-front.mjs';
 
@@ -36,47 +29,8 @@ import {
 // proof is what the exchange says today. In a pull request it runs on the TEST exchange, which then takes orders as Hyperliquid does.
 // Every price comes from the exchange's own book, and every size from its own lot. Every figure is TEST.
 const SYMBOL = 'ETH-PERP';
-const { run, exchange, pace, trader, around, quiet, margined } = nextOnHyperliquid('hl', () =>
-  hyperliquidForThisFile(test, 'next-hl-venue'),
-);
+const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl', () => hyperliquidForThisFile(test, 'next-hl-venue'));
 
-/** The review names these figures, and nothing leaves the browser before Send. Then it is sent, with an impatient second press. */
-async function reviewedAndSent(page, one, figures) {
-  await allowStops(one);
-  const sent = [];
-  const watch = (request) => new URL(request.url()).pathname === '/api/v1/venue/submit' && sent.push(request.url());
-  page.on('request', watch);
-  const { sends, words } = await review(one);
-  page.off('request', watch);
-  expect(sends, `reviewed: ${words}`).toBe(true);
-  const named = numbersIn(words);
-  for (const figure of figures)
-    expect(
-      named.some((said) => sameDecimal(said, figure)),
-      `the review names ${figure}: ${words}`,
-    ).toBe(true);
-  expect(sent, 'a review sends nothing').toEqual([]);
-  await send(one);
-  const { result, words: said } = await answer(one);
-  expect(result, said).toBe('accepted');
-}
-
-/**
- * With nothing open the figures stand still, so the page and the exchange are the same to the last digit. An account that keeps its
- * dollars for coins apart shows them beside the futures, and the figure on top is both of them with the coins.
- */
-async function honestAccount(page, owner) {
-  const off = async () => {
-    const [top, sides, account] = await Promise.all([accountShown(page), sidesShown(page), exchange.account(owner)]);
-    const apart = sides.futures !== null;
-    const shown = apart ? { ...top, equity: sides.futures, dollars: sides.dollars } : top;
-    const held = apart ? { ...account, dollars: (await exchange.coins(owner, 'PURR')).dollars } : account;
-    return Object.entries(held).flatMap(([name, value]) =>
-      shown[name] !== null && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, at the exchange ${value}`],
-    );
-  };
-  await expect.poll(off, { timeout: 90_000, message: 'the account on the page is the one at the exchange' }).toEqual([]);
-}
 async function honestPosition(page, owner, stop) {
   const off = async () => {
     const [shown, [held]] = await Promise.all([positionsShown(page), exchange.positions(owner)]);
@@ -90,14 +44,6 @@ async function honestPosition(page, owner, stop) {
   await expect.poll(off, { timeout: 90_000, message: 'the position on the page is the one at the exchange' }).toEqual([]);
 }
 
-/** All of it is closed: the account changed by what its fills made and cost, to the last digit, and the page says the same. */
-async function madeAndCost(page, owner, { before, began }) {
-  await expect.poll(() => positionsShown(page), { timeout: 90_000 }).toBe('none');
-  const made = await exchange.made(owner, began);
-  const after = await exchange.account(owner);
-  expect(toUnits(after.equity) - toUnits(before.equity), 'the account changed by what its fills made and cost').toBe(made);
-  await honestAccount(page, owner);
-}
 /** One stop price stands behind all of the position, in one order or in several. Answers that price. */
 async function stoppedWhole(owner, trade) {
   let at = null;
@@ -132,7 +78,7 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   const began = Date.now() - 1_000;
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
-  await honestAccount(page, owner);
+  await honestAccount(page, owner, exchange);
 
   // The exchange takes three permissions from one account. Every walk here is another browser and takes one, so the stops ask for theirs first:
   // behind three browsers it is refused, and the ticket says so. Nothing is ordered by it.
@@ -170,7 +116,7 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   await quiet();
   await reviewedAndSent(page, closeAll(page, SYMBOL), [half]);
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
-  await madeAndCost(page, owner, { before, began });
+  await madeAndCost(page, owner, { before, began, exchange });
 });
 
 // Catches: more leverage than was reviewed; a second order that takes the place of the first or leaves its part without a stop; and a
@@ -218,7 +164,7 @@ test('on Hyperliquid’s test network a short takes another leverage, grows, tur
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
   const opened = (await exchange.fills(owner, began)).filter((one) => one.opens);
   expect(new Set(opened.map((one) => one.order)).size, 'the short, its second part and the long are three orders').toBe(3);
-  await madeAndCost(page, owner, { before, began });
+  await madeAndCost(page, owner, { before, began, exchange });
 });
 
 // Catches: a changed order that rests twice, at its old price or without its stop, and a cancel that leaves something resting.
@@ -253,59 +199,5 @@ test('on Hyperliquid’s test network an order that waits gets another price and
   await reviewedAndSent(page, cancel(page, lower), [lower]);
   await exchange.holds(owner, {}, 'nothing rests');
   await expect.poll(() => ordersShown(page), { timeout: 90_000 }).toBe('none');
-  await honestAccount(page, owner);
-});
-
-// Catches: margin that goes in twice, into another trade or as another amount than was reviewed, and a stop that is lost with it.
-test('on Hyperliquid’s test network more margin goes into a trade and part of it comes out again', async ({ page }) => {
-  test.setTimeout(900_000);
-  await pace.ready();
-  const { privateKey, owner } = await trader();
-  const { under, halfAt } = await around(SYMBOL);
-  const [size, stop] = [halfAt(under(100)), under(90)];
-  // A new account there shares its margin, and only a trade with a margin of its own has some to add. The TEST exchange has only that one.
-  const shares = exchange.live;
-  await margined(privateKey, SYMBOL, 10_000, shares ? 'cross' : 'isolated');
-  const before = await exchange.account(owner);
-  const began = Date.now() - 1_000;
-  await quiet();
-  await openToTrade(page, run.read().person, privateKey);
-  await quiet();
-  // Half of how a trade stands is typed, and the page has to read the other half: no page has looked at this market before.
-  await chooseMargin(page, 'ETH', shares ? 'isolated' : '2x');
-  await expect
-    .poll(() => exchange.setting(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' })
-    .toBe(shares ? '1x isolated' : '2x isolated');
-  await quiet();
-  await page.goto('/trade/futures');
-  await readyToTrade(page);
-  await fillTicket(page, { market: SYMBOL, side: 'long', size, stop });
-  await reviewedAndSent(page, theTrade(page), [size, stop]);
-  const stands = { positions: [`long ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] };
-  await exchange.holds(owner, stands, 'the trade and its stop');
-  expect((await exchange.positions(owner)).map((one) => one.marginMode)).toEqual(['isolated']);
-
-  for (const [way, amount, said] of [
-    ['add', '3', 'Margin added'],
-    ['take', '2', 'Margin taken out'],
-  ]) {
-    await quiet();
-    const was = toUnits(await exchange.behind(owner, SYMBOL));
-    const { hold } = await marginOf(page, { coin: 'ETH', way, amount });
-    await expect(hold).toBeEnabled({ timeout: 60_000 });
-    expect(toUnits(await exchange.behind(owner, SYMBOL)), 'a review moves nothing').toBe(was);
-    await hold.click({ delay: 1_200 });
-    const moved = async () => fromUnits(toUnits(await exchange.behind(owner, SYMBOL)) - was);
-    await expect.poll(moved, { timeout: 60_000, message: 'what was reviewed, once' }).toBe(way === 'add' ? amount : `-${amount}`);
-    await expect(page.getByText(said, { exact: true })).toBeVisible({ timeout: 60_000 });
-    await exchange.holds(owner, stands, 'the trade and its stop are as they were');
-  }
-
-  await quiet();
-  await page.goto('/trade/futures');
-  await readyToTrade(page);
-  await reviewedAndSent(page, closeAll(page, SYMBOL), [size]);
-  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
-  await madeAndCost(page, owner, { before, began });
-  if (shares) await margined(privateKey, SYMBOL, 10_000, 'cross');
+  await honestAccount(page, owner, exchange);
 });

@@ -2,6 +2,7 @@
 import { clockTime, dayDate, dayIn } from './shared.ts';
 import { useSyncExternalStore } from 'react';
 import type { Known, Live, Plug, Time } from '../plug.ts';
+import { still } from './known.ts';
 import { usePart } from './use-live.ts';
 
 /** What they are called while they come in: `word` in the line at the foot, `short` within a sentence. A page that plays a recording
@@ -32,17 +33,20 @@ function network(f: () => void): () => void {
     removeEventListener('offline', f);
   };
 }
+/** Prices of less than this long ago are as good as of now. */
+const AGO_MS = 60_000;
 /** Short, beside a price: the day only when it is another day. */
 const clock = (at: Time): string => (dayIn(at) === dayIn(Date.now()) ? clockTime(at) : `${dayDate(at)}, ${clockTime(at)}`);
 export function pricesSay(q: Known<unknown>, online: boolean, quiet: boolean, unsure = false): string {
   if (!online) return 'at' in q && q.at ? `Offline, prices of ${clock(q.at)}` : 'Offline';
   if (q.is === 'known' && unsure) return 'Checking your account…';
   if (q.is === 'known') return prices.word;
-  if (quiet) return 'Connecting…';
-  return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Waiting for prices';
+  // what stands there from the last visit says so from the first moment
+  if (quiet && (q.is !== 'old' || Date.now() - q.at < AGO_MS)) return 'Connecting…';
+  return q.is === 'old' ? `Prices of ${clock(q.at)}` : 'Reading prices…';
 }
 const ANY = (): boolean => true;
-const READY: Live<readonly unknown[]> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => undefined };
+export const READY: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
 /**
  * What they have, what is open or what waits is of a while ago, or still being read: nothing calls itself live over that. Somebody who only looks
  * around has none of it to wait for. A place that can't be read says so itself, and doesn't hold this up.

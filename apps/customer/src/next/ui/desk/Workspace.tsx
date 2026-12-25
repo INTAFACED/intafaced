@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { DeskEntry } from '../../base/desk-entry';
 import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
 import { Card, Window } from './Review';
+import { HELD, keys as sign, listed, saved as asSaved } from '../../base/keys';
 
 const defaults: Record<string, string> = {
   'Buy at market': 'B',
@@ -14,12 +16,12 @@ const defaults: Record<string, string> = {
   'Reverse position': 'Shift+R',
   'Close all': 'Shift+F',
   Settings: ',',
-  Shortcuts: '⌘+/',
+  Shortcuts: HELD + '/',
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Size ' + (i + 1) * 10 + '%', String(i + 1)])),
 };
 function shortcut(e: KeyboardEvent) {
   if (e.isComposing || ['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return '';
-  return (e.metaKey || e.ctrlKey ? '⌘+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
+  return (e.metaKey || e.ctrlKey ? HELD : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
 }
 function editing(e: KeyboardEvent) {
   return (
@@ -65,11 +67,11 @@ export function Keys() {
                 if (!chord) return;
                 if (
                   e.altKey ||
-                  chord === '⌘+K' ||
+                  chord === HELD + 'K' ||
                   chord === '/' ||
                   e.key === '?' ||
                   ['TAB', 'ENTER', ' ', 'ESCAPE', 'ARROWUP', 'ARROWDOWN'].includes(chord) ||
-                  (chord.startsWith('⌘+') && action !== 'Shortcuts') ||
+                  (chord.startsWith(HELD) && action !== 'Shortcuts') ||
                   Object.entries(keys).some(([k, v]) => k !== action && v === chord)
                 ) {
                   tell('Choose an unused key without a modifier or with Shift.');
@@ -80,7 +82,7 @@ export function Keys() {
                 tell('');
               }}
             >
-              <kbd>{rebind === action ? 'Press a key' : key}</kbd>
+              <kbd>{rebind === action ? 'Press a key' : asSaved(key)}</kbd>
             </button>
           </Pair>
         ))}
@@ -156,6 +158,14 @@ export function DeskKeys() {
     prepare({ action, market: id });
   });
   const keyMap = JSON.stringify(keys);
+  const entry = useContext(DeskEntry);
+  const arrive = useEffectEvent(() => {
+    const action = entry?.take(keys);
+    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[inert]')) {
+      prepare({ action, market });
+    }
+  });
+  useEffect(() => arrive(), [entry]);
   useEffect(() => {
     const press = (e: KeyboardEvent) => down(e);
     function release(e: KeyboardEvent) {
@@ -202,7 +212,7 @@ export function KeyGuide() {
   const keys = { ...defaults, ...saved };
   const row = (label: string, chord: string) => (
     <Pair name={label} key={label}>
-      <kbd>{chord.replace(/Shift ?\+ ?/, '⇧ ').replace('⌘+', '⌘ ')}</kbd>
+      <kbd>{listed(chord)}</kbd>
     </Pair>
   );
   return (
@@ -210,10 +220,10 @@ export function KeyGuide() {
       <div className="keyColumns">
         <section>
           <b>Navigate</b>
-          {row('Search', '⌘ K or /')}
+          {row('Search', sign('mod K or /'))}
           {row('Next market', '↓')}
           {row('Previous market', '↑')}
-          {row('Actions in search', '⌘ K')}
+          {row('Actions in search', sign('mod K'))}
           {row('Use suggestion', 'Tab')}
           {row('Go back', 'Esc')}
           {row('Show keys', '?')}
@@ -252,22 +262,22 @@ export function KeyGuide() {
         </section>
         <section>
           <b>Boxes</b>
-          {row('Find a box', '⌥ arrows')}
-          {row('Move a box', '⌥ ⇧ arrows')}
-          {row('Resize width', '⌥ [ ]')}
-          {row('Resize height', '⌥ ⇧ [ ]')}
-          {row('Fill desk', '⌥ Enter')}
-          {row('Next tab', '⌥ T')}
-          {row('Box menu', '⌥ M')}
-          {row('Add a box', '⌥ N')}
-          {row('Duplicate', '⌥ D')}
-          {row('Close box', '⌥ W')}
-          {row('Pop out', '⌥ O')}
-          {row('Switch desk', '⌥ 1–9')}
-          {row('Save as', '⌥ S')}
-          {row('Back from a trade', '⌥ B')}
-          {row('Undo layout', '⌥ Z')}
-          {row('Redo layout', '⌥ ⇧ Z')}
+          {row('Find a box', sign('alt arrows'))}
+          {row('Move a box', sign('alt shift arrows'))}
+          {row('Resize width', sign('alt [ ]'))}
+          {row('Resize height', sign('alt shift [ ]'))}
+          {row('Fill desk', sign('alt Enter'))}
+          {row('Next tab', sign('alt T'))}
+          {row('Box menu', sign('alt M'))}
+          {row('Add a box', sign('alt N'))}
+          {row('Duplicate', sign('alt D'))}
+          {row('Close box', sign('alt W'))}
+          {row('Pop out', sign('alt O'))}
+          {row('Switch desk', sign('alt 1–9'))}
+          {row('Save as', sign('alt S'))}
+          {row('Back from a trade', sign('alt B'))}
+          {row('Undo layout', sign('alt Z'))}
+          {row('Redo layout', sign('alt shift Z'))}
         </section>
       </div>
     </Window>

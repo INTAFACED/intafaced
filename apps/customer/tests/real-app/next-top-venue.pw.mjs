@@ -1,6 +1,7 @@
 // World: book, restart
 import { verify } from './desk.mjs';
 import { test, expect } from './journey.mjs';
+import { asksOf } from './gathered.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord, testVenue } from './venue.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
@@ -57,7 +58,7 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
   await box(/^At most in all/).fill('10');
   const signatures = () => connected.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
   const beforePermission = signatures();
-  const allow = button(/^Allow stops(?: ↵)?$/);
+  const allow = button(/^Allow stops(?: (?:↵|Enter))?$/);
   await allow.click(wait);
   await expect(allow).toBeHidden(wait);
   await expect.poll(signatures, wait).toBe(beforePermission + 1);
@@ -82,11 +83,16 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
   const agents = await read('/agents');
   expect(agents.filter((a) => a.name === 'protections')).toHaveLength(1);
   expect(agents.filter((a) => a.name === 'auto-top-up')).toHaveLength(0);
-  const query = page.waitForRequest((r) => r.url().includes('/autoTopUp.get'));
+  const isSetting = (url) => url.pathname === '/api/trade/trpc/autoTopUp.get';
+  const query = page.waitForRequest((r) => r.method() === 'GET' && asksOf(r.url()).some(isSetting));
   await page.reload();
   const get = await query;
+  const url = asksOf(get.url()).find(isSetting);
+  expect(url.origin).toBe(new URL(get.url()).origin);
+  const authorization = await get.headerValue('authorization');
+  expect(Boolean(authorization)).toBe(true);
   const setting = async () => {
-    const reply = await page.request.fetch(get);
+    const reply = await page.request.get(url.href, { headers: { authorization } });
     expect(reply.ok()).toBe(true);
     const body = await reply.json();
     return body.result.data;

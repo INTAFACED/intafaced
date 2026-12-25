@@ -15,6 +15,7 @@ import { Sound, Until, useHeard } from './tools';
 import { useAnswer, useShown } from './use-night';
 import { Verdict } from './verdict';
 import { Report, Rings, Watching, useAlarm } from './watching';
+import { keys } from '../../base/keys';
 
 export const NAME = 'Can I walk away?';
 interface Props {
@@ -114,7 +115,7 @@ export function NightRoom({ night, whose, change, example }: Props) {
           <button type="button" className="change" aria-label="Change address" aria-keyshortcuts="Meta+k Control+k" onClick={change}>
             <Icon of="search" size={14} />
             {whose}
-            <kbd>⌘ K</kbd>
+            <kbd>{keys('mod K')}</kbd>
             <Icon of="down" size={13} />
           </button>
           <div className="tools">

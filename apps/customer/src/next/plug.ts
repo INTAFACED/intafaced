@@ -9,10 +9,9 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
-import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
-import type { Money, Sums, Where } from './plug/money.ts';
+import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
 import type { Rest, Story } from './plug/rest.ts';
@@ -149,6 +148,13 @@ export interface Account {
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
+  separateDollars?: Dec;
+  /**
+   * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
+   * `Position.margin` is the exact figure, and what a form works with.
+   */
+  behind?: Readonly<Record<MarketId, Dec>>;
 }
 
 export type Side = 'long' | 'short';
@@ -378,10 +384,17 @@ export interface Holding {
   amount: Dec;
   price: Dec | null;
   value: Dec | null;
+  /**
+   * `value` as it is written: whole cents that come to the place's and to the total's (`inCents` in `base/total.ts`). Absent where nobody shared
+   * them out: a value without a price, and somebody else's account.
+   */
+  cents?: Dec;
   change24h: Dec | null;
   where: 'wallet' | 'trading' | 'spending';
-  /** What it did in the last 24 hours, fees included, and only since it was bought. Null: not known. */
+  /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
+  /** Some of it was sold in these 24 hours. What that made isn't in `day`; the `Change` of the day counts both. */
+  sold?: true;
   /** When it was bought, at what average price, what it cost with its fees, and what it gained since. Absent when some of it came another way. */
   bought?: { at: Time; price: Dec; cost: Dec; gain: Dec };
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
@@ -731,6 +744,11 @@ export interface Preview {
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
   /**
+   * Only where a stop is changed: the one that stands until then for the whole position, read together with this, and what the whole trade makes there.
+   * Null: there is no stop. Absent: there are several, or one for a part, and no one price says where it stood.
+   */
+  stood?: { stop: Dec; makes: Dec | null } | null;
+  /**
    * Only when it adds to a position: how much of it the stops close once this order is in, `covers` out of `of`, in the coin. Less than `of`:
    * the rest has no stop. An order without a stop of its own then says so in `problems` too, and `ifStop` is what those `covers` make at
    * their stops, their share of the fees so far included. With a stop of its own `ifStop` is null then, and `ownIfStop` speaks for it.
@@ -758,8 +776,10 @@ export interface Preview {
    * How far past the stop of this draft the exchange may still fill it, and what the same trade makes there: `ifStop`, or `ownIfStop` where the order
    * adds to a trade. When a price leaps further than that at once it may not fill at all. So no figure at a stop is the most that can be lost, and
    * no screen calls it that. Absent: the exchange doesn't say how far.
+   * `forced`: that lies past the price where the exchange closes the trade by force, which is `price` then. `makes` is what goes at worst: all that stands
+   * behind the trade, the same as without a stop. Null: that isn't known. `whole`: the order adds to a trade, and all of that one goes, not only what is new.
    */
-  stopReach?: { price: Dec; makes: Dec };
+  stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
@@ -1005,7 +1025,18 @@ export interface Plug {
    * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why
    * something can't be read.
    */
-  seen?: { readonly account: Live<Account>; readonly holdings: Live<readonly Holding[]> };
+  seen?: {
+    readonly account: Live<Account>;
+    readonly holdings: Live<readonly Holding[]>;
+    /** What was open. Nothing that is sent may begin from it: a trade in it can be closed by now. */
+    readonly positions?: Live<readonly Position[]>;
+    /** What rested there. The same holds: one of them can have filled by now. */
+    readonly orders?: Live<readonly Order[]>;
+    /** What the last 24 hours did, up to its time. */
+    readonly day?: Live<Change>;
+    /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
+    readonly activity?: Live<Drawn>;
+  };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;
@@ -1048,6 +1079,8 @@ export interface Plug {
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;
+  /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
+  readonly previewChanges?: Live<number>;
   /**
    * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
@@ -1119,8 +1152,8 @@ export interface Plug {
   waits?: import('./plug/waits.ts').Waits;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
+  /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
+  walkAway?: Live<import('./plug/waits.ts').Leaving>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
-  /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
-  replay?: ReplayPart;
 }

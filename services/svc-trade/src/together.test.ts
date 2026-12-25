@@ -38,6 +38,7 @@ function service() {
   };
   const wallets: Record<string, string> = { '0xa': ANA, '0xb': BEN };
   const state = {
+    candles: Array.from({ length: 32 }, (_, i) => ({ openAt: i, closePrice: '1.000000000000000001' })),
     asOf: '2026-12-25T04:00:00.000Z',
     reportedAt: '2026-12-25T04:00:00.000Z' as string | null,
     free: '1000.00',
@@ -66,15 +67,22 @@ function service() {
   app.get('/api/v1/venue/slow', privateRead, () => new Promise(() => undefined));
   app.get('/trpc/protections.list', async () => ({ result: { data: [] } }));
   app.get('/trpc/dailyLoss.get', async () => ({ result: { data: { limit: state.trpcValue, asOf: state.trpcAsOf } } }));
+  app.get('/api/v1/venue/candles', privateRead, async () => ({ value: state.candles, asOf: state.asOf, reportedAt: state.reportedAt }));
   app.get('/api/v1/venue/escaped', privateRead, async (_req, reply) =>
     reply.type('application/json; charset=utf-8').send(state.escapedRaw),
   );
   app.get('/internal/everybody', async () => ({ everybody: [ANA, BEN] }));
   attachTogether(app, { requirePrincipal, lateMs: 50 });
-  const ask = async (parts: string[], headers: Record<string, string> = as(ANA), inms: readonly string[] = []) => {
+  const ask = async (
+    parts: string[],
+    headers: Record<string, string> = as(ANA),
+    inms: readonly string[] = [],
+    bars: readonly string[] = [],
+  ) => {
     const query = [
       ...parts.map((part) => `ask=${encodeURIComponent(part)}`),
       ...inms.map((entry) => `inm=${encodeURIComponent(entry)}`),
+      ...bars.map((entry) => `bars=${encodeURIComponent(entry)}`),
     ].join('&');
     const res = await app.inject({ url: `${TOGETHER_PATH}?${query}`, headers });
     return { status: res.statusCode, body: res.json(), rawBytes: Buffer.byteLength(res.payload) };
@@ -83,6 +91,27 @@ function service() {
 }
 
 describe('many reads in one question', () => {
+  // Catches: reusing a corrected price because the oldest and newest candles still match.
+  it('only leaves out exact earlier candles, even when a middle price changes by one last digit', async () => {
+    const { ask, state } = service();
+    const part = ['/api/v1/venue/candles?symbol=BTC-PERP'];
+    const chart = async (prefix: string) => (await ask(part, as(ANA), [], [`0:${prefix}`])).body.answers[0];
+    const first = await chart('-');
+    expect(first.body.value).toEqual(state.candles);
+    state.candles[31]!.closePrice = '2.000000000000000001';
+    state.asOf = '2026-12-25T04:01:00.000Z';
+    state.reportedAt = '2026-12-25T04:02:00.000Z';
+    const next = await chart(first.barPrefix);
+    expect(next.candleEnd).toEqual({ asOf: state.asOf, reportedAt: state.reportedAt, value: state.candles.slice(-1) });
+    expect(next.rowCount).toBe(32);
+    expect(next.body).toBeUndefined();
+    expect((await ask(part)).body.answers[0].body.value).toEqual(state.candles);
+    state.candles[16]!.closePrice = '1.000000000000000002';
+    const corrected = await chart(first.barPrefix);
+    expect(corrected.body.value).toEqual(state.candles);
+    expect(corrected.barPrefix).not.toBe(first.barPrefix);
+  });
+
   // Catches: a gathered part that is answered without the checks of its own route, which would show somebody else's trades.
   it('answers each part as its own route does, for the person who asks', async () => {
     const { ask } = service();

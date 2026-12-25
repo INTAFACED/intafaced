@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { unheld } from '../../base/use-hold.ts';
 import { Hold } from './hold.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,4 +94,69 @@ test('and it waits anew when the page stands still again while a full button wai
   await hand('pointerup', down + 120);
   await pass(6_000);
   expect(go).not.toHaveBeenCalled();
+});
+
+// Catches: a cancelled close firing on the timer (#17539). A pointerup on the button alone misses a slide or cancellation elsewhere.
+test('sliding off cancels the close, but a different finger leaving does not', async () => {
+  const away = (pointerId: number) =>
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId, clientX: 140, clientY: 5 }));
+    });
+  await hand('pointerdown');
+  await pass(400);
+  away(1);
+  await pass(3000);
+  expect(go).not.toHaveBeenCalled();
+  await hand('pointerdown');
+  away(2);
+  await pass(3000);
+  expect(go).toHaveBeenCalledTimes(1);
+});
+
+// Catches: a phone that is locked under the thumb, or a page that is put away, and the full button sends by itself without a hand on it.
+test.each(['visibilitychange', 'pagehide'])('a page that nobody sees any more ends the hold: %s', async (type) => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  await hand('pointerdown');
+  await pass(300);
+  act(() => void (type === 'pagehide' ? window : document).dispatchEvent(new Event(type)));
+  await pass(5_000);
+  expect(go).not.toHaveBeenCalled();
+  hidden.mockRestore();
+  // Coming back is no letting go.
+  await hand('pointerdown');
+  await pass(300);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await pass(500);
+  expect(go).toHaveBeenCalledTimes(1);
+});
+
+// Catches: holding Enter rearming a sent order, or sending after leaving the page. Pointer timing tests never deliver a repeated key.
+test('Enter needs one continuous hold in this window, and auto-repeat cannot send it twice', async () => {
+  const enter = (repeat = false) =>
+    act(() => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat });
+      Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+      document.querySelector('button')!.dispatchEvent(event);
+    });
+  enter();
+  await pass(400);
+  act(() => {
+    window.dispatchEvent(new Event('blur'));
+  });
+  enter(true);
+  await pass(900);
+  expect(go).not.toHaveBeenCalled();
+  enter();
+  // Catches: a fresh review replacing the one under the hand (#17967). The renewal tests inject a synthetic holding flag.
+  const replace = vi.fn();
+  unheld(replace, Date.now() + 6000);
+  await pass(400);
+  expect(replace).not.toHaveBeenCalled();
+  enter(true);
+  await pass(300);
+  expect(go).toHaveBeenCalledTimes(1);
+  enter(true);
+  await pass(900);
+  expect(go).toHaveBeenCalledTimes(1);
+  expect(replace).toHaveBeenCalledTimes(1);
 });

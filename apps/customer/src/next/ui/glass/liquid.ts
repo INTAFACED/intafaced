@@ -3,6 +3,7 @@
  * at its edge the light is refracted as by a rounded lens, further in it is frosted so that small letters stay sharp on it.
  * All of it is drawn in one canvas under the page, so Chrome and Safari show the same.
  */
+import { isApple } from '../../base/keys.ts';
 import { away, onAway } from '../../base/windows.ts';
 
 export interface Pane {
@@ -184,6 +185,98 @@ const SLOW = 12,
 /** In ms: a machine without a graphics chip draws by itself, and a picture that takes this long leaves it no time for the page. Twice in a row and the liquid stands still at once. */
 const STUCK = 120;
 type Name = 'flow' | 'soft' | 'ground' | 'pane';
+type Programs = Record<Name, WebGLProgram>;
+const SOURCES: Readonly<Record<Name, readonly [string, string]>> = {
+  flow: [QUAD, FLOW],
+  soft: [QUAD, SOFT],
+  ground: [QUAD, GROUND],
+  pane: [PANE_V, PANE_F],
+};
+const NAMES = Object.keys(SOURCES) as Name[];
+function contextOf(canvas: HTMLCanvasElement): WebGL2RenderingContext {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('no webgl2');
+  return gl;
+}
+/** Asks for a program and doesn't look at it yet: whoever looks waits until it is there. */
+function asked(gl: WebGL2RenderingContext, [v, f]: readonly [string, string]): WebGLProgram {
+  const p = gl.createProgram();
+  for (const [k, src] of [
+    [gl.VERTEX_SHADER, v],
+    [gl.FRAGMENT_SHADER, f],
+  ] as const) {
+    const s = gl.createShader(k)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(p, s);
+  }
+  gl.bindAttribLocation(p, 0, 'a');
+  gl.linkProgram(p);
+  return p;
+}
+const askAll = (gl: WebGL2RenderingContext): Programs =>
+  Object.fromEntries(NAMES.map((name) => [name, asked(gl, SOURCES[name])])) as Programs;
+/** Throws where a program can't be made. */
+function checked(gl: WebGL2RenderingContext, programs: Programs): Programs {
+  for (const p of Object.values(programs))
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw new Error(
+        [gl.getProgramInfoLog(p), ...(gl.getAttachedShaders(p) ?? []).map((s) => gl.getShaderInfoLog(s))].join(' ').trim() || 'link',
+      );
+  return programs;
+}
+/**
+ * Starts the liquid without holding up the page. On a PC the four programs are translated into Direct3D first, and on a first visit the page stood
+ * still for half a second while it waited for them. There they are asked for together, and the page goes on until all of them have come; elsewhere it
+ * begins at once. A PC that wakes up, or whose graphics start anew, takes everything drawn away: `gone` says so, and `begin` comes again as soon as
+ * the graphics are back. `fail`: this browser can't draw it. What it returns stops all of it.
+ */
+export function startLiquid(
+  canvas: HTMLCanvasElement,
+  { begin, gone, fail }: { begin(liquid: Liquid): void; gone(): void; fail(): void },
+  apple = isApple(),
+): () => void {
+  let next = 0;
+  const start = (): void => {
+      try {
+        const gl = contextOf(canvas),
+          // Only a browser with this one says how far a program is without waiting for it, and only of what is asked for after it is switched on.
+          ext = apple ? null : (gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null),
+          programs = askAll(gl);
+        const look = (): void => {
+          if (ext && !gl.isContextLost() && NAMES.some((name) => !gl.getProgramParameter(programs[name], ext.COMPLETION_STATUS_KHR))) {
+            next = requestAnimationFrame(look);
+            return;
+          }
+          let liquid: Liquid;
+          try {
+            liquid = new Liquid(canvas, programs);
+          } catch {
+            fail();
+            return;
+          }
+          begin(liquid);
+        };
+        look();
+      } catch {
+        fail();
+      }
+    },
+    lost = (e: Event): void => {
+      // Without this the browser never gives it back.
+      e.preventDefault();
+      cancelAnimationFrame(next);
+      gone();
+    };
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', start);
+  start();
+  return () => {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', start);
+    cancelAnimationFrame(next);
+  };
+}
 const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
   WET = [4, 5] as const;
@@ -191,7 +284,7 @@ const NEAR = [0, 1] as const,
 export class Liquid {
   readonly panes = new Map<unknown, Pane>();
   private readonly gl: WebGL2RenderingContext;
-  private readonly prog: Record<Name, WebGLProgram>;
+  private readonly prog: Programs;
   private readonly at: Record<Name, Record<string, WebGLUniformLocation | null>>;
   private readonly tex: { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number }[] = [];
   private readonly quad: WebGLVertexArrayObject;
@@ -237,28 +330,12 @@ export class Liquid {
   calm = 0;
   still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   seed: number | null = null;
-  constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('no webgl2');
-    this.gl = gl;
-    const make = (v: string, f: string): WebGLProgram => {
-      const p = gl.createProgram();
-      for (const [k, src] of [
-        [gl.VERTEX_SHADER, v],
-        [gl.FRAGMENT_SHADER, f],
-      ] as const) {
-        const s = gl.createShader(k)!;
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-        gl.attachShader(p, s);
-      }
-      gl.bindAttribLocation(p, 0, 'a');
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
-      return p;
-    };
-    this.prog = { flow: make(QUAD, FLOW), soft: make(QUAD, SOFT), ground: make(QUAD, GROUND), pane: make(PANE_V, PANE_F) };
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    programs?: Programs,
+  ) {
+    const gl = (this.gl = contextOf(canvas));
+    this.prog = checked(gl, programs ?? askAll(gl));
     const of = (p: WebGLProgram, ...n: string[]): Record<string, WebGLUniformLocation | null> =>
       Object.fromEntries(n.map((x) => [x, gl.getUniformLocation(p, x)]));
     this.at = {
@@ -393,6 +470,7 @@ export class Liquid {
   }
   /** Draws at once, for who needs its picture in this very moment. */
   redraw(): void {
+    if (this.closed) return;
     this.stale = true;
     this.draw(false);
   }

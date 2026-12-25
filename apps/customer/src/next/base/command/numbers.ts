@@ -3,6 +3,8 @@
  * is twenty and a half, "1,000" and "1.234,56" are what they look like, and "0,125" is an eighth. What can't be read clearly ("1.2.3", "12.34,5") stays as
  * it was typed and is no number: a comma or a point too many never makes an amount larger.
  */
+import { isDec } from '../dec.ts';
+
 function one(typed: string): string {
   // A point pressed twice is one point, and one at the end has nothing behind it yet.
   const t = typed.replace(/([.,])\1+/g, '$1').replace(/[.,]$/, ''),
@@ -20,6 +22,12 @@ function one(typed: string): string {
 export const plainly = (t: string): string => t.replace(/[\d.,]*\d[\d.,]*|[.,]+/g, one);
 /** The same in a sentence. There a number begins and ends with a digit, so that "btc falls below 44k, close half" keeps its comma. */
 export const numbersIn = (t: string): string => t.replace(/\d[\d.,]*\d|(?<=^|[\s$])[.,]\d+/g, one);
+
+/** After numbersIn, reject the whole command if a number would be dropped or read only up to its first bad digit. */
+export function badNumberIn(line: string): boolean {
+  for (const [n] of line.matchAll(/\d+(?:[.,]\d+)*/g)) if (!isDec(n)) return true;
+  return /\b\d+(?:\.\d+)?e[+-]?\d+\b/i.test(line);
+}
 
 const LEADS = new Set('at to @ is hit hits reach reaches above below over under'.split(' ')),
   OF = new Set('of my the worth percent %'.split(' '));

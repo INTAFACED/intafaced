@@ -49,15 +49,18 @@ export interface StuckPart {
   /** What would free it, one step before its own review: "Close it", "Cancel it". */
   free: { words: string; draft: Draft } | null;
 }
-/** One place, in dollars. `value` = `mayLeave` + the sum of `stuck`, always. */
+/**
+ * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, always, and the places come to
+ * `account.everything` to the cent, together with what is on its way.
+ */
 export interface Place {
   where: Where;
   name: string; // "Your wallet"
-  /** Who holds it: "Only you", "Hyperliquid", the partner's name. */
+  /** Who holds it: "Only you", "Hyperliquid", the partner's name. Empty as long as nobody said it: then a screen says nothing. */
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
-  /** The sum of the `holdings` that lie here and have arrived. */
+  /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];
@@ -259,6 +262,8 @@ export interface Move {
    */
   state: 'needs you' | 'moving' | 'asking' | 'arrived' | 'came back' | 'stopped' | 'not credited';
   late: boolean;
+  /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
+  unread?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
   now: { where: Where | 'on its way' | 'somebody' | 'outside' | 'not known'; words: string };
   steps: readonly MoveStep[];
@@ -321,6 +326,11 @@ export interface Day {
   fees: Dec; // below zero is paid
   /** `closed` + `funding` + `fees`. */
   booked: Dec;
+  /**
+   * `booked` as it is written down, in whole cents, so that days add up to their week and to every longer time to the cent: what was booked since the
+   * beginning is rounded where a day ends, and not each day by itself.
+   */
+  cents: Dec;
   /** All that was booked from the first day of the list to the end of this one. */
   soFar: Dec;
   won: number;
@@ -394,12 +404,33 @@ export interface Sums {
 }
 export interface Activity {
   lines: readonly Line[]; // newest first
-  sums: Sums;
-  /** A source that couldn't be read, by name. The rest is still shown and still added up. */
+  /** Null while a list they are made of is missing: then nobody knows what the lines come to. */
+  sums: Sums | null;
+  /** What these lines will never tell, in words: a network nobody reads, a coin whose cost isn't known. */
   gaps: readonly string[];
+  /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
+  coming?: readonly string[];
   more: boolean;
 }
-/** One period on paper: `start` + `in` + `out` + `trading` + `coins` + `funding` + `fees` = `end`. */
+/** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */
+export interface Drawn {
+  /** From the first on which anything was booked, or only the last weeks of them where it is remembered from the last visit. */
+  days: readonly Day[];
+  weeks: readonly Day[];
+  trades: readonly Trade[];
+  untold: readonly { market: MarketId; at: Time }[];
+  /** Why no day can be added up, in a sentence. Then there are none here. */
+  uncounted?: string;
+  /** The newest of them. */
+  lines: readonly Line[];
+  more: boolean;
+  gaps: readonly string[];
+}
+/**
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `corrected` = `end`. It begins at
+ * midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
+ * One that is over never changes.
+ */
 export interface Statement {
   id: string; // "2026-12"
   name: string; // "December 2026"
@@ -416,6 +447,8 @@ export interface Statement {
   coins: Dec;
   funding: Dec;
   fees: Dec;
+  /** What a later count found of the time before `from`. Left out: nothing. */
+  corrected?: Dec;
   end: Dec;
   /** What a reader has to know about these sums, such as a place they leave out. */
   note?: string;

@@ -1,8 +1,9 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
-import { against, byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
+import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
@@ -18,7 +19,7 @@ import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
-import { Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
+import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
 
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
@@ -68,7 +69,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
   const positions = useKnown(source.positions),
-    holdings = useKnown(seenOf(source).holdings),
+    seenHoldings = useKnown(seenOf(source).holdings),
+    // The copy's balance and its price forecast cover the same holdings.
+    holdings = useMemo(() => seenHoldings && countedIn(seenHoldings), [seenHoldings]),
     account = useKnown(seenOf(source).account);
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
@@ -107,17 +110,18 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const every = !!typed || all || !focus;
   const distance = move ?? (focus ? against(focus, DEFAULT_MOVE) : -DEFAULT_MOVE);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
-  const ready =
+  /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
+  const there =
     (snapshot || first.copied) &&
     !!account &&
     !!positions &&
     !!holdings &&
     !!orders &&
     !coins.some((h) => h.value === null) &&
-    source.positions.read().is === 'known' &&
-    source.holdings.read().is === 'known' &&
-    seenOf(source).account.read().is === 'known' &&
-    source.orders.read().is === 'known';
+    'value' in source.holdings.read();
+  const parts = [source.positions, source.holdings, seenOf(source).account, source.orders].map((s) => s.read());
+  const ready = there && parts.every((s) => s.is === 'known');
+  const late = there && !ready ? Math.min(...parts.flatMap((s) => (s.is === 'old' ? [s.at] : []))) : null;
   const market = focus?.market;
   useEffect(() => {
     if (ready && market !== asset) select(market);
@@ -138,7 +142,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     change(n);
   };
   const calc = useMemo(() => {
-    if (!ready || empty || !positions || !holdings) return null;
+    if (!there || empty || !positions || !holdings) return null;
 
     const affected = every ? positions : focus ? [focus] : [];
     const quotes = known(source.quotes.read());
@@ -160,7 +164,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
         })
       : [];
     return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
-  }, [ready, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
+  }, [there, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
   const answer = typed ? typed.result?.answer : calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
   // Keep owned coins in the balance chart and separate from the per-trade comparison.
@@ -188,7 +192,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     every,
     together,
     calc,
+    there,
     ready,
+    late,
     empty,
     account,
     ranked,
@@ -297,22 +303,6 @@ export function Source({ phone = false }: { phone?: boolean }) {
           )}
         </span>
         <div className="ft-row ft-modes">
-          {house.plug.replay && house.leave ? (
-            <button
-              type="button"
-              className="ft-link"
-              onClick={() => {
-                try {
-                  sessionStorage.setItem('intafaced.replay.autoCopied', '1');
-                } catch {
-                  // storage unavailable
-                }
-                house.leave?.({ room: 'replay' });
-              }}
-            >
-              Both futures ↗
-            </button>
-          ) : null}
           {!snapshot && focus ? (
             <button
               type="button"
@@ -708,12 +698,12 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
             </div>
           ) : record && !empty ? (
             <div className="ft-forecast">
-              <p role="status">Waiting for prices…</p>
+              <p role="status">Reading prices…</p>
             </div>
           ) : null}
         </div>
       ) : empty ? null : (
-        <p role="status">Waiting for prices…</p>
+        <p role="status">Reading prices…</p>
       )}
       {record ? <p className="ft-note">{record.words}</p> : null}
       {phone ? <Holds name="line" waits={!knownLine && !empty} /> : null}
@@ -740,7 +730,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     state,
     answer,
     end,
-    ready,
+    there,
+    late,
     empty,
     snapshot,
     first,
@@ -754,6 +745,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const urgent = focus?.room != null && cmp(focus.room, '0.10') <= 0;
   const cover = focus ? coverOf(focus) : null;
   const amount = every ? answer?.change : end ? answer?.trades : null;
+  const joins = joining(end);
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   const typed = useScenario();
@@ -761,17 +753,31 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     const row = focus ? typed.result?.ends.get(focus.market) : null;
     return (
       <div className="ft-first ft-finding">
-        {row ? (
+        {row && focus ? (
           <>
+            <div className="ft-row ft-instrument">
+              <Face of={symbol!} share={m?.group === 'stock'} />
+              <b>{symbol}</b>
+              <span>
+                {focus.leverage}× {focus.side}
+              </span>
+              <span>{priced(m, row.price)}</span>
+            </div>
             <h2>
-              {symbol} {focus?.side} · {exitWord(row.ends)} at {priced(m, row.price)}
+              {row.ends ? exitWord(row.ends) : 'Still open'}.{' '}
+              {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
+              <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
-            <p>
-              Change from now <b className={tone(row.change)}>{cash(row.change, true)}</b> · before fees
-            </p>
+            <small>Before fees</small>
+            {!snapshot ? (
+              <div className="price-profit">
+                <span>P&amp;L at that price</span>
+                <b className={tone(row.profit)}>{cash(row.profit, true)}</b>
+              </div>
+            ) : null}
           </>
         ) : (
-          <p>{typed.result ? 'No open trades at those prices.' : 'Waiting for current prices and trades'}</p>
+          <p>{typed.result ? 'No open trades at those prices.' : 'Reading your prices and trades…'}</p>
         )}
       </div>
     );
@@ -792,7 +798,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </button>
           ) : null}
         </>
-      ) : !ready ? (
+      ) : !there ? (
         <p role="status">Reading positions and prices…</p>
       ) : (
         <>
@@ -841,8 +847,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             )}
           </h2>
           <small>
-            From now · before fees
+            {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
             {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+            {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
           </small>
           {held ? (
             <p>
@@ -859,7 +866,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
       <Acceptance />
-      <Holds name={phone ? 'warning-phone' : 'warning'} waits={!ready && !empty} />
+      <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
   );
 }

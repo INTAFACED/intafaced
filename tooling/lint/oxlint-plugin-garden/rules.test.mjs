@@ -8,6 +8,7 @@ import { countPlanted } from '../count-rule.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const skip = !existsSync(join(ROOT, 'node_modules', '.bin', 'oxlint')) && 'no node_modules';
 const SCREEN = 'apps/customer/src/features/trade/screen/futures/Planted.tsx';
+const NEXT = 'apps/customer/src/next/ui/glass/Planted.tsx';
 const TRADE = 'services/svc-trade/src/spot/planted.ts';
 const JOURNEY = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
 
@@ -103,6 +104,42 @@ const CASES = [
     rule: 'no-own-date-form',
     fault: { [SCREEN]: 'export const day = (d) => d.toISOString().slice(0, 10);\n' },
     right: { [SCREEN]: 'export const day = (d) => dayIn(d);\n' },
+  },
+  {
+    rule: 'no-number-money',
+    fault: {
+      [NEXT]: "import { toPixel } from '../../base/dec.ts';\nexport const s = (amount: string) => String(toPixel(amount));\n",
+    },
+    right: {
+      [NEXT]:
+        "import { toPixel } from '../../base/dec.ts';\nexport const Bar = ({ amount }: { amount: string }) => <i style={{ width: `${toPixel(amount)}px` }} />;\n",
+    },
+  },
+  {
+    rule: 'no-number-money',
+    fault: {
+      [NEXT]: "import { toPixel } from '../../base/dec.ts';\nexport const label = (mark: string) => `${toPixel(mark)} USD`;\n",
+    },
+    right: {
+      [NEXT]: "import { toPixel } from '../../base/dec.ts';\nexport const path = (mark: string) => `M 0 ${toPixel(mark)}`;\n",
+    },
+  },
+  {
+    rule: 'no-number-money',
+    fault: { [NEXT]: 'export const flip = (carry: string) => String(-Number(carry));\n' },
+    right: { [NEXT]: "import { neg } from '../../base/dec.ts';\nexport const flip = (carry: string) => neg(carry);\n" },
+  },
+  {
+    rule: 'no-number-money',
+    fault: { [NEXT]: 'export const usd = (amount: string) => Number(amount).toFixed(2);\n' },
+    right: {
+      [NEXT]: "import { round } from '../../base/dec.ts';\nexport const usd = (amount: string) => round(amount, 2, 'half-up');\n",
+    },
+  },
+  {
+    rule: 'no-number-money',
+    fault: { [NEXT]: 'export const flip = (v: string) => String(-Number(v));\n' },
+    right: { [NEXT]: "import { neg } from '../../base/dec.ts';\nexport const flip = (v: string) => neg(v);\n" },
   },
 ];
 

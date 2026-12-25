@@ -7,7 +7,7 @@ import { standsAt, standsWith, type Standing } from './figures';
 import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay } from './risk/margin';
-import { derive, type Get } from './store';
+import { derive, perObject, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 /** What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
@@ -46,9 +46,16 @@ const rowsOf = ({ account: own }: After): Row[] =>
     ),
   }));
 
+const positionsBySymbol = perObject<readonly VenuePosition[], ReadonlyMap<MarketId, VenuePosition>>((list) => {
+  const by = new Map<MarketId, VenuePosition>();
+  for (const x of list) if (!by.has(x.symbol)) by.set(x.symbol, x);
+  return by;
+});
+
 const read: Get = (one) => one.read();
 /** What an account is made of, in one piece. A class, so that nobody looks through it for what changed: each part was looked through already. */
 class Ground {
+  readonly ownByMarket: ReadonlyMap<MarketId, VenuePosition> | null;
   constructor(
     readonly held: readonly Row[],
     readonly sums: Short,
@@ -56,7 +63,9 @@ class Ground {
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
     readonly risk: HurtAccount | null,
     readonly bps: ReadonlyMap<MarketId, bigint | null>,
-  ) {}
+  ) {
+    this.ownByMarket = own.positions ? positionsBySymbol(own.positions) : null;
+  }
 }
 /** The account as it stands. One look at everything for each move: a line asks for some sixty moves of one account. */
 const ground = derive((get) => {
@@ -96,17 +105,17 @@ function roundedOff({ side, size, entry, mark, profit }: Row): bigint {
  * worked out for all that share a margin together: each one's own liquidation price only holds while nothing else moves.
  */
 export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After | null = null): WhatIf {
-  const { held, sums: now, soFars: sums, own, risk, bps: rates } = after ? groundAfter(after) : ground.read();
+  const { held, sums: now, soFars: sums, own, ownByMarket, risk, bps: rates } = after ? groundAfter(after) : ground.read();
   const margins = risk && marginOnTheWay(risk, prices);
   const then = held.map((one) => {
     const margin = margins?.get(one.market);
     const gone = margin?.is === 'runs out';
     // Where the margin runs out every price stops there, also that of a trade whose own market never moved.
     const asked = gone ? margin.at.get(one.market) : prices[one.market];
-    const held = own.positions?.find((x) => x.symbol === one.market);
+    const heldPosition = ownByMarket?.get(one.market);
     // What all of them together say goes before the price at which this one alone would be closed.
     const judged = margin !== undefined && margin.is !== 'unknown';
-    const position = held && judged ? { ...held, liquidationPrice: { known: false } as const } : held;
+    const position = heldPosition && judged ? { ...heldPosition, liquidationPrice: { known: false } as const } : heldPosition;
     const still = asked === undefined || compare(dec(asked) ?? ZERO, dec(one.mark) ?? ZERO) === 0;
     const met = still || !position ? null : standsWith(position, own.orders ?? [], asked);
     const counted = still ? null : (met ?? standsAt(judged ? { ...one, liquidation: null } : one, asked));

@@ -9,6 +9,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
+import { DeskEntry, listenForSide } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
@@ -37,7 +38,6 @@ const bring = async <K extends NextPage>(is: K): Promise<void> => {
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
-const Replay = lazy(() => import('./ui/replay'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
@@ -69,6 +69,7 @@ function setUp(is: Product): void {
 // ---------------------------------------------------------------- the page
 
 interface Now {
+  entry?: ReturnType<typeof listenForSide>;
   /** Where they are, as the address says it. */ at: Visit;
   is: Product;
   /** The room that stands. Under the door it is another one than the address says. */ room: Visit;
@@ -126,10 +127,8 @@ const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', valu
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',
-    doorIs = useRef(atDoor),
-    replayIs = useRef(now.room.room === 'replay');
+    doorIs = useRef(atDoor);
   doorIs.current = atDoor;
-  replayIs.current = now.room.room === 'replay';
   // The list of markets says whether this is the practice exchange.
   const known = usePart(plug.markets, (all) => all.length > 0);
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
@@ -187,9 +186,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       for (const stop of stops) stop();
     };
   }, [atDoor, plug]);
+  const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
+  useEffect(() => () => opening.current?.cancel(), []);
   const go = useCallback((at: Visit, step: () => void) => {
     const is = productOf(at),
       door = at.room === 'door';
+    opening.current?.cancel();
+    const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
+    opening.current = entry;
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(door ? 'door' : is).then(
       () => {
@@ -197,14 +201,18 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           change = (): void => {
             step();
             setUp(is);
-            flushSync(() => stand((was) => next(at, was)));
+            flushSync(() => stand((was) => ({ ...next(at, was), ...(entry ? { entry } : {}) })));
           };
         const was = standing?.is,
           way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-        if (!way || !between.current?.go(way, change)) change();
+        // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
+        if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
         // Its files are gone, as after a new version: the page starts again where they were going.
       },
-      (why: unknown) => void stopped(why, step),
+      (why: unknown) => {
+        entry?.cancel();
+        void stopped(why, step);
+      },
     );
   }, []);
   /** Nobody is in, and the room holds only what is somebody's own. Who has one step left, such as opening their wallet, takes that one instead. */
@@ -262,8 +270,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
     const back = (): void => {
       const at = visitAt(location);
-      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current || at.room === 'replay' || replayIs.current)
-        go(at, () => undefined);
+      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current) go(at, () => undefined);
     };
     let wide = innerWidth;
     const resized = (): void => {
@@ -282,10 +289,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   return (
     <>
       <Suspense fallback={null}>
-        {!stands ? null : now.room.room === 'replay' ? (
-          <Replay key={now.n} {...house} small={now.is === 'phone'} />
-        ) : now.is === 'desk' ? (
-          <Desk {...house} version={1} bolder at={now.at} here={moved} />
+        {!stands ? null : now.is === 'desk' ? (
+          <DeskEntry.Provider value={now.entry ?? null}>
+            <Desk {...house} version={1} bolder at={now.at} here={moved} />
+          </DeskEntry.Provider>
         ) : now.is === 'phone' ? (
           <Phone key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (

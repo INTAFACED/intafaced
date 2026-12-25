@@ -1,7 +1,8 @@
 /**
  * A TEST stand-in for the real market the play-money exchange reads (packages/market-reader), so a stack can run on that
  * exchange without reaching anything outside this box. Every price here is made up. It answers what the reader asks: the
- * lists of markets, books, trades, prices and candles. Its prices stand still until a test moves one (`POST /test/set-mark`).
+ * lists of markets, books, trades, prices and candles. Its prices stand still until a test moves one (`POST /test/set-mark`),
+ * and a test can cut the line to it for some seconds (`POST /test/cut-line`).
  */
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -83,6 +84,9 @@ export function testRealMarket({ now = Date.now } = {}) {
   const sockets = new Set();
   let trades = 0;
   let beats = 0;
+  /** Until then nothing comes from there, as when the internet is gone: no answer, no word on an open stream, and no new stream opens. */
+  let cutUntil = 0;
+  const isCut = () => now() < cutUntil;
 
   const ctx = (name) => {
     const price = text(coins.get(name).price);
@@ -144,6 +148,7 @@ export function testRealMarket({ now = Date.now } = {}) {
   };
 
   const fetch = async (_url, { body }) => {
+    if (isCut()) throw new TypeError('fetch failed');
     const answer = answerTo(JSON.parse(body));
     return { ok: answer !== undefined, status: answer === undefined ? 500 : 200, text: async () => JSON.stringify(answer ?? null) };
   };
@@ -151,7 +156,8 @@ export function testRealMarket({ now = Date.now } = {}) {
   const connect = () => {
     const wanted = new Map();
     const socket = { onopen: null, onmessage: null, onclose: null, onerror: null };
-    const say = (channel, data) => setImmediate(() => sockets.has(link) && socket.onmessage?.({ data: JSON.stringify({ channel, data }) }));
+    const say = (channel, data) =>
+      setImmediate(() => !isCut() && sockets.has(link) && socket.onmessage?.({ data: JSON.stringify({ channel, data }) }));
     const tell = ({ type, c, coin, dex }) => {
       if (type === 'l2') say('l2', { s: book(c) });
       else if (type === 'activeAssetCtx') say('activeAssetCtx', { coin, ctx: ctx(coin) });
@@ -159,7 +165,11 @@ export function testRealMarket({ now = Date.now } = {}) {
     };
     const link = { wanted, say, tell };
     sockets.add(link);
-    setImmediate(() => socket.onopen?.());
+    const open = () => {
+      if (isCut()) return void setTimeout(open, 500).unref();
+      if (sockets.has(link)) socket.onopen?.();
+    };
+    setImmediate(open);
     return Object.assign(socket, {
       close: () => sockets.delete(link),
       send(data) {
@@ -203,5 +213,18 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
-  return { reader: { fetch, connect }, setPrice, stop: () => clearInterval(beat) };
+  /** Cuts the line for so many seconds; 0 brings it back. */
+  const cutLine = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds < 0) return false;
+    cutUntil = now() + seconds * 1_000;
+    return true;
+  };
+
+  /** The door for reading a public account there. Nobody has one, so it is never answered; what a person copied before is still known here. */
+  const addresses = {
+    fetch: async () => ({ ok: false, status: 503, text: async () => '' }),
+    connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
+  };
+
+  return { reader: { fetch, connect }, addresses, setPrice, cutLine, stop: () => clearInterval(beat) };
 }

@@ -83,6 +83,7 @@ export interface FlightHttpHeadersEvent extends FlightEventBase {
   readonly status: number;
   readonly ok: boolean;
   readonly contentType?: string | null;
+  readonly headers?: Readonly<Record<string, string>>;
   readonly omitted?: string | null;
 }
 
@@ -97,6 +98,7 @@ export interface FlightHttpBodyEvent extends FlightEventBase {
   readonly walletProjection?: FlightWalletProjection | null;
   readonly omitted?: string | null;
   readonly error?: string | null;
+  readonly errorMessage?: string | null;
 }
 
 export interface FlightHttpErrorEvent extends FlightEventBase {
@@ -149,6 +151,8 @@ export interface FlightUiHoldEvent extends FlightEventBase {
   readonly durationMs: number;
   readonly cancelled: boolean;
   readonly movedPx?: number;
+  readonly peakDx?: number;
+  readonly peakDy?: number;
 }
 
 export interface FlightUiKeyEvent extends FlightEventBase {

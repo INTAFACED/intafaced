@@ -303,6 +303,19 @@ describe('what a finished trade earned', () => {
     const zeroHype = tradeEventOf([{ ...fill('12:30', 'sell', '1', '10'), venueFee: '0', builderFee: '0', feeAsset: 'HYPE' }] as never);
     expect(zeroHype.effect).toBe('10');
   });
+  // Catches: a buy that only opens saying "Unknown" on the desk, so that its line and the sale's don't come to the trade (seen on the beta).
+  it('counts the fee of a fill that opens, so that the lines of a round trip come to its result', () => {
+    const buy = { ...fill('12:30', 'buy', '0.0004', '0'), realisedPnl: null, venueFee: '0.01005', builderFee: '0', feeAsset: 'USDC' };
+    const sale = { ...fill('12:31', 'sell', '0.0004', '0.038'), venueFee: '0.010068', builderFee: '0', feeAsset: 'USDC' };
+    const [opened, closed] = [tradeEventOf([buy] as never), tradeEventOf([sale] as never)];
+    expect(opened).toMatchObject({ amount: null, effect: '-0.01005' });
+    expect(closed).toMatchObject({ amount: '0.038', effect: '0.027932' });
+    // one order that closed and turned: what it closed, less both fees
+    expect(tradeEventOf([sale, buy] as never)).toMatchObject({ amount: null, effect: '0.017882' });
+    // a result nobody can read, a fee in another coin and a coin bought for dollars stay unknown
+    for (const other of [{ realisedPnl: 'x' }, { feeAsset: 'HYPE' }, { symbol: 'HYPE-USDC' }])
+      expect(tradeEventOf([{ ...buy, ...other }] as never)).not.toHaveProperty('effect');
+  });
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
   });

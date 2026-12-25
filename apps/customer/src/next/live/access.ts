@@ -79,6 +79,8 @@ export interface Elsewhere {
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
+  /** Permissions the exchange hasn't answered yet. A form waits only for the ones it needs. */
+  readonly unread: readonly Allow[];
   /** Something about this wallet was never answered yet, so nobody can say that it may trade. */
   readonly unsure: boolean;
   /** Null: not answered yet, or no wallet is here to ask about, so nobody can say that there is none. */
@@ -124,6 +126,7 @@ export function createAccess(person: Person, wallet: Wallet) {
   let held: HeldKey | null = null;
   let current: SessionView | null = null;
   let running: Promise<void> | null = null;
+  let visit = { user: person.userId() };
 
   const status = (): VenueUp | null => {
     const known = up.read();
@@ -191,7 +194,9 @@ export function createAccess(person: Person, wallet: Wallet) {
       if (!answer.ok) return current ? session().live !== null : null;
       current = answer.data.current;
       held ??= heldKey(userId);
-      held = bindLiveKey(userId, current, held) ?? (await joinLiveSession(userId, current, held)) ?? held;
+      const key = bindLiveKey(userId, current, held) ?? (await joinLiveSession(userId, current, held));
+      if (late()) return null;
+      held = key ?? held;
       const here = session().live !== null;
       gave(userId, mine, 'trading', current?.state === 'live' ? { what, until: endOf(current.validUntil), here, uses: 0 } : null);
       others(
@@ -230,14 +235,15 @@ export function createAccess(person: Person, wallet: Wallet) {
     signal?: AbortSignal,
   ): Promise<boolean | null> {
     const turn = (asks[what] += 1);
-    const late = () => turn <= settled[what];
+    const account = of;
+    const late = () => account !== of || turn <= settled[what];
     const yes = await allowed(what, on, userId, mine, late, signal);
     if (!late() && of?.who === whose(userId, mine) && yes !== null) {
       settled[what] = given && yes ? asks[what] : turn;
       of.has[what] = yes;
       of.at[what] = Date.now();
     }
-    if (what === 'trading') heard();
+    if (what === 'trading' && account === of) heard();
     return yes;
   }
   /** Whoever waits to hear whether this tab may trade. */
@@ -274,10 +280,11 @@ export function createAccess(person: Person, wallet: Wallet) {
       what,
       words: what === 'fee' ? feeFirst(status()).words : ALLOW[what],
     }));
+    const unread = ALL.filter((what) => has[what] === null);
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({
       is: 'known',
-      value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given, elsewhere },
+      value: { wallet: mine, missing, unread, unsure: unread.length > 0, given, elsewhere },
       at: Date.now(),
     });
   }
@@ -319,15 +326,34 @@ export function createAccess(person: Person, wallet: Wallet) {
     return venueApi(person.api()).status(signal);
   }
 
-  /** One look at a time; whoever asks meanwhile waits for that one. `signal`: its time came by itself (`inCompany`). */
+  /** Even a return to the same wallet starts with no answers from the previous sign-in. */
+  function syncPerson() {
+    const user = person.userId();
+    if (user === visit.user) return;
+    visit = { user };
+    running = null;
+    of = null;
+    held = null;
+    current = null;
+    up.set({ is: 'loading' });
+    now.set({ is: 'loading' });
+    heard();
+  }
+
+  /** One look at a time per sign-in; whoever asks meanwhile waits for that one. */
   function look(signal?: AbortSignal): Promise<void> {
-    return (running ??= read(signal).finally(() => {
+    syncPerson();
+    const started = visit;
+    if (started.user === null) return Promise.resolve();
+    return (running ??= read(started, signal).finally(() => {
+      if (visit !== started) return;
       running = null;
       heard();
     }));
   }
-  async function read(signal?: AbortSignal): Promise<void> {
+  async function read(started: typeof visit, signal?: AbortSignal): Promise<void> {
     const answer = await readStatus(signal);
+    if (visit !== started || person.userId() !== started.user) return;
     if (answer.ok && answer.data.enabled && answer.data.available) up.set({ is: 'known', value: answer.data, at: Date.now() });
     else if (!answer.ok && status()) {
       // one unanswered question takes nothing back: what was allowed stays allowed until the exchange says otherwise
@@ -348,7 +374,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (!mine || !userId)
       return now.set({
         is: 'known',
-        value: { wallet: wallet.address(), missing: [], unsure: true, given: null, elsewhere: null },
+        value: { wallet: wallet.address(), missing: [], unread: ALL, unsure: true, given: null, elsewhere: null },
         at: Date.now(),
       });
     const who = whose(userId, mine);
@@ -361,7 +387,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const { has, at } = of;
     const due = ALL.filter((what) => what === 'trading' || !has[what] || Date.now() - at[what] > ALLOWED_MS);
     await Promise.all(due.map((what) => learn(what, on, userId, mine, false, signal)));
-    if (owner() === mine) tell(userId, mine);
+    if (visit === started && owner() === mine) tell(userId, mine);
   }
 
   const asking = new Map<Offered, Promise<Refused | null>>();
@@ -527,7 +553,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       let stopStatus: (() => void) | null = null;
       let watchedStatus: Store<Reading<{ value: VenueStatus }>> | null = null;
       const syncStatus = () => {
-        const target = person.status?.() ?? null;
+        const target = person.userId() === null ? null : (person.status?.() ?? null);
         if (target === watchedStatus) return;
         stopStatus?.();
         watchedStatus = target;
@@ -536,7 +562,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       const schedule = () => {
         clearTimeout(next);
         next = undefined;
-        if (hidden()) return;
+        if (hidden() || person.userId() === null) return;
         next = setTimeout(again, untilBeat(LOOK_MS));
       };
       const again = () => {
@@ -554,17 +580,14 @@ export function createAccess(person: Person, wallet: Wallet) {
         schedule();
         void look();
       };
+      const onPerson = () => {
+        syncPerson();
+        syncStatus();
+        onVisibility();
+      };
       page?.addEventListener('visibilitychange', onVisibility);
-      syncStatus();
-      schedule();
-      const stops = [
-        person.watch(() => {
-          syncStatus();
-          void look();
-        }),
-        wallet.watch(() => void look()),
-      ];
-      if (!hidden()) void look();
+      const stops = [person.watch(onPerson), wallet.watch(() => void look())];
+      onPerson();
       return () => {
         clearTimeout(next);
         page?.removeEventListener('visibilitychange', onVisibility);

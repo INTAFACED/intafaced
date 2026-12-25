@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ensureHooksPath, parseRustToolchain, pinnedRustToolchainInstalled, pnpmInstallArgs } from './setup-worktree.mjs';
+import {
+  ensureGitWorktreePerf,
+  ensureHooksPath,
+  parseRustToolchain,
+  pinnedRustToolchainInstalled,
+  pnpmInstallArgs,
+  pnpmInstallEnv,
+} from './setup-worktree.mjs';
 
 test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
   assert.deepEqual(pnpmInstallArgs({}), [
@@ -22,6 +29,32 @@ test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
     '--child-concurrency=4',
     '--network-concurrency=4',
   ]);
+});
+
+test('pnpmInstallEnv sets CI=1 and bounds PNPM_MAX_WORKERS unless explicitly overridden', () => {
+  assert.deepEqual(pnpmInstallEnv({ PATH: '/usr/bin' }), {
+    PATH: '/usr/bin',
+    CI: '1',
+    PNPM_MAX_WORKERS: '2',
+  });
+  assert.deepEqual(pnpmInstallEnv({ INTAFACED_LOCAL_JOBS: '4' }), {
+    INTAFACED_LOCAL_JOBS: '4',
+    CI: '1',
+    PNPM_MAX_WORKERS: '4',
+  });
+  assert.deepEqual(pnpmInstallEnv({ PNPM_MAX_WORKERS: '3' }), {
+    CI: '1',
+    PNPM_MAX_WORKERS: '3',
+  });
+  assert.deepEqual(pnpmInstallEnv({ INTAFACED_LOCAL_JOBS: '4', PNPM_MAX_WORKERS: '3' }), {
+    INTAFACED_LOCAL_JOBS: '4',
+    CI: '1',
+    PNPM_MAX_WORKERS: '3',
+  });
+  assert.deepEqual(pnpmInstallEnv({ PNPM_MAX_WORKERS: '' }), {
+    CI: '1',
+    PNPM_MAX_WORKERS: '2',
+  });
 });
 
 test('parseRustToolchain reads pinned channel and components while ignoring comments', () => {
@@ -80,4 +113,36 @@ test('ensureHooksPath skips writing git config when core.hooksPath is already .g
     ['git', ['config', '--get', 'core.hooksPath']],
     ['git', ['config', 'core.hooksPath', '.githooks']],
   ]);
+});
+
+test('ensureGitWorktreePerf sets worktree and search defaults only when unset', () => {
+  const read = (key) => ['git', ['config', '--get', key]];
+  const write = (key, value) => ['git', ['config', key, value]];
+  const cache = 'core.untrackedCache';
+  const files = 'feature.manyFiles';
+  const threads = 'grep.threads';
+  const reads = [read(cache), read(files), read(threads)];
+  function check(current, applied, expected) {
+    const calls = [];
+    const changed = ensureGitWorktreePerf('/tmp/wt', (cmd, args) => {
+      calls.push([cmd, args]);
+      if (current === null) return { status: 128, stdout: '' };
+      if (args[1] !== '--get') return { status: 0 };
+      const value = current[args[2]];
+      return { status: value === undefined ? 1 : 0, stdout: value === undefined ? '' : `${value}\n` };
+    });
+    assert.deepEqual(changed, applied);
+    assert.deepEqual(calls, expected);
+  }
+
+  check(
+    {},
+    [cache, files, threads],
+    [read(cache), write(cache, 'true'), read(files), write(files, 'true'), read(threads), write(threads, '1')],
+  );
+  check({ [cache]: 'true', [files]: 'true', [threads]: '1' }, [], reads);
+  check({ [cache]: 'false', [files]: 'false', [threads]: '0' }, [], reads);
+  check({ [cache]: 'false', [threads]: '4' }, [files], [read(cache), read(files), write(files, 'true'), read(threads)]);
+  check({ [cache]: 'true', [files]: 'true' }, [threads], [...reads, write(threads, '1')]);
+  check(null, [], [read(cache)]);
 });

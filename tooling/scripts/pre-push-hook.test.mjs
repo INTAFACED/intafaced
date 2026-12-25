@@ -287,3 +287,103 @@ test('an orphan proto/* trial with a credential-shaped literal is refused by the
     p.done();
   }
 });
+
+test('a push touching no workflow file skips spawning workflow-writes.mjs', () => {
+  const p = plant({
+    prettier: 'exit 0',
+    base: { 'tooling/ci/workflow-writes.mjs': "console.error('workflow-writes ran unexpectedly');\nprocess.exit(1);\n" },
+  });
+  try {
+    const r = p.push();
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /workflow-writes ran unexpectedly/);
+  } finally {
+    p.done();
+  }
+});
+
+test('renaming a file into .github/workflows/ still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow =
+    'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0', base: { 'draft-workflow.yml': badWorkflow } });
+  try {
+    mkdirSync(join(p.work, '.github', 'workflows'), { recursive: true });
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    git(p.work, 'mv', 'draft-workflow.yml', '.github/workflows/renamed.yml');
+    git(p.work, 'commit', '-q', '-m', 'rename into workflows');
+    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});
+
+test('an orphan push with no merge-base against origin/main still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow = 'on: push\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0' });
+  try {
+    git(p.work, 'checkout', '-q', '--orphan', 'orphan-wf');
+    git(p.work, 'rm', '-rq', '--cached', '.');
+    mkdirSync(join(p.work, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(p.work, '.github', 'workflows', 'bad.yml'), badWorkflow);
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    git(p.work, 'add', '.github/workflows/bad.yml', 'tooling/ci/workflow-writes.mjs');
+    git(p.work, 'commit', '-q', '-m', 'orphan bad workflow');
+    const r = p.push('orphan-wf', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: git C-quoting paths containing quotes/backslashes (even with core.quotePath=false) bypassing workflow-writes detection.
+test('a workflow filename containing a double-quote still invokes workflow-writes.mjs and refuses checks: write', () => {
+  const badWorkflow =
+    'on: pull_request\npermissions:\n  checks: write\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n';
+  const p = plant({ prettier: 'exit 0', change: { '.github/workflows/a"b.yml': badWorkflow } });
+  try {
+    mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+    copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+    const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /workflows may not write commit statuses or checks/);
+    assert.match(r.out, /- workflow writes/);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: silent failure of git diff enumeration letting a push past secret-scan/workflow-writes.
+test('a git diff enumeration error fails closed and refuses the push', () => {
+  const p = plant({ prettier: 'exit 0' });
+  const shimDir = mkdtempSync(join(tmpdir(), 'pre-push-git-shim-'));
+  try {
+    const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    const shimGit = join(shimDir, 'git');
+    writeFileSync(
+      shimGit,
+      `#!/bin/sh\nif [ "$1" = "diff" ]; then echo "simulated diff failure" >&2; exit 128; fi\nexec "${realGit}" "$@"\n`,
+    );
+    chmodSync(shimGit, 0o755);
+    const sha = git(p.work, 'rev-parse', 'HEAD').trim();
+    const r = spawnSync('/bin/sh', [join(p.work, '.githooks', 'pre-push'), 'origin', 'https://example.invalid/repo.git'], {
+      cwd: p.work,
+      input: `refs/heads/feat ${sha} refs/heads/feat 0000000000000000000000000000000000000000\n`,
+      encoding: 'utf8',
+      env: { ...BUILDER, PATH: `${shimDir}:${BUILDER.PATH ?? ''}` },
+    });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.equal(r.status, 1, out);
+    assert.match(out, /failed to enumerate changed files/);
+    assert.match(out, /- file enumeration/);
+  } finally {
+    rmSync(shimDir, { recursive: true, force: true });
+    p.done();
+  }
+});

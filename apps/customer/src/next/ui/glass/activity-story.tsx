@@ -6,7 +6,7 @@ import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from 
 import type { Line } from '../../plug/money.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
-import { Did, summed } from '../columns/state.tsx';
+import { Did, summed, useMove, Why } from '../columns/state.tsx';
 import {
   Face,
   Sign,
@@ -197,11 +197,12 @@ function Steps({
   /** It goes on: the last figure is one more part of it, not the sum. */ open?: boolean;
 }): JSX.Element {
   const plug = usePlug(),
-    deal = useKnown(plug.deal?.(market, id ?? null)),
+    live = plug.deal?.(market, id ?? null),
+    deal = useKnown(live),
     own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
     // The all-activity read carries the funding between orders. A funding-only page ends after 100 payments.
     activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
-    complete = activity && !activity.more && !activity.gaps.length,
+    complete = activity && !activity.more && !activity.gaps.length && !activity.coming,
     all = activity?.lines ?? [],
     funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
   // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
@@ -255,6 +256,7 @@ function Steps({
     before = shown.filter((l) => !l.end);
   return (
     <div className="s-steps">
+      {live && !deal ? <Why what="The orders" of={[live]} /> : null}
       {before.slice(0, between.length ? 3 : undefined).map(line)}
       {between.length ? (
         <Fact
@@ -404,7 +406,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     m = useMarket(l.market),
     trades = useKnown(everyTrade(plug)) ?? [],
     positions = useKnown(plug.positions) ?? [],
-    moves = useKnown(plug.money?.moves) ?? [];
+    { move } = useMove(l.move);
   const inside = (): JSX.Element => {
     if (of.length > 1)
       return (
@@ -443,7 +445,6 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
     if (t) return <OfTrade t={t}>{order}</OfTrade>;
     const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;
     if (p) return <OfOpen p={p}>{order}</OfOpen>;
-    const move = l.move ? moves.find((x) => x.id === l.move) : undefined;
     return (
       <div className="s-steps">
         {move ? (

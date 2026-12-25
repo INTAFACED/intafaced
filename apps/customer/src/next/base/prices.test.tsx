@@ -4,7 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import type { Account, Known, Live, Plug, Who } from '../plug.ts';
-import { usePrices, useUnsure } from './prices.ts';
+import { READY, usePrices, useUnsure } from './prices.ts';
+import { useLive } from './use-live.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -63,5 +64,17 @@ it('lets trading-only surfaces omit holdings without waiting on wallet/bank read
   };
   act(() => root.render(<DeskHead />));
   expect(box.textContent).toBe('Live');
+  act(() => root.unmount());
+});
+
+// Catches: omitted-holdings READY stand-in returning a fresh Known object on every .read(), breaking Live's referential stability contract and useSyncExternalStore.
+it('keeps the READY stand-in snapshot referentially stable across reads and useLive', () => {
+  expect(Object.is(READY.read(), READY.read())).toBe(true);
+  expect(READY.read()).toEqual({ is: 'known', value: [], at: 0 });
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const Probe = () => <>{useLive(READY).is}</>;
+  act(() => root.render(<Probe />));
+  expect(box.textContent).toBe('known');
   act(() => root.unmount());
 });

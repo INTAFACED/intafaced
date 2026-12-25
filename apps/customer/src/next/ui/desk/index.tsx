@@ -25,10 +25,13 @@ import {
 import type { Draft, Known, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
+  base,
   Buffered,
   called,
   cash,
   Cash,
+  clock,
+  DeskEvents,
   Engine,
   Icon,
   inTrading,
@@ -63,16 +66,19 @@ import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { ticketDraft } from './waits/typed';
+import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './commands.css';
 import './after/after.css';
 import './look/finish.css';
+import { missingSays } from '../../base/aside';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands, type Held } from './parts';
+import { cap, keys } from '../../base/keys';
 
 function Settings() {
   const { settings, setSettings, popup } = useShell();
@@ -90,7 +96,7 @@ function Settings() {
       </div>
       <TicketOptions />
       <div className="facts">
-        <Pair name="Search and trade">⌘ K</Pair>
+        <Pair name="Search and trade">{keys('mod K')}</Pair>
         <Pair name="Switch market">↑ ↓</Pair>
         <Pair name="Review a close">Hold F</Pair>
         <Pair name="Set a limit">Click a price</Pair>
@@ -143,6 +149,7 @@ function AccountBox() {
             <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
             <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
             {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
+            {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
           </>
         )}
       </Buffered>
@@ -269,7 +276,7 @@ function Top() {
       <button className="search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
         <span>Search</span>
-        <kbd>⌘</kbd>
+        <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>
       <div className="status">
@@ -333,14 +340,14 @@ function Footer() {
           <span className="warn">Finding out what happened to {waits.length} orders.</span>
         ) : (
           waits.map((h) => (
-            <span className="warn" key={h.market}>
-              {dollars(h.words)}
+            <span className="warn" key={h.market} title={dollars(h.words)}>
+              {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
             </span>
           ))
         ))}
       <i className="grow" />
       <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
-      <button onClick={() => popup('search')}>⌘ K Search</button>
+      <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
       <DeskKeys />
       <button aria-label="Desk keys" onClick={() => popup('keyGuide')}>
         ?
@@ -473,15 +480,6 @@ function WorkspaceApp({
   useEffect(() => {
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
-  // "Can I walk away?" needs more reads than any other answer here: they begin once the desk stands, so it is there when somebody asks.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    const begins = setTimeout(() => (stop = p.leaving?.watch(() => undefined)), 1500);
-    return () => {
-      clearTimeout(begins);
-      stop?.();
-    };
-  }, [p]);
   const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
     [command, seed] = useState('');
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.
@@ -564,10 +562,11 @@ function WorkspaceApp({
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
+  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking }), [limit, accepted, instruction, asking]);
   const shell = useMemo(
     () => ({
       ...place,
-      asking,
+      asking: null,
       connected,
       tell,
       go,
@@ -578,9 +577,9 @@ function WorkspaceApp({
       layout: () => {},
       settings,
       setSettings,
-      limit,
-      accepted,
-      instruction,
+      limit: null,
+      accepted: null,
+      instruction: null,
       prepare,
       at: (price: string, market: string, side?: 'long' | 'short') => {
         if (p.mode === 'watching') {
@@ -592,8 +591,8 @@ function WorkspaceApp({
         limitTo({ market, price, side });
       },
     }),
-    // The mode is read when a price is pressed.
-    [p, tell, connected, place, go, signOut, popup, review, settings, setSettings, limit, accepted, instruction, prepare, asking],
+    // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
+    [p, tell, connected, place, go, signOut, popup, review, settings, setSettings, prepare],
   );
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -677,83 +676,85 @@ function WorkspaceApp({
   }, [go, p, place, modal, popup]);
   return (
     <Shell.Provider value={shell}>
-      <Bench bolder={!!bolder}>
-        <Bolder on={!!bolder} />
-        <div
-          className="summit"
-          data-finish={finish.read()}
-          style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
-        >
-          <div className="workArea" inert={!!modal} aria-hidden={modal ? true : undefined}>
-            <Pulse />
-            <ActivityNotice />
-            <Top />
-            <TicketLink>
-              <WithHands>
-                <MovingStop>
-                  <Desk />
-                  <Rooms />
-                </MovingStop>
-              </WithHands>
-            </TicketLink>
-            <Footer />
-          </div>
-          {notice.words && (
-            <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
-              <span>{dollars(notice.words)}</span>
-              <Tool name="close" label="Dismiss notification" click={() => tell('')} />
+      <DeskEvents.Provider value={deskEvents}>
+        <Bench bolder={!!bolder}>
+          <Bolder on={!!bolder} />
+          <div
+            className="summit"
+            data-finish={finish.read()}
+            style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
+          >
+            <div className="workArea" inert={!!modal} aria-hidden={modal ? true : undefined}>
+              <Pulse />
+              <ActivityNotice />
+              <Top />
+              <TicketLink>
+                <WithHands>
+                  <MovingStop>
+                    <Desk />
+                    <Rooms />
+                  </MovingStop>
+                </WithHands>
+              </TicketLink>
+              <Footer />
             </div>
-          )}
-          {modal === 'signIn' && (
-            <Card title="Sign in">
-              <p>Sign in from the app. You can keep looking around here.</p>
-              <button className="primary" onClick={() => popup(null)}>
-                Back to the desk
-              </button>
-            </Card>
-          )}
-          {modal === 'search' && <Commands initial={command} {...reader} />}
-          {modal === 'settings' && <Settings />}
-          {modal === 'lists' && p.daily && <Lists daily={p.daily} />}
-          {modal === 'keys' && <Keys />}
-          {modal === 'keyGuide' && <KeyGuide />}
-          {modal === 'account' && <AccountBox />}
-          {modal === 'watch' && (
-            <Card title="Markets">
-              <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>
-                <Watch />
+            {notice.words && (
+              <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
+                <span>{dollars(notice.words)}</span>
+                <Tool name="close" label="Dismiss notification" click={() => tell('')} />
               </div>
-            </Card>
-          )}
-          {modal === 'risk' && <Risk />}
-          {modal === 'flow' && <FlowBox />}
-          {modal &&
-            typeof modal === 'object' &&
-            (p.mode === 'watching' ? (
-              <AccountBox />
-            ) : 'share' in modal ? (
-              <Share row={modal.share} />
-            ) : 'trade' in modal ? (
-              <SharedTrade raw={modal.trade} />
-            ) : 'edit' in modal ? (
-              <Edit item={modal.edit} />
-            ) : 'receipt' in modal ? (
-              <PastReceipt kept={modal.receipt} close={() => show(null)} />
-            ) : (
-              <Review
-                key={modal.draft.do}
-                hold={modal.hold}
-                accepted={(draft) => {
-                  setAccepted(draft);
-                  limitTo(null);
-                  instruct(null);
-                }}
-                draft={modal.draft}
-                close={() => show(null)}
-              />
-            ))}
-        </div>
-      </Bench>
+            )}
+            {modal === 'signIn' && (
+              <Card title="Sign in">
+                <p>Sign in from the app. You can keep looking around here.</p>
+                <button className="primary" onClick={() => popup(null)}>
+                  Back to the desk
+                </button>
+              </Card>
+            )}
+            {modal === 'search' && <Commands initial={command} {...reader} />}
+            {modal === 'settings' && <Settings />}
+            {modal === 'lists' && p.daily && <Lists daily={p.daily} />}
+            {modal === 'keys' && <Keys />}
+            {modal === 'keyGuide' && <KeyGuide />}
+            {modal === 'account' && <AccountBox />}
+            {modal === 'watch' && (
+              <Card title="Markets">
+                <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>
+                  <Watch />
+                </div>
+              </Card>
+            )}
+            {modal === 'risk' && <Risk />}
+            {modal === 'flow' && <FlowBox />}
+            {modal &&
+              typeof modal === 'object' &&
+              (p.mode === 'watching' ? (
+                <AccountBox />
+              ) : 'share' in modal ? (
+                <Share row={modal.share} />
+              ) : 'trade' in modal ? (
+                <SharedTrade raw={modal.trade} />
+              ) : 'edit' in modal ? (
+                <Edit item={modal.edit} />
+              ) : 'receipt' in modal ? (
+                <PastReceipt kept={modal.receipt} close={() => show(null)} />
+              ) : (
+                <Review
+                  key={modal.draft.do}
+                  hold={modal.hold}
+                  accepted={(draft) => {
+                    setAccepted(draft);
+                    limitTo(null);
+                    instruct(null);
+                  }}
+                  draft={modal.draft}
+                  close={() => show(null)}
+                />
+              ))}
+          </div>
+        </Bench>
+      </DeskEvents.Provider>
     </Shell.Provider>
   );
 }
@@ -769,6 +770,7 @@ function AccountScope({
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
 export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+  useWake();
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);
