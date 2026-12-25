@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Dec, Known, Live, Plug } from '../../plug.ts';
+import type { Dec, Known, Live, Plug, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { ActivityRoom } from './rooms.tsx';
@@ -38,7 +38,7 @@ const lines = [
 ];
 type Days = ReturnType<typeof cell<readonly Day[]>>;
 /** `asked`: how far back the days were asked for. */
-let days: Days, ever: Days, asked: Set<string>, root: Root, box: HTMLElement;
+let days: Days, ever: Days, ended: ReturnType<typeof cell<readonly Trade[]>>, asked: Set<string>, root: Root, box: HTMLElement;
 /** What stands beside the name of each day, from the newest on. */
 const sums = (): (string | null)[] => [...box.querySelectorAll('.dayof .ttl')].map((t) => t.querySelector('span')?.textContent ?? null),
   pick = (name: string): void =>
@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: noon(0) });
   days = cell<readonly Day[]>();
   ever = cell<readonly Day[]>();
+  ended = cell<readonly Trade[]>([]);
   asked = new Set();
   const all = new Map<string, ReturnType<Money['activity']>>(),
     activity = ({ what = 'all' }: ActivityAsk = {}): ReturnType<Money['activity']> => {
@@ -57,7 +58,7 @@ beforeEach(() => {
       return is;
     },
     past: Money['days'] = (range) => (asked.add(range), range === 'ALL' ? ever : days),
-    plug = partial<Plug>({ trades: cell([]), markets: cell([]), money: partial<Money>({ activity, days: past }) });
+    plug = partial<Plug>({ trades: ended, markets: cell([]), money: partial<Money>({ activity, days: past }) });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
   act(() =>
@@ -100,4 +101,18 @@ test('the whole past is read only when a day stands there that the month doesn�
   act(() => days.set([day(61, '0'), day(60, '11.095678901234567891'), day(1, '-541.66'), day(0, '0')]));
   expect(sums()).toEqual(['−$541.66', '+$11.10']);
   expect(asked).toEqual(new Set(['1M']));
+});
+
+// Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
+test('a sum that came from closed parts says that no trade ended in full', () => {
+  const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
+  act(() => days.set([closed('-210294.25')]));
+  expect(box.textContent).toContain('No trade has ended in full yetall fees inside');
+  expect(box.textContent).not.toContain('0 won');
+  act(() => days.set([closed('0')]));
+  expect(box.textContent).toContain('No trade has ended yet');
+  // the month says nothing about a trade that ended before it
+  act(() => ended.set([partial<Trade>({ id: 'TEST', closedAt: noon(60), result: '5' })]));
+  expect(box.textContent).toContain('No trade ended in 30 days');
+  expect(box.textContent).not.toContain('yet');
 });

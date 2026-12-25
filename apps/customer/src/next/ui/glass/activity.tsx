@@ -109,7 +109,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     <RoomIs.Provider value={room}>
       <ColIs.Provider value={HOME}>
         <div className={`activity${fresh ? ' fresh' : ''}`} ref={box}>
-          <Lead sums={sums} days={shown} trades={s.trades} name={name} />
+          <Lead sums={sums} days={shown} trades={s.trades} name={name} left={left} />
           <Days
             s={s}
             why={days ? null : <Why what="Your days" of={[plug.money?.days?.('ALL')]} />}

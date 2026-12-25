@@ -3,9 +3,10 @@ import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
 import { add } from '../../base/dec.ts';
+import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day, Sums } from '../../plug/money.ts';
 import { booked, sumDigits } from '../columns/cents.ts';
-import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';
@@ -149,8 +150,8 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
 }
 /** So many days with something booked make a line. Fewer are a corner that says nothing. */
 const LINE = 4;
-/** Before there is a line, the trades stand here that ended so far, the largest of them in the order they ended. `day`: all of them ended on it. */
-function Outcomes({ of, day: on }: { of: readonly Trade[]; day: number | null }): JSX.Element {
+/** Before there is a line, the trades stand here that ended so far, the largest of them in the order they ended. `day`: all of them ended on it. `none`: said where none did. */
+function Outcomes({ of, day: on, none }: { of: readonly Trade[]; day: number | null; none: string }): JSX.Element {
   const plug = usePlug(),
     { put } = useRoom(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
@@ -197,7 +198,7 @@ function Outcomes({ of, day: on }: { of: readonly Trade[]; day: number | null })
           </span>
         </button>
       ) : null}
-      {of.length ? null : <p className="words">No trade has ended yet.</p>}
+      {of.length ? null : <p className="words">{none}</p>}
     </div>
   );
 }
@@ -206,11 +207,13 @@ export function Lead({
   days,
   trades,
   name,
+  left,
 }: {
   sums: Sums | null;
   days: readonly Day[];
   trades: ReadonlyMap<string, readonly Trade[]>;
   name: string;
+  left: LeftOut;
 }): JSX.Element {
   const plug = usePlug(),
     gap = useGap(everyTrade(plug), plug.money?.days?.('ALL')),
@@ -218,6 +221,8 @@ export function Lead({
     lost = days.reduce((n, d) => n + d.lost, 0),
     busy = days.filter((d) => Number(d.booked)).length,
     ended = useMemo(() => [...trades.values()].flat(), [trades]),
+    never = useKnown(everyTrade(plug))?.length === 0,
+    parts = !!sums && closedParts(sums),
     [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
     digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -239,11 +244,15 @@ export function Lead({
       {busy >= LINE || !days.length ? (
         <Course days={days} trades={trades} />
       ) : (
-        <Outcomes of={ended} day={days.length === 1 ? days[0]!.at : null} />
+        <Outcomes
+          of={ended}
+          day={days.length === 1 ? days[0]!.at : null}
+          none={`${noneEnded({ parts, untold: !!left.length, when: never ? 'yet' : 'in these weeks' })}.`}
+        />
       )}
       <div className="a-facts">
         {fact(
-          sums?.sold ? 'Closed and sold' : 'Trades closed',
+          sums?.sold ? 'Closed and sold' : parts && !won && !lost && !left.length ? 'Parts closed' : 'Trades closed',
           <span className={tone(sums?.closed)}>{booked(sums?.closed, true, digits)}</span>,
         )}
         {fact('Funding', <span className={tone(sums?.funding)}>{booked(sums?.funding, true, digits)}</span>)}
