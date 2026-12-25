@@ -23,7 +23,7 @@ vi.mock('../columns/times.tsx', () => ({
     close() {}
   },
 }));
-vi.mock('./pool.tsx', () => ({ Pool: () => null }));
+vi.mock('./pool.tsx', async (load) => ({ ...(await load<typeof import('./pool.tsx')>()), Pool: () => null }));
 vi.mock('./pin.tsx', () => ({ Pin: () => null }));
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
 vi.mock('./dock.tsx', () => ({
