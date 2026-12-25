@@ -1,0 +1,233 @@
+/** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
+import { afterEach, expect, it, vi } from 'vitest';
+import type { Account, Draft, Exit, Live, Market, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import { Command } from './command.ts';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+const ETH = partial<Market>({
+  id: 'ETH-PERP',
+  base: 'ETH',
+  quote: 'USDC',
+  name: 'Ethereum',
+  kind: 'perp',
+  group: 'crypto',
+  open: true,
+  sizeStep: '0.01',
+  priceStep: () => '0.1',
+});
+const ethPos = partial<Position>({
+  market: 'ETH-PERP',
+  side: 'long',
+  leverage: '2',
+  value: '1500',
+  profit: '10',
+  size: '1',
+  entry: '1500',
+  mark: '1500',
+  stop: partial<Exit>({ orderId: 's1', trigger: '1400', result: null, open: null }),
+  target: partial<Exit>({ orderId: 't1', trigger: '1700', result: null, open: null }),
+  guardsRead: 'known',
+});
+
+const basePlug = (more: Partial<Plug> = {}): Plug =>
+  partial<Plug>({
+    mode: 'test',
+    markets: live([ETH]),
+    positions: live([ethPos]),
+    orders: live([]),
+    dangers: live([]),
+    watchlist: { ...live([]), set: () => undefined },
+    quotes: live({}),
+    account: live(partial<Account>({})),
+    who: live({ as: 'person', name: null, blocked: null }),
+    quote: () => live(partial<Quote>({ mark: '1500' })),
+    book: () => live({ bids: [], asks: [] }),
+    say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    ...more,
+  });
+
+afterEach(() => vi.unstubAllGlobals());
+
+// Catches: "take profit off eth", "stop out eth" and "alert close eth" leaking into "Close half" or other market orders
+// because NOW overrode WAITS and ALSO.half included "take profit".
+it('never offers a close or market order under stop, target or alert phrases even when "off", "out" or "close" appears', () => {
+  const box = new Command(
+    basePlug({
+      say: () => ({
+        draft: null,
+        parts: [{ text: 'eth', means: 'ETH' }],
+        problems: [{ field: 'price', words: 'Missing price.', weight: 'stops' }],
+        next: [],
+      }),
+    }),
+    { here: () => 'ETH-PERP', open: () => undefined },
+  );
+  box.open();
+  for (const line of ['take profit off eth', 'take stop off eth', 'stop out eth', 'stop off eth', 'alert close eth', 'alarm out eth']) {
+    box.type(line);
+    const rows = box.read().rows;
+    const marketOrders = rows.filter(
+      (r) => r.do?.to === 'review' && (r.do.draft.do === 'close' || r.do.draft.do === 'flip' || r.do.draft.do === 'open'),
+    );
+    expect([line, marketOrders.map((r) => r.title)]).toEqual([line, []]);
+    expect([line, rows.map((r) => r.title).filter((t) => /close|sell|buy|turn|add/i.test(t))]).toEqual([line, []]);
+  }
+  // Plain close-half and explicit stop/target removal still work.
+  box.type('close half eth');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
+  box.type('eth half off');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
+  box.type('remove target eth');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
+  box.type('cancel stop eth');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop away');
+});
+
+// Catches: negated lines ("don't close eth", "never flip eth", "don't close everything") offering an executable order action
+// or letting `elsewhere` splice out the parser's refusal row.
+it('refuses negated commands without offering trade actions or splicing away the refusal row', () => {
+  const refusal: Said = {
+    draft: null,
+    parts: [{ text: 'not', means: 'not' }],
+    problems: [{ field: 'account', words: 'Nothing is sent when you say not to.', weight: 'stops' }],
+    next: [],
+  };
+  const box = new Command(basePlug({ say: () => refusal }), { here: () => 'ETH-PERP', open: () => undefined });
+  box.open();
+  for (const line of ["don't close eth", 'do not sell eth', 'never flip eth', "don't close everything", "don't cancel all orders"]) {
+    box.type(line);
+    const rows = box.read().rows;
+    expect([line, rows[0]?.id, rows[0]?.off]).toEqual([line, 'line', 'Nothing is sent when you say not to.']);
+    const runnableReviews = rows.filter((r) => !r.off && (r.do?.to === 'review' || r.acts?.some((a) => !a.off && a.do.to === 'review')));
+    expect([line, runnableReviews.map((r) => r.id)]).toEqual([line, []]);
+  }
+});
+
+// Catches: uncaught throws from find() / again() inside Command.refresh(), Command.tick() and Command.repeat(),
+// which previously crashed subscribers and left stale trade rows executable on Enter.
+it('clears stale rows and refuses cleanly when find() or again() throws during refresh(), tick() or repeat()', () => {
+  const reported = vi.fn();
+  vi.stubGlobal('reportError', reported);
+  const posListeners = new Set<() => void>(),
+    quoteListeners = new Set<() => void>(),
+    closeHalf: Draft = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
+    review = vi.fn();
+  let breakSay = false,
+    breakQuote = false;
+
+  const plug = basePlug({
+    positions: {
+      read: () => ({ is: 'known', value: [], at: 0 }),
+      watch: (f) => {
+        posListeners.add(f);
+        return () => void posListeners.delete(f);
+      },
+    },
+    quote: () => ({
+      read: () => {
+        if (breakQuote) throw new Error('quote boom');
+        return { is: 'known', value: partial<Quote>({ mark: '1500' }), at: 0 };
+      },
+      watch: (f) => {
+        quoteListeners.add(f);
+        return () => void quoteListeners.delete(f);
+      },
+    }),
+    say: (line) => {
+      if (breakSay) throw new Error('say boom');
+      return { draft: line === 'close half' ? closeHalf : null, parts: [], problems: [], next: [] };
+    },
+  });
+
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined, review });
+  box.open();
+  box.type('close half');
+  expect(box.read().rows[0]).toMatchObject({ id: 'line', title: 'Close half of ETH' });
+
+  // 1. Live store notification triggers refresh() while find() throws: stale rows are cleared, no uncaught error.
+  breakSay = true;
+  for (const f of posListeners) f();
+  expect(box.read()).toMatchObject({ rows: [], at: -1, hint: 'This line can’t be read here.' });
+  expect(reported).toHaveBeenCalledTimes(1);
+
+  // 2. User presses Enter right as find() starts throwing: run() calls refresh(), clears stale row, and never reviews it.
+  breakSay = false;
+  box.type('close half ');
+  box.type('close half');
+  const stale = box.read().rows[0]!;
+  expect(stale).toMatchObject({ id: 'line', title: 'Close half of ETH' });
+  breakSay = true;
+  box.run(stale);
+  expect(review).not.toHaveBeenCalled();
+  expect(box.read()).toMatchObject({ rows: [], at: -1, hint: 'It isn’t there any more.' });
+  expect(reported).toHaveBeenCalledTimes(2);
+
+  // 3. Repeat (⌘.) catches throws from lastRow() cleanly.
+  breakSay = false;
+  box.type('close half ');
+  box.type('close half');
+  box.run(box.read().rows[0]!);
+  expect(review).toHaveBeenCalledTimes(1);
+  box.open();
+  breakSay = true;
+  box.repeat();
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(box.read().hint).toBe('The last thing can’t be done again now.');
+  expect(reported).toHaveBeenCalledTimes(3);
+
+  // 4. Quote update triggers tick() while again() throws: row is marked gone without throwing uncaught.
+  breakSay = false;
+  box.type('eth at 1600');
+  expect(box.read().rows[0]).toMatchObject({ id: 'answer', of: ['ETH-PERP'] });
+  breakQuote = true;
+  for (const f of quoteListeners) f();
+  expect(box.read().rows[0]).toMatchObject({ id: 'answer', gone: true });
+  expect(reported).toHaveBeenCalledTimes(4);
+});
+
+// Catches: Command.list() leaving step === 'ask' after typing into a host that doesn't render ask sheets,
+// permanently deadlocking subsequent run() calls, while still keeping an in-flight sending review intact on reopen.
+it('resets step to list when typing out of an ask sheet without clobbering an in-flight sending review', async () => {
+  const closeHalf: Draft = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
+    review = vi.fn();
+  const plug = basePlug({
+    say: (line) => ({ draft: line === 'close half' ? closeHalf : null, parts: [], problems: [], next: [] }),
+  });
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined, review });
+  box.open();
+  box.type('see any account');
+  box.run(box.read().rows[0]!);
+  expect(box.read().step).toBe('ask');
+  expect(box.read().ask).not.toBeNull();
+
+  // Typing immediately recovers to step: 'list' so Enter/run works again.
+  box.type('close half');
+  expect(box.read()).toMatchObject({ step: 'list', ask: null });
+  box.run(box.read().rows[0]!);
+  expect(review).toHaveBeenCalledWith(closeHalf);
+
+  // Reopening while a built-in review is actively sending must preserve step: 'review'.
+  let now = 1_000;
+  const pendingPlug = basePlug({
+    say: (line) => ({ draft: line === 'close half' ? closeHalf : null, parts: [], problems: [], next: [] }),
+    review: async (draft) => partial<Reviewed>({ id: 'rev-1', draft, until: now + 30_000, words: 'Close half of ETH' }),
+    send: () => new Promise(() => undefined),
+  });
+  const sendingBox = new Command(
+    pendingPlug,
+    { here: () => 'ETH-PERP', open: () => undefined },
+    { now: () => now, later: () => undefined },
+  );
+  sendingBox.open();
+  sendingBox.type('close half');
+  sendingBox.run(sendingBox.read().rows[0]!);
+  await vi.waitFor(() => expect(sendingBox.read().review?.state).toBe('ready'));
+  sendingBox.drawn('rev-1');
+  now += 1_000;
+  sendingBox.confirm();
+  expect(sendingBox.read().review?.state).toBe('sending');
+  sendingBox.close();
+  sendingBox.open();
+  expect(sendingBox.read()).toMatchObject({ open: true, step: 'review', review: { state: 'sending' } });
+});
