@@ -643,7 +643,7 @@ function Dangers({ plug }: { plug: Plug }) {
 }
 
 const exitWords = (one: Position, exit: Exit | null) =>
-  one.guardsRead === 'unknown' ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
+  one.guardsRead === 'unknown' || one.guardsRead === 'old' ? 'not known' : exit ? `${exit.trigger} (${orUnknown(exit.result)})` : 'none';
 
 function Positions({ plug }: { plug: Plug }) {
   return (
