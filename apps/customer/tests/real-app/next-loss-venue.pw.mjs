@@ -17,6 +17,7 @@ import {
   send,
   theTrade,
   windowsAway,
+  ticketLeverage,
 } from './next-front.mjs';
 
 const run = nextVenue('loss');
@@ -148,7 +149,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   const trades = async () => (await record(owner, '/order-history')).map((h) => h.order).filter((o) => !o.trigger);
   await limit(page, '50', 'When today’s loss reaches $50, new trades wait until tomorrow 00:00.');
   await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550', target: '3600' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   await trade(theTrade(page), ['0.4', '2550', '3600']);
   // The venue watcher cancels opening bids on its own once the limit is reached.
   // A resting reduce-only target stays until the trader cancels it.

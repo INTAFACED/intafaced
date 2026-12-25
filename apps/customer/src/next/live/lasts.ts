@@ -16,7 +16,7 @@ export interface LastsDeps {
   readonly account: () => Counted | null;
   readonly preview: (draft: Draft) => Preview;
   /** The leverage and margin that a new trade there would use. */
-  readonly setting: (market: MarketId) => OrderAsked['terms'] | null;
+  readonly setting: (market: MarketId, draft: Draft) => OrderAsked['terms'] | null;
   /** The market that somebody stands at. */
   readonly front: () => MarketId | null;
 }
@@ -57,7 +57,7 @@ export function createLasts({ venue, account, preview, setting, front }: LastsDe
   /** Null: it isn't an order that can go, or its size isn't known. */
   function askedBy(draft: Draft, now: Counted): OrderAsked | null {
     if (!opens(draft)) return null;
-    const terms = setting(draft.market);
+    const terms = setting(draft.market, draft);
     const { problems, size, exits, cover } = preview(draft);
     if (!terms || size === null || problems.some((one) => one.weight === 'stops')) return null;
     const flips = draft.do === 'flip';

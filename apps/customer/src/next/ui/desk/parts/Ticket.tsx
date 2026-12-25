@@ -37,7 +37,8 @@ import {
 } from '../core';
 
 import { usePlan, valid, shifted, type Plan } from './plan';
-import { Field, Head, Leverage } from '../look';
+import { Field, Head } from '../look';
+import { Margin } from './Margin';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
 export { Field };
@@ -295,7 +296,7 @@ function OrderTicket({ m }: { m: Market }) {
       t.reduceTo(false);
       t.sideChange(example.side);
       t.kindTo('market');
-      t.levTo(example.leverage);
+      t.pick({ leverage: example.leverage, marginMode: null });
       t.unitTo(example.unit);
       t.sizeTo(example.amount);
       t.protectTo(true);
@@ -331,16 +332,7 @@ function OrderTicket({ m }: { m: Market }) {
       <Head name={m.open ? 'Order' : 'Market closed'}>
         <i className="grow" />
         <State of={t.q} />
-        {m.kind === 'perp' ? (
-          <Leverage
-            label={pos?.marginMode}
-            limit={m.unread?.includes('maxLeverage') ? null : m.maxLeverage}
-            value={m.unread?.includes('maxLeverage') && !pos ? '' : t.lev}
-            change={t.levTo}
-          />
-        ) : (
-          <small>Spot</small>
-        )}
+        {m.kind === 'perp' ? <Margin m={m} t={t} /> : <small>Spot</small>}
       </Head>
       <form
         onFocus={(e) => {

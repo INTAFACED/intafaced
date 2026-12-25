@@ -20,7 +20,7 @@ import { isCoin, judgeCoin } from './coin';
 import { positionIn, type Facts } from './facts';
 import { exitsOf, isExit, kindOf } from './guards';
 import { owes } from './keep';
-import { cancelStep, CHANGED, first, newDraft, no, plan, same, unchanged, type Planned, type Step } from './plan';
+import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
 
@@ -164,7 +164,8 @@ export function planChange(draft: Change, f: Facts): Planned {
           return { refused: 'next.account_changed', words: 'Part of it has filled since your review. Nothing was sent. Review it again.' };
         const moved = compare(dec(there.price) ?? ZERO, dec(order.price)!) !== 0 || compare(dec(there.amount) ?? ZERO, total) !== 0;
         // An add still depends on the exits that covered it. An unrelated bid can move independently.
-        if (moved || (order.reduceOnly || isCoin(f) ? !same(positionIn(f), positionIn(now)) : !unchanged(f, now, true))) return CHANGED;
+        const [was, is] = [positionIn(f), positionIn(now)];
+        if (moved || (order.reduceOnly || isCoin(f) ? !same(was, is) : !unchanged(f, now, true) || !sameBehind(was, is))) return CHANGED;
         const later = planChange(draft, now);
         return later.ok ? null : later.refusal;
       },

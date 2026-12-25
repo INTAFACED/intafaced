@@ -57,7 +57,7 @@ export interface RiskDeps {
   readonly holds: Live<readonly { readonly market: MarketId }[]>;
   readonly preview: (draft: Draft) => Preview;
   /** The leverage and margin a new trade there would use. Null: not read yet. */
-  readonly setting: (market: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+  readonly setting: (market: MarketId, draft: Draft) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
 }
 
 export function createRisk({ holds, preview, setting }: RiskDeps) {
@@ -96,7 +96,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
-    const made = supposed(own.value, draft, then, setting(draft.market));
+    const made = supposed(own.value, draft, then, setting(draft.market, draft));
     return made && { account: made, sums: then.after };
   };
   return {
@@ -119,7 +119,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
         const waits = draft.kind === 'limit' || draft.when !== undefined;
         if (waits && (adds || then.price === null)) return then;
         const from = waits ? atPrice(own.value, draft.market, then.price!) : own.value;
-        made = supposed(from, draft, then, setting(draft.market));
+        made = supposed(from, draft, then, setting(draft.market, draft));
       }
       const one = made?.positions.find(({ symbol }) => 'market' in draft && symbol === draft.market);
       const most = made && one ? mostOf(made, one) : null;

@@ -5,7 +5,18 @@ import { randomBytes } from 'node:crypto';
 import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
-import { answer, fillTicket, numbersIn, openToTrade, readyToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  fillTicket,
+  numbersIn,
+  openToTrade,
+  readyToTrade,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+  ticketLeverage,
+} from './next-front.mjs';
 
 const run = nextVenue('chart-bid');
 const market = 'ETH-PERP';
@@ -43,7 +54,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   const draft = { market, side: 'long', size, price, stop };
   await fillTicket(page, draft);
   // The stop permission is signed separately. Finish granting it before watching the chart.
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   await readyToTrade(page);
   const calls = doorCalls(page),
     writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
@@ -59,7 +70,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await menu.getByRole('menuitem', { name: 'Buy limit here' }).click();
   await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
   await fillTicket(page, draft);
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const line = (name) => chart.locator('..').getByRole('button', { name });
   await expect(line(/^Limit 2,992(?:\.0+)?, not placed yet\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);

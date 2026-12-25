@@ -10,12 +10,14 @@ import {
   answer,
   closeAll,
   fillTicket,
+  marginPanel,
   numbersIn,
   openToTrade,
   positionsShown,
   review,
   send,
   theTrade,
+  ticketLeverage,
   windowsAway,
 } from './next-front.mjs';
 
@@ -138,11 +140,14 @@ for (const { journey, base, size, stop } of contracts) {
       const ledger = await ledgerView(who);
       await openToTrade(page, who, privateKey);
       await fillTicket(page, { market, side: 'long', size, stop });
-      const leverage = page.getByRole('combobox', { name: 'Leverage', exact: true });
-      await expect(leverage.getByRole('option').last()).toHaveText(cap + '×', wait);
-      const choices = await leverage.getByRole('option').allTextContents();
+      const leverage = await marginPanel(page);
+      await expect(leverage.getByText('max ' + cap + '×', { exact: true })).toBeVisible(wait);
+      const choices = await leverage.getByRole('group', { name: 'Quick leverage' }).getByRole('button').allTextContents();
+      expect(choices.length).toBeGreaterThan(0);
       expect(choices.every((word) => /^\d+×$/.test(word) && Number.parseInt(word, 10) <= cap)).toBe(true);
-      await leverage.selectOption('5');
+      await page.keyboard.press('Escape');
+      await expect(leverage).toBeHidden();
+      await ticketLeverage(page, '5');
       const calls = doorCalls(page);
       await confirm(theTrade(page), [size, stop]);
       const history = async () => (await read('/order-history')).map((x) => x.order).filter((o) => !o.trigger);

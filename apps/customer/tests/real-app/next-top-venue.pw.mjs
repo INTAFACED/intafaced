@@ -5,7 +5,7 @@ import { asksOf } from './gathered.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord, testVenue } from './venue.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
-import { answer, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway, ticketLeverage } from './next-front.mjs';
 
 const run = nextVenue('top');
 const wait = { timeout: 30_000 };
@@ -34,7 +34,7 @@ test('J-derivatives-06 #4 two automatic top-ups, once per crossing, and nothing 
     return positions[0];
   };
   await fillTicket(page, { market, side: 'long', size: '0.1', stop: '2600' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const entry = theTrade(page);
   const first = await review(entry);
   expect(first.sends, first.words).toBe(true);
