@@ -13,7 +13,7 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
-import { PriceTotal, useScenario } from '../first/scenario.tsx';
+import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -62,7 +62,7 @@ const labelOf = (m: Moment, span: Span, soon: boolean, part = false): string =>
         : 'Everything you have'
       : m.is === 'then'
         ? stamp(m.t, span)
-        : moveWord(m.move);
+        : moveWord(m.move, m.only && nameOf(m.only));
 
 export function Scrub(): JSX.Element {
   const plug = usePlug(),
@@ -79,7 +79,9 @@ export function Scrub(): JSX.Element {
     only = usePartOnly(),
     all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
-    m = useSyncExternalStore(line.watch, () => line.moment);
+    m = useSyncExternalStore(line.watch, () => line.moment),
+    scenario = useScenario(),
+    one = scenario?.only;
   const points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
     spans = useSpans(SPANS),
@@ -164,7 +166,7 @@ export function Scrub(): JSX.Element {
   }, []);
   const blank = useBlank(ink),
     covered = useContext(BehindSheet);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered], () => {
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one], () => {
     const cv = ink.current;
     if (covered || !cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -262,7 +264,7 @@ export function Scrub(): JSX.Element {
       moves: If[] = [],
       flat: number[] = [];
     for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH, one);
       flat.push(x.change);
       moves.push({ ...x, change: x.change + lean(i) });
     }
@@ -447,7 +449,7 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move, m.only) : null;
   /** The height of the drawn line there, also between two of its points. */
   const onLine = (move: number): number => {
     const at = ((move + REACH) / (2 * REACH)) * 40,
@@ -455,7 +457,6 @@ export function Scrub(): JSX.Element {
       b = curve.current[Math.ceil(at)]?.change ?? a;
     return a + (b - a) * (at % 1);
   };
-  const scenario = useScenario();
   const dotY =
     m.is === 'if'
       ? bend.current(scenario?.result ? Number(scenario.result.answer.change) : onLine(m.move))
@@ -510,7 +511,7 @@ export function Scrub(): JSX.Element {
         {ahead && total !== null ? (
           <span style={{ width: Math.max(0, ahead), marginRight: END - 16 }}>
             <small>−20%</small>
-            <small>all prices</small>
+            <small>{one ? `only ${one.symbol}` : 'all prices'}</small>
             <small>+20%</small>
           </span>
         ) : null}
@@ -540,7 +541,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
   useKnown(m.is === 'if' ? plug.account : undefined);
   const counted = useCounted();
   const change =
-    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
+    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move, m.only).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),

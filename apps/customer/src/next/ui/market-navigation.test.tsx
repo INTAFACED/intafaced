@@ -9,6 +9,7 @@ import type { Asset } from '../plug/markets.ts';
 import { useMarks } from './columns/coin.tsx';
 import { soon } from './columns/home.tsx';
 import { HouseIs, type House } from './columns/kit.tsx';
+import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
@@ -258,7 +259,7 @@ function search(desktop = false, chart = false) {
   }
   act(() =>
     root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
+      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
         {chart ? <Chart /> : null}
         {desktop ? (
           <Desktop />

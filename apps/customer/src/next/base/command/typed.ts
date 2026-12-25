@@ -6,11 +6,12 @@
 import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
-import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
+import { coinIn, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
-import { accountAmount } from '../total.ts';
+import { accountAmount, countedIn, unreadOf } from '../total.ts';
 import { isOld } from '../old.ts';
 import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
@@ -252,14 +253,41 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
   };
 }
 
+/** What they own, each coin with the stops and the orders that wait on it, as Home counts it. Null: that isn't read. */
+function ownedNow({ plug }: Seen, names: Shelf): readonly Coin[] | null {
+  const holdings = val(plug.holdings.read()),
+    quotes = val(plug.quotes.read());
+  return (
+    holdings &&
+    withWaits(
+      countedIn(holdings),
+      resting(val(plug.orders.read()) ?? []),
+      guarding(val(plug.owned?.read())),
+      (id) => coinIn(names.by.get(id)),
+      (id) => quotes?.[id]?.mark ?? null,
+    ).filter((c) => c.asset !== 'USDC')
+  );
+}
+/** What the coins themselves make, and the words for what of them is in no sum. */
+interface Coins {
+  readonly change: Dec;
+  readonly left: readonly string[];
+}
 /** "btc -10 eth +5", "everything falls 10%", "sol 60". Signed or with %: that far from now. Else the price itself. */
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
   const a = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i.exec(t);
   if (!a) return null;
   const prices: Record<MarketId, Dec> = {},
     said: string[] = [],
-    held = val(s.plug.positions.read()) ?? [];
+    held = val(s.plug.positions.read()) ?? [],
+    lying = ownedNow(s, names),
+    /** How far each coin goes, and the price that was named for it. Said twice, the last one counts, as for the trades. */ moves = new Map<
+      Coin,
+      { by: Dec; to: Dec | null }
+    >(),
+    /** What was named. Undefined: everything. */ things = new Set<string | undefined>();
   let ms: Market[] = [],
+    all = false,
     way = 1,
     /** "Falls to 0": what follows is the price itself, however it got there. */ named = false,
     sum = 0;
@@ -284,22 +312,40 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
       v = n && amountOf(n[2]!);
     if (n && v) {
       const here = s.here ? names.by.get(s.here) : undefined;
-      if (!ms.length) {
+      if (!ms.length && !all) {
         if (!here) return null;
         ms = [here];
       }
-      const rel = !!n[1] || !!n[3] || (way < 0 && !named) || (ms.length > 1 && !(named && isZero(v))),
+      const rel = !!n[1] || !!n[3] || (way < 0 && !named) || ((all || ms.length > 1) && !(named && isZero(v))),
         step = n[1] === '-' || n[1] === '−' || (way < 0 && !n[1]) ? neg(v) : v;
       if (rel && cmp(step, '-100') < 0) return null;
       for (const m of ms) {
-        const p = markOf(s, m);
+        const p = markOf(s, m),
+          asset = all ? null : val(s.plug.daily?.asset(m.id).read());
         if (!p) return none(m);
-        prices[m.id] = rel ? mul(p, div(add('100', step), '100', 'half-up'), 'half-up') : v;
+        // From the price their trade is counted at, or what passed between two answers would be in the sum.
+        const from = held.find((x) => x.market === m.id)?.mark ?? p,
+          by = rel ? div(step, '100', 'half-up') : sub(div(v, p, 'half-up'), '1');
+        prices[m.id] = rel ? mul(from, add('1', by), 'half-up') : v;
+        if (all) continue;
+        // Its other markets go with it, and so does what is owned of it.
+        if (rel)
+          for (const x of held)
+            if (x.market !== m.id && asset?.markets.includes(x.market)) prices[x.market] = mul(x.mark, add('1', by), 'half-up');
+        const symbol = asset?.symbol ?? m.base,
+          own = (lying ?? []).filter((c) => c.asset === symbol);
+        things.add(symbol);
+        for (const c of own) moves.set(c, { by, to: rel ? null : v });
+      }
+      if (all) {
+        things.add(undefined);
+        for (const c of lying ?? []) moves.set(c, { by: rel ? div(step, '100', 'half-up') : '-1', to: null });
       }
       said.push(
-        `${ms.length > 1 ? 'Everything' : ms[0]!.base} ${rel ? `${sign(step) < 0 ? '−' : '+'}${abs(step)}%` : `at ${at(ms[0]!, v)}`}`,
+        `${all ? 'Everything' : ms[0]!.base} ${rel ? `${sign(step) < 0 ? '−' : '+'}${abs(step)}%` : `at ${all ? '0' : at(ms[0]!, v)}`}`,
       );
       ms = [];
+      all = false;
       way = 1;
       named = false;
       sum++;
@@ -307,7 +353,8 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     }
     if (/^(everything|all|every)$/.test(raw)) {
       ms = held.flatMap((p) => names.by.get(p.market) ?? []);
-      if (!ms.length)
+      all = true;
+      if (!ms.length && !lying?.length)
         return {
           title: 'Nothing would change',
           note: isOld(s.plug.positions) ? 'What you have open is being checked' : 'You have no open position',
@@ -317,15 +364,26 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     const m = marketBy(s, names, raw);
     if (!m) return null;
     ms = [m];
+    all = false;
   }
   if (!sum) return null;
-  return after(s, names, prices, said.join(', '));
+  const coins = add('0', ...[...moves].map(([c, { by, to }]) => ifMoved(s.plug.whatIf, [], [c], by, [], to).coins)),
+    bare = [...new Set([...moves.keys()].flatMap((c) => (c.value === null ? [c.asset] : [])))],
+    gaps = val(s.plug.money?.gaps.read()) ?? [],
+    part = [...things].some((asset) => unreadOf(gaps, asset).length > 0);
+  return after(s, names, prices, said.join(', '), {
+    change: coins,
+    left: [
+      ...(!lying ? ['what you own can’t be read now, so it isn’t in this'] : part ? ['a part of what you own can’t be read now'] : []),
+      ...(bare.length ? [`${bare.join(', ')} you own has no price now, so it isn’t in this`] : []),
+    ],
+  });
 }
-function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string): Said {
+function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string, coins?: Coins): Said {
   const now = val(s.plug.account.read()),
     equity = accountAmount(now, 'equity'),
     of = Object.keys(prices);
-  if (!now) return { title: 'Your account can’t be read right now', note: words, of };
+  if (!now || val(s.plug.positions.read()) === null) return { title: 'Your account can’t be read right now', note: words, of };
   const w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
@@ -341,7 +399,31 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ),
     ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
+    ...(coins?.left ?? []),
   ].join(', ');
+  if (coins && !isZero(coins.change)) {
+    // Both parts as they are written, and the sum above them is exactly theirs.
+    const exact = add(moved, coins.change),
+      places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
+      both = round(exact, places, 'half-up'),
+      trades = round(moved, places, 'half-up'),
+      from = now.everything == null ? null : round(now.everything, 2, 'half-up'),
+      to = from && add(from, both);
+    return {
+      title: usd(both, true),
+      note: [
+        words,
+        `trades ${cash(trades, true)}, coins ${cash(sub(both, trades), true)}`,
+        from && to && `everything you have ${cash(from)} → ${cash(to)}`,
+        how,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      tone: tone(both),
+      of,
+      copy: to ?? both,
+    };
+  }
   return {
     title: isZero(moved) ? 'Nothing would change' : usd(moved, true),
     note: [words, balance && `account ${cash(balance.from)} → ${cash(balance.to)}`, how].filter(Boolean).join(' · '),
