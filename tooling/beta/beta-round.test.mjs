@@ -663,7 +663,7 @@ test('until the launch a version is ready once its short walks and fast checks p
 // Catches: a renamed job, after which the beta would wait for a name that never comes, and a short walk that can't end red.
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
-  const { short, journeys } = read('real-app-journeys.yml');
+  const { build, fronts, short, 'try-short': tryShort, journeys } = read('real-app-journeys.yml');
   const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
   assert.ok(walks.includes(host.SHORT_WALK));
   assert.ok(
@@ -676,6 +676,16 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   assert.equal(takes(short), takes(journeys));
+  // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
+  assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
+  assert.deepEqual([short.needs].flat(), ['build']);
+  assert.deepEqual([tryShort.needs].flat(), ['build']);
+  assert.ok(
+    build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
+    'build uploads the beta-fronts artifact',
+  );
+  const pack = build.steps.find((s) => s.name === 'Pack the build');
+  assert.match(String(pack?.run), /previewModeSigningKey\|"encryptionKey"/, 'public build artifact key scan stays intact');
   const ci = Object.values(read('ci.yml'));
   const named = (name) => ci.find((job) => job.name === name);
   assert.ok(named(host.CI_FIRST) && named(host.CI_BUILD));

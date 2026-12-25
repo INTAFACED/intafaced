@@ -38,10 +38,9 @@ case "${1:-}" in
     ;;
 
   # A fresh stack opens its TEST markets after the TEST gates enrolled the founders and published the terms
-  # (docs/LOCAL-TEST-STACK.md, "A fresh stack"); the walks trade at the TEST venue.
+  # (docs/LOCAL-TEST-STACK.md, "A fresh stack"); the walks trade at the TEST venue. `apply` already verifies the founders.
   markets)
     node tooling/scripts/local-test-gates.mjs apply
-    node tooling/scripts/local-test-gates.mjs verify
     ;;
 
   # Labelled TEST content hook (Home content is seeded via `home`), after the gates
@@ -63,7 +62,7 @@ case "${1:-}" in
   # that opens a page leaves one as it ends, passed or failed (the config's `screenshot: 'on'`, project-state d88).
   journeys)
     shift
-    exec pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
+    exec node_modules/.bin/playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
     ;;
 
   shard)
