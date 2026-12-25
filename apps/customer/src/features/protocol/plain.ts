@@ -22,6 +22,7 @@ export {
   type SignResult,
   type TypedDataDocument,
 } from './wallet/eip1193';
+export { matchesOwnerActionTypedData, type ExpectedOwnerAction } from './embedded-wallet/owner-action';
 export { nativeCurrency, transferCalldata } from './wallet/transfer';
 export { connectWallet, type WalletConnected } from './venue-wallet/open-connection';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
