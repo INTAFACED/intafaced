@@ -118,7 +118,7 @@ test('a helper passes on what the helpers it calls change, however deep', () => 
       'export function bystander() {',
       '  return 1;',
       '}',
-      'export function openDesk() {',
+      'export function nextVenue() {',
       '  return 1;',
       '}',
     ].join('\n'),
@@ -128,7 +128,7 @@ test('a helper passes on what the helpers it calls change, however deep', () => 
   assert.deepEqual([...helpers.get('bystander')], []);
   assert.deepEqual([...fileWorld('await top();', helpers)], ['restart']);
   assert.deepEqual([...fileWorld('await bystander();', helpers)], []);
-  assert.ok(helpers.get('openDesk').has('book'), 'a harmless openDesk does not hide the one that places orders');
+  assert.ok(helpers.get('nextVenue').has('restart'), 'a harmless nextVenue does not hide the one that restarts a service');
 });
 
 test('the World line: none, known parts only, and none never mixed with a part', () => {

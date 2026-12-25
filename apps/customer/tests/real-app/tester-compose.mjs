@@ -1,7 +1,7 @@
 // The tester profile's compose wiring as J-home-ia-11's files read it: the compose files, the seed service's block and
 // the steps its command names, and a seed script run as the seed service runs it. Shared by J-home-ia-11.pw.mjs and
 // J-home-ia-11-compose.pw.mjs (the fresh compose up, split out so no one file holds the journey's whole time).
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './stack.mjs';
@@ -41,23 +41,6 @@ export function run(script, args, env, { timeout = 120_000 } = {}) {
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
   return { status: res.status ?? 1, out };
 }
-
-/** Several such runs side by side, `[script, args, env]` each, for starts that don't wait for one another. */
-export const runTogether = (starts) =>
-  Promise.all(
-    starts.map(
-      ([script, args, env]) =>
-        new Promise((done) => {
-          const opts = { cwd: ROOT, env: seedEnv(env), encoding: 'utf8', timeout: 120_000 };
-          execFile(process.execPath, [path.join(ROOT, script), ...args], opts, (err, stdout, stderr) =>
-            done({
-              status: err ? (Number.isInteger(err.code) ? err.code : 1) : 0,
-              out: `${stdout}${stderr}${err?.killed ? `\n${err.message}` : ''}`,
-            }),
-          ).stdin.end();
-        }),
-    ),
-  );
 
 /** The steps the seed service's command names (its compose `command` list), in order. */
 export const composeSteps = (block) => [...block.matchAll(/'(local-[a-z-]+\.mjs [a-z]+)'/g)].map((m) => m[1]);

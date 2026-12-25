@@ -15,26 +15,6 @@ export async function partnerBookMoves(userId) {
   return (await venueRecord(userId, '/moves', {}, PARTNER_BOOK, null)).value;
 }
 
-/** Every account the TEST partner holds for `userId`, main balances and spaces, with the amount in each, as its own book lists them. */
-export async function partnerBookAccounts(userId) {
-  return (await venueRecord(userId, '/accounts', {}, PARTNER_BOOK, null)).value;
-}
-
-/**
- * The TEST partner bank and ramp's switches for one person (CUSTODY-DELTA §4; svc-bank `partner/test-partner.ts`). The
- * stack runs the TEST partner (`BANK_TEST_PARTNER=test`); each switch is that person's only and starts off.
- */
-const PARTNER_OFF = Object.freeze({
-  notOffered: [],
-  fee: 'known',
-  reserve: 'none',
-  down: false,
-  figures: 'live',
-  rampQuote: 'live',
-  rampFee: 'known',
-  accountDetails: 'none',
-});
-
 /**
  * Sets some of `who`'s switches through their own bank API and returns them all, as the partner now behaves. A person
  * with an authenticator app passes `code`, which gives a fresh code for each sign-in, or the `session` they already have.
@@ -44,16 +24,6 @@ export async function setPartner(who, change, { code, session: held } = {}) {
   const res = await session.post('/api/bank/trpc/testPartner.set', change);
   if (res.status !== 200) throw new Error(`testPartner.set refused: ${res.status} ${JSON.stringify(res.body).slice(0, 300)}`);
   return res.body.result.data;
-}
-
-/** Runs `fn` with `who`'s partner switched as `change` says, and puts every switch back off after, even when `fn` fails. */
-export async function withPartner(who, change, fn, { code } = {}) {
-  const now = await setPartner(who, change, { code });
-  try {
-    return await fn(now);
-  } finally {
-    await setPartner(who, PARTNER_OFF, { code });
-  }
 }
 
 /** `who`'s bank money held at the TEST partner from now on (the launch money model: INTAFACED holds no customer money), through their own bank API. */

@@ -114,7 +114,7 @@ export function nextOnHyperliquid(name, open) {
   }
 
   /**
-   * Live, the desk opened once and left until it asks nothing new, as `recordPerpDesk` does for today's desk: a server that just started
+   * Live, the desk opened once and left until it asks nothing new: a server that just started
    * reads the history of every market in the list, which is most of what one address may ask in a minute. People meet one that runs.
    */
   async function deskOnceRead(page) {
