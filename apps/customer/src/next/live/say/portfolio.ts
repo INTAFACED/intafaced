@@ -294,6 +294,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     'right',
     'now',
     'please',
+    'way',
     'offene',
     'offenen',
     'rote',
@@ -340,6 +341,36 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     const isListed = all.some((m) => m.base.toLowerCase() === mod || m.name?.toLowerCase() === mod);
     if (!ALLOWED_GROUP_MODS.has(mod) && !isListed) {
       return stopResult('market', `I don’t know how to filter positions by “${mod}”. Name the markets, longs/shorts, or winners/losers.`);
+    }
+  }
+
+  // IRON SAFETY GUARD 1f: NEVER silently drop a trailing qualifier after "positions/everything/all/losers/winners/longs/shorts"
+  // ("close all my positions in shib", "close all my positions in solan", "close all positions with isolated margin", "close all positions on xyz")!
+  if (/\b(?:isolated|cross|isoliert|margin|leverage|hebel|\d+x)\b/.test(low)) {
+    return stopResult('market', 'I can’t filter positions by margin mode or leverage. Name the markets, longs/shorts, or winners/losers.');
+  }
+  const trailingQual =
+    /\b(?:positions?|positionen|trades?|everything|all|losers?|winners?|longs|shorts|book|perps?)\s+(in|on|for|with|using|under|over|above|below|from|opened|entered|auf|mit|bei|ueber|unter|seit)\s+([a-z0-9:-]+(?:\s+[a-z0-9:-]+)?)\b/.exec(
+      low,
+    );
+  if (trailingQual) {
+    const prep = trailingQual[1]!;
+    const rest = trailingQual[2]!;
+    const safeTrailing =
+      (prep === 'in' &&
+        /^(?:the\s+(?:red|green)|red|green|profit|a\s+loss|loss|half|full|one\s+go|total|all|my\s+(?:book|account)|the\s+(?:book|account))\b/.test(
+          rest,
+        )) ||
+      (prep === 'for' && /^(?:the\s+day|now|me|today|sure|good)\b/.test(rest)) ||
+      (prep === 'on' && /^(?:my\s+(?:account|book|screen)|the\s+(?:book|board|table)|here|this)\b/.test(rest)) ||
+      (prep === 'with' && /^(?:a\s+market|market|it|them|this|that)\b/.test(rest)) ||
+      (prep === 'from' && /^(?:my\s+(?:account|book)|here|now)\b/.test(rest)) ||
+      (prep === 'under' && /^water\b/.test(rest));
+    if (!safeTrailing) {
+      return stopResult(
+        'market',
+        `I don’t know how to filter positions by “${prep} ${rest}”. Name the markets, longs/shorts, or winners/losers.`,
+      );
     }
   }
 
@@ -690,8 +721,14 @@ export function resolveHistoryTrade(
   }
   const effectiveDir = explicitShort ? -1 : explicitLong ? 1 : wantsFlip ? (prev.dir === 1 ? -1 : 1) : prev.dir;
 
-  const isVagueSmaller = /\b(?:smaller|less|lighter|tiny|kleiner|weniger)\b/.test(low);
-  const isVagueBigger = /\b(?:bigger|larger|more|heavier|groesser|mehr)\b/.test(low);
+  const isVagueSmaller =
+    /\b(?:smaller|less|lighter|tiny|kleiner|weniger|reduced|modest|slightly|a\s+(?:touch|hair|notch|shade|tad|little|bit)|(?:dial\w*|scale\w*|trim\w*|cut\w*|pull\w*|tone\w*)\s+(?:(?:the|my|it|that)\s+)?(?:size\s+)?(?:back|down)|size\s+(?:it\s+)?down|ease\s+(?:back|off)|etwas\s+weniger|bisschen\s+weniger|zurueckfahren)\b/.test(
+      low,
+    );
+  const isVagueBigger =
+    /\b(?:bigger|larger|more|heavier|groesser|mehr|(?:size|scale\w*|bump\w*|dial\w*|push\w*|step\w*)\s+(?:(?:the|my|it|that)\s+)?(?:size\s+)?up|etwas\s+mehr|bisschen\s+mehr)\b/.test(
+      low,
+    );
   const overridesScaleVaguely =
     /\b(?:(?:smaller|bigger|larger|less|more|kleiner|groesser)\s+(?:than|als)|you\s+pick|up\s+to\s+you|no\s+wait|wait\b|sorry\b)\b/.test(
       low,

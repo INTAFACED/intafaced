@@ -243,6 +243,7 @@ describe('spoken trades', () => {
         'close two sevenths of my btc',
         'close my sol in two hours',
         'Be honest, would going long three hundred dollars of Aave here with a stop at 149 be chasing it?',
+        'Would shorting a thousand dollars of US oil here with a stop at eighty six put me over my risk budget?',
         'yeah buy like eight hundred bucks of link, stop two percent... actually you know what, nah, forget the whole thing, scrap that',
         'Buy five hundred bucks of spot bitcoin with five x leverage and a three percent stop.',
       ]) {
@@ -250,7 +251,7 @@ describe('spoken trades', () => {
         expect(r.draft, line).toBeNull();
         expect(r.problems.length, line).toBeGreaterThan(0);
       }
-      // Negated portfolio closes, unrecognized group filters, and negated history repeats (tested against 'full' profile!)
+      // Negated portfolio closes, unrecognized group filters, trailing qualifiers, and negated/vague history repeats (tested against 'full' profile!)
       for (const line of [
         "I don't want to close my losers",
         "I'd rather not close my losers",
@@ -258,10 +259,14 @@ describe('spoken trades', () => {
         "don't repeat yesterday's trade",
         "never run yesterday's trade again",
         'nicht wie gestern nochmal machen',
+        "Let's do yesterday's trade again with that same stop distance in percent, just dial the size back a touch, I slept terribly.",
         'close all my stock positions',
         'close all my stocks',
         'close all my memecoins',
         'close half of all my stock positions',
+        'close all my positions in shib',
+        'close all my positions in solan',
+        'close all positions with isolated margin',
         "close everything that isn't red",
         'close all positions that are not in profit',
         'close all non-profitable positions',

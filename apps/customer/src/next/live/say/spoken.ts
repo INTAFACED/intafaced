@@ -2042,12 +2042,10 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     return { kind: 'veto', field: 'account', words: 'This sounds negated, so nothing was prepared.', next: [] };
   }
 
-  // 3. Questions / advice / hypotheticals
-  if (
-    /\b(?:should\s+(?:i|we)|(?:i|we)\s+should\s+(?:be\s+)?(?:going\s+)?(?:long|short|buy|sell|close|open|enter)|(?:do\s+you|d'?you|would\s+you)\s+(?:think|reckon|feel|advise|suggest|recommend)|would\s+(?:going|buying|selling|longing|shorting|entering|closing|opening|taking|putting)\b|be\s+honest\b|chasing\s+it\b|too\s+(?:late|early|risky)\s+to\b|(?:good|bad|smart|dumb)\s+idea\b|reckon\s+(?:i|we)\s+should|what\s+(?:do|would)\s+you\s+(?:think|reckon|do|say)|what'?s\s+your\s+take|would\s+it\s+make\s+sense|is\s+it\s+(?:worth|smart|wise|time\s+to|too\s+late\s+to)|worth\s+(?:going|buying|selling|longing|shorting|entering)|am\s+i\s+crazy\s+to|what\s+if|what\s+happens\s+(?:if|to|when)|suppose|supposing|hypothetically|imagine\s+if|soll(?:te|ten)?\s+(?:ich|wir|man)|meinst\s+du\s+ich\s+soll|lohnt\s+(?:es\s+)?sich|was\s+meinst\s+du|würdest\s+du|wuerdest\s+du|was\s+wäre\s+wenn|was\s+passiert\s+wenn|is\s+\S+\s+a\s+(?:good\s+)?(?:buy|long|short))\b/i.test(
-      low,
-    )
-  ) {
+  // 3. Questions / advice / hypotheticals (check BOTH rewritten `low` AND `rawBeforeRewrite` so "Would shorting..." is never masked by "shorting" -> "short"!)
+  const questionRe =
+    /\b(?:should\s+(?:i|we)|(?:i|we)\s+should\s+(?:be\s+)?(?:going\s+)?(?:long|short|buy|sell|close|open|enter)|(?:do\s+you|d'?you|would\s+you)\s+(?:think|reckon|feel|advise|suggest|recommend)|would\s+(?:going|buying|selling|longing|shorting|entering|closing|opening|taking|putting|long|short|buy|sell|close|open|enter)\b|be\s+honest\b|chasing\s+it\b|over\s+my\s+risk\s+budget\b|too\s+(?:late|early|risky)\s+to\b|(?:good|bad|smart|dumb)\s+idea\b|reckon\s+(?:i|we)\s+should|what\s+(?:do|would)\s+you\s+(?:think|reckon|do|say)|what'?s\s+your\s+take|would\s+it\s+make\s+sense|is\s+it\s+(?:worth|smart|wise|time\s+to|too\s+late\s+to)|worth\s+(?:going|buying|selling|longing|shorting|entering)|am\s+i\s+crazy\s+to|what\s+if|what\s+happens\s+(?:if|to|when)|suppose|supposing|hypothetically|imagine\s+if|soll(?:te|ten)?\s+(?:ich|wir|man)|meinst\s+du\s+ich\s+soll|lohnt\s+(?:es\s+)?sich|was\s+meinst\s+du|würdest\s+du|wuerdest\s+du|was\s+wäre\s+wenn|was\s+passiert\s+wenn|is\s+\S+\s+a\s+(?:good\s+)?(?:buy|long|short))\b/i;
+  if (questionRe.test(low) || questionRe.test(rawBeforeRewrite)) {
     return { kind: 'veto', field: 'account', words: 'That sounds like a question, not an order to prepare.', next: [] };
   }
 
@@ -2333,6 +2331,7 @@ function compileCanonical(
     const isGroupFilterSlot =
       isCloseOrCancelAll &&
       (/^(?:positions?|positionen|trades?|orders?|perps?|longs|shorts)$/.test(nextRawLow) ||
+        /^(?:in|on|for|with|using|under|over|above|below|from|auf|mit|bei)$/.test(prevRawLow) ||
         (/^(?:all|every|my|the|meine\w*)$/.test(prevRawLow) &&
           rawTokens.slice(Math.max(0, i - 3), i).some((t) => /^(?:all|every|alle|saemtliche|sämtliche)$/i.test(t))));
     const isSingleLetter = low.length === 1;
