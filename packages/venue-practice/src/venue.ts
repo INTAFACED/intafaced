@@ -248,7 +248,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   readonly chainId: number;
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
-  private listing: AsOf<readonly UserVenueMarket[]> | null = null;
+  private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
+  private readonly joinFills = joiner<UserVenueFill>();
+  private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
   private readonly pasts: AccountPasts | null;
@@ -392,25 +394,34 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   // The market
 
   protected override listingChanged(): void {
-    this.listing = null;
+    this.listings = null;
   }
 
-  /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one, which says when it was made. */
+  /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one per fee tier, which says when it was made. */
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
-    if (account !== null) return this.marketsFor(account);
-    const age = this.listing ? this.clock().getTime() - this.listing.asOf.getTime() : -1;
-    if (this.listing && age >= 0 && age < LISTING_KEPT_MS) return this.listing;
-    return (this.listing = Object.freeze(this.marketsFor(null)));
+    const now = this.clock();
+    const tier = account === null ? null : tierAt(volumeOf(this.of(account).volume, now));
+    const key = tier === null ? '' : tier.name;
+    const kept = this.listings?.get(key);
+    const age = kept ? now.getTime() - kept.asOf.getTime() : -1;
+    if (kept && age >= 0 && age < LISTING_KEPT_MS) return kept;
+    const built = Object.freeze(this.marketsFor(tier, now));
+    (this.listings ??= new Map()).set(key, built);
+    return built;
   }
 
-  private marketsFor(account: UserVenueAccount | null): AsOf<readonly UserVenueMarket[]> {
-    const now = this.clock();
+  private marketsFor(tier: ReturnType<typeof tierAt> | null, now: Date): AsOf<readonly UserVenueMarket[]> {
     const home = homeTermsAt(now);
-    const rates = account ? this.ratesOf(this.of(account)) : null;
+    const rates: VenueFeeRates | null = tier
+      ? { makerFeeBps: { known: true, value: tier.maker }, takerFeeBps: { known: true, value: tier.taker } }
+      : null;
     const nextFundingAt = new Date(hourOf(now.getTime()) + HOUR_MS);
-    const list = [...this.traded.values()].map((m): UserVenueMarket => {
+    const list: UserVenueMarket[] = [];
+    const bySymbol = new Map<string, UserVenueMarket>();
+    const ownable: Market[] = [];
+    for (const m of this.traded.values()) {
       const p = m.prices;
-      return {
+      const market: UserVenueMarket = {
         symbol: m.symbol,
         kind: 'perpetual',
         baseAsset: m.coin,
@@ -451,15 +462,20 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         marginTiers: { known: true, value: m.tiers },
         ...home(m.coin),
       };
-    });
-    const forCoins = account ? coinRates(volumeOf(this.of(account).volume, now)) : null;
-    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => this.coinMarket(m, list, forCoins));
-    return this.asOf([...list, ...coins]);
+      list.push(market);
+      bySymbol.set(m.symbol, market);
+      if (isOwnable(m.coin)) ownable.push(m);
+    }
+    const forCoins: VenueFeeRates | null = tier
+      ? { makerFeeBps: { known: true, value: tier.coinMaker }, takerFeeBps: { known: true, value: tier.coinTaker } }
+      : null;
+    const coins = ownable.map((m) => this.coinMarket(m, bySymbol, forCoins));
+    return { venueId: this.venue.id, value: Object.freeze([...list, ...coins]), asOf: now, reportedAt: now };
   }
 
   /** A coin is sold and bought where its future trades, so it has that market's steps and price. What only a future has, it hasn't. */
-  private coinMarket(m: Market, futures: readonly UserVenueMarket[], rates: VenueFeeRates | null): UserVenueMarket {
-    const future = futures.find((f) => f.symbol === m.symbol);
+  private coinMarket(m: Market, futures: ReadonlyMap<string, UserVenueMarket>, rates: VenueFeeRates | null): UserVenueMarket {
+    const future = futures.get(m.symbol);
     if (!future) throw new Error(`${m.symbol} is not listed`);
     return {
       ...future,
@@ -534,10 +550,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async bestPrices(symbol: string): Promise<AsOf<VenueBestPrices>> {
     const m = this.shownBy(symbol);
+    const book = m.book;
     // Every coin's price is asked for in one answer for everybody: one whose price is away has none, and the others keep theirs.
-    if (coinOf(symbol) !== null && (m.away || !m.book)) return this.asOf({ symbol, bid: null, ask: null });
-    const { value, ...at } = this.bookOf(m, 1, symbol);
-    return { ...at, value: { symbol, bid: value.bids[0]?.price ?? null, ask: value.asks[0]?.price ?? null } };
+    if (m.away || !book) {
+      if (coinOf(symbol) !== null) return this.asOf({ symbol, bid: null, ask: null });
+      throw new VenueRefusalError(this.away(m));
+    }
+    return this.asOf({ symbol, bid: book.bestBid, ask: book.bestAsk }, book.at);
   }
 
   /** A coin's day here is its future's. How much of the coin itself was traded nobody says. */
@@ -553,15 +572,20 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
-    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => ({ m, symbol: coinSymbol(m.coin) }));
-    return this.asOf(
-      await Promise.all(
-        coins.map(async ({ m, symbol }) => ({
-          ...(await this.bestPrices(symbol)).value,
-          newest: this.named(m.prints.slice(-1), symbol)[0] ?? null,
-        })),
-      ),
-    );
+    const list: VenueSpotNow[] = [];
+    for (const m of this.traded.values()) {
+      if (!isOwnable(m.coin)) continue;
+      const symbol = coinSymbol(m.coin);
+      const book = m.away ? null : m.book;
+      const last = m.prints.at(-1);
+      list.push({
+        symbol,
+        bid: book ? book.bestBid : null,
+        ask: book ? book.bestAsk : null,
+        newest: last ? { ...last, symbol } : null,
+      });
+    }
+    return this.asOf(list);
   }
 
   private readable(symbol: string): Market | null {
@@ -1357,14 +1381,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { no } = this.of(account);
     const before = past ? this.store.pastFills(no, since.getTime()) : [];
     const own = this.store.fills(no, since.getTime());
-    return this.about({ no }, before.length === 0 ? own : [...before, ...own]);
+    return this.about({ no }, this.joinFills(before, own));
   }
 
   async fundingPayments(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastFundings(no, since.getTime()) : [];
     const own = this.store.fundings(no, since.getTime());
-    return this.about({ no }, before.length === 0 ? own : [...before, ...own]);
+    return this.about({ no }, this.joinFundings(before, own));
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
@@ -1744,6 +1768,25 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async deleverages(account: UserVenueAccount, _since: Date): Promise<AsOf<readonly UserVenueDeleverage[]>> {
     return this.about(this.of(account), []);
   }
+}
+
+/** Keeps one frozen combination for each pair of frozen lists, releasing automatically when either list is replaced. */
+function joiner<T>(): (before: readonly T[], own: readonly T[]) => readonly T[] {
+  const cache = new WeakMap<readonly T[], WeakMap<readonly T[], readonly T[]>>();
+  return (before, own) => {
+    if (before.length === 0) return own;
+    if (own.length === 0) return before;
+    let byOwn = cache.get(before);
+    if (!byOwn) {
+      byOwn = new WeakMap();
+      cache.set(before, byOwn);
+    }
+    const existing = byOwn.get(own);
+    if (existing !== undefined) return existing;
+    const combined = Object.freeze([...before, ...own]);
+    byOwn.set(own, combined);
+    return combined;
+  };
 }
 
 function coinRates(volume: Amount): VenueFeeRates {
