@@ -4,6 +4,7 @@
  * touching the user's real Plug or real account.
  */
 import { abs, add, cmp, div, isZero, max, mul, sub, toPixel, toStep } from '../../base/dec';
+import { moved } from '../../base/at-price';
 import type {
   Account,
   Book,
@@ -137,10 +138,18 @@ const PRINTS_UNKNOWN: Known<readonly Print[]> = {
 const unknownBook: Live<Book> = { read: () => BOOK_UNKNOWN, watch: () => () => undefined };
 const unknownPrints: Live<readonly Print[]> = { read: () => PRINTS_UNKNOWN, watch: () => () => undefined };
 
+// The entry is rounded for display. Preserve the engine's original cost by
+// moving from the opening mark and its exact open P&L.
+const profitAt = (p: ReplayPosition, price: Dec) => add(p.unrealisedPnl, moved(p.side, p.size, p.markPrice, price));
+
+function replayFee(value: Dec, bps: Dec): Dec {
+  const fee = div(mul(value, bps, 'half-up'), '10000', 'half-up');
+  return toStep(fee, '0.000001', cmp(fee, '0') < 0 ? 'ceil' : 'floor');
+}
+
 function exitResult(pos: ReplayPosition, trigger: Dec, feeBps: Dec): Exit {
-  const raw =
-    pos.side === 'long' ? mul(pos.size, sub(trigger, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, trigger), 'half-up');
-  const fee = mul(mul(pos.size, trigger, 'ceil'), div(feeBps, '10000', 'half-up'), 'ceil');
+  const raw = profitAt(pos, trigger);
+  const fee = replayFee(mul(pos.size, trigger, 'half-up'), feeBps);
   const net = sub(raw, fee);
   const aheadRaw =
     pos.side === 'long' ? mul(pos.size, sub(trigger, pos.markPrice), 'half-up') : mul(pos.size, sub(pos.markPrice, trigger), 'half-up');
@@ -515,8 +524,9 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const sz = cmp(draft.share, '1') >= 0 ? pos.size : max(m.lotSize, toStep(mul(pos.size, draft.share, 'floor'), m.lotSize, 'floor'));
       const val = mul(sz, px, 'half-up');
       const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
-      const fee = mul(val, div(bps, '10000', 'half-up'), 'ceil');
-      const rawPnl = pos.side === 'long' ? mul(sz, sub(px, pos.entryPrice), 'half-up') : mul(sz, sub(pos.entryPrice, px), 'half-up');
+      const fee = replayFee(val, bps);
+      const gross = profitAt(pos, px);
+      const rawPnl = cmp(sz, pos.size) === 0 ? gross : div(mul(gross, sz, 'half-up'), pos.size, 'half-up');
       const net = sub(rawPnl, fee);
       return {
         ...baseEmpty,
@@ -531,20 +541,18 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     }
 
     if (draft.do === 'close all') {
+      let totalFee = '0';
       const closes = scenario.positions.map((pos) => {
         const m = marketById.get(pos.symbol);
+        if (!m) problems.push({ field: 'market', words: 'A closing quote is unavailable.', weight: 'stops' });
         const px = m ? (pos.side === 'long' ? m.bid : m.ask) : pos.markPrice;
         const val = mul(pos.size, px, 'half-up');
-        const fee = mul(val, div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil');
-        const rawPnl =
-          pos.side === 'long' ? mul(pos.size, sub(px, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, px), 'half-up');
+        const fee = replayFee(val, scenario.takerFeeBps);
+        totalFee = add(totalFee, fee);
+        const rawPnl = profitAt(pos, px);
         return { market: pos.symbol, size: pos.size, brings: sub(rawPnl, fee) };
       });
       if (closes.length === 0) problems.push({ field: 'account', words: 'There are no open positions at this minute.', weight: 'stops' });
-      const totalFee = scenario.positions.reduce(
-        (acc, pos) => add(acc, mul(mul(pos.size, pos.markPrice, 'half-up'), div(scenario.takerFeeBps, '10000', 'half-up'), 'ceil')),
-        '0',
-      );
       return { ...baseEmpty, effect: 'closes', fee: totalFee, closes };
     }
 
@@ -762,8 +770,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const px = prices[pos.symbol] ?? pos.markPrice;
       const liq = pos.liquidationPrice;
       const hitLiq = liq !== null && (pos.side === 'long' ? cmp(px, liq) <= 0 : cmp(px, liq) >= 0);
-      const rawPnlAt =
-        pos.side === 'long' ? mul(pos.size, sub(px, pos.entryPrice), 'half-up') : mul(pos.size, sub(pos.entryPrice, px), 'half-up');
+      const rawPnlAt = profitAt(pos, px);
 
       if (hitLiq) {
         anyLiquidated = true;
