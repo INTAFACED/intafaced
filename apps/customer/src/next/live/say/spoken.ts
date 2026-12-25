@@ -1072,6 +1072,31 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\b\d+\s*(?:hour|hr)s?\s+(?:candle|chart|bar)\b/gi, ' ')
     .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
+    // Commentary P&L / market-move percentages ("close everything, im down 5%", "close btc im up 5%", "btc is down 4% today, long ...")
+    // — NEVER strip conditional/stop clauses ("if it drops 5%", "stop 5% down") or explicit size reductions ("trim btc down by 25%")!
+    .replace(
+      /(?:\b(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is|already|currently|now)\s+)?\b(?:up|down|dropped|fell|rose|pumped|dumped|rallied|crashed|lost|made|gained|off\s+the\s+highs?|from\s+the\s+highs?)\s+(?:by\s+|like\s+|about\s+)?\d+(?:\.\d+)?%(?:\s+(?:today|on\s+the\s+day|so\s+far|already|this\s+week|since\s+[a-z]+))?/gi,
+      (match, offset: number, str: string) => {
+        const before = str.slice(Math.max(0, offset - 40), offset);
+        const sameClause = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf('.')) + 1);
+        if (/\b(?:if|when|wenn|falls|stopp?|sl|target|tp)\b/i.test(sameClause)) return match;
+        if (
+          !/^\s*(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is)\b/i.test(match) &&
+          /\b(?:cut|trim|reduce|scale|pare|bring|size|knock)\b/i.test(sameClause) &&
+          /\bdown\s+by\b/i.test(match)
+        ) {
+          return match;
+        }
+        return ' ';
+      },
+    )
+    .replace(
+      /(?:\b(?:ich\s+)?bin\s+|\b(?:es\s+)?ist\s+)?\d+(?:\.\d+)?%\s+(?:im\s+(?:plus|minus|gewinn|verlust)|gefallen|gestiegen)\b/gi,
+      (match, offset: number, str: string) => {
+        const before = str.slice(Math.max(0, offset - 25), offset);
+        return /\b(?:bei|wenn|falls|stopp?|sl)\b/i.test(before) ? match : ' ';
+      },
+    )
     .replace(
       /\b(?:overvalued|undervalued|overpriced|underpriced|expensive|cheap|rich|trading|sitting|hovering|stuck)\s+at\s+\$?\d+(?:\.\d+)?\b/gi,
       (match, offset: number, str: string) => {

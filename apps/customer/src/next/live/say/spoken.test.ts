@@ -721,6 +721,19 @@ describe('spoken trades', () => {
       const namedExcept = run('schließ alle Positionen außer BTC und ETH, die beiden lass ich laufen');
       expect(namedExcept.draft).toEqual<Draft>({ do: 'close all', except: ['BTC-PERP', 'ETH-PERP'] });
     });
+
+    it('never turns commentary P&L percentages ("im down 5%", "im up 5%") into a partial close share', () => {
+      expect(run('close everything, im down 5%').draft).toEqual<Draft>({ do: 'close all' });
+      expect(run('close btc im up 5%').draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+      expect(run("close half of btc, i'm up 5% today").draft).toEqual<Draft>({
+        do: 'close',
+        market: 'BTC-PERP',
+        share: '0.5',
+        kind: 'market',
+      });
+      expect(run('cut everything, im down 5%').draft).toEqual<Draft>({ do: 'close all' });
+      expect(run('trim btc down by 25%').draft).toEqual<Draft>({ do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+    });
   });
 
   describe('natural spoken trade journeys', () => {
