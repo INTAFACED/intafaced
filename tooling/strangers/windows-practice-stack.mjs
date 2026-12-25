@@ -240,6 +240,24 @@ END $$;
       { env: pgEnv },
     );
   }
+  runSyncOrThrow(
+    psql,
+    [
+      '-h',
+      HOST,
+      '-p',
+      String(PORTS.postgres),
+      '-U',
+      'postgres',
+      '-d',
+      'intafaced_local_test',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      'CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;',
+    ],
+    { env: pgEnv },
+  );
   const schemas = ['identity', 'trade', 'protocol'];
   for (const s of schemas) {
     const setupSql = `
