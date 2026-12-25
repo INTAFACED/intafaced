@@ -35,6 +35,7 @@ import { sentTo } from '../columns/called.tsx';
 import {
   baseOf,
   coinOf,
+  pressOf,
   futureOf,
   idOf,
   known,
@@ -240,7 +241,7 @@ function starts(plug: Plug): Entry[] {
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
       ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
-      page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page,
+      page: pressOf(plug, n),
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
       ) : (
@@ -471,7 +472,7 @@ function found(
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
           ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
-          page: n.page.k === 'sure' ? coinOf(plug, n.market!) : n.page,
+          page: pressOf(plug, n),
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
         });

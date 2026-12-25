@@ -1,12 +1,12 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
-import { coverOf, isPart } from '../../base/cover.ts';
+import { coverOf, isPart, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, neg } from '../../base/dec.ts';
 import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Draft, Live, MarketId, Owned } from '../../plug.ts';
+import type { Dec, Draft, Live, MarketId, Owned, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, sendable } from './can.ts';
 import { Prices, useSpan, type Mark, type Span } from './chart.tsx';
@@ -60,10 +60,15 @@ const GROUP: Record<Asset['group'], string> = {
 export const spans = SPANS;
 /** Everything of yours that has a price, for the chart. */
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+/** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
+const stopWord = (p: Position): string => {
+  const c = coverOf(p);
+  return c.is === 'part' ? `Stop, ${shareCovered(c, p.size)} of it` : 'Stop';
+};
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
-  usePart(plug.positions, (p) => p.map((x) => x.market + x.entry + x.stop?.trigger + x.target?.trigger).join());
+  usePart(plug.positions, (p) => p.map((x) => x.market + x.entry + x.stop?.trigger + x.stop?.covers + x.target?.trigger).join());
   usePart(plug.owned ?? NONE, (all) => all.map((x) => x.market + x.stop?.trigger).join());
   const alerts = useKnown(plug.daily?.alerts);
   const owned = known(plug.owned?.read()),
@@ -71,7 +76,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     positions = known(plug.positions.read()),
     key =
       (orders ?? []).map((o) => o.id + o.price).join() +
-      (positions ?? []).map((x) => x.market + x.entry + x.stop?.trigger + x.target?.trigger).join() +
+      (positions ?? []).map((x) => x.market + x.entry + x.stop?.trigger + x.stop?.covers + x.target?.trigger).join() +
       (owned ?? []).map((x) => x.market + x.stop?.trigger).join() +
       a?.id +
       (alerts?.list.length ?? 0);
@@ -81,7 +86,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out: Mark[] = [];
     if (p) {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
-      if (p.stop) out.push({ price: p.stop.trigger, word: 'Stop', kind: 'stop', of: p.market });
+      if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p), kind: 'stop', of: p.market });
       if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.

@@ -42,7 +42,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, largest, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, largest, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -376,7 +376,7 @@ function Share({ id, now }: { id: string; now: number }): JSX.Element {
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   const plug = usePlug();
   return (
-    <Item to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page} className="need">
+    <Item to={pressOf(plug, n)} className="need">
       {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
       <span className="name">
         <b>{n.words}</b>
