@@ -168,6 +168,19 @@ const PROTECTED_DANGER_WORDS = new Set([
   'whether',
   'wonder',
   'wondering',
+  'unless',
+  'until',
+  'soon',
+  'evening',
+  'afternoon',
+  'midnight',
+  'noon',
+  'abend',
+  'nachmittag',
+  'nachher',
+  'sobald',
+  'sofern',
+  'solange',
   'assuming',
   'provided',
   'suppose',
@@ -1068,9 +1081,22 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\b(?:yeah|yes)\s+no\s+(?=(?:so|basically|i\s+need|i\s+want|let'?s|close|long|short|buy|sell))/gi, ' ')
     .replace(/\bno\s+(?:worries|problem)\b/gi, ' ')
     .replace(/\b(?:i'?ve\s+got\s+to\s+|gotta\s+)?keep\s+some\s+powder\s+dry(?:\s+for\s+(?:later|tomorrow|next\s+week|dips|now))?/gi, ' ')
-    // Safe non-trade numeric idioms in conversational commentary (chart timeframes, clock times, sleep hours, phone battery, crowd counts, price-per-unit talk, "got about 10 seconds")
+    // Safe non-trade numeric idioms in conversational commentary (chart timeframes, past-tense narrative clock times, phone battery, crowd counts, price-per-unit talk)
     .replace(/\b\d+\s*(?:hour|hr)s?\s+(?:candle|chart|bar)\b/gi, ' ')
-    .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
+    .replace(
+      /\b(?:(?:at|till|until|since)\s+(?:like\s+)?)?\d{1,2}(?::\d\d)?\s*(?:in\s+the\s+(?:morning|afternoon|evening)|o'?clock)\b/gi,
+      (match, offset: number, str: string) => {
+        const before = str.slice(0, offset);
+        const after = str.slice(offset + match.length);
+        const orderVerbRe = /\b(?:long|short|buy|sell|bid|close|exit|limit|stop|sl|target|tp|kauf\w*|verkauf\w*|schließ\w*|schliess\w*)\b/i;
+        const pastNarrativeRe =
+          /\b(?:woke|got\s+up|was\s+up|up\s+till|over\s+till|read|staring|watching|mowing|slept|since|before\s+my\b|call|alarm|flight)\b/i;
+        // ONLY strip clock times when they are clear past-tense narration BEFORE any order verb and an order follows later!
+        return !orderVerbRe.test(before) && orderVerbRe.test(after) && pastNarrativeRe.test(before + ' ' + after.slice(0, 15))
+          ? ' '
+          : match;
+      },
+    )
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
     // Commentary P&L / market-move percentages ("close everything, im down 5%", "close btc im up 5%", "btc is down 4% today, long ...")
     // — NEVER strip conditional/stop clauses ("if it drops 5%", "stop 5% down"), explicit size reductions ("trim btc down by 25%"),
@@ -2343,7 +2369,9 @@ function scanSafetyVetoes(
   // 5. Conditional entries / future / recurring / algo orders (allow past-tense narrative "when we did that trade yesterday" / "when I went to bed"!)
   const condCheck = low.replace(/\bwhen\s+(?:i|we|you)\s+(?:did|bought|sold|opened|closed|entered|put|took|had|was|were|went)\b/gi, ' ');
   if (
-    /\b(?:if|when|once|whenever|unless|until|assuming|provided\s+that|as\s+long\s+as|in\s+case|wenn|falls|sobald)\b/i.test(condCheck) &&
+    /\b(?:if|when|once|whenever|unless|until|assuming|provided\s+that|as\s+long\s+as|as\s+soon\s+as|the\s+moment\b|the\s+second\b|in\s+case|wenn|falls|sobald|sofern|solange)\b/i.test(
+      condCheck,
+    ) &&
     !/\b(?:what\s+if)\b/i.test(condCheck)
   ) {
     return {
@@ -2359,7 +2387,10 @@ function scanSafetyVetoes(
     /\b(?:in|über|ueber|für|fuer|alle|jeden?)\s+(?:\d+(?:\.\d+)?\s*)?(?:sekunden?|minuten?|stunden?|tagen?|wochen?|monaten?)\b/i.test(
       rawBeforeRewrite,
     ) ||
-    /\b(?:tomorrow|tonight|next\s+week|next\s+month|later|morgen|übermorgen|heute\s+abend|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
+    /\b(?:at\s+(?:like\s+)?\d{1,2}(?::\d\d)?\s*(?:o'?clock|in\s+the\s+(?:morning|afternoon|evening)|am|pm|uhr)|(?:um|gegen)\s+\d{1,2}(?::\d\d)?\s*uhr|\d{1,2}\s*o'?clock)\b/i.test(
+      rawBeforeRewrite,
+    ) ||
+    /\b(?:tomorrow|tonight|this\s+evening|this\s+afternoon|in\s+the\s+(?:morning|afternoon|evening)|later\s+today|at\s+(?:midnight|noon)|by\s+(?:midnight|noon)|next\s+week|next\s+month|later|morgen|übermorgen|heute\s+(?:abend|nacht|nachmittag)|morgen\s+(?:früh|frueh|abend|mittag)|nachher|später|spaeter|twap|vwap|dca|every\s+(?:day|week|hour|month)|jeden\s+tag|jede\s+woche|daily|weekly|monthly|trailing|trail|oco|scale\s+in|ladder|grid|iceberg)\b/i.test(
       low,
     )
   ) {
@@ -2870,7 +2901,11 @@ function compileCanonical(
     const isAllCapsTicker =
       !wholeUpper && /^[A-Z]{2,6}$/.test(raw) && !/^(?:US|UK|EU|OK|TV|AI|PC|PM|AM|HR|PNL|USD|USDC|USDT|SL|TP|BE|RR)$/.test(raw);
     const isTickerShape = /[:/]/.test(raw) || /-(?:perp|usdc|usdt)$/i.test(raw);
-    const isUnresolvedAssetSlot = !hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut);
+    const isUnresolvedAssetSlot =
+      (!hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut)) ||
+      (/^(?:long|short|buy|sell|close|flip|reverse|cancel)$/.test(prevOut) &&
+        /^(?:long|short|buy|sell|close|flip|reverse|cancel|the|my|a|an|this|that|of|on|in|for|into|out)$/i.test(prevRawLow)) ||
+      (/^(?:of|on|into)$/i.test(prevRawLow) && (prevOut.startsWith('$') || /^\d+(?:\.\d+)?$/.test(prevOut)));
     // NEVER drop an unknown word sitting unpunctuated immediately beside a resolved market name ("bitcoin cash", "ethereum classic", "wrapped bitcoin", "staked eth")!
     const isMarketAdjacent =
       (isResolvedMarketTok(prevRaw) || isResolvedMarketTok(rawTokens[i + 1] ?? '')) &&
