@@ -3,12 +3,15 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Plug } from '../plug.ts';
+import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
+import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
+import type { SharedTrade } from '../plug/shared.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
 import { Sure } from './columns/sure.tsx';
+import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
@@ -134,7 +137,9 @@ async function press(): Promise<void> {
     await hand(hold, 'pointerup');
   } else if (confirm) await act(async () => (confirm.click(), confirm.click()));
 }
-const inHouse = (page: JSX.Element) => <HouseIs.Provider value={partial<House>({ plug, open: () => undefined })}>{page}</HouseIs.Provider>;
+const inHouse = (page: JSX.Element, source = plug) => (
+  <HouseIs.Provider value={partial<House>({ plug: source, open: () => undefined })}>{page}</HouseIs.Provider>
+);
 
 // Catches: a second order, withdrawal or sale out of one review, because the page read a new one under the first press or offered the button
 // again when no answer came. The engine knows a review by its name, so a second one is a second order to it: only the page can hold it back.
@@ -171,10 +176,10 @@ test.each<[string, JSX.Element]>([
 });
 
 const stop: Draft = { do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'keep' };
-const PAGES: readonly [string, (draft: Draft) => JSX.Element][] = [
-  ['the Mac', (draft) => inHouse(<MacOrder draft={draft} />)],
-  ['beside another page', (draft) => inHouse(<Sure draft={draft} />)],
-  ['the phone', (draft) => inHouse(<PhoneSure draft={draft} at={0} />)],
+const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] = [
+  ['the Mac', (draft, source) => inHouse(<MacOrder draft={draft} />, source)],
+  ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
+  ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
 /** The button that sends it, whatever it says now. */
 const button = () => box.querySelector<HTMLButtonElement>('button.hold, button.go');
@@ -187,6 +192,77 @@ const hold = async () => {
     await hand(on, 'pointerup');
   } else await act(async () => (on.click(), on.click()));
 };
+
+// Catches: the next permission on the account offered as the way to fix an order below the minimum.
+test.each(PAGES)('%s: only the refusal that needs permission offers it', async (_, page) => {
+  const next = { words: 'Allow stops', start: async () => undefined };
+  const source: Plug = {
+    ...plug,
+    who: live<Who>({ as: 'person', name: null, blocked: null, next }),
+    review: async (d) =>
+      d.do === 'protect'
+        ? { refused: 'next.stops', words: 'Allow it first.', next }
+        : { refused: 'next.small', words: 'Worth less than 10 USDC.' },
+  };
+  await act(async () => root.render(page(close, source)));
+  await pass(700);
+  expect(box.textContent).toContain('Worth less than $10');
+  expect(box.textContent).not.toContain(next.words);
+  await act(async () => root.render(page(stop, source)));
+  await pass(700);
+  expect(box.textContent).toContain(next.words);
+  expect(sent).toEqual([]);
+});
+
+test('an expired shared trade can be planned at its entry before trading is allowed', async () => {
+  function Plan() {
+    const { own, step } = useTaken();
+    return <span>{step?.words ?? own?.waits}</span>;
+  }
+  const market = 'ETH-PERP',
+    next = { words: 'Allow trading', start: async () => undefined },
+    trade = live(partial<SharedTrade>({ market, side: 'long', entry: '2900', closedAt: null, taking: { is: 'no', words: 'Too late.' } })),
+    quote = live(partial<Quote>({ mark: '3000' })),
+    asset = live(partial<Asset>({ id: 'ETH' }));
+  const source: Plug = {
+    ...plug,
+    who: live<Who>({ as: 'person', name: null, blocked: null, next }),
+    markets: live([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '1' })]),
+    quote: () => quote,
+    daily: partial<NonNullable<Plug['daily']>>({ asset: () => asset }),
+    shared: partial<NonNullable<Plug['shared']>>({ came: live('TEST'), trade: () => trade }),
+  };
+  await act(async () => root.render(inHouse(<Plan />, source)));
+  expect(box.textContent).toBe('2900');
+  const who = live<Who>({ as: 'person', name: null, blocked: null, next: { ...next, wallet: true, words: 'Open wallet' } });
+  await act(async () => root.render(inHouse(<Plan />, { ...source, who })));
+  expect(box.textContent).toBe('Open wallet');
+  expect(reviews).toBe(0);
+});
+
+test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balances it can work out', async (_, page) => {
+  const market = 'ETH-USDC',
+    buy: Draft = { do: 'open', market, side: 'long', size: { in: 'base', amount: '0.5' }, kind: 'market', stop: 'none', target: 'none' },
+    preview = {
+      ...order,
+      effect: 'opens',
+      price: '200',
+      worst: '201',
+      value: '100',
+      fee: '0.321',
+      after: { ...free, equity: null, free: '899.679' },
+    };
+  const source: Plug = {
+    ...plug,
+    markets: live([partial<Market>({ id: market, base: 'ETH', quote: 'USDC', kind: 'spot', priceStep: () => '0.01' })]),
+    review: async (draft) => review({ draft, preview }) as never,
+  };
+  await act(async () => root.render(page(buy, source)));
+  await pass(700);
+  expect(box.textContent).toContain('$0.33');
+  expect(box.textContent).toContain('Free to use');
+  expect(box.textContent).not.toMatch(/Trading account|All of it/);
+});
 
 // Catches: a review that turned from ready into "The service could not be reached" and back while nobody touched it (the beta, 25 Dec 2026).
 test.each(PAGES)('%s: a service that comes and goes changes nothing while the review is still good', async (_, page) => {
@@ -243,7 +319,7 @@ test.each<[string, JSX.Element]>([
   for (let i = 0; i < 80; i += 1) {
     await pass(500);
     expect(box.textContent).toContain('TEST');
-    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual/);
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Look once, then hold/);
   }
   expect(sent).toHaveLength(1);
 });
