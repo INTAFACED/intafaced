@@ -40,7 +40,7 @@ function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
 }
 
 const CONSOLE_REACH = [
-  /\.console\(/,
+  /\.console\b|\[\s*['"]console['"]\s*\]/,
   /stackUrl\(\s*['"](admin|team-tls)['"]\s*\)/,
   /STACK_PORTS(\.admin\b|\[\s*['"](admin|team-tls)['"]\s*\])/,
   /JOURNEY_ADMIN_URL/,
@@ -68,11 +68,13 @@ export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.exists
       return true;
     }
     if (typeof text !== 'string') return true;
-    if (base !== 'stack.mjs' && base !== 'journey.mjs' && CONSOLE_REACH.some((re) => re.test(text))) return true;
+    if (rel !== 'stack.mjs' && rel !== 'journey.mjs' && CONSOLE_REACH.some((re) => re.test(text))) return true;
     for (const m of text.matchAll(LOCAL_IMPORT)) {
       const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]));
-      if (dep === '..' || dep.startsWith('../')) continue;
-      if (!(base === 'journey.mjs' && path.posix.basename(dep) === 'admin.mjs')) todo.push(dep);
+      // Walks also import the stack's tooling outside the walk directory. Unknown outside helpers need the console.
+      if (dep.startsWith('../../../../tooling/scripts/')) continue;
+      if (dep === '..' || dep.startsWith('../')) return true;
+      if (!(rel === 'journey.mjs' && dep === 'admin.mjs')) todo.push(dep);
     }
   }
   return false;

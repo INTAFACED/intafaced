@@ -193,6 +193,11 @@ test('shardNeedsAdmin and --admin detect console walks and default to true whene
     fs.writeFileSync(path.join(dir, 'via-helper.pw.mjs'), "import { a } from './console-helper.mjs';\n");
     fs.writeFileSync(path.join(dir, 'console-helper.mjs'), "import { ADMIN } from './admin.mjs';\nexport const a = ADMIN;\n");
     fs.writeFileSync(path.join(dir, 'broken-import.pw.mjs'), "import { z } from './missing-dep.mjs';\n");
+    fs.writeFileSync(path.join(dir, 'outside.pw.mjs'), "import '../unknown.mjs';\n");
+    fs.mkdirSync(path.join(dir, 'nested'));
+    fs.writeFileSync(path.join(dir, 'nested', 'journey.mjs'), "import '../admin.mjs';\n");
+    assert.equal(shardNeedsAdmin(['nested/journey.mjs'], dir), true);
+    assert.equal(shardNeedsAdmin(['outside.pw.mjs'], dir), true);
     assert.equal(shardNeedsAdmin(['plain.pw.mjs'], dir), false);
     assert.equal(shardNeedsAdmin(['via-helper.pw.mjs'], dir), true);
     assert.equal(shardNeedsAdmin(['broken-import.pw.mjs'], dir), true);

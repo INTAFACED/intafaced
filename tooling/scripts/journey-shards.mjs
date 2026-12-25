@@ -198,7 +198,7 @@ function pack(files, durations, shards) {
 /** Whether a walk brings up a stack of its own, so its machine needs neither the run's build nor the shared stack. */
 export const bringsItsStack = (text) => /^\/\/ Stack: own$/m.test(text);
 
-/** Whether any walk in a shard reaches the founder console; defaults to `true` whenever uncertain (project-state#5649). */
+/** Whether any walk in a shard reaches the founder console; defaults to `true` whenever uncertain (project-state decision PR #5649). */
 export function shardNeedsAdmin(files, dir = path.join(ROOT, JOURNEY_DIR), read) {
   try {
     const list = typeof files === 'string' ? files.trim().split(/\s+/).filter(Boolean) : files;
@@ -241,7 +241,7 @@ function readReport(file) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--admin') {
-    const list = argv.slice(1).flatMap((a) => String(a).trim().split(/\s+/).filter(Boolean));
+    const list = argv.slice(1).join(' ');
     process.stdout.write(`${shardNeedsAdmin(list)}\n`);
     process.exit(0);
   }
