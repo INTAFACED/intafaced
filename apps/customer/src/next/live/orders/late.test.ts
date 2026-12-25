@@ -1,3 +1,4 @@
+import { sleep } from '@intafaced/contracts/sleep';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { Orders, OrdersDeps } from './engine';
@@ -32,7 +33,6 @@ const lift: Draft = { do: 'protect', market: BTC, stop: '49000', target: 'keep' 
 /** How long the browser waits for an answer, as its client does. Making an order ready is given longer. */
 const GIVES_UP_MS = 15_000;
 const READY_MS = 30_000;
-const wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 type Ask = (...asked: unknown[]) => Promise<unknown>;
 
 /** The same exchange, each answer of it as late as `takes` says. What it was told to do is done all the same, also when nobody hears of it. */
@@ -45,10 +45,10 @@ function lateOne() {
     return async (...asked) => {
       const { takes } = now;
       if (takes === 0) return ask(...asked);
-      const said = wait(takes / 2)
+      const said = sleep(takes / 2)
         .then(() => ask(...asked))
-        .then(async (answer) => (await wait(takes / 2), answer));
-      const none = wait(most).then(() => ({ ok: false, reason: writes ? 'uncertain' : 'unreachable', message: 'TEST no answer in time' }));
+        .then(async (answer) => (await sleep(takes / 2), answer));
+      const none = sleep(most).then(() => ({ ok: false, reason: writes ? 'uncertain' : 'unreachable', message: 'TEST no answer in time' }));
       return Promise.race([said, none]);
     };
   };

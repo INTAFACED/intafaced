@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The desk's review where every answer takes its time: it is read again in its place, and stays something to press. TEST figures. */
+import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -47,7 +48,7 @@ const plug = partial<Plug>({
   async review(draft) {
     asked += 1;
     const id = `review ${asked}`;
-    await new Promise((go) => setTimeout(go, takes));
+    await sleep(takes);
     if (refuses) return refuses;
     const free = { equity: '1000', free: '900', marginUsed: '100' };
     return partial<Reviewed>({
