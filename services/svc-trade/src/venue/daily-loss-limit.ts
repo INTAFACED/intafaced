@@ -11,7 +11,7 @@ import {
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { DayCounter, DayUnreadError, nextUtcDay, startOfUtcDay } from './daily-loss.js';
-import type { DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
+import type { DailyLossKey, DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 export const LOOSENING_WAIT_MS = 24 * 60 * 60 * 1000;
@@ -218,25 +218,31 @@ export class DailyLossGuard {
     this.days = deps.days ?? new DayCounter();
   }
 
+  read(key: DailyLossKey): Promise<DailyLossRecord | null> {
+    return this.deps.store.get(key);
+  }
+
   async admit({
     principal,
     venue,
     account,
     intent,
     kindOf,
+    prefetched,
   }: {
     readonly principal: Principal;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly kindOf: (symbol: string) => Promise<'spot' | 'perpetual'>;
+    readonly prefetched?: DailyLossRecord | null;
   }): Promise<readonly DailyLossWarning[]> {
     const orders = ordersOf(intent).filter((o) => !o.reduceOnly);
     let opens = false;
     for (const o of orders) if (o.side === 'buy' || (await kindOf(o.symbol)) !== 'spot') opens = true;
     if (!opens) return [];
     const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
-    const had = await this.deps.store.get(key);
+    const had = prefetched !== undefined ? prefetched : await this.deps.store.get(key);
     const now = this.deps.now();
     const rec = had && inForce(had, now);
     const active = rec?.active ?? null;
