@@ -29,7 +29,39 @@ test.describe.configure({ mode: 'default' });
  * It is never the repo's `.env.tester.local`, which a person may hold for their own state folder.
  */
 const testerEnvFile = (env) => path.join(env.LOCAL_STACK_STATE, 'tester.env.local');
+// Scratch timing only. Compare Docker identity in memory, printing only counts and elapsed times.
+const previous = new Map();
+function observe() {
+  const read = (args) => {
+    const res = spawnSync('docker', args, { encoding: 'utf8', timeout: 15000 });
+    return res.status === 0 ? res.stdout.trim().split('\n').filter(Boolean) : [];
+  };
+  const ids = read(['ps', '-aq', '--filter', 'label=com.docker.compose.project=intafaced-tester-journey']);
+  const meta =
+    '{{index .Config.Labels "com.docker.compose.service"}} {{.Id}} {{.Image}} {{index .Config.Labels "com.docker.compose.config-hash"}} {{.State.StartedAt}}';
+  const rows = read(['inspect', '--format', meta, ...ids]).map((line) => line.split(' '));
+  const images = [...new Set(rows.map((row) => row[2]))];
+  const layers = new Map(read(['image', 'inspect', '--format', '{{.Id}} {{json .RootFS.Layers}}', ...images]).map((s) => s.split(' ')));
+  const summary = { services: rows.length, replaced: 0, image: 0, files: 0, config: 0, started: 0 };
+  for (const [service, id, image, hash, start] of rows) {
+    if (service === 'seed') {
+      const [end] = read(['inspect', '--format', '{{.State.FinishedAt}}', id]);
+      console.log('COMPOSE seed ' + (Date.parse(end) - Date.parse(start)) + ' ms');
+    }
+    const old = previous.get(service);
+    if (old) {
+      if (old.id !== id) summary.replaced++;
+      if (old.image !== image) summary.image++;
+      if (old.layers !== layers.get(image)) summary.files++;
+      if (old.hash !== hash) summary.config++;
+      if (old.start !== start) summary.started++;
+    }
+    previous.set(service, { id, image, hash, start, layers: layers.get(image) });
+  }
+  console.log('COMPOSE observation ' + JSON.stringify(summary));
+}
 function compose(args, env, { timeout = 120_000 } = {}) {
+  const begin = Date.now();
   const files = COMPOSE.flatMap((name) => ['-f', name]);
   const res = spawnSync(
     'docker',
@@ -49,6 +81,19 @@ function compose(args, env, { timeout = 120_000 } = {}) {
     { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout },
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
+  if (['up', 'run', 'down'].includes(args[0])) {
+    console.log(
+      'COMPOSE stage ' +
+        args[0] +
+        ' ' +
+        (Date.now() - begin) +
+        ' ms, recreating ' +
+        (out.match(/ Recreate\b/g) ?? []).length +
+        ' cached ' +
+        (out.match(/ CACHED\b/g) ?? []).length,
+    );
+    if (args[0] === 'up') observe();
+  }
   return { status: res.status ?? 1, out };
 }
 
