@@ -32,19 +32,6 @@ export async function assertAdminUp(base = ADMIN) {
     );
 }
 
-/** The two founders' console pages (`founders`, the file's own `{ a, b }`), each opened and signed in once on first use. */
-export function founderPagesOf(founders) {
-  return async function founderPages(browser) {
-    for (const key of ['a', 'b']) {
-      if (founders[key]) continue;
-      founders[key] = await (await browser.newContext()).newPage();
-      await founderSignIn(founders[key], key, { fresh: true });
-      await founders[key].goto(`${ADMIN}/`, { waitUntil: 'load' });
-    }
-    return founders;
-  };
-}
-
 const reuse = makeFounderReuse();
 const running = () => {
   try {

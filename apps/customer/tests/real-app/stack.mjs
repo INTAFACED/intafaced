@@ -1,6 +1,6 @@
 import { answerAfterNavigation } from './navigation.mjs';
 import { execFile, execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import {
 } from '../../../../tooling/scripts/local-test-facts.mjs';
 export { HOOK_PORTS, STACK_PORTS, stackUrl } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { noteStackTool } from './partner-start.mjs';
-import { untilQuoted } from './book-wait.mjs';
+
 import { untilEdgeAnswers } from './edge-retry.mjs';
 
 // The parts of a real-app journey that are not the customer's browser: the stack's own tools (the TEST operators,
@@ -38,9 +38,6 @@ export const LEDGER = stackUrl('ledger');
 export const ORIGIN = stackUrl('customer');
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
-
-/** A file in the running stack's own state folder (for example the stand-in engine's hold file). */
-export const stackFile = (name) => path.join(STATE, name);
 const RUN = process.env.JOURNEY_RUN_DIR ?? JOURNEY_TMP;
 
 /**
@@ -116,15 +113,6 @@ export function journeyState(id) {
       writeFileSync(file, JSON.stringify(state, null, 2), { mode: 0o600 });
       return state;
     },
-  };
-}
-
-/** A step's read of its run (`journeyState`), refusing by name when an earlier step left one of `keys` unset. */
-export function stepState(run, J) {
-  return function state(...keys) {
-    const s = run.read();
-    for (const k of keys) if (!s[k]) throw new Error(`${J}: an earlier step left no ${k}, so this step has nothing to act on`);
-    return s;
   };
 }
 
@@ -358,22 +346,6 @@ export async function startService(service, settings = {}) {
 }
 
 /**
- * A stack service restarted with one of its TEST settings switched `off` (blank), or back on: the switch is set for the
- * restart only, and this process's environment is put back as it was.
- */
-export function restartWith(service, envKey, on) {
-  const before = process.env[envKey];
-  if (on) delete process.env[envKey];
-  else process.env[envKey] = 'off';
-  try {
-    tool('local-test-stack.mjs', 'restart', service);
-  } finally {
-    if (before === undefined) delete process.env[envKey];
-    else process.env[envKey] = before;
-  }
-}
-
-/**
  * A stack service restarted with one TEST setting set to `value` (`null` unsets it), for a setting that is off by
  * default (`LOCAL_STACK_USER_VENUE=on`). As `restartWith`, this process's environment is put back as it was.
  */
@@ -389,18 +361,6 @@ export function restartWithSetting(service, envKey, value) {
   }
 }
 
-/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
-export function textedCodes(phone) {
-  const file = stackFile('sms-outbox.log');
-  if (!existsSync(file)) return [];
-  const digits = phone.replace(/\D/g, '');
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line.replace(/\D/g, '').includes(digits))
-    .map((line) => /code=(\d{6})/.exec(line)?.[1])
-    .filter(Boolean);
-}
-
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
 export function mailedCodes(email, purpose = 'signup-code') {
   const file = path.join(STATE, 'email-outbox.log');
@@ -413,19 +373,6 @@ export function mailedCodes(email, purpose = 'signup-code') {
     .filter(Boolean);
 }
 
-/** Every email-confirmation link mailed to `email` (an app path), oldest first, read from the LOCAL-TEST outbox like an inbox. */
-export function mailedConfirmLinks(email) {
-  const file = path.join(STATE, 'email-outbox.log');
-  if (!existsSync(file)) return [];
-  const wanted = email.replace(/\s+/g, '');
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line.includes('purpose=email-confirm') && line.includes(` email=${wanted} `))
-    .map((line) => /\blink=(\S+)/.exec(line)?.[1])
-    .filter(Boolean)
-    .map((link) => `/${link}`);
-}
-
 /** Every LOCAL-TEST mail line for `purpose` sent to `email`, oldest first, read from the outbox like an inbox. */
 export function mailedLines(email, purpose) {
   const file = path.join(STATE, 'email-outbox.log');
@@ -434,26 +381,6 @@ export function mailedLines(email, purpose) {
   return readFileSync(file, 'utf8')
     .split('\n')
     .filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${wanted} `));
-}
-
-/** Every LOCAL-TEST mail line, to anyone, that carries `text`, oldest first: what every inbox on the stack received. */
-export function mailedAnywhere(text) {
-  const file = path.join(STATE, 'email-outbox.log');
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line.includes(text));
-}
-
-/** Every LOCAL-TEST status subscription message to `email`, oldest first, from svc-notify's status outbox file. */
-export function statusMail(email) {
-  const file = path.join(STATE, 'status-mail-outbox.log');
-  if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line.startsWith('LOCAL-TEST '))
-    .map((line) => JSON.parse(line.slice('LOCAL-TEST '.length)))
-    .filter((mail) => mail.purpose === 'status' && mail.to === email);
 }
 
 /** The next code mailed to `email` once more than `seen` have arrived. The relay sends right after the request commits. */
@@ -465,15 +392,6 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
     if (Date.now() >= until) throw new Error(`no ${purpose} reached ${email} within ${waitMs} ms`);
     await pause(250);
   }
-}
-
-/**
- * A fresh TEST person: a handle that starts with `prefix`, its LOCAL-TEST address, and a TEST password made for this run,
- * kept only in the run file (mode 600). Nothing is signed up.
- */
-export function testPerson(prefix) {
-  const handle = `${prefix}${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
-  return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
 }
 
 /** One identity call as the open page makes it: its own origin, cookies and device. */
@@ -524,23 +442,6 @@ export async function signUpInBrowser(
     () => page.goto(landing),
   );
   return trading;
-}
-
-/**
- * These TEST people's accounts, made while the owner's sanctions list is blank, so the trading checks could not run and
- * the accounts hold no level. Each is signed out again; `restart` World.
- */
-export async function signUpUnchecked(page, ...people) {
-  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
-  try {
-    for (const who of people) {
-      const { state } = await signUpInBrowser(page, who);
-      if (state !== 'not_run') throw new Error(`the trading checks answered "${state}" for ${who.email} with the list blank`);
-      await signOutBrowser(page.context());
-    }
-  } finally {
-    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
-  }
 }
 
 /** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */
@@ -635,107 +536,6 @@ export async function api(who, { totpCode } = {}) {
   };
 }
 
-/**
- * A staff freeze of `who`'s account through identity's own compliance control, made by the stack's TEST founder (the
- * only principal that control accepts), as an operator would. Returns the account's user id.
- */
-export async function staffFreeze(who, reason = 'LOCAL TEST journey freeze') {
-  const login = await fetch(`${EDGE}/api/identity/trpc/auth.login`, {
-    method: 'POST',
-    headers: { origin: ORIGIN, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceKey: DEVICE_KEY, identifier: who.email, password: who.password }),
-  }).then(json);
-  const userId = login.body?.result?.data?.userId;
-  if (!userId) throw new Error(`sign-in for ${who.email} refused: ${login.status} ${JSON.stringify(login.body).slice(0, 300)}`);
-  frozenAt.set(userId, await staffControl(userId, reason));
-  return userId;
-}
-
-/** The account version each `staffFreeze` left, by user id: a restore's approval binds the version the founder read. */
-const frozenAt = new Map();
-
-/**
- * Lifts a `staffFreeze` by the user id it returned (a frozen account cannot sign in), the way identity requires: founder
- * a proposes an `identity.account_unfreeze` over the account and reason at its frozen version, founder b approves it,
- * and founder a's restore spends it (services/svc-identity/src/controls/founder-controls.ts).
- */
-export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
-  const expectedVersion = frozenAt.get(userId);
-  if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
-  await restoreAt(userId, expectedVersion, reason);
-}
-
-/**
- * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
- * same two-founder way as `staffRestore`.
- */
-export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const founders = await gates.approverSessions(ctx);
-  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
-  const current = read.json?.result?.data;
-  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
-  await restoreAt(userId, current.version, reason);
-}
-
-async function restoreAt(userId, expectedVersion, reason) {
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const founders = await gates.approverSessions(ctx);
-  const { approvalId } = await gates.twoPerson(ctx, founders, {
-    actionType: 'identity.account_unfreeze',
-    targetService: 'svc-identity',
-    targetId: userId,
-    expectedVersion,
-    payloadHash: gates.identityPayloadHash(userId, { reason }),
-    policyVersion: 'local-test:v1',
-  });
-  const res = await ctx.edge.mutate(
-    'identity',
-    'compliance.unfreezeIdentity',
-    { requestId: randomUUID(), target: { area: 'identity', userId }, action: 'restore', reason, expectedVersion, approvalId },
-    founders.a.token,
-  );
-  if (res.json?.result?.data?.outcome !== 'changed') throw new Error(`staff restore refused: ${res.status} ${res.text.slice(0, 300)}`);
-  frozenAt.delete(userId);
-}
-
-/** Restricts the account through identity's compliance control; returns the version the freeze left. */
-async function staffControl(userId, reason) {
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const founders = await gates.approverSessions(ctx);
-  const freeze = (expectedVersion) =>
-    ctx.edge.mutate(
-      'identity',
-      'compliance.freezeIdentity',
-      { requestId: randomUUID(), target: { area: 'identity', userId }, action: 'restrict', reason, expectedVersion },
-      founders.a.token,
-    );
-  // A new account starts at version 0; one an earlier control changed answers `conflict` with its current version.
-  let res = await freeze('0');
-  const current = res.json?.result?.data?.outcome === 'conflict' ? res.json.result.data.current?.version : undefined;
-  if (current) res = await freeze(current);
-  if (res.json?.result?.data?.outcome !== 'changed') throw new Error(`staff freeze refused: ${res.status} ${res.text.slice(0, 300)}`);
-  return res.json.result.data.after.version;
-}
-
-/** Best bid and ask on the real book, as decimal strings, with up to `depth` levels a side in `body`. The journey's own
- * fills can take one side for a moment, so this waits for the next quote before it refuses. */
-export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_000) {
-  return untilQuoted(
-    async () => {
-      const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
-        headers: { origin: ORIGIN },
-      }).then(json);
-      if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
-      return body;
-    },
-    { symbol, waitMs, between: pause },
-  );
-}
-
 /** Decimal strings as scaled bigints, 18 places (the ledger answers USDT with more than 8; no floats near money). */
 const PLACES = 18;
 const SCALE = 10n ** BigInt(PLACES);
@@ -752,5 +552,3 @@ export function fromUnits(units) {
   const frac = (abs % SCALE).toString().padStart(PLACES, '0').replace(/0+$/, '');
   return `${sign}${abs / SCALE}${frac ? `.${frac}` : ''}`;
 }
-/** price x amount, in units. */
-export const times = (a, b) => (toUnits(a) * toUnits(b)) / SCALE;

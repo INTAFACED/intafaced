@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { ROOT, api, toUnits } from './stack.mjs';
+import { ROOT, api } from './stack.mjs';
 import { nextCode } from './identity-factors.mjs';
 
 const totpLib = () => import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
@@ -51,11 +51,4 @@ export function bankOn(session) {
       return res.body.result.data;
     },
   };
-}
-
-/** The first number a room draws ("65,000.10", "60.12 USDC", "$1.20", "−3.5"), as scaled units. */
-export function numberShown(text) {
-  const found = /[+−-]?[\d,]+(\.\d+)?/.exec(text.replace(/\$/g, ''));
-  if (!found) throw new Error(`no number in "${text}"`);
-  return toUnits(found[0].replace(/,/g, '').replace('−', '-').replace('+', ''));
 }

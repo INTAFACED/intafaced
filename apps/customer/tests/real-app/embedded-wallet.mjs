@@ -1,11 +1,8 @@
-import { expect } from './journey.mjs';
-import { walletSection } from './wallet-page.mjs';
-import { signIn } from './desk.mjs';
 import { api } from './stack.mjs';
 import { virtualAuthenticator } from './identity-factors.mjs';
 
-// The person's own embedded wallet (J-wallet-22) as the journeys that use it reach it: the device holding its passkey,
-// the wallet room, and svc-protocol's record of the wallet. Passkeys belong to the stack's relying party `localhost`, so a
+// The person's own embedded wallet as the walks that use it reach it: the device holding its passkey and svc-protocol's
+// record of the wallet. Passkeys belong to the stack's relying party `localhost`, so a
 // file using these runs on PASSKEY_ORIGIN (identity-factors.mjs).
 
 const STATUS = '/api/protocol/trpc/embeddedWallet.status';
@@ -25,11 +22,4 @@ export async function device(page, credentials = []) {
     await auth.cdp.send('WebAuthn.addCredential', { authenticatorId: auth.authenticatorId, credential });
   const held = async () => (await auth.cdp.send('WebAuthn.getCredentials', { authenticatorId: auth.authenticatorId })).credentials;
   return { ...auth, held };
-}
-
-export async function openRoom(page, who) {
-  await signIn(page, who);
-  await page.goto('/wallet');
-  await walletSection(page, 'My wallet');
-  await expect(page).toHaveURL(/\/wallet\/embedded$/);
 }

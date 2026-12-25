@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from './journey.mjs';
-import { actedAs, api, bestPrices, fromUnits, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
+import { actedAs, api, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
 import { signInThere } from './next-front.mjs';
 
-// What a person does on the spot desk in the running app, shared by the cex-spot journeys. Each journey keeps its own
-// run file; these helpers take the account they act as.
+// How a TEST person comes in: signing up, signing in, and holding a verification level. Each walk keeps its own run file; these
+// helpers take the account they act as.
 
 /** Signs in on the sign-in page. With `to`, it opens there, as for a person who came by that link; without, it opens Home. */
 export async function signIn(page, who, to = null) {
@@ -67,122 +67,4 @@ export async function verify(page, who, level = 'Full') {
   await signOutBrowser(page.context());
 }
 
-export const deskPath = (symbol = 'BTC/USDT') => `/trade/spot/${symbol.replace('/', '-')}`;
-
-export async function openDesk(page, who, symbol = 'BTC/USDT') {
-  await signIn(page, who);
-  // What the market list answered, named in the failure: a desk that never opens shows only "Couldn't load".
-  const reads = [];
-  const isList = (url) => new URL(url).pathname === '/api/v1/markets';
-  // Each read names the page it was made on: a read the sign-in's own page started and goto() cut off is not the desk's.
-  const on = () => new URL(page.url()).pathname;
-  const answered = (res) => isList(res.url()) && reads.push(`${on()} ${res.status()}`);
-  const failed = (req) => isList(req.url()) && reads.push(`${on()} failed (${req.failure()?.errorText ?? 'no answer'})`);
-  page.on('response', answered);
-  page.on('requestfailed', failed);
-  try {
-    await page.goto(deskPath(symbol));
-    await expect(page.getByRole('button', { name: `Buy ${symbol.split('/')[0]}` })).toBeVisible();
-  } catch (err) {
-    err.message += `\nmarket list reads: ${reads.join(', ') || 'none'}`;
-    throw err;
-  } finally {
-    page.off('response', answered);
-    page.off('requestfailed', failed);
-  }
-}
-
-/** The review sheet the desk shows before an order is sent ("Review your buy" / "Review your sell"). */
-export const reviewSheet = (page) => page.locator('[role=dialog], [role=alertdialog]').filter({ hasText: /Review your (buy|sell)/ });
-
 export const held = (balances, asset) => toUnits(balances[asset]?.used ?? '0');
-export const free = (balances, asset) => toUnits(balances[asset]?.free ?? '0');
-
-export async function openOrders(who, symbol = 'BTC/USDT') {
-  const { status, body } = await (await api(who)).get(`/api/v1/orders/open?symbol=${encodeURIComponent(symbol)}&limit=100`);
-  expect(status).toBe(200);
-  return Array.isArray(body) ? body : (body.orders ?? body.items ?? []);
-}
-
-/** A whole-USDT price at `percent` of the best bid: a buy there rests, far from anything that would fill it. */
-export async function awayBid(percent = 90, symbol = 'BTC/USDT') {
-  const { bid } = await bestPrices(symbol);
-  const one = toUnits('1');
-  return fromUnits(((toUnits(bid) * BigInt(percent)) / 100n / one) * one);
-}
-
-/** Run `act` and wait for the desk's own order preview to answer, so Review is pressed on a checked order. */
-export async function previewed(page, act) {
-  const answer = page.waitForResponse((r) => r.url().includes('/api/v1/orders/preview') && r.request().method() === 'POST');
-  await act();
-  expect((await answer).status()).toBe(200);
-}
-
-/** Fill the limit form on the buy (0) or sell (1) side, press Buy/Sell, return the review dialog. */
-export async function reviewLimit(page, side, price, amount, base = 'BTC') {
-  await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  const at = side === 'buy' ? 0 : 1;
-  await page.getByRole('textbox', { name: 'Price' }).nth(at).fill(price);
-  await previewed(page, () => page.getByRole('textbox', { name: 'Amount' }).nth(at).fill(amount));
-  await page.getByRole('button', { name: side === 'buy' ? `Buy ${base}` : `Sell ${base}` }).click();
-  const review = reviewSheet(page);
-  await expect(review).toBeVisible();
-  return review;
-}
-
-/**
- * Confirm a review; a requote asks again, so confirm until the dialog closes (at most three times).
- *
- * Before each press it waits until the dialog has closed or Confirm can be pressed again (a requote), never a fixed
- * time: an order slower than a guess keeps Confirm busy, and a press on a busy Confirm waited for a button that left
- * with the dialog when the order went through (main's run 42675020712, J-portfolio-04 #3: 240 s on a busy Confirm, the
- * order already placed).
- */
-export async function confirm(page, side) {
-  const sheet = reviewSheet(page);
-  const button = page.getByRole('button', { name: side === 'buy' ? 'Confirm buy' : 'Confirm sell' });
-  const closedOrReady = async () => (await sheet.count()) === 0 || (await button.isEnabled({ timeout: 1000 }).catch(() => false));
-  for (let i = 0; i < 3; i++) {
-    await expect.poll(closedOrReady, { timeout: 60_000 }).toBe(true);
-    if (!(await sheet.count())) break;
-    // The dialog can close between the read above and the press, when the order goes through; only then is a missed press fine.
-    await button.click({ timeout: 10_000 }).catch(async (error) => {
-      if (await sheet.count()) throw error;
-    });
-    await page.waitForTimeout(1500);
-  }
-  await expect(sheet).toHaveCount(0);
-}
-
-/** The order sends the browser makes (POST /api/v1/orders), with their bodies, from now on. */
-export function placements(page) {
-  const sent = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/orders') sent.push(request.postDataJSON());
-  });
-  return sent;
-}
-
-/**
- * Opens Home's "Where you stand": pressing the total opens the sheet where its parts, sources, "Needs you", "Get started"
- * and the Money link sit. The sheet is modal, so close it (closeHow) before pressing anything on Home itself.
- */
-export async function openHow(page) {
-  const sheet = page.getByTestId('home-where');
-  if (await sheet.isVisible()) return;
-  await page.getByTestId('home-label').getByRole('button', { name: 'Total balance', exact: true }).click({ timeout: 30_000 });
-  await expect(sheet).toBeVisible();
-}
-
-/** Opens Home's "Spendable now" from its figure: what it is made of, each part with its source, and Pay yourself. */
-export async function openSpendable(page) {
-  if (!(await page.getByTestId('home-spendable-sheet').isVisible())) await page.getByTestId('home-spendable').click({ timeout: 30_000 });
-  await expect(page.getByTestId('pay-yourself-home')).toBeVisible({ timeout: 30_000 });
-}
-
-async function closeSheet(sheet) {
-  await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(sheet).toBeHidden();
-}
-export const closeHow = (page) => closeSheet(page.getByTestId('home-where'));
-export const closeSpendable = (page) => closeSheet(page.getByTestId('home-spendable-sheet'));

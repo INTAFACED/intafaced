@@ -18,20 +18,6 @@ export async function chainRpc(method, params = []) {
   return body.result;
 }
 
-/**
- * Runs `fn` with the TEST chain's interval mining paused, so a block lands only when the step mines one, and puts the
- * interval back after, whatever happens. A transfer the wallet sends meanwhile stays pending until the step mines it.
- */
-export async function withMiningPaused(fn) {
-  const interval = await chainRpc('anvil_getIntervalMining');
-  await chainRpc('evm_setIntervalMining', [0]);
-  try {
-    return await fn();
-  } finally {
-    await chainRpc('evm_setIntervalMining', [interval]);
-  }
-}
-
 /** Mines `n` empty blocks on the stack's TEST chain (`evm_mine`, the TEST chain's own control). */
 export async function mineBlocks(n) {
   for (let i = 0; i < n; i += 1) {

@@ -14,16 +14,3 @@ export async function answersOf(response) {
   if (new URL(response.url()).pathname !== '/api/v1/together') return [{ url: asked[0], status: response.status(), body }];
   return asked.flatMap((url, i) => (body?.answers?.[i] ? [{ url, ...body.answers[i] }] : []));
 }
-
-const isOf = (url, path) => url.pathname === `/api/v1/venue/${path}`;
-
-/** Waits for the page's next `n` answered reads of one of our exchange addresses, such as `fills`. */
-export async function nextReads(page, path, n) {
-  for (let i = 0; i < n; i += 1)
-    await page.waitForResponse(
-      async (r) =>
-        asksOf(r.url()).some((url) => isOf(url, path)) &&
-        (await answersOf(r)).some((one) => isOf(one.url, path) && one.status >= 200 && one.status < 300),
-      { timeout: 30_000 },
-    );
-}
