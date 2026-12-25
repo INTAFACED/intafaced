@@ -21,6 +21,7 @@ import {
   atLeastZero,
   bookFill,
   freeCoin,
+  holdsOf,
   hourOf,
   HOUR_MS,
   isForCoin,
@@ -947,7 +948,7 @@ export class PracticeEngine {
     const m = this.shownBy(intent.symbol);
     const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
     const before = this.known(tx, cloid);
-    if (before) return { order: before.order, short: null };
+    if (before) this.refuse('venue_rejected', 'duplicate client order id: an order with this key already exists on this account');
     this.checkOrder(m, intent);
     this.checkBuilder(tx.state, intent);
     const coin = coinOf(intent.symbol);
@@ -964,6 +965,7 @@ export class PracticeEngine {
     if (intent.reduceOnly && closable === ZERO)
       this.refuse('venue_rejected', 'this order only closes, and there is no position for it to close');
     this.checkWorth(s, m, intent);
+    const holdsBefore = intent.reduceOnly ? null : holdsOf(s, this.marketOf);
     const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
     const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
     const takes = this.takesNow(tx, m, { ...intent, amount });
@@ -975,7 +977,14 @@ export class PracticeEngine {
       else tx.joined.set(cloid, this.shownAt(m, side, price));
     }
     this.fitClosing(tx, m.symbol);
-    if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
+    const addsHold = (): boolean => {
+      if (holdsBefore === null) return false;
+      for (const [id, after] of holdsOf(s, this.marketOf)) if (compare(after, holdsBefore.get(id) ?? ZERO) > 0) return true;
+      return false;
+    };
+    if (intent.reduceOnly || (compare(amount, closable) <= 0 && !addsHold())) {
+      return { order: o.order, short: null };
+    }
     const { free } = this.riskNow(s);
     if (free >= ZERO) return { order: o.order, short: null };
     const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the money you have free`);
