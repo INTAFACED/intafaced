@@ -8,6 +8,10 @@
 //   5. no workflow on it asks for the right to write checks, and the factory switch says run.
 // The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
 // runs can post it. What can't be read fails.
+// The browser checks of the app before this one, "Money rooms" and "Perp desk frame", were retired with its screens, before the launch and
+// after it (project-state decision PR #5630), so no change needs them. What they held about amounts and about one press sending one order
+// is held by the app's own tests, which run before every merge that reaches them: apps/customer/src/next/live/money/have.test.ts,
+// next/ui/once.test.tsx and next/live/orders/orders.test.ts. A run that still has one of the two jobs is refused when it is red.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
