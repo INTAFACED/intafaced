@@ -16,7 +16,7 @@ import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
-import { Opens, staysUnder, tellOpen, type Any, type Open } from './opens.ts';
+import { Opens, applyOpen, tellOpen, type Any, type Open } from './opens.ts';
 import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import { ActivityRoom, MarketsRoom, MoneyRoom } from './rooms.tsx';
@@ -80,6 +80,24 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           .slice(from)
           .map((x) => x.id),
       );
+      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+    });
+  }, []);
+  const shutId = useCallback((id: number): void => {
+    setStack((s) => {
+      const keep = s.filter((x) => !x.out),
+        i = keep.findIndex((x) => x.id === id);
+      if (i < 0) return s;
+      const gone = new Set(keep.slice(i).map((x) => x.id));
+      return s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x));
+    });
+  }, []);
+  const shutAbove = useCallback((id: number): void => {
+    setStack((s) => {
+      const keep = s.filter((x) => !x.out),
+        i = keep.findIndex((x) => x.id === id);
+      if (i < 0) return s;
+      const gone = new Set(keep.slice(i + 1).map((x) => x.id));
       return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
     });
   }, []);
@@ -199,9 +217,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     },
     [shut, elsewhere, leave],
   );
-  /** Opens a page from the sheet at `at` (−1 is the room). A review's answer takes the review's place; nothing ever stands twice. */
+  /** Opens a page from the sheet at `at` (−1 is the room), identified by stable `fromId` when opened from a sheet. */
   const open = useCallback<Open>(
-    (page, at = -1) => {
+    (page, at = -1, fromId) => {
       const place = page && houseRoom(page);
       if (place && leave && elsewhere?.(place)) {
         leave(place);
@@ -209,7 +227,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       }
       if (page) tellOpen();
       if (!page) {
-        shut(at + 1);
+        if (fromId !== undefined) shutAbove(fromId);
+        else shut(at + 1);
         return;
       }
       const to = roomOf(page);
@@ -219,29 +238,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       }
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null;
-      setStack((s): readonly Sheet[] => {
-        const keep = s.filter((x) => !x.out),
-          from = Math.min(at, keep.length - 1),
-          stands = keep[from + 1];
-        // The same trade under its own address: nothing moves.
-        if (page.k === 'deal' && stands?.page.k === 'deal' && stands.page.market === page.market)
-          return s.map((x) => (x === stands ? { ...x, page } : x));
-        const base = keep.slice(
-          0,
-          staysUnder(
-            keep.map((x) => x.page),
-            from,
-            page,
-          ),
-        );
-        // What it takes the place of goes down while it comes up. Where it stands under those already, they only go down.
-        const stays = new Set(base.map((x) => x.id)),
-          left = s.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true }));
-        if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return base.length === keep.length ? s : left;
-        return [...left, { id: ids++, page, out: false, line } as Sheet];
-      });
+      setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line }) as Sheet));
     },
-    [visit, shut, elsewhere, leave],
+    [visit, shut, shutAbove, elsewhere, leave],
   );
   useArrives(
     plug,
@@ -360,7 +359,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                   z={i}
                   next={(live[at + 1]?.page as Page | undefined) ?? null}
                   from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
-                  close={() => shut(at)}
+                  close={() => shutId(x.id)}
                   stay={() => stay(x.id)}
                   gone={() => gone(x.id)}
                   top={x.out || x.id === live.at(-1)?.id}

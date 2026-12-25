@@ -172,9 +172,11 @@ const DEEDS: readonly (readonly [Deed, RegExp])[] = [
 ];
 const POLITE =
   /^(?:(?:please|pls|hey|ok|can you|could you|can i|let'?s|help me(?: to)?|i(?: want| wanna| need|'?d like| would like|'?m going)(?: to)?|i)\s+)+/;
-/** "Btc stop", "sol buy": the same two words the other way round. */
+const NEGATED =
+  /^not\b|\b(?:don'?t|doesn'?t|didn'?t|do not|does not|did not|never|won'?t|wouldn'?t|shouldn'?t|can'?t|cannot|not to|no longer)\b/;
+/** "Btc stop", "sol buy": the same two words the other way round. Never flip cancellation or negation words into a trade deed. */
 const TURNED =
-  /^(?:(?:move|set|change|raise|lower|put) )?(?:my |the |a )?(?!my |the |a |set |move )(\S+?)(?:'s)? (long|short|stop|target|alert|buy|sell|close)$/;
+  /^(?:(?:move|set|change|raise|lower|put) )?(?:my |the |a )?(?!my |the |a |set |move |cancel |remove |delete |drop |disable |stop |end |no |not |never |don't )(\S+?)(?:'s)? (long|short|stop|target|alert|buy|sell|close)$/;
 /** Said beside a name, and no name: "sell the worst", "long everything 10x limit". */
 const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
@@ -188,7 +190,9 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
       .toLowerCase()
       .replace(/[’‘]/g, "'")
       .replace(/[.!?]+$/, ''),
-    t = low.replace(POLITE, '').replace(TURNED, '$2 $1'),
+    spoken = low.replace(POLITE, '');
+  if (NEGATED.test(spoken)) return [];
+  const t = spoken.replace(TURNED, '$2 $1'),
     behind = marginOf(plug, t);
   if (behind) return [behind];
   const hit = DEEDS.find(([, re]) => re.test(t));
@@ -254,7 +258,7 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
 const EXIT_IN = /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/;
 const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;
 const ITSELF = /\bauto(?:matic(?:ally)?)?\b|\b(?:by|on) (?:itself|its own)\b|\bitself\b/;
-const ENDED = /^(?:stop|end|cancel|disable|remove|no(?: more)?|(?:switch|turn) off)\b|\boff$/;
+const ENDED = /^(?:stop|end|cancel|disable|remove|no(?: more)?(?! than\b)|(?:switch|turn) off)\b|\b(?:switch|turn)\b.*\boff\b|\boff$/;
 const MUCH = String.raw`\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.%x])`;
 /** The same number, said before or after the word that names it. */
 const numberBy = (t: string, before: string, after: string): Dec | null => {
@@ -282,14 +286,24 @@ function marginOf(plug: Plug, t: string): Opens | null {
       page: { k: 'margin', id: a.id, market: p.market },
       verb: 'Change it',
     };
-  if (ENDED.test(t) && now && 'value' in now && now.value)
+  if (ENDED.test(t)) {
+    if (now && 'value' in now && now.value)
+      return {
+        ...one,
+        title: `Stop topping ${name} up`,
+        note: 'what was added stays in the trade',
+        page: { k: 'sure', draft: { do: 'top up', market: p.market, set: 'off' } },
+        verb: 'Review',
+      };
+    const off = !!now && 'value' in now && !now.value;
     return {
       ...one,
-      title: `Stop topping ${name} up`,
-      note: 'what was added stays in the trade',
-      page: { k: 'sure', draft: { do: 'top up', market: p.market, set: 'off' } },
-      verb: 'Review',
+      title: off ? `${name} isn’t topping itself up` : `Check auto top-up on ${name}`,
+      note: off ? 'There is nothing to switch off.' : 'See whether it is switched on before changing it.',
+      page: { k: 'margin', id: a.id, market: p.market, way: 'self' },
+      verb: 'Open margin',
     };
+  }
   const at = numberBy(t, 'at|below|under|to|reaches', '(?:is |are )?left'),
     each = numberBy(t, 'adds?|adding|puts?|with|by', 'each|every time|a time|per time'),
     most = numberBy(t, 'max(?:imum)?|at most|up to|no more than|limit', 'max|in all|in total|total');
@@ -333,7 +347,8 @@ const ENDS = words(
 const ONLY = /\breduce[- ]?only\b/g;
 /** "500 of sol at 55", "when it falls to 55": the number after these words is a price, never how much. */
 const TO_PRICE =
-  /(?:\b(at|limit|under|below|over|above|hits?|reaches|(?:gets|goes|falls|drops|dips|rises|climbs|is)(?: (?:back|up|down))?)|(@))(?: (?:at|or|to|below|above|under|over|around|about))*\s*\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.]*\s*(?:%|percent|x\b))/;
+    /(?:\b(at|limit|under|below|over|above|hits?|reaches|(?:gets|goes|falls|drops|dips|rises|climbs|is)(?: (?:back|up|down))?)|(@))(?: (?:at|or|to|below|above|under|over|around|about))*\s*\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.]*\s*(?:%|percent|x\b))/,
+  TO_PRICES = new RegExp(TO_PRICE.source, 'g');
 /** A sentence about a coin with its price taken out of it: what is left says how much. `meets`: it isn't named as the price of the order, but as one the market has to come to. */
 function priceIn(rest: string): { at: string | null; meets: boolean; left: string } {
   const hit = TO_PRICE.exec(rest);
@@ -521,14 +536,20 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
     const said = priceIn(rest),
-      { n: first, sum: much, coins: counts } = numberIn(said.left, a),
+      secondPrice = TO_PRICE.test(said.left),
+      cleanLeft = (secondPrice ? said.left.replace(TO_PRICES, ' ') : said.left)
+        .replace(STOP_SAID, ' ')
+        .replace(TARGET_SAID, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      { n: first, sum: much, coins: counts } = numberIn(cleanLeft, a),
       mark = x.own ? toPixel(known(plug.quotes.read())?.[x.own]?.mark ?? '0') : 0,
       // "Buy it when it rises to 60" is an order that chases the price. For a coin there is none, and one at 60 would buy at once.
-      chases = said.meets && !!mark && (way === 'buy' ? Number(said.at) > mark : Number(said.at) < mark),
-      price = chases ? null : said.at,
+      chases = !secondPrice && said.meets && !!mark && (way === 'buy' ? Number(said.at) > mark : Number(said.at) < mark),
+      price = secondPrice || chases ? null : said.at,
       dollars = !counts && (way === 'buy' || !!first?.[1] || /^(?:\$|usdc?|dollars?|bucks)$/.test(first?.[4] ?? '')),
       lies = holdings.filter((h) => h.asset === x.symbol && h.where === 'trading').reduce<Dec>((all, h) => add(all, h.amount), '0'),
-      part = way === 'sell' && price && !/\d/.test(said.left) ? (half ? '0.5' : /\ball\b/.test(said.left) ? '1' : null) : null,
+      part = way === 'sell' && price && !/\d/.test(cleanLeft) ? (half ? '0.5' : /\ball\b/.test(cleanLeft) ? '1' : null) : null,
       amount =
         much && (way === 'buy' || x === a)
           ? way === 'buy'
@@ -545,11 +566,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ...(amount ? [dollars && much ? inSum(much) : `${many(much ?? amount)} ${x.symbol}`] : []),
         ...(price ? [`at ${exactWords(price)}`] : []),
       ].join(', '),
-      chases
-        ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
-        : EXIT_IN.test(rest)
-          ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
-          : note,
+      secondPrice
+        ? 'I can’t read all of that. Check every field before you go on.'
+        : chases
+          ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
+          : EXIT_IN.test(rest)
+            ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
+            : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
     );
