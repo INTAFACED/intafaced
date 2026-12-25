@@ -21,6 +21,7 @@ import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
+import { sharesOf, shareText } from '../columns/home.tsx';
 import { leavesOf } from '../columns/leaves.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
@@ -254,7 +255,7 @@ const notRead = (what: string, of: Live<unknown> | undefined): Asked | null => {
 const notSure = (what: string, of: Live<unknown>): Asked | null =>
   isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
 const noTrades = (plug: Plug): Asked | null => notRead('trades', plug.positions),
-  noCoins = (plug: Plug): Asked | null => notRead('coins and dollars', plug.holdings);
+  noCoins = (plug: Plug): Asked | null => notRead('coins and dollars', plug.holdings) ?? notSure('coins and dollars', plug.holdings);
 const mineOf = (plug: Plug, a: Asset) => {
   const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === a.symbol && cmp(h.amount, '0') > 0),
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
@@ -319,19 +320,21 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     !/\b(lost|made|make|lose|earned|trades?|positions?|stops?|orders?|alerts?|paid|pay|fees?|funding|sent|send|leverage)\b/.test(t);
   if (a) {
     if (!asks && !/^(show )?(me )?my (\S+|\S+ \S+)$/.test(t)) return null;
-    const no = noCoins(plug) ?? noTrades(plug);
+    const no = noCoins(plug) ?? noTrades(plug) ?? notSure('trades', plug.positions);
     if (no) return no;
     const x = mineOf(plug, a),
-      everything = known(plug.account.read())?.everything;
+      account = plug.account.read(),
+      share =
+        account.is === 'known' && account.value.everything && !x.all.some((h) => h.aside) && seenOf(plug).holdings.read().is === 'known'
+          ? sharesOf(plug).find((part) => part.id === a.symbol)
+          : undefined;
     const trade = x.ps.map((p) => gain(`Your ${p.side} ${p.leverage}×, worth ${usd(p.value, false).split('.')[0]}`, p.profit));
     return x.own
       ? say(
           `You own ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
-            ...(everything && cmp(everything, '0') !== 0 && x.value !== null && !x.all.some((h) => h.aside)
-              ? [says('Of everything you have', pct(div(x.value, everything, 'half-up'), 1, false))]
-              : []),
+            ...(share?.tenths != null && x.value !== null ? [says('Of everything you have', shareText(share))] : []),
             ...(x.day === null ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
           ],
@@ -339,19 +342,28 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         )
       : say(`You own no ${nameOf(a)}`, trade.length ? trade : [says('Price now', price(plug, a))], coin(a));
   }
-  const places = known(plug.money?.places.read()) ?? [],
+  const read = plug.money?.places?.read(),
+    places = known(read) ?? [],
     account = known(plug.account.read());
   if (!account) return null;
   const where = /\b(?:in|on|inside) (?:my |the )?(wallet|trading|spending)\b/.exec(t)?.[1] as keyof typeof WHERE | undefined,
     place = places.find((p) => p.where === where);
-  if (place && /\b(how much|what|money|cash)\b/.test(t) && !/\b(send|move|put|did|get)\b/.test(t)) {
-    const no = noCoins(plug);
+  if (where && /\b(how much|what|money|cash)\b/.test(t) && !/\b(send|move|put|did|get)\b/.test(t)) {
+    const no = noCoins(plug) ?? notRead('balances', plug.money?.places);
     if (no) return no;
+    if (!place || place.read === 'unknown') return say(`${place?.name ?? WHERE[where]}: ${NOT_READ}`, [], ['Open Money', { k: 'money' }]);
+    if (place.read === 'old' || read?.is === 'old')
+      return say(
+        `${hadWords(place.at, place.name)}: ${usd(place.value, false)}`,
+        [],
+        ['Open it', { k: 'place', where: place.where }],
+        'This is the last balance we read.',
+      );
     const here = (known(plug.holdings.read()) ?? []).filter((h) => h.where === where && !h.onItsWay),
       all = here.filter((h) => Number(h.value)).sort((x, y) => Number(y.value) - Number(x.value)),
       dark = here.filter((h) => h.value === null).map((h) => h.asset);
     return say(
-      `${place.name}: ${place.read === 'unknown' ? NOT_READ : usd(place.value, false)}`,
+      `${place.name}: ${usd(place.value, false)}`,
       [
         ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(inCents(h)!, false))),
         ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => inCents(h)!)), false))] : []),
@@ -360,7 +372,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open it', { k: 'place', where: place.where }],
     );
   }
-  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t))
+  if (/\bhow much\b.*\b(spend|use|trade with|buy with|invest)\b/.test(t) && !/\bdid\b/.test(t)) {
+    const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
+    if (no) return no;
     return say(
       `You can use ${usd(account.free, false)} in trading`,
       places.map((p) => {
@@ -372,6 +386,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       }),
       ['Buy a coin', { k: 'markets', buy: true }],
     );
+  }
   const cashOnly = /\b(cash|dollars?|usdc?)\b/.test(t);
   if (
     !/\b(money|cash|dollars?|usdc?|balance|worth|total|everything|account|portfolio|coins?|assets?|own|have)\b/.test(t) ||
@@ -397,9 +412,12 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const drawn = seenOf(plug).account.read(),
     day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
-    equity = accountAmount(account, 'equity');
+    equity = accountAmount(account, 'equity'),
+    // the last total stands with its time, and never as what there is now
+    no = last ? null : notSure('balances', plug.account);
+  if (no) return no;
   return say(
-    account.everything
+    account.everything && !isOld(plug.account)
       ? `You have ${usd(account.everything, false)}`
       : drawn.is === 'old' && last
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
@@ -407,7 +425,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? 'What lies in trading isn’t known now'
           : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,
     [
-      ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read === 'unknown' ? NOT_READ : usd(p.value, false))),
+      ...places.map((p) =>
+        says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, p.read !== 'known' || read?.is === 'old' ? NOT_READ : usd(p.value, false)),
+      ),
       ...(day ? [gain('Your trading account, in 24 hours', madeBy(day))] : []),
     ],
     ['Open everything', { k: 'worth' }],
@@ -934,8 +954,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     lost = tot(guarded.map((x) => x.change)),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
   if (!all.length) {
-    const unsure =
-      notSure('trades', plug.positions) ?? (missing.length ? null : (noCoins(plug) ?? notSure('coins and dollars', plug.holdings)));
+    const unsure = notSure('trades', plug.positions) ?? (missing.length ? null : noCoins(plug));
     if (unsure) return unsure;
   }
   if (holdings.is !== 'known') unconfirmed.push(says('Your coins', 'not counted, balance unconfirmed'));
