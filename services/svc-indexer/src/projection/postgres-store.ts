@@ -214,7 +214,7 @@ export class PostgresProjectionStore implements ProjectionStore {
         WHERE i.chain_id = ${this.chainId} AND (i.from_address = ${address} OR i.to_address = ${address})
       )
       SELECT t.hash, b.height, b.hash AS block_hash, t.tx_index, t.from_address, t.to_address,
-             t.value_wei::text AS value_wei, t.created_contract,
+             t.value_wei::text AS value_wei, t.created_contract, t.fee_wei::text AS fee_wei,
              t.receipt_status, t.revert_reason, b.block_time
       FROM mine m
       JOIN explorer_txs t ON t.chain_id = ${this.chainId} AND t.hash = m.hash
@@ -283,6 +283,7 @@ export class PostgresProjectionStore implements ProjectionStore {
           ...carriedBy(r, address),
           ...txCalls.map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
         ],
+        feeWei: weiColumn(r.fee_wei),
       };
     });
   }
@@ -1104,6 +1105,7 @@ interface AddressTxRow {
   from_address: string;
   to_address: string | null;
   value_wei: string;
+  fee_wei: string | null;
   created_contract: string | null;
   receipt_status: string;
   revert_reason: string | null;
@@ -1201,12 +1203,12 @@ async function writeExplorerTxs(sql: TransactionSql, chainId: number, block: Cha
     await sql`
       INSERT INTO explorer_txs (
         chain_id, hash, block_hash, tx_index, from_address, to_address, value_wei, nonce,
-        gas_limit, gas_price_wei, gas_consumed, receipt_status, revert_reason, input_data, created_contract
+        gas_limit, gas_price_wei, gas_consumed, fee_wei, receipt_status, revert_reason, input_data, created_contract
       ) VALUES (
         ${chainId}, ${row.hash.toLowerCase()}, ${block.hash}, ${row.index}, ${row.from.toLowerCase()},
         ${row.to === null ? null : row.to.toLowerCase()}, ${row.valueWei.toString()}, ${row.nonce},
         ${row.gasLimit.toString()}, ${row.gasPriceWei === null ? null : row.gasPriceWei.toString()},
-        ${row.gasConsumed === null ? null : row.gasConsumed.toString()}, ${row.status}, ${row.revertReason},
+        ${row.gasConsumed === null ? null : row.gasConsumed.toString()}, ${row.feeWei?.toString() ?? null}, ${row.status}, ${row.revertReason},
         ${row.input}, ${row.createdContract === null ? null : row.createdContract.toLowerCase()}
       )
     `;

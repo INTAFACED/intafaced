@@ -412,8 +412,8 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         block(1, h(2), h(1), {
           transactions: [
             carry(0, arrived, other, me, HUGE),
-            carry(1, sent, me, other, 5n),
-            carry(2, failed, me, other, 7n, { status: 'failed' }),
+            carry(1, sent, me, other, 5n, { feeWei: HUGE }),
+            carry(2, failed, me, other, 7n, { status: 'failed', feeWei: 3n }),
             carry(3, forwarded, other, fwd, 9n),
             carry(4, created, me, null, 11n, { createdContract: made }),
             carry(5, empty, me, other, 0n),
@@ -450,14 +450,15 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
         }),
       );
       const page = await read.explorer.address.txs({ chainId: CHAIN_ID, address: me });
-      expect(page.rows.map((row) => [row.hash, row.native])).toEqual([
-        [toSelf, [{ from: me, to: me, amount: '13', direction: 'self' }]],
-        [empty, []],
-        [created, [{ from: me, to: made, amount: '11', direction: 'out' }]],
-        [forwarded, [{ from: fwd, to: me, amount: '6', direction: 'in' }]],
-        [failed, []],
-        [sent, [{ from: me, to: other, amount: '5', direction: 'out' }]],
-        [arrived, [{ from: other, to: me, amount: HUGE.toString(), direction: 'in' }]],
+      // A fee is told to whoever paid it (#18148): nothing for the one it was sent to, and left out where it was never written down.
+      expect(page.rows.map((row) => [row.hash, row.native, row.fee])).toEqual([
+        [toSelf, [{ from: me, to: me, amount: '13', direction: 'self' }], undefined],
+        [empty, [], undefined],
+        [created, [{ from: me, to: made, amount: '11', direction: 'out' }], undefined],
+        [forwarded, [{ from: fwd, to: me, amount: '6', direction: 'in' }], '0'],
+        [failed, [], '3'],
+        [sent, [{ from: me, to: other, amount: '5', direction: 'out' }], HUGE.toString()],
+        [arrived, [{ from: other, to: me, amount: HUGE.toString(), direction: 'in' }], '0'],
       ]);
       expect(page.traced).toBe(true);
 

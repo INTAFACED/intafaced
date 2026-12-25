@@ -305,7 +305,6 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
                 chainId: network.chainId,
                 from: null,
                 to: null,
-                status: 'success' as const,
                 revertReason: null,
                 transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
                 native: row.native.map((move) => nativeRow(move, address)),
@@ -337,6 +336,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               revertReason: row.revertReason,
               transfers: row.transfers.map((transfer) => transferRow(transfer, address)),
               native: row.native.map((move) => nativeRow(move, address)),
+              // whoever sent it paid for it
+              ...(row.from !== address ? { fee: '0' } : row.feeWei === null ? {} : { fee: row.feeWei.toString() }),
             })),
             nextCursor: page.nextCursor,
             traced,
