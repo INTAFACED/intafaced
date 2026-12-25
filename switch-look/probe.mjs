@@ -98,7 +98,15 @@ const start = async (app, dir, record) => {
                         x.closest('section')?.className,
                       ])
                   : [];
-              entry.frames.push({ t, shown, covered: !!cover, status, origins, ...(fingerprint !== prev ? { pos } : {}) });
+              entry.frames.push({
+                t,
+                shown,
+                depth: vis('.book .asks')?.children.length,
+                covered: !!cover,
+                status,
+                origins,
+                ...(fingerprint !== prev ? { pos } : {}),
+              });
               prev = fingerprint;
               if (first === null ? t < 7200 : t < first + 2400) requestAnimationFrame(read);
               else entry.done = true;
@@ -181,7 +189,7 @@ const start = async (app, dir, record) => {
           host.style.cssText =
             'width:' +
             rect.width +
-            'px;position:fixed;left:0;top:0;z-index:20;background:#090e0b;overflow:visible;max-height:none;height:auto';
+            'px;position:fixed;left:115px;top:98px;z-index:20;background:#090e0b;overflow:visible;max-height:none;height:auto';
           group.parentElement.appendChild(host);
           const sample = host.querySelector('.risk-rows');
           const rows = [...sample.children];
