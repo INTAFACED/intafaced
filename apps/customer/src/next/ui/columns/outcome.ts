@@ -3,7 +3,8 @@ import { carried } from '../../base/carried.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move } from '../../plug/money.ts';
-import { cash, day, hour, many, plain } from './kit.tsx';
+import { exact } from './cents.ts';
+import { day, hour, many, plain } from './kit.tsx';
 
 export interface Outcome {
   /** What the figure is: "Mara received", "Should arrive in your wallet". */
@@ -17,7 +18,7 @@ export interface Outcome {
 }
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
-export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? cash(x) : `${many(x, 8)} ${asset}`);
+export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exact(x) : `${many(x, 8)} ${asset}`);
 const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending' } as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>

@@ -2,7 +2,7 @@
  * Cents as the engine's own sentences say them, so that a figure in the list under a sentence is the same one: what a trade makes is never shown
  * better than it is, and what something costs never smaller.
  */
-import { abs, add, cmp, isDec, round } from '../../base/dec.ts';
+import { abs, add, cmp, isDec, places, round } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
@@ -10,6 +10,11 @@ type Of = Dec | null | undefined;
 export const makes = (of: Of): string => cash(of && round(of, 2, 'floor'), true);
 export const gets = (of: Of): string => cash(of && round(of, 2, 'floor'));
 export const costs = (of: Of): string => cash(of && round(of, 2, 'ceil'));
+/** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
+export const exact = (x: Dec): string => {
+  const n = places(x);
+  return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
+};
 
 /** To the nearest cent; under a dime to more digits, so that a small fee is neither doubled by rounding nor shown as none. */
 export const cut = (v: Dec, least: number): Dec =>
