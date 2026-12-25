@@ -743,6 +743,27 @@ describe('what isn’t known', () => {
     });
   });
 
+  // Catches: a new order going out at another leverage or in a different margin mode since review.
+  it.each([
+    ['5', 100_000, 'cross'],
+    [undefined, 100_000, 'cross'],
+    ['5', 50_000, 'isolated'],
+    ['10', 50_000, 'isolated'],
+  ] as const)(
+    'checks the reviewed leverage (%s) against %s bps and %s margin before signing',
+    async (leverage, leverageBps, marginMode) => {
+      const w = world();
+      const tab = w.tab();
+      const made = await reviewed(tab, buy(leverage ? { leverage } : {}));
+      w.venue.leverage.mockResolvedValue(
+        ok({ venueId: 'sim', value: { symbol: 'ETH-PERP', leverageBps, marginMode }, asOf: new Date().toISOString() }),
+      );
+      expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+      expect(w.venue.prepare).not.toHaveBeenCalled();
+      expect(w.state.submits).toBe(0);
+    },
+  );
+
   // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
   it('never opens on a margin it can no longer check', async () => {
     const w = world();
