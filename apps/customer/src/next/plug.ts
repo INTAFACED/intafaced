@@ -590,6 +590,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** For a limit. On a market order: the worst price it may get, where that has to be nearer than the usual bound (`slip`). */
       price?: Dec;
       leverage?: Dec;
+      /**
+       * Whether it shares the account's margin or stands on its own. Set before the order goes, together with `leverage`, and only while nothing is
+       * open in this market. Absent: as the market stands (`Plug.setting`).
+       */
+      marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';
       target: Dec | 'none';
       /**
@@ -626,7 +631,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       slip?: Dec;
     }
   | { do: 'flip'; market: MarketId }
-  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
+  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
+  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
   | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
@@ -656,6 +662,11 @@ export interface TopUp {
   is: 'watches' | 'waits' | 'spent' | 'asks';
   /** What became of each, the newest first. */
   adds: readonly { amount: Dec; time: Time; state: 'sending' | 'added' | 'refused'; why?: string }[];
+}
+/** How a market is set for the next trade in it. */
+export interface Setting {
+  leverage: Dec;
+  marginMode: 'cross' | 'isolated';
 }
 export interface Problem {
   /** The field it belongs to, so that a screen can say it there. */
@@ -945,6 +956,7 @@ export type Outcome =
         market: MarketId;
         words: string;
         state: 'done' | 'refused' | 'unanswered';
+        /** What filled before a partial refusal, in base. Present only when some size already went through. */ filled?: Dec;
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
@@ -1136,6 +1148,11 @@ export interface Plug {
   preview(draft: Draft): Preview;
   /** A read used by a preview has finished. Ask again for this draft, since the answer can be for any market. */
   readonly previewChanges?: Live<number>;
+  /**
+   * The leverage and the margin a new trade in this market would use if its draft names none. Optional: without it, and while it
+   * loads or can't be read, a screen names no margin (`Market.isolatedOnly` says it for a market that has only its own).
+   */
+  setting?(market: MarketId): Live<Setting>;
   /**
    * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.

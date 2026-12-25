@@ -60,7 +60,7 @@ export interface RiskDeps {
   readonly holds: Live<readonly { readonly market: MarketId }[]>;
   readonly preview: (draft: Draft) => Preview;
   /** The leverage and margin a new trade there would use. Null: not read yet. */
-  readonly setting: (market: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+  readonly setting: (market: MarketId, draft: Draft) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
   /** Upcoming bills over the next 45 days for this account. */
   readonly bills?: Live<readonly Bill[]>;
   /** Full unrounded money snapshot, used to count fresh exact cash-only outside balances without rounding or volatile coins. */
@@ -108,7 +108,7 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
     const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
-    const made = supposed(own.value, draft, then, setting(draft.market));
+    const made = supposed(own.value, draft, then, setting(draft.market, draft));
     return made && { account: made, sums: then.after };
   };
   const impactFor = (draft: Draft, then: Preview): DraftImpact | undefined => {
@@ -142,7 +142,7 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
       },
       draft,
       then,
-      setting(draft.market),
+      setting(draft.market, draft),
     );
   };
   const withImpact = (draft: Draft, then: Preview): Preview => {
@@ -170,7 +170,7 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
         const waits = draft.kind === 'limit' || draft.when !== undefined;
         if (waits && (adds || then.price === null)) return then;
         const from = waits ? atPrice(own.value, draft.market, then.price!) : own.value;
-        made = supposed(from, draft, then, setting(draft.market));
+        made = supposed(from, draft, then, setting(draft.market, draft));
       }
       const one = made?.positions.find(({ symbol }) => 'market' in draft && symbol === draft.market);
       const most = made && one ? mostOf(made, one) : null;
@@ -183,7 +183,7 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
       if (draft.do !== 'open') return dangersOf(base);
       const thenPreview = preview(draft);
       const impact = impactFor(draft, thenPreview);
-      const made = supposed(own.value, draft, thenPreview, setting(draft.market));
+      const made = supposed(own.value, draft, thenPreview, setting(draft.market, draft));
       return made ? dangersAfter(base, made, draft.market, impact) : [...billDangersOf(impact), ...dangersOf(base)];
     },
   };

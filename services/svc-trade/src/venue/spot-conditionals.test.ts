@@ -7,6 +7,7 @@ import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
+import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
@@ -885,6 +886,350 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     } finally {
       s.orderOf = realOrderOf;
       venue.trades = realTrades;
+    }
+  });
+});
+
+describe('conditional spot orders against the real practice exchange (project-state#5683)', { timeout: 60_000 }, () => {
+  const HYPE_COINS: readonly ListedCoin[] = [
+    { coin: 'HYPE', dex: null, szDecimals: 2, maxLeverage: 10, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 10 }] },
+  ];
+  const SPOT = 'HYPE-USDC';
+
+  async function setupPractice() {
+    let clockMs = TEST_NOW_MS;
+    const practiceStore = new PracticeStore(':memory:');
+    const practice = new PracticeVenue({
+      id: 'practice',
+      displayName: 'Practice',
+      appEnv: 'test',
+      chainId: 421_614,
+      deposit: null,
+      clock: () => new Date(clockMs),
+      store: practiceStore,
+      markets: HYPE_COINS,
+      start: a('100000'),
+      addresses: null,
+      history: {
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+        wideBook: async ({ coin }) => ({ coin, timeMs: clockMs, bids: [], asks: [] }),
+      },
+    });
+    const setMarket = (bid: string, ask: string, last: string, tradeId: string) => {
+      practice.onBook({
+        coin: 'HYPE',
+        timeMs: clockMs,
+        bids: [{ px: bid, sz: '500' }],
+        asks: [{ px: ask, sz: '500' }],
+      });
+      practice.onPrices({
+        coin: 'HYPE',
+        mark: last,
+        oracle: last,
+        dayOpen: last,
+        funding: null,
+        openInterest: null,
+        dayBaseVolume: null,
+        dayVolume: null,
+      });
+      practice.onTrades('HYPE', [{ id: tradeId, px: last, sz: '1', takerSide: 'sell', timeMs: clockMs }]);
+    };
+    setMarket('99.5', '100', '100', 'tr-init');
+
+    let submitInterceptor:
+      ((prepared: PreparedVenueAction, next: () => ReturnType<PracticeVenue['submit']>) => ReturnType<PracticeVenue['submit']>) | null =
+      null;
+    const wrappedVenue = new Proxy(practice, {
+      get(target, prop, receiver) {
+        if (prop === 'submit') {
+          return async (prepared: PreparedVenueAction, sig: Parameters<PracticeVenue['submit']>[1]) => {
+            const run = () => target.submit(prepared, sig);
+            return submitInterceptor ? submitInterceptor(prepared, run) : run();
+          };
+        }
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+
+    const listings = new MemoryVenueListingStore();
+    await listings.appendListing({
+      venueId: 'practice',
+      symbol: SPOT,
+      version: 1,
+      change: 'listing',
+      opensAt: new Date('2026-01-01T00:00:00.000Z'),
+      delistsAt: null,
+      routing: 'show',
+      approvalId: `test-stack-listing:practice:${SPOT}`,
+      proposerId: 'TEST fixture',
+      approverId: 'TEST fixture approval',
+      executorId: 'TEST fixture',
+      reason: 'TEST fixture listing',
+      recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    const actionStore = new InMemoryPreparedActionStore();
+    const door = new UserVenueDoor({
+      connect: async () => wrappedVenue,
+      appEnv: 'test',
+      store: actionStore,
+      stepUp: { check: async () => ({ ok: true }) } as never,
+      builder: { address: BUILDER, feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listings),
+      ordersPageMax: 100,
+      slippageCapBps: 500,
+      closeSlippageBps: 1000,
+      spreadLimitBps: 5000,
+      now: () => new Date(clockMs),
+    } as never);
+    const freeze = new MemoryFreezeRead();
+    const condStore = new InMemorySpotConditionalStore();
+    const cond = new VenueSpotConditionals({
+      door,
+      store: condStore,
+      keySeed: SEED,
+      liveTier: async () => 'basic',
+      freeze,
+      now: () => new Date(clockMs),
+    });
+
+    const signAndSend = async (prepared: { actionKey: string; prepared: PreparedVenueAction }) => {
+      const signature = await wallet.signTypedData(prepared.prepared.typedData as TypedDataDefinition);
+      return door.submit(person, prepared.actionKey, { digest: prepared.prepared.digest, signature, signedBy: owner });
+    };
+
+    // Approve builder fee + agent and buy 10 HYPE spot so the account holds extra free HYPE alongside the OCO.
+    expect(
+      (
+        await signAndSend(
+          await door.prepare(person, {
+            owner,
+            signer: { role: 'owner', address: owner },
+            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+            actionKey: `builder-fee:${owner}:practice`,
+          }),
+        )
+      ).outcome,
+    ).toMatchObject({ accepted: true });
+    expect((await signAndSend(await cond.prepareAgent(person, owner))).outcome).toMatchObject({ accepted: true });
+    const buyPrep = await door.prepare(person, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: {
+        kind: 'place_order',
+        symbol: SPOT,
+        side: 'buy',
+        type: 'limit',
+        amount: a('10'),
+        price: a('100'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${owner}:seed-hype-${clockMs}`,
+        builderFee: null,
+      },
+    });
+    expect((await signAndSend(buyPrep)).outcome).toMatchObject({ accepted: true, order: { filled: a('10') } });
+    const acct: UserVenueAccount = { venueId: 'practice', owner, subAccount: null };
+    return {
+      practice,
+      practiceStore,
+      actionStore,
+      door,
+      condStore,
+      cond,
+      freeze,
+      acct,
+      setMarket,
+      signAndSend,
+      advance: (ms: number) => {
+        clockMs += ms;
+      },
+      setSubmitInterceptor: (fn: typeof submitInterceptor) => {
+        submitInterceptor = fn;
+      },
+    };
+  }
+
+  // Catches: OCO fire() placing the stop leg while the take-profit order is still live on the exchange after a refused cancel,
+  // allowing both legs to execute (2x quantity) and never retrying the refused cancel.
+  it('OCO does not place its stop while the take profit is still live after a refused cancel, then retries the cancel and fires once', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.cond.create(
+        person,
+        {
+          owner,
+          kind: 'oco',
+          symbol: SPOT,
+          side: 'sell',
+          quantity: '2',
+          takeProfitPrice: '110',
+          triggerPrice: '95',
+          limitPrice: '94',
+          clientOrderId: 'oco-refused-cancel',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine OCO');
+      const rowId = made.conditional.id;
+      expect(made.conditional.failure).toBeNull();
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(1);
+
+      // First cancel is refused; second cancel (:retry:2) loses its reply before reaching the venue; third tick must reuse :retry:2.
+      let cancelCalls = 0;
+      env.setSubmitInterceptor(async (prepared, next) => {
+        if (prepared.intent.kind === 'cancel_order') {
+          cancelCalls += 1;
+          if (cancelCalls === 1) {
+            return {
+              definite: true,
+              accepted: false,
+              refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'TEST: transient cancel refusal' },
+              asOf: new Date(TEST_NOW_MS),
+            };
+          }
+          if (cancelCalls === 2) {
+            return { definite: false, reason: 'connection_lost' };
+          }
+        }
+        return next();
+      });
+
+      env.advance(1_000);
+      env.setMarket('93.5', '94.5', '94', 'tr-trigger');
+      await env.cond.tick();
+
+      // TP is STILL open on the practice exchange: the stop MUST NOT have been placed yet!
+      const openAfterRefusal = (await env.practice.openOrders(env.acct)).value;
+      const fillsAfterRefusal = (await env.practice.fills(env.acct, new Date(0))).value.filter((f) => f.side === 'sell');
+      expect(openAfterRefusal).toHaveLength(1);
+      expect(fillsAfterRefusal).toHaveLength(0);
+      expect(env.condStore.rows.get(rowId)?.failure).toBeNull();
+      expect(env.condStore.rows.get(rowId)?.status).toBe('firing');
+
+      // Tick 2 allocates :retry:2 whose reply is lost (does NOT place stop yet).
+      env.advance(1_000);
+      await env.cond.tick();
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(1);
+      expect(env.condStore.rows.get(rowId)?.status).toBe('firing');
+
+      // Tick 3 reuses :retry:2 (never allocates :retry:3), confirms TP canceled, and fires the stop once.
+      env.advance(1_000);
+      await env.cond.tick();
+
+      const row = env.condStore.rows.get(rowId)!;
+      const cancelKeys = (await env.actionStore.listByPrefix(USER, `cancel:${spotKeys.leg(row, 'tp')}`)).map((r) => r.businessKey).sort();
+      expect(cancelKeys).toEqual([`cancel:${spotKeys.leg(row, 'tp')}`, `cancel:${spotKeys.leg(row, 'tp')}:retry:2`]);
+
+      const openAfterRetry = (await env.practice.openOrders(env.acct)).value;
+      const sellOrders = (await env.practice.orderHistory(env.acct)).value.filter((r) => r.order.side === 'sell');
+      expect(row.status).toBe('fired');
+      expect(openAfterRetry).toHaveLength(1); // the fired stop limit at 94 rests on book (bid is 93.5)
+      expect(sellOrders.filter((r) => r.order.status === 'canceled')).toHaveLength(1); // TP canceled
+      expect(sellOrders.filter((r) => r.order.status === 'open')).toHaveLength(1); // stop open
+
+      // Self-freeze after the OCO stop-limit has fired cancels the resting fired limit order too.
+      env.freeze.frozenUsers.add(USER);
+      await env.cond.applySelfFreeze(USER);
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: OCO stuck firing forever when the agent key was removed at the venue before trigger.
+  it('OCO fails with a clear reason and leaves take profit resting when the agent permission was removed before trigger', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.cond.create(
+        person,
+        {
+          owner,
+          kind: 'oco',
+          symbol: SPOT,
+          side: 'sell',
+          quantity: '2',
+          takeProfitPrice: '110',
+          triggerPrice: '95',
+          limitPrice: '94',
+          clientOrderId: 'oco-agent-removed',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine OCO');
+      const rowId = made.conditional.id;
+      const agent = await env.cond.agent(person, owner);
+      // Owner revokes the agent directly on the venue before the stop triggers.
+      const revokePrep = await env.door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'revoke_agent', agentAddress: agent.agentAddress! },
+        actionKey: `revoke:${owner}:oco-agent-removed`,
+      });
+      expect((await env.signAndSend(revokePrep)).outcome).toMatchObject({ accepted: true });
+
+      env.advance(1_000);
+      env.setMarket('93.5', '94.5', '94', 'tr-trigger-revoked');
+      await env.cond.tick();
+
+      const row = env.condStore.rows.get(rowId)!;
+      expect(row.status).toBe('failed');
+      expect(row.failure).toMatch(/agent permission.*take profit was left resting/i);
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(1);
+      expect(await env.door.stored(person, spotKeys.fire(row))).toBeNull();
+    } finally {
+      env.practiceStore.close();
+    }
+  });
+
+  // Catches: finishCancel omitting spotKeys.fire(row), leaving a fired stop-limit order resting live on the exchange after self-freeze.
+  it('self-freeze while firing cancels a fired limit order already resting on the practice exchange', async () => {
+    const env = await setupPractice();
+    try {
+      const made = await env.cond.create(
+        person,
+        {
+          owner,
+          kind: 'stop_limit',
+          symbol: SPOT,
+          side: 'sell',
+          quantity: '2',
+          triggerPrice: '95',
+          limitPrice: '95',
+          clientOrderId: 'stop-freeze-firing',
+        },
+        REGION,
+      );
+      if (made.restsOn !== 'engine') throw new Error('expected engine stop_limit');
+      const rowId = made.conditional.id;
+
+      // Trigger fires stop_limit at 95 (bid is 93.5 so it rests open on the practice exchange), but reply is lost so row stays firing.
+      let loseFireReply = true;
+      env.setSubmitInterceptor(async (prepared, next) => {
+        const res = await next();
+        if (loseFireReply && prepared.intent.kind === 'place_order') {
+          loseFireReply = false;
+          return { definite: false, reason: 'connection_lost' };
+        }
+        return res;
+      });
+      env.advance(1_000);
+      env.setMarket('93.5', '94.5', '94', 'tr-fire-lost');
+      await env.cond.tick();
+
+      expect(env.condStore.rows.get(rowId)?.failure).toBeNull();
+      expect(env.condStore.rows.get(rowId)?.status).toBe('firing');
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(1);
+
+      // Self-freeze must cancel the fired resting limit order before marking the conditional cancelled.
+      env.freeze.frozenUsers.add(USER);
+      await env.cond.applySelfFreeze(USER);
+      expect(env.condStore.rows.get(rowId)?.status).toBe('cancelled');
+      expect((await env.practice.openOrders(env.acct)).value).toHaveLength(0);
+    } finally {
+      env.practiceStore.close();
     }
   });
 });
