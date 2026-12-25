@@ -28,6 +28,7 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { moneyWith } from './money/rooms';
+import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
@@ -256,7 +257,7 @@ const typed: SayDeps = {
   orders: account.orders,
   holdings: money.holdings,
   watchlist,
-  setting: (id) => orders.seen(id)?.leverage ?? null,
+  setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
@@ -393,6 +394,10 @@ const { which, ...ownCopy } = createCopy({
     orders.lookAgain();
   },
   coming: pastComes,
+  grew() {
+    const { address } = owner.read();
+    if (address) reloadVenueReads(everyFundingKey(address));
+  },
 });
 asksWhich(which);
 const withVisitors = forVisitors({
@@ -433,8 +438,7 @@ const seenAccount = remembered('account', money.drawnAccount, {
     now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
       ? { ...now, everything: last.everything }
       : null,
-  // what it did "today" is only true today
-  keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
+  keep: (now) => (now.everything === undefined ? null : now),
 });
 const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));

@@ -4,7 +4,7 @@ import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
 import { ASKING, COULD_NOT_OPEN, FOR_EVERYBODY, FRONT_MEMORY, LET_IT_REST_MS } from './front';
 import { askEarly } from '../shared/early-question';
-import { FROM_A_LINK, NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
+import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -97,12 +97,9 @@ export const bootScript = (
   // the server gave this browser's account the new front last time, or gives it to everybody: the page asks before it draws (front.ts)
   var asking = false;
   try {
-    // everywhere but where a link in a mail is carried out by today's app (next-paths.ts)
-    var path = location.pathname.replace(/(.)\\/+$/, '$1');
-    if (!${FROM_A_LINK}.test(path))
-      asking =
-        localStorage.getItem('${FRONT_MEMORY}') === 'next' ||
-        (html.hasAttribute('${FOR_EVERYBODY}') && Date.now() - Number(sessionStorage.getItem('${COULD_NOT_OPEN}') || 0) >= ${LET_IT_REST_MS});
+    asking =
+      localStorage.getItem('${FRONT_MEMORY}') === 'next' ||
+      (html.hasAttribute('${FOR_EVERYBODY}') && Date.now() - Number(sessionStorage.getItem('${COULD_NOT_OPEN}') || 0) >= ${LET_IT_REST_MS});
   } catch (e) {}
   if (asking) {
     // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree
@@ -113,6 +110,7 @@ export const bootScript = (
     } catch (e) {}
     // Each file names the next one only once it runs, a step to the server every time. So all of them are asked for here, in one.
     var files = ${JSON.stringify(next)};
+    var path = location.pathname.replace(/(.)\\/+$/, '$1');
     var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
     var page = ${JSON.stringify(NEXT_PAGES)}[path] || 'home';
     files.start.concat(files[page !== 'door' && narrow ? 'phone' : page]).forEach(function (href) {

@@ -2,7 +2,8 @@
  * What stands open now says: what can cost them most comes first, and always in the direction that hurts. It needs the open trades and their orders
  * and nothing of the past, so it is there at once. What a price does is `base/if-moved.ts`, the same sum that answers in the search line.
  */
-import { add, dec, ratio, SCALE, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { coverOf } from '../../base/cover';
 import { ifMoved, type Coin } from '../../base/if-moved';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
 import type { Figure, Finding } from '../../plug/reading';
@@ -169,6 +170,35 @@ function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): F
   );
 }
 
+/** A stop for a part of it: said as a part, with what has none. "Has a stop" alone would send somebody away from a trade of which most can go. */
+function partStop({ trades, borrowed }: Open, said: Said | null): Finding | null {
+  const all = trades
+    .flatMap((one) => {
+      const cover = coverOf(one);
+      return cover.is === 'part' ? [{ one, cover, open: times(dec(cover.bare) ?? ZERO, dec(one.mark) ?? ZERO) }] : [];
+    })
+    .sort((a, b) => (a.open > b.open ? -1 : 1));
+  const top = still(all, 'part stop', said, (x) => x.one.market);
+  if (!top) return null;
+  const { one, cover } = top;
+  const coin = coinOf(one.market);
+  return found(
+    {
+      id: 'part stop',
+      words: say.partStopWords({ coin, side: one.side, covered: cover.covered, size: one.size, at: cover.at }, borrowed),
+      how: say.HOW.stops,
+      figures: [
+        { name: 'Without a stop', amount: str(top.open), in: 'USDC', market: one.market },
+        { name: 'The stop', amount: cover.at, in: 'price', market: one.market },
+      ],
+      ask: 'can i walk away',
+      opens: { to: 'stop', market: one.market },
+      press: say.PRESS.cover,
+    },
+    one,
+  );
+}
+
 // ---------------------------------------------------------------- at another price
 
 /** One market they trade, with what they own of it: the move that hurts the two together. */
@@ -321,6 +351,7 @@ export function foundOpen(open: Open, said: Said | null = null): Finding[] {
     near?.told.urgent ? near.told : null,
     late,
     stopless,
+    partStop(open, said),
     ifItMoves(open, true, said),
     weakStop(open, 'limit', said),
     breakEven(open, said),

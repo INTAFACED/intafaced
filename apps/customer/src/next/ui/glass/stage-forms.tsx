@@ -1,10 +1,11 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
+import { openPart } from '../../base/cover.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget, sinceAt } from '../../base/exits.ts';
-import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -901,7 +902,9 @@ function One({
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
-    changed = !!price && (!now || cmp(price, now) !== 0),
+    cover = p && stops ? coverIn(p) : null,
+    /** Where it stands for a part, the same price is news: this one is for all of it. */ part = cover?.is === 'part' ? cover : null,
+    changed = !!price && (!now || !!part || cmp(price, now) !== 0),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1023,6 +1026,7 @@ function One({
         ) : null}
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
+      {part ? <Say warn>{`Now ${openPart(part, p.size, a?.symbol ?? id, many)} has no stop. This one is for all of it.`}</Say> : null}
       {stops && !p.stop ? (
         <Say>
           {p.read !== 'known'

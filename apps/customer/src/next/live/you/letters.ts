@@ -37,7 +37,7 @@ const WORDS: Readonly<Record<string, string>> = {
 };
 const CODE = /\bsupport(?:\.[a-z0-9_]+)+/;
 /** Nothing of theirs is thrown away after this: the page keeps the words, and says so. */
-function notSent(one: Failed): Answer {
+export function notSent(one: Failed): Answer {
   if (mayHaveHappened(one))
     return { result: 'unanswered', words: 'No answer came, so it may have arrived. Send it again: it never arrives twice.' };
   const code = CODE.exec(one.code ?? '')?.[0] ?? CODE.exec(one.message)?.[0];
@@ -85,6 +85,14 @@ export const linesOf = (rows: readonly SupportComment[]): LetterLine[] =>
     }))
     .sort((a, b) => a.at - b.at);
 
+/** What keeps these words from being sent at all. */
+export const wrong = (words: string): Answer | null =>
+  !words
+    ? refused('empty', 'Write something first.', { field: 'reason' })
+    : words.length > LETTER_MOST
+      ? refused('too_long', 'That is too long. 10,000 letters are the most.', { field: 'reason' })
+      : null;
+
 export function createLetters({ api, userId, own }: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): Letters {
   const who = (): string => userId.read() ?? '';
   const mine = own(
@@ -118,12 +126,6 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
     names.set(text, name);
     return name;
   };
-  const wrong = (words: string): Answer | null =>
-    !words
-      ? refused('empty', 'Write something first.', { field: 'reason' })
-      : words.length > LETTER_MOST
-        ? refused('too_long', 'That is too long. 10,000 letters are the most.', { field: 'reason' })
-        : null;
   return {
     list: live<readonly Letter[]>(
       (get) => get(userId) ?? '',

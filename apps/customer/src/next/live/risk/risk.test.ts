@@ -124,6 +124,11 @@ describe('what can hurt', () => {
     const inPart = said(own([position(far)], { orders: [stop('95', '0.4')] }))[0];
     expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no stop', '32', 'if it falls 50%']);
     expect(inPart?.words).toBe('The stop on BTC covers 0.4 of 1. 50% lower: ≈−$32.00, 3.2% of equity, if that stop fills.');
+    // Catches: a repair of a part that asks for another price, or for a second stop beside the first.
+    expect(inPart?.fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' });
+    // its stops stand at two prices: neither of them is the one for all of it
+    const two = [stop('95', '0.4'), { ...stop('93', '0.2'), venueOrderId: '2', venueClientOrderId: 'c2' }];
+    expect(said(own([position(far)], { orders: two }))[0]?.fix).toMatchObject({ stop: '97' });
     // it is there, and it is the exchange that is met first
     expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual(['BTC: the stop comes too late', '10', 'if it falls 9%']);
     expect(short(said(own([position()], { orders: [stop('95')] }))[0])).toEqual([
@@ -266,6 +271,14 @@ describe('what stays when the last page closes', () => {
       ends: 0,
       bare: ['ETH-PERP'],
       fix: { do: 'protect', market: 'ETH-PERP', stop: '97', target: 'keep' },
+    });
+  });
+
+  it('says how much of a trade its stop leaves open, and offers the same stop for all of it', () => {
+    expect(leavingOf(around(own([position()], { orders: [stop('95', '0.06')] })))).toMatchObject({
+      words: '1 stop stays at the exchange. The stop on BTC covers only 0.06 of 1.',
+      bare: ['BTC-PERP'],
+      fix: { do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' },
     });
   });
 });

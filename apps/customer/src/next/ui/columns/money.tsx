@@ -217,7 +217,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       useState<Range>('1W'),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
-    today = useMadeInADay(trades ? 'place' : null),
+    today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
   if (!p)

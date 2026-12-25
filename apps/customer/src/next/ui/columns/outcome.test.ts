@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move } from '../../plug/money.ts';
-import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
+import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -125,4 +125,15 @@ test('a move that stopped halfway says where the money lies now', () => {
   } as const;
   for (const state of ['came back', 'stopped'] as const) expect(outcomeOf(move({ ...half, state })).lead).toBe('Still in your wallet');
   expect(outcomeOf(move({ state: 'came back', now: { where: 'not known', words: '' } })).lead).toBe('It didn’t go through');
+});
+
+// Catches: a receipt of $24.01 for $24.005, or one satoshi more than a wallet holds, which nobody could then send. Both are rounding,
+// and a rounded figure is as good a string as the exact one.
+test('dollars stand to the last digit that moved, and never more of a coin than there is', () => {
+  expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
+  expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
+    '0.12345678 BTC',
+    '836.96565 BTC',
+    '0.000000019 BTC',
+  ]);
 });

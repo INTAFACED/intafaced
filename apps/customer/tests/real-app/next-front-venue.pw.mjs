@@ -279,12 +279,10 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await page.goto('/login?redirect=/verification');
     await expectFront(page, 'next');
     await signInThere(page, other);
-    // A link from Support opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
-    // has said who they are. It never says so there (#17275).
-    const onTheLink = () => new URL(page.url()).pathname === '/support/guest/verify';
-    await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
+    // A link from Support opens in the new front too, says there that it is over, and leaves somebody who is signed in where they were.
     await page.goto('/support/guest/verify');
-    await expectFront(page, 'today');
+    await expectFront(page, 'next');
+    await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
     await page.goto('/home');
     await expectFront(page, 'next');
     await expectSignedIn(page, other);

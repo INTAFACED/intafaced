@@ -139,7 +139,7 @@ export interface AccountFound extends AccountCopySource {
 /** How the names of trades and funding begin that came with a copy. Nobody traded them here. */
 export const COPIED = 'copied:';
 
-/** What happened on the account before it was copied. It is read behind the copy and stands beside what happens here. */
+/** What happened on the account before it was copied. It stands beside what happens here. The last days come with the copy, the oldest follow. */
 export interface AccountCopyPast {
   /** `missing`: the exchange didn't tell it, asked again and again. */
   readonly state: 'coming' | 'here' | 'missing';
@@ -147,6 +147,8 @@ export interface AccountCopyPast {
   /** From here on no trade is missing. Null: there never was an older one. Both times only say something when it is `here`. */
   readonly tradesFrom: Date | null;
   readonly fundingFrom: Date | null;
+  /** Funding from before `fundingFrom` is still being read. Everything else is here. */
+  readonly older: boolean;
   /** Trades that are not told: in a coin that nobody can own here, or paid in another dollar. */
   readonly left: number;
 }

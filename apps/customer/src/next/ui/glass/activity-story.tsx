@@ -1,4 +1,5 @@
 /** What led to a line. For a trade: the way of the price while it was open, every step with its cost, and what its stop had said. */
+import { coverOf } from '../../base/cover.ts';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
@@ -324,6 +325,15 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
     </>
   );
 }
+/** What stands under an open trade about its stop, where that isn't simply there. */
+const AND: Readonly<Record<ReturnType<typeof coverOf>['is'], string>> = {
+  whole: '',
+  part: ', with a stop for only a part of it',
+  late: ', with a stop that comes after its liquidation',
+  fired: ', its stop fired',
+  none: ', without a stop',
+  unread: '',
+};
 function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Element {
   const m = useMarket(p.market),
     [now] = useState(() => Date.now()),
@@ -335,11 +345,7 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
       {children}
-      <Foot
-        market={p.market}
-        id={null}
-        more={`Open for ${long(now - from)}${p.stop || p.guardsRead === 'unknown' || p.guardsRead === 'old' ? '' : p.fired ? ', its stop fired' : ', without a stop'}`}
-      />
+      <Foot market={p.market} id={null} more={`Open for ${long(now - from)}${AND[coverOf(p).is]}`} />
     </>
   );
 }

@@ -53,6 +53,28 @@ it('the past of a copied account comes before what nobody waits for, and leaves 
   line.close();
 });
 
+// Catches: somebody's account waiting behind the charts of a busy minute, until the page said that the exchange didn't answer (seen on the beta, 25 Dec 2026).
+it('an account that somebody waits for goes before the charts, and however many come, a third of each minute stays with the charts', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const draw = () => line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer;
+  const [charts, account] = [vi.fn(), vi.fn()];
+  for (let i = 0; i < 100; i += 1) void draw().then(charts, () => undefined);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(charts.mock.calls.length).toBeGreaterThanOrEqual(30);
+  for (let i = 0; i < 200; i += 1) void line.room(20, 'person').then(account, () => undefined);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(account.mock.calls.length).toBeGreaterThanOrEqual(14);
+
+  await vi.advanceTimersByTimeAsync(60_000);
+  charts.mockClear();
+  for (let second = 0; second < 60; second += 1) {
+    void draw().then(charts, () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  expect(charts.mock.calls.length * 20).toBeGreaterThanOrEqual(1_000 / 3);
+  line.close();
+});
+
 // Catches: a reading that waited fifteen seconds in our own line, and nothing that says so but "the exchange didn't answer".
 it('says what each turn asked in the last minute, and how long somebody waited in it', async () => {
   const line = new InfoLine(fetchImpl, Date.now);

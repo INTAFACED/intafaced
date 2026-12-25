@@ -20,7 +20,10 @@ export function FromMail({ link }: { link: MailLink }): JSX.Element {
     setWrong(null);
     void link
       .press()
-      .then((it) => ('again' in it ? setWrong(it.again) : end(it)))
+      .then(
+        (it) => ('opens' in it ? location.assign(it.opens) : 'again' in it ? setWrong(it.again) : end(it)),
+        () => setWrong('That didn’t work, and nothing was sent. Press again.'),
+      )
       .finally(() => setBusy(false));
   };
   return (

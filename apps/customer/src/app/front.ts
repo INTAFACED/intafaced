@@ -1,6 +1,5 @@
 import type { SessionController, SessionState } from '../features/session/session-restore';
 import type { Startable } from '../shared/running';
-import { inNext } from './next-paths';
 
 /**
  * Which front an account gets is said by the server alone, in its sign-in answer (`front: 'next'`). The browser only
@@ -93,7 +92,7 @@ export function frontKeeper(controller: Pick<SessionController, 'getState' | 'su
       rememberNext(session.front === 'next');
       // While the page asks who this is, it shows nothing to begin on. After a missed answer it does, and asks again by itself.
       const found = !was.session && (was.restoring || (was.restoreFailed && !begun));
-      if (found && !leaving && remembersNext() && inNext(location.pathname) && !rests()) {
+      if (found && !leaving && remembersNext() && !rests()) {
         leaving = true;
         loadPage(location.pathname + location.search + location.hash, true);
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { str, ZERO } from '../../../data/decimal';
-import { between, type BetweenIn } from './between';
+import { between, stands, type BetweenIn, type Still } from './between';
 import { closeAt, near, ofCandles, ofPast } from './closes';
 import { ago, d, DAY, input, iso, moved, NOW, past } from './month.testkit';
 import { changeOf, holed, madeOf, unread, within } from './past';
@@ -64,6 +64,35 @@ describe('the time between two records of the exchange', () => {
     const made = days({ moved: found('0.01') });
     expect([14, 13, 12, 11, 10].map((left) => made.get(left))).toEqual(['4.59', '5.59', '6.22', '7.22', '18.8']);
     expect(between({ ...month, moved: found('0.02') })).toEqual(month.made);
+  });
+
+  // Catches: the first of the month worth some dollars more or less at every look. A trade is open, and its price and the dollars come in two reads.
+  it('keeps what a day that is over was worth, whichever of the price and the dollars was read later', () => {
+    const still: Still = { made: new Map() };
+    const open = (mark: string) => [{ market: 'BTC-PERP', size: d('0.01'), mark: d(mark) }];
+    // the trade of 15 days ago never closed: it cost 900.41, and 0.37 of funding
+    const own = moved.filter((one) => one.id !== 'BTC-PERP-10');
+    const records = madeOf([
+      [
+        { at: iso(ago(25)), value: '0' },
+        { at: iso(ago(11)), value: '7.22' },
+        { at: iso(ago(0.001)), value: '19.22' },
+      ],
+    ]);
+    const look = (mark: string, dollars: string, together: boolean, list = own, whose = 'ann') => {
+      const made = between({ ...month, made: records, drift: d(dollars), open: open(mark), moved: list });
+      const all = stands(made, { now: NOW, records, end: d('19.22'), together, still, whose });
+      return [14, 12].map((left) => str(d('19.22') - (all.find((one) => one.at === ago(left))?.until ?? ZERO)));
+    };
+    // at 92,000 both: 19.22 made. Then the price is 100 on and the dollars aren't, and the other way round
+    expect(look('92000', '0', true)).toEqual(['4.59', '6.22']);
+    expect(look('92100', '0', false)).toEqual(['4.59', '6.22']);
+    expect(look('92000', '1', false)).toEqual(['4.59', '6.22']);
+    // a fill of this minute that isn't listed yet
+    expect(look('92000', '0', true, moved)).toEqual(['4.59', '6.22']);
+    // two reads that don't belong together say something, and it stays only from two that do
+    expect(look('92100', '0', false, own, 'ben')).toEqual(['3.59', '5.22']);
+    expect(look('92100', '1', true, own, 'ben')).toEqual(['4.59', '6.22']);
   });
 
   // Catches: what they made since their last visit counted from another moment than the one that is named beside it.

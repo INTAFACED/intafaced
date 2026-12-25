@@ -8,7 +8,6 @@ const account = (more: Partial<Account> = {}): Account => ({
   withdrawable: '9000',
   marginUsed: '0',
   openProfit: '0',
-  today: null,
   ...more,
 });
 

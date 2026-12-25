@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootScript } from './boot';
 import { ASKING, couldNotOpen, FOR_EVERYBODY, FRONT_MEMORY, remembersNext } from './front';
-import { inNext } from './next-paths';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
@@ -49,7 +48,7 @@ it.each([
   ['a new browser that makes an account', '/register', { everybody: true }, true],
   ['a new browser at an address that only today’s app had', '/verification', { everybody: true }, true],
   ['somebody who presses the link in a mail', '/confirm-email', { memory: true }, true],
-  ['somebody who presses a link from Support', '/support/guest/verify', { everybody: true, memory: true }, false],
+  ['somebody who presses a link from Support', '/support/guest/verify', { everybody: true }, true],
   ['a browser that had it before, at an address from a notice', '/trade/positions', { memory: true }, true],
   ['a browser that never had it, there', '/trade/positions', {}, false],
   ['a browser that just heard a no', '/home', { everybody: true, no: true }, false],
@@ -66,7 +65,7 @@ it.each([
   expect(html.hasAttribute(ASKING)).toBe(asks);
   // who this is, is asked at once by the new front alone: the old one asks by itself, and two answers end each other's sign-in
   expect(turns).toHaveBeenCalledTimes(asks ? 1 : 0);
-  expect(remembersNext() && inNext(pathname)).toBe(asks);
+  expect(remembersNext()).toBe(asks);
   const hints = [...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'));
   expect(hints.includes('/boot.js')).toBe(asks);
   expect(['/old.css', '/old.js'].map((name) => written.includes(`"${name}"`))).toEqual([!asks, !asks]);

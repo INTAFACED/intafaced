@@ -496,15 +496,16 @@ describe('whose money it is', () => {
     ]);
 
     // Catches: "+$4 in 24h" where it was +$303, for the minute in which the past of a copied account is still being read.
-    const { pastComes, standsAnew } = await import('./settled');
+    const { isHere, pastComes, standsAnew } = await import('./settled');
+    const { ALL_HERE, NONE_YET } = await import('../copy/words');
     const day = () => then.change('1D', 'everything').read().is;
     const coins = () => {
       const now = then.holdings.read();
       return 'value' in now ? now.value.map((one) => one.day) : null;
     };
-    pastComes(true);
+    pastComes(NONE_YET);
     expect([day(), then.changeSince(Date.now() - 86_400_000).read().is, coins()]).toEqual(['loading', 'loading', [null, null]]);
-    pastComes(false);
+    pastComes(ALL_HERE);
     standsAnew();
     // it is there, and these lists were still read before that
     expect(day()).toBe('loading');
@@ -515,12 +516,113 @@ describe('whose money it is', () => {
     }
     expect([day(), coins()]).toEqual(['known', ['0', '14.16']]);
 
+    // Catches: a day that waits for funding of months ago, a month told without it, or either thrown away when it comes.
+    const month = () => isHere((one) => one.read(), then.beganBy('1M'));
+    expect(month()).toBe(true);
+    pastComes(Date.now() - 8 * 86_400_000);
+    expect([day(), coins(), month()]).toEqual(['known', ['0', '14.16'], false]);
+    expect(then.change('1M', 'everything').read().is).toBe('loading');
+    pastComes(ALL_HERE);
+    // it is with our service, and this page has the funding of before
+    expect([day(), month()]).toEqual(['known', false]);
+    const paid = w.readings.get('next-funding-all:0xann')!;
+    const was = paid.read() as { data?: unknown };
+    paid.set({ ...was, at: Date.now() + 1 } as never);
+    expect([day(), month()]).toEqual(['known', true]);
+
     // somebody else, or another wallet, waits for nobody's past
-    pastComes(true);
+    pastComes(NONE_YET);
     expect(day()).toBe('loading');
     w.owner.set({ address: '0xben', unknown: false });
     const { settled } = await import('./settled');
     expect(settled.read()).toBe(true);
+  });
+  // Catches: "It began with" $258,779, $258,905 and $258,848 within a minute, with nothing moved (the beta, 25 Dec 2026). The exchange's records are
+  // read up to a minute apart, and what the open trade made in between was taken off, or added to, every day of last month.
+  it('says one and the same of a day that is over, whenever each record and the balance were read', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      const at = (text: string) => new Date(`2026-${text}:00.000Z`).toISOString();
+      const line = (...of: [string, string][]) => of.map(([when, value]) => ({ at: at(when), value }));
+      const known = (value: unknown) => ({ known: true, value });
+      /** Every record ends with the moment it was read, and with what the trade had made by then. */
+      const read = (all: [string, string], month: [string, string], now: string, balanceAt: number) => {
+        const worth = (made: string) => String(1000 + Number(made));
+        const answers: Record<string, unknown> = {
+          'perps-account-history:0xann:all': {
+            pnl: known(line(['11-14T00:00', '0'], ['11-30T10:00', '50'], ['12-20T00:00', '80'], all)),
+            accountValue: known(line(['11-14T00:00', '1000'], [all[0], worth(all[1])])),
+          },
+          // it counts from the day on which it begins, when 40 had been made
+          'perps-account-history:0xann:month': {
+            pnl: known(
+              line(
+                ['11-24T12:00', '0'],
+                ['11-30T10:00', '10'],
+                ['11-30T22:00', '12'],
+                ['12-20T00:00', '40'],
+                [month[0], String(Number(month[1]) - 40)],
+              ),
+            ),
+            accountValue: known(line(['11-24T12:00', '1040'], [month[0], worth(month[1])])),
+          },
+          // the last day shares no moment with any other record
+          'perps-account-history:0xann:day': {
+            pnl: known(line(['12-23T11:55', '0'], ['12-24T06:00', '7'], [month[0], String(Number(month[1]) - 90)])),
+            accountValue: known(line(['12-23T11:55', '1090'], [month[0], worth(month[1])])),
+          },
+          'perps-account-summary:0xann': { asset: 'USDC', equity: worth(now), free: '0', usedMargin: '0', withdrawable: '0' },
+        };
+        for (const [key, value] of Object.entries(answers)) {
+          const answer = { data: { value }, failure: null, at: balanceAt };
+          w.answers.set(key, answer);
+          w.readings.get(key)?.set(answer);
+        }
+      };
+      account('0xann', 'ann', '1118');
+      history('0xann');
+      w.answers.set(
+        'next-arrived:0xann',
+        ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: at('11-13T00:00') }]),
+      );
+      const held = {
+        symbol: 'SOL-PERP',
+        side: 'long',
+        size: '80',
+        entryPrice: '97',
+        markPrice: '100',
+        unrealisedPnl: '118',
+        margin: '400',
+      };
+      w.answers.set('p:0xann:true', ok([{ ...held, liquidationPrice: { known: false } }]));
+      read(['12-24T11:59', '100'], ['12-24T12:00', '115'], '118', 1_000);
+
+      const [then, { moneyWith }] = [await import('./then'), await import('./rooms')];
+      const seen = () => {
+        const [papers, day] = [moneyWith().statements.read(), then.change('1D', 'place').read()];
+        return [
+          'value' in papers ? papers.value.map((one) => [one.id, one.start]) : papers,
+          'value' in day ? [day.value.from, day.value.trading] : day,
+        ];
+      };
+      // Catches: "It began with" the very sum of now, going up and down with every price, while the past of a copied account is still being read
+      const { pastComes } = await import('./settled');
+      const { ALL_HERE, NONE_YET } = await import('../copy/words');
+      pastComes(NONE_YET);
+      expect(moneyWith().statements.read()).toEqual({ is: 'loading' });
+      pastComes(ALL_HERE);
+      // 1,000 came in and 52 had been made by the last record of November; a day ago it was 90
+      const began = [
+        ['2026-12', '1052'],
+        ['2026-11', '1000'],
+      ];
+      expect(seen()).toEqual([began, ['1090', '28']]);
+      // half a minute later, each read at another moment and the trade elsewhere again
+      read(['12-24T12:00', '131'], ['12-24T11:59', '96'], '104', 1_500);
+      expect(seen()).toEqual([began, ['1090', '14']]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {

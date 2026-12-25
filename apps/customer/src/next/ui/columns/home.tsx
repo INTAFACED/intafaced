@@ -1,4 +1,5 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
+import { coverOf, shareCovered } from '../../base/cover.ts';
 import type { Move } from '../../plug/money.ts';
 import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
@@ -122,7 +123,8 @@ export function soon(plug: Plug): Soon[] {
     const q = toPixel(quotes[m]?.mark ?? '0');
     return q ? Math.abs(Number(p) / q - 1) : 9;
   };
-  for (const p of positions)
+  for (const p of positions) {
+    const c = coverOf(p);
     for (const [what, e] of [
       ['stop', p.stop],
       ['target', p.target],
@@ -133,11 +135,12 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what}`,
+          name: `${baseOf(plug, p.market)} ${what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: e.ahead ?? null,
         });
+  }
   // The target of a coin is a sale that waits, and stands with the orders.
   for (const x of known(plug.owned?.read()) ?? [])
     if (x.stop)

@@ -233,7 +233,7 @@ export function exitTold(
     ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
     ...(makes !== null && made !== null ? { ahead: str(sub(makes, made)) } : {}),
     // rounded down: never said to cover more than it does
-    ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
+    ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size), bare: str(bare) } : {}),
   };
 }
 

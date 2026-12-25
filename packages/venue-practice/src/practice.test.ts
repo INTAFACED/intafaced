@@ -6,9 +6,11 @@ import {
   encodeVenueWire,
   readFillPages,
   withdrawalAssetOf,
+  type UserVenueDepositRoute,
   type VenueLegOutcome,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { payPendingWithdrawals, type WithdrawalPayer } from '@intafaced/venue-sim';
 import { feeOn } from './fees.js';
 import {
   a,
@@ -167,6 +169,59 @@ describe('an account', () => {
     expect(await money(w, ann)).toBe('6000');
     // Catches: a list of what left that hides the fee in the amount, so the person reads that 4,000 arrived where 3,999 did.
     expect((await w.venue.departures(ann.account)).value.map((d) => [f(d.amount), f(d.accountFee ?? a('0'))])).toEqual([['3999', '1']]);
+  });
+
+  // Catches: the second of two people who withdraw in the same second being paid from dollars that already belong to the first, which bounces.
+  it('pays two withdrawals of the same second, one after the other', async () => {
+    const w = btc();
+    const bob = person('bob');
+    for (const [who, amount] of [
+      [ann, '100'],
+      [bob, '20'],
+    ] as const)
+      expect(
+        taken(
+          await send(w, who, {
+            kind: 'withdraw',
+            asset: withdrawalAssetOf({}, 'USDC'),
+            amount: a(amount),
+            destination: who.wallet.address,
+            withdrawalKey: key('withdraw'),
+          }),
+        ),
+      ).toBe(true);
+    let holds = 0n;
+    const sent: { units: bigint; paid: boolean | null }[] = [];
+    const nextBlock = () => {
+      for (const one of sent.filter((x) => x.paid === null)) {
+        one.paid = one.units <= holds;
+        if (one.paid) holds -= one.units;
+      }
+    };
+    const payer: WithdrawalPayer = {
+      head: async () => 0n,
+      holds: async () => holds,
+      make: async (units) => void (holds += units),
+      send: async (_to, units) => `0x${(sent.push({ units, paid: null }) - 1).toString(16).padStart(64, '0')}`,
+      receipt: async (hash) => sent[Number(BigInt(hash))]!.paid,
+      find: async () => [],
+    };
+    const route = { asset: 'USDC', tokenDecimals: 6 } as UserVenueDepositRoute;
+    const paid = new Map();
+    const failed: string[] = [];
+    for (let round = 0; round < 4; round += 1) {
+      w.now += 5_000;
+      failed.push(...(await payPendingWithdrawals(w.venue, route, payer, paid, new Date(w.now), 0)).failed);
+      nextBlock();
+    }
+    expect([failed, sent.map((x) => [x.units, x.paid])]).toEqual([
+      [],
+      [
+        [99_000_000n, true],
+        [19_000_000n, true],
+      ],
+    ]);
+    expect(w.venue.pendingWithdrawals()).toEqual([]);
   });
 
   // Catches: a screen that can't tell how much may leave and so lets nothing go, or an amount named that the exchange then refuses.

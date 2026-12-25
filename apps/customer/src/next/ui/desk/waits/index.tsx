@@ -1,6 +1,7 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
+import { coversRest } from '../../../base/cover.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -323,7 +324,8 @@ export function LeavingLine() {
     { review } = useShell(),
     read = useFeed<Leaving | null>(p.leaving ?? nothing),
     l = val(read),
-    all = useFeed(p.dangers);
+    all = useFeed(p.dangers),
+    open = val(useFeed(p.positions));
   // Whoever asks gets an answer, also while there is none yet.
   if (!l)
     return p.leaving && read.is !== 'known' ? (
@@ -354,7 +356,12 @@ export function LeavingLine() {
       {d && !there && p.mode !== 'watching' && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
-            ? `${d.do === 'protect' ? 'Review a stop' : 'Review closing half'} for ${base(d.market)}`
+            ? coversRest(
+                open?.find((x) => x.market === d.market),
+                d,
+              )
+              ? `Cover all of ${base(d.market)}`
+              : `${d.do === 'protect' ? 'Review a stop' : 'Review closing half'} for ${base(d.market)}`
             : 'Review cancelling'}
         </button>
       )}
@@ -362,12 +369,14 @@ export function LeavingLine() {
   );
 }
 
-const fixes = (d: Draft) => (d.do === 'protect' ? 'Set a stop' : d.do === 'close' ? (d.share === '1' ? 'Close' : 'Close half') : 'Review');
+const fixes = (d: Draft, covers: boolean) =>
+  covers ? 'Cover it' : d.do === 'protect' ? 'Set a stop' : d.do === 'close' ? (d.share === '1' ? 'Close' : 'Close half') : 'Review';
 /** Everything that is open and the trade in the ticket, the worst first. Each line has its one figure and, where one press helps, that press. */
 export function RiskList() {
   const p = usePlug(),
     { review, go } = useShell(),
     s = useFeed(p.dangers),
+    open = val(useFeed(p.positions)),
     draft = useSyncExternalStore(ticketDraft.watch, ticketDraft.read);
   const list: readonly Danger[] | undefined = val(s) && draft && p.mode !== 'watching' && p.dangersWith ? p.dangersWith(draft) : val(s);
   // The card says once that a stop's figure is an estimate; on six lines the same words hide the figures.
@@ -405,7 +414,13 @@ export function RiskList() {
                   </button>
                   {d.fix && p.mode !== 'watching' && (
                     <button className="minor" onClick={() => review(d.fix!)}>
-                      {fixes(d.fix)}
+                      {fixes(
+                        d.fix,
+                        coversRest(
+                          open?.find((x) => x.market === d.market),
+                          d.fix,
+                        ),
+                      )}
                     </button>
                   )}
                 </div>

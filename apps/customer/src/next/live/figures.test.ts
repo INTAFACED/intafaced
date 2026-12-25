@@ -234,10 +234,10 @@ describe('the stop that a position shows', () => {
     // 0.6 leaves at 95 and the other 0.4 at 90: 3 + 4, and 0.0285 + 0.018 + 0.05
     ['two parts, each at its own price', [rests('90', '1'), rests('95', '0.6')], undefined, '95', '-7.0965', '-7', undefined],
     ['one for the whole position, which the exchange writes with size 0', [rests('95', '0')], undefined, '95', '-5.0975', '-5', undefined],
-    ['a part, and no more than that', [rests('95', '0.25')], undefined, '95', null, '-1.25', '0.25'],
-    ['only what comes before the liquidation', [rests('95', '0.25'), rests('80', '1')], '85', '95', null, '-1.25', '0.25'],
-    ['nothing, when the liquidation comes before all of them', [rests('80', '1')], '85', '80', null, '0', '0'],
-  ] as const)('counts %s', (_name, orders, end, trigger, result, open, covers) => {
+    ['a part, and no more than that', [rests('95', '0.25')], undefined, '95', null, '-1.25', '0.25', '0.75'],
+    ['only what comes before the liquidation', [rests('95', '0.25'), rests('80', '1')], '85', '95', null, '-1.25', '0.25', '0.75'],
+    ['nothing, when the liquidation comes before all of them', [rests('80', '1')], '85', '80', null, '0', '0', '1'],
+  ] as const)('counts %s', (_name, orders, end, trigger, result, open, covers, bare?: string) => {
     expect(told([...orders], end)).toEqual({
       orderId: `stop_loss:${trigger}`,
       trigger,
@@ -245,7 +245,7 @@ describe('the stop that a position shows', () => {
       open,
       // the price stands at the entry: what lies ahead is the result without the 0.05 for coming in
       ...(result === null ? {} : { ahead: str(add(dec(result)!, dec('0.05')!)) }),
-      ...(covers === undefined ? {} : { covers }),
+      ...(covers === undefined ? {} : { covers, bare }),
     });
   });
   // Catches: "Comes next: stop −$2,247.37" beside "$2,248.80 from now" for the same stop, on one page (seen on the beta).

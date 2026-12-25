@@ -192,7 +192,7 @@ export function Balance({ children }: { children?: ReactNode }) {
   return (
     <div className="ft-first ft-balance">
       <div className="ft-row">
-        <h2>Your first dollars</h2>
+        <h2>Your money</h2>
         {children}
       </div>
       <strong>{account?.everything !== undefined ? cash(account.everything) : 'Reading balance…'}</strong>
@@ -204,7 +204,7 @@ export function Balance({ children }: { children?: ReactNode }) {
           </button>
         </div>
       ) : (
-        <small>From us, to trade with at real prices. They aren’t real money.</small>
+        <small>From us, to trade with at real prices. It isn’t real money.</small>
       )}
     </div>
   );

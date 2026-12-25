@@ -1,5 +1,11 @@
-import type { Change, Dec } from '../plug.ts';
-import { add, round } from './dec.ts';
+import type { Change, Dec, Known } from '../plug.ts';
+import { abs, add, cmp, round, sub } from './dec.ts';
 
 /** What a span of time made, in cents: trades, coins, funding and fees together. What was added or taken out is no gain and no loss. */
 export const madeBy = (c: Change): Dec => round(add(c.trading, c.coins, c.funding, c.fees), 2, 'half-up');
+/**
+ * A gain beside the sum it ends at. While it can't be counted again its last answer stays, and the sum beside it goes on: then it waits, because it would
+ * say something else than every other room says of the same sum.
+ */
+export const madeUntil = (k: Known<Change>, sum: Dec | null | undefined): Change | null =>
+  k.is === 'known' || (k.is === 'old' && sum && cmp(abs(sub(k.value.to, sum)), '0.01') < 0) ? k.value : null;

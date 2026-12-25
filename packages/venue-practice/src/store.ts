@@ -21,7 +21,7 @@ import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
 import type { ListedCoin } from './market.js';
-import type { Past, PastMove, PastPoint } from './past.js';
+import type { OlderPart, Past, PastMove, PastPoint } from './past.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
@@ -375,10 +375,10 @@ export class PracticeStore {
   }
 
   /** What was before the copy, whole and once: a second time changes nothing. */
-  keepPast(no: number, { told, fills, fundings, moves, points }: Past): void {
+  keepPast(no: number, { told, olderTo, fills, fundings, moves, points }: Past): void {
     const first = this.firstPoint(no)?.at.getTime() ?? 0;
     this.atomic(() => {
-      if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze(told)) !== 1) return;
+      if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze({ ...told, olderTo })) !== 1) return;
       fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       fundings.forEach((f, seq) => this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       moves.forEach((m, seq) => this.run('INSERT INTO past_moves (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(m)));
@@ -390,9 +390,35 @@ export class PracticeStore {
     this.pastFundingLists.forget(no);
   }
 
-  pastOf(no: number): Past['told'] | null {
+  /** The copies that stand here now and whose oldest funding isn't here yet, those made last first. */
+  withoutOlder<T>(): { readonly no: number; readonly body: T; readonly from: Date; readonly to: Date }[] {
+    const sql = `SELECT copies.account AS no, copies.body AS body FROM copies JOIN accounts ON no = copies.account JOIN pasts ON pasts.account = copies.account
+      WHERE owner NOT LIKE ? AND pasts.body LIKE '%"olderTo":%' AND pasts.body NOT LIKE '%"olderTo":null%' ORDER BY copies.account DESC`;
+    return this.rows(sql, `%${SET_ASIDE}%`).flatMap((r) => {
+      const no = whole(r, 'no');
+      const { fundingFrom: from, olderTo: to } = this.pastOf(no) ?? {};
+      return from && to ? [{ no, body: thaw<T>(text(r, 'body')), from, to }] : [];
+    });
+  }
+
+  /** Older funding, in front of what is here. The same part a second time, or one that doesn't join, changes nothing. */
+  keepOlder(no: number, { after, from, olderTo, fundings }: OlderPart): void {
+    this.atomic(() => {
+      const told = this.pastOf(no);
+      if (!told?.olderTo || told.fundingFrom?.getTime() !== after.getTime()) return;
+      const first = whole(this.row('SELECT COALESCE(MIN(seq), 0) AS seq FROM past_fundings WHERE account = ?', no), 'seq');
+      fundings.forEach((f, i) =>
+        this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, first - fundings.length + i, freeze(f)),
+      );
+      this.run('UPDATE pasts SET body = ? WHERE account = ?', freeze({ ...told, fundingFrom: from, olderTo }), no);
+    });
+    this.pastFundingLists.forget(no);
+  }
+
+  pastOf(no: number): (Past['told'] & Pick<Past, 'olderTo'>) | null {
     const r = this.row('SELECT body FROM pasts WHERE account = ?', no);
-    return r ? thaw(text(r, 'body')) : null;
+    // One that was kept before older funding came by itself has all there is.
+    return r ? { olderTo: null, ...thaw<Past['told'] & Partial<Pick<Past, 'olderTo'>>>(text(r, 'body')) } : null;
   }
 
   pastFills(no: number, since: number): readonly UserVenueFill[] {

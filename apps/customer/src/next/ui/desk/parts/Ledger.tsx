@@ -1,3 +1,4 @@
+import { coverAll, coverOf } from '../../../base/cover.ts';
 import { cmp } from '../../../base/dec';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
@@ -56,6 +57,9 @@ function PositionRow({
     bare = !old && !watching && m?.kind === 'perp' && stop.status === 'No stop' && !coming,
     habit = useUsual(bare),
     [tabbed, tab] = useState(false);
+  const cover = coverOf(r),
+    part = !old && !watching && !coming && cover.is === 'part' ? cover : null,
+    rest = part && coverAll(r);
   const usual =
     bare && !result
       ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
@@ -151,7 +155,7 @@ function PositionRow({
           )}
         </td>
       </tr>
-      {usual && (
+      {(usual || rest) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
           <td />
@@ -163,7 +167,15 @@ function PositionRow({
           <td />
           <td className="extra" />
           <td>
-            <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />
+            {usual && <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />}
+            {part && rest && (
+              <button type="button" className="offer" onClick={() => review(rest)}>
+                <span className="keep" data-own>
+                  {units(part.bare)} has no stop.
+                </span>{' '}
+                <span className="keep">Cover all of it at {price(part.at, m)}</span>
+              </button>
+            )}
           </td>
           <td />
         </tr>

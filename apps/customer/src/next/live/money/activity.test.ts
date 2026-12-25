@@ -314,6 +314,8 @@ describe('what was earned', () => {
     ]);
     for (const one of papers) expect(one.end).toBe(sum([one.start, one.in, one.out, one.trading, one.coins, one.funding, one.fees]));
     for (let k = 1; k < papers.length; k++) expect(papers[k]!.end).toBe(papers[k - 1]!.start);
+    // while nothing is known but this moment, nobody can say with what the month began
+    expect(statementsOf({ moments: moments.slice(-1), note: null, stopped: null })).toEqual([]);
     const [year] = yearsOf(rows, [trade], NOW);
     expect(year).toMatchObject({ id: '2026', closed: '20', funding: '-0.37', fees: '-2.04', booked: '17.59', won: 1, lost: 0 });
   });
