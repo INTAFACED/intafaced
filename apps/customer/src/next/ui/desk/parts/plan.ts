@@ -169,9 +169,9 @@ export function usePlan(m: Market) {
   const resetDraft = useEffectEvent(() => {
     sideTo(pos?.side ?? 'long');
     kindTo(options.kind);
+    ladderTo(false);
     sizeTo(null);
     unitTo('quote');
-    levTo(null);
     limitTo(null);
     stopTo(null);
     targetTo(null);
