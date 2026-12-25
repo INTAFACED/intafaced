@@ -120,10 +120,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk' | 'door' | 'replay'): void => {
+    (r: Room | 'desk' | 'door'): void => {
       // The door lies over the room they are in, which stays as it is.
       if (r === 'door') return leave?.({ room: 'door' });
-      if (r === 'desk' || r === 'replay') {
+      if (r === 'desk') {
         set([]);
         leave?.({ room: r });
         return;
