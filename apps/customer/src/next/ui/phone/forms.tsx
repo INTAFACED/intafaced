@@ -5,7 +5,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
-import { add, cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { add, cmp, div, isDec, min, mul, neg, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -45,7 +45,7 @@ import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
-import { costs, gets, makes } from './cents.ts';
+import { costs, exact, gets, makes } from './cents.ts';
 import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
@@ -71,11 +71,6 @@ const worst = <P extends { weight: string; words: string }>(all: readonly P[] | 
 const good = (t: string): Dec | null => {
   const x = plainly(t.replace(/[$\s]/g, ''));
   return isDec(x) && cmp(x, '0') > 0 ? x : null;
-};
-/** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
-export const exact = (x: Dec): string => {
-  const n = places(x);
-  return n > 2 && n <= 6 ? `$${x.replace(/^\d+/, (w) => w.replace(/\B(?=(\d{3})+$)/g, ','))}` : cash(x);
 };
 
 /**
