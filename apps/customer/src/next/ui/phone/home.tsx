@@ -374,7 +374,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Pane label="Your trades" className="ft-entry">
             <Welcome first={first} phone />
           </Pane>
-          <Pane label="Your first dollars">
+          <Pane label="Your money">
             <Balance />
           </Pane>
         </>
