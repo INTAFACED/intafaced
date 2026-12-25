@@ -575,6 +575,7 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
+          LP_NUM_THREADS: '2'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
