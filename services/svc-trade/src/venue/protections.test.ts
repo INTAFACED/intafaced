@@ -2331,8 +2331,9 @@ describe(
       const exits = new VenueEntryExits({
         door,
         store: new InMemoryEntryExitStore(),
-        keys,
-        keySeed,
+        keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+        notices: { failed: async () => undefined },
+        liveTier: async () => 'basic',
         closeSlippageBps: CLOSE_BPS,
         freeze,
         now,
