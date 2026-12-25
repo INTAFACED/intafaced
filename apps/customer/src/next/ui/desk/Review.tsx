@@ -24,6 +24,7 @@ import {
   time,
   tone,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -1242,6 +1243,15 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
+  // A late first read establishes the account. Only a different confirmed account retires an unsent review.
+  const account = useAccountScope(true, true),
+    [opened, remember] = useState(account),
+    changed = opened !== null && account !== null && opened !== account,
+    dismiss = changed && !busy && !out;
+  useEffect(() => {
+    if (opened === null && account !== null) remember(account);
+    if (dismiss) close();
+  }, [account, opened, dismiss, close]);
   const [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */
@@ -1297,7 +1307,7 @@ export function Review({
   }
   useEffect(() => {
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
-    if (lock.current) return;
+    if (dismiss || lock.current) return;
     let alive = true;
     const from = Date.now();
     was.current = null;
@@ -1314,10 +1324,10 @@ export function Review({
     return () => {
       alive = false;
     };
-  }, [draft, p, revision]);
+  }, [draft, p, revision, dismiss]);
   // Before its time is over it is read again in its place: the figures change, the page and its button stay. Where that has no answer it is asked once
   // more, and only somebody who says no takes the review away.
-  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning ? sealed : null;
+  const stands = sealed && !('refused' in sealed) && !busy && !out && !turning && !dismiss ? sealed : null;
   useEffect(() => {
     if (!stands) return;
     let on = true,
@@ -1344,14 +1354,14 @@ export function Review({
   }, [stands, p]);
   // Something couldn't be read and nobody said no, or a close has no answer yet: it is asked again by itself, and what it said stays until then.
   useEffect(() => {
-    if (!sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
+    if (dismiss || !sealed || !('refused' in sealed) || !(sealed.again || sealed.refused === 'next.held')) return;
     const t = setTimeout(() => revise((i) => i + 1), SOON);
     return () => clearTimeout(t);
-  }, [sealed]);
+  }, [sealed, dismiss]);
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
   const file = useEffectEvent(() => {
-    if (out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
+    if (!changed && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out)) keep({ at: sentAt.current, out, sealed });
   });
   useEffect(() => file(), [out]);
   function refresh() {
@@ -1471,6 +1481,7 @@ export function Review({
             : 'Declined'
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+  if (dismiss) return null;
   return (
     <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}

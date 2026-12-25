@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Hold, Known, Live, Outcome, Plug, Position, Refused, Reviewed } from '../../plug';
+import { still } from '../../base/known';
 import { Engine, Shell } from './core';
 import { Review } from './Review';
 
@@ -93,12 +94,12 @@ const stop = { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' 
 const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.001' }, stop: 'none' } as Draft;
 
 let root: Root;
-const show = (draft: Draft) =>
+const show = (draft: Draft, account = plug, dismiss = () => {}) =>
   act(async () =>
     root.render(
-      <Engine.Provider value={plug}>
+      <Engine.Provider value={account}>
         <Shell.Provider value={{ review: () => {}, popup: () => {}, tell: () => {}, market: 'BTC-PERP' } as never}>
-          <Review draft={draft} close={() => {}} accepted={() => {}} />
+          <Review draft={draft} close={dismiss} accepted={() => {}} />
         </Shell.Provider>
       </Engine.Provider>,
     ),
@@ -138,6 +139,56 @@ const pass = async (ms: number, each: () => void = () => {}) => {
 const said = () => document.querySelector('dialog')?.textContent ?? '';
 const go = () => document.querySelector<HTMLButtonElement>('dialog button.primary')!;
 const press = () => act(async () => go().click());
+
+const withCopy = (now: Live<unknown>) => ({ ...plug, copy: partial<NonNullable<Plug['copy']>>({ now: now as never }) });
+const withWallet = (wallets: Live<unknown>) => ({ ...plug, person: partial<NonNullable<Plug['person']>>({ wallets: wallets as never }) });
+const copied = withCopy(live({ made: { copied: 1, address: 'TEST' } }));
+const loading = still<never>({ is: 'loading' });
+const unknown = still<never>({ is: 'unknown', why: 'Offline' });
+
+// Catches: Close disappearing when a late read caught up or went away for a moment.
+test.each([
+  ['copy arriving', withCopy(loading), copied],
+  ['copy temporarily unavailable', copied, withCopy(unknown)],
+  ['wallet arriving', withWallet(loading), withWallet(live({ used: 'TEST' }))],
+] as const)('a late account read keeps Close available: %s', async (_, first, next) => {
+  const dismiss = vi.fn();
+  await show(close, first, dismiss);
+  await pass(1000);
+  await show(close, next, dismiss);
+  await pass(1000);
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(go().disabled).toBe(false);
+  await press();
+  await pass(500);
+  expect(sent).toHaveLength(1);
+});
+
+test('a different account cannot take away an order receipt after submission', async () => {
+  const dismiss = vi.fn();
+  await show(close, plug, dismiss);
+  await pass(1000);
+  await press();
+  await pass(500);
+  expect(sent).toHaveLength(1);
+  await show(close, copied, dismiss);
+  expect(dismiss).not.toHaveBeenCalled();
+  expect(said()).toContain('Receipt');
+});
+
+// Catches: a review renewing in the same window after a different account replaces the one that opened it.
+test('an account switch retires the review before its next automatic price check', async () => {
+  const dismiss = vi.fn();
+  await show(close, plug, dismiss);
+  await pass(1000);
+  expect(go()).toBeTruthy();
+  await show(close, copied, dismiss);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(go()).toBeNull();
+  await pass(31_000);
+  expect(asked).toBe(1);
+  expect(sent).toEqual([]);
+});
 
 // Catches: a confirmation that says all markets for one, or just "edit exits" when it will remove protection.
 test.each([
