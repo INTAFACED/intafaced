@@ -9,6 +9,7 @@ import type { Asset } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
+import { Palette, useCommand } from './glass/palette.tsx';
 import { Dock } from './phone/dock.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
@@ -77,7 +78,7 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search() {
+function search(desktop = false) {
   const empty = cell(known([])),
     open = vi.fn(),
     plug = partial<Plug>({
@@ -85,6 +86,7 @@ function search() {
       markets: cell(known([btc, spot, other])),
       positions: empty,
       holdings: empty,
+      holds: empty,
       dangers: empty,
       orders: empty,
       watchlist: { ...cell(known([btc.id, spot.id])), set: () => {} },
@@ -95,29 +97,39 @@ function search() {
       account: cell<Account>(),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     });
+  function Desktop() {
+    const cmd = useCommand({ plug, go: open, room: () => {}, here: () => null });
+    return <Palette plug={plug} go={open} cmd={cmd} home reviewing={false} />;
+  }
   act(() =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({}) })}>
-        <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
+        {desktop ? (
+          <Desktop />
+        ) : (
+          <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
+        )}
       </HouseIs.Provider>,
     ),
   );
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
-  act(() => {
-    field.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'bt');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  return { field, open };
+  const type = (value: string) =>
+      act(() => {
+        field.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    key = (key: string, options?: KeyboardEventInit) =>
+      act(() => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+      });
+  if (!desktop) type('bt');
+  return { field, open, type, key };
 }
 
 // Catches: reversed arrows (#17738), or Enter landing on a hidden second BTC (#18098). Only the phone folds spot and futures into one choice.
 test('Up chooses the next distinct coin above the field and Enter opens what the keyboard selected', () => {
-  const { field, open } = search(),
-    key = (value: string) =>
-      act(() => {
-        field.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
-      }),
+  const { field, open, key } = search(),
     options = box.querySelectorAll('[role=option]'),
     selected = () => document.getElementById(field.getAttribute('aria-activedescendant')!);
   expect(selected()).toBe(options[0]);
@@ -147,4 +159,43 @@ test('a tap outside search keeps its target until release and opens nothing', ()
   act(() => veil.click());
   expect(field.value).toBe('');
   expect(open).not.toHaveBeenCalled();
+});
+
+// Catches: account search going to the balance instead (#17731). Only the mounted search picks between an answer and a page.
+test('clearing a coin keeps the keyboard and the next exact account search goes to the account', () => {
+  const { field, open, key, type } = search();
+  key('ArrowUp');
+  act(() => box.querySelector<HTMLButtonElement>('button[aria-label="Clear"]')!.click());
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('');
+  expect(field.hasAttribute('aria-activedescendant')).toBe(false);
+  type('Your account');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'account' });
+});
+
+// Catches: dismissing the room behind a search or accepting a repeated Enter on a money action.
+// The command engine alone cannot see which keyboard events reach the page.
+test('Escape clears then dismisses search, and a held key cannot open Send', () => {
+  const { field, open, key, type } = search(true);
+  key('k', { ctrlKey: true });
+  expect(document.activeElement).toBe(field);
+  type('Markets');
+  const room = vi.fn();
+  box.addEventListener('keydown', room);
+  key('Escape');
+  expect(field.value).toBe('');
+  expect(field.getAttribute('aria-expanded')).toBe('true');
+  key('Escape');
+  expect(document.activeElement).not.toBe(field);
+  expect(field.getAttribute('aria-expanded')).toBe('false');
+  expect(room).not.toHaveBeenCalled();
+  key('k', { metaKey: true });
+  key('ArrowDown');
+  key('Enter', { repeat: true });
+  expect(open).not.toHaveBeenCalled();
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'people' });
 });
