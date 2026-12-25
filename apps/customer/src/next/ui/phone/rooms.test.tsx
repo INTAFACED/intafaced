@@ -101,3 +101,13 @@ test('the whole past is read only when a day stands there that the month doesn�
   expect(sums()).toEqual(['−$541.66', '+$11.10']);
   expect(asked).toEqual(new Set(['1M']));
 });
+
+// Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
+test('a sum that came from closed parts says that no trade ended in full', () => {
+  const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
+  act(() => days.set([closed('-210294.25')]));
+  expect(box.textContent).toContain('No trade has ended in full yetall fees inside');
+  expect(box.textContent).not.toContain('0 won');
+  act(() => days.set([closed('0')]));
+  expect(box.textContent).toContain('No trade has ended yet');
+});

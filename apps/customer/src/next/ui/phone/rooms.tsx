@@ -2,6 +2,7 @@
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
+import { closedParts, noneEnded } from '../../base/ended.ts';
 import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -651,6 +652,7 @@ export function ActivityRoom(): JSX.Element {
     a = useKnown(live),
     days = useKnown(plug.money?.days?.('1M', 'day')),
     trades = useKnown(everyTrade(plug)),
+    untold = useKnown(plug.money?.untold),
     [on, pick] = useState<number | null>(null);
   const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
     last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
@@ -677,7 +679,18 @@ export function ActivityRoom(): JSX.Element {
     one = on === null ? null : (days?.[on] ?? null),
     won = one ? one.won : (days?.reduce((n, d) => n + d.won, 0) ?? 0),
     lost = one ? one.lost : (days?.reduce((n, d) => n + d.lost, 0) ?? 0),
-    figure = one ? one.booked : all;
+    figure = one ? one.booked : all,
+    seen = one ? [one] : (days ?? []),
+    from = seen[0]?.at ?? Infinity,
+    /** What stands in the place of "0 won, 0 lost". */
+    none =
+      won || lost
+        ? null
+        : noneEnded({
+            parts: seen.some(closedParts),
+            untold: !!untold?.some((x) => x.at >= from && (!one || new Date(x.at).toDateString() === new Date(one.at).toDateString())),
+            when: one ? 'that day' : 'yet',
+          });
   return (
     <div className="activity">
       <Lead
@@ -690,8 +703,11 @@ export function ActivityRoom(): JSX.Element {
         }
         figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
       >
-        {days && !won && !lost && figure !== null && !Number(figure) ? (
-          <span>{one ? 'No trade ended that day' : 'No trade of yours has ended yet'}</span>
+        {days && none && figure !== null ? (
+          <>
+            <span>{none}</span>
+            {Number(figure) ? <span>all fees inside</span> : null}
+          </>
         ) : days ? (
           <>
             <span>{won} won</span>
