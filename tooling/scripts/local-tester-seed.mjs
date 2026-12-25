@@ -60,7 +60,7 @@ export function main(argv, env = process.env, { spawn = spawnSync, log = (line) 
     plan = parseArgs(argv);
   } catch (err) {
     log(err.message);
-    return err instanceof GuardError ? 2 : 1;
+    return err instanceof GuardError ? 3 : 1;
   }
   for (const name of plan.steps) {
     const step = STEPS[name];
