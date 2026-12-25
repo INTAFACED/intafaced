@@ -93,12 +93,12 @@ const stop = { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' 
 const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.001' }, stop: 'none' } as Draft;
 
 let root: Root;
-const show = (draft: Draft) =>
+const show = (draft: Draft, account = plug, dismiss = () => {}) =>
   act(async () =>
     root.render(
-      <Engine.Provider value={plug}>
+      <Engine.Provider value={account}>
         <Shell.Provider value={{ review: () => {}, popup: () => {}, tell: () => {}, market: 'BTC-PERP' } as never}>
-          <Review draft={draft} close={() => {}} accepted={() => {}} />
+          <Review draft={draft} close={dismiss} accepted={() => {}} />
         </Shell.Provider>
       </Engine.Provider>,
     ),
@@ -138,6 +138,21 @@ const pass = async (ms: number, each: () => void = () => {}) => {
 const said = () => document.querySelector('dialog')?.textContent ?? '';
 const go = () => document.querySelector<HTMLButtonElement>('dialog button.primary')!;
 const press = () => act(async () => go().click());
+
+// Catches: a review renewing in the same window after a different account replaces the one that opened it.
+test('an account switch retires the review before its next automatic price check', async () => {
+  const dismiss = vi.fn();
+  await show(close, plug, dismiss);
+  await pass(1000);
+  expect(go()).toBeTruthy();
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live({ made: { copied: 1, address: 'TEST' } }) as never });
+  await show(close, { ...plug, copy }, dismiss);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(go()).toBeNull();
+  await pass(31_000);
+  expect(asked).toBe(1);
+  expect(sent).toEqual([]);
+});
 
 // Catches: a confirmation that says all markets for one, or just "edit exits" when it will remove protection.
 test.each([

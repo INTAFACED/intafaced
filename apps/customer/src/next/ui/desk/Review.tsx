@@ -24,6 +24,7 @@ import {
   time,
   tone,
   units,
+  useAccountScope,
   useFeed,
   useMarket,
   useNow,
@@ -1219,17 +1220,24 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
     </div>
   );
 }
-export function Review({
-  draft,
-  close,
-  accepted,
-  hold,
-}: {
+interface ReviewProps {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
-}) {
+}
+/** Renew the price while the dialog is open, never the account that will give the order. */
+export function Review(props: ReviewProps) {
+  const account = useAccountScope(),
+    [opened] = useState(account),
+    changed = account !== opened;
+  const { close } = props;
+  useEffect(() => {
+    if (changed) close();
+  }, [changed, close]);
+  return changed ? null : <AccountReview {...props} />;
+}
+function AccountReview({ draft, close, accepted, hold }: ReviewProps) {
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell } = useShell(),
