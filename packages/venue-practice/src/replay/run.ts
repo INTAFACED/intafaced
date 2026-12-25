@@ -34,15 +34,28 @@ import {
 /** Fixed synthetic owner inside the isolated :memory: SQLite store. Never corresponds to any real user account. */
 const REPLAY_OWNER = '0x0000000000000000000000000000000000000001';
 const REPLAY_VENUE_ID = 'intafaced-replay';
-const BOOK_DEPTH_SIZE = '100000';
+const BOOK_DEPTH_SIZE = '1000000000000';
 const REMOVAL_FLOOR = parseAmount('0.1');
 
 const times = (x: number): Amount => parseAmount(String(x));
+const withCommas = (s: string): string => {
+  const neg = s.startsWith('-');
+  const body = neg ? s.slice(1) : s;
+  const dot = body.indexOf('.');
+  const whole = dot < 0 ? body : body.slice(0, dot);
+  const frac = dot < 0 ? '' : body.slice(dot);
+  let grouped = '';
+  for (let i = 0; i < whole.length; i += 1) {
+    if (i > 0 && (whole.length - i) % 3 === 0) grouped += ',';
+    grouped += whole[i];
+  }
+  return `${neg ? '-' : ''}${grouped}${frac}`;
+};
 const fmtShort = (a: Amount): string => {
   const s = formatAmount(roundToCent(a));
-  return s.includes('.') ? s.replace(/\.(\d)$/, '.$10') : `${s}.00`;
+  return withCommas(s.includes('.') ? s.replace(/\.(\d)$/, '.$10') : `${s}.00`);
 };
-const fmtPx = (a: Amount): string => formatAmount(a);
+const fmtPx = (a: Amount): string => withCommas(formatAmount(a));
 
 function mapPosition(r: PositionRisk, tick: Amount): ReplayPosition {
   return {
@@ -807,15 +820,44 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
     const allFundings = store.fundings(no, 0);
     const liqPartIds = new Set(store.liquidations(no, 0).flatMap((l) => l.parts.map((p) => p.partId)));
 
+    const initialBySymbol = new Map<string, { readonly side: 'long' | 'short'; remainingSize: Amount; remainingUnrealised: Amount }>();
+    for (const p of startSnap.positions) {
+      if (p.size > ZERO) {
+        initialBySymbol.set(p.symbol, { side: p.side, remainingSize: p.size, remainingUnrealised: p.unrealisedPnl });
+      }
+    }
+
     let nonLiqRealised = ZERO;
     let liqRealised = ZERO;
+    let preT0ClosedByLiq = ZERO;
     let feesTotal = ZERO;
     for (const f of allFills) {
       const settled = f.settledPnl ?? f.realisedPnl ?? ZERO;
       const totalFee = add(f.venueFee, f.builderFee);
       feesTotal = sub(feesTotal, totalFee);
-      if (liqPartIds.has(f.fillId)) liqRealised = add(liqRealised, settled);
+      const isLiq = liqPartIds.has(f.fillId);
+      if (isLiq) liqRealised = add(liqRealised, settled);
       else nonLiqRealised = add(nonLiqRealised, settled);
+
+      const init = initialBySymbol.get(f.symbol);
+      const reducesInit =
+        init !== undefined &&
+        init.remainingSize > ZERO &&
+        ((init.side === 'long' && f.side === 'sell') || (init.side === 'short' && f.side === 'buy'));
+      if (reducesInit) {
+        const closedQty = min(init.remainingSize, f.amount);
+        let preT0Part: Amount;
+        if (closedQty === init.remainingSize) {
+          preT0Part = init.remainingUnrealised;
+          init.remainingSize = ZERO;
+          init.remainingUnrealised = ZERO;
+        } else {
+          preT0Part = div(mul(init.remainingUnrealised, closedQty, 'half-up'), init.remainingSize, 'half-up');
+          init.remainingSize = sub(init.remainingSize, closedQty);
+          init.remainingUnrealised = sub(init.remainingUnrealised, preT0Part);
+        }
+        if (isLiq) preT0ClosedByLiq = add(preT0ClosedByLiq, preT0Part);
+      }
     }
     const fundingTotal = allFundings.reduce((sum, fn) => add(sum, fn.amount), ZERO);
     // Exact forfeit + isolated covered = (endBooked - startBooked) - (nonLiqRealised + liqRealised + feesTotal + fundingTotal).
@@ -823,8 +865,8 @@ async function runSingleFuture(scenario: ReplayScenarioInternal, decision: Repla
     const accountedBooked = add(add(nonLiqRealised, liqRealised), add(feesTotal, fundingTotal));
     const forfeitAndCovered = sub(bookedDelta, accountedBooked);
 
-    const pricePnl = add(nonLiqRealised, sub(endSnap.openProfit, startSnap.openProfit));
-    const liquidationPnl = add(liqRealised, forfeitAndCovered);
+    const pricePnl = add(add(nonLiqRealised, sub(endSnap.openProfit, startSnap.openProfit)), preT0ClosedByLiq);
+    const liquidationPnl = add(sub(liqRealised, preT0ClosedByLiq), forfeitAndCovered);
     const change = sub(endSnap.equity, startSnap.equity);
 
     const breakdown: ReplayBreakdown = { pricePnl, liquidationPnl, feesTotal, fundingTotal };

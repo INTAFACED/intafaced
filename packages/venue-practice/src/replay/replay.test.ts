@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { add, formatAmount, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import type { RealAccount, RealFill, RealRecord } from '@intafaced/address-reader';
 import type { ReplayDecision } from '@intafaced/venue-contracts';
+import type { ListedCoin } from '../market.js';
 import { a, fillsOf, money, openOf, order, person, positionOf, send, world } from '../practice.testkit.js';
 import type { PublicReads } from '../venue.js';
-import { buildPublicScenario, runTwinFutures } from './run.js';
+import { buildPublicScenario, describeDecision, runTwinFutures } from './run.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
 import { buildStepsFromCandles, roundToCent, TEN_MINUTES_MS, type ReplayScenarioInternal } from './types.js';
 
@@ -329,5 +330,103 @@ describe('ten-minute twin-future replay', () => {
     } finally {
       w.close();
     }
+  });
+
+  // Catches: synthetic replay book depth capping large low-price closes (e.g. 1.26M DOGE) and leaving positions open after close_all.
+  it('closes a 1,268,195-unit low-price position 100% flat on close_all', async () => {
+    const startMs = Date.parse('2026-12-24T18:15:00.000Z');
+    const endMs = startMs + TEN_MINUTES_MS;
+    const dogeCoin: ListedCoin = {
+      coin: 'DOGE',
+      dex: null,
+      szDecimals: 0,
+      maxLeverage: 10,
+      onlyIsolated: false,
+      marginTiers: [{ from: '0', maxLeverage: 10 }],
+    };
+    const candles = Array.from({ length: 10 }, (_, i) => ({
+      openMs: startMs + i * 60_000,
+      openPrice: i === 0 ? a('0.15') : a('0.145'),
+      highPrice: a('0.151'),
+      lowPrice: a('0.14'),
+      closePrice: a('0.145'),
+      baseVolume: a('5000000'),
+    }));
+    const size = a('1268195');
+    const scenario: ReplayScenarioInternal = {
+      id: 'doge-whale-close',
+      title: 'DOGE whale close',
+      subtitle: 'Large base-unit close_all',
+      source: 'recorded',
+      address: null,
+      startMs,
+      endMs,
+      primaryMarket: 'DOGE-PERP',
+      listedCoins: [dogeCoin],
+      leadCandles: [{ symbol: 'DOGE-PERP', candles: [] }],
+      revealedCandles: [{ symbol: 'DOGE-PERP', candles }],
+      steps: buildStepsFromCandles({ coins: [dogeCoin], tenMinCandles: [{ symbol: 'DOGE-PERP', candles }], startMs, endMs }),
+      fundingRates: [],
+      initialCash: a('50000'),
+      initialPositions: [{ symbol: 'DOGE-PERP', size, cost: mul(size, a('0.15')), margin: ZERO, leverage: 10, marginMode: 'cross' }],
+      initialOrders: [],
+      volume14d: ZERO,
+      actualEvents: [],
+      gaps: [],
+    };
+
+    const res = await runTwinFutures(scenario, { kind: 'close_all' }, null);
+    expect(res.changed.refused).toBeNull();
+    expect(res.changed.endPositions).toHaveLength(0);
+    const closeFill = res.changed.events.find((e) => e.what === 'fill');
+    expect(closeFill?.size).toBe(size);
+    expect(res.receipt.reduce((s, l) => add(s, l.amount), ZERO)).toBe(res.difference);
+    expect(res.receipt.reduce((s, l) => add(s, l.cents), ZERO)).toBe(res.differenceCents);
+  });
+
+  // Catches: pre-T0 unrealized PnL leaking between pricePnl and liquidationPnl, or unformatted dollar numbers in receipt detail strings.
+  it('measures pricePnl and liquidationPnl strictly from T0 mark on btc-selloff-dec24 without pre-T0 leakage', async () => {
+    const [selloff] = buildRecordedScenarios();
+    if (!selloff) throw new Error('expected btc-selloff-dec24 scenario');
+
+    const closed = await runTwinFutures(
+      selloff,
+      { kind: 'close', symbol: 'BTC-PERP', share: a('1'), orderType: 'market', price: null },
+      null,
+    );
+
+    expect(closed.baseline.breakdown.pricePnl).toBe(ZERO);
+    expect(closed.changed.breakdown.pricePnl).toBe(ZERO);
+    expect(closed.changed.breakdown.liquidationPnl).toBe(ZERO);
+    expect(closed.baseline.breakdown.liquidationPnl).toBe(a('-1086'));
+
+    expect(closed.receipt.find((l) => l.key === 'price')).toBeUndefined();
+    const liqLine = closed.receipt.find((l) => l.key === 'liquidation');
+    expect(liqLine).toBeDefined();
+    expect(liqLine?.amount).toBe(a('1086'));
+    expect(liqLine?.cents).toBe(a('1086'));
+    expect(liqLine?.detail).toContain('$48,');
+
+    expect(describeDecision({ kind: 'margin', symbol: 'BTC-PERP', direction: 'add', amount: a('5575.9') })).toBe(
+      'Add $5,575.90 BTC margin',
+    );
+    expect(
+      describeDecision({
+        kind: 'protect',
+        symbol: 'BTC-PERP',
+        stopAction: 'set',
+        stopPrice: a('49275.1'),
+        targetAction: 'keep',
+        targetPrice: null,
+      }),
+    ).toBe('BTC: stop at 49,275.1');
+
+    for (const outcome of [closed.baseline, closed.changed]) {
+      const b = outcome.breakdown;
+      expect(add(add(b.pricePnl, b.liquidationPnl), add(b.feesTotal, b.fundingTotal))).toBe(sub(outcome.endEquity, outcome.startEquity));
+    }
+    expect(closed.receipt.reduce((s, l) => add(s, l.amount), ZERO)).toBe(closed.difference);
+    expect(closed.receipt.reduce((s, l) => add(s, l.cents), ZERO)).toBe(closed.differenceCents);
+    expect(closed.differenceCents).toBe(sub(roundToCent(closed.changed.endEquity), roundToCent(closed.baseline.endEquity)));
   });
 });
