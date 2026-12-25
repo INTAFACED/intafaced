@@ -12,6 +12,7 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -444,13 +445,21 @@ export function Scrub(): JSX.Element {
       b = curve.current[Math.ceil(at)]?.change ?? a;
     return a + (b - a) * (at % 1);
   };
-  const dotY = m.is === 'if' ? bend.current(onLine(m.move)) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  const scenario = useScenario();
+  const dotY =
+    m.is === 'if'
+      ? bend.current(scenario?.result ? Number(scenario.result.answer.change) : onLine(m.move))
+      : m.is === 'then'
+        ? was === null
+          ? H / 2
+          : past.y(was)
+        : past.end;
   /** So wide the words under the thumb may be: further right stands what the end of the line would bring. */
   const beside = then + ROOM - 28;
   const ends = cur ? endsOf(plug, cur, m.is === 'if' ? m.move : 0) : '';
   return (
     <div className="total">
-      <Words m={m} span={span} leave={() => line.now()} />
+      {scenario ? <PriceTotal phone /> : <Words m={m} span={span} leave={() => line.now()} />}
       <div
         className="scrub nodrag"
         style={{ height: H }}
@@ -468,7 +477,7 @@ export function Scrub(): JSX.Element {
             <i className="s-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
           </>
         ) : null}
-        {m.is === 'if' && ends ? (
+        {!scenario && m.is === 'if' && ends ? (
           <em className={/without a stop|force/.test(ends) ? 'warn' : ''} style={{ maxWidth: beside }}>
             {ends}
           </em>

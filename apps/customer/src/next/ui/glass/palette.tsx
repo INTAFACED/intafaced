@@ -852,11 +852,25 @@ export function Palette({
                 </span>
               ) : null}
             </span>
-            {s.ghost ? <kbd>Tab</kbd> : null}
+            {move !== null && home ? (
+              <button
+                type="button"
+                className="price-keep"
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  take(on);
+                }}
+              >
+                Keep it so
+              </button>
+            ) : s.ghost ? (
+              <kbd>Tab</kbd>
+            ) : null}
             <kbd>{s.open ? 'Esc' : '⌘K'}</kbd>
           </label>
         </Pane>
-        {s.open ? (
+        {s.open && (move === null || !home) ? (
           <div
             className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}

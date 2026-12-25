@@ -18,7 +18,7 @@ import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
-import { Scenario, question, useQuestion } from './scenario.tsx';
+import { Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
 
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
@@ -42,8 +42,6 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   const line = useContext(HouseIs).times?.line;
   const move = useQuestion(line);
   const source = first.active ? (read ?? (live ? plug : null)) : plug;
-  if (move !== null && line && source) return <Scenario plug={source} move={move} back={() => line.now()} />;
-  if (!first.active) return children;
   if (!source)
     return (
       <div className="ft-first">
@@ -54,9 +52,15 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
       </div>
     );
   return (
-    <Reading first={first} source={source} onChoose={onChoose}>
-      {children}
-    </Reading>
+    <Scenario plug={source} move={move} back={() => line?.now()}>
+      {first.active ? (
+        <Reading first={first} source={source} onChoose={onChoose}>
+          {children}
+        </Reading>
+      ) : (
+        children
+      )}
+    </Scenario>
   );
 }
 
@@ -81,7 +85,13 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const stage = first.visitor ? 'visitor' : made && !snapshot ? made.copied : 'read';
   const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
   useLayoutEffect(() => () => preview(null), []);
-  const move = scenario?.stage === stage ? scenario.value : null;
+  const typed = useScenario();
+  const move = typed ? Number((typed.move * 100).toFixed(10)) : scenario?.stage === stage ? scenario.value : null;
+  // A price question supersedes any earlier one-coin scrub.
+  const isTyped = !!typed;
+  useLayoutEffect(() => {
+    if (isTyped) preview(null);
+  }, [isTyped]);
   const change = (value: number | null) => preview(value === null ? null : { stage, value });
   const [all, together] = useState(false);
   const percent = Math.abs(move || DEFAULT_MOVE);
@@ -94,7 +104,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const [asset, select] = useState<string>();
   const focus = trades.find((p) => p.market === asset) ?? ranked[0]?.trade;
   const symbol = focus ? baseOf(source, focus.market) : null;
-  const every = all || !focus;
+  const every = !!typed || all || !focus;
   const distance = move ?? (focus ? against(focus, DEFAULT_MOVE) : -DEFAULT_MOVE);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   const ready =
@@ -151,7 +161,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
       : [];
     return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
   }, [ready, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
-  const answer = calc?.(distance);
+  const answer = typed ? typed.result?.answer : calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
   // Keep owned coins in the balance chart and separate from the per-trade comparison.
   const held = !every && answer && cmp(answer.coins, '0') !== 0;
@@ -519,6 +529,7 @@ function Exposure({ phone, note }: { phone: boolean; note: string }) {
 
 export function ReadLine({ phone = false }: { phone?: boolean }) {
   const reading = useReading()!;
+  const typed = useScenario();
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus } = reading;
   const { state, info, made, original, snapshot, borrowed } = reading;
   // A figure of earlier says from when it is, and that the newest is on its way.
@@ -580,29 +591,33 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
     <div className="ft-read">
       <Source phone={phone} />
       <header className="hero-head">
-        <div className="hero-sum">
-          <h2>
-            {project
-              ? borrowed
-                ? 'Projected account value'
-                : 'You would have'
-              : (before ?? (borrowed ? 'Account value' : 'Everything you have'))}
-          </h2>
-          <strong>
-            {whole}
-            {cents ? <i>.{cents}</i> : null}
-          </strong>
-          <p>
-            {project ? (
-              <>
-                <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
-              </>
-            ) : (
-              (updates ?? (empty ? 'No open trades or coins' : null))
-            )}
-          </p>
-        </div>
-        {empty ? null : (
+        {typed ? (
+          <PriceTotal phone={phone} />
+        ) : (
+          <div className="hero-sum">
+            <h2>
+              {project
+                ? borrowed
+                  ? 'Projected account value'
+                  : 'You would have'
+                : (before ?? (borrowed ? 'Account value' : 'Everything you have'))}
+            </h2>
+            <strong>
+              {whole}
+              {cents ? <i>.{cents}</i> : null}
+            </strong>
+            <p>
+              {project ? (
+                <>
+                  <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
+                </>
+              ) : (
+                (updates ?? (empty ? 'No open trades or coins' : null))
+              )}
+            </p>
+          </div>
+        )}
+        {empty || typed ? null : (
           <div className="ft-scale">
             {project ? (
               <button type="button" onClick={() => change(null)}>
@@ -634,13 +649,14 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 className="ft-bend"
                 role="slider"
                 tabIndex={0}
+                aria-disabled={typed ? true : undefined}
                 aria-label={every ? 'Move every price' : 'Move ' + symbol}
                 aria-valuemin={-20}
                 aria-valuemax={20}
                 aria-valuenow={move ?? 0}
                 aria-valuetext={mark(move ?? 0)}
                 onPointerDown={(e) => {
-                  if (e.button === 0) {
+                  if (!typed && e.button === 0) {
                     e.currentTarget.setPointerCapture(e.pointerId);
                     slide(e);
                   }
@@ -649,6 +665,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                   if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
                 }}
                 onKeyDown={(e) => {
+                  if (typed) return;
                   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                     e.preventDefault();
                     change(Math.min(20, Math.max(-20, (move ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
@@ -739,6 +756,26 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const amount = every ? answer?.change : end ? answer?.trades : null;
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
+  const typed = useScenario();
+  if (typed) {
+    const row = focus ? typed.result?.ends.get(focus.market) : null;
+    return (
+      <div className="ft-first ft-finding">
+        {row ? (
+          <>
+            <h2>
+              {symbol} {focus?.side} · {exitWord(row.ends)} at {priced(m, row.price)}
+            </h2>
+            <p>
+              Change from now <b className={tone(row.change)}>{cash(row.change, true)}</b> · before fees
+            </p>
+          </>
+        ) : (
+          <p>{typed.result ? 'No open trades at those prices.' : 'Waiting for current prices and trades'}</p>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="ft-first ft-finding">
       {!snapshot && !first.copied ? (
