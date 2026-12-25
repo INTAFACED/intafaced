@@ -1,7 +1,7 @@
 import { sleep } from '@intafaced/contracts/sleep';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import type { Orders, OrdersDeps } from './engine';
+import type { Orders } from './engine';
 import { exchange, OWNER } from './exchange.testkit';
 
 /**
@@ -67,7 +67,7 @@ function lateOne() {
       session: () => null,
       say: (words: string) => words,
     }),
-  } as unknown as Partial<OrdersDeps>;
+  } as never;
   return { x, now, tab: x.tab(over), other: () => x.tab(over) };
 }
 
@@ -141,7 +141,7 @@ describe('whoever presses Close gets out', () => {
 
   // Catches: a close that is sent back because making it ready had no answer, though nothing was signed yet.
   it('when making it ready has no answer the first time: the same order, once', async () => {
-    const { x, tab } = await open();
+    const { x } = await open();
     let lost = 1;
     const venue = new Proxy(x.asked.venue as Record<string, Ask>, {
       get: (from, name: string) =>
@@ -162,8 +162,7 @@ describe('whoever presses Close gets out', () => {
         session: () => null,
         say: (words: string) => words,
       }),
-    } as unknown as Partial<OrdersDeps>);
-    void tab;
+    } as never);
     expect((await timed(own.send(await reviewed(own, close)))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
     expect(x.took).toHaveLength(1);
   });
