@@ -8,6 +8,7 @@ import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewe
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveIs } from '../columns/money.tsx';
 import { MoveCard, Review, planOf, type Till } from './money-form.tsx';
+import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
 import type { RoomProps } from './stage.tsx';
@@ -198,4 +199,18 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());
+});
+
+// Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
+test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
+  const reply = vi.fn(async () => ({ ok: true as const }));
+  const move = partial<Move>({
+    id: 'm',
+    endedAt: null,
+    state: 'needs you',
+    needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.', until: null },
+  });
+  const money = partial<Money>({ moves: live([move]), reply });
+  await sign(money, 'm');
+  expect(reply).not.toHaveBeenCalled();
 });

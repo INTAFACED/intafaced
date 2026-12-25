@@ -1394,8 +1394,14 @@ export function createOrders(deps: OrdersDeps) {
         return sendOrder(step, facts, note, judgedAt);
       case 'act': {
         const { key } = step;
-        const onSigned = () => note(step.gone.length > 0 ? { by: 'gone', ids: [...step.gone], key } : { by: 'answer', key });
+        const proof = (): Proof => (step.gone.length > 0 ? { by: 'gone', ids: [...step.gone], key } : { by: 'answer', key });
+        let signed = false;
+        const onSigned = () => {
+          signed = true;
+          note(proof());
+        };
         const result = await actions.run(step.intent, { actionKey: key, ...(step.removesStop ? { removesStop: true } : {}), onSigned });
+        if (!signed && result.kind === 'refused' && result.code === 'idempotency.in_progress') note(proof());
         return eachOrder(step, result, facts.market.symbol);
       }
       case 'exit': {
@@ -1564,6 +1570,8 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   function taken(result: ActionResult): Sent {
+    // The same action is already running in another request: what that one hears isn't known here.
+    if (result.kind === 'refused' && result.code === 'idempotency.in_progress') return { is: 'unanswered' };
     const refusal = notSent(result);
     if (refusal) return { is: 'refused', refusal };
     if (result.kind !== 'outcome' || !result.outcome.accepted) return { is: 'unanswered' };
@@ -1582,15 +1590,22 @@ export function createOrders(deps: OrdersDeps) {
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
     const sentAt = Date.now();
+    const proof = (): Proof => ({
+      by: 'order',
+      id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey),
+      key: withExits?.intent.actionKey ?? intent.clientOrderKey,
+    });
+    let signed = false;
     const result = await actions.run(withExits?.intent ?? intent, {
       ...(judgedAt ? { reviewedAt: judgedAt } : {}),
       givenUp: note.over,
       onSigned: () => {
-        const key = withExits?.intent.actionKey ?? intent.clientOrderKey;
-        note({ by: 'order', id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey), key });
+        signed = true;
+        note(proof());
       },
     });
     const answer = withExits ? entryAnswer(result) : result;
+    if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof());
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
       return turnedDown(

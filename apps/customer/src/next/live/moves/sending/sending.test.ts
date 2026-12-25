@@ -355,14 +355,19 @@ describe('one confirmation takes money out once', () => {
     const tab = w.tab();
     w.state.wallet_ = 'turns down';
     const turned = await reviewed(tab);
-    expect(await tab.send(turned)).toMatchObject({ result: 'accepted' });
-    expect(w.row().move).toMatchObject({
-      state: 'needs you',
-      needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.' },
+    expect(await tab.send(turned)).toMatchObject({
+      result: 'refused',
+      code: 'next.wallet_rejected',
+      words: 'You turned it down in your wallet. Nothing left.',
     });
-    expect(await tab.reply(turned.id, 'stop')).toEqual({ ok: true });
+    expect(w.row().move).toMatchObject({
+      state: 'stopped',
+      needs: null,
+      problem: 'You turned it down in your wallet. Nothing left.',
+    });
     w.state.wallet_ = 'signs';
     expect(await tab.reply(turned.id, 'go on')).toMatchObject({ refused: 'next.not_here' });
+    expect(w.state.prompts).toBe(1);
     expect([...w.prepared.values()]).toMatchObject([{ withdrawn: true }]);
     const made = await reviewed(tab);
     expect(await tab.send({ ...made })).toMatchObject({ code: 'next.not_reviewed' });
@@ -507,6 +512,42 @@ describe('one confirmation puts money in once', () => {
     await tab.send(await reviewed(tab, into()));
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'came back', now: { where: 'wallet' } });
+  });
+
+  // Catches: rejecting a wallet prompt returning `accepted` with the move stuck in `sign`, immediately re-prompting the wallet or leaving `handed` set.
+  it('refuses and stops a deposit once when the wallet turns it down, without re-prompting', async () => {
+    const w = world({ wallet: '80' });
+    w.state.wallet_ = 'turns down';
+    const tab = w.tab();
+    const made = await reviewed(tab, into());
+    const answer = await tab.send(made);
+    expect(answer).toEqual({
+      result: 'refused',
+      code: 'next.wallet_rejected',
+      words: 'You turned it down in your wallet. Nothing left.',
+    });
+    expect(w.row().move).toMatchObject({
+      state: 'stopped',
+      needs: null,
+      problem: 'You turned it down in your wallet. Nothing left.',
+    });
+    expect(await tab.send(made)).toEqual(answer);
+    expect(await tab.reply(made.id, { signature: 'yes' })).toMatchObject({ refused: 'next.not_here' });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([1, 0]);
+
+    // An explicit fresh review succeeds cleanly once the user signs.
+    w.state.wallet_ = 'signs';
+    expect(await tab.send(await reviewed(tab, into()))).toMatchObject({ result: 'accepted' });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([2, 1]);
+
+    // Storage failing after the wallet already refused never marks the move unanswered (`handed` is cleared).
+    const w2 = world({ wallet: '80' });
+    w2.state.wallet_ = 'turns down';
+    const tab2 = w2.tab();
+    const next = await reviewed(tab2, into());
+    w2.state.onWallet = () => void (w2.state.keeps = false);
+    expect(await tab2.send(next)).toMatchObject({ result: 'refused', code: 'next.no_memory' });
+    expect([w2.state.prompts, w2.chain.sent.length]).toEqual([1, 0]);
   });
 
   it.each([
