@@ -4,8 +4,9 @@ import type { RealAccount, RealFill, RealRecord } from '@intafaced/address-reade
 import type { ReplayDecision } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
 import { a, fillsOf, money, openOf, order, person, positionOf, send, world } from '../practice.testkit.js';
+import { worstWindow } from './from-address.js';
 import type { PublicReads } from '../venue.js';
-import { buildPublicScenario, describeDecision, runTwinFutures } from './run.js';
+import { buildPublicScenario, buildReceipt, describeDecision, runTwinFutures } from './run.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
 import { buildStepsFromCandles, roundToCent, TEN_MINUTES_MS, type ReplayScenarioInternal } from './types.js';
 
@@ -14,6 +15,51 @@ const SCOPE_B = 'owner:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const PUBLIC = '0x1234567890abcdef1234567890abcdef12345678';
 
 describe('ten-minute twin-future replay', () => {
+  // Catches: a valid headline masking a one-cent error in a row or a displayed column.
+  it('subtracts the displayed cells and discloses the remainder in each column', async () => {
+    const scenario = buildRecordedScenarios()[0]!;
+    const { baseline } = await runTwinFutures(scenario, null);
+    const side = (price: string, fee: string) => {
+      const change = add(a(price), a(fee));
+      return {
+        ...baseline,
+        startEquity: a('10814965.60'),
+        endEquity: add(a('10814965.60'), change),
+        change,
+        breakdown: { pricePnl: a(price), feesTotal: a(fee), fundingTotal: ZERO, liquidationPnl: ZERO },
+      };
+    };
+    const result = buildReceipt(side('-3292.794', '0'), side('-28.4951', '-4049.3951'));
+    expect(result.receipt.map((r) => [r.key, formatAmount(r.cents)])).toEqual([
+      ['price', '3264.29'],
+      ['fees', '-4049.4'],
+      ['rounding', '0.01'],
+    ]);
+    expect(result.differenceCents).toBe(a('-785.10'));
+    const same = side('-28.4951', '-4049.3951');
+    expect(buildReceipt(same, same).receipt.map((r) => r.key)).toEqual(['price', 'fees', 'rounding']);
+  });
+
+  // Catches: filling a synthetic market or accepting a trigger at a price the venue would reject.
+  it('uses a valid BTC spread and refuses to silently change reviewed stop prices', async () => {
+    const scenario = buildRecordedScenarios()[0]!;
+    const market = buildPublicScenario(scenario).markets.find((m) => m.coin === 'BTC');
+    expect(market?.ask).toBe(a('49200'));
+    const run = await runTwinFutures(scenario, {
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: a('49004.6'),
+      targetAction: 'keep',
+      targetPrice: null,
+    });
+    expect(run.changed.refused).toMatch(/valid price/);
+    expect(run.changed.events.some((e) => e.what === 'stop')).toBe(false);
+    const closed = await runTwinFutures(scenario, { kind: 'close_all' });
+    const detail = closed.receipt.find((l) => l.key === 'liquidation')?.detail;
+    for (const leg of closed.baseline.events.filter((e) => e.what === 'liquidation')) expect(detail).toContain(leg.words);
+  });
+
   // Catches: non-determinism (clock, random epoch, shared mutable state) causing identical decisions to diverge.
   it('always produces identical receipts when two decisions are identical', async () => {
     const [selloff, squeeze] = buildRecordedScenarios();
@@ -217,6 +263,45 @@ describe('ten-minute twin-future replay', () => {
     expect(res.receipt.reduce((s, l) => add(s, l.cents), ZERO)).toBe(res.differenceCents);
   });
 
+  // Catches: ranking booked losses incurred before the window, omitting earlier fills,
+  // selecting a flat opening, losing a fifth position, or carrying a stale price across a missing minute.
+  it('compares complete portfolios and includes every in-window fill and fee', () => {
+    const bars = new Map(
+      Array.from({ length: 10 }, (_, i) => {
+        const openMs = i * 60000;
+        return [
+          openMs,
+          { openMs, openPrice: a('100'), highPrice: a('101'), lowPrice: a('96'), closePrice: a('97'), baseVolume: a('1') },
+        ] as const;
+      }),
+    );
+    const fill: RealFill = {
+      id: 'f1',
+      orderId: 'o',
+      coin: 'BTC',
+      side: 'sell',
+      size: a('1'),
+      before: a('2'),
+      made: a('-200'),
+      taker: true,
+      fee: a('0.2'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: 1,
+      price: a('101'),
+    };
+    const spec = BTC_ETH_COINS[0]!;
+    const btc = { spec, bars, fills: [fill, { ...fill, id: 'f2', before: a('1'), price: a('99'), atMs: 2 }], current: ZERO };
+    const others = ['ETH', 'SOL', 'XRP', 'DOGE'].map((coin) => ({ spec: { ...spec, coin }, bars, fills: [], current: a('1') }));
+    const { best, compared } = worstWindow([btc, ...others], 0, TEN_MINUTES_MS);
+    expect(compared).toBe(1);
+    expect(best?.held).toHaveLength(5);
+    expect(best?.loss).toBe(a('-12.4'));
+    expect(worstWindow([{ ...btc, fills: [{ ...fill, before: ZERO }] }], 0, TEN_MINUTES_MS).best).toBeNull();
+    bars.delete(300000);
+    expect(worstWindow([btc, ...others], 0, TEN_MINUTES_MS).best).toBeNull();
+  });
+
   // Catches: public address replay leaking another caller's scenario, leaking borrowed addresses, or inventing missing history.
   it('replays a public Hyperliquid address’s most expensive ten minutes with caller scope isolation and honest gaps', async () => {
     const startMs = Date.parse('2026-12-24T18:15:00.000Z');
@@ -309,6 +394,30 @@ describe('ten-minute twin-future replay', () => {
       expect(loaded.scenario.address).toBe(PUBLIC);
       expect(loaded.scenario.primaryMarket).toBe('BTC-PERP');
       expect(loaded.scenario.positions[0]?.size).toBe(a('1.5'));
+      expect(loaded.scenario.startEquity).toBe(a('5000'));
+      expect(loaded.scenario.gaps.join(' ')).not.toContain('largest ten-minute drop');
+      // Recover an old entry from a reduction, never from the opening mark. Ignore future equity.
+      const clipped = world({
+        now: new Date(nowMs).toISOString(),
+        addresses: {
+          ...addresses,
+          fills: async () => ({ fromMs: startMs, lines: [fills[1]!] }),
+          record: async () => ({ ...record, points: [...record.points, { atMs: startMs + 100, worth: a('12345'), made: ZERO }] }),
+        },
+      });
+      try {
+        clipped.opens.push(...allBtc);
+        const old = (await clipped.venue.replayFromAddress(SCOPE_A, { address: PUBLIC })).value;
+        expect(old.ok).toBe(true);
+        if (old.ok) {
+          expect(old.scenario.positions[0]?.entryPrice).toBe(a('49260'));
+          expect(old.scenario.positions[0]?.unrealisedPnl).toBe(a('-91.5'));
+          expect(old.scenario.startEquity).toBe(a('5000'));
+        }
+      } finally {
+        clipped.close();
+      }
+
       expect(loaded.scenario.gaps.some((g) => /order book/i.test(g))).toBe(true);
       expect(loaded.scenario.gaps.some((g) => /unfilled stops/i.test(g))).toBe(true);
 

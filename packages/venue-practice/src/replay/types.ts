@@ -72,6 +72,8 @@ export interface ReplayScenarioInternal {
   readonly initialPositions: readonly ReplayInitialPosition[];
   readonly initialOrders: readonly ReplayInitialOrder[];
   readonly volume14d: Amount;
+  /** Selection result stays private until the run ends. */
+  readonly selectionNote?: string;
   readonly actualEvents: readonly ReplayEvent[];
   readonly gaps: readonly string[];
 }
@@ -90,7 +92,9 @@ export function downToStep(amount: Amount, step: Amount): Amount {
 export function syntheticBookAt(mark: Amount, tick: Amount): { readonly mark: Amount; readonly bid: Amount; readonly ask: Amount } {
   const snapped = downToStep(mark, tick);
   const safe = snapped > ZERO ? snapped : tick;
-  return { mark: safe, bid: safe, ask: add(safe, tick) };
+  // A candle can be more precise than a valid limit order. Keep its mark separate.
+  const bid = snapVenuePrice(safe, tick);
+  return { mark: safe, bid, ask: snapVenuePrice(add(bid, tick), tick, 'ceil') };
 }
 
 /**
