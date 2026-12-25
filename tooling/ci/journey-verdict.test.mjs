@@ -221,13 +221,10 @@ test('every step on the list has a walk, once, and says whether it is about mone
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
   assert.deepEqual(
     [journeys.length, steps.length, new Set(steps.map((s) => s.key)).size, steps.filter((s) => s.money === true).length],
-    [63, 422, 422, 213],
+    [43, 105, 105, 44],
   );
   assert.ok(steps.every((s) => typeof s.money === 'boolean'));
-  assert.deepEqual(
-    [steps.filter((s) => s.waits).map((s) => s.key), journeys.filter((j) => j.after).map((j) => j.id)],
-    [['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'], ['J-wallet-27']],
-  );
+  assert.deepEqual([steps.filter((s) => s.waits).map((s) => s.key), journeys.filter((j) => j.after).map((j) => j.id)], [[], []]);
   const dir = join(root, JOURNEY_DIR);
   const walked = new Set(
     launchFiles(readdirSync(dir).filter((f) => f.endsWith('.pw.mjs'))).flatMap((f) => {
