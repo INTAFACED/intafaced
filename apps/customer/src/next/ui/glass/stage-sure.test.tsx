@@ -534,7 +534,7 @@ test('the sentence under a typed stop says from when its figure counts, also whe
   expect(box.textContent).toBe('Nothing is sent yet.');
   v = { ...v, aheadIfStop: '-284.57' };
   act(() => quote.set({ mark: '60.1' }));
-  expect(box.textContent).toBe('What the trade still brings there is counted from the price of now. Nothing is sent yet.');
+  expect(box.textContent).toBe('Estimated from now, including the exit fee. Nothing is sent yet.');
 });
 
 // Catches: a tick and "Done" over a turn that only closed the long, with the reason cut off in the middle.

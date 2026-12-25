@@ -6,8 +6,8 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { atStop, atTarget, onLine, sinceAt } from '../../base/exits.ts';
-import { AHEAD_SAYS, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
+import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { aheadSays, endAhead, endAt, endMakes, coverIn } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -979,7 +979,7 @@ function One({
         />
       </Head>
       <Big
-        label={stops ? (up ? 'Sell if it falls to' : 'Buy back if it rises to') : up ? 'Sell when it reaches' : 'Buy back when it reaches'}
+        label={endLabel(what, up, !p.coin)}
         dollars
         value={value}
         set={set}
@@ -987,7 +987,7 @@ function One({
         wrong={trouble?.weight === 'stops'}
         under={
           <>
-            <span>{share ? `${pct(share, 1, false)} from the price of now` : ' '}</span>
+            <span>{share ? `${pct(share, 1, false)} ${down ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now` : ' '}</span>
             <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
           </>
         }
@@ -1000,30 +1000,23 @@ function One({
         set={set}
       />
       <div className="f-if">
-        <span>{ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
+        <span>{ahead ? aheadSays(brings) : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
         <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
-        {ahead ? <small>Counted from the price of now, the fee of leaving paid.</small> : null}
         {past ? (
           <small>
-            Counted from where you got in, {priced(m, p.entry)}: {makes(past)}.
+            {STOP_SAYS.since}, {priced(m, p.entry)}: {makes(past)}.
           </small>
         ) : null}
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && !ahead && price && mark ? (
           <>
-            <small>
-              From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.
-            </small>
-            <small>
-              {p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first counts from where you got in, ${priced(m, p.entry)}.`}
-            </small>
+            <small>From now: {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.</small>
+            <small>{p.coin ? `It cost you ${priced(m, p.entry)} each.` : `The first is from your entry, ${priced(m, p.entry)}.`}</small>
           </>
         ) : null}
         {days ? (
           <small>
-            {days < 0.95
-              ? 'Nearer than it moves on a usual day'
-              : `As far as ${days < 9.5 ? days.toFixed(1) : Math.round(days)} usual days together`}
+            {days < 0.95 ? 'Less than a usual day’s move' : `${days < 9.5 ? days.toFixed(1) : Math.round(days)} times a usual day’s move`}
           </small>
         ) : null}
       </div>
@@ -1034,7 +1027,7 @@ function One({
           {p.fired
             ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, also when this page is closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, even with this page closed.`
               : 'Its stop can’t be read right now, so it may have one already.'}
         </Say>
       ) : null}

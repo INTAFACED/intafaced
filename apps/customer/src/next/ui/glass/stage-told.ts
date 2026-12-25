@@ -954,7 +954,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
         : ['What comes next', { k: 'next' }],
-    `Counted from the price of now${held.length && held.every((p) => atStops.has(p.market)) ? ', with the fee of leaving' : ''}. In a fast market a stop can fill a little worse.`,
+    `Estimated from now${held.length && held.every((p) => atStops.has(p.market)) ? ', including the exit fee' : ''}. In a fast market a stop can fill worse.`,
   );
 }
 /** How far each trade is from being closed by force. When it happens nobody knows. */

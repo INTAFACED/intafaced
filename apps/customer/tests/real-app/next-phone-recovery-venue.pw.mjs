@@ -209,9 +209,9 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const panel = bitcoin(page);
     if (what === 'target') await button(panel, 'More').tap();
     await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
-    await fill(page, what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
+    await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
     await review(
-      page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if it falls to|when it reaches)/ }) }),
+      page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if the mark price falls to|when the mark price reaches)/ }) }),
       edited,
     );
     const { hold, dialog } = await confirm('set the ' + what, edited);
