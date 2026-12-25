@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Position, Reviewed } from '../../plug';
-import { aged, asRead, coverage, sameReduction } from './protection';
+import { aged, asRead, coverage, sameCloseAll, sameReduction } from './protection';
 
 // Holding Close or Half on a position's row sends that close without the review. This is the gate
 // it passes: whatever it lets through can only make the position on that row smaller, by no more than the row said. TEST figures.
@@ -124,5 +124,30 @@ describe('holding Close or Half', () => {
             else expect([size * 2 <= held, effect]).toEqual([true, 'shrinks']);
           }
     expect(sent).toBeGreaterThan(12);
+  });
+});
+
+describe('holding Close all', () => {
+  const eth = was(),
+    btc = was({ market: 'BTC-PERP', size: '1' });
+  const snapshot = [eth, btc];
+  const closes = snapshot.map(({ market, size }) => ({ market, size, brings: null }));
+  const all = review('1', {}, { closes }, { draft: { do: 'close all' } });
+
+  it('ignores row order and moving marks, but requires a nonempty, unchanged set of open positions', () => {
+    expect(sameCloseAll(all, snapshot, [{ ...btc, mark: '50000' }, eth])).toBe(true);
+    expect(sameCloseAll(all, [], [])).toBe(false);
+    expect(sameCloseAll(all, snapshot, undefined)).toBe(false);
+    expect(sameCloseAll(all, snapshot, [eth, eth])).toBe(false);
+    expect(sameCloseAll(all, snapshot, [eth, { ...btc, openedAt: null }])).toBe(false);
+    expect(sameCloseAll(all, snapshot, [eth, { ...btc, market: 'SOL-PERP' }])).toBe(false);
+  });
+
+  it('requires an unfiltered close of every position without a new decision', () => {
+    for (const draft of [review('1').draft, { do: 'close all', only: [eth.market] }, { do: 'close all', except: [] }] as const)
+      expect(sameCloseAll({ ...all, draft }, snapshot, snapshot)).toBe(false);
+    expect(sameCloseAll({ ...all, changed: ['TEST'] }, snapshot, snapshot)).toBe(false);
+    for (const change of [{ problems: [problem] }, { closes: closes.slice(1) }, { closes: closes.map((r) => ({ ...r, size: '0.2' })) }])
+      expect(sameCloseAll({ ...all, preview: { ...all.preview, ...change } }, snapshot, snapshot)).toBe(false);
   });
 });

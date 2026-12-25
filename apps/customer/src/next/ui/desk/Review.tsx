@@ -6,10 +6,10 @@ import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../bas
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, lessAtStop, lessThanStood, sameCloseAll, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Draft, Live, Order, Outcome, Plug, Position, Quote, Reviewed, Refused } from '../../plug';
+import type { Draft, Hold, Known, Live, Order, Outcome, Plug, Position, Quote, Reviewed, Refused } from '../../plug';
 import {
   base,
   called,
@@ -167,6 +167,22 @@ function Details({ sealed }: { sealed: Reviewed }) {
   );
 }
 type Open = Extract<Draft, { do: 'open' }>;
+// Use the same gate while the review is visible and on the last read before sending.
+function sameExit(hold: RowHold, sealed: Reviewed, positions: readonly Position[] | undefined, holds: Known<readonly Hold[]>) {
+  if (holds.is !== 'known') return false;
+  if (hold.kind === 'close all') return holds.value.length === 0 && sameCloseAll(sealed, hold.positions, positions);
+  const market = hold.position.market;
+  return (
+    !holds.value.some((h) => h.market === market) &&
+    sameReduction(
+      sealed,
+      hold.position,
+      positions?.find((r) => r.market === market),
+      hold.share,
+    )
+  );
+}
+
 function Confirm({
   sealed,
   send,
@@ -277,20 +293,8 @@ function Confirm({
     wide.current = go.current?.offsetWidth ?? 0;
     send();
   };
-  const eligible =
-    hold &&
-    holding &&
-    !held &&
-    holds.is === 'known' &&
-    online &&
-    remaining > 0 &&
-    // As last read: a slow exchange makes it old, and the engine reads it again before anything leaves.
-    sameReduction(
-      sealed,
-      hold.position,
-      val(positions)?.find((r) => r.market === market),
-      hold.share,
-    );
+  // As last read: a slow exchange makes it old, and the engine reads it again before anything leaves.
+  const eligible = hold && holding && online && remaining > 0 && sameExit(hold, sealed, val(positions), holds);
   // `send` is new at every draw and must never send again by itself.
   const confirm = useEffectEvent(() => press());
   useEffect(() => {
@@ -307,27 +311,11 @@ function Confirm({
       const ps = val(p.positions.read()),
         hs = p.holds.read();
       hold.cancel();
-      if (
-        document.hidden ||
-        !navigator.onLine ||
-        p.mode === 'watching' ||
-        !ps ||
-        hs.is !== 'known' ||
-        hs.value.some((h) => h.market === market)
-      )
-        return;
-      if (
-        sameReduction(
-          sealed,
-          hold.position,
-          ps.find((r) => r.market === market),
-          hold.share,
-        )
-      )
-        confirm();
+      if (document.hidden || !navigator.onLine || p.mode === 'watching' || Date.now() >= sealed.until) return;
+      if (sameExit(hold, sealed, ps, hs)) confirm();
     }
     return () => hold.signal.removeEventListener('abort', stop);
-  }, [hold, holding, awake, eligible, p, market, sealed]);
+  }, [hold, holding, awake, eligible, p, sealed]);
   // Worked out once, with the review: a line that came later would move the button under a hand. It is there only when it says something.
   const [lasts] = useState(() => ((d.do === 'open' && !d.closesOnly) || d.do === 'flip' ? (p.lasts?.(d) ?? null) : null));
   const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');
