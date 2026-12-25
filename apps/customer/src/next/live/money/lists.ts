@@ -316,7 +316,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
-    ...(newer ? { walletTo } : {}),
+    ...(newer && walletTo !== null ? { walletTo } : {}),
   });
   return {
     value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
