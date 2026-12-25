@@ -12,6 +12,9 @@ import { localStackState } from '../../../../tooling/scripts/local-test-facts.mj
 import { localPgBin } from '../../../../tooling/scripts/local-test-state.mjs';
 import { practiceAccountsFile } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { expect, test } from './journey.mjs';
+import { openToTrade, fillTicket, theTrade, review, send, answer, positionsShown, windowsAway } from './next-front.mjs';
+import { venueRecord } from './venue.mjs';
+import { fromUnits, toUnits } from './stack.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, STACK_PORTS, mailedCodes, nextMailedCode, pause, restartService, stopService } from './stack.mjs';
 import { TEST_VENUE, signPrepared, venueForThisFile } from './venue.mjs';
 
@@ -2038,7 +2041,7 @@ function formatScoreboard(r) {
 
 // ── Main benchmark test ──
 
-test('10x wins services benchmark — all three hot roads on big 90-day account under 12-worker load', async () => {
+test('10x wins services benchmark — all three hot roads on big 90-day account under 12-worker load', async ({ page }) => {
   const testInfo = test.info();
   test.setTimeout(600_000);
   const setupStart = performance.now();
@@ -2210,4 +2213,122 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
   );
   expect(results.road3.burstWallClockMs.count).toBeGreaterThan(0);
   expect(results.backgroundLoad.total).toBeGreaterThan(0);
+
+  // Additional browser phase on the same synthetic account. Keep it out of the API timing window.
+  console.log('DESK_STAGE opening');
+  await page.setViewportSize({ width: 1710, height: 980 });
+  await openToTrade(page, primary.who, primary.privateKey);
+  await windowsAway(page);
+  await page.mouse.move(1, 1);
+  await page.locator('.summit .bids button[data-price]').first().waitFor({ state: 'visible', timeout: 30000 });
+  const crowd = await startBackgroundLoad({ loadTraders, wsUrl, since7d });
+  try {
+    console.log('DESK_STAGE prices');
+    const samples = [];
+    for (const price of [60050, 60100, 60150, 60200, 60150, 60100, 60050, 60000, 59950, 60000]) {
+      const bid = String(price - 1);
+      await page.evaluate((want) => {
+        window.paintAt = null;
+        const watch = () => {
+          const row = document.querySelector('.summit .bids button[data-price="' + want + '"]');
+          if (
+            row?.getBoundingClientRect().height &&
+            row.querySelector('.pos')?.innerText.replaceAll(',', '').replace(/\.0+$/, '') === want
+          ) {
+            requestAnimationFrame(() => {
+              window.paintAt = Date.now();
+            });
+          } else requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+      }, bid);
+      const start = Date.now();
+      const moved = await timedFetch(TEST_VENUE + '/test/set-mark', {
+        method: 'POST',
+        body: { symbol: 'BTC-PERP', price: String(price) },
+        timeoutMs: 5000,
+      });
+      expect(moved.ok).toBe(true);
+      await page.waitForFunction(() => window.paintAt !== null, null, { timeout: 10000 });
+      samples.push((await page.evaluate(() => window.paintAt)) - start);
+      await pause(150);
+    }
+    console.log('DESK_PRICES', JSON.stringify({ samples, ...summarizeSamples(samples) }));
+    for (let i = 0; i < 3; i += 1) {
+      const pos = async () => (await venueRecord(primary.owner, '/positions')).value.find((row) => row.symbol === 'BTC-PERP');
+      const current = await pos();
+      expect(current.side).toBe('long');
+      await expect
+        .poll(
+          async () => {
+            const rows = await positionsShown(page);
+            const size = Array.isArray(rows) && rows.find((row) => row.market === 'BTC-PERP')?.size;
+            return size && toUnits(size) === toUnits(current.size);
+          },
+          { timeout: 30000 },
+        )
+        .toBe(true);
+      console.log('DESK_STAGE ticket', i);
+      const size = '0.01';
+      const expected = fromUnits(toUnits(current.size) + toUnits(size));
+      await fillTicket(page, { market: 'BTC-PERP', side: 'long', size, stop: String(58000 - i * 100) });
+      const action = theTrade(page);
+      const reviewed = await review(action);
+      expect(reviewed.sends, reviewed.words).toBe(true);
+      await expect(page.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm / })).toBeEnabled({ timeout: 30000 });
+      await page.evaluate((wanted) => {
+        window.confirmedAt = null;
+        window.positionAt = null;
+        performance.clearResourceTimings();
+        const pressed = (evt) => {
+          if (!evt.target.closest('dialog.review .confirmFoot button')) return;
+          window.confirmedAt = Date.now();
+          document.removeEventListener('pointerdown', pressed, true);
+          const changed = () => {
+            const row = [...document.querySelectorAll('table.openPositions tbody tr')].find(
+              (r) => r.querySelector('.marketLink b')?.innerText.trim() === 'BTC' && r.getBoundingClientRect().height,
+            );
+            const quantity = row?.cells[1]?.innerText.replaceAll(',', '').match(/\d+(?:\.\d+)?/)?.[0];
+            if (quantity?.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') === wanted)
+              requestAnimationFrame(() => {
+                window.positionAt = Date.now();
+              });
+            else requestAnimationFrame(changed);
+          };
+          requestAnimationFrame(changed);
+        };
+        document.addEventListener('pointerdown', pressed, true);
+      }, expected);
+      await send(action);
+      const result = await answer(action);
+      expect(result.result, result.words).toBe('accepted');
+      const press = await page.evaluate(() => window.confirmedAt);
+      expect(press).toBeGreaterThan(0);
+      const fills = (await venueRecord(primary.owner, '/fills', { since: new Date(press).toISOString() })).value.filter(
+        (f) => f.symbol === 'BTC-PERP',
+      );
+      expect(new Set(fills.map((f) => f.venueClientOrderId)).size).toBe(1);
+      expect(fills.reduce((sum, f) => sum + toUnits(f.amount), 0n)).toBe(toUnits(size));
+      const filled = Math.max(...fills.map((f) => new Date(f.filledAt).getTime()));
+      expect(filled).toBeGreaterThanOrEqual(press);
+      expect(toUnits((await pos()).size)).toBe(toUnits(expected));
+      const calls = await page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .filter((entry) => /\/venue\/(prepare|submit)$/.test(new URL(entry.name).pathname))
+          .map((entry) => [
+            new URL(entry.name).pathname.split('/').at(-1),
+            Math.round(performance.timeOrigin + entry.startTime - window.confirmedAt),
+            Math.round(entry.duration),
+          ]),
+      );
+      console.log('DESK_TRADE', i, filled - press, 'ms to fill', JSON.stringify(calls));
+      await windowsAway(page);
+      await page.waitForFunction(() => window.positionAt !== null, null, { timeout: 20000 });
+      console.log('DESK_ACCOUNT', i, (await page.evaluate(() => window.positionAt)) - filled, 'ms after fill');
+    }
+  } finally {
+    const pressure = await crowd.stop();
+    console.log('DESK_LOAD', pressure.total, pressure.failed);
+  }
 });
