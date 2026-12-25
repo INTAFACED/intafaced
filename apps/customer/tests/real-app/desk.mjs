@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from './journey.mjs';
-import { actedAs, api, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
+import { actedAs, api, signUpInApi, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
 import { signInThere } from './next-front.mjs';
 
 // How a TEST person comes in: signing up, signing in, and holding a verification level. Each walk keeps its own run file; these
@@ -13,14 +13,26 @@ export async function signIn(page, who, to = null) {
   return signInThere(page, who);
 }
 
+function testPerson(prefix) {
+  const handle = `${prefix}${Date.now().toString(36)}`;
+  return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
+}
+
 /** A fresh TEST account, signed up in the browser (details, then the code the stack mails to its outbox file), with a
  * TEST password kept only in the run file (mode 600). */
 export async function signUp(page, prefix, options) {
-  const handle = `${prefix}${Date.now().toString(36)}`;
-  const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
+  const who = testPerson(prefix);
   await signUpInBrowser(page, who, options);
   await expect(page).not.toHaveURL(/\/register/);
   return who;
+}
+
+/** A fresh TEST account, signed up through Edge's real identity API (without launching a browser page), with its `userId`
+ * and the TEST browser's device key already trusted. */
+export async function signUpViaApi(prefix, options) {
+  const who = testPerson(prefix);
+  const { userId } = await signUpInApi(who, options);
+  return { ...who, userId };
 }
 
 /**
