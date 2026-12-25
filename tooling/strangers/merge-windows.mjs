@@ -4,7 +4,7 @@
 // with their real Windows Chrome layout/font/scrollbar/keyboard/exchange verification.
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadLedgerRuns, recordRunToLedger } from './scoreboard.mjs';
+import { gradeStrangerRun, loadLedgerRuns, recordRunToLedger } from './scoreboard.mjs';
 
 function collectResultFiles(dir) {
   const out = [];
@@ -15,6 +15,22 @@ function collectResultFiles(dir) {
     else if (entry.name === 'windows-results.json') out.push(full);
   }
   return out;
+}
+
+function loadSessionLinuxRuns(sessionsDir) {
+  const byRunKey = new Map();
+  if (!sessionsDir || !fs.existsSync(sessionsDir)) return byRunKey;
+  for (const entry of fs.readdirSync(sessionsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const runPath = path.join(sessionsDir, entry.name, 'run.json');
+    if (!fs.existsSync(runPath)) continue;
+    try {
+      const raw = JSON.parse(fs.readFileSync(runPath, 'utf8'));
+      const r = raw?.invariants?.noRealMoney ? raw : gradeStrangerRun(raw);
+      if (r?.runKey) byRunKey.set(r.runKey, r);
+    } catch {}
+  }
+  return byRunKey;
 }
 
 function mergeTwoRuns(linuxRun, winRun) {
@@ -29,7 +45,9 @@ function mergeTwoRuns(linuxRun, winRun) {
     };
   }
 
-  const allAmountChecks = [...(linuxRun.invariants?.exactAmounts?.checks ?? []), ...(winRun.invariants?.exactAmounts?.checks ?? [])];
+  const linuxChecks = (linuxRun.invariants?.exactAmounts?.checks ?? []).filter((c) => !String(c.label).startsWith('windows_'));
+  const winChecks = winRun.invariants?.exactAmounts?.checks ?? [];
+  const allAmountChecks = [...linuxChecks, ...winChecks];
   const allForeign = [
     ...(linuxRun.invariants?.noCrossUserData?.foreignMatches ?? []),
     ...(winRun.invariants?.noCrossUserData?.foreignMatches ?? []),
@@ -41,13 +59,16 @@ function mergeTwoRuns(linuxRun, winRun) {
     winRun.invariants?.noOrderTwice?.entryOrderCount ?? 0,
   );
 
+  const linuxStuck = (linuxRun.stuckEvents ?? []).filter((s) => s.stage !== 'windows');
+  const linuxWaits = (linuxRun.waits ?? []).filter((w) => !String(w.reason ?? '').includes('on Windows'));
+
   return {
     ...linuxRun,
     recordedAt: winRun.recordedAt ?? new Date().toISOString(),
     environment: 'real-windows-chrome',
     stages,
-    stuckEvents: [...(linuxRun.stuckEvents ?? []), ...(winRun.stuckEvents ?? [])],
-    waits: [...(linuxRun.waits ?? []), ...(winRun.waits ?? [])],
+    stuckEvents: [...linuxStuck, ...(winRun.stuckEvents ?? [])],
+    waits: [...linuxWaits, ...(winRun.waits ?? [])],
     windows: {
       ...winRun.windows,
       verifiedOnRealWindows: Boolean(winRun.windows?.verifiedOnRealWindows),
@@ -61,11 +82,19 @@ function mergeTwoRuns(linuxRun, winRun) {
       replayDivergences: [...new Set(winRun.windows?.replayDivergences ?? [])],
     },
     invariants: {
-      amountChecks: allAmountChecks.map((c) => ({ label: c.label, shown: c.shown, expected: c.expected })),
+      amountChecks: allAmountChecks.map((c) => ({
+        label: c.label,
+        shown: c.shown,
+        expected: c.expected,
+        ...(c.tolerance ? { toleranceUnits: String(Math.round(Number(c.tolerance) * 1e8)) } : {}),
+      })),
       exactAmounts: {
         ok: Boolean(linuxRun.invariants?.exactAmounts?.ok && winRun.invariants?.exactAmounts?.ok),
         checks: allAmountChecks,
-        mismatches: [...(linuxRun.invariants?.exactAmounts?.mismatches ?? []), ...(winRun.invariants?.exactAmounts?.mismatches ?? [])],
+        mismatches: [
+          ...(linuxRun.invariants?.exactAmounts?.mismatches ?? []).filter((m) => !String(m.label).startsWith('windows_')),
+          ...(winRun.invariants?.exactAmounts?.mismatches ?? []),
+        ],
       },
       entryOrderCount: maxEntryOrders,
       maxEntryOrders: 1,
@@ -81,16 +110,18 @@ function mergeTwoRuns(linuxRun, winRun) {
         ...(winRun.invariants?.noRealMoney?.disallowedHosts ?? []),
       ],
     },
-    pictures: [...(linuxRun.pictures ?? []), ...(winRun.pictures ?? [])],
+    pictures: [...new Set([...(linuxRun.pictures ?? []), ...(winRun.pictures ?? [])])],
   };
 }
 
 function main() {
-  const [ledgerDir, artifactsDir] = process.argv.slice(2);
+  const [ledgerDir, artifactsDir, sessionsDirArg] = process.argv.slice(2);
   if (!ledgerDir || !artifactsDir) {
-    console.error('Usage: merge-windows.mjs <ledgerDir> <artifactsDir>');
+    console.error('Usage: merge-windows.mjs <ledgerDir> <artifactsDir> [sessionsDir]');
     process.exit(1);
   }
+  const sessionsDir = sessionsDirArg ?? path.resolve(ledgerDir, '..', 'sessions');
+  const freshLinux = loadSessionLinuxRuns(sessionsDir);
   const existing = new Map(loadLedgerRuns(ledgerDir).map((r) => [r.runKey, r]));
   const resultFiles = collectResultFiles(artifactsDir);
   let mergedCount = 0;
@@ -98,7 +129,7 @@ function main() {
   for (const file of resultFiles) {
     const board = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const winRun of board.runs ?? []) {
-      const prior = existing.get(winRun.runKey);
+      const prior = freshLinux.get(winRun.runKey) ?? existing.get(winRun.runKey);
       const combined = prior ? mergeTwoRuns(prior, winRun) : winRun;
       recordRunToLedger(ledgerDir, combined);
       existing.set(winRun.runKey, combined);
