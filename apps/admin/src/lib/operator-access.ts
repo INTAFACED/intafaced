@@ -11,7 +11,6 @@ const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   accounts: 'accounts',
   support: 'accounts',
   killswitches: 'flags',
-  jurisdiction: 'settings',
   tools: 'settings',
   'more-ops': 'settings',
   ledger: 'ledger',

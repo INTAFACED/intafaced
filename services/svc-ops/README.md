@@ -1,14 +1,13 @@
 # svc-ops
 
-The invitation page's enquiries, Home's owner values, the published valuation prices, and the staff desks for reversals, restore, reconciliation alerts, compliance cases and the console mode. Not a second money book.
+The invitation page's enquiries and the staff desks for reversals, restore, reconciliation alerts and the console mode. Not a second money book.
 
 Module `core-ops`, edge prefix `/api/ops`, port `4022`.
 
 ## API
 
 - Ledger read door: `reconciliationEvaluations`.
-- `valuation.prices` answers `published: false` because the price source is the owner's decision; `OPS_VALUATION_TEST_PRICES` is TEST-only (boot refuses outside APP_ENV dev/test or with NODE_ENV=production).
-- `home.config` values (`OPS_HOME_*`) stay blank until the owner sets them; a malformed value refuses boot.
+- Retired slices (`home.config`, `valuation.prices`, `outreach.publicSettings`/`setPublicSettings`, `compliance.*` cases and inboxes, and CRM reporting doors `outreach.metrics`, `outreach.upsertCampaign`, `outreach.upsertSourceMapping`) left the code until their turn and wait in git at the tag `before-purge-2026-12-25` (project-state decision PR #5314).
 
 ## Events
 

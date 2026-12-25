@@ -22,7 +22,6 @@ describe('admin middleware module gate', () => {
       '/%252574ools',
       '/%2Ftools',
       '/accounts/%2e%2e/tools',
-      '/%6Aurisdiction',
     ]) {
       const res = run(path);
       expect(res.status, path).toBe(307);
