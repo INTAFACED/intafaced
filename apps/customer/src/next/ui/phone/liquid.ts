@@ -16,7 +16,7 @@ export interface Glass {
   edge: number;
   on: number;
 }
-import { blend, packTint, type Tint } from '../glass/liquid.ts';
+import { blend, isSoftwareGpu, packTint, type Tint } from '../glass/liquid.ts';
 
 export const QUAD = `#version 300 es
 in vec2 a; out vec2 uv; void main(){ uv=a*.5+.5; gl_Position=vec4(a,0.,1.); }`;
@@ -153,6 +153,7 @@ export class Liquid {
   held = false;
   flying = false;
   readonly fixed: boolean;
+  private readonly soft: boolean;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -163,6 +164,8 @@ export class Liquid {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
+    this.soft = isSoftwareGpu(gl);
+    if (this.calm || this.fixed || this.soft) this.speed = 0;
     this.build();
     canvas.addEventListener('webglcontextlost', this.lose);
     canvas.addEventListener('webglcontextrestored', this.back);
@@ -329,7 +332,7 @@ export class Liquid {
       lit = Math.abs(f.want - f.on) > 0.01;
     if (lit) f.on += (f.want - f.on) * (1 - Math.exp(-dt / (f.want ? 70 : 210)));
     else f.on = f.want;
-    const want = now < this.awake && !this.held && !this.calm && !this.fixed ? 1 : 0;
+    const want = now < this.awake && !this.held && !this.calm && !this.fixed && !this.soft ? 1 : 0;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt / 700));
     if (!want && this.speed < 0.02) this.speed = 0;
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.
@@ -340,6 +343,7 @@ export class Liquid {
       this.since = 0;
       flow = true;
     }
+    if (this.soft) this.is.set(this.to);
     const turns = blend(this.is, this.to, dt);
     if (turns) this.stale = true;
     if (flow || moving || lit || this.stale) {

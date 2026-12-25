@@ -102,7 +102,9 @@ console.log('local-test-stack: 6 refusal checks passed');
   assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
   assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
   const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
+  const priorHistoryBook = process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
   try {
+    delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
     for (const venue of [undefined, 'on', 'hl-testnet', 'practice']) {
       if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
       else process.env.LOCAL_STACK_USER_VENUE = venue;
@@ -113,21 +115,31 @@ console.log('local-test-stack: 6 refusal checks passed');
       if (venue)
         assert.equal(trade.TRADE_BUILDER_FEE_POSTER, venue === 'practice' ? 'off' : 'on', `no practice fee is posted as ours: ${venue}`);
       if (venue === 'hl-testnet' || venue === 'practice') {
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '15000', `${venue}: balance watch interval throttled`);
-        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, '8', `${venue}: balance watch pace throttled`);
-        assert.equal(trade.TRADE_PROFIT_LOCK_READ_EVERY_MS, '300000', `${venue}: profit lock read throttled`);
-        assert.equal(trade.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '60000', `${venue}: own funds sweep throttled`);
-        assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', `${venue}: builder mode check throttled`);
-        assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', `${venue}: builder fee collect throttled`);
-        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000', `${venue}: history jobs throttled`);
+        assert.equal(trade.TRADE_PROTECTION_ENGINE_INTERVAL_MS, '1000', `protections stay fast on ${venue}`);
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '15000', venue);
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, '8', venue);
+        assert.equal(trade.TRADE_PROFIT_LOCK_READ_EVERY_MS, '300000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_POSTER_INTERVAL_MS, '30000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE, '3', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE, '2', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_RECON_INTERVAL_MS, '3600000', venue);
+        assert.equal(trade.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000', venue);
       }
-      if (venue === 'practice') {
-        assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '12000', 'practice day lines pace throttled');
+      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '5000', 'practice paces day lines');
+      if (venue === 'on') {
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '2000', 'simulator keeps fast history jobs');
       }
     }
   } finally {
     if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
+    if (priorHistoryBook === undefined) delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
+    else process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL = priorHistoryBook;
   }
   console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }
@@ -688,6 +700,50 @@ try {
     [gone(true, 9e5), gone(false, 1500), gone(false, 9e5)],
     [false, false, true],
     'a stack is stopped only once its owner is gone',
+  );
+}
+
+{
+  const { mergeV8NodeOptions, standaloneNodeEnv } = await import('./local-test-stack.mjs');
+  assert.equal(mergeV8NodeOptions('', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }), '--max-semi-space-size=2 --max-old-space-size=384');
+  assert.equal(
+    mergeV8NodeOptions('--import file:///warm.mjs', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--import file:///warm.mjs --max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    mergeV8NodeOptions('--max-old-space-size=512', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--max-old-space-size=512 --max-semi-space-size=2',
+  );
+  assert.equal(
+    mergeV8NodeOptions('--max-semi-space-size 4 --max-old-space-size 512', { maxSemiSpaceMb: 2, maxOldSpaceMb: 384 }),
+    '--max-semi-space-size 4 --max-old-space-size 512',
+  );
+  const node = '/usr/bin/node';
+  assert.equal(
+    standaloneNodeEnv('trade', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('test-venue', [node, 'local-test-stack.mjs', '__serve-test-venue'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('edge', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=256',
+  );
+  assert.equal(
+    standaloneNodeEnv('trade-2', [node, 'dist/index.js'], {}, node).NODE_OPTIONS,
+    '--max-semi-space-size=2 --max-old-space-size=384',
+  );
+  assert.equal(
+    standaloneNodeEnv('trade', [node, 'dist/index.js'], { NODE_OPTIONS: '--max-old-space-size=512' }, node).NODE_OPTIONS,
+    '--max-old-space-size=512 --max-semi-space-size=2',
+  );
+  assert.equal(standaloneNodeEnv('ledger', ['/usr/bin/svc-ledger'], {}, node).NODE_OPTIONS, undefined);
+  assert.equal(
+    standaloneNodeEnv('customer', [node, 'local-test-site.mjs'], { NODE_OPTIONS: '--max-semi-space-size=1 --max-old-space-size=64' }, node)
+      .NODE_OPTIONS,
+    '--max-semi-space-size=1 --max-old-space-size=64',
   );
 }
 

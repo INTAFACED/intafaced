@@ -26,6 +26,7 @@ import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.j
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
 import { accountCopyRouter, accountLookRouter, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
+import { replayRouter } from './venue/replay.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
@@ -307,6 +308,7 @@ export function createTradeRouter(
     coolDown: coolDownRouter(coolDowns),
     accountCopy: accountCopyRouter(venueDoor, copyClosed),
     accountLook: accountLookRouter(venueDoor),
+    replay: replayRouter(venueDoor),
     tradeLimit: tradeLimitRouter(tradeLimits),
     ownAgents: ownAgentsRouter(ownAgents),
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),

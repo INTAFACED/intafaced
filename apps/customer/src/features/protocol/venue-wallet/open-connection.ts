@@ -9,14 +9,6 @@ export type ConnectResult =
 
 export type WalletConnected = { ok: true } | { ok: false; detail: string | null };
 
-let connects = 0;
-const listeners = new Set<() => void>();
-export const connectCount = () => connects;
-export const onConnect = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
 export async function connectWallet(
   venue: Pick<VenueWalletApi, 'challenge' | 'open'>,
   address: string,
@@ -30,7 +22,5 @@ export async function connectWallet(
   if (signed.status !== 'signed') return signed;
   const opened = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
   if (!opened.ok) return { status: 'refused', failure: opened };
-  connects += 1;
-  for (const listener of listeners) listener();
   return { status: 'connected', connection: opened.data };
 }

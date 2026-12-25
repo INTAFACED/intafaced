@@ -286,11 +286,16 @@ export class Stage implements Drawn {
         if (!this.pointer) this.lay('over');
       }),
     );
-    const size = new ResizeObserver(() => this.redraw());
+    const size = new ResizeObserver(() => {
+      this.needMeasure = true;
+      this.redraw();
+    });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
     void document.fonts?.ready.then(() => {
       wordWidth.clear();
+      this.gutterKey = '';
+      this.needMeasure = true;
       this.redraw();
     });
     wake(this, this.win);
@@ -559,7 +564,13 @@ export class Stage implements Drawn {
   frame(now: number): boolean {
     const passed = Math.max(1, Math.min(64, now - this.last || 16)); // another window has another clock: time never runs backwards
     this.last = now;
-    this.measure();
+    const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
+    if (this.needMeasure || dpr !== this.dpr) {
+      this.needMeasure = false;
+      this.measure();
+    } else {
+      this.updateGutter();
+    }
     if (!this.w || !this.h) return false;
     let more = false;
     if (this.throwing) {
@@ -661,6 +672,20 @@ export class Stage implements Drawn {
   }
   private dx = 0;
   private dy = 0;
+  private needMeasure = true;
+  private gutterKey = '';
+  private updateGutter(): void {
+    const last = this.stands?.at ?? (this.feed.list.length ? this.exact(this.feed.list.at(-1)?.c ?? 1) : '1');
+    const step = this.market.priceStep(last);
+    const key = `${this.w}|${last.length}|${step}`;
+    if (key === this.gutterKey) return;
+    this.gutterKey = key;
+    const figures = this.width(stepped(last, step), face(590));
+    // Beside the chart there is room for the name and the price of everything that stands on it; in a small box for the price alone.
+    this.gutter = Math.ceil(
+      this.w >= 560 ? Math.max(131, Math.min(172, this.w * 0.2), figures + 78) : this.w >= 300 ? figures + 66 : figures + 26,
+    );
+  }
   private measure(): void {
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
@@ -680,6 +705,7 @@ export class Stage implements Drawn {
       this.w = w;
       this.h = h;
       this.dpr = d;
+      this.gutterKey = '';
       for (const s of this.sheets) {
         s.width = wide;
         s.height = tall;
@@ -689,10 +715,7 @@ export class Stage implements Drawn {
       this.back = this.live = this.over = true;
       if (w < 380) this.barTo = this.bar = Math.min(this.bar, 7);
     }
-    const last = this.stands?.at ?? (this.feed.list.length ? this.exact(this.feed.list.at(-1)?.c ?? 1) : '1');
-    const figures = this.width(stepped(last, this.market.priceStep(last)), face(590));
-    // Beside the chart there is room for the name and the price of everything that stands on it; in a small box for the price alone.
-    this.gutter = Math.ceil(w >= 560 ? Math.max(131, Math.min(172, w * 0.2), figures + 78) : w >= 300 ? figures + 66 : figures + 26);
+    this.updateGutter();
   }
   private width(text: string, type: string): number {
     const key = type + text;

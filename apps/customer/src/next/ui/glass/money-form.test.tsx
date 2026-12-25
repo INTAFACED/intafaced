@@ -65,6 +65,7 @@ test.each([
           }),
         moves: live([move]),
         people: live([]),
+        gaps: live([]),
         review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
       }),
       plug = partial<Plug>({ money, markets: live([]), holdings: live([]) }),
@@ -97,7 +98,16 @@ test.each([
 );
 
 const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<Place>({ where: 'wallet', read, value })],
-  unread: readonly Gap[] = [partial<Gap>({ where: 'wallet', words: 'Your wallet on Base couldn’t be read', amount: null })];
+  unread: readonly Gap[] = [
+    partial<Gap>({
+      id: 'wallet-Base',
+      where: 'wallet',
+      words: '9 coins on Base couldn’t be read',
+      asset: null,
+      coins: ['USDC', 'ETH'],
+      amount: null,
+    }),
+  ];
 
 // Catches: "Move" turning into "Add money" by itself because a wallet that couldn't be read counted as an empty one, also after the person chose "Move".
 test('only a wallet that was read and holds nothing begins with adding money, and never under a hand', () => {
@@ -140,6 +150,9 @@ test('only a wallet that was read and holds nothing begins with adding money, an
     root = createRoot(box);
   };
   expect(show(wallet('unknown'), unread)).toBe('Move');
+  // and nowhere in the room is there a sum of what nobody read, as "Dollars in your wallet $0.00" was
+  expect(box.textContent).toContain('Dollars in your walletNot read');
+  expect(box.textContent).not.toContain('$0.00');
   // one of its networks answered, and another one didn't
   expect(show(wallet('known'), unread)).toBe('Move');
   expect(show(wallet('known'))).toBe('Add money');

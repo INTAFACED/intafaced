@@ -32,7 +32,7 @@ import {
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';
-import { isOut } from './can.ts';
+import { isOut, isUnread } from './can.ts';
 import { feeAhead, sumIn } from './outcome.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
@@ -834,8 +834,10 @@ export function Dollars({ draft, v, form }: { draft: MoneyDraft; v: MoneyPreview
   const usd = draft.asset === 'USDC',
     what = usd ? 'Dollars' : draft.asset,
     sum = (x: Dec): string => (usd ? cash(x) : `${many(x, 8)} ${draft.asset}`);
-  const have = (where: Where): Dec =>
-    all.filter((h) => h.asset === draft.asset && h.where === where && !h.onItsWay).reduce<Dec>((a, h) => add(a, h.amount), '0');
+  const have = (where: Where): Dec | null => {
+    const lies = all.filter((h) => h.asset === draft.asset && h.where === where && !h.onItsWay);
+    return !lies.length && isUnread(plug, where, draft.asset) ? null : lies.reduce<Dec>((a, h) => add(a, h.amount), '0');
+  };
   const line = (where: Where, side: 'from' | 'to'): JSX.Element | null => {
     // Trading moves with every price: only the review, read once, says where it stands.
     if (where === 'trading') {
@@ -844,10 +846,12 @@ export function Dollars({ draft, v, form }: { draft: MoneyDraft; v: MoneyPreview
     }
     const before = have(where),
       moved = side === 'from' ? v?.amount : v?.arrives,
-      after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
+      after = moved && before ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
     return (
       <Fact key={side} name={`${what} ${AT[where]}`}>
-        {after ? (
+        {!before ? (
+          'Not read'
+        ) : after ? (
           <>
             {sum(before)} → <b>{sum(after)}</b>
           </>

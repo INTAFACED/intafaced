@@ -57,12 +57,20 @@ async function historyRows(page, who, base, fills, ledger) {
     const sign = cents === 0n ? '' : n < 0n ? '−' : signed ? '+' : '';
     return sign + '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
   };
+  // A fee under a dime stands with more digits than cents, so that two cents and none never read the same.
+  const paid = (n) => {
+    if (n === 0n || n >= toUnits('0.1')) return cash(n);
+    const digits = n >= toUnits('0.001') ? 4 : 6;
+    const unit = 10n ** BigInt(18 - digits);
+    const part = String((n + unit / 2n) / unit).padStart(digits, '0');
+    return '$0.' + part.replace(/0+$/, '').padEnd(2, '0');
+  };
   const expected = fills
     .map((f) => [
       f.side,
       toUnits(f.amount),
       toUnits(f.price),
-      cash(toUnits(f.venueFee) + toUnits(f.builderFee)),
+      paid(toUnits(f.venueFee) + toUnits(f.builderFee)),
       f.realisedPnl === null ? 'Entry' : cash(toUnits(f.realisedPnl), true),
     ])
     .sort();

@@ -64,7 +64,7 @@ export class Times {
   private key = '';
   private worth = new Map<string, number | null>();
   private ready = false;
-  private readonly late: number;
+  private readonly offLine: () => void;
   constructor(plug: Plug) {
     this.plug = plug;
     this.line.span = 'month';
@@ -78,8 +78,10 @@ export class Times {
       if (this.ready) this.follow();
       for (const f of this.all) f();
     });
-    // The pasts of what is theirs come after the page itself, unless the line is moved before that.
-    this.late = window.setTimeout(this.wake, 2500);
+    // Wait to subscribe to per-asset historical candles until the user actually scrubs or projects the timeline.
+    this.offLine = this.line.watch(() => {
+      if (this.line.moment.is !== 'now') this.wake();
+    });
   }
   wake = (): void => {
     if (!this.ready) {
@@ -88,7 +90,7 @@ export class Times {
     }
   };
   close(): void {
-    clearTimeout(this.late);
+    this.offLine();
     this.engine.close();
   }
   watch = (f: () => void): (() => void) => {

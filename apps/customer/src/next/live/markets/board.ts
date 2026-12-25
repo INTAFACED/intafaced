@@ -67,23 +67,52 @@ function usualOf(days: Days): Scaled | null {
   return usual;
 }
 
+const ranges = new WeakMap<Days, { readonly from: number; readonly low: Scaled; readonly high: Scaled } | null>();
 /** The lowest and the highest close of the last thirty days, the price of now among them. */
 function rangeOf(days: Days, mark: Scaled, now: Time): Figures['range'] {
   const from = Math.max(0, Math.round((now - RANGE_DAYS * DAY - days.from) / DAY));
-  const closes = known(days.closes.slice(from));
-  if (closes.length <= 5) return null;
-  const all = [...closes, mark].sort(compare);
-  return { low: str(all[0] ?? mark), high: str(all.at(-1) ?? mark) };
+  let span = ranges.get(days);
+  if (span === undefined || (span !== null && span.from !== from)) {
+    const closes = known(days.closes.slice(from));
+    if (closes.length <= 5) {
+      span = null;
+    } else {
+      let low = closes[0]!;
+      let high = closes[0]!;
+      for (let i = 1; i < closes.length; i += 1) {
+        const c = closes[i]!;
+        if (c < low) low = c;
+        if (c > high) high = c;
+      }
+      span = { from, low, high };
+    }
+    ranges.set(days, span);
+  }
+  if (span === null) return null;
+  const low = mark < span.low ? mark : span.low;
+  const high = mark > span.high ? mark : span.high;
+  return { low: str(low), high: str(high) };
+}
+
+const lineTops = new WeakMap<DayLine, { readonly at: Time; readonly price: Scaled } | null>();
+function topOfLine(line: DayLine): { readonly at: Time; readonly price: Scaled } | null {
+  let kept = lineTops.get(line);
+  if (kept !== undefined) return kept;
+  kept = null;
+  for (let i = 0; i < line.high.length; i += 1) {
+    const price = dec(line.high[i]);
+    if (price !== null && (!kept || price > kept.price)) kept = { at: Date.parse(line.openAt[i] ?? ''), price };
+  }
+  lineTops.set(line, kept);
+  return kept;
 }
 
 /** The highest it ever was here: on the days that are over, in the last day, or right now. */
 function topOf(days: Days, line: DayLine | null, mark: Scaled, now: Time): Figures['top'] {
   let top = days.top;
   if (!top) return null;
-  line?.high.forEach((high, i) => {
-    const price = dec(high);
-    if (top && price !== null && price > top.price) top = { at: Date.parse(line.openAt[i] ?? ''), price };
-  });
+  const intr = line ? topOfLine(line) : null;
+  if (intr && intr.price > top.price) top = intr;
   if (mark > top.price) top = { at: Math.floor(now / HOUR) * HOUR, price: mark };
   return { at: top.at, price: str(top.price), below: text(move(mark, top.price)) ?? '0' };
 }
@@ -162,12 +191,15 @@ const SPAN: Record<Back, number> = { '1D': DAY, '1W': 7 * DAY, '1M': 30 * DAY, '
 /** What was written down of the time that ended at `at`: its last price, and where it is known how far it went and how much was traded. */
 type Slice = Required<Pick<PathPoint, 'at' | 'p'>> & Pick<PathPoint, 'h' | 'l' | 'n'>;
 
-function slicesOf(line: DayLine): Slice[] {
+const cachedSlices = new WeakMap<DayLine, readonly Slice[]>();
+function slicesOf(line: DayLine): readonly Slice[] {
+  const hit = cachedSlices.get(line);
+  if (hit) return hit;
   const read = Date.parse(line.readAt);
   const opened = line.openAt.map((at) => Date.parse(at));
   // a time in which nobody traded has no candle, so the closest two say how long one is
   const long = opened.reduce((least, at, i) => Math.min(least, (opened[i + 1] ?? Infinity) - at), HOUR);
-  return opened.flatMap((at, i) => {
+  const out = opened.flatMap((at, i) => {
     const [close, high, low, volume] = [line.close[i], line.high[i], line.low[i], line.volume[i]];
     if (close === undefined || high === undefined || low === undefined || volume === undefined) return [];
     const p = chartValue(close);
@@ -178,22 +210,39 @@ function slicesOf(line: DayLine): Slice[] {
       slices.push({ at: Math.min(quiet + long, read), p, h: p, l: p, n: 0 });
     return slices;
   });
+  cachedSlices.set(line, out);
+  return out;
 }
-const closesOf = (one: MarketDays, from: Time): Slice[] =>
-  one.close.flatMap((close, i) => (close === null ? [] : [{ at: from + (i + 1) * DAY, p: chartValue(close) }]));
+const cachedCloses = new WeakMap<MarketDays, readonly Slice[]>();
+const closesOf = (one: MarketDays, from: Time): readonly Slice[] => {
+  const hit = cachedCloses.get(one);
+  if (hit) return hit;
+  const out = one.close.flatMap((close, i) => (close === null ? [] : [{ at: from + (i + 1) * DAY, p: chartValue(close) }]));
+  cachedCloses.set(one, out);
+  return out;
+};
 
 /** What a line was drawn from: the same minute and the same past give the same points, so only the price of now is new. */
 interface Drawn {
   readonly past: DayLine | MarketDays | null;
   readonly from: Time;
   readonly first: number;
+  readonly step: number;
   readonly body: readonly PathPoint[];
   whole: readonly PathPoint[];
 }
 export type Kept = Map<string, Drawn>;
 
+const cachedStep = new WeakMap<DayLine, number>();
 /** A line that was read before our service kept half hours is still by the hour. */
-const stepOf = (line: DayLine): number => (line.openAt.some((at) => Date.parse(at) % HOUR !== 0) ? HOUR / 2 : HOUR);
+const stepOf = (line: DayLine): number => {
+  let step = cachedStep.get(line);
+  if (step === undefined) {
+    step = line.openAt.some((at) => Date.parse(at) % HOUR !== 0) ? HOUR / 2 : HOUR;
+    cachedStep.set(line, step);
+  }
+  return step;
+};
 /** More than one and a half times as long as it goes from one to the next is a gap and no move. */
 const holeAfter = (last: Time, at: Time, step: number): true | undefined => (at - last > 1.6 * step ? true : undefined);
 /** The way of one price from `first` until the last thing that was written down of it. */
@@ -237,14 +286,30 @@ export function pathsOf(
     const line = day ? pastOf(pasts.slices, asset) : null;
     const days = day ? null : pastOf(pasts.days, asset);
     const past = line ?? days;
+    let drawn = kept.get(asset.id);
+    const fastFirst = day && quote.change24h !== null ? mark / (1 + Number(quote.change24h)) : null;
+    if (
+      drawn &&
+      drawn.past === past &&
+      drawn.from === from &&
+      fastFirst !== null &&
+      Number.isFinite(fastFirst) &&
+      Math.abs(fastFirst / drawn.first - 1) <= 2e-6
+    ) {
+      const gap = holeAfter(drawn.body.at(-1)?.at ?? from, now, drawn.step);
+      const was = drawn.whole.at(-1);
+      if (was?.p !== mark || was.gap !== gap)
+        drawn.whole = [...drawn.body, { t: 1, v: mark / drawn.first - 1, at: now, p: mark, ...(gap ? { gap } : {}) }];
+      out[asset.id] = drawn.whole;
+      continue;
+    }
     const slices = line ? slicesOf(line) : days ? closesOf(days, daysOf(days).from) : [];
     const first = firstOf(slices, back, { quote, mark, from, weekAgo: days && daysOf(days).weekAgo });
     if (!first || !Number.isFinite(first)) continue;
     const step = !day ? DAY : line ? stepOf(line) : HOUR;
-    let drawn = kept.get(asset.id);
     // the price a day ago comes out of a rounded share: its last digit trembles, and that alone moves no line
     if (!drawn || drawn.past !== past || drawn.from !== from || Math.abs(first / drawn.first - 1) > 2e-6) {
-      drawn = { past, from, first, body: bodyOf(slices, first, [from, minute], step), whole: [] };
+      drawn = { past, from, first, step, body: bodyOf(slices, first, [from, minute], step), whole: [] };
       kept.set(asset.id, drawn);
     }
     const gap = holeAfter(drawn.body.at(-1)?.at ?? from, now, step);

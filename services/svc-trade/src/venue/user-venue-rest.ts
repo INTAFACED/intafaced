@@ -130,6 +130,7 @@ type Query = {
   asset?: string;
   range?: string;
   origins?: string;
+  includeFigures?: string;
 };
 
 function idempotencyHeader(req: FastifyRequest): string | undefined {
@@ -769,16 +770,16 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   type Account = Awaited<ReturnType<UserVenueDoor['account']>>;
   type AccountRead = { account: Account; principal: Principal };
   const accountReads: Record<string, (d: UserVenueDoor, q: Query, ctx: AccountRead) => Promise<unknown>> = {
-    '/api/v1/venue/balances': async (d, _q, { account: a }) => {
+    '/api/v1/venue/balances': async (d, q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.balances(a);
-      return { ...read, figures: venueBalanceFigures(venue.venue, read, new Date()) };
+      return q.includeFigures === 'true' ? { ...read, figures: venueBalanceFigures(venue.venue, read, new Date()) } : read;
     },
     '/api/v1/venue/orders/open': async (d, _q, { account: a, principal: p }) => d.openOrders(p, a),
-    '/api/v1/venue/positions': async (d, _q, { account: a }) => {
+    '/api/v1/venue/positions': async (d, q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.positions(a);
-      return { ...read, figures: venuePositionFigures(venue.venue, read, new Date()) };
+      return q.includeFigures === 'true' ? { ...read, figures: venuePositionFigures(venue.venue, read, new Date()) } : read;
     },
     '/api/v1/venue/agents': async (d, _q, { account: a }) => (await d.venue()).agents(a),
     '/api/v1/venue/sub-accounts': async (d, _q, { account: a }) => {

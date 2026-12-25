@@ -514,10 +514,41 @@ function offOverridden() {
   return out;
 }
 
+export const STANDALONE_V8_HEAP_MB = Object.freeze({
+  trade: 384,
+  'test-venue': 384,
+  'test-venue-b': 384,
+  edge: 256,
+});
+
+const HAS_MAX_SEMI_SPACE_RE = /(?:^|\s)--max-semi-space-size(?:=|\s|$)/;
+const HAS_MAX_OLD_SPACE_RE = /(?:^|\s)--max-old-space-size(?:=|\s|$)/;
+
+export function mergeV8NodeOptions(existing, { maxSemiSpaceMb = 2, maxOldSpaceMb } = {}) {
+  const current = String(existing ?? '').trim();
+  const extra = [];
+  if (Number.isFinite(maxSemiSpaceMb) && maxSemiSpaceMb >= 1 && !HAS_MAX_SEMI_SPACE_RE.test(current)) {
+    extra.push(`--max-semi-space-size=${Math.trunc(maxSemiSpaceMb)}`);
+  }
+  if (Number.isFinite(maxOldSpaceMb) && maxOldSpaceMb >= 64 && !HAS_MAX_OLD_SPACE_RE.test(current)) {
+    extra.push(`--max-old-space-size=${Math.trunc(maxOldSpaceMb)}`);
+  }
+  return [current, ...extra].filter(Boolean).join(' ');
+}
+
+export function standaloneNodeEnv(name, argv, env = {}, execPath = process.execPath) {
+  if (!Array.isArray(argv) || argv[0] !== execPath) return env;
+  const baseName = String(name ?? '').replace(/-\d+$/, '');
+  const maxOldSpaceMb = STANDALONE_V8_HEAP_MB[name] ?? STANDALONE_V8_HEAP_MB[baseName];
+  if (!maxOldSpaceMb) return env;
+  const nodeOptions = mergeV8NodeOptions(env.NODE_OPTIONS, { maxSemiSpaceMb: 2, maxOldSpaceMb });
+  return nodeOptions === (env.NODE_OPTIONS ?? '') ? env : { ...env, NODE_OPTIONS: nodeOptions };
+}
+
 function spawnProc(name, argv, env, cwd, extra = {}) {
   const logPath = path.join(P.logs, `${name}.log`);
   const fd = fs.openSync(logPath, 'a', 0o600);
-  const child = spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
+  const child = spawn(argv[0], argv.slice(1), { cwd, env: standaloneNodeEnv(name, argv, env), detached: true, stdio: ['ignore', fd, fd] });
   child.unref();
   fs.closeSync(fd);
   const kernelStart = readKernelStart(child.pid) ?? undefined;
@@ -720,10 +751,13 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
     const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
-    const v8Flags = `--max-semi-space-size=2${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const nodeOptions = mergeV8NodeOptions(process.env.NODE_OPTIONS, {
+      maxSemiSpaceMb: 2,
+      maxOldSpaceMb: Number.isFinite(maxOldMb) && maxOldMb >= 256 ? maxOldMb : undefined,
+    });
     const hostBase = {
       ...baseEnv(),
-      NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
+      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
     };
     const spawnEnv = encodeHostSpawnEnv(hostBase, planned);
     const argv = hostArgv(STATE);
@@ -938,20 +972,30 @@ async function ensurePostgres(secrets) {
   }
   if (!pgRunning()) {
     preparePgPaths();
-    const r = await pgServerToolAsync(
-      'pg_ctl',
-      [
-        '-D',
-        P.pgdata,
-        '-l',
-        path.join(P.logs, 'postgres.log'),
-        '-o',
-        `-p ${PORTS.postgres} -h ${HOST} -k ${P.run} ${pgServerFlags()} ${pgTuningFlags()}`.replace(/\s+/g, ' ').trim(),
-        '-w',
-        'start',
-      ],
-      { env: baseEnv() },
-    );
+    const startPg = (tuning) =>
+      pgServerToolAsync(
+        'pg_ctl',
+        [
+          '-D',
+          P.pgdata,
+          '-l',
+          path.join(P.logs, 'postgres.log'),
+          '-o',
+          `-p ${PORTS.postgres} -h ${HOST} -k ${P.run} ${pgServerFlags()} ${tuning}`.replace(/\s+/g, ' ').trim(),
+          '-w',
+          'start',
+        ],
+        { env: baseEnv() },
+      );
+    const primaryTuning = pgTuningFlags();
+    let r = await startPg(primaryTuning);
+    if (r.status !== 0 && pgDurable() && !pgRunning()) {
+      const fallbackTuning = pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }, { totalMemBytes: 0 });
+      if (fallbackTuning !== primaryTuning) {
+        say('  postgres: retrying durable start with fallback shared_buffers=32MB work_mem=4MB');
+        r = await startPg(fallbackTuning);
+      }
+    }
     if (r.status !== 0) fail(`pg_ctl start failed (port ${PORTS.postgres} busy?): ${(r.stderr || r.stdout).slice(0, 500)}`);
   }
   markPostgres();
@@ -1345,9 +1389,9 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-const OPEN_TAB_MS = 24 * 3600_000;
+const OPEN_TAB_MS = 60 * 60_000;
 
-/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for a day. */
+/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for an hour. */
 function keepOpenTabsFiles(dist, next) {
   const from = path.join(dist, 'assets');
   if (!fs.existsSync(from)) return;
@@ -2640,7 +2684,7 @@ function customerSiteEnv(env = process.env) {
   const base = baseEnv();
   return {
     ...base,
-    NODE_OPTIONS: [base.NODE_OPTIONS, '--max-semi-space-size=1 --max-old-space-size=64'].filter(Boolean).join(' '),
+    NODE_OPTIONS: mergeV8NodeOptions(base.NODE_OPTIONS, { maxSemiSpaceMb: 1, maxOldSpaceMb: 64 }),
     CUSTOMER_WS_URL: customerWsUpstream(),
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
     ...(env.LOCAL_STACK_USER_VENUE ? { LOCAL_STACK_USER_VENUE: env.LOCAL_STACK_USER_VENUE } : {}),

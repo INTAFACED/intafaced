@@ -34,6 +34,7 @@ import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIO
 import { exchangePrincipal } from './principal-exchange.js';
 import { keyCallReport, presentedKeyHash, replyErrorCode, reportKeyCall } from './key-call-log.js';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
+import { EdgeLogController } from './request-logging.js';
 import { registerResponseCompression } from './response-compression.js';
 import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
@@ -64,7 +65,7 @@ const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
 
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
-  disableRequestLogging: false,
+  logController: new EdgeLogController({ requestLogging: env.EDGE_REQUEST_LOGGING }),
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   ...REQUEST_ID_OPTIONS,
   ...(trustProxy.enabled ? { trustProxy: trustProxy.fastifyTrustProxy } : {}),
@@ -207,7 +208,7 @@ await app.register(async (api) => {
     return payload;
   });
 
-  registerAccountCallLog(api);
+  registerAccountCallLog(api, { dedupeGetMs: env.EDGE_REQUEST_LOGGING ? 0 : 60_000 });
   registerResponseCompression(api);
 
   api.all('/api/*', async (req, reply) => {

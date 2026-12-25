@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import type { ApiResult } from './api';
 
 /** What a venue that is up says about itself; each reader's own schema keeps the rest. */
@@ -30,15 +29,3 @@ export function setPractice(next: boolean): void {
 }
 
 export const isPractice = (): boolean => practice;
-
-/** True while the venue says its balances and orders are play money (`UserVenueDescriptor.practice`). */
-export function usePractice(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    isPractice,
-    isPractice,
-  );
-}

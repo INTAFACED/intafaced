@@ -252,7 +252,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name="Can leave now" b={cash(p.mayLeave)} />
+        <Fact name="Can leave now" b={p.read === 'unknown' ? '–' : cash(p.mayLeave)} />
         {p.stuck.map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />
@@ -299,7 +299,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
-        {!mine.length ? <p className="empty">Nothing lies here yet.</p> : null}
+        {!mine.length ? (
+          <p className="empty">{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</p>
+        ) : null}
         {p.address ? (
           <>
             <Part name="Its address" />

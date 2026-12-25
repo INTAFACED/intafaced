@@ -129,7 +129,8 @@ export function useSince(): {
 } {
   const plug = usePlug(),
     away = useKnown(plug.daily?.away),
-    from = away?.since ?? Date.now() - DAY,
+    // Bucket the rolling 24h floor to the minute so callers like `plug.money.activity({ from })` keep a stable cache key across renders.
+    from = away?.since ?? Math.floor((Date.now() - DAY) / 60_000) * 60_000,
     span = away ? spanFrom(from) : '1D',
     of = (away ? plug.changeSince?.(from) : null) ?? plug.change(span, 'everything'),
     change = useLive(of);

@@ -1,4 +1,5 @@
 const LOCAL_JOBS = 'INTAFACED_LOCAL_JOBS';
+const VITEST_MAX_WORKERS = 'VITEST_MAX_WORKERS';
 
 export function localJobs(env = process.env) {
   const raw = env[LOCAL_JOBS];
@@ -11,12 +12,17 @@ export function localJobs(env = process.env) {
 const LOCAL_WORKER_HEAP_MB = 1024;
 
 export function localWorkerHeap(env = process.env) {
-  return localJobs(env) === null ? [] : [`--max-old-space-size=${LOCAL_WORKER_HEAP_MB}`];
+  if (localJobs(env) === null) return [];
+  if (/(?:^|\s)--max[-_]old[-_]space[-_]size(?:=|\s)\d+/u.test(env.NODE_OPTIONS ?? '')) return [];
+  return [`--max-old-space-size=${LOCAL_WORKER_HEAP_MB}`];
 }
 
 export function localWorkers(env = process.env) {
   const jobs = localJobs(env);
-  return jobs === null ? {} : { maxWorkers: jobs };
+  if (jobs === null) return {};
+  const explicit = env[VITEST_MAX_WORKERS];
+  if (explicit !== undefined && explicit !== '' && /^[1-9]\d*$/u.test(explicit)) return { maxWorkers: Number(explicit) };
+  return { maxWorkers: env.CI === 'true' ? jobs : 1 };
 }
 
 const NEXT_BUILD_ALLOCATOR = Object.freeze({ MIMALLOC_PURGE_DELAY: '0', MIMALLOC_ARENA_EAGER_COMMIT: '0' });

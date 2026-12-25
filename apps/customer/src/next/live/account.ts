@@ -28,6 +28,7 @@ import { firedOf } from './orders/guards';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
+import { feeOfFill } from './rest/fees';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -339,12 +340,24 @@ function positionOf(
 export const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
 /** What each open trade made or lost so far, by market. One that is missing here began before what was read. */
-export const soFars: Live<ReadonlyMap<string, SoFar>> = live(whose, (get) =>
-  all([heldPositions(get), readFills(get), funding(get)], (held, made, paid) => {
-    const known = held.map((one) => [one.symbol, soFar(one, made, paid)] as const);
-    return new Map(known.filter((one): one is readonly [string, SoFar] => one[1] !== null));
-  }),
-);
+export const soFars: Live<ReadonlyMap<string, SoFar>> = (() => {
+  let last: {
+    readonly key: string;
+    readonly made: unknown;
+    readonly paid: unknown;
+    readonly value: ReadonlyMap<string, SoFar>;
+  } | null = null;
+  return live(whose, (get) =>
+    all([heldPositions(get), readFills(get), funding(get)], (held, made, paid) => {
+      const key = held.map((one) => `${one.symbol}:${one.side}:${one.size}`).join('|');
+      if (last && last.key === key && last.made === made && last.paid === paid) return last.value;
+      const known = held.map((one) => [one.symbol, soFar(one, made, paid)] as const);
+      const value = new Map(known.filter((one): one is readonly [string, SoFar] => one[1] !== null));
+      last = { key, made, paid, value };
+      return value;
+    }),
+  );
+})();
 
 export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const held = heldPositions(get);
@@ -469,7 +482,7 @@ export const fills: Live<readonly Fill[]> = live(whose, (get) =>
         side: one.side,
         size: one.amount,
         price: one.price,
-        fee: str(add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO)),
+        fee: feeOfFill(one),
         profit: one.realisedPnl,
         at: Date.parse(one.filledAt),
       })),

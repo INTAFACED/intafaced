@@ -34,7 +34,7 @@ export default ({ c, secrets, urlOf, PORTS, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_
       IDENTITY_OWNERSHIP_SECRET: secrets.wsAuthority,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN}`,
       ...profileEnvFor('ws', 'test'),
-      ...(PUBLIC_ORIGIN ? { WS_TRUST_PROXY: '127.0.0.1' } : {}),
+      ...(PUBLIC_ORIGIN ? { WS_TRUST_PROXY: '127.0.0.1', WS_HEARTBEAT_MS: '30000' } : {}),
       ...wsBenchCeiling(process.env.LOCAL_STACK_WS_MAX_CONNECTIONS),
       ...wsPerIpCeiling(process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS),
     };

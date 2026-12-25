@@ -219,7 +219,14 @@ export async function switchParts(
   let shut = false;
   try {
     for (const part of loading)
-      started.set(part, spawn(part, part.argv, { ...part.env, NODE_OPTIONS: WARM_OPTIONS, STACK_WARM_AT: at(part) }));
+      started.set(
+        part,
+        spawn(part, part.argv, {
+          ...part.env,
+          NODE_OPTIONS: [part.env?.NODE_OPTIONS, WARM_OPTIONS].filter(Boolean).join(' '),
+          STACK_WARM_AT: at(part),
+        }),
+      );
     for (const part of loading)
       await poll(`${part.name}: loading the new version`, loadMs, () => {
         if (!alive(started.get(part))) throw new Error(`${part.name}: the new version ended while it loaded`);

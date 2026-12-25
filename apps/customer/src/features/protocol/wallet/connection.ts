@@ -232,4 +232,3 @@ export function createWalletConnection(
     },
   };
 }
-export type WalletConnection = ReturnType<typeof createWalletConnection>;

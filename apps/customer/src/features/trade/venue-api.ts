@@ -10,7 +10,6 @@ import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
 import { ofStandingAccount } from '../../shared/account-stands';
-import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
 import type { TypedDataDocument, WithdrawalRoute } from '../protocol/plain';
 import {
   type MaybeKnown,
@@ -22,11 +21,7 @@ import {
   type VenueAccountMode,
   type VenuePositionMode,
   venueMarketSchema,
-  venueMarketMarginSchema,
-  venueScheduledCancelSchema,
-  venueStatementJobSchema,
   venueFundingPaymentSchema,
-  venueSettlementSchema,
   venueBestPricesReadSchema,
   venueBookReadSchema,
   venueTradesReadSchema,
@@ -35,36 +30,20 @@ import {
   venueOrderSchema,
   venueHistoryPageSchema,
   type VenueHistoryQuery,
-  venueOrderRecordSchema,
-  venueOrderPageSchema,
   venueFillSchema,
   venueArrivalSchema,
   venuePositionSchema,
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
-  venueRiskLimitsSchema,
   venueAccountHistorySchema,
   type VenueHistoryRange,
   venueAccountModeSchema,
-  venuePositionModeSchema,
-  venueVaultSchema,
   venueVaultHoldingsSchema,
-  venueStakingSchema,
-  venueStakingAccountSchema,
-  venueLiquidationSchema,
-  venueLiquidationStatusSchema,
-  venueInsuranceFundSchema,
-  venueAdlDisclosureSchema,
-  venueDeleverageSchema,
-  venueLiquidationAlertSchema,
-  venueWithdrawalSchema,
   venueLeverageSchema,
   venueOpeningRoomSchema,
-  venuePublicFeesSchema,
   venueFeeTierSchema,
   venuePreviewSchema,
-  marketVenuesSchema,
   routePreviewSchema,
   type VenueOutcome,
   type VenueWithdrawalAsset,
@@ -72,7 +51,6 @@ import {
   preparedAnswerSchema,
   type PreparedAnswer,
   submitAnswerSchema,
-  protectionViewSchema,
   protectionCreatedSchema,
   protectionAgentSchema,
   agentRevokeAnswerSchema,
@@ -80,19 +58,13 @@ import {
   type SpotOrderKind,
   spotConditionalSchema,
   spotConditionalCreatedSchema,
-  venueGatedContractSchema,
-  venueEligibleSchema,
-  venueBuilderFeeRowSchema,
-  agentAccountsReadSchema,
   venueSubAccountSchema,
-  venueStatementFileSchema,
   protectionListSchema,
   breakevenAnswerSchema,
   triggerMoveAnswerSchema,
   type BreakevenRequest,
   type TriggerMoveRequest,
   spotConditionalListSchema,
-  spotFeeReviewSchema,
   type VenueFill,
   type VenueOrder,
   type VenuePosition,
@@ -215,11 +187,7 @@ export const keys = {
   order: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:${draft}`,
   close: (owner: string, symbol: string, draft: string) => `close:${part(owner)}:${part(symbol)}:${draft}`,
   cancel: (clientOrderKey: string) => `cancel:${clientOrderKey}`,
-  reverse: (owner: string, draft: string) => `order:${part(owner)}:reverse:${draft}`,
   split: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:split:${draft}`,
-  ladder: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:ladder:${draft}`,
-  ownSubAccount: (owner: string, name: string) => `own:sub-account:${part(owner)}:${part(name.trim())}`,
-  ownMove: (owner: string, draft: string) => `own:move:${part(owner)}:${draft}`,
   leverage: (owner: string, symbol: string, mode: VenueMarginMode, leverageBps: number, draft: string) =>
     `leverage:${part(owner)}:${part(symbol)}:${mode}:${leverageBps}:${draft}`,
   builderApproval: (owner: string, builder: string, maxFeeBps: string, venueId: string | undefined, draft: string) =>
@@ -227,24 +195,11 @@ export const keys = {
       ? `builder-approval:${part(owner)}:${part(venueId)}:${part(builder)}:${maxFeeBps}:${draft}`
       : `builder-approval:${part(owner)}:${part(builder)}:${maxFeeBps}:${draft}`,
   withdraw: (owner: string, draft: string) => `withdraw:${part(owner)}:${draft}`,
-  amend: (owner: string, venueClientOrderId: string, amount: string) =>
-    `amend:${part(owner)}:${part(venueClientOrderId)}:${canonicalDecimal(amount)}`,
-  replace: (owner: string, draft: string) => `replace:${part(owner)}:${draft}`,
   replacement: (owner: string, symbol: string, draft: string) => `order:${part(owner)}:${part(symbol)}:replace-${draft}`,
   cancelBatch: (owner: string, draft: string) => `cancel-batch:${part(owner)}:${draft}`,
-  scheduleCancel: (owner: string, draft: string) => `schedule-cancel:${part(owner)}:${draft}`,
   isolatedMargin: (owner: string, symbol: string, direction: 'add' | 'remove', draft: string) =>
     `margin:${part(owner)}:${part(symbol)}:${direction}:${draft}`,
-  marketMargin: (owner: string, symbol: string, direction: 'into_market' | 'out_of_market', draft: string) =>
-    `market-margin:${part(owner)}:${part(symbol)}:${direction === 'into_market' ? 'in' : 'out'}:${draft}`,
-  spotPerpsMove: (owner: string, direction: 'perps_to_spot' | 'spot_to_perps', draft: string) =>
-    `class-move:${part(owner)}:${direction === 'perps_to_spot' ? 'to-spot' : 'to-perps'}:${draft}`,
   accountMode: (owner: string, mode: VenueAccountMode, draft: string) => `account-mode:${part(owner)}:${part(mode)}:${draft}`,
-  positionMode: (owner: string, symbol: string, mode: VenuePositionMode, draft: string) =>
-    `position-mode:${part(owner)}:${part(symbol)}:${mode === 'hedge' ? 'hedge' : 'one-way'}:${draft}`,
-  positionMove: (owner: string, draft: string) => `position-move:${part(owner)}:${draft}`,
-  delegation: (owner: string, validator: string, direction: 'delegate' | 'undelegate', draft: string) =>
-    `delegation:${part(owner)}:${part(validator)}:${direction}:${draft}`,
 };
 
 export function canonicalDecimal(value: string): string {
@@ -280,9 +235,6 @@ export function partOf(size: string, percent: number, lot: string): string {
   const raw = (s * BigInt(percent)) / 100n;
   return formatAmount(l > 0n ? (raw / l) * l : raw);
 }
-
-export const leverageBpsOf = (times: number) => Math.round(times * 10_000);
-export const leverageTimes = (bps: number) => bps / 10_000;
 
 /** External: The venue's payload leaves `EIP712Domain` implicit; a wallet request declares it, field for field in EIP-712 hash order. */
 export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData']): TypedDataDocument {
@@ -598,7 +550,6 @@ export function venueApi(api: ApiClient) {
       read('/trades', venueTradesReadSchema, { symbol, limit: String(limit) }, signal),
     candles: (symbol: string, interval: string, limit: number, signal?: AbortSignal, before?: string) =>
       read('/candles', venueCandlesReadSchema, { symbol, interval, limit: String(limit), before }, signal),
-    gatedList: (signal?: AbortSignal) => read('/gated-list', asOf(z.array(venueGatedContractSchema)), {}, signal),
     balances: (owner: string, signal?: AbortSignal, subAccount?: string, venueId?: string) =>
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
@@ -606,12 +557,8 @@ export function venueApi(api: ApiClient) {
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
-    keptOrders: (owner: string, cursor?: string, signal?: AbortSignal) => read('/orders', venueOrderPageSchema, { owner, cursor }, signal),
-    agentAccounts: (signal?: AbortSignal) => read('/agent-accounts', agentAccountsReadSchema, {}, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>
       ownRead('orderHistory', '/orders/history', venueHistoryPageSchema, { ...query, owner }, signal),
-    orderRecord: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
-      read('/orders/record', venueOrderRecordSchema, { owner, clientOrderId }, signal),
     orderByClientId: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId }, signal),
     fills: (
@@ -655,47 +602,10 @@ export function venueApi(api: ApiClient) {
       ownRead('accountHistory', '/account-history', asOf(venueAccountHistorySchema), { owner, range, venueId }, signal),
     accountMode: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('accountMode', '/account-mode', asOf(venueAccountModeSchema), { owner, venueId }, signal),
-    positionMode: (owner: string, q: { symbol: string; venueId: string }, signal?: AbortSignal) =>
-      read('/position-mode', asOf(venuePositionModeSchema), { owner, symbol: q.symbol, venueId: q.venueId }, signal),
-    liquidation: (owner: string, q: { symbol: string; venueId?: string }, signal?: AbortSignal) =>
-      read('/liquidation', asOf(venueLiquidationStatusSchema), { owner, symbol: q.symbol, venueId: q.venueId }, signal),
-    liquidations: (owner: string, signal?: AbortSignal, venueId?: string) =>
-      read('/liquidations', asOf(z.array(venueLiquidationSchema)), { owner, venueId }, signal),
-    deleverages: (owner: string, signal?: AbortSignal, venueId?: string) =>
-      read('/deleverages', asOf(z.array(venueDeleverageSchema)), { owner, venueId }, signal),
-    insuranceFund: (signal?: AbortSignal, venueId?: string) => read('/insurance-fund', venueInsuranceFundSchema, { venueId }, signal),
-    vaults: (signal?: AbortSignal, venueId?: string) => read('/vaults', asOf(z.array(venueVaultSchema)), { venueId }, signal),
     vaultHoldings: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/vault-holdings', asOf(venueVaultHoldingsSchema), { owner, venueId }, signal),
-    staking: (signal?: AbortSignal, venueId?: string) => read('/staking', asOf(venueStakingSchema), { venueId }, signal),
-    stakingAccount: (owner: string, signal?: AbortSignal, venueId?: string) =>
-      read('/staking-account', asOf(venueStakingAccountSchema), { owner, venueId }, signal),
-    liquidationAlerts: (q: { symbol?: string; limit?: number; venueId?: string }, signal?: AbortSignal) =>
-      read(
-        '/liquidation-alerts',
-        asOf(z.array(venueLiquidationAlertSchema)),
-        { symbol: q.symbol, limit: q.limit === undefined ? undefined : String(q.limit), venueId: q.venueId },
-        signal,
-      ),
-    adlDisclosure: (signal?: AbortSignal, venueId?: string) => read('/adl-disclosure', venueAdlDisclosureSchema, { venueId }, signal),
-    acknowledgeAdl: (version: string, venueId?: string) =>
-      write('/adl-disclosure/ack', venueAdlDisclosureSchema, { version, ...(venueId ? { venueId } : {}) }),
-    marketMargin: (owner: string, symbol: string, signal?: AbortSignal) =>
-      read('/market-margin', asOf(venueMarketMarginSchema), { owner, symbol }, signal),
-    settlements: (owner: string, since: string, signal?: AbortSignal) =>
-      read('/settlements', asOf(z.array(venueSettlementSchema)), { owner, since }, signal),
-    fundingHistory: (base: string, since: string, signal?: AbortSignal) => read('/funding-history', fundingSchema, { base, since }, signal),
     fundingPayments: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('fundingPayments', '/funding-payments', asOf(z.array(venueFundingPaymentSchema)), { owner, since, venueId }, signal),
-    builderFees: (owner: string, since: string, signal?: AbortSignal, venueId?: string) =>
-      read('/builder-fees', asOf(z.array(venueBuilderFeeRowSchema)), { owner, since, venueId }, signal),
-    eligibleInstruments: (signal?: AbortSignal, venueId?: string) =>
-      read('/eligible-instruments', asOf(venueEligibleSchema), { venueId }, signal),
-    scheduledCancel: (owner: string, signal?: AbortSignal) =>
-      read('/scheduled-cancel', asOf(venueScheduledCancelSchema), { owner }, signal),
-    statement: (input: { owner: string; from: string; to: string; requestKey: string }) =>
-      write('/statements', venueStatementJobSchema, input),
-    statementFile: (id: string) => api.rest(`/venue/statements/${encodeURIComponent(id)}/file`, venueStatementFileSchema, {}),
     leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
@@ -706,20 +616,14 @@ export function venueApi(api: ApiClient) {
     },
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
-    riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
-    publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
-    marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
-      api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
     routePreview: (owner: string, intent: OrderIntent) => {
       orderReviewOpened(owner);
       return check('/route-preview', routePreviewSchema, { owner, intent });
     },
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
-    withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
-      api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) => {
       orderReviewOpened(owner);
       return throughHeldReads(() => check('/preview', asOf(venuePreviewSchema), { owner, intent }), wait);
@@ -772,7 +676,6 @@ export function venueApi(api: ApiClient) {
     sharedTrade: (code: string, signal?: AbortSignal) => api.call(SHARED_TRADE_READ, { code }, { signal }),
     createProtection: (input: ProtectionRequest, wait?: HoldWait) =>
       throughHeldReads(() => write('/protections', protectionCreatedSchema, input), wait),
-    cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
     revokeProtectionAgent: (owner: string) => write('/protection-agent/revoke', agentRevokeAnswerSchema, { owner }),
@@ -780,13 +683,10 @@ export function venueApi(api: ApiClient) {
     moveTrigger: (input: TriggerMoveRequest) => check('/protections/move', triggerMoveAnswerSchema, input),
     spotOrders: (owner: string, signal?: AbortSignal) => read('/spot-orders', spotConditionalListSchema, { owner }, signal),
     createSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders', spotConditionalCreatedSchema, input),
-    reviewSpotOrder: (input: SpotConditionalRequest) => check('/spot-orders/review', spotFeeReviewSchema, input),
     modifySpotOrder: (id: string, body: { triggerPrice: string; limitPrice?: string }) =>
       api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'PATCH', body }),
     cancelSpotOrder: (id: string) => api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'DELETE' }),
     spotAgent: (owner: string, signal?: AbortSignal) => read('/spot-agent', protectionAgentSchema, { owner }, signal),
-    prepareSpotAgent: (owner: string) => write('/spot-agent/prepare', preparedAnswerSchema, { owner }),
-    revokeSpotAgent: (owner: string) => write('/spot-agent/revoke', agentRevokeAnswerSchema, { owner }),
   };
 }
 export type VenueApi = ReturnType<typeof venueApi>;

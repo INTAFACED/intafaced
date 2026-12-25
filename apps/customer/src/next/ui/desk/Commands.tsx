@@ -348,104 +348,109 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts();
-  const places: Place[] = [
-    { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
-    { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
-    { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
-    { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
-    {
-      id: 'desks',
-      title: 'Desks',
-      kind: 'setting',
-      also: 'layouts workspace set-ups arrange boxes',
-      go: () => {
-        popup(null);
-        setTimeout(() => document.querySelector<HTMLElement>('[data-desks]')?.click());
-      },
-    },
-    {
-      id: 'save-desk',
-      title: 'Save as',
-      kind: 'setting',
-      also: 'new desk layout workspace name keep',
-      go: () => {
-        popup(null);
-        setTimeout(() => saveAs(document));
-      },
-    },
-    { id: 'equity', title: 'Trading account', also: 'equity balance', kind: 'room', go: () => popup('account') },
-    {
-      id: 'walk',
-      title: 'Can I walk away?',
-      kind: 'help',
-      also: 'leave leaving go going to sleep bed the night overnight away from my desk out',
-      go: () => popup('risk'),
-    },
-    { id: 'risk', title: 'What can hurt me?', kind: 'help', also: 'risk liquidation', go: () => popup('risk') },
-  ];
-  if (pageSize.read() !== null)
-    for (const [id, title, by] of [
-      ['bigger', 'Bigger', 1],
-      ['smaller', 'Smaller', -1],
-      ['first-size', 'First size', 0],
-    ] as const)
-      places.push({
-        id,
-        title,
-        kind: 'setting',
-        also: 'size of the desk zoom scale letters text larger ' + id,
-        now: () => Math.round((pageSize.read() ?? 1) * 100) + '%',
-        stays: true,
-        go: () => pageSize.step(by),
-      });
-  // The engine's own account room says it itself, once it is there.
-  if (out && !p.person) places.push({ id: 'sign-out', title: 'Sign out', kind: 'setting', also: 'log out logout log off leave', go: out });
   const says = useDeskWords();
-  for (const part of parts)
-    places.push({
-      id: 'add-' + part.kind,
-      title: 'Add ' + part.name,
-      kind: 'setting',
-      also: 'add box panel ' + part.kind,
-      go: () => hand.go(store.add(part.kind, part.kind === 'chart' ? { link: 0 } : {}), true),
-    });
-  for (const desk of now.desks.all)
-    places.push({
-      id: 'desk-' + desk.id,
-      title: 'Open ' + desk.name,
-      kind: 'setting',
-      also: 'desk layout workspace ' + desk.name,
-      go: () => store.open(desk.id),
-    });
-  for (const n of COUNTS)
-    places.push({
-      id: 'charts-' + n,
-      title: n + (n === 1 ? ' chart' : ' charts'),
-      kind: 'setting',
-      also: 'chart count layout split',
-      go: () => countCharts(n),
-    });
-  // An indicator goes on the first chart, as from the chart's own list. The same words take it off again.
-  const front = charts(now.desk)[0],
-    set: ChartChoice | null = front ? { ...chartPart.first, ...(now.desk.boxes[front]!.chosen as Partial<ChartChoice> | undefined) } : null;
-  if (front && set)
-    for (const s of STUDIES) {
-      const on = set.studies.some((u) => u.id === s.id),
-        studies = on
-          ? set.studies.filter((u) => u.id !== s.id)
-          : [...set.studies, { key: s.id + Date.now().toString(36), id: s.id, p: s.inputs.map((i) => i.first) }];
-      places.push({
-        id: 'study-' + s.id,
-        title: (on ? 'Take off ' : 'Add ') + s.name + (s.short === s.name ? '' : ' · ' + s.short),
+  const places: Place[] = useMemo(() => {
+    const list: Place[] = [
+      { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
+      { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
+      { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
+      { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
+      {
+        id: 'desks',
+        title: 'Desks',
         kind: 'setting',
-        also: 'indicator chart study ' + s.short + ' ' + (s.also ?? ''),
-        go: () => store.set1(front, { chosen: { ...set, studies } }, s.name + (on ? ' taken off' : ' added')),
+        also: 'layouts workspace set-ups arrange boxes',
+        go: () => {
+          popup(null);
+          setTimeout(() => document.querySelector<HTMLElement>('[data-desks]')?.click());
+        },
+      },
+      {
+        id: 'save-desk',
+        title: 'Save as',
+        kind: 'setting',
+        also: 'new desk layout workspace name keep',
+        go: () => {
+          popup(null);
+          setTimeout(() => saveAs(document));
+        },
+      },
+      { id: 'equity', title: 'Trading account', also: 'equity balance', kind: 'room', go: () => popup('account') },
+      {
+        id: 'walk',
+        title: 'Can I walk away?',
+        kind: 'help',
+        also: 'leave leaving go going to sleep bed the night overnight away from my desk out',
+        go: () => popup('risk'),
+      },
+      { id: 'risk', title: 'What can hurt me?', kind: 'help', also: 'risk liquidation', go: () => popup('risk') },
+    ];
+    if (pageSize.read() !== null)
+      for (const [id, title, by] of [
+        ['bigger', 'Bigger', 1],
+        ['smaller', 'Smaller', -1],
+        ['first-size', 'First size', 0],
+      ] as const)
+        list.push({
+          id,
+          title,
+          kind: 'setting',
+          also: 'size of the desk zoom scale letters text larger ' + id,
+          now: () => Math.round((pageSize.read() ?? 1) * 100) + '%',
+          stays: true,
+          go: () => pageSize.step(by),
+        });
+    // The engine's own account room says it itself, once it is there.
+    if (out && !p.person) list.push({ id: 'sign-out', title: 'Sign out', kind: 'setting', also: 'log out logout log off leave', go: out });
+    for (const part of parts)
+      list.push({
+        id: 'add-' + part.kind,
+        title: 'Add ' + part.name,
+        kind: 'setting',
+        also: 'add box panel ' + part.kind,
+        go: () => hand.go(store.add(part.kind, part.kind === 'chart' ? { link: 0 } : {}), true),
       });
-    }
-  if (now.undo) places.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
-  if (now.redo) places.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
-  if (shell.connected) for (const [room, title, also] of ROOMS) places.push({ id: room, title, also, kind: 'room', go: () => go(room) });
-  places.push(...laterPlaces((it) => shell.tell(it.words)));
+    for (const desk of now.desks.all)
+      list.push({
+        id: 'desk-' + desk.id,
+        title: 'Open ' + desk.name,
+        kind: 'setting',
+        also: 'desk layout workspace ' + desk.name,
+        go: () => store.open(desk.id),
+      });
+    for (const n of COUNTS)
+      list.push({
+        id: 'charts-' + n,
+        title: n + (n === 1 ? ' chart' : ' charts'),
+        kind: 'setting',
+        also: 'chart count layout split',
+        go: () => countCharts(n),
+      });
+    // An indicator goes on the first chart, as from the chart's own list. The same words take it off again.
+    const front = charts(now.desk)[0],
+      set: ChartChoice | null = front
+        ? { ...chartPart.first, ...(now.desk.boxes[front]!.chosen as Partial<ChartChoice> | undefined) }
+        : null;
+    if (front && set)
+      for (const s of STUDIES) {
+        const on = set.studies.some((u) => u.id === s.id),
+          studies = on
+            ? set.studies.filter((u) => u.id !== s.id)
+            : [...set.studies, { key: s.id + Date.now().toString(36), id: s.id, p: s.inputs.map((i) => i.first) }];
+        list.push({
+          id: 'study-' + s.id,
+          title: (on ? 'Take off ' : 'Add ') + s.name + (s.short === s.name ? '' : ' · ' + s.short),
+          kind: 'setting',
+          also: 'indicator chart study ' + s.short + ' ' + (s.also ?? ''),
+          go: () => store.set1(front, { chosen: { ...set, studies } }, s.name + (on ? ' taken off' : ' added')),
+        });
+      }
+    if (now.undo) list.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
+    if (now.redo) list.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
+    if (shell.connected) for (const [room, title, also] of ROOMS) list.push({ id: room, title, also, kind: 'room', go: () => go(room) });
+    list.push(...laterPlaces((it) => shell.tell(it.words)));
+    return list;
+  }, [shell, popup, go, out, p.person, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),
