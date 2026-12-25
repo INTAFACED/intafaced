@@ -87,6 +87,22 @@ const PAD = 12,
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
+/** Index immutable fills arrays once by market so mounting 3–4 charts never scans 10,000 fills per chart. */
+const fillsIndex = new WeakMap<readonly Fill[], Map<MarketId, Fill[]>>();
+function fillsForMarket(all: readonly Fill[] | undefined, market: MarketId): readonly Fill[] {
+  if (!all || all.length === 0) return [];
+  let byMarket = fillsIndex.get(all);
+  if (!byMarket) {
+    byMarket = new Map();
+    for (const f of all) {
+      const list = byMarket.get(f.market);
+      if (list) list.push(f);
+      else byMarket.set(f.market, [f]);
+    }
+    fillsIndex.set(all, byMarket);
+  }
+  return byMarket.get(market) ?? [];
+}
 const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
   is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
@@ -128,9 +144,10 @@ export class Stage implements Drawn {
   private readonly market: Market;
   private readonly ears: Ears;
   private setup: Setup;
-  private feed: Feed;
+  private feed!: Feed;
   private others = new Map<MarketId, Feed>();
   private readonly ends: (() => void)[] = [];
+  private attached = false;
 
   private w = 0;
   private h = 0;
@@ -215,6 +232,19 @@ export class Stage implements Drawn {
     this.market = market;
     this.setup = setup;
     this.ears = ears;
+    this.attach();
+    void document.fonts?.ready.then(() => {
+      if (!this.attached) return;
+      wordWidth.clear();
+      this.gutterKey = '';
+      this.needMeasure = true;
+      this.redraw();
+    });
+  }
+  private attach(): void {
+    if (this.attached) return;
+    this.attached = true;
+    const { host, sheets, plug, market, setup, ears } = this;
     this.feed = new Feed(plug, market.id, setup.iv, (whole) => this.fed(whole));
     this.takeFeed();
     this.compare();
@@ -250,10 +280,18 @@ export class Stage implements Drawn {
     follow(plug.fills, () => {
       const feed = plug.fills.read(),
         was = this.known;
-      this.fills = (val(feed) ?? []).filter((f) => f.market === market.id);
+      this.fills = fillsForMarket(val(feed), market.id);
       if (feed.is === 'known') {
-        this.known = new Set(this.fills.map((f) => f.id));
-        const news = was && this.fills.find((f) => !was.has(f.id) && Date.now() - f.at < 5_000);
+        const recent = Date.now() - 60_000;
+        const nextKnown = new Set<string>();
+        let news: Fill | undefined;
+        for (const f of this.fills) {
+          if (f.at >= recent) {
+            nextKnown.add(f.id);
+            if (!news && was && !was.has(f.id) && Date.now() - f.at < 5_000) news = f;
+          }
+        }
+        this.known = nextKnown;
         if (news && !ears.still && !document.hidden)
           this.landed = { at: performance.now(), price: toPixel(news.price), up: news.side === 'buy' };
       }
@@ -303,23 +341,34 @@ export class Stage implements Drawn {
           this.redraw();
         }),
       );
-    void document.fonts?.ready.then(() => {
-      wordWidth.clear();
-      this.gutterKey = '';
-      this.needMeasure = true;
-      this.redraw();
-    });
     wake(this, this.win);
   }
-  end(): void {
+  /** Detaches all feeds, listeners, observers and RAF while hidden in `<Activity>`, preserving pan/zoom and canvases. */
+  pause(): void {
+    if (!this.attached) return;
+    this.attached = false;
     rest(this);
     this.feed.end();
     for (const f of this.others.values()) f.end();
+    this.others.clear();
     this.wallsEnd?.();
+    this.wallsEnd = null;
+    this.wallsOf = '';
     window.clearTimeout(this.restLate);
     window.clearTimeout(this.askedLate);
     for (const f of this.ends) f();
+    this.ends.length = 0;
     if (shared.read()?.from === this) shared.set(null);
+  }
+  /** Re-attaches feeds, listeners and RAF when revealed from `<Activity>`. */
+  resume(): void {
+    if (this.attached) return;
+    this.needMeasure = true;
+    this.attach();
+    this.redraw();
+  }
+  end(): void {
+    this.pause();
   }
 
   // ---------------------------------------------------------------- what changes from outside
@@ -327,6 +376,7 @@ export class Stage implements Drawn {
   change(next: Setup): void {
     const was = this.setup;
     this.setup = next;
+    if (!this.attached) return;
     if (next.iv !== was.iv) {
       this.feed.end();
       const middle = this.follow ? null : this.timeOf(this.X / 2);
@@ -473,11 +523,11 @@ export class Stage implements Drawn {
   }
   private redraw(): void {
     this.back = this.live = this.over = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
   private lay(sheet: 'back' | 'live' | 'over'): void {
     this[sheet] = true;
-    wake(this, this.win);
+    if (this.attached) wake(this, this.win);
   }
 
   // ---------------------------------------------------------------- where things stand

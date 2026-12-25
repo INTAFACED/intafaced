@@ -38,6 +38,14 @@ export interface Reading<T> {
 }
 
 const readings = new Map<string, Store<Reading<unknown>>>();
+/** Short handover window so Home <-> Desk and Room <-> Room switches never drop shared live subscriptions 1 -> 0 -> 1. */
+const HANDOVER_MS = 350;
+const handovers = new Set<() => void>();
+/** Immediately closes all lingering handover subscriptions (e.g. on sign-out or wallet/account switch). */
+export function flushHandovers(): void {
+  for (const end of Array.from(handovers)) end();
+}
+userId.watch(flushHandovers);
 
 /**
  * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
@@ -82,39 +90,80 @@ export function read<T>(
     of = stamp;
     return (made = { data, failure, at, ...(unsure ? { unsure } : {}) });
   };
+  let watchers = new Set<() => void>();
+  let activeStop: (() => void) | null = null;
+  let lingerTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushSelf: (() => void) | null = null;
+  let clock: () => void = () => undefined;
+  let trackedData: unknown;
+  let told = readingNow();
+  const tell = () => {
+    untold.delete(tell);
+    told = readingNow();
+    if (watchers.size === 0) return;
+    for (const watcher of Array.from(watchers)) if (watchers.has(watcher)) watcher();
+  };
+  const newer = () => {
+    if (watchers.size === 0) return;
+    const now = readingNow();
+    if (now === told) return;
+    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
+    else tell();
+  };
+  const follow = () => {
+    const { data } = one.getSnapshot();
+    if (data === trackedData) return;
+    trackedData = data;
+    clock();
+    clock = clockOf(data as { asOf: string } | null).watch(newer);
+  };
+  const teardown = () => {
+    if (lingerTimer !== null) {
+      clearTimeout(lingerTimer);
+      lingerTimer = null;
+    }
+    if (flushSelf) {
+      handovers.delete(flushSelf);
+      flushSelf = null;
+    }
+    untold.delete(tell);
+    activeStop?.();
+    activeStop = null;
+    clock();
+    clock = () => undefined;
+    trackedData = undefined;
+  };
   const store: Store<Reading<T>> = {
     read: readingNow,
     watch(onChange) {
-      let clock: () => void = () => undefined;
-      let of: unknown;
-      let told = readingNow();
-      const tell = () => {
-        untold.delete(tell);
+      const own = () => onChange();
+      watchers.add(own);
+      if (lingerTimer !== null) {
+        clearTimeout(lingerTimer);
+        lingerTimer = null;
+      }
+      if (flushSelf) {
+        handovers.delete(flushSelf);
+        flushSelf = null;
+      }
+      if (activeStop === null) {
         told = readingNow();
-        onChange();
-      };
-      const newer = () => {
-        const now = readingNow();
-        if (now === told) return;
-        if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
-        else tell();
-      };
-      const follow = () => {
-        const { data } = one.getSnapshot();
-        if (data === of) return;
-        of = data;
-        clock();
-        clock = clockOf(data as { asOf: string } | null).watch(newer);
-      };
-      const stop = one.subscribe(() => {
+        activeStop = one.subscribe(() => {
+          follow();
+          tell();
+        });
         follow();
-        tell();
-      });
-      follow();
+      }
+      let gone = false;
       return () => {
+        if (gone) return;
+        gone = true;
+        watchers.delete(own);
+        if (watchers.size > 0) return;
         untold.delete(tell);
-        stop();
-        clock();
+        flushSelf = teardown;
+        handovers.add(teardown);
+        lingerTimer = setTimeout(teardown, HANDOVER_MS);
       };
     },
   };
@@ -143,23 +192,64 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
     if (made?.api !== now) made = { api: now, source: make({ poller: defaultPoller(), api: now, userId: userId.read() }) };
     return made.source;
   };
+  const watchers = new Set<() => void>();
+  let activeStop: (() => void) | null = null;
+  let lingerTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushSelf: (() => void) | null = null;
+  const notify = () => {
+    for (const watcher of Array.from(watchers)) if (watchers.has(watcher)) watcher();
+  };
+  const teardown = () => {
+    if (lingerTimer !== null) {
+      clearTimeout(lingerTimer);
+      lingerTimer = null;
+    }
+    if (flushSelf) {
+      handovers.delete(flushSelf);
+      flushSelf = null;
+    }
+    activeStop?.();
+    activeStop = null;
+  };
   const snapshot: Store<Loadable<T>> = {
     read: () => own().getSnapshot(),
     watch(onChange) {
-      let current = own();
-      let stopSource = current.subscribe(onChange);
-      const stopApi = api.watch(() => {
-        const next = own();
-        if (next !== current) {
-          current = next;
+      const ownCb = () => onChange();
+      watchers.add(ownCb);
+      if (lingerTimer !== null) {
+        clearTimeout(lingerTimer);
+        lingerTimer = null;
+      }
+      if (flushSelf) {
+        handovers.delete(flushSelf);
+        flushSelf = null;
+      }
+      if (activeStop === null) {
+        let current = own();
+        let stopSource = current.subscribe(notify);
+        const stopApi = api.watch(() => {
+          const next = own();
+          if (next !== current) {
+            current = next;
+            stopSource();
+            stopSource = next.subscribe(notify);
+            notify();
+          }
+        });
+        activeStop = () => {
+          stopApi();
           stopSource();
-          stopSource = next.subscribe(onChange);
-          onChange();
-        }
-      });
+        };
+      }
+      let gone = false;
       return () => {
-        stopApi();
-        stopSource();
+        if (gone) return;
+        gone = true;
+        watchers.delete(ownCb);
+        if (watchers.size > 0) return;
+        flushSelf = teardown;
+        handovers.add(teardown);
+        lingerTimer = setTimeout(teardown, HANDOVER_MS);
       };
     },
   };
@@ -253,6 +343,14 @@ export const me = derive((get) => {
 /** The wallet this tab signs with: the same connection, remembered in the same place, as always. */
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
+let lastWalletAddress = walletNow.read().address;
+walletNow.watch(() => {
+  const next = walletNow.read().address;
+  if (next !== lastWalletAddress) {
+    lastWalletAddress = next;
+    flushHandovers();
+  }
+});
 
 const keptChoice = keeper(userId)<string | null>('wallet', null);
 /** The other wallet they chose to trade with on this device, by the name it signs with; null: the one we made. */
