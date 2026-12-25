@@ -10,7 +10,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/de
 import { canonical, inMarket, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, TopUp, Underway } from '../../plug';
-import { cents, noAnswer, refusedAs, shown, type Refusal } from '../orders/words';
+import { cents, noAnswer, refusedAs, shown, staleReview, type Refusal } from '../orders/words';
 import { downTo, refusal, upTo } from './coin-figures';
 
 type Asked = Extract<Draft, { do: 'top up' }>;
@@ -300,10 +300,8 @@ export function createTopUps(deps: TopUpsDeps) {
     const { terms } = judged;
     return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free) return refused(refusal('next.busy', 'Something else is being sent in this market right now. Nothing was sent from here.'));
-      if (Date.now() >= reviewed.until)
-        return refused(refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.'));
-      if (acting().owner?.toLowerCase() !== owner.toLowerCase())
-        return refused(refusal('next.other_wallet', 'Another wallet is connected now. Nothing was sent. Review it again.'));
+      const before = staleReview(reviewed.until, owner, acting().owner);
+      if (before) return refused(before);
       if (terms !== null) {
         // Another trade in this market is not the one that was looked at.
         const now = await deps.fresh(owner, market);
@@ -315,6 +313,8 @@ export function createTopUps(deps: TopUpsDeps) {
             refusal('next.changed', `${no?.words ?? 'This trade changed since you looked.'} Nothing was sent. Review it again.`),
           );
       }
+      const after = staleReview(reviewed.until, owner, acting().owner);
+      if (after) return refused(after);
       leaves();
       const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
       let doubt = false;

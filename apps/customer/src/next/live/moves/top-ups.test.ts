@@ -1,5 +1,5 @@
 /** Margin that goes in by itself, against a pretend service that can lose a question, lose its answer, or refuse. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Refused, Reviewed } from '../../plug';
 import { createTopUps, topUpOf, type TopUpView, type TradeNow } from './top-ups';
 
@@ -26,6 +26,7 @@ function world() {
     allowed: true as boolean | null,
     approved: true,
     owner: OWNER as string | null,
+    onRead: null as (() => void) | null,
     faults: [] as (Fault | null)[],
     /** How often it was really switched on or off. */
     asked: [] as string[],
@@ -84,7 +85,10 @@ function world() {
     }),
     acting: () => ({ owner: state.owner }) as never,
     glance: now,
-    fresh: async () => now(),
+    fresh: async () => {
+      state.onRead?.();
+      return now();
+    },
     standing: () => ({ equity: '1000', free: '500', marginUsed: '40' }),
     allow: () => ({ words: 'Allow it first.', next: { words: 'Allow stops', start: async () => void (state.allow += 1) } }),
     locks: { request: (async (_name: string, _how: object, run: (lock: object) => unknown) => run({})) as never },
@@ -206,6 +210,25 @@ describe('what goes out', () => {
       expect(w.state.asked).toEqual([]);
     }
   });
+  // Catches: the wallet or review can change while the last read is in flight, after the market lock is taken.
+  it.each(['next.other_wallet', 'next.review_old'])('stops before handing off a top-up when the last read ends with %s', async (code) => {
+    const one = await review(on('16', '20', '60'));
+    const clock = vi.spyOn(Date, 'now');
+    const left = vi.fn();
+    w.state.onRead = () => {
+      if (code === 'next.other_wallet') w.state.owner = null;
+      else clock.mockReturnValue(one.until);
+    };
+    try {
+      const result = await w.tops.send(one, { stop: new AbortController().signal, left });
+      expect(result).toMatchObject({ result: 'refused', code, words: expect.stringContaining('Nothing was sent.') });
+      expect(left).not.toHaveBeenCalled();
+      expect(w.state.asked).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('switches off, and says what stays in the trade', async () => {
     await press(on('16', '20', '60'));
     w.state.setting!.added = '20';
