@@ -36,6 +36,7 @@ export function readParsedBody(response: Response): { readonly ok: true; readonl
 
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
+export const canWaitForPolls = (signal: AbortSignal | undefined): boolean => signal !== undefined && (patience.get(signal) ?? 0) > 0;
 /** A signal of that kind for reads that nobody ends early. */
 export function inCompany(ms = COMPANY_MS): AbortSignal {
   const { signal } = new AbortController();

@@ -6,7 +6,7 @@ import {
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
-import { gatherer, readParsedBody } from './together';
+import { canWaitForPolls, gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
 import {
   deviceAuthorisationSchema,
@@ -179,7 +179,7 @@ export function createApiClient(
           ? (takePrimed(primedKey(url, token, credentials)) ??
             (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
-              ? batcher(url, token, credentials, controller.signal)
+              ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
               : undefined))
           : undefined;
       const response =
