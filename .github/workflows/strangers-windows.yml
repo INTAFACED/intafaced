@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -214,16 +214,16 @@ jobs:
           SHARD_COUNT=$(node -e '
             const fs = require("node:fs");
             const files = fs.existsSync("tooling/strangers/tapes") ? fs.readdirSync("tooling/strangers/tapes").filter((f) => f.endsWith(".json")).sort() : [];
-            const assigned = files.filter((_, i) => i % 4 === (${{ matrix.shard }} - 1));
+            const assigned = files.filter((_, i) => i % 8 === (${{ matrix.shard }} - 1));
             console.log(assigned.length);
           ')
-          echo "Shard ${{ matrix.shard }}/4 assigned $SHARD_COUNT tape(s)."
+          echo "Shard ${{ matrix.shard }}/8 assigned $SHARD_COUNT tape(s)."
           if [ "$SHARD_COUNT" -eq 0 ]; then
             echo '{"runs":[]}' > "$RUNNER_TEMP/win-out/windows-results.json"
             exit 0
           fi
           node tooling/strangers/windows-practice-stack.mjs \
-            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/4"
+            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/8"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
