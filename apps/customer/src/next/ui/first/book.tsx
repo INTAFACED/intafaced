@@ -297,6 +297,22 @@ export function Source({ phone = false }: { phone?: boolean }) {
           )}
         </span>
         <div className="ft-row ft-modes">
+          {house.plug.replay && house.leave ? (
+            <button
+              type="button"
+              className="ft-link"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('intafaced.replay.autoCopied', '1');
+                } catch {
+                  // storage unavailable
+                }
+                house.leave?.({ room: 'replay' });
+              }}
+            >
+              Both futures ↗
+            </button>
+          ) : null}
           {!snapshot && focus ? (
             <button
               type="button"

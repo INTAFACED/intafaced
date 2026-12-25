@@ -11,6 +11,7 @@
     "/money/pnl",
     "/notifications",
     "/register",
+    "/replay",
     "/trade",
     "/trade/futures",
     "/trade/journal",
