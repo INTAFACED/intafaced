@@ -18,8 +18,6 @@ export const PIECE_SECONDS = 70;
 export const WHOLE_SHARD_SECONDS = 70;
 
 export const NO_SERVICES = new Set([
-  '@intafaced/account-reader',
-  '@intafaced/address-reader',
   '@intafaced/admin',
   '@intafaced/auth',
   '@intafaced/config',
