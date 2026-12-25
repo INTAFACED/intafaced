@@ -196,6 +196,7 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): L
   const [cash, now] = [account.balances(get), account.summary(get)];
   const known = (coins: Answer<readonly Coin[]>) => (has(coins) && !coins.late ? coins.value.filter((one) => one.sure) : null);
   const atOf = (one: Answer<unknown>) => (has(one) ? one.at : undefined);
+  const silent = (one: Answer<unknown>) => 'missing' in one && one.missing === 'unread';
   const rows = has(cash) && !cash.late ? cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total })) : null;
   return [
     { id: 'trading', where: 'trading', coins: rows, at: atOf(cash), worth: has(now) && !now.late ? account.worthNow(now.value) : null },
@@ -205,8 +206,11 @@ function lyingNow(get: Get, networks: Seen['wallet'], bank: Seen['spending']): L
       coins: known(coins),
       unread,
       at: atOf(coins),
+      silent: silent(coins),
     })),
-    ...(bank ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank) }] : []),
+    ...(bank
+      ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank), silent: silent(bank) }]
+      : []),
   ];
 }
 
