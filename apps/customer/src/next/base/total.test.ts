@@ -20,6 +20,9 @@ it('allocates the last percentage point once and only when every counted place i
   expect(placeShares(all, fresh([]), { is: 'loading' }).size).toBe(0);
   expect(placeShares(all, fresh([{ id: 'vault-ETH' } as Gap]), fresh(false)).size).toBe(3);
   expect(placeShares(all, fresh([{ id: 'between' } as Gap]), fresh(false)).size).toBe(0);
+  // Somebody can send a worthless coin to any wallet: it has no price for good, and is in no total. One that we know, and whose price is late, is.
+  expect(placeShares(all, fresh([{ id: 'price-wallet-USDC-unsure' } as Gap]), fresh(false)).size).toBe(3);
+  expect(placeShares(all, fresh([{ id: 'price-wallet-ETH' } as Gap]), fresh(false)).size).toBe(0);
   expect(shares(a, b, c)).toEqual(['34%', '33%', '33%']);
   expect(shares(a, b, { ...c, value: '1.000000000000000001' })).toEqual(['33%', '33%', '34%']);
   for (const read of ['old', 'unknown'] as const) {

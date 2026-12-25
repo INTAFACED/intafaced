@@ -17,13 +17,14 @@ export function placeShares(
   gaps: Known<readonly Gap[]>,
   moving: Known<boolean>,
 ): ReadonlyMap<Where, string> {
-  // The total includes transfers in flight. A place counts them only after arrival. Explicitly excluded vaults and withdrawal limits do not change the split.
+  // The total includes transfers in flight. A place counts them only after arrival. What no total ever counts does not change the split: vaults,
+  // withdrawal limits, and a coin that isn't one we know, which anybody can send to a wallet.
   if (
     places.is !== 'known' ||
     gaps.is !== 'known' ||
     moving.is !== 'known' ||
     moving.value ||
-    gaps.value.some((g) => !g.aside && !/^(leaves-|vault-)/.test(g.id))
+    gaps.value.some((g) => !g.aside && !/^(leaves-|vault-)|^price-.+-unsure$/.test(g.id))
   )
     return new Map();
   const counted = places.value.filter((p) => !p.aside);
