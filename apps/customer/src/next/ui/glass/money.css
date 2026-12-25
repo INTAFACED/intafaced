@@ -1799,6 +1799,9 @@
   line-height: 14px;
   color: var(--w3);
 }
+.money .mo-lines {
+  display: contents;
+}
 .money .mo-line {
   flex: 1 1 0;
   max-height: 34px;
@@ -2222,11 +2225,17 @@
     height: 32px;
     padding-top: 0;
   }
-  /* Five lines and the file button fit together at 641px. */
+  /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
     padding-bottom: 4px;
   }
-  .money .months .mo-line {
+  .money .months .mo-lines {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .money .months .mo-line :is(.name, .n) {
     line-height: 15px;
   }
   .money .months .mo-foot {
