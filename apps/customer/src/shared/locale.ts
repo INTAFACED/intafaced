@@ -1,14 +1,7 @@
-import { locale, dir, type LocaleCode } from '@intafaced/i18n/locales';
+import { canonicalLocale, type LocaleCode } from '@intafaced/i18n/display';
 
 export type UiLocale = LocaleCode;
 
 export function canonicalUiLocale(value: unknown): UiLocale | undefined {
-  if (typeof value !== 'string') return undefined;
-  try {
-    return locale(value)?.code as UiLocale | undefined;
-  } catch {
-    return undefined;
-  }
+  return typeof value === 'string' ? canonicalLocale(value) : undefined;
 }
-
-export const uiDirection = dir;

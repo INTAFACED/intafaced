@@ -15,12 +15,12 @@ import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
-import { MarketsList } from './rooms.tsx';
+import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
-import { EDGE, SWIPES, meant, type From } from './touch.ts';
+import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
@@ -28,6 +28,7 @@ export interface Sheet {
   page: Any;
   out: boolean;
   /** The line it was opened from. */ line: From | null;
+  /** What had the focus when it was opened. */ back?: HTMLElement | null;
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
@@ -52,7 +53,7 @@ const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 /** How far below its place a sheet is out of sight, how near the left edge a push aside begins, and how far ahead a throw is thought through, in ms. */
 const GONE = 30,
   AHEAD = 420;
-interface SheetProps {
+export interface SheetProps {
   sheet: Sheet;
   at: number;
   /** Its place among everything that is drawn. */ z: number;
@@ -227,7 +228,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       d?.go(1000, (v / h) * 1000, 0);
     };
     move_.current = { fly };
-    const before = document.activeElement as HTMLElement | null;
+    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
       box.focus({ preventScroll: true });
@@ -335,7 +336,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         }
         taken = true;
         if (!pushed && !caught && !late) aside = false;
-        // It was on its way out: only a finger that moves takes it, so that a quick press goes to the page under it.
+        // Only a drag can catch a sheet on its way out.
         if (late) {
           late = false;
           caught = true;
@@ -385,18 +386,9 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           let_(false, e.timeStamp);
           return;
         }
-        // A quick press while it leaves is meant for what comes to light under it.
+        // A tap that began on the sheet belongs to it, even as a button appears underneath.
         late = may = false;
         e.preventDefault();
-        const t = e.changedTouches[0];
-        if (!t || Math.abs(t.clientX - x0) + Math.abs(t.clientY - y0) > 12) return;
-        box.style.pointerEvents = 'none';
-        const on = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('button,[role=button]') ?? null;
-        box.style.pointerEvents = '';
-        if (on && !box.contains(on)) {
-          meant(on);
-          on.click();
-        }
       },
       cancel = (): void => let_(true);
     const edge = (e: TouchEvent): void => {
@@ -465,10 +457,10 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         tabIndex={-1}
       >
         <Lens sheet edge={18} />
-        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null}>
+        <div className={`sh-slim${slim === null ? '' : ' on'}`} aria-hidden={slim === null} inert={!on}>
           {p.k === 'coin' ? <CoinSlim id={p.id} /> : <b>{slim ?? ''}</b>}
         </div>
-        <div className="sh-head">
+        <div className="sh-head" inert={!on}>
           <i className="grab" />
           <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
             <Sign of="shut" />
@@ -477,7 +469,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         <HouseIs.Provider value={sheetHouse}>
           <Opens.Provider value={sheetOpen}>
             <ColIs.Provider value={col}>
-              <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined}>
+              <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
                 <Guard close={close}>{body(p, at)}</Guard>
               </div>
             </ColIs.Provider>

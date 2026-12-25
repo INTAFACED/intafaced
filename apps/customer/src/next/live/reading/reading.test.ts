@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
+import { chartValue } from '../../../shared/chart-value';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
 import type { Copied, CopiedPast, CopyNow } from '../../plug/copy';
 import type { Finding } from '../../plug/reading';
@@ -8,10 +9,10 @@ import type { Answer } from '../store';
 import type { Ended } from '../trades-of';
 import { bestOf } from './choose';
 import { factsOf } from './facts';
-import { before, type Found } from './habits';
+import { before, KINDS, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
+import { beforeOf, bookedOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
 import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -23,6 +24,20 @@ const ended = (id: string, at: number, result: string): Ended => {
 };
 const fill = (at: number, cost: string) =>
   partial<Row>({ group: 'trades', at, cost: dec(cost)!, closed: ZERO, paid: ZERO, market: 'XRP-PERP', uncounted: null });
+
+// Catches: losing an earlier fill or its fee when the same market is traded again.
+it('adds closed amounts, funding and fees exactly in each market and stops at an unknown fee', () => {
+  const rows = [
+    { ...fill(on(1), '-0.01'), closed: dec('1000000000.000000000000000001')!, paid: dec('-0.02')! },
+    { ...fill(on(2), '-1'), market: 'BTC-PERP', closed: dec('4')!, paid: dec('0.5')! },
+    { ...fill(on(3), '-0.07'), closed: dec('-1000000000')! },
+  ];
+  expect([...bookedOf(rows)!.by]).toEqual([
+    ['XRP-PERP', dec('-0.099999999999999999')],
+    ['BTC-PERP', dec('3.5')],
+  ]);
+  expect(bookedOf([...rows, { ...fill(on(4), '0'), uncounted: 'Unknown fee' }])).toBeNull();
+});
 
 describe('what stands open', () => {
   const short = partial<Position>({
@@ -110,6 +125,10 @@ describe('what stands open', () => {
     expect([first?.id, first?.words]).toEqual(['part stop', 'Only 0.1 of your 2 BTC short have a stop, at 52,000.']);
     expect(first?.opens).toEqual({ to: 'stop', market: 'BTC-PERP' });
     expect(first?.figures[0]).toMatchObject({ name: 'Without a stop', amount: '85500' });
+    for (const guardsRead of ['old', 'unknown'] as const) {
+      const last = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop, guardsRead }] }));
+      expect(last.some((one) => one.id === 'part stop')).toBe(false);
+    }
     const { orderId, trigger, result, open: made } = stop;
     const whole = foundOpen(open({ coins: [], whatIf: whatIf(), trades: [{ ...short, stop: { orderId, trigger, result, open: made } }] }));
     expect(whole.some((one) => one.id === 'part stop')).toBe(false);
@@ -260,6 +279,19 @@ it('never takes a trade for the one before itself', () => {
     ['b', 'a'],
     ['c', 'b'],
   ]);
+});
+
+// Catches: the reading missing a trade opened after a loss because it closed on the next UTC day.
+it('counts from the moment the daily limit is reached through the last opening before midnight', () => {
+  const trades = Array.from({ length: 30 }, (_, i) => {
+    const at = Date.UTC(2026, 10, 1 + i * 3, 1);
+    const first = ended(`first-${i}`, at, '-11');
+    return i < 8 ? [first, ended(`next-${i}`, at + 60_000, '-50'), ended(`overnight-${i}`, at + 23 * 3_600_000, '-50')] : [first];
+  }).flat();
+  const facts = factsOf(trades).map((one) => ({ ...one, share: chartValue(one.id.startsWith('first-') ? '-0.11' : '-0.50') }));
+  const found = KINDS.map((kind) => kind({ facts, since: null, booked: null })).find((one) => one?.id === 'after a bad start');
+  expect(found?.trades).toEqual(Array.from({ length: 8 }, (_, i) => [`overnight-${7 - i}`, `next-${7 - i}`]).flat());
+  expect(found?.figures.map((one) => one.amount)).toEqual(['-10', '-800', '-330', '8', '16']);
 });
 
 // Catches: somebody who signs in on the same page being shown what was read from the trades of the person before them.

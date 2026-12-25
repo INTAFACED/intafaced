@@ -10,7 +10,17 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lintSide, oxlintThreadArgs, wholeTree } from './lint-ratchet.mjs';
+import {
+  changedFiles,
+  lintSide,
+  lintSidePlan,
+  oxlintThreadArgs,
+  readBlobs,
+  resolveCommit,
+  rulesFrom,
+  validateRulesDir,
+  wholeTree,
+} from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -291,6 +301,110 @@ test('real oxlint runs cleanly off CI with bounded --threads (default and INTAFA
     assert.equal(unboundedLocal.code, 0, unboundedLocal.out);
     const sharedBox = r.pr({ 'src/clean2.ts': 'export const ok = 2;\n' }, { ...localEnv, INTAFACED_LOCAL_JOBS: '2' });
     assert.equal(sharedBox.code, 0, sharedBox.out);
+  } finally {
+    r.done();
+  }
+});
+
+test('lintSidePlan preserves peak thread budget while parallelizing base and head sides', () => {
+  assert.deepEqual(lintSidePlan({ CI: 'true' }, true), { parallel: true, threadArgs: [] });
+  assert.deepEqual(lintSidePlan({ CI: 'true' }, false), { parallel: false, threadArgs: [] });
+  assert.deepEqual(lintSidePlan({}, true), { parallel: true, threadArgs: ['--threads=1'] });
+  assert.deepEqual(lintSidePlan({}, false), { parallel: false, threadArgs: ['--threads=2'] });
+  assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '2' }, true), { parallel: true, threadArgs: ['--threads=1'] });
+  assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
+  assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '4' }, true), { parallel: true, threadArgs: ['--threads=2'] });
+  assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
+  assert.throws(() => lintSidePlan({ OXLINT_THREADS: '0' }, true), /OXLINT_THREADS must be a whole number/);
+  assert.throws(() => lintSidePlan({ INTAFACED_LOCAL_JOBS: '0' }, true), /INTAFACED_LOCAL_JOBS must be a whole number/);
+});
+
+test('readBlobs batches multi-byte UTF-8 and missing specs in one git cat-file call', () => {
+  const r = repo(ENFORCING, CONFIG, { 'src/utf8.ts': 'export const msg = "✖ café — ok";\n' });
+  try {
+    const [present, missing, empty] = readBlobs(['main:src/utf8.ts', 'main:src/does-not-exist.ts', 'main:.gitignore'], r.dir);
+    assert.equal(present, 'export const msg = "✖ café — ok";\n');
+    assert.equal(missing, null);
+    assert.equal(empty, 'node_modules\n');
+    assert.deepEqual(readBlobs([], r.dir), []);
+  } finally {
+    r.done();
+  }
+});
+
+test('rulesFrom caches extracted rules by tree OID in git-common-dir, invalidates on rule changes, and atomically rebuilds corrupt caches', async () => {
+  const r = repo(ENFORCING);
+  const tmp1 = mkdtempSync(join(tmpdir(), 'rules-cache-1-'));
+  const tmp2 = mkdtempSync(join(tmpdir(), 'rules-cache-2-'));
+  try {
+    const first = await rulesFrom('origin/main', tmp1, r.dir);
+    assert.ok(first);
+    assert.ok(first.cacheDir.startsWith(join(r.dir, '.git', 'intafaced-lint-rules')));
+    assert.equal(existsSync(join(first.cacheDir, '.ready')), true);
+
+    const second = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.equal(second.cacheDir, first.cacheDir);
+
+    // Corrupt a cached plugin file (truncate to 0 bytes): validation must fail and rulesFrom must rebuild atomically.
+    const pluginFile = join(first.cacheDir, 'tooling', 'lint', 'oxlint-plugin-garden', 'index.js');
+    writeFileSync(pluginFile, '');
+    assert.equal(validateRulesDir(first.cacheDir, JSON.parse(readFileSync(join(first.cacheDir, '.ready'), 'utf8'))), null);
+    const rebuiltPlugin = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.equal(rebuiltPlugin.cacheDir, first.cacheDir);
+    assert.ok(readFileSync(pluginFile, 'utf8').length > 0);
+
+    // Delete .oxlintrc.json and corrupt .ready in cache: rulesFrom must still detect and rebuild.
+    rmSync(join(first.cacheDir, '.oxlintrc.json'));
+    writeFileSync(join(first.cacheDir, '.ready'), 'not-json');
+    const rebuiltConfig = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.equal(rebuiltConfig.cacheDir, first.cacheDir);
+    assert.equal(existsSync(join(first.cacheDir, '.oxlintrc.json')), true);
+
+    // Changing main's rules moves to a new OID-keyed cache directory.
+    r.git('checkout', '-q', 'main');
+    r.write({ '.oxlintrc.json': { ...CONFIG, rules: { ...CONFIG.rules, 'eslint/no-debugger': 'error' } } });
+    r.git('commit', '-q', '--no-verify', '-am', 'update rules');
+    r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+    const third = await rulesFrom('origin/main', tmp2, r.dir);
+    assert.notEqual(third.cacheDir, first.cacheDir);
+    assert.equal(third.rawConfig.rules['eslint/no-debugger'], 'error');
+  } finally {
+    rmSync(tmp1, { recursive: true, force: true });
+    rmSync(tmp2, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test('lint-ratchet and rulesFrom fail closed on an unresolvable rules ref instead of treating it as missing config', async () => {
+  const r = repo(ENFORCING);
+  const tmp = mkdtempSync(join(tmpdir(), 'rules-missing-'));
+  try {
+    assert.throws(() => resolveCommit('refs/heads/does-not-exist', r.dir));
+    await assert.rejects(() => rulesFrom('refs/heads/does-not-exist', tmp, r.dir));
+
+    const out = spawnSync(process.execPath, [SCRIPT, '--rules-ref', 'refs/heads/does-not-exist'], {
+      cwd: r.dir,
+      env: ENV,
+      encoding: 'utf8',
+    });
+    assert.equal(out.status, 1, `${out.stdout}${out.stderr}`);
+    assert.match(`${out.stdout}${out.stderr}`, /cannot resolve rules ref refs\/heads\/does-not-exist/u);
+    assert.doesNotMatch(`${out.stdout}${out.stderr}`, /nothing to judge with/u);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test('changedFiles handles filenames containing quotes without git C-quoting corruption', () => {
+  const r = repo(ENFORCING);
+  try {
+    r.write({ 'src/a"b.ts': 'export const ok = 1;\n' });
+    r.git('add', '-A');
+    r.git('commit', '-q', '--no-verify', '-m', 'quoted path');
+    const files = changedFiles('origin/main', 'HEAD', r.dir);
+    assert.deepEqual(files, [{ base: null, head: 'src/a"b.ts' }]);
   } finally {
     r.done();
   }

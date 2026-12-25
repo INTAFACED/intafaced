@@ -7,6 +7,12 @@ import type { Draft, Preview } from '../../plug';
 type Open = Extract<Draft, { do: 'open' }>;
 type Setting = Pick<VenuePosition, 'leverageBps' | 'marginMode'>;
 
+/** The same account once the price of one market stands there, for an order in it that waits. */
+export const atPrice = (account: HurtAccount, market: string, price: string): HurtAccount => ({
+  ...account,
+  markets: account.markets?.map((one) => (one.symbol === market ? { ...one, mark: { known: true, value: price } } : one)) ?? null,
+});
+
 export function supposed(account: HurtAccount, draft: Open, then: Preview, setting: Setting | null): HurtAccount | null {
   const [size, price] = [dec(then.size), dec(then.price)];
   const held = account.positions.find((one) => one.symbol === draft.market);

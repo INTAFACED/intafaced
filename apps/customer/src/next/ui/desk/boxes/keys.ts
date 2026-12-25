@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { isApple } from '../../../base/keys';
 import { away } from './window';
 import type { useBench } from './Boxes';
 import { partOf } from './Boxes';
@@ -6,8 +7,15 @@ import type { Side } from './layout';
 
 /** Opens the desks with the cursor in the name of the one that stands here. */
 export function saveAs(document: Document) {
+  const win = document.defaultView ?? window;
   document.querySelector<HTMLElement>('[data-desks]')?.click();
-  setTimeout(() => document.querySelector<HTMLInputElement>('.saveAs input')?.focus(), 60);
+  let tries = 0;
+  const focus = () => {
+    const input = document.querySelector<HTMLInputElement>('.saveAs input');
+    if (input) input.focus();
+    else if (++tries < 8) win.requestAnimationFrame(focus);
+  };
+  win.requestAnimationFrame(focus);
 }
 const SIDES: Record<string, Side> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'above', ArrowDown: 'below' };
 /** The box the keys mean: the one with the cursor in it, else the one touched last. */
@@ -52,6 +60,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         document.querySelector('.summit dialog[open]')
       )
         return;
+      // In a field a Mac's ⌥ and an arrow go from word to word. On every other keyboard Alt ← would leave the desk for the page before it.
       const writes = e.target instanceof Element && !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]');
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ' && !writes) {
         e.preventDefault();
@@ -69,7 +78,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         e.metaKey ||
         e.ctrlKey ||
         e.getModifierState('AltGraph') ||
-        (writes && (e.key.startsWith('Arrow') || e.key === 'Backspace'))
+        (writes && (e.key === 'Backspace' || (e.key.startsWith('Arrow') && (isApple() || e.target.closest('select')))))
       )
         return;
       const id = now(),

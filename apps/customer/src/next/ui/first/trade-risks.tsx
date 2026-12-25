@@ -109,7 +109,7 @@ function LiveRisks({ onLead, repairs, inTrades }: Choice) {
       onLead?.(market);
     }
   }, [ready, market, onLead]);
-  if (!rows.length) return <p className="words">Waiting for current positions, orders and margin.</p>;
+  if (!rows.length) return <p className="words">Reading your trades…</p>;
   return (
     <Comparison
       updating={!ready}
@@ -281,6 +281,7 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
+            {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>
         )}

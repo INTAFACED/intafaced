@@ -1,16 +1,19 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
-import { Why } from './state.tsx';
+import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
+import { NOT_SAID, useLeaves } from './leaves.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Face,
@@ -37,7 +40,7 @@ import {
   usePlug,
   when,
 } from './kit.tsx';
-import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -152,7 +155,7 @@ export function Everything(): JSX.Element {
     <>
       <Part name="Month by month" b="at the end" />
       {papers.slice(0, 8).map((s) => (
-        <Fact key={s.id} name={s.name} b={cash(s.end)} />
+        <Fact key={s.id} name={s.name} b={cash(s.end)} title={s.running ? undefined : everywhere(s.to)} />
       ))}
     </>
   ) : null;
@@ -205,6 +208,7 @@ export function Everything(): JSX.Element {
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
+    may = useLeaves(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
@@ -214,7 +218,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     today = useMadeInADay(trades ? 'place' : null, p?.value),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
-  if (!p)
+  if (!p || !may)
     return (
       <>
         <Head face={<Sign of={SIGN[where]} />} name={NAME[where]} />
@@ -227,7 +231,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <Head
         face={<Sign of={SIGN[where]} />}
         name={PLACE[where]}
-        sub={`Kept by: ${p.keptBy}`}
+        sub={p.keptBy ? `Kept by: ${p.keptBy}` : ''}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
           today ? (
@@ -246,7 +250,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             <Worth points={points} height={Math.min(14, Math.max(8, Math.floor(rows * 0.2))) * 25} days={range !== '1D'} />
           </>
         ) : null}
-        <Fact name="Can leave now" b={p.read === 'unknown' ? '–' : cash(p.mayLeave)} />
+        <Fact name={may.label} b={may.amount === null ? NOT_SAID : cash(may.amount)} />
         {p.stuck.map((s) => (
           <div key={s.why}>
             <Part name={s.words} b={cash(s.amount)} />
@@ -289,7 +293,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               face={<Face of={h.asset} />}
               name={h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset)}
               a={h.asset === 'USDC' ? '' : many(h.amount)}
-              b={cash(h.value)}
+              b={cash(inCents(h))}
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
           ))}
@@ -412,7 +416,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
 export function MoveIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
     money = plug.money!,
-    m = (useKnown(money.moves) ?? []).find((x) => x.id === id),
+    { move: m, why } = useMove(id),
     [code, type] = useState(''),
     [bad, say] = useState<string | null>(null),
     [busy, work] = useState(false);
@@ -420,23 +424,22 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     return (
       <>
         <Head face={<Sign of="between" />} name="This move" />
-        <div className="empty">Reading…</div>
+        <div className="empty">{why}</div>
       </>
     );
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
     if (busy) return;
     work(true);
     say(null);
-    const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+    const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
     work(false);
     if ('refused' in r) say(r.words);
     else {
       type('');
-      if (typeof x === 'object' && 'code' in x) void sign(money, id);
+      if (typeof x === 'object' && 'code' in x) void sign(money, m.id);
     }
   };
-  const sum = (x: Dec | null): string => (x === null ? 'Not known' : sumIn(m.asset, x)),
-    need = m.endedAt ? null : m.needs,
+  const need = m.endedAt ? null : m.needs,
     o = outcomeOf(m);
   return (
     <>
@@ -513,13 +516,11 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
-        {m.from.where === 'outside' ? null : (
-          <>
-            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
-            <Fact name="Fee">{feeOf(m)}</Fact>
-          </>
-        )}
-        <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>{sum(m.arrives)}</Fact>
+        {moveAmounts(m).map(([name, value]) => (
+          <Fact key={name} name={name}>
+            {value ?? 'Not known'}
+          </Fact>
+        ))}
         {m.canStop && !m.endedAt ? (
           <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />
         ) : null}

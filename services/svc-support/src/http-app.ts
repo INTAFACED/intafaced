@@ -1,4 +1,5 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { LogController, type FastifyInstance } from 'fastify';
+import { quietFastifyLogController } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { registerTestAgeDoor, type TestAgeDoorDeps } from '@intafaced/service-kit';
@@ -23,6 +24,7 @@ const BODY_LIMIT_BYTES = 14 * 1024 * 1024;
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: deps.logLevel ? { level: deps.logLevel } : false,
+    logController: quietFastifyLogController(LogController),
     maxParamLength: 5_000,
     bodyLimit: BODY_LIMIT_BYTES,
   });

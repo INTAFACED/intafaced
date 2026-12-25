@@ -11,12 +11,20 @@ const at = vi.hoisted(() => ({
   exports: 0,
   noted: 0,
   opened: 0,
-  wallets: [] as { info: { uuid: string; name: string; icon: string }; provider: object }[],
+  wallets: [] as { info: { uuid: string; name: string; icon: string; rdns?: string }; provider: object }[],
   used: 'used',
+  second: { ok: true, data: {} } as object,
+  seconds: 0,
+  settled: 0,
+  openedSecond: 0,
 }));
 vi.mock('../../../features/protocol/plain', () => ({
   walletMaker: () => async () => at.made,
-  createEmbeddedWalletApi: () => ({ read: async () => null, backedUp: async () => ((at.noted += 1), { ok: true, data: {} }) }),
+  createEmbeddedWalletApi: () => ({
+    read: async () => null,
+    backedUp: async () => ((at.noted += 1), { ok: true, data: {} }),
+    createSecond: async () => ((at.seconds += 1), at.second),
+  }),
   embeddedWalletClient: () => ({ exportKey: async () => ((at.exports += 1), at.exported), addRecoveryPasskey: async () => at.added }),
 }));
 vi.mock('../services', () => ({
@@ -30,7 +38,7 @@ vi.mock('../wallet', () => ({
   pick: () => undefined,
   picking: { read: () => null, watch: () => () => undefined },
   use: async () => at.used,
-  useOurs: async () => void (at.opened += 1),
+  useOurs: async (second = false) => void (second ? (at.openedSecond += 1) : (at.opened += 1)),
 }));
 const { createWallets } = await import('./wallets');
 
@@ -58,6 +66,7 @@ function open(said: Partial<ProtocolEmbeddedWalletStatus>) {
     api: () => ({}) as never,
     said: store,
     readAgain: () => undefined,
+    settle: async () => void (at.settled += 1),
     mine: (work) => ({
       read() {
         const answer = work((one) => one.read());
@@ -80,6 +89,10 @@ beforeEach(() => {
     opened: 0,
     wallets: [],
     used: 'used',
+    second: { ok: true, data: {} },
+    seconds: 0,
+    settled: 0,
+    openedSecond: 0,
   });
 });
 
@@ -93,6 +106,22 @@ it('makes one, opens it, and says when the answer was lost instead of that nothi
   at.made = { status: 'no_passkey', provider: PROVIDER, failure: 'passkey' };
   expect(await order({ do: 'make a wallet' })).toMatchObject({ words: expect.stringContaining('no wallet yet') });
   expect(at.opened).toBe(1);
+});
+
+// Catches: somebody whose passkey is on another device and who is offered nothing, and a page that says "made" when it wasn't.
+it('makes a second wallet only where one is offered, connects it and opens it', async () => {
+  expect(open({}).facts).not.toHaveProperty('second');
+  const { facts, order } = open({ second: 'offered' });
+  expect(facts).toMatchObject({ second: true, made: { address: ADDRESS, opens: 'passkey' } });
+  const [one, two] = await Promise.all([order({ do: 'make a wallet', second: true }), order({ do: 'make a wallet', second: true })]);
+  expect(one).toMatchObject({ result: 'done' });
+  expect([two === one, at.seconds, at.settled, at.openedSecond, at.opened]).toEqual([true, 1, 1, 1, 0]);
+  at.second = { ok: false, reason: 'uncertain', message: '' };
+  expect(await order({ do: 'make a wallet', second: true })).toMatchObject({
+    result: 'refused',
+    words: expect.stringContaining('may have been made'),
+  });
+  expect(at.openedSecond).toBe(1);
 });
 
 it('gives the key out once, as something that is forgotten, and asks its keeper once for two presses', async () => {
@@ -125,6 +154,16 @@ it('doesn’t claim that nothing happened when no answer came after the passkey'
   at.exported = { ok: false, failure: 'down' };
   expect(await open({}).order({ do: 'back up the wallet', with: 'key' })).toMatchObject({ result: 'unanswered' });
   expect(at.noted).toBe(0);
+});
+
+// Catches: a black square beside the wallet somebody comes back with.
+it('shows the picture of a wallet from their browser, and none for the first one we made', () => {
+  const icon = 'data:image/svg+xml,TEST';
+  at.wallets = [
+    { info: { uuid: 'TEST-1', name: 'MetaMask', icon, rdns: 'io.metamask' }, provider: {} },
+    { info: { uuid: 'TEST-2', name: 'INTAFACED wallet with a passkey', icon, rdns: 'com.intafaced.wallet.first' }, provider: {} },
+  ];
+  expect(open({}).facts.here.map((one) => one.picture)).toEqual([icon, null]);
 });
 
 it('says which wallet they said no in', async () => {

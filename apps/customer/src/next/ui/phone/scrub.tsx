@@ -5,6 +5,7 @@
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
 import { isWithout } from '../../base/fired.ts';
+import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
@@ -19,6 +20,7 @@ import { Lens } from '../glass/parts.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { gainsIn } from '../glass/hero-ink.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
@@ -159,7 +161,8 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l, noLine], () => {
+  const blank = useBlank(ink);
+  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -168,23 +171,9 @@ export function Scrub(): JSX.Element {
     const g = cv.getContext('2d')!;
     g.setTransform(s, 0, 0, s, 0, 0);
     g.clearRect(0, 0, w, H);
-    const n = readNow(plug),
-      moves: If[] = [],
-      flat: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
-      flat.push(x.change);
-      moves.push({ ...x, change: x.change + lean(i) });
-    }
-    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
-    curve.current = moves;
-    // What would be has a scale of its own: from the largest loss to the largest win.
     const bottom = H - FOOT,
       { lo, hi, y } = past,
-      far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
-      mid = (TOP + bottom) / 2,
-      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
-    bend.current = yr;
+      mid = (TOP + bottom) / 2;
     const path = (list: readonly (readonly [number, number])[]): void => {
       list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
     };
@@ -263,7 +252,24 @@ export function Scrub(): JSX.Element {
       g.fillRect(16, mid, here - 16, 1 / s);
     }
     // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead) return;
+    if (!ahead) {
+      curve.current = [];
+      return;
+    }
+    const n = readNow(plug),
+      moves: If[] = [],
+      flat: number[] = [];
+    for (let i = 0; i <= 40; i++) {
+      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH);
+      flat.push(x.change);
+      moves.push({ ...x, change: x.change + lean(i) });
+    }
+    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+    curve.current = moves;
+    // What would be has a scale of its own: from the largest loss to the largest win.
+    const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
+      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
+    bend.current = yr;
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);
     g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
@@ -289,21 +295,23 @@ export function Scrub(): JSX.Element {
       g.restore();
     }
     if (far > 1)
-      for (const side of [0, 1] as const) {
-        const part = moves.map((v, i) => [X(i), yr(v.change)] as const).filter((_, i) => (side ? i >= 20 : i <= 20)),
-          col = side ? UP : DOWN,
-          f = g.createLinearGradient(0, side ? TOP : bottom, 0, mid);
-        f.addColorStop(0, `${col}4a`);
-        f.addColorStop(1, `${col}00`);
+      for (const { up, part } of gainsIn(moves)) {
+        const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN,
+          at = part.map((q) => [X(((q.move + REACH) / (2 * REACH)) * 40), yr(q.change)] as const);
+        if (up !== null) {
+          const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
+          f.addColorStop(0, `${col}4a`);
+          f.addColorStop(1, `${col}00`);
+          g.beginPath();
+          path(at);
+          g.lineTo(at.at(-1)![0], mid);
+          g.lineTo(at[0]![0], mid);
+          g.closePath();
+          g.fillStyle = f;
+          g.fill();
+        }
         g.beginPath();
-        path(part);
-        g.lineTo(part.at(-1)![0], mid);
-        g.lineTo(part[0]![0], mid);
-        g.closePath();
-        g.fillStyle = f;
-        g.fill();
-        g.beginPath();
-        path(part);
+        path(at);
         g.strokeStyle = col;
         g.lineWidth = 1.6;
         g.stroke();
