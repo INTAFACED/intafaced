@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { ApiResult } from '../../../shared/api';
+import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { useWhenSet } from '../../../shared/outside';
@@ -25,6 +25,10 @@ export interface LiveRead<T> {
   readonly channel: LiveChannel;
   readonly apply: (read: T, update: LiveUpdate) => T | undefined;
   readonly skips?: (read: T, update: LiveUpdate) => boolean;
+  /** Periodic full HTTP refresh while the live stream stays up, for fields the stream does not push. */
+  readonly refreshMs?: number;
+  /** While the whole says that a part of it is away, it is read at its own pace: the stream alone never says that everything is back. */
+  readonly unsettled?: (read: T) => boolean;
 }
 
 export type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
@@ -41,6 +45,8 @@ type Entry = {
   controller: AbortController | null;
   timer: ReturnType<typeof setTimeout> | undefined;
   goodAt: number | null;
+  readAt: number | null;
+  lastReadFailedAt: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
   doubts: ReturnType<typeof setTimeout> | undefined;
   unsure: boolean;
@@ -355,6 +361,8 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       controller: null,
       timer: undefined,
       goodAt: null,
+      readAt: null,
+      lastReadFailedAt: null,
       expiry: undefined,
       doubts: undefined,
       unsure: false,
@@ -452,7 +460,7 @@ function start(entry: Entry, firstInMs = 0) {
       scheduleNext(entry, RECONCILE_POLL_MS);
       return;
     }
-    if (entry.live?.up && entry.snapshot.data !== null) return park(entry, entry.live);
+    if (entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
     scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
@@ -466,6 +474,19 @@ function start(entry: Entry, firstInMs = 0) {
   };
   if (firstInMs > 0) scheduleNext(entry, firstInMs);
   else void loop();
+}
+
+const nextRefreshAt = (entry: Entry, refreshMs: number): number =>
+  // a clock that was put back makes the last read one of the future: it is read again now
+  entry.readAt === null || Date.now() < entry.readAt ? 0 : entry.readAt + refreshMs;
+/** The stream brings only a part of this answer, and the last read of the whole failed. Until one succeeds, the stream doesn't make it young again. */
+const behind = (entry: Entry): boolean => entry.live?.read.refreshMs !== undefined && entry.lastReadFailedAt !== null;
+const unsettled = (entry: Entry): boolean => entry.live?.read.unsettled?.(newestOf(entry)) === true;
+/** How long a live answer still stands before it is read again: the stream went quiet, or what it doesn't bring is due. */
+function standsFor({ read, heardAt }: NonNullable<Entry['live']>, entry: Entry): number {
+  const now = Date.now();
+  const refreshIn = read.refreshMs === undefined ? Infinity : nextRefreshAt(entry, read.refreshMs) - now;
+  return Math.min(QUIET_LIVE_MS - (now - heardAt), refreshIn);
 }
 
 function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LIVE_MS) {
@@ -484,9 +505,9 @@ function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LI
         entry.pausedHidden = true;
         return;
       }
-      const quietFor = Date.now() - live.heardAt;
-      if (quietFor >= QUIET_LIVE_MS) entry.again();
-      else readOnceQuiet(Math.min(QUIET_LIVE_MS, QUIET_LIVE_MS - quietFor));
+      const left = standsFor(live, entry);
+      if (left <= 0) entry.again();
+      else readOnceQuiet(Math.min(QUIET_LIVE_MS, left));
     }, ms);
   };
   readOnceQuiet(Math.max(1, firstMs));
@@ -548,6 +569,8 @@ clearsWithAccount((owner) => {
       expiry: undefined,
       unpainted: null,
       goodAt: null,
+      readAt: null,
+      lastReadFailedAt: null,
       asOf: null,
       startedFromKept: false,
       reconcileSoon: false,
@@ -592,7 +615,7 @@ async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
   if (!newest) return;
-  if (entry.live && entry.goodAt !== null) entry.live.sinceRead = null;
+  if (entry.live && entry.live.read.refreshMs === undefined && entry.goodAt !== null) entry.live.sinceRead = null;
   entry.inFlight = true;
   entry.startedAt = Date.now();
   try {
@@ -600,10 +623,15 @@ async function read(entry: Entry, signal: AbortSignal) {
     if (signal.aborted) return;
     if (result === null) {
       entry.goodAt = null;
+      entry.readAt = null;
+      entry.lastReadFailedAt = null;
       publish(entry, null, null);
     } else if (result.ok) {
       const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
-      entry.goodAt = Date.now();
+      const now = Date.now();
+      entry.goodAt = now;
+      entry.readAt = now;
+      entry.lastReadFailedAt = null;
       entry.unsure = false;
       entry.startedFromKept = false;
       arm(entry);
@@ -613,42 +641,72 @@ async function read(entry: Entry, signal: AbortSignal) {
       if (wasSilent) answeredAgain();
       const overtook = entry.live?.sinceRead;
       if (entry.live && overtook) {
-        entry.live.sinceRead = null;
+        if (entry.live.read.refreshMs === undefined) entry.live.sinceRead = null;
         takeLive(entry, entry.live, overtook, true);
       }
     } else if (result.code === READS_HELD) {
+      entry.lastReadFailedAt = Date.now();
       return;
-    } else publish(entry, fresh(entry) ? newestOf(entry) : null, result);
+    } else {
+      entry.lastReadFailedAt = Date.now();
+      if (shutOut(entry, result)) entry.goodAt = null;
+      publish(entry, fresh(entry) ? newestOf(entry) : null, result);
+    }
   } catch {
+    if (!signal.aborted) entry.lastReadFailedAt = Date.now();
     return;
   } finally {
     if (entry.controller?.signal === signal) entry.inFlight = false;
   }
 }
 
+type Marks = Extract<LiveUpdate, { ch: 'marks' }>;
+/** All that the stream says of the marks now, each with the moment it is from. A whole list without a mark that was there has taken that mark back. */
+function mergeSinceRead(known: Marks | null, next: Marks): Marks {
+  const marks = new Map(known?.marks);
+  const times = new Map(known?.times);
+  const put = (symbol: string, mark: string | null) => {
+    marks.set(symbol, mark);
+    times.set(symbol, next.at);
+  };
+  if (next.whole) for (const symbol of known?.marks.keys() ?? []) put(symbol, null);
+  for (const [symbol, mark] of next.marks) put(symbol, mark);
+  return { ch: 'marks', whole: next.whole || known?.whole === true, marks, times, at: next.at };
+}
+
 function watch(entry: Entry, read: LiveRead<unknown>) {
   const live: NonNullable<Entry['live']> = { read, up: false, heardAt: 0, sinceRead: null, stop: () => undefined };
   entry.live = live;
+  const down = () => {
+    if (entry.live !== live) return;
+    live.sinceRead = null;
+    if (!live.up) return;
+    live.up = false;
+    publish(entry, newestOf(entry), entry.snapshot.failure);
+    if (entry.parked) restart(entry);
+  };
   live.stop = market.watch(read.channel, {
     update: (update) => {
       if (entry.live !== live) return;
-      live.sinceRead = update;
-      takeLive(entry, live, update);
+      if (read.refreshMs === undefined || update.ch !== 'marks') {
+        live.sinceRead = update;
+        return takeLive(entry, live, update);
+      }
+      // a whole list without a single mark carries nothing: the same as a stream that is away
+      if (update.whole && update.marks.size === 0) return down();
+      const known = live.sinceRead?.ch === 'marks' ? live.sinceRead : null;
+      if (known && update.at < known.at) return;
+      const merged = mergeSinceRead(known, update);
+      live.sinceRead = merged;
+      takeLive(entry, live, update.whole ? merged : update);
     },
-    down: () => {
-      if (entry.live !== live) return;
-      live.sinceRead = null;
-      if (!live.up) return;
-      live.up = false;
-      publish(entry, newestOf(entry), entry.snapshot.failure);
-      if (entry.parked) restart(entry);
-    },
+    down,
   });
 }
 
 function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate, justRead = false) {
   const newest = newestOf(entry);
-  if (newest === null) return;
+  if (newest === null || (!justRead && behind(entry))) return;
   if (!justRead && live.read.skips?.(newest, update)) {
     if (entry.timer === undefined) return;
     restart(entry);
@@ -659,7 +717,7 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   if (next === undefined) return;
   live.up = true;
   live.heardAt = Date.now();
-  if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept) {
+  if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept && !unsettled(entry)) {
     clearTimeout(entry.timer);
     park(entry, live);
   }
@@ -670,6 +728,11 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   entry.unpainted = next;
   entry.paint.ask();
 }
+
+/** This person may not have this answer (any more): then nothing of an earlier one stays, whatever a public stream still says. */
+const shutOut = (entry: Entry, failure: NonNullable<Failure>): boolean =>
+  entry.live?.read.refreshMs !== undefined &&
+  (failure.reason === 'unauthorized' || failure.reason === 'forbidden' || isVerifyFirst(failure));
 
 const newestOf = (entry: Entry) => entry.unpainted ?? entry.snapshot.data;
 
@@ -764,9 +827,9 @@ function resumeHidden() {
     entry.pausedHidden = false;
     if (justStarted(entry, now)) continue;
     if (entry.parked && entry.live) {
-      const quietFor = now - entry.live.heardAt;
-      if (quietFor >= QUIET_LIVE_MS) restart(entry);
-      else park(entry, entry.live, QUIET_LIVE_MS - quietFor);
+      const left = standsFor(entry.live, entry);
+      if (left <= 0) restart(entry);
+      else park(entry, entry.live, left);
       continue;
     }
     const { failure } = entry.snapshot;
@@ -790,7 +853,7 @@ function catchUp() {
 }
 
 function lastSaidOf(entry: Entry, data: unknown, failure: Failure): unknown {
-  if (data !== null || failure === null) return null;
+  if (data !== null || failure === null || shutOut(entry, failure)) return null;
   const newest = newestOf(entry);
   if (newest === null) return entry.snapshot.lastSaid ?? null;
   return plain(newest) && entry.asOf !== null ? { ...newest, asOf: entry.asOf } : newest;

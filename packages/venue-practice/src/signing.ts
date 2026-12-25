@@ -1,4 +1,4 @@
-import { hashTypedData, recoverTypedDataAddress, type Hex } from 'viem';
+import { hashTypedData, recoverAddress, type Hex } from 'viem';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
 import { canonicalIntent, TEST_VENUE_TYPES } from '@intafaced/venue-sim';
 
@@ -39,10 +39,10 @@ export const digestOf = (typedData: PracticeTypedData): Hex => hashTypedData(typ
 
 const isHex = (value: string): value is Hex => /^0x[0-9a-fA-F]+$/.test(value);
 
-export async function signerOf(typedData: PracticeTypedData, signature: string): Promise<string | null> {
+export async function signerOf(digest: Hex, signature: string): Promise<string | null> {
   if (!isHex(signature)) return null;
   try {
-    return (await recoverTypedDataAddress({ ...typedData, signature })).toLowerCase();
+    return (await recoverAddress({ hash: digest, signature })).toLowerCase();
   } catch {
     return null;
   }

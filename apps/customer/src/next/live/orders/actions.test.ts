@@ -480,7 +480,7 @@ describe('another price or size for an order that waits', () => {
     await press(tab, open(BTC, 'long', '0.1', '47000'));
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
     expect(made.words).toBe(
-      'Set the stop of your BTC long at 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
+      'Set the stop of your BTC long at a mark price of 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.5']]);

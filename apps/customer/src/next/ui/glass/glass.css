@@ -878,8 +878,8 @@ body {
     max-height: calc(5 * var(--need-height));
     margin-bottom: 9px;
     padding-bottom: 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--w4) transparent;
+    scrollbar-width: var(--bar-width, thin);
+    scrollbar-color: var(--bar-color, var(--w4) transparent);
     scroll-snap-type: y proximity;
     mask: none;
   }
@@ -1219,6 +1219,23 @@ body {
       & > :nth-child(n + 3) {
         display: none;
       }
+    }
+  }
+}
+/* A low window, such as a laptop's at 125 or 150 %: somebody's open trades stand there whole before any small chart does. */
+@container mid (max-height: 290px) {
+  .home .trades:has(.trade:nth-child(2)) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
+    }
+  }
+}
+@container mid (max-height: 240px) {
+  .home .trades:has(.trade) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
     }
   }
 }

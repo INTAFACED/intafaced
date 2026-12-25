@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { urlForLog } from '@intafaced/config';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -42,7 +42,7 @@ import { VenueMarks } from './mux/venue-marks.js';
 import { HubMarketResolver } from './mux/resolver.js';
 import { HttpCandleSource, HttpMarketDirectory, HttpTickerSource } from './mux/sources.js';
 import { TickerHub } from './mux/ticker-hub.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -71,6 +71,7 @@ const app = Fastify({
       },
     },
   },
+  logController: quietFastifyLogController(LogController),
 });
 
 const registry = new UnionMarketRegistry(

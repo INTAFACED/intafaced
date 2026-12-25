@@ -2,7 +2,7 @@
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, sub } from '../../base/dec.ts';
-import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -94,7 +94,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
@@ -124,10 +124,9 @@ export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
   useLive(plug.account);
   useLive(plug.positions);
   const v = plug.preview(draft);
-  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null)
-    return <>What the trade still brings there is counted from the price of now. Nothing is sent yet.</>;
+  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null) return <>{AHEAD_FOOT} Nothing is sent yet.</>;
   if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
-  return <>What the trade makes there is counted from where you got in. Nothing is sent yet.</>;
+  return <>Estimated from your entry. Nothing is sent yet.</>;
 }
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();

@@ -17,7 +17,7 @@ export interface Refusal {
   readonly passes?: true;
 }
 /** What the rules say of a figure they couldn't get. A market that the exchange doesn't list isn't one of them. */
-const UNREAD = /(?:_unread|(?<!market)_unknown|\.exchange_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
+const UNREAD = /(?:_unread|(?<!market)_unknown|\.(?:exchange|prices)_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
 export const passes = ({ refused, passes: said, allow }: Refusal): boolean => !allow && (said === true || UNREAD.test(refused));
 /** A read got no answer at all, or the door's own while a new version starts (never `uncertain`, which belongs to writes). */
 export const readNoAnswer = (answer: ApiResult<unknown>): boolean => !answer.ok && (wentNowhere(answer) || answer.reason === 'unreachable');
@@ -138,6 +138,9 @@ export const said = (words: string, fallback = 'Nothing was sent.'): string => {
   const first = text[0]!.toUpperCase() + text.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;
 };
+
+/** The practice exchange hears no prices for a moment: nothing is wrong with the market itself. */
+export const waitsForPrices = (coin: string): string => `Waiting for fresh ${coin} prices.`;
 
 export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
 

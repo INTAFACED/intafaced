@@ -44,11 +44,11 @@ export type SecondStep = z.infer<typeof secondStepSchema>;
 export type P2pLimit = z.infer<typeof p2pLimitSchema>;
 export type RequestOptions = {
   signal?: AbortSignal;
-  /** Allow a slower public history lookup to finish without changing other requests. */
-  timeoutMs?: number;
   bearer?: string;
   keepSessionFor?: readonly string[];
   keepalive?: boolean;
+  /** How long this one is waited for, in ms. Without it, as long as every other. */
+  timeoutMs?: number;
 };
 export type RestOptions = RequestOptions & {
   method?: 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';
@@ -116,13 +116,14 @@ export function createApiClient(
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
   const credentials = options.credentials ?? 'same-origin';
-  const together = gatherer((url, token) =>
-    fetcher(url, {
+  const together = gatherer((url, token, signal) => {
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? 15_000);
+    return fetcher(url, {
       headers: { authorization: `Bearer ${token}` },
       credentials,
-      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
-    }),
-  );
+      signal: signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  });
   const batcher = trpcBatcher((url, token, signal) =>
     fetcher(url, {
       method: 'GET',
@@ -176,7 +177,7 @@ export function createApiClient(
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
-            together(url, token, requestOptions.signal) ??
+            (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
               ? batcher(url, token, credentials, controller.signal)
               : undefined))

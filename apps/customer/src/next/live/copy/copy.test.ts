@@ -1,6 +1,8 @@
 import { resting, withWaits, ifMoved } from '../../base/if-moved.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { accountChanged, accountHeard } from '../../../shared/account-stands';
 import type { CopyNow } from '../../plug/copy';
+import { cell } from '../cell';
 import { createCopy } from './index';
 import { worthOf } from './line';
 import { ALL_HERE, historyOf, NONE_YET, type Reading, type View } from './words';
@@ -40,13 +42,15 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. 'no': it isn't allowed. */
-function page(says: (View | null | 'no')[], address: string | null = ME) {
+function page(says: (View | null | 'no' | 'venue_down')[], address: string | null = ME) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const [changed, grew] = [vi.fn(), vi.fn()];
   const waits: number[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const data = says.length > 1 ? says.shift() : says[0];
+    if (data === 'venue_down')
+      return { ok: false, reason: 'unreachable', status: 503, code: 'trade.account_copy_unavailable', message: '' };
     if (data === 'no') return { ok: false, reason: 'forbidden', message: '', status: 403 };
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
@@ -502,5 +506,99 @@ it('asks on until it is known whether a copy stands, and says so with the accoun
   expect(part.which.read().is).toBe('unknown');
   await pass(15_000);
   expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
+  stop();
+});
+
+// Catches: a brief venue outage at page load hiding the total for five minutes.
+it('gets the account at five seconds when the venue comes back after three', async () => {
+  const answers: (View | 'venue_down')[] = ['venue_down'];
+  const { part, sent } = page(answers);
+  await pass(3_000);
+  answers[0] = { ...none, stands: '2', copy };
+  await pass(1_999);
+  expect(part.which.read().is).toBe('unknown');
+  expect(sent).toHaveLength(1);
+  await pass(1);
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
+});
+
+// Catches: every open room asking for a copy every five seconds even where the venue offers none.
+it('doubles the wait between lost answers up to five minutes', async () => {
+  const { sent } = page(['venue_down']);
+  for (const [i, delay] of [5, 10, 20, 40, 80, 160, 300, 300].entries()) {
+    await pass(delay * 1_000 - 1);
+    expect(sent).toHaveLength(i + 1);
+    await pass(1);
+    expect(sent).toHaveLength(i + 2);
+  }
+});
+
+it('a good answer starts the wait over if the next read is lost', async () => {
+  const { sent } = page(['venue_down', 'venue_down', { ...none, reading }, 'venue_down', none]);
+  await pass(20_299);
+  expect(sent).toHaveLength(4);
+  await pass(1);
+  expect(sent).toHaveLength(5);
+});
+
+it('a press asks immediately and starts the retries again at five seconds', async () => {
+  const { part, sent } = page(['venue_down']);
+  await pass(35_000);
+  expect(sent).toHaveLength(4);
+  await part.read({ address: THERE });
+  expect(sent.slice(4).map(({ path }) => path)).toEqual(['accountCopy.read', 'accountCopy.get']);
+  await pass(4_999);
+  expect(sent).toHaveLength(6);
+  await pass(1);
+  expect(sent).toHaveLength(7);
+  await pass(595_000);
+  expect(sent.slice(6).map(({ path }) => path)).toEqual(Array(6).fill('accountCopy.get'));
+});
+
+it('a wallet change or sign-out starts afresh, and an account change still tolerates five lost answers', async () => {
+  const address = `0x${'b2'.repeat(20)}`;
+  const owner = cell<string>({ is: 'known', value: ME, at: 0 });
+  const call = vi.fn(async ({ path }: { path: string }, _input: unknown) =>
+    path === 'accountCopy.read'
+      ? { ok: true, data: { ...none, reading: done, stands: '2', copy } }
+      : { ok: false, reason: 'unreachable', status: 503, code: 'trade.account_copy_unavailable', message: '' },
+  );
+  const part = createCopy({
+    api: () => ({ call }) as never,
+    owner: {
+      read: () => {
+        const one = owner.read();
+        return { address: 'value' in one ? one.value : null, unknown: false };
+      },
+      watch: owner.watch,
+    },
+    changed: vi.fn(),
+    coming: vi.fn(),
+    grew: vi.fn(),
+    whole: () => 0,
+  });
+  const stop = part.which.watch(() => undefined);
+  await pass(15_000);
+  owner.set({ is: 'known', value: address, at: Date.now() });
+  await pass(0);
+  expect(call).toHaveBeenLastCalledWith(expect.objectContaining({ path: 'accountCopy.get' }), { owner: address });
+  await pass(5_000);
+  expect(call).toHaveBeenCalledTimes(5);
+  owner.set({ is: 'loading' });
+  expect(part.which.read().is).toBe('loading');
+  owner.set({ is: 'known', value: address, at: Date.now() });
+  await pass(0);
+  expect(call).toHaveBeenCalledTimes(6);
+  accountHeard(address, { venueId: 'sim', account: '1', asOf: new Date().toISOString() });
+  accountChanged(address, '9');
+  await pass(1_199);
+  expect(part.which.read().is).toBe('loading');
+  await pass(1);
+  expect(call).toHaveBeenCalledTimes(11);
+  expect(part.which.read().is).toBe('unknown');
+  expect(await part.read({ address: THERE })).toMatchObject({ at: 'copied' });
+  expect(part.which.read()).toMatchObject({ is: 'known', value: { account: '2', copy: true } });
+  await pass(300_000);
+  expect(call).toHaveBeenCalledTimes(12);
   stop();
 });

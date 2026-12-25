@@ -18,6 +18,7 @@ import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
+import { keepCandles, keptCandles } from './candles-kept';
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
@@ -71,8 +72,17 @@ function priceStep(market: MarketId, rule: StepRule): (near: Dec) => Dec {
   return step;
 }
 
-function marketOf(state: VenueMarketState, own: VenueMarket | undefined): Market {
-  const mode = venueModeOf(state);
+/**
+ * Since when the live prices of a practice market are away; null while they come in. The market isn't closed by that: the exchange takes only
+ * cancels until the next price, and the last one stays on the page and says of when it is.
+ */
+function awaySince(get: Get, state: VenueMarketState | undefined, own: VenueMarket | undefined): number | null {
+  const last = own ? own.feed.known && own.feed.value.state === 'stale' && own.feed.value.lastOracleUpdateAt : state?.pricesOf;
+  return last && get(prices) === 'real' ? Date.parse(last) : null;
+}
+
+function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: boolean): Market {
+  const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
   // a market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold
   const base = state.baseAsset.replace(/^[a-z0-9]+:/, '');
   const open = mode === 'OPEN' || mode === 'LIMIT_ONLY';
@@ -113,14 +123,21 @@ const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
   const own = ownListing(get);
   const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
-  return map(get(states), (now) => now.value.markets.map((state) => marketOf(state, mine.get(state.symbol))));
+  return map(get(states), (now) =>
+    now.value.markets.map((state) => {
+      const listed = mine.get(state.symbol);
+      // Two answers of different moments: while either says that the prices are away, this market isn't closed.
+      return marketOf(state, listed, state.pricesOf !== undefined || awaySince(get, state, listed) !== null);
+    }),
+  );
 });
 
 // ---------------------------------------------------------------- the prices
 
 /**
- * The mark comes from the person's own listing (every 5 seconds) and, until they are signed in, from the public tickers
- * (every 30). Bid and ask come from the ticker here, and from the live book in `quote`.
+ * The mark comes from the person's own listing (live WS marks with 60-second metadata refresh, falling back to 5-second
+ * polling when the stream is away) and, until they are signed in, from the public tickers (every 30). Bid and ask come
+ * from the ticker here, and from the live book in `quote`.
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
   const own = ownListing(get);
@@ -130,6 +147,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
   const facts = new Map(has(now) ? now.value.value.markets.map((one) => [one.symbol, one]) : []);
   const value: Record<MarketId, Quote> = {};
+  const away: (number | null)[] = [];
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
     const row = day.value.value[symbol];
     const listed = mine.get(symbol);
@@ -138,6 +156,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
     const mark = published ?? (isCoin && row ? coinPrice(row) : null);
     // no mark, no quote: a screen then says that the price is not known
     if (mark === null) continue;
+    away.push(awaySince(get, facts.get(symbol), listed));
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
     const funding = listed?.funding.known ? listed.funding.value : null;
     value[symbol] = {
@@ -158,6 +177,9 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       },
     };
   }
+  // While the line to the real market is silent every price is one of before, and each room says of when.
+  const since = away.filter((one) => one !== null);
+  if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };
   const at = has(own) ? own.at : day.at;
   return { value, at, ...(day.late || (has(own) && own.late) ? { late: true } : {}) };
 });
@@ -208,7 +230,14 @@ export const quote = perKey((market): Live<Quote> =>
       const one = every.value[market];
       if (!one) return { missing: 'unread', why: 'There is no price for this market.' };
       const front = get(near);
-      if (front.is !== 'known' || front.value !== market) return { ...every, value: one };
+      const [own, now] = [ownListing(get), get(states)];
+      const since = awaySince(
+        get,
+        has(now) ? now.value.value.markets.find((state) => state.symbol === market) : undefined,
+        has(own) ? own.value.find((listed) => listed.symbol === market) : undefined,
+      );
+      const late = since === null ? {} : { at: since, late: true as const };
+      if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
       const top = answered(get(best(market)));
       const print = answered(get(tape(market)));
       const day = one.high24h === null || one.low24h === null ? answered(get(quarters(market))) : null;
@@ -219,7 +248,7 @@ export const quote = perKey((market): Live<Quote> =>
         ...(has(print) && print.value[0] ? { last: print.value[0].price } : {}),
         ...(range ? { high24h: range.high, low24h: range.low } : {}),
       };
-      return { ...every, value };
+      return { ...every, value, ...late };
     },
   ),
 );
@@ -307,10 +336,10 @@ function candleRead(symbol: string, step: string) {
   return read(
     `venue-candles:${symbol}:${step}`,
     (signal) => {
-      const front = near.read();
-      // a chart that somebody opened goes before the small lines of a list, also where it isn't the market in front
-      const first = slow === undefined || (front.is === 'known' && front.value === symbol);
-      return inTurn(() => venue.read().candles(symbol, step, CANDLES, signal), first);
+      const ask = () => venue.read().candles(symbol, step, CANDLES, signal);
+      // The market in front waits for nobody: with four slow answers before it, its large chart stood empty beside four small ones. Another chart that
+      // somebody opened goes before the small lines of a list.
+      return inFront() === symbol ? ask() : inTurn(ask, slow === undefined);
     },
     slow ?? VENUE_POLL_MS,
     slow ? undefined : liveCandles(symbol, step, CANDLES),
@@ -383,8 +412,13 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
   const newest = candleRead(symbol, step);
   const both = live<readonly Candle[]>(
     () => '',
-    (get) =>
-      map(candlesIn(get(newest)), (rows) => {
+    (get) => {
+      const answer = candlesIn(get(newest));
+      if (!has(answer)) {
+        const kept = keptCandles(key);
+        return kept ? { value: kept.rows, at: kept.at, late: true } : answer;
+      }
+      return map(answer, (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
         const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
@@ -397,8 +431,10 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
           before = (shown[shown.length - 1]?.t ?? last) < first ? [] : [...before, ...between].filter((one) => one.t < first);
         }
         shown = now;
+        keepCandles(key, answer.at, now);
         return [...before, ...now];
-      }),
+      });
+    },
   );
   const oldest = (): Time | undefined => {
     const now = both.read();

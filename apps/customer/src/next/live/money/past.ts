@@ -33,6 +33,8 @@ export interface PastIn {
   /** Only the places named here. The whole of `has` and `worth` lies in them. */
   readonly only?: readonly Leg['where'][];
   readonly notes?: readonly string[];
+  /** What trading had made at the end of the record that every `made` counts to. With it each moment says what had been made until then. */
+  readonly end?: Scaled;
 }
 export interface Parts {
   readonly deposits: Scaled;
@@ -64,6 +66,8 @@ export interface Moment extends Parts {
   readonly worth: Scaled;
   /** Each coin for itself. Together they come to `coins` of a change. Left out: a move since then can't be put to one coin. */
   readonly each?: Readonly<Record<string, Coin>>;
+  /** What trading had made until then, on the exchange's own scale. Only where `end` was said. */
+  readonly made?: Scaled;
 }
 export interface Past {
   /** Oldest first. The last one is now. */
@@ -75,6 +79,10 @@ export interface Past {
   readonly waiting?: boolean;
   /** Something of theirs moved long before the first moment, so what they had before it isn't known. */
   readonly older?: boolean;
+  /** Something couldn't be read just now and is left out, so that another look can find more. */
+  readonly partial?: true;
+  /** What a coin cost at a moment, as it was counted here, and which coins there are. */
+  readonly costs?: { readonly coins: readonly string[]; readonly price: PastIn['price'] };
 }
 const SMALL = dec('1')!;
 export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
@@ -333,7 +341,7 @@ export interface WayKept {
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
-  const { drift } = all;
+  const { drift, end } = all;
   const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
   const told = all.has.every((one) => one.value !== undefined);
@@ -347,7 +355,14 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const moments = steps.map(({ rest, since, futures, each }, i): Moment => {
     const { at, until } = made[i]!;
     const result = add(until, drift);
-    return { ...since, trading: add(sub(result, since.funding), futures), t: at, worth: add(sub(rest, result), dollars), ...each };
+    return {
+      ...since,
+      trading: add(sub(result, since.funding), futures),
+      t: at,
+      worth: add(sub(rest, result), dollars),
+      ...each,
+      ...(end === undefined ? {} : { made: sub(end, until) }),
+    };
   });
   const now: Moment = { ...NOTHING, t: all.now, worth: all.worth, ...eachOf(told ? new Map() : null, coins) };
   return { moments: [...moments.reverse(), now], note: all.notes?.length ? all.notes.join(' ') : null, stopped };
@@ -421,7 +436,7 @@ const CENT = dec('0.01')!;
 /** To the cent below, also under zero. */
 const downToCent = (value: Scaled): Scaled => value - (((value % CENT) + CENT) % CENT);
 /** The one way a sum is written with two digits here: half a cent goes up, away from nothing. */
-const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
+export const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
 /**
  * What each coin did between two moments, the fees of its own trades inside, in whole cents: with the rest in cents they come to the sum in cents.
  * Each stays within a cent of what it is: those that lie nearest to the next cent go up. One that is sold out made what Activity and the search say it

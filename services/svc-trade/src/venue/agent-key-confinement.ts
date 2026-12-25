@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isApiKeyPrincipal, type Principal } from '@intafaced/auth';
-import { createEdgeContext } from '@intafaced/contracts/edge';
-import type { EdgeTrust } from '../edge-trust.js';
+import { createRequestEdgeContext, type EdgeTrust } from '../edge-trust.js';
 import type { AgentConnectionStore } from './agent-connection-store.js';
 
 export const AGENT_ORDERS_PATH = '/api/v1/venue/agent/orders' as const;
@@ -30,7 +29,7 @@ interface AgentKeyConfinementDeps {
 }
 
 export function installAgentKeyConfinement(app: FastifyInstance, deps: AgentKeyConfinementDeps): void {
-  const edgeContext = createEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
+  const edgeContext = createRequestEdgeContext({ secret: deps.edgeSecret, ...deps.edgeTrust, serviceName: deps.serviceName });
 
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     const route = req.routeOptions.url;

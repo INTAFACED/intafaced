@@ -9,6 +9,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
+import { DeskEntry, listenForSide } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
@@ -69,6 +70,7 @@ function setUp(is: Product): void {
 // ---------------------------------------------------------------- the page
 
 interface Now {
+  entry?: ReturnType<typeof listenForSide>;
   /** Where they are, as the address says it. */ at: Visit;
   is: Product;
   /** The room that stands. Under the door it is another one than the address says. */ room: Visit;
@@ -187,9 +189,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       for (const stop of stops) stop();
     };
   }, [atDoor, plug]);
+  const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
+  useEffect(() => () => opening.current?.cancel(), []);
   const go = useCallback((at: Visit, step: () => void) => {
     const is = productOf(at),
       door = at.room === 'door';
+    opening.current?.cancel();
+    const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
+    opening.current = entry;
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(door ? 'door' : is).then(
       () => {
@@ -197,14 +204,18 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           change = (): void => {
             step();
             setUp(is);
-            flushSync(() => stand((was) => next(at, was)));
+            flushSync(() => stand((was) => ({ ...next(at, was), ...(entry ? { entry } : {}) })));
           };
         const was = standing?.is,
           way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-        if (!way || !between.current?.go(way, change)) change();
+        // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
+        if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
         // Its files are gone, as after a new version: the page starts again where they were going.
       },
-      (why: unknown) => void stopped(why, step),
+      (why: unknown) => {
+        entry?.cancel();
+        void stopped(why, step);
+      },
     );
   }, []);
   /** Nobody is in, and the room holds only what is somebody's own. Who has one step left, such as opening their wallet, takes that one instead. */
@@ -285,7 +296,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         {!stands ? null : now.room.room === 'replay' ? (
           <Replay key={now.n} {...house} small={now.is === 'phone'} />
         ) : now.is === 'desk' ? (
-          <Desk {...house} version={1} bolder at={now.at} here={moved} />
+          <DeskEntry.Provider value={now.entry ?? null}>
+            <Desk {...house} version={1} bolder at={now.at} here={moved} />
+          </DeskEntry.Provider>
         ) : now.is === 'phone' ? (
           <Phone key={now.n} {...house} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (

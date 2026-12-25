@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { DeskEntry } from '../../base/desk-entry';
 import { pageSize } from '../../base/size';
 import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
 import { Card, Window } from './Review';
@@ -157,6 +158,14 @@ export function DeskKeys() {
     prepare({ action, market: id });
   });
   const keyMap = JSON.stringify(keys);
+  const entry = useContext(DeskEntry);
+  const arrive = useEffectEvent(() => {
+    const action = entry?.take(keys);
+    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[inert]')) {
+      prepare({ action, market });
+    }
+  });
+  useEffect(() => arrive(), [entry]);
   useEffect(() => {
     const press = (e: KeyboardEvent) => down(e);
     function release(e: KeyboardEvent) {

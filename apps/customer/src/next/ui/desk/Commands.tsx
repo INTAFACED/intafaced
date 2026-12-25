@@ -151,7 +151,7 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {stop.reach && (
-        <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
+        <Pair name={STOP_SAYS.reach(stop.reach, price(stop.reach.price))}>
           <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
         </Pair>
       )}

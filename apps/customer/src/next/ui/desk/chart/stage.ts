@@ -1527,7 +1527,7 @@ export class Stage implements Drawn {
         ...mark,
         key: 'asked',
         kind: as,
-        name: mark.kind === 'entry' ? (as === 'stop' ? 'New stop' : 'New target') : mark.name,
+        name: as === 'stop' ? 'New stop' : as === 'target' ? 'New target' : mark.name,
         extra: undefined,
         value: to,
         ink: mark.kind === 'entry' ? (as === 'stop' ? 'warn' : 'up') : mark.ink,
@@ -2107,8 +2107,10 @@ export class Stage implements Drawn {
       this.redraw();
       return;
     }
+    // Two fingers that pinch come as a held Ctrl with many small turns. One notch of a mouse is a hundred at once: with Ctrl held it zooms as without.
+    const pinch = e.ctrlKey && Math.abs(dy) < 40;
     if (Math.abs(dx) > Math.abs(dy) && !e.ctrlKey) this.slide(-dx);
-    else if (dy) this.zoom(Math.exp(-Math.max(-140, Math.min(140, dy)) * (e.ctrlKey ? 0.011 : 0.0021)), Math.min(p.x, this.X));
+    else if (dy) this.zoom(Math.exp(-Math.max(-140, Math.min(140, dy)) * (pinch ? 0.011 : 0.0021)), Math.min(p.x, this.X));
   }
 
   private down(e: PointerEvent): void {

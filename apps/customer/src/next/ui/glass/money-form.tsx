@@ -832,7 +832,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
   useGoing(state === 'sending');
-  const { r, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
+  const { r, old, no, awake } = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     v = r?.preview,
     must = useMust(draft, r),
     asked = !!must.asks,
@@ -885,7 +885,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       </h3>
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
       <strong className="m-sum">{typed(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
-      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r && !old ? plain(r.words) : 'Reading the rules…'}</p>}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
       ))}

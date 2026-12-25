@@ -8,6 +8,7 @@ import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Review as DeskReview } from './desk/Review.tsx';
+import { Sure } from './columns/sure.tsx';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
@@ -23,7 +24,16 @@ let reviews = 0;
 /** The answer that never comes: the connection goes instead. */
 let cut: (() => void)[] = [];
 /** Every reading is a new review with a name of its own, as the engine makes them: only the page can know that it stands for the same press. */
-const review = async (more: object) => ({ id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more });
+const review = async (more: object) =>
+  (away === 'by turns' ? ++asks % 2 === 1 : away) ? NO_ANSWER : { id: `r${++reviews}`, until: Date.now() + 30_000, words: 'TEST', ...more };
+/** The service doesn't answer: nobody said no, and nothing could be read. */
+let away: boolean | 'by turns' = false,
+  asks = 0;
+const NO_ANSWER = {
+  refused: 'next.unreachable',
+  words: 'The service could not be reached. Try again when the connection returns.',
+  again: true,
+};
 const send = (r: { id: string }) => {
   sent.push(r.id);
   return new Promise<never>((_, lost) => cut.push(() => lost(new Error('cut'))));
@@ -94,6 +104,8 @@ beforeEach(() => {
   Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
   sent.length = reviews = 0;
   cut = [];
+  away = false;
+  asks = 0;
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -156,4 +168,104 @@ test.each<[string, JSX.Element]>([
   await pass(35_000);
   await press();
   expect(sent).toHaveLength(1);
+});
+
+const stop: Draft = { do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'keep' };
+const PAGES: readonly [string, (draft: Draft) => JSX.Element][] = [
+  ['the Mac', (draft) => inHouse(<MacOrder draft={draft} />)],
+  ['beside another page', (draft) => inHouse(<Sure draft={draft} />)],
+  ['the phone', (draft) => inHouse(<PhoneSure draft={draft} at={0} />)],
+];
+/** The button that sends it, whatever it says now. */
+const button = () => box.querySelector<HTMLButtonElement>('button.hold, button.go');
+const hold = async () => {
+  const on = button();
+  if (!on) return;
+  if (on.classList.contains('hold')) {
+    await hand(on, 'pointerdown');
+    await pass(900);
+    await hand(on, 'pointerup');
+  } else await act(async () => (on.click(), on.click()));
+};
+
+// Catches: a review that turned from ready into "The service could not be reached" and back while nobody touched it (the beta, 25 Dec 2026).
+test.each(PAGES)('%s: a service that comes and goes changes nothing while the review is still good', async (_, page) => {
+  await act(async () => root.render(page(stop)));
+  await pass(700);
+  expect(box.textContent).toContain('TEST');
+  // It is read again after 24 seconds. From now on every second question gets no answer.
+  away = 'by turns';
+  for (let i = 0; i < 120; i += 1) {
+    await pass(500);
+    expect(box.textContent).not.toContain('could not be reached');
+    expect(box.textContent).toContain('TEST');
+  }
+  expect(asks).toBeGreaterThan(3);
+});
+
+// Catches: a stop that is told as "your order stays here", a review past its time that can still be sent, and a second order once the service is back.
+test.each(PAGES)('%s: away for longer, it says once that the stop isn’t set, sends nothing, and then sends it once', async (_, page) => {
+  await act(async () => root.render(page(stop)));
+  await pass(700);
+  away = true;
+  await pass(31_000);
+  const SAYS = 'The service could not be reached. This stop isn’t set yet. Trying again…';
+  const still = box.innerHTML;
+  expect(box.textContent).toContain(SAYS);
+  for (let i = 0; i < 20; i += 1) {
+    await pass(500);
+    expect(box.innerHTML).toBe(still);
+  }
+  await hold();
+  expect(sent).toHaveLength(0);
+  away = false;
+  await pass(3_000);
+  expect(box.textContent).not.toContain('could not be reached');
+  await hold();
+  await hold();
+  await pass(35_000);
+  await hold();
+  expect(sent).toHaveLength(1);
+});
+
+// Catches: "Nothing is sent yet" under an order that went out and whose answer takes longer than its review lasted.
+test.each<[string, JSX.Element]>([
+  ...PAGES.map(([name, page]): [string, JSX.Element] => [name, page(stop)]),
+  ['money on the Mac', inHouse(<MacMoney draft={move} />)],
+  ['a sale on the Mac', inHouse(<MacSale ask={ask} />)],
+  ['money on the phone', inHouse(<PhoneSureMoney draft={move} at={0} />)],
+  ['a sale on the phone', inHouse(<PhoneSureSell ask={ask} at={0} />)],
+])('%s: what is on its way is never told as not sent, however long the answer takes', async (_, page) => {
+  await act(async () => root.render(page));
+  await pass(700);
+  await hold();
+  expect(sent).toHaveLength(1);
+  for (let i = 0; i < 80; i += 1) {
+    await pass(500);
+    expect(box.textContent).toContain('TEST');
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual/);
+  }
+  expect(sent).toHaveLength(1);
+});
+
+test('a real no takes the review away at once, also while its time isn’t over', async () => {
+  let no = false;
+  const closed: Plug = {
+    ...plug,
+    review: async (draft) =>
+      (no ? { refused: 'next.no_market', words: 'This market is closed.' } : review({ draft, preview: order })) as never,
+  };
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: closed, open: () => undefined })}>
+        <MacOrder draft={stop} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await pass(700);
+  no = true;
+  await pass(25_000);
+  expect(box.textContent).toContain('This market is closed.');
+  await hold();
+  expect(sent).toHaveLength(0);
 });

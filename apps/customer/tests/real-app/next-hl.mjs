@@ -1,5 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
+import { asksOf } from './gathered.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
 import { exchangeOf } from './next-exchange.mjs';
@@ -122,11 +123,13 @@ export function nextOnHyperliquid(name, open) {
     let newest = Date.now();
     const asked = new Set();
     page.on('request', (request) => {
-      const { pathname, search } = new URL(request.url());
-      const read = `${pathname}${search.replace(/\d{10,}|\d{4}-\d\d-\d\dT[^&]*/g, '')}`;
-      if (!pathname.startsWith('/api/v1/venue/') || asked.has(read)) return;
-      asked.add(read);
-      newest = Date.now();
+      for (const { pathname, search } of asksOf(request.url())) {
+        if (!pathname.startsWith('/api/v1/venue/')) continue;
+        const read = `${pathname}${search.replace(/\d{10,}|\d{4}-\d\d-\d\dT[^&]*/g, '')}`;
+        if (asked.has(read)) continue;
+        asked.add(read);
+        newest = Date.now();
+      }
     });
     await signIn(page, run.read().person, '/verification');
     await page.goto('/trade/futures');

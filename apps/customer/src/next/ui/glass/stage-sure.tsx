@@ -1,9 +1,10 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
 import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes, afterwards } from '../columns/cents.ts';
@@ -42,6 +43,7 @@ import {
   useCuts,
   useLost,
   useParts,
+  notYet,
   useReview,
   type Going,
 } from '../columns/sure.tsx';
@@ -128,11 +130,14 @@ export function Ends({
   m,
   spot,
   old,
+  sets,
 }: {
   v: Preview;
   m: ReturnType<typeof useMarket>;
   spot?: boolean;
   /** The trade is open already: what its ends bring counts from where he got in, not from now. */ old?: boolean;
+  /** What is being set here. The other end may stand at the exchange already, and this one doesn't. */ sets?:
+    Pick<Extract<Draft, { do: 'protect' }>, 'stop' | 'target'> | undefined;
 }): JSX.Element | null {
   if (!exitsOf(v) || spot) return null;
   const stop = stopOf(v),
@@ -145,15 +150,15 @@ export function Ends({
   return (
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
-        <span>Stop</span>
+        <span>{s && sets && sets.stop !== 'keep' ? notSet('stop') : 'Stop'}</span>
         <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
         <small>
           {s
             ? [
-                `${far ? 'from now, ' : ''}about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
+                `${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
                 ...(past.stop ? [`${STOP_SAYS.since}: ${makes(past.stop)}`] : []),
                 ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
-                ...(stop.reach ? [`${STOP_SAYS.reach(priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
+                ...(stop.reach ? [`${STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
                 ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
               ].join('. ')
             : 'all of it can go'}
@@ -161,7 +166,7 @@ export function Ends({
       </div>
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
-          <span>Target</span>
+          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
           <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
           <small>
             {t
@@ -178,8 +183,8 @@ export function Ends({
           {far || near
             ? AHEAD_FOOT
             : v.effect === 'shrinks'
-              ? 'What is left of the trade brings this, counted from where you got in. What you take out now comes on top.'
-              : 'What the trade makes there, counted from where you got in and not from now.'}
+              ? 'For what is left of the trade, from your entry. What you take out now comes on top.'
+              : 'Estimated from your entry, not from now.'}
         </p>
       ) : null}
     </div>
@@ -198,6 +203,8 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     ends = [stopOf(v), targetOf(v)] as const,
     [s, t] = [ends[0].at, ends[1].at],
     both = draft.do === 'open',
+    /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
+      both ? null : { moves: others(all).some((l) => l.kind === what) },
     stop = s && (both || (draft.do === 'protect' && draft.stop !== 'keep')) ? s : null,
     target = t && (both || (draft.do === 'protect' && draft.target !== 'keep')) ? t : null;
   useShown({
@@ -209,7 +216,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:stop',
               price: stop,
-              word: `Stop ${ends[0].makes ? makes(ends[0].makes) : ''}${aheadAt(v, 'stop') ? ' from now' : ''}`.trim(),
+              word: onLine('stop', yet('stop'), ends[0].makes && makes(ends[0].makes), !!aheadAt(v, 'stop')),
               kind: 'stop' as const,
               bright: true,
             },
@@ -220,7 +227,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
             {
               id: 'new:target',
               price: target,
-              word: `Target ${ends[1].makes ? makes(ends[1].makes) : ''}${aheadAt(v, 'target') ? ' from now' : ''}`.trim(),
+              word: onLine('target', yet('target'), ends[1].makes && makes(ends[1].makes), !!aheadAt(v, 'target')),
               kind: 'target' as const,
               bright: true,
             },
@@ -248,7 +255,14 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, waits, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0);
+    {
+      r,
+      old,
+      no,
+      waits,
+      awake,
+      step = first,
+    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect';
   // An order book that nobody watched has no price to promise.
@@ -324,7 +338,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
         title={title}
         figure={figure}
         no={no}
-        words={r ? plain(r.words) : waits}
+        words={r && !old ? plain(r.words) : waits}
         changed={r?.changed}
       >
         {v?.removes?.length ? <Say warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Say> : null}
@@ -334,7 +348,15 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
           </Say>
         ))}
       </Lead>
-      {v && draft.do !== 'cancel' ? <Ends v={v} m={m} spot={m?.kind === 'spot'} old={draft.do !== 'open' || had.current} /> : null}
+      {v && draft.do !== 'cancel' ? (
+        <Ends
+          v={v}
+          m={m}
+          spot={m?.kind === 'spot'}
+          old={draft.do !== 'open' || had.current}
+          sets={draft.do === 'protect' ? draft : undefined}
+        />
+      ) : null}
       {no && step ? (
         <Press press={() => {}} step={step}>
           {null}
@@ -410,6 +432,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
                   </Tell>
                 ),
               )}
+              {missingSays(v, cash) ? <Say warn>{missingSays(v, cash)}</Say> : null}
             </>
           )}
         </div>
@@ -429,7 +452,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null);
   useGoing(state === 'sending');
-  const { r, no, awake, again } = useReview<SaleAsk, SaleReviewed>(
+  const { r, old, no, awake, again } = useReview<SaleAsk, SaleReviewed>(
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
       state !== 'read',
@@ -479,7 +502,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
         title={`Sell ${a?.name ?? ask.asset}`}
         figure={s?.gets ? gets(s.gets) : null}
         no={bad ?? no}
-        words={r ? plain(r.words) : 'Reading the price…'}
+        words={r && !old ? plain(r.words) : 'Reading the price…'}
         changed={r?.changed}
       />
       <Hold off={!r || !awake || state !== 'read'} go={go}>
