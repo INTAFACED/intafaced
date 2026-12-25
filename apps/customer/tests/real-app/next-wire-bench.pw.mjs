@@ -296,7 +296,7 @@ async function seedActiveAccountOffline(owner, userId) {
     expect(out.venue.mine.positions.size, 'seeded 7 open positions').toBe(7);
     expect(out.venue.mine.coins.size, 'seeded 13 spot coins').toBe(13);
     expect(out.venue.mine.orders.size, 'seeded resting orders + exits').toBeGreaterThanOrEqual(4);
-    store.copyTo(lived);
+    await store.copyTo(lived);
     store.close();
     bring(modules, { lived, file: accountsFile, owner, user: userId });
   } finally {
@@ -427,6 +427,42 @@ function headerWireBytes(firstLine, rawHeaders) {
   return bytes + 2;
 }
 
+// Only fixed route names reach the log. Never print an ask, an input, a validator or an answer.
+const togetherRoutes = new Set(
+  `account-history account-mode account-summary adl-disclosure agent-accounts agents arrivals balances best-prices book builder-fees
+  candles convert/history convert/pairs deleverages departures deposit-routes deposits eligible-instruments fee-tier fees fills
+  funding-history funding-payments gated-list insurance-fund isolated-margin leverage liquidation liquidation-alerts liquidations
+  market-margin market-states markets orders orders/by-client-id orders/history orders/open orders/record own-moves position-mode
+  positions protection-agent protections risk-limits scheduled-cancel session settlements spot-agent spot-orders staking staking-account
+  statements status sub-accounts tickers trades vault-holdings vaults withdrawals withdrawal-terms
+  accountControls.getState accountCopy.books accountCopy.get accountLook.books bots.recurring.list entryExits.list riskAlerts.list
+  venueOrderLabels.list venueOwnActions.list venueReview.positions`.split(/\s+/),
+);
+
+// Logical sizes of the uncompressed JSON, separate from the socket counters. A 304 has a piece but no body.
+function countTogether(stats, rawUrl, encoding, chunks) {
+  try {
+    const asks = new URL(rawUrl, UPSTREAM_ORIGIN).searchParams.getAll('ask');
+    const bytes = Buffer.concat(chunks);
+    const decode = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync, deflate: zlib.inflateSync }[encoding];
+    const { answers } = JSON.parse((decode ? decode(bytes) : bytes).toString('utf8'));
+    if (!Array.isArray(answers) || answers.length !== asks.length) throw new Error('Incomplete batch');
+    for (const [i, answer] of answers.entries()) {
+      const path = asks[i].split('?')[0].replace(/^\/api\/(?:v1\/venue|trade\/trpc)\//, '');
+      const route = togetherRoutes.has(path) ? path : 'other';
+      const row = stats.routes.get(route) ?? { count: 0, notModified: 0, bodyBytes: 0, pieceBytes: 0, missing: 0 };
+      row.count += 1;
+      if (answer === null) row.missing += 1;
+      if (answer?.status === 304) row.notModified += 1;
+      if (answer?.body !== undefined) row.bodyBytes += Buffer.byteLength(JSON.stringify(answer.body));
+      row.pieceBytes += Buffer.byteLength(JSON.stringify(answer));
+      stats.routes.set(route, row);
+    }
+  } catch {
+    stats.unreadableBatches += 1;
+  }
+}
+
 async function startWireProxy() {
   const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 64 });
   const liveSockets = new Set();
@@ -531,6 +567,8 @@ async function startWireProxy() {
           else if (Array.isArray(resHeaders[k])) resHeaders[k].push(v);
           else resHeaders[k] = [resHeaders[k], v];
         }
+        const together = status === 200 && req.url.startsWith('/api/v1/together?') ? phase.together : null;
+        const chunks = together ? [] : null;
         let resBodyBytes = 0;
         let recorded = false;
         const finish = () => {
@@ -547,8 +585,12 @@ async function startWireProxy() {
         };
         ur.on('data', (chunk) => {
           resBodyBytes += chunk.length;
+          chunks?.push(chunk);
         });
-        ur.on('end', finish);
+        ur.on('end', () => {
+          finish();
+          if (together) countTogether(together, req.url, encoding, chunks);
+        });
         ur.on('close', finish);
         if (!res.headersSent) res.writeHead(status, resHeaders);
         ur.pipe(res);
@@ -665,14 +707,30 @@ async function startWireProxy() {
   });
   return {
     host: `127.0.0.1:${server.address().port}`,
-    reset() {
+    reset(session) {
       phase = freshPhase();
+      if (session) phase.together = { session, routes: new Map(), unreadableBatches: 0 };
     },
     capture() {
       const p = phase;
       const durationMs = Date.now() - p.startedAt;
       const tcpSentBytes = totalTcpSent() - p.baseSent;
       const tcpRecvBytes = totalTcpRecv() - p.baseRecv;
+      if (p.together) {
+        const { session, routes, unreadableBatches } = p.together;
+        const rows = [...routes]
+          .sort((a, b) => b[1].pieceBytes - a[1].pieceBytes)
+          .map(([route, r]) => [route, r.count, r.notModified, r.notModified / r.count, r.bodyBytes, r.pieceBytes, r.missing]);
+        console.log(
+          'WIRE_TOGETHER_JSON ' +
+            JSON.stringify({
+              session,
+              unreadableBatches,
+              columns: ['route', 'count', '304', '304Ratio', 'uncompressedBodyBytes', 'uncompressedPieceBytes', 'missing'],
+              rows,
+            }),
+        );
+      }
       const allEndpoints = [...p.endpoints.values()].map((ep) => ({
         endpoint: ep.endpoint,
         category: ep.category,
@@ -923,10 +981,18 @@ async function waitDeskLive(page) {
 async function switchDeskMarket(page, market) {
   await windowsAway(page);
   const shown = page.locator('section.strip button b:visible').first();
-  if ((await shown.innerText({ timeout: 20_000 })) === market) return;
-  await shown.click();
-  await page.getByRole('combobox').fill(market.split('-')[0]);
-  await page.keyboard.press('Enter');
+  if ((await shown.innerText({ timeout: 20_000 })) !== market) {
+    // Enter runs the highest ranked command, which can be a holding or a spot market.
+    const symbol = market.split('-')[0];
+    await shown.click();
+    await page.locator('.inksearch').getByRole('combobox').fill(symbol);
+    const future = page
+      .locator('.inkbody .k-row[data-is="market"]')
+      .filter({ has: page.locator('.k-title', { hasText: new RegExp(`^${symbol}$`) }) })
+      .filter({ has: page.locator('.k-note', { hasText: /\bfuture$/ }) });
+    await future.click({ timeout: 20_000 });
+  }
+  await expect(page.getByRole('form', { name: `Order for ${market}`, exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(shown).toHaveText(market, { timeout: 20_000 });
   await expect(page.locator('.depth.asks .level').first()).toBeVisible({ timeout: 20_000 });
 }
@@ -944,20 +1010,46 @@ async function closePhoneSheets(page) {
     await closeBtn.tap({ timeout: 5_000 }).catch(() => closeBtn.click({ timeout: 5_000 }).catch(() => {}));
     await dwell(450);
   }
+  await expect(page.locator('.sh.on')).toHaveCount(0);
 }
 
 async function tapPhoneRoom(page, name) {
   await closePhoneSheets(page);
   const nav = page.getByRole('navigation', { name: 'Rooms' });
-  await button(nav, name).tap({ timeout: 15_000 });
+  const room = button(nav, name);
+  await room.tap({ timeout: 15_000 });
+  await expect(room).toHaveAttribute('aria-current', 'page', { timeout: 15_000 });
 }
 
-async function openPhoneCoin(page, nameRegex) {
-  await tapPhoneRoom(page, 'Markets');
+async function selectPhoneCoin(page, symbol) {
   const region = page.getByRole('region', { name: 'Markets', exact: true });
   await expect(region).toBeVisible({ timeout: 20_000 });
-  await button(region, nameRegex).tap({ timeout: 20_000 });
-  await expect(page.locator('.sh.on .c-now').last()).toBeVisible({ timeout: 20_000 });
+  // The name Bitcoin also starts Bitcoin Cash. The subtitle starts with the actual ticker.
+  const rows = region.locator('button.ln-row');
+  const row = rows.filter({ has: page.locator('.ln small', { hasText: new RegExp(`^${symbol}(?:,|$)`) }) });
+  await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+  // Markets appends another 40 rows as the end scrolls into view.
+  while (!(await row.count()) && (await region.locator('.list-end').count())) {
+    const before = await rows.count();
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect.poll(() => rows.count(), { timeout: 5_000 }).toBeGreaterThan(before);
+  }
+  await row.tap({ timeout: 20_000 });
+  const sheet = page.locator('.sh.on[data-page="coin"]:not(.under)');
+  await expect(sheet.locator('.c-name small')).toHaveText(new RegExp(`^${symbol},`), { timeout: 20_000 });
+  await expect(sheet.locator('.c-now')).toBeVisible({ timeout: 20_000 });
+  return sheet;
+}
+
+async function openPhoneCoin(page, symbol) {
+  await tapPhoneRoom(page, 'Markets');
+  return selectPhoneCoin(page, symbol);
+}
+
+async function selectSpan(sheet, name) {
+  const tab = sheet.getByRole('tablist', { name: 'How far back' }).getByRole('tab', { name, exact: true });
+  await tab.tap();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
 async function sleepUntil(deadlineMs) {
@@ -973,7 +1065,7 @@ async function tryStep(log, label, fn) {
   } catch (err) {
     const msg = err instanceof Error ? err.message.split('\n')[0] : String(err);
     log.failed.push({ label, error: msg });
-    console.warn(`[wire-bench] optional step "${label}" failed: ${msg}`);
+    console.warn(`[wire-bench] step "${label}" failed: ${msg}`);
     return false;
   }
 }
@@ -1075,6 +1167,8 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
   const { listed, owner, privateKey, chainId } = benchState;
   const scoreboard = {};
   const recordVenue = async (p) => (await venueRecord(owner, p)).value;
+  const ltcLong = async (size) =>
+    (await recordVenue('/positions')).some((p) => p.symbol === 'LTC-PERP' && p.side === 'long' && sameDecimal(p.size, size));
 
   // ══════════════════════════════════════════════════════════════════════════
   // PART 1: MAC (1440×900)
@@ -1175,7 +1269,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await checkDeskEquity(macPage, recordVenue, 'session start');
 
     const macLog = { completed: [], failed: [], liveChecks: 0, tradesExecuted: 0, equitySamples: [] };
-    proxy.reset();
+    proxy.reset('mac_10min_active_session');
     const macStart = Date.now();
     const macEnd = macStart + SESSION_DURATION_MS;
     const slotEnd = (i) => macStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
@@ -1195,6 +1289,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     // Minute 1 (60-120s): SOL-PERP -> place real LTC-PERP market buy with stop
     await tryStep(macLog, 'min1_switch_sol', () => switchDeskMarket(macPage, 'SOL-PERP'));
     const boughtLtc = await tryStep(macLog, 'min1_buy_ltc_market', async () => {
+      await switchDeskMarket(macPage, 'LTC-PERP');
       await fillTicket(macPage, { market: 'LTC-PERP', side: 'long', size: '0.5', stop: '82' });
       const rev = await review(theTrade(macPage));
       expect(rev.sends, rev.words).toBe(true);
@@ -1202,7 +1297,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
       const res = await answer(theTrade(macPage));
       expect(res.result, res.words).toBe('accepted');
       await windowsAway(macPage);
-      await expect.poll(async () => (await recordVenue('/positions')).some((p) => p.symbol === 'LTC-PERP'), { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => ltcLong('0.5'), { timeout: 30_000 }).toBe(true);
       macLog.tradesExecuted += 1;
     });
     await sleepUntil(slotEnd(1));
@@ -1218,8 +1313,13 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     });
     await sleepUntil(slotEnd(2));
 
+    const hasDogeLimit = async () =>
+      (await recordVenue('/open-orders')).some(
+        (o) => o.symbol === 'DOGE-PERP' && o.side === 'buy' && !o.trigger && sameDecimal(o.price, '0.18'),
+      );
     // Minute 3 (180-240s): Place resting limit order on DOGE-PERP (price 0.18, stop 0.16)
     const placedLimit = await tryStep(macLog, 'min3_place_doge_limit', async () => {
+      await switchDeskMarket(macPage, 'DOGE-PERP');
       await fillTicket(macPage, { market: 'DOGE-PERP', side: 'long', size: '200', price: '0.18', stop: '0.16' });
       const rev = await review(theTrade(macPage));
       expect(rev.sends, rev.words).toBe(true);
@@ -1227,9 +1327,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
       const res = await answer(theTrade(macPage));
       expect(res.result, res.words).toBe('accepted');
       await windowsAway(macPage);
-      await expect
-        .poll(async () => (await recordVenue('/open-orders')).some((o) => o.symbol === 'DOGE-PERP' && !o.trigger), { timeout: 30_000 })
-        .toBe(true);
+      await expect.poll(hasDogeLimit, { timeout: 30_000 }).toBe(true);
       macLog.tradesExecuted += 1;
     });
     await sleepUntil(slotEnd(3));
@@ -1239,6 +1337,9 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await checkMacFreshness('min4_btc');
     await tryStep(macLog, 'min4_visit_markets', async () => {
       await macPage.getByRole('button', { name: 'Markets', exact: true }).click({ timeout: 15_000 });
+      await expect(macPage.getByRole('listbox', { name: 'Markets' }).or(macPage.locator('.markets')).first()).toBeVisible({
+        timeout: 15_000,
+      });
       await dwell(8_000);
       await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 15_000 });
       await waitDeskLive(macPage);
@@ -1255,6 +1356,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
         const res = await answer(off);
         expect(res.result, res.words).toBe('accepted');
         await windowsAway(macPage);
+        await expect.poll(hasDogeLimit, { timeout: 30_000 }).toBe(false);
         macLog.tradesExecuted += 1;
       });
     }
@@ -1265,8 +1367,10 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await tryStep(macLog, 'min6_visit_money_activity', async () => {
       await macPage.getByRole('button', { name: 'Home', exact: true }).click({ timeout: 15_000 });
       await macPage.getByRole('tab', { name: 'Money', exact: true }).click({ timeout: 15_000 });
+      await expect(macPage.locator('.money').first()).toBeVisible({ timeout: 15_000 });
       await dwell(8_000);
       await macPage.getByRole('tab', { name: 'Activity', exact: true }).click({ timeout: 15_000 });
+      await expect(macPage.locator('.activity').first()).toBeVisible({ timeout: 15_000 });
       await dwell(8_000);
       await macPage.getByRole('button', { name: 'Open the desk', exact: true }).click({ timeout: 15_000 });
       await waitDeskLive(macPage);
@@ -1283,6 +1387,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
         const res = await answer(half);
         expect(res.result, res.words).toBe('accepted');
         await windowsAway(macPage);
+        await expect.poll(() => ltcLong('0.25'), { timeout: 30_000 }).toBe(true);
         macLog.tradesExecuted += 1;
       });
     }
@@ -1377,8 +1482,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     scoreboard.phone_tour_markets = proxy.snapshot('phone_tour_markets');
 
     proxy.reset();
-    await button(phonePage.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap({ timeout: 20_000 });
-    await expect(phonePage.locator('.sh.on .c-now').last()).toBeVisible({ timeout: 20_000 });
+    await selectPhoneCoin(phonePage, 'BTC');
     await dwell(5_000);
     scoreboard.phone_tour_coin_sheet = proxy.snapshot('phone_tour_coin_sheet');
 
@@ -1407,7 +1511,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     const phoneLog = { completed: [], failed: [], liveChecks: 0, tradesExecuted: 0, equitySamples: [] };
     const askedPhone = new Set();
-    proxy.reset();
+    proxy.reset('phone_10min_active_session');
     const phoneStart = Date.now();
     const phoneEnd = phoneStart + SESSION_DURATION_MS;
     const phoneSlotEnd = (i) => phoneStart + Math.round(((i + 1) * SESSION_DURATION_MS) / 10);
@@ -1423,9 +1527,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     // Minute 0 (0-60s): Home live check -> open BTC coin sheet -> inspect chart spans
     await checkPhoneHome('min0_home');
     await tryStep(phoneLog, 'min0_btc_sheet', async () => {
-      await openPhoneCoin(phonePage, /^(Bitcoin|BTC)\b/);
-      const weekTab = phonePage.locator('.sh.on').last().getByRole('tab', { name: 'Week', exact: true });
-      if (await weekTab.isVisible().catch(() => false)) await weekTab.tap();
+      await selectSpan(await openPhoneCoin(phonePage, 'BTC'), 'Week');
       await dwell(6_000);
       await closePhoneSheets(phonePage);
     });
@@ -1433,7 +1535,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     // Minute 1 (60-120s): Open ETH coin sheet -> watch live updates -> close
     await tryStep(phoneLog, 'min1_eth_sheet', async () => {
-      await openPhoneCoin(phonePage, /^(Ethereum|ETH)\b/);
+      await openPhoneCoin(phonePage, 'ETH');
       await dwell(8_000);
       await closePhoneSheets(phonePage);
     });
@@ -1441,23 +1543,25 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     // Minute 2 (120-180s): Open LTC coin sheet -> place real Long via hold-to-confirm
     const phoneBoughtLtc = await tryStep(phoneLog, 'min2_phone_long_ltc', async () => {
-      await openPhoneCoin(phonePage, /^(Litecoin|LTC)\b/);
-      const coinSheet = phonePage.getByRole('dialog').last();
+      expect((await recordVenue('/positions')).some((p) => p.symbol === 'LTC-PERP')).toBe(false);
+      const coinSheet = await openPhoneCoin(phonePage, 'LTC');
       await button(coinSheet, 'Long').tap({ timeout: 20_000 });
-      const field = (name) => phonePage.getByRole('textbox', { name });
+      const formSheet = phonePage.locator('.sh.on[data-page="trade"]:not(.under)');
+      const field = (name) => formSheet.getByRole('textbox', { name });
       await field(/^Worth/).fill('50');
       await field('Stop, a price').fill('82');
       await field('Target, a price').fill('100');
       await field('Target, a price').blur();
-      const formSheet = phonePage.getByRole('dialog').last();
       const reviewBtn = button(formSheet, 'Review');
       await openReview(formSheet, reviewBtn, askedPhone, phone.wallet);
-      const holdBtn = button(phonePage, /^Hold to long LTC$/i);
-      const reviewSheet = phonePage.getByRole('dialog').last();
+      const reviewSheet = phonePage.getByRole('dialog', { name: 'Long LTC', exact: true });
+      const holdBtn = button(reviewSheet, /^Hold to long LTC$/i);
       await allow(reviewSheet, holdBtn, askedPhone, phone.wallet);
       await expect(holdBtn).toBeEnabled({ timeout: 20_000 });
+      const size = (await reviewSheet.getByText('Size', { exact: true }).locator('..').locator('b').innerText()).split(' ')[0];
+      expect(toUnits(size)).toBeGreaterThan(0n);
       await holdBtn.click({ delay: 1_200 });
-      await expect.poll(async () => (await recordVenue('/positions')).some((p) => p.symbol === 'LTC-PERP'), { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => ltcLong(size), { timeout: 30_000 }).toBe(true);
       phoneLog.tradesExecuted += 1;
       await closePhoneSheets(phonePage);
     });
@@ -1467,7 +1571,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await tryStep(phoneLog, 'min3_home_and_sol', async () => {
       await tapPhoneRoom(phonePage, 'Home');
       await checkPhoneHome('min3_home');
-      await openPhoneCoin(phonePage, /^(Solana|SOL)\b/);
+      await openPhoneCoin(phonePage, 'SOL');
       await dwell(8_000);
       await closePhoneSheets(phonePage);
     });
@@ -1484,9 +1588,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
 
     // Minute 5 (300-360s): Browse Markets -> open LINK coin sheet -> switch chart span
     await tryStep(phoneLog, 'min5_link_sheet', async () => {
-      await openPhoneCoin(phonePage, /^(Chainlink|LINK)\b/);
-      const monthTab = phonePage.locator('.sh.on').last().getByRole('tab', { name: 'Month', exact: true });
-      if (await monthTab.isVisible().catch(() => false)) await monthTab.tap();
+      await selectSpan(await openPhoneCoin(phonePage, 'LINK'), 'Month');
       await dwell(8_000);
       await closePhoneSheets(phonePage);
     });
@@ -1495,11 +1597,10 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     // Minute 6 (360-420s): Open LTC coin sheet -> Close position via hold-to-confirm
     if (phoneBoughtLtc) {
       await tryStep(phoneLog, 'min6_phone_close_ltc', async () => {
-        await openPhoneCoin(phonePage, /^(Litecoin|LTC)\b/);
-        const coinSheet = phonePage.getByRole('dialog').last();
+        const coinSheet = await openPhoneCoin(phonePage, 'LTC');
         await button(coinSheet, 'Close').tap({ timeout: 20_000 });
-        const holdClose = button(phonePage, /^Hold to close LTC$/i);
-        const closeSheet = phonePage.getByRole('dialog').last();
+        const closeSheet = phonePage.getByRole('dialog', { name: 'Close LTC', exact: true });
+        const holdClose = button(closeSheet, /^Hold to close LTC$/i);
         await allow(closeSheet, holdClose, new Set(), phone.wallet);
         await expect(holdClose).toBeEnabled({ timeout: 20_000 });
         await holdClose.click({ delay: 1_200 });
@@ -1516,7 +1617,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     await tryStep(phoneLog, 'min7_home_and_btc', async () => {
       await tapPhoneRoom(phonePage, 'Home');
       await checkPhoneHome('min7_home');
-      await openPhoneCoin(phonePage, /^(Bitcoin|BTC)\b/);
+      await openPhoneCoin(phonePage, 'BTC');
       await dwell(10_000);
       await closePhoneSheets(phonePage);
     });
@@ -1528,7 +1629,7 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
       await dwell(6_000);
       await tapPhoneRoom(phonePage, 'Activity');
       await dwell(6_000);
-      await openPhoneCoin(phonePage, /^(Ethereum|ETH)\b/);
+      await openPhoneCoin(phonePage, 'ETH');
       await dwell(6_000);
       await closePhoneSheets(phonePage);
     });
@@ -1581,4 +1682,12 @@ test('wire-bytes and request-count baseline across Mac (1440x900) and Phone (393
     ]),
   );
   console.log('WIRE_SCOREBOARD_SUMMARY ' + JSON.stringify(compact));
+  // Finish measuring both devices before rejecting an incomplete comparison.
+  for (const [run, trades] of [
+    [scoreboard.mac_10min_active_session, 5],
+    [scoreboard.phone_10min_active_session, 2],
+  ]) {
+    expect(run.actionsFailed, `${run.phase} completed every planned step`).toEqual([]);
+    expect(run.tradesExecuted, `${run.phase} verified every trade at the venue`).toBe(trades);
+  }
 });
