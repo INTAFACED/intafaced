@@ -23,6 +23,7 @@ import {
   Tool,
   units,
   useFeed,
+  useLast,
   useMarket,
   useOnline,
   usePlug,
@@ -113,7 +114,9 @@ export function Wallet() {
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
-    a = useFeed(p.account),
+    now = useFeed(p.account),
+    last = useLast(now, p.seen?.account),
+    a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : now,
     v = val(a),
     lies = v && inTrading(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
@@ -127,7 +130,10 @@ export function Wallet() {
   const visitor = val(useFeed(p.who))?.as === 'visitor',
     { look, message, busy } = useLook();
   const [address, type] = useState('');
-  const flat = !points?.length || points.every((x) => x.v === points[0]!.v);
+  // A line of now never ends in a total of then.
+  const flat = !!last || !points?.length || points.every((x) => x.v === points[0]!.v);
+  // What can be used for a new trade is never the figure of the last visit.
+  const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
       <Head name="Trading">
@@ -147,7 +153,14 @@ export function Wallet() {
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
               <small>
-                {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} · 24h
+                {last ? (
+                  last.from
+                ) : (
+                  <>
+                    {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·
+                    24h
+                  </>
+                )}
                 {!flat && history.is === 'old' && <State of={history} />}
               </small>
               {visitor && p.look && p.mode !== 'watching' ? (
@@ -182,7 +195,7 @@ export function Wallet() {
                     <>
                       {lies!.parts.length > 2 ? null : <Pair name="Open P&L">{cash(v.openProfit, true)}</Pair>}
                       {!lies!.parts.length && !v.unread?.includes('withdrawable') && (
-                        <Pair name="Withdrawable">{cash(v.withdrawable)}</Pair>
+                        <Pair name="Withdrawable">{unread ?? cash(v.withdrawable)}</Pair>
                       )}
                     </>
                   ) : (
@@ -195,11 +208,9 @@ export function Wallet() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">
-                <Cash of={v.free} />
-              </Pair>
+              <Pair name="Available">{unread ?? <Cash of={v.free} />}</Pair>
               <Pair name="Margin used">
-                {cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed)}
+                {unread ?? (cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed))}
               </Pair>
             </>
           )}
