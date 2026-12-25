@@ -251,7 +251,7 @@ describe("the desk's own-wallet reads", () => {
     const emptyFetch: typeof fetch = vi.fn(async (_url, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       if (body.type === 'frontendOpenOrders') return new Response(JSON.stringify([]), { status: 200 });
-      return new Response(JSON.stringify(answers[String(body.type)] ?? null), { status: 200 });
+      return new Response(JSON.stringify(VENUE[String(body.type)] ?? null), { status: 200 });
     });
     const labelsEmpty = vi.fn<OwnOrderLabels>(async () => ({ ok: true, data: { labels: new Map(), types: new Map() } }));
     const emptyReader = walletReader({ venueId: 'hyperliquid-testnet', ...NAMED }, emptyFetch, labelsEmpty);
