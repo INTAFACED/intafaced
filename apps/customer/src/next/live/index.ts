@@ -272,6 +272,7 @@ const typed: SayDeps = {
   holdings: money.holdings,
   gaps: money.gaps,
   watchlist,
+  trades,
   setting: (id) => orders.leverage(id),
   lastRisk: () => {
     const now = lastRisk.read();

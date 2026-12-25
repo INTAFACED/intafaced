@@ -166,13 +166,7 @@ export function useHold(off: boolean, go: () => void): Holding {
     };
     frame = requestAnimationFrame(tick);
   };
-  useEffect(
-    () => () => {
-      now.current?.end();
-      now.current = null;
-    },
-    [],
-  );
+  useEffect(() => () => stop(), []);
   // A review that is read again, or refused, while it is held is no longer the one that was looked at.
   useEffect(() => {
     if (off) stop();

@@ -249,7 +249,10 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
     of = [m.id],
     more = [go(s, m)];
   if (!q) return none(m);
-  if (!f) return { title: `${m.base} has no funding`, note: m.kind === 'spot' ? 'You own the coin' : 'Not known right now', of, more };
+  if (!f)
+    return m.kind === 'spot'
+      ? { title: `${m.base} spot has no funding`, note: '', of, more }
+      : { title: `${m.base} funding is not known right now`, note: '', of, more };
   const left = countdown(f.next, s.now()),
     rate = percent(f.rate, { places: 4 }),
     year = percent(mul(f.rate, div('8760', String(f.everyHours), 'half-up'), 'half-up'), { places: 1 }),

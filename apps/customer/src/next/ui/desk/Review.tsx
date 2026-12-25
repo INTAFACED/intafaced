@@ -1,3 +1,4 @@
+import { orderEditProblem } from '../../base/order-edit.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
@@ -361,6 +362,14 @@ function Confirm({
     }
     return () => hold.signal.removeEventListener('abort', stop);
   }, [hold, holding, awake, eligible, p, market, sealed]);
+  // Leaving the desk (including into hidden <Activity>) disarms any active hold so it can never confirm while hidden or on return.
+  useEffect(
+    () => () => {
+      hold?.cancel();
+      arm(false);
+    },
+    [hold],
+  );
   // Worked out once, with the review: a line that came later would move the button under a hand. It is there only when it says something.
   const [lasts] = useState(() => ((d.do === 'open' && !d.closesOnly) || d.do === 'flip' ? (p.lasts?.(d) ?? null) : null));
   const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');
@@ -1857,14 +1866,22 @@ function EditPosition({ r }: { r: Position }) {
   );
 }
 function EditOrder({ r }: { r: Order }) {
-  const { review } = useShell(),
+  const { review, tell } = useShell(),
+    orders = usePlug().orders,
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
     [size, set] = useState(r.size);
   function change() {
+    const problem = orderEditProblem(orders.read(), r);
+    if (problem) return tell(problem);
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
       review({ do: 'protect', market: r.market, stop: 'keep', target: 'keep', [r.kind]: value });
-    else review({ do: 'change order', orderId: r.id, price: value, size });
+    else {
+      const newPrice = cmp(value, r.trigger ?? r.price ?? '0') !== 0,
+        newSize = cmp(size, r.size) !== 0;
+      if (!newPrice && !newSize) return tell('Nothing changed yet.');
+      review({ do: 'change order', orderId: r.id, ...(newPrice ? { price: value } : {}), ...(newSize ? { size } : {}) });
+    }
   }
   return (
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
