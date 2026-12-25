@@ -56,6 +56,47 @@ const carried = (all: readonly Position[]): Dec | null =>
 /** What selling at the stop of a coin makes against its cost, without what it has made until now. */
 const coinAhead = (x: Owned): Dec | null =>
   x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
+/** Extra sources of a waiting line, also when it appears without an order or position changing. */
+function useOtherLines(plug: Plug): void {
+  usePart(plug.money?.moves ?? (NONE as never), moveLines);
+  useLive<unknown>(plug.daily?.alerts ?? NONE);
+  usePart(plug.owned ?? (NONE as never), (coins: readonly Owned[]) =>
+    JSON.stringify(coins.map((x) => [x.market, x.asset, x.stopsRead, x.stop?.trigger])),
+  );
+}
+/** Home draws individual prices separately. Only redraw its list when a row changes. */
+export function useSoonLines(plug: Plug): void {
+  useOtherLines(plug);
+  usePart(plug.orders, (all) => JSON.stringify(all.map((o) => [o.id, o.market, o.side, o.role, o.size, o.filled, o.price, o.trigger])));
+  usePart(plug.positions, (all) =>
+    JSON.stringify(all.map((p) => [p.market, p.size, p.guardsRead, p.stop?.trigger, p.target?.trigger, p.carry?.next])),
+  );
+}
+/** Full lists also follow the distance to each order and the funding amounts. */
+export function useSoon(): Soon[] {
+  const plug = usePlug();
+  useLive(plug.orders);
+  useLive(plug.positions);
+  useLive(plug.quotes);
+  useOtherLines(plug);
+  return soon(plug);
+}
+/** Every source that can put a row here must have answered before the list can say none. */
+export function waitingFor(plug: Plug, timed = false) {
+  const of: Live<unknown>[] = [plug.positions, plug.orders];
+  if (plug.owned) of.push(plug.owned);
+  if (plug.daily?.alerts) of.push(plug.daily.alerts);
+  if (timed && plug.money?.moves) of.push(plug.money.moves);
+  const unread =
+    known(plug.positions.read())?.some((p) => p.guardsRead !== 'known') || known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
+  const none = unread
+    ? 'Some stops and targets aren’t known right now.'
+    : timed
+      ? 'Nothing waits for a time or a price.'
+      : 'No stop, target, order or alert waits for a price.';
+  return { what: 'What waits', of, none };
+}
+
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
