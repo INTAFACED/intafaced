@@ -25,20 +25,26 @@ export function MobileTicket({
   scenario,
   selectedSymbol,
   running,
+  onSelectSymbol,
   onRun,
 }: {
   readonly scenario: ReplayScenarioPublic;
   readonly selectedSymbol: string;
   readonly running: boolean;
+  readonly onSelectSymbol?: (symbol: string) => void;
   readonly onRun: (decision: ReplayDecision) => void;
 }) {
-  const pos = scenario.positions.find((p) => p.symbol === selectedSymbol) ?? scenario.positions[0] ?? null;
-  const market = scenario.markets.find((m) => m.symbol === (pos?.symbol ?? selectedSymbol)) ?? scenario.markets[0];
+  const pos = scenario.positions.find((p) => p.symbol === selectedSymbol) ?? null;
+  const market = scenario.markets.find((m) => m.symbol === selectedSymbol) ?? scenario.markets[0];
   const [tab, setTab] = useState<Tab>('stop');
   const [stopText, setStopText] = useState(() => (pos && market ? suggestedStop(pos, market) : ''));
   const [closeShare, setCloseShare] = useState<'0.5' | '1'>('1');
   const [marginText, setMarginText] = useState(() =>
     cmp(scenario.free, '800') >= 0 ? '800' : toStep(div(scenario.free, '2', 'floor'), '1', 'floor'),
+  );
+  const [openSide, setOpenSide] = useState<'long' | 'short'>('short');
+  const [openUsd, setOpenUsd] = useState(() =>
+    cmp(scenario.free, '500') >= 0 ? '2000' : toStep(mul(scenario.free, '2', 'floor'), '1', 'floor'),
   );
   const [reviewing, setReviewing] = useState<{
     readonly decision: ReplayDecision;
@@ -47,10 +53,112 @@ export function MobileTicket({
   } | null>(null);
   const [error, setError] = useState('');
 
-  if (!pos || !market) {
+  if (!market) {
     return (
       <div className="rp-card">
-        <p className="rp-dim">No open position at T0. Compare doing nothing or paste another public address.</p>
+        <p className="rp-dim">No market data available at T0.</p>
+      </div>
+    );
+  }
+
+  if (!pos) {
+    const coin = coinOf(market.symbol);
+    const firstPos = scenario.positions[0] ?? null;
+    const lev = Math.min(10, market.maxLeverage);
+    const reviewHedge = () => {
+      setError('');
+      const cleaned = openUsd.trim().replace(/[$,\s]/g, '');
+      if (!isDec(cleaned) || cmp(cleaned, '10') < 0) {
+        setError('Enter an order value of at least $10.');
+        return;
+      }
+      const lot = cmp(market.lotSize, '0') > 0 ? market.lotSize : '0.001';
+      const sz = cmp(market.markPrice, '0') > 0 ? toStep(div(cleaned, market.markPrice, 'floor'), lot, 'floor') : '0';
+      if (cmp(sz, '0') <= 0) {
+        setError('Size is smaller than this market’s step.');
+        return;
+      }
+      const notional = mul(sz, market.markPrice, 'ceil');
+      const fee = div(mul(notional, scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
+      const needed = add(div(notional, String(lev), 'ceil'), fee);
+      if (cmp(needed, scenario.free) > 0) {
+        setError(`Needs ${usd(needed)} free cash (margin + fee); ${usd(scenario.free)} is free at T0.`);
+        return;
+      }
+      setReviewing({
+        decision: {
+          kind: 'open',
+          symbol: market.symbol,
+          side: openSide,
+          size: sz,
+          orderType: 'market',
+          price: null,
+          leverage: lev,
+          stopPrice: null,
+          targetPrice: null,
+          reduceOnly: false,
+        },
+        summary: `${openSide === 'long' ? 'Long' : 'Short'} ${sz} ${coin} at market`,
+        detail: `Opens a ${usd(mul(sz, market.markPrice, 'half-up'))} ${coin} position at T0 (${px(market.markPrice, market.tickSize)}) while Future A does nothing.`,
+      });
+    };
+    return (
+      <div className="rp-mobile-ticket">
+        {!reviewing ? (
+          <div className="rp-m-body">
+            <p className="rp-m-note">
+              No open {coin} position at T0. Open a {coin} hedge here
+              {firstPos && onSelectSymbol ? ` or switch back to ${coinOf(firstPos.symbol)}.` : '.'}
+            </p>
+            <div className="rp-m-seg">
+              <button type="button" className={openSide === 'long' ? 'on' : ''} onClick={() => setOpenSide('long')}>
+                Long {coin}
+              </button>
+              <button type="button" className={openSide === 'short' ? 'on' : ''} onClick={() => setOpenSide('short')}>
+                Short {coin}
+              </button>
+            </div>
+            <label className="rp-m-field">
+              <span>Order value in dollars (free cash: {usd(scenario.free)})</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={openUsd}
+                onChange={(e) => setOpenUsd(e.target.value)}
+                placeholder="Order value"
+              />
+            </label>
+            {error ? (
+              <p className="rp-err" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="rp-m-actions">
+              {firstPos && onSelectSymbol ? (
+                <button type="button" className="rp-btn" onClick={() => onSelectSymbol(firstPos.symbol)}>
+                  Back to {coinOf(firstPos.symbol)}
+                </button>
+              ) : null}
+              <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={reviewHedge}>
+                Review decision
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rp-m-review" role="region" aria-label="Review your decision">
+            <div className="rp-m-rev-kicker">One review · Isolated · Your account stays untouched</div>
+            <div className="rp-m-rev-title">{reviewing.summary}</div>
+            <p className="rp-m-note">{reviewing.detail}</p>
+            <div className="rp-m-actions">
+              <button type="button" className="rp-btn" disabled={running} onClick={() => setReviewing(null)}>
+                Back
+              </button>
+              <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={() => onRun(reviewing.decision)}>
+                {running ? 'Running…' : 'Run both futures (10s)'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

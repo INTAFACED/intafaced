@@ -244,10 +244,10 @@ export function LiveTapeChart({
     }
   }
 
-  // Scale Y-axis smoothly from lead + ALL revealed candles so the axis doesn't jump wildly while watching!
+  // Scale Y-axis strictly from lead + candles revealed so far + T0 levels so future bars are never spoiled!
   const allVals: number[] = [];
   for (const b of lead) allVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
-  for (const b of revealedCandles) allVals.push(toPixel(b.highPrice), toPixel(b.lowPrice));
+  for (const b of visibleTen) allVals.push(b.h, b.l);
   if (entryPrice) allVals.push(toPixel(entryPrice));
   if (liquidationPrice) allVals.push(toPixel(liquidationPrice));
   if (allVals.length === 0) allVals.push(0, 1);
@@ -436,15 +436,16 @@ export function DualEquityChart({
   const count = Math.min(baselineFrames.length, changedFrames.length);
   const shown = Math.max(1, Math.min(count, stepIndex + 1));
 
-  // Scale over full run so Y-axis stays rock solid across the 10-second playback
-  const allEq: number[] = [];
-  for (let i = 0; i < count; i += 1) {
+  // Scale strictly over frames revealed so far (with a small floor band around startEquity) so the ending is never spoiled!
+  const startEq = baselineFrames[0] ? toPixel(baselineFrames[0].equity) : 0;
+  const floorBand = Math.max(Math.abs(startEq) * 0.012, 25);
+  const allEq: number[] = [startEq - floorBand, startEq + floorBand];
+  for (let i = 0; i < shown; i += 1) {
     const a = baselineFrames[i];
     const b = changedFrames[i];
     if (a) allEq.push(toPixel(a.equity));
     if (b) allEq.push(toPixel(b.equity));
   }
-  if (allEq.length === 0) allEq.push(0, 1);
   const { lo, hi } = niceRange(Math.min(...allEq), Math.max(...allEq), 0.14);
   const xOf = (idx: number) => padL + (count > 1 ? (idx / (count - 1)) * plotW : 0);
   const yOf = (v: number) => padT + ((hi - v) / (hi - lo)) * plotH;
@@ -467,7 +468,6 @@ export function DualEquityChart({
     identical || diffSign === 0 ? 'rgba(176,215,194,0.10)' : diffSign > 0 ? 'rgba(122,255,144,0.14)' : 'rgba(243,136,119,0.14)';
 
   const polygonPts = shown > 1 ? [...ptsB, ...[...ptsA].reverse()].join(' ') : '';
-  const startEq = baselineFrames[0] ? toPixel(baselineFrames[0].equity) : 0;
   const ticks = [hi, (hi + lo) / 2, lo];
 
   return (

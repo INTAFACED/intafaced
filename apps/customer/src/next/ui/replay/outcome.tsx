@@ -318,135 +318,149 @@ export function OutcomeView({
         <FutureCard tag="B" outcome={result.changed} stepIndex={stepIndex} accent={diffColor} />
       </div>
 
-      {/* Dollar-by-dollar exact receipt */}
-      <section
-        className={`rp-receipt-card ${finished ? 'is-ready' : 'is-pending'}`}
-        aria-label="Where every dollar of the difference came from"
-      >
-        <div className="rp-receipt-head">
-          <div>
-            <h2>Where every dollar of the difference came from</h2>
-            <p className="rp-dim">
-              Both versions started at {usd(result.startEquity)} and stepped through the exact same {utcClock(result.startMs)}–
-              {utcClock(result.endMs)} UTC market. Neither touched your account.
-            </p>
-          </div>
-          <span className="rp-exact-badge">
-            {centExact && cmp(receiptCentSum, endDiffCents) === 0 ? '✓ Adds up to the cent' : 'Exact accounting'}
-          </span>
-        </div>
-
-        {/* Summary four-column strip */}
-        <div className="rp-summary-strip">
-          <div>
-            <span className="rp-k">Start equity</span>
-            <strong>{usd(result.startEquity)}</strong>
-          </div>
-          <div>
-            <span className="rp-k">{result.baseline.label}</span>
-            <strong>{usd(result.baseline.endEquity)}</strong>
-            <small className={deltaTone(result.baseline.change)}>{signedUsd(result.baseline.change)}</small>
-          </div>
-          <div>
-            <span className="rp-k">{result.changed.label}</span>
-            <strong>{usd(result.changed.endEquity)}</strong>
-            <small className={deltaTone(result.changed.change)}>{signedUsd(result.changed.change)}</small>
-          </div>
-          <div>
-            <span className="rp-k">Net difference (B − A)</span>
-            <strong className={deltaTone(result.differenceCents)}>{signedUsd(result.differenceCents)}</strong>
-            <small className="rp-dim">{result.identical ? 'Identical receipts' : 'Exact to the cent'}</small>
-          </div>
-        </div>
-
-        {/* Line-by-line receipt table */}
-        <div className="rp-table-wrap">
-          <table className="rp-table">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th className="rp-col-wide">What happened</th>
-                <th className="num">Future A</th>
-                <th className="num">Future B</th>
-                <th className="num">Difference</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.receipt.map((line) => {
-                const pair = breakdownPair(line.key, result.baseline.breakdown, result.changed.breakdown);
-                return (
-                  <tr key={line.key}>
-                    <td className="rp-td-src">
-                      <div>{line.label}</div>
-                      <div className="rp-td-sub">{line.detail}</div>
-                    </td>
-                    <td className="rp-td-detail rp-col-wide">{line.detail}</td>
-                    <td className="num rp-dim">{pair ? pair.a : '—'}</td>
-                    <td className="num rp-dim">{pair ? pair.b : '—'}</td>
-                    <td className={`num rp-td-diff ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>
-                  <strong>Total difference</strong>
-                </td>
-                <td className="rp-col-wide rp-dim">
-                  {usd(result.changed.endEquity)} − {usd(result.baseline.endEquity)}
-                </td>
-                <td className="num">{signedUsd(result.baseline.change)}</td>
-                <td className="num">{signedUsd(result.changed.change)}</td>
-                <td className={`num rp-td-total ${deltaTone(result.differenceCents)}`}>{signedUsd(receiptCentSum)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        {/* Real trader's actual fills on Hyperliquid during these 10 minutes */}
-        {result.actualEvents.length > 0 ? (
-          <div className="rp-actual-box">
-            <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
-            <ul className="rp-event-list">
-              {result.actualEvents.map((e, i) => (
-                <li key={`real-${i}`} className={`rp-ev rp-ev-${e.what}`}>
-                  <span className="rp-ev-t">{utcClock(e.atMs, true)}</span>
-                  <span className="rp-ev-w">{e.words}</span>
-                  {e.realisedPnl ? <span className={`rp-ev-p ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {/* Honest gaps */}
-        {result.gaps.length > 0 ? (
-          <div className="rp-gaps-box">
-            <h3>What this replay can’t know</h3>
-            <ul>
-              {result.gaps.map((g, i) => (
-                <li key={i}>{g}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {/* Action footer */}
-        <div className="rp-receipt-actions">
-          <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={onTryAgain}>
-            Try another decision
-          </button>
-          <button type="button" className="rp-btn" onClick={handleRestart}>
-            Replay 10s
-          </button>
-          {!result.identical ? (
-            <button type="button" className="rp-btn" disabled={running} onClick={onProveIdentical}>
-              Prove identical ({lastDecision === null ? 'Do nothing × 2' : 'Same decision × 2'})
+      {/* Dollar-by-dollar exact receipt — unlocks when the 10 seconds finish (or on Skip) so the ending stays unspoiled */}
+      {!finished ? (
+        <section className="rp-receipt-card is-pending" aria-live="polite">
+          <div className="rp-receipt-head">
+            <div>
+              <h2>Receipt unlocks when the ten minutes finish</h2>
+              <p className="rp-dim">
+                Both futures are running through the exact same {utcClock(result.startMs)}–{utcClock(result.endMs)} UTC market (
+                {(elapsedMs / 1000).toFixed(1)}s / 10.0s).
+              </p>
+            </div>
+            <button type="button" className="rp-btn" onClick={handleSkip}>
+              Skip to receipt
             </button>
+          </div>
+        </section>
+      ) : (
+        <section className="rp-receipt-card is-ready" aria-label="Where every dollar of the difference came from">
+          <div className="rp-receipt-head">
+            <div>
+              <h2>Where every dollar of the difference came from</h2>
+              <p className="rp-dim">
+                Both versions started at {usd(result.startEquity)} and stepped through the exact same {utcClock(result.startMs)}–
+                {utcClock(result.endMs)} UTC market. Neither touched your account.
+              </p>
+            </div>
+            <span className="rp-exact-badge">
+              {centExact && cmp(receiptCentSum, endDiffCents) === 0 ? '✓ Adds up to the cent' : 'Exact accounting'}
+            </span>
+          </div>
+
+          {/* Summary four-column strip */}
+          <div className="rp-summary-strip">
+            <div>
+              <span className="rp-k">Start equity</span>
+              <strong>{usd(result.startEquity)}</strong>
+            </div>
+            <div>
+              <span className="rp-k">{result.baseline.label}</span>
+              <strong>{usd(result.baseline.endEquity)}</strong>
+              <small className={deltaTone(result.baseline.change)}>{signedUsd(result.baseline.change)}</small>
+            </div>
+            <div>
+              <span className="rp-k">{result.changed.label}</span>
+              <strong>{usd(result.changed.endEquity)}</strong>
+              <small className={deltaTone(result.changed.change)}>{signedUsd(result.changed.change)}</small>
+            </div>
+            <div>
+              <span className="rp-k">Net difference (B − A)</span>
+              <strong className={deltaTone(result.differenceCents)}>{signedUsd(result.differenceCents)}</strong>
+              <small className="rp-dim">{result.identical ? 'Identical receipts' : 'Exact to the cent'}</small>
+            </div>
+          </div>
+
+          {/* Line-by-line receipt table */}
+          <div className="rp-table-wrap">
+            <table className="rp-table">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th className="rp-col-wide">What happened</th>
+                  <th className="num">Future A</th>
+                  <th className="num">Future B</th>
+                  <th className="num">Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.receipt.map((line) => {
+                  const pair = breakdownPair(line.key, result.baseline.breakdown, result.changed.breakdown);
+                  return (
+                    <tr key={line.key}>
+                      <td className="rp-td-src">
+                        <div>{line.label}</div>
+                        <div className="rp-td-sub">{line.detail}</div>
+                      </td>
+                      <td className="rp-td-detail rp-col-wide">{line.detail}</td>
+                      <td className="num rp-dim">{pair ? pair.a : '—'}</td>
+                      <td className="num rp-dim">{pair ? pair.b : '—'}</td>
+                      <td className={`num rp-td-diff ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>
+                    <strong>Total difference</strong>
+                  </td>
+                  <td className="rp-col-wide rp-dim">
+                    {usd(result.changed.endEquity)} − {usd(result.baseline.endEquity)}
+                  </td>
+                  <td className="num">{signedUsd(result.baseline.change)}</td>
+                  <td className="num">{signedUsd(result.changed.change)}</td>
+                  <td className={`num rp-td-total ${deltaTone(result.differenceCents)}`}>{signedUsd(receiptCentSum)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* Real trader's actual fills on Hyperliquid during these 10 minutes */}
+          {result.actualEvents.length > 0 ? (
+            <div className="rp-actual-box">
+              <h3>What actually happened on Hyperliquid during these 10 minutes</h3>
+              <ul className="rp-event-list">
+                {result.actualEvents.map((e, i) => (
+                  <li key={`real-${i}`} className={`rp-ev rp-ev-${e.what}`}>
+                    <span className="rp-ev-t">{utcClock(e.atMs, true)}</span>
+                    <span className="rp-ev-w">{e.words}</span>
+                    {e.realisedPnl ? <span className={`rp-ev-p ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
-        </div>
-      </section>
+
+          {/* Honest gaps */}
+          {result.gaps.length > 0 ? (
+            <div className="rp-gaps-box">
+              <h3>What this replay can’t know</h3>
+              <ul>
+                {result.gaps.map((g, i) => (
+                  <li key={i}>{g}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {/* Action footer */}
+          <div className="rp-receipt-actions">
+            <button type="button" className="rp-btn rp-btn-primary" disabled={running} onClick={onTryAgain}>
+              Try another decision
+            </button>
+            <button type="button" className="rp-btn" onClick={handleRestart}>
+              Replay 10s
+            </button>
+            {!result.identical ? (
+              <button type="button" className="rp-btn" disabled={running} onClick={onProveIdentical}>
+                Prove identical ({lastDecision === null ? 'Do nothing × 2' : 'Same decision × 2'})
+              </button>
+            ) : null}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

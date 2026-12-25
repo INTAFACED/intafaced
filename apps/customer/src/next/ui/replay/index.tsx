@@ -22,12 +22,14 @@ const Desktop = lazy(() => import('../desk'));
 
 const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
 const EMPTY_BOOKS: readonly BorrowedBook[] = [];
+const NO_BOOKS_SNAP = { is: 'known', value: EMPTY_BOOKS, at: 0 } as const;
 const NO_BOOKS: Live<readonly BorrowedBook[]> = {
-  read: () => ({ is: 'known', value: EMPTY_BOOKS, at: 0 }),
+  read: () => NO_BOOKS_SNAP,
   watch: () => () => undefined,
 };
+const NO_COPY_SNAP = { is: 'known', value: { at: 'none' }, at: 0 } as const;
 const NO_COPY: Live<CopyNow> = {
-  read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
+  read: () => NO_COPY_SNAP,
   watch: () => () => undefined,
 };
 
@@ -244,17 +246,20 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
     });
   }, [scenario, runDecision]);
 
-  const activePosition = useMemo(
-    () => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? scenario?.positions[0] ?? null,
+  const deskAt = useMemo(() => (scenario ? { room: 'desk' as const, market: selectedSymbol } : undefined), [scenario, selectedSymbol]);
+  const handleDeskHere = useCallback((v: { readonly market?: string }) => {
+    if (v.market) setSelectedSymbol(v.market);
+  }, []);
+  const handleDeskLeave = useCallback((to: Parameters<NonNullable<ProductProps['leave']>>[0]) => leave?.(to), [leave]);
+
+  const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
+  const activeMarket = useMemo(
+    () => scenario?.markets.find((m) => m.symbol === selectedSymbol) ?? scenario?.markets[0] ?? null,
     [scenario, selectedSymbol],
   );
-  const activeMarket = useMemo(
-    () => scenario?.markets.find((m) => m.symbol === (activePosition?.symbol ?? selectedSymbol)) ?? scenario?.markets[0] ?? null,
-    [scenario, activePosition, selectedSymbol],
-  );
   const activeLead = useMemo(
-    () => scenario?.leadCandles.find((s) => s.symbol === (activePosition?.symbol ?? selectedSymbol))?.candles ?? [],
-    [scenario, activePosition, selectedSymbol],
+    () => scenario?.leadCandles.find((s) => s.symbol === selectedSymbol)?.candles ?? [],
+    [scenario, selectedSymbol],
   );
 
   return (
@@ -447,8 +452,9 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                   plug={replayPlug}
                   version={1}
                   bolder={false}
-                  at={{ room: 'desk', market: scenario.primaryMarket }}
-                  leave={(to) => leave?.(to)}
+                  at={deskAt}
+                  here={handleDeskHere}
+                  leave={handleDeskLeave}
                 />
               </Suspense>
             </div>
@@ -518,6 +524,7 @@ export default function ReplayPage({ plug, leave, small }: ProductProps & { read
                 scenario={scenario}
                 selectedSymbol={selectedSymbol}
                 running={running}
+                onSelectSymbol={setSelectedSymbol}
                 onRun={(d) => void runDecision(d, null)}
               />
             </main>

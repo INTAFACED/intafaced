@@ -101,10 +101,75 @@ describe('createReplayPlug', () => {
       for (const bar of oneMin.value) expect(bar.t).toBeLessThan(START_MS);
     }
 
+    // Every Live snapshot must be referentially stable across back-to-back read() calls (prevents React #185)
+    for (const live of [
+      plug.who,
+      plug.markets,
+      plug.quotes,
+      plug.quote('BTC-PERP'),
+      plug.quote('UNKNOWN-PERP'),
+      plug.book('BTC-PERP'),
+      plug.prints('BTC-PERP'),
+      plug.candles('BTC-PERP', '1m'),
+      plug.account,
+      plug.worth('1D'),
+      plug.change('1D'),
+      plug.holdings,
+      plug.positions,
+      plug.orders,
+      plug.fills,
+      plug.events,
+      plug.dangers,
+      plug.holds,
+      plug.watchlist,
+    ]) {
+      expect(live.read()).toBe(live.read());
+    }
+
     // Quotes carry fresh wall-clock read time so Desk Review never marks historical scenarios stale
     const q = plug.quote('BTC-PERP').read();
     expect(q.is).toBe('known');
     if (q.is === 'known') expect(Date.now() - q.at).toBeLessThan(5_000);
+
+    // Max size leaves room for fees and is never refused for its size
+    const maxPreview = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'free', amount: '1' },
+      kind: 'market',
+      leverage: '40',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(maxPreview.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+
+    // Opposing order closing the full 2.5 BTC long needs no opening margin and reports effect 'closes'
+    const closeByOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'short',
+      size: { in: 'base', amount: '2.5' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(closeByOpen.effect).toBe('closes');
+    expect(closeByOpen.margin).toBe('0');
+    expect(closeByOpen.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+
+    // Opposing order larger than 2.5 BTC reports effect 'turns' and charges margin only for the excess
+    const turnByOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'short',
+      size: { in: 'base', amount: '3' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(turnByOpen.effect).toBe('turns');
+    expect(turnByOpen.problems.filter((p) => p.weight === 'stops')).toEqual([]);
 
     // Stop on the wrong side of mark is rejected at review
     const bad = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49500', target: 'keep' });

@@ -78,7 +78,6 @@ function fresh<T>(value: T): Live<T> {
     watch: (cb) => {
       listeners.add(cb);
       if (timer === null) {
-        if (Date.now() - snap.at > 4_000) snap = { is: 'known', value, at: Date.now() };
         timer = setInterval(tick, 5_000);
       }
       return () => {
@@ -386,27 +385,44 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
   const who: Who = { as: 'person', name: null, blocked: null };
   const beforeShort: Short = { equity: scenario.startEquity, free: scenario.free, marginUsed: scenario.marginUsed };
 
-  let watchlistValue: readonly MarketId[] = scenario.markets.map((m) => m.symbol);
+  let watchlistSnap: Known<readonly MarketId[]> = {
+    is: 'known',
+    value: scenario.markets.map((m) => m.symbol),
+    at,
+  };
   const watchListeners = new Set<() => void>();
   const watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void } = {
-    read: () => ({ is: 'known', value: watchlistValue, at }),
+    read: () => watchlistSnap,
     watch: (cb) => {
       watchListeners.add(cb);
       return () => watchListeners.delete(cb);
     },
     set(next) {
-      watchlistValue = [...next];
+      watchlistSnap = { is: 'known', value: [...next], at };
       for (const cb of watchListeners) cb();
     },
   };
 
-  function resolveSize(draft: Extract<Draft, { do: 'open' }>, m: ReplayMarketInfo, refPrice: Dec, lev: Dec): Dec | null {
+  function maxNotionalForFree(args: { readonly budget: Dec; readonly lev: Dec; readonly bps: Dec }): Dec {
+    const rate = add(div('1', args.lev, 'ceil'), div(args.bps, '10000', 'ceil'));
+    if (cmp(rate, '0') <= 0 || cmp(args.budget, '0') <= 0) return '0';
+    return div(args.budget, rate, 'floor');
+  }
+
+  function resolveSize(args: {
+    readonly draft: Extract<Draft, { do: 'open' }>;
+    readonly m: ReplayMarketInfo;
+    readonly refPrice: Dec;
+    readonly lev: Dec;
+    readonly bps: Dec;
+  }): Dec | null {
+    const { draft, m, refPrice, lev, bps } = args;
     const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
     if (draft.size.in === 'base') return toStep(draft.size.amount, lot, 'floor');
     if (draft.size.in === 'quote') return cmp(refPrice, '0') > 0 ? toStep(div(draft.size.amount, refPrice, 'floor'), lot, 'floor') : null;
     if (draft.size.in === 'free') {
       const budget = mul(scenario.free, draft.size.amount, 'floor');
-      const notional = mul(budget, lev, 'floor');
+      const notional = maxNotionalForFree({ budget, lev, bps });
       return cmp(refPrice, '0') > 0 ? toStep(div(notional, refPrice, 'floor'), lot, 'floor') : null;
     }
     if (draft.size.in === 'risk') {
@@ -581,24 +597,41 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const pos = posByMarket.get(draft.market);
       const lev = draft.leverage ?? (pos ? String(pos.leverage) : String(Math.min(10, m.maxLeverage)));
       const px = draft.kind === 'limit' && draft.price ? draft.price : draft.side === 'long' ? m.ask : m.bid;
-      const size = resolveSize(draft, m, px, lev);
+      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
+      const size = resolveSize({ draft, m, refPrice: px, lev, bps });
       if (!size || cmp(size, '0') <= 0) {
         problems.push({ field: 'size', words: 'Enter a size above zero.', weight: 'stops' });
         return baseEmpty;
       }
       const value = mul(size, px, 'half-up');
-      if (cmp(value, '10') < 0 && !draft.closesOnly) {
+      const opposing = pos && pos.side !== draft.side;
+      const effect: Preview['effect'] = !pos
+        ? 'opens'
+        : pos.side === draft.side
+          ? 'adds'
+          : cmp(size, pos.size) < 0
+            ? 'shrinks'
+            : cmp(size, pos.size) === 0
+              ? 'closes'
+              : 'turns';
+      const closesAll = effect === 'closes';
+      if (cmp(value, '10') < 0 && !draft.closesOnly && !closesAll) {
         problems.push({ field: 'size', words: 'Minimum order value is $10.', weight: 'stops' });
       }
-      const margin = div(value, lev, 'ceil');
-      const bps = draft.kind === 'limit' ? scenario.makerFeeBps : scenario.takerFeeBps;
+      const openingSize = !opposing ? size : cmp(size, pos.size) > 0 ? sub(size, pos.size) : '0';
+      const openingValue = mul(openingSize, px, 'ceil');
+      const margin = cmp(openingSize, '0') > 0 ? div(openingValue, lev, 'ceil') : '0';
       const fee = mul(value, div(bps, '10000', 'half-up'), 'ceil');
-      if (!draft.closesOnly && cmp(add(margin, fee), scenario.free) > 0) {
+      if (!draft.closesOnly && cmp(openingSize, '0') > 0 && cmp(add(margin, fee), scenario.free) > 0) {
+        const lot = cmp(m.lotSize, '0') > 0 ? m.lotSize : '0.001';
+        const fitsNotional = maxNotionalForFree({ budget: scenario.free, lev, bps });
+        const fitsBase = cmp(px, '0') > 0 ? toStep(div(fitsNotional, px, 'floor'), lot, 'floor') : '0';
+        const fits = add(mul(fitsBase, px, 'floor'), opposing ? mul(pos.size, px, 'floor') : '0');
         problems.push({
           field: 'size',
           words: `Needs $${add(margin, fee)} free margin; $${scenario.free} is free at this minute.`,
           weight: 'stops',
-          fits: mul(scenario.free, lev, 'floor'),
+          ...(cmp(fits, '0') > 0 ? { fits } : {}),
         });
       }
       const ifStop =
@@ -617,7 +650,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
           : null;
       return {
         ...baseEmpty,
-        effect: pos ? (pos.side === draft.side ? 'adds' : 'shrinks') : 'opens',
+        effect,
         size,
         value,
         margin,
@@ -718,36 +751,51 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     };
   }
 
+  const fallbackQuote = fresh<Quote>(
+    quotesRecord[scenario.primaryMarket] ?? {
+      mark: '0',
+      last: null,
+      index: null,
+      bid: null,
+      ask: null,
+      change24h: null,
+      high24h: null,
+      low24h: null,
+      volume24h: null,
+      openInterest: null,
+      funding: null,
+    },
+  );
+  const fallbackBook = fresh<Book>({ bids: [], asks: [] });
+  const emptyPrints = still<readonly Print[]>([], at);
+  const emptyWorth = still<readonly []>([], at);
+  const emptyChange = still(
+    {
+      from: scenario.startEquity,
+      to: scenario.startEquity,
+      deposits: '0',
+      withdrawals: '0',
+      trading: '0',
+      coins: '0',
+      funding: '0',
+      fees: '0',
+    },
+    at,
+  );
+
   return {
     mode: 'practice',
     who: fresh(who),
     markets: fresh(markets),
     quotes: fresh(quotesRecord),
     quote(market: MarketId) {
-      return (
-        quoteLives.get(market) ??
-        fresh(
-          quotesRecord[scenario.primaryMarket] ?? {
-            mark: '0',
-            last: null,
-            index: null,
-            bid: null,
-            ask: null,
-            change24h: null,
-            high24h: null,
-            low24h: null,
-            volume24h: null,
-            openInterest: null,
-            funding: null,
-          },
-        )
-      );
+      return quoteLives.get(market) ?? fallbackQuote;
     },
     book(market: MarketId) {
-      return bookLives.get(market) ?? fresh({ bids: [], asks: [] });
+      return bookLives.get(market) ?? fallbackBook;
     },
     prints(market: MarketId) {
-      return printLives.get(market) ?? still([], at);
+      return printLives.get(market) ?? emptyPrints;
     },
     candles(market: MarketId, step: Step) {
       const key = `${market}:${step}`;
@@ -759,21 +807,8 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       return live;
     },
     account: fresh(account),
-    worth: () => still([], at),
-    change: () =>
-      still(
-        {
-          from: scenario.startEquity,
-          to: scenario.startEquity,
-          deposits: '0',
-          withdrawals: '0',
-          trading: '0',
-          coins: '0',
-          funding: '0',
-          fees: '0',
-        },
-        at,
-      ),
+    worth: () => emptyWorth,
+    change: () => emptyChange,
     holdings: fresh(holdings),
     positions: fresh(positions),
     orders: fresh(orders),
