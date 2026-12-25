@@ -620,7 +620,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     left = words.filter((w) => !BESIDE.has(w)),
     // "Alert me to close half of link at 8.6": the one name in it.
     alone = left.filter((w) => !DOING.has(w) && exact(w)),
-    name = exact(typed) ? typed : exact(left.join(' ')) ? left.join(' ') : alone.length === 1 ? alone[0]! : typed,
+    name = exact(typed) ? typed : exact(left.join(' ')) ? left.join(' ') : alone.length === 1 ? alone[0]! : left.length ? typed : '',
     m = name ? marketBy(s, names, name) : s.here ? (names.by.get(s.here) ?? null) : null;
   const make = (title: string, note: string, off: string | null, acts: readonly Act[] = []): Row => ({
     id: 'alert',

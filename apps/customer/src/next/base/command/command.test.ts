@@ -460,6 +460,9 @@ it('offers no close and no order under words about a stop, a target or an alert'
     'alert on 5 eth at 1700',
     'alert on 50% of eth at 1700',
     'tell me when half my eth is at 1700',
+    // The one in front.
+    'alert on half at 1700',
+    'alert at 1700 for all of it',
   ]) {
     box.type(line);
     expect([line, box.read().rows[0]?.title]).toEqual([line, 'Tell me when ETH rises to 1,700.0']);

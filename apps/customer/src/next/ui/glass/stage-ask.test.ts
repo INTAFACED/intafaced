@@ -339,14 +339,18 @@ it('takes the price of a stop, a target or an alert, and never the size', () => 
       guardsRead: 'known',
     }),
     mine = here([{ ...sol2, entry: '60', mark: '60', margin: '600', marginMode: 'cross', stop: null, target: null }]);
-  const all = 'It covers all of your SOL long, not a part of it.',
+  const all = 'A stop here covers all of your SOL long, not a part of it.',
     asks = 'Close now, or set the stop of your SOL long? Say one of them.';
   for (const [line, what, at, note] of [
     ['stop on 5 sol at 55', 'stop', '55', all],
     ['stop on half of sol at 55', 'stop', '55', all],
     ['stop on 50% of sol at 55', 'stop', '55', all],
-    ['take profit on 5 sol at 70', 'target', '70', all],
+    ['take profit on 5 sol at 70', 'target', '70', all.replace('stop', 'target')],
     ['stop on half of sol', 'stop', undefined, all],
+    ['stop on sol', 'stop', undefined, 'It has none: all of it can go.'],
+    // Here there is no stop that follows the price, and a plain one never takes its place without a word.
+    ['trailing stop on half of sol at 55', 'stop', '55', 'I don’t know “trailing”.'],
+    ['set a trailing stop on sol at 2%', 'stop', undefined, 'I don’t know “trailing”.'],
     ['sell half sol stop 55', 'stop', '55', asks],
     ['sell sol at 55 stop', 'stop', '55', asks],
     ['stop on sol at 70', 'stop', '70', 'A long’s stop goes below the price, 60.'],
