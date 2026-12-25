@@ -4167,10 +4167,18 @@ function findSmallestCut(
         : null,
   };
 
+  let sawUnknown = false;
+  let unknownWhy: string | undefined;
+
   const isSafeSteps = (steps: bigint): boolean => {
     if (steps <= 0n) return true;
     const res = evaluateAtSize(prep, scenPrep, draftMarket, draft, steps * lot, true, probeCache);
-    return res.status === 'safe' && !res.hasUnknown;
+    if (res.hasUnknown || res.status === 'unknown') {
+      sawUnknown = true;
+      if (!unknownWhy) unknownWhy = res.unknownReasons[0];
+      return false;
+    }
+    return res.status === 'safe';
   };
 
   // Detect whether isSafeSteps(n) could be non-monotone (opposite position or executing/triggering cross-perp crash/carry hedge)
@@ -4250,6 +4258,30 @@ function findSmallestCut(
       else hi = mid - 1n;
     }
     bestSafe = lo;
+  }
+
+  if (sawUnknown) {
+    if (bestSafe === 0n) {
+      return {
+        is: 'unknown',
+        maxSafeSize: null,
+        minCutBase: null,
+        minCutQuote: null,
+        belowMinOrder: false,
+        why: unknownWhy ?? 'Cannot verify safe size because required margin or cash figures are unknown.',
+      };
+    }
+    const nextAbove = evaluateAtSize(prep, scenPrep, draftMarket, draft, (bestSafe + 1n) * lot, true, probeCache);
+    if (nextAbove.hasUnknown || nextAbove.status === 'unknown') {
+      return {
+        is: 'unknown',
+        maxSafeSize: null,
+        minCutBase: null,
+        minCutQuote: null,
+        belowMinOrder: false,
+        why: nextAbove.unknownReasons[0] ?? unknownWhy ?? 'Cannot verify safe size because required margin or cash figures are unknown.',
+      };
+    }
   }
 
   const maxSafeSize = bestSafe * lot;

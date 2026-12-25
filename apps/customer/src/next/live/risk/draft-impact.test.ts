@@ -732,6 +732,30 @@ describe('draft-impact (WHAT KILLS ME)', () => {
     expect(mixed.status).toBe('danger');
     expect(mixed.tradesInDanger.some((t) => t.symbol === 'ETH-PERP' && t.reasons.includes('liquidated_now'))).toBe(true);
     expect(mixed.smallestCut.is).toBe('unknown');
+
+    // Full size liquidates pool at t=0 (proving wAfter=0 with zero unknowns), while smaller sizes need unknown funding -> smallestCut stays 'unknown', never 'skip_order'
+    const poolDeadSmallUnknown = assessDraftImpact(
+      acct({
+        poolCrossEquity: { 'shared:USDC': '5500' },
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        positions: [pos('ETH-PERP', 'long', '10', '3000')],
+        markets: [
+          mkt('BTC-PERP', '90000', {
+            tiers: [
+              { lowerBound: '0', maxLeverage: 25, maintenanceRate: '0.02', maintenanceDeduction: '0' },
+              { lowerBound: '50000', maxLeverage: 5, maintenanceRate: '0.1', maintenanceDeduction: '3100' },
+            ],
+            hourlyFundingRate: null,
+          }),
+          mkt('ETH-PERP', '3000', { hourlyFundingRate: null }),
+        ],
+        bills: [{ id: 'rent', name: 'Rent on the 1st', amount: '2000', dueDays: 3 }],
+      }),
+      { ...baseDraft, size: '1.2' },
+    );
+    expect(poolDeadSmallUnknown.status).toBe('danger');
+    expect(poolDeadSmallUnknown.smallestCut.is).toBe('unknown');
   });
 
   it('finds non-monotone safe cuts above 1,000 lots and evaluates 50-position crash + draft.stop under 50ms', () => {
