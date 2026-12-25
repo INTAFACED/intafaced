@@ -154,7 +154,7 @@ export function Book({ m }: { m: Market }) {
   const step = group || tick || undefined;
   const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
-    { h } = useBox(ref, 'laid out');
+    { h } = useBox(ref, undefined, 'laid out');
   const study = usePricePoint();
   const opening = useOpening();
   const source = useDisplay(frozen ?? book),

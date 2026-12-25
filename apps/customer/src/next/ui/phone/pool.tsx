@@ -41,6 +41,7 @@ export function Pool({
     ink = useRef<HTMLCanvasElement>(null),
     made = useRef<Liquid | null>(null),
     until = useRef(0),
+    born = useRef(new WeakMap<HTMLElement, number>()),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
     sizes = useRef<ResizeObserver | null>(null),
     hear = useRef(over),
@@ -60,9 +61,15 @@ export function Pool({
     return {
       stir,
       add: (el, look) => {
-        looks.current.set(el, { ...look, since: looks.current.get(el)?.since ?? performance.now() });
+        const now = performance.now();
+        let since = born.current.get(el);
+        if (since === undefined) {
+          since = now;
+          born.current.set(el, since);
+        }
+        looks.current.set(el, { ...look, since });
         sizes.current?.observe(el);
-        stir(RISES);
+        stir(now - since > RISES ? 80 : RISES);
         return () => {
           looks.current.delete(el);
           sizes.current?.unobserve(el);

@@ -3,16 +3,21 @@ import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { State, useFeed, usePlug, val } from '../core';
 
-export function useBox<T extends Element>(ref: RefObject<T | null>, first: 'immediate' | 'laid out' = 'immediate') {
-  const [box, set] = useState({ w: 0, h: 0 });
+export function useBox<T extends Element>(
+  ref: RefObject<T | null>,
+  initial: { w: number; h: number } = { w: 0, h: 0 },
+  first: 'immediate' | 'laid out' = 'immediate',
+) {
+  const [box, set] = useState(initial);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     // A child can mount before its enclosing boxes have their final size.
-    if (first === 'immediate') set({ w: el.clientWidth, h: el.clientHeight });
+    if (first === 'immediate') put(el.clientWidth, el.clientHeight);
     const observer = new ResizeObserver((entries) => {
       const r = entries[0]!.contentRect;
-      set({ w: Math.round(r.width), h: Math.round(r.height) });
+      put(Math.round(r.width), Math.round(r.height));
     });
     observer.observe(el);
     return () => observer.disconnect();
