@@ -38,7 +38,13 @@ type Ask = (...asked: unknown[]) => Promise<unknown>;
 /** The same exchange, each answer of it as late as `takes` says. What it was told to do is done all the same, also when nobody hears of it. */
 function lateOne() {
   const x = exchange();
-  const now = { takes: 0, /** Nothing is made ready any more: that step has no answer. */ unready: false };
+  const now = {
+    takes: 0,
+    /** Nothing is made ready any more: that step has no answer. */
+    unready: false,
+    /** On an exchange that takes its prices from the real market: whether it hears them. */
+    prices: null as 'live' | 'stale' | null,
+  };
   const slowed = (ask: Ask, name: string): Ask => {
     const writes = name === 'submit' || name === 'prepare' || name === 'moveTrigger';
     const most = name === 'prepare' ? READY_MS : GIVES_UP_MS;
@@ -53,13 +59,33 @@ function lateOne() {
       return Promise.race([said, none]);
     };
   };
+  const priced = (ask: Ask): Ask => {
+    return async (...asked) => {
+      const answer = (await ask(...asked)) as { data: { value: object[] } };
+      if (!now.prices) return answer;
+      const feed = { known: true, value: { state: now.prices, lastOracleUpdateAt: null, staleRule: { known: false } } };
+      return { ...answer, data: { ...answer.data, value: answer.data.value.map((one) => ({ ...one, feed })) } };
+    };
+  };
   const venue = new Proxy(x.asked.venue as Record<string, Ask>, {
-    get: (from, name: string) => (typeof from[name] === 'function' ? slowed(from[name]!, name) : from[name]),
+    get: (from, name: string) => {
+      if (typeof from[name] !== 'function') return from[name];
+      return slowed(name === 'markets' ? priced(from[name]!) : from[name]!, name);
+    },
   });
   const api = { call: slowed((x.asked.api as { call: Ask }).call, 'call') };
   const over = {
     venue: () => venue,
     api: () => api,
+    status: () => ({
+      venue: { id: 'sim', practice: now.prices !== null },
+      chainId: 1,
+      tradesSignedBy: 'owner_wallet',
+      builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+      closeSlippageBps: 1000,
+      exitsWithEntry: true,
+      cancelsPerAction: x.state.cancelsPerAction,
+    }),
     acting: () => ({
       owner: OWNER,
       venue,
@@ -166,6 +192,35 @@ describe('whoever presses Close gets out', () => {
     } as never);
     expect((await timed(own.send(await reviewed(own, close)))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
     expect(x.took).toHaveLength(1);
+  });
+
+  // Catches: "Declined. Waiting for fresh BTC prices." over a close although they are back, because a figure on the screen was read while they were away
+  // and came in after the review. An older look may let a close go, and never turns it away.
+  it.each([0, 8_000])('when the prices are back, whatever an older look still says of them (answers take %i ms)', async (takes) => {
+    const { x, now, tab } = await open();
+    await vi.advanceTimersByTimeAsync(30_000);
+    Object.assign(now, { prices: 'stale', takes: 6_000 });
+    // Somebody looks at it, and that look is heard after the review.
+    tab.preview(close);
+    await vi.advanceTimersByTimeAsync(4_000);
+    Object.assign(now, { prices: 'live', takes: 0 });
+    const made = await reviewed(tab, close);
+    await vi.advanceTimersByTimeAsync(3_000);
+    now.takes = takes;
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(x.took).toMatchObject([{ side: 'sell', reduceOnly: true, filled: '0.4' }]);
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  // Catches: the way out above taken too far, so that an order goes out though its own last look says that the prices are away.
+  it('and nothing goes out while they are away', async () => {
+    const { x, now, tab } = await open();
+    now.prices = 'live';
+    const made = await reviewed(tab, close);
+    now.prices = 'stale';
+    expect((await timed(tab.send(made))).said).toMatchObject({ result: 'refused', code: 'next.prices_away' });
+    expect(x.took).toEqual([]);
+    expect(x.held(BTC)).toBe('0.4');
   });
 
   // Catches: two windows that both ask to close everything while the account is still being read, and two orders that go out.
