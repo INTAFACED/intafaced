@@ -1,5 +1,5 @@
 /**
- * One way to read a typed number, in every field outside the desk and in every sentence. Half the world writes 20,50 and the other half 1,000: "20,50"
+ * One way to read a typed number, in every field and in every sentence. Half the world writes 20,50 and the other half 1,000: "20,50"
  * is twenty and a half, "1,000" and "1.234,56" are what they look like, and "0,125" is an eighth. What can't be read clearly ("1.2.3", "12.34,5") stays as
  * it was typed and is no number: a comma or a point too many never makes an amount larger.
  */

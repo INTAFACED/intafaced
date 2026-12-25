@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Draft, Position, Reviewed } from '../../../plug';
+import { plainly } from '../../../base/command/numbers';
 import { add, cmp, div, isDec, mul, round, sub, toStep } from '../../../base/dec';
 import { base, cash, number, Pair, tone, units, useFeed, useNow, usePlug, val } from '../core';
 import { Window } from '../look';
@@ -12,7 +13,7 @@ const same = (r: Position, now?: Position) =>
   now && r.size === now.size && r.openedAt === now.openedAt && r.entry === now.entry && r.side === now.side;
 function amount(raw: string, r: Position, step: string) {
   const pct = raw.endsWith('%'),
-    n = (pct ? raw.slice(0, -1) : raw).replace(/^\./, '0.');
+    n = plainly(pct ? raw.slice(0, -1) : raw);
   if (!isDec(n) || cmp(n, '0') < 0) return null;
   if (pct && cmp(n, '100') <= 0) {
     // Round the reduction down, so we never sell more than requested.
@@ -154,7 +155,7 @@ export function SizeCell({ row: r }: { row: Position }) {
             aria-invalid={bad}
             className={bad ? 'warn' : item && item.raw !== r.size ? 'active' : ''}
             onFocus={(e) => e.target.select()}
-            onChange={(e) => k.save({ ...k.edits, [r.market]: { row: item?.row ?? r, raw: e.target.value.trim().replaceAll(',', '') } })}
+            onChange={(e) => k.save({ ...k.edits, [r.market]: { row: item?.row ?? r, raw: e.target.value.trim() } })}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (e.key === 'Tab') {
