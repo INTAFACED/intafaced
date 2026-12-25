@@ -514,11 +514,11 @@ describe('the plan of a ladder', () => {
     expect(again(facts({ leverage: null }))).toMatchObject({ refused: 'next.leverage_unread' });
     // Five times was asked for, and it was that already: nothing that is sent would set it.
     expect(planned(ladder({ leverage: '5' }), at(50_000)).again(at(400_000))).toMatchObject(changed);
-    // Where it is set first, whatever it was before says nothing. The kind of margin isn't chosen here, so that one still has to be the same.
+    // Also where it is set first, it has to start from what was reviewed, as a single order does. Somebody else changed it since: ask again.
     const sets = planned(ladder({ leverage: '10' }), at(50_000));
     expect(sets.steps[0]).toMatchObject({ do: 'act', intent: { kind: 'update_leverage', leverageBps: 100_000 } });
-    expect(sets.again(at(400_000))).toBeNull();
-    expect(sets.again(at(100_000))).toBeNull();
+    expect(sets.again(at(50_000))).toBeNull();
+    for (const now of [at(400_000), at(100_000)]) expect(sets.again(now)).toMatchObject({ refused: 'next.account_changed' });
     expect(sets.again(at(50_000, 'cross'))).toMatchObject(changed);
     const unread = facts({ leverage: null });
     expect(planLadder(ladder(), unread)).toMatchObject({ ok: false, refusal: { refused: 'next.leverage_unread' } });
