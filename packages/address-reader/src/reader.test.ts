@@ -353,14 +353,45 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   ]);
   expect(new Set(allowance.room.mock.calls.map(([, turn]) => turn))).toEqual(new Set(['replay']));
 
+  // Ascending by-time fills sharing the same millisecond keep their exact `before` chain (never reversed), including across TWAP slices.
   const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+  exchange.answers.userFillsByTime = [
+    { ...usual, side: 'A', sz: '4.0', startPosition: '10.0', dir: 'Close Long', fee: '0.01', feeToken: 'USDC', tid: 101, oid: 101, time: 10_000 },
+    { ...usual, side: 'A', sz: '3.0', startPosition: '6.0', dir: 'Close Long', fee: '0.01', feeToken: 'USDC', tid: 102, oid: 102, time: 10_000 },
+  ];
+  exchange.answers.userTwapSliceFillsByTime = [
+    {
+      twapId: 1,
+      fill: {
+        ...usual,
+        side: 'A',
+        sz: '3.0',
+        startPosition: '3.0',
+        dir: 'Close Long',
+        fee: '0.01',
+        feeToken: 'USDC',
+        tid: 103,
+        oid: 103,
+        time: 10_000,
+      },
+    },
+  ];
+  const sameMs = await reader.fillsByTime(ADDRESS, { fromMs: 1_000 }, { turn: 'replay' });
+  expect(sameMs.truncated).toBe(false);
+  expect(sameMs.lines.map((f) => [f.id, formatAmount(f.before), formatAmount(f.size)])).toEqual([
+    ['101', '10', '4'],
+    ['102', '6', '3'],
+    ['103', '3', '3'],
+  ]);
+
+  // Truncation triggers when an ascending by-time list hits the 2,000-row cap.
   exchange.answers.userFillsByTime = Array.from({ length: 2_000 }, (_, i) => ({
     ...usual,
     fee: '0.01',
     feeToken: 'USDC',
     tid: i,
     oid: i,
-    time: 10_000 - i,
+    time: 1_000 + i,
   }));
   exchange.answers.userTwapSliceFillsByTime = [];
   const win = await reader.fillsByTime(ADDRESS, { fromMs: 1_000, untilMs: 20_000 }, { turn: 'replay' });

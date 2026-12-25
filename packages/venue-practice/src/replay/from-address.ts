@@ -33,10 +33,10 @@ const CANDLE_REACH_MS = 4_800 * MINUTE_MS;
 const MIN_LOSS_USDC = parseAmount('1');
 /** Bound upstream requests per candidate window, never drop an open position to fit the cap. */
 const MAX_MARKETS = 24;
-/** Maximum span (in minutes) of a targeted 1-minute candidate search window around a portfolio drop. */
-const MAX_CANDIDATE_SPAN_MS = 90 * MINUTE_MS;
+/** Maximum span of a single targeted 1-minute candidate search window around a portfolio drop (covers all perpDay and perpWeek steps whole). */
+const MAX_CANDIDATE_SPAN_MS = 4 * HOUR_MS;
 const PAD_MS = 10 * MINUTE_MS;
-const MAX_CANDIDATES = 4;
+const MAX_CANDIDATES = 6;
 const COARSE_BAR_MS = 15 * MINUTE_MS;
 const PERP_COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
 
@@ -52,6 +52,7 @@ export interface SearchInterval {
   readonly untilMs: number;
   readonly estDrop: Amount;
   readonly reason: string;
+  readonly unsearchedMiddle?: { readonly fromMs: number; readonly untilMs: number };
 }
 
 const floorMinute = (ms: number): number => Math.floor(ms / MINUTE_MS) * MINUTE_MS;
@@ -83,7 +84,12 @@ export function rankPortfolioDrops(record: RealRecord, fromMs: number, maxEndMs:
       : record.points.filter((p) => p.atMs <= maxEndMs && p.atMs >= fromMs - 2 * HOUR_MS);
   if (series.length < 2) return [];
 
-  const raw: { fromMs: number; untilMs: number; estDrop: Amount }[] = [];
+  const raw: {
+    fromMs: number;
+    untilMs: number;
+    estDrop: Amount;
+    unsearchedMiddle?: { readonly fromMs: number; readonly untilMs: number };
+  }[] = [];
   for (let i = 0; i < series.length - 1; i += 1) {
     const a = series[i];
     if (!a) continue;
@@ -98,12 +104,14 @@ export function rankPortfolioDrops(record: RealRecord, fromMs: number, maxEndMs:
       const clampedStart = Math.max(fromMs, floorMinute(a.atMs) - PAD_MS);
       const paddedEnd = Math.min(maxEndMs, ceilMinute(b.atMs) + PAD_MS);
       const boundedEnd = Math.min(paddedEnd, clampedStart + MAX_CANDIDATE_SPAN_MS);
+      const tailStart = Math.max(fromMs, paddedEnd - MAX_CANDIDATE_SPAN_MS);
+      const unsearchedMiddle =
+        paddedEnd - clampedStart > 2 * MAX_CANDIDATE_SPAN_MS ? { fromMs: boundedEnd, untilMs: tailStart } : undefined;
       if (boundedEnd - clampedStart >= TEN_MINUTES_MS) {
-        raw.push({ fromMs: clampedStart, untilMs: boundedEnd, estDrop: delta });
+        raw.push({ fromMs: clampedStart, untilMs: boundedEnd, estDrop: delta, ...(unsearchedMiddle ? { unsearchedMiddle } : {}) });
       }
-      // If a coarse portfolio step (>90m, e.g. perpWeek) had a big drop, also include the tail of that step.
+      // If a coarse portfolio step (>4h) had a big drop, also include the tail of that step.
       if (paddedEnd - clampedStart > MAX_CANDIDATE_SPAN_MS) {
-        const tailStart = Math.max(fromMs, paddedEnd - MAX_CANDIDATE_SPAN_MS);
         if (paddedEnd - tailStart >= TEN_MINUTES_MS) {
           raw.push({ fromMs: tailStart, untilMs: paddedEnd, estDrop: delta });
         }
@@ -537,11 +545,8 @@ export async function buildScenarioFromAddress(args: {
     report('Reading trades around the drop…');
     try {
       if (reads.fillsByTime) {
-        const res = await reads.fillsByTime(
-          address,
-          { fromMs: wantFromMs, untilMs: maxEndMs },
-          { turn: 'replay', ...(signal ? { signal } : {}) },
-        );
+        // Read fills with no upper bound so any trade between `maxEndMs` and the live `currentPositions` snapshot is present.
+        const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn: 'replay', ...(signal ? { signal } : {}) });
         if (signal?.aborted) return CANCELLED;
         if (!res.truncated) {
           fillState.lines = keepPerpFills(res.lines);
@@ -599,16 +604,12 @@ export async function buildScenarioFromAddress(args: {
 
   const firstCand = candidates[0];
   if (firstCand) {
-    // Load fills covering the top drop first.
-    const fillErr = await loadFillsCovering(firstCand.fromMs);
+    // Load fills covering the earliest portfolio drop (or the full verified tail if truncated).
+    const earliestDropFrom = candidates.reduce((m, c) => Math.min(m, c.fromMs), firstCand.fromMs);
+    const fillErr = await loadFillsCovering(earliestDropFrom);
     if (fillErr) return fillErr;
+    const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (fillState.truncatedSince !== null) {
-      const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince) / MINUTE_MS) * MINUTE_MS;
-      if (firstCand.fromMs < verifiedFrom) {
-        skippedNotes.push(
-          `more than 2,000 trades occurred after the drop near ${formatUtcMoment(firstCand.fromMs)}, so earlier positions cannot be verified completely`,
-        );
-      }
       if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
         const spanMins = Math.max(1, Math.round((maxEndMs - fillState.truncatedSince) / MINUTE_MS));
         return unavailable(
@@ -617,14 +618,19 @@ export async function buildScenarioFromAddress(args: {
       }
       // Add verified-horizon candidates so we still offer the best certain window!
       const recentDrops = rankPortfolioDrops(record, verifiedFrom, maxEndMs);
-      const recentFills = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
-      for (const c of [...recentDrops, ...recentFills]) {
+      for (const c of recentDrops) {
         if (!candidates.some((k) => k.fromMs === c.fromMs && k.untilMs === c.untilMs)) candidates.push(c);
       }
       const tailFrom = Math.max(verifiedFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
-      if (maxEndMs - tailFrom >= TEN_MINUTES_MS) {
+      if (maxEndMs - tailFrom >= TEN_MINUTES_MS && !candidates.some((k) => k.fromMs <= tailFrom && k.untilMs >= maxEndMs)) {
         candidates.push({ fromMs: tailFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'verified recent history' });
       }
+    }
+    // Always merge sharp realised losing fills so a steep 10-minute drop inside a long step or intraday rebound is compared too.
+    const realisedDrops = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
+    for (const c of realisedDrops) {
+      const covered = candidates.some((k) => k.fromMs <= c.fromMs && k.untilMs >= c.untilMs);
+      if (!covered && candidates.length < MAX_CANDIDATES) candidates.push(c);
     }
   } else {
     // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect recent 24h fills first.
@@ -780,7 +786,17 @@ export async function buildScenarioFromAddress(args: {
     return { ok: true, pricedUntil };
   };
 
-  // Evaluate each candidate window in priority order; pick the steepest window that is 100% complete and verified.
+  // Evaluate EVERY candidate window and compare their true 10-minute losses before choosing the costliest verified winner.
+  interface ScoredCandidate {
+    readonly cand: SearchInterval;
+    readonly effectiveFrom: number;
+    readonly pricedUntil: number;
+    readonly best: CandidateWindow;
+  }
+  const scoredCandidates: ScoredCandidate[] = [];
+  const searchedRanges: { readonly fromMs: number; readonly untilMs: number }[] = [];
+  let totalCompared = 0;
+
   for (const cand of candidates) {
     if (signal?.aborted) return CANCELLED;
 
@@ -790,7 +806,11 @@ export async function buildScenarioFromAddress(args: {
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (cand.fromMs < verifiedFrom) {
       if (cand.untilMs - verifiedFrom < TEN_MINUTES_MS) {
-        skippedNotes.push(`earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`);
+        skippedNotes.push(
+          fillState.truncatedSince !== null
+            ? `more than 2,000 trades occurred after ${formatUtcMoment(cand.fromMs)}, so positions before ${formatUtcMoment(verifiedFrom)} cannot be verified completely`
+            : `earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`,
+        );
         continue;
       }
     }
@@ -837,9 +857,23 @@ export async function buildScenarioFromAddress(args: {
     }
 
     const selection = worstWindow(tapes, effectiveFrom, candleRes.pricedUntil);
+    totalCompared += selection.compared;
+    searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
     if (!selection.best) continue;
+    scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: selection.best });
+  }
 
-    const { startMs, endMs, primaryCoin, held, loss } = selection.best;
+  // Sort all scored candidates strictly by largest verified 10-minute loss first (tie-break: newer window).
+  scoredCandidates.sort((a, b) => (a.best.loss < b.best.loss ? -1 : a.best.loss > b.best.loss ? 1 : b.best.startMs - a.best.startMs));
+
+  const unsearchedMiddles = candidates
+    .flatMap((c) => (c.unsearchedMiddle ? [c.unsearchedMiddle] : []))
+    .filter((mid) => !searchedRanges.some((r) => r.fromMs <= mid.fromMs && r.untilMs >= mid.untilMs));
+
+  for (const winner of scoredCandidates) {
+    if (signal?.aborted) return CANCELLED;
+    const { cand, effectiveFrom, pricedUntil, best } = winner;
+    const { startMs, endMs, primaryCoin, held, loss } = best;
     const snapshot = record.points.filter((pt) => pt.atMs <= startMs).sort((a, b) => b.atMs - a.atMs)[0];
     if (!snapshot || snapshot.worth <= ZERO) {
       skippedNotes.push(`starting equity before ${formatUtcMoment(startMs)} is unavailable`);
@@ -971,16 +1005,22 @@ export async function buildScenarioFromAddress(args: {
     ];
     if (skippedNotes.length > 0) {
       gaps.push(
-        `An earlier window could not be verified completely (${skippedNotes.join('; ')}). Showing the costliest ten minutes with complete, verified prices and positions.`,
+        `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing the costliest ten minutes with complete, verified prices and positions.`,
       );
     }
+    if (unsearchedMiddles.length > 0) {
+      const spans = unsearchedMiddles.map((m) => `${formatUtcMoment(m.fromMs)} to ${formatUtcMoment(m.untilMs)}`).join('; ');
+      gaps.push(`A coarse portfolio step exceeded eight hours; minute-by-minute prices inside its middle (${spans}) were not scanned.`);
+    }
+    const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
+    const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
     gaps.push(
-      `Compared ${selection.compared} complete ten-minute windows with an open position from ${formatUtcMoment(effectiveFrom)} to ${formatUtcMoment(candleRes.pricedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
+      `Compared ${totalCompared} complete ten-minute windows across candidate drops between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
       `Starting equity uses the preceding portfolio point at ${formatUtcMoment(snapshot.atMs)}. Free cash, leverage, liquidation and margin are modeled. The replay uses current settings where available.`,
       'Unfilled orders, other collateral and transfers are excluded. Simulated fills assume unlimited depth at the bid or ask. Candle extremes are ordered low then high for up minutes and high then low for down minutes.',
     );
-    if (candleRes.pricedUntil < cand.untilMs) {
-      gaps.push(`New prices are still arriving. All markets use complete minutes through ${formatUtcMoment(candleRes.pricedUntil)}.`);
+    if (pricedUntil < cand.untilMs) {
+      gaps.push(`New prices are still arriving. All markets use complete minutes through ${formatUtcMoment(pricedUntil)}.`);
     }
     if (anyEntryEstimated) {
       gaps.push('Some entries and open profits are estimated from reported profit and fill prices. Later additions are backed out.');
@@ -1031,7 +1071,7 @@ export async function buildScenarioFromAddress(args: {
         initialOrders: [],
         volume14d,
         actualEvents,
-        selectionNote: `This was the largest ten-minute drop across ${selection.compared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
+        selectionNote: `This was the largest ten-minute drop across ${totalCompared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
         traderChangeBeforeFunding: loss,
         gaps,
       },

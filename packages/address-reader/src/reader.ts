@@ -72,6 +72,74 @@ const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move ==
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const fillDelta = (fill: RealFill): Amount => (fill.side === 'buy' ? fill.size : -fill.size);
+
+function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
+  const isChained = (list: readonly RealFill[]): boolean => {
+    for (let j = 1; j < list.length; j += 1) {
+      const prev = list[j - 1];
+      const cur = list[j];
+      if (!prev || !cur || prev.before + fillDelta(prev) !== cur.before) return false;
+    }
+    return true;
+  };
+  if (isChained(items)) return items;
+  const used = new Array<boolean>(items.length).fill(false);
+  const out: RealFill[] = [];
+  const search = (expectedBefore: Amount | null): boolean => {
+    if (out.length === items.length) return true;
+    for (let k = 0; k < items.length; k += 1) {
+      if (used[k]) continue;
+      const item = items[k];
+      if (!item) continue;
+      if (expectedBefore !== null && item.before !== expectedBefore) continue;
+      used[k] = true;
+      out.push(item);
+      if (search(item.before + fillDelta(item))) return true;
+      out.pop();
+      used[k] = false;
+    }
+    return false;
+  };
+  return search(null) ? out : null;
+}
+
+/** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
+function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
+  const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
+  for (let i = 0; i < sorted.length; ) {
+    const ms = sorted[i]?.atMs;
+    let end = i + 1;
+    while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
+    if (end - i >= 2) {
+      const byCoin = new Map<string, number[]>();
+      for (let k = i; k < end; k += 1) {
+        const coin = sorted[k]?.coin;
+        if (coin === undefined) continue;
+        const list = byCoin.get(coin);
+        if (list) list.push(k);
+        else byCoin.set(coin, [k]);
+      }
+      for (const indices of byCoin.values()) {
+        if (indices.length < 2 || indices.length > 16) continue;
+        const items = indices.flatMap((idx) => {
+          const item = sorted[idx];
+          return item ? [item] : [];
+        });
+        const chained = chainSameCoin(items);
+        if (!chained) continue;
+        for (let j = 0; j < indices.length; j += 1) {
+          const slot = indices[j];
+          const fill = chained[j];
+          if (slot !== undefined && fill) sorted[slot] = fill;
+        }
+      }
+    }
+    i = end;
+  }
+  return sorted;
+}
+
 type Part = (typeof PARTS)[number];
 type Round = Partial<Record<Part, Json>>;
 const isWhole = (round: Round): round is Required<Round> => PARTS.every((part) => round[part] !== undefined);
@@ -264,7 +332,7 @@ export class AddressReader {
     );
     const fromMs = Math.max(...told.map((list) => list.fromMs));
     const lines = told.flatMap((list) => list.lines).filter(({ atMs }) => atMs >= fromMs);
-    return { fromMs: fromMs || null, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+    return { fromMs: fromMs || null, lines: orderSameMsFills(lines) };
   }
 
   /**
@@ -344,7 +412,7 @@ export class AddressReader {
       (['fillsWindow', 'slicesWindow'] as const).map(async (of) => {
         const lines = await this.parsed(
           this.ask({ of, address, sinceMs: fromMs, ...(untilMs === undefined ? {} : { untilMs }) }, turn, opts),
-          (answer) => read.fillsOf(answer, address),
+          (answer) => read.fillsOf(answer, address, 'oldest-first'),
         );
         return { lines, truncated: lines.length >= LINES_MOST[of] };
       }),
@@ -352,7 +420,7 @@ export class AddressReader {
     const truncated = told.some((list) => list.truncated);
     const seen = new Map<string, RealFill>();
     for (const list of told) for (const f of list.lines) seen.set(`${f.id}:${f.side}`, f);
-    const lines = [...seen.values()].sort((a, b) => a.atMs - b.atMs);
+    const lines = orderSameMsFills([...seen.values()]);
     return { fromMs, lines, truncated };
   }
 

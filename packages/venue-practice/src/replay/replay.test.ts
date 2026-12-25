@@ -893,6 +893,190 @@ describe('ten-minute twin-future replay', () => {
     if (!nonUsdc.ok) expect(nonUsdc.words).toContain('settles outside USDC');
   });
 
+  // Catches: returning early on a small dip from an older coarse step instead of comparing all candidates, or cutting fills off at maxEndMs so a trade opened inside the current minute is fabricated into earlier windows.
+  it('compares all candidates to pick the true costliest ten minutes, discloses >8h unsearched middles, and reads fills past maxEndMs', async () => {
+    const [selloff] = buildRecordedScenarios();
+    if (!selloff) throw new Error('expected starter scenario');
+    const bigStartMs = selloff.startMs;
+    const coarseStartMs = bigStartMs - 14 * 3_600_000;
+    const coarseEndMs = coarseStartMs + 10 * 3_600_000;
+    // Halfway through the current minute so `nowMs > floorMinute(nowMs)`.
+    const nowMs = bigStartMs + 2 * 3_600_000 + 40_000;
+    const maxEndMs = Math.floor(nowMs / 60_000) * 60_000;
+
+    const btcLead = selloff.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const btcTen = selloff.revealedCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const bigBtc = [...btcLead, ...btcTen].map((c) => ({
+      openMs: c.openMs,
+      open: formatAmount(c.openPrice),
+      high: formatAmount(c.highPrice),
+      low: formatAmount(c.lowPrice),
+      close: formatAmount(c.closePrice),
+      volume: formatAmount(c.baseVolume),
+    }));
+    // Small -$15 dip inside the opening slice of the older 10-hour coarse step (only -$15 vs -$810 later).
+    const smallDipBtc = Array.from({ length: 240 }, (_, i) => {
+      const openMs = coarseStartMs - 60 * 60_000 + i * 60_000;
+      const inDip = openMs >= coarseStartMs + 10 * 60_000 && openMs < coarseStartMs + 20 * 60_000;
+      const px = inDip ? '49990' : '50000';
+      return { openMs, open: inDip && openMs === coarseStartMs + 10 * 60_000 ? '50000' : px, high: '50000', low: px, close: px, volume: '1' };
+    });
+    const allBtc = [...smallDipBtc, ...bigBtc];
+
+    const record: RealRecord = {
+      now: { worth: a('50000'), futures: a('-1800') },
+      points: [
+        { atMs: coarseStartMs - 60_000, worth: a('52000'), made: ZERO },
+        { atMs: coarseEndMs, worth: a('51000'), made: a('-1000') },
+        { atMs: bigStartMs - 60_000, worth: a('51000'), made: a('-1000') },
+        { atMs: bigStartMs + 15 * 60_000, worth: a('50190'), made: a('-1810') },
+      ],
+      futures: [
+        // Older 10-hour coarse step ranks first by step delta (-$1,000), but only has a -$15 dip in its opening 4h.
+        { atMs: coarseStartMs, made: ZERO },
+        { atMs: coarseEndMs, made: a('-1000') },
+        // Newer step ranks second by step delta (-$810), and holds the true -$810 ten-minute loss.
+        { atMs: bigStartMs, made: a('-1000') },
+        { atMs: bigStartMs + 15 * 60_000, made: a('-1810') },
+      ],
+    };
+
+    const fills: RealFill[] = [
+      {
+        id: 'old-open',
+        orderId: 'oo1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('50000'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('1'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs - 5 * 60_000,
+      },
+      {
+        id: 'old-close',
+        orderId: 'oo2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('49990'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-15'),
+        taker: true,
+        fee: a('1'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs + 25 * 60_000,
+      },
+      {
+        id: 'big-open',
+        orderId: 'bo1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49260'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('33.25'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: bigStartMs - 5 * 60_000,
+      },
+      {
+        id: 'big-close',
+        orderId: 'bo2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('48720'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-810'),
+        taker: true,
+        fee: a('32.88'),
+        feeCoin: 'USDC',
+        liquidates: true,
+        atMs: bigStartMs + 8 * 60_000,
+      },
+      // Opened 20 seconds AFTER `maxEndMs` (between last complete minute and live positions snapshot).
+      {
+        id: 'late-eth-open',
+        orderId: 'eo1',
+        coin: 'ETH',
+        side: 'buy',
+        price: a('3000'),
+        size: a('10'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('5'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: maxEndMs + 20_000,
+      },
+    ];
+
+    const fillsByTime = vi.fn(async (_addr: string, span: { fromMs: number; untilMs?: number }) => ({
+      fromMs: span.fromMs,
+      lines: fills.filter((f) => f.atMs >= span.fromMs && (span.untilMs === undefined || f.atMs <= span.untilMs)),
+      truncated: false,
+    }));
+    const candleCoins: string[] = [];
+
+    const res = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'compare-all',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        account: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        positions: vi.fn(async () => [
+          {
+            list: '',
+            token: 0,
+            worth: a('50000'),
+            // Live snapshot includes the 10 ETH opened 20s after `maxEndMs`!
+            positions: [{ coin: 'ETH', size: a('10'), value: a('30000'), profit: ZERO, margin: a('3000'), isolated: false, leverage: 10 }],
+          },
+        ]),
+        fillsByTime,
+        fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        record: vi.fn(async () => record),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles: vi.fn(async (q) => {
+          candleCoins.push(q.coin);
+          return allBtc.filter((b) => b.openMs >= q.startMs && b.openMs <= q.endMs);
+        }),
+        candlesSoFar: vi.fn(async () => ({ rows: allBtc, wholeToMs: maxEndMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    // 1. `fillsByTime` must NOT pass `untilMs` so fills after `maxEndMs` prevent fabricating ETH into earlier windows.
+    expect(fillsByTime.mock.calls.every(([, span]) => span.untilMs === undefined)).toBe(true);
+    expect(candleCoins.every((c) => c === 'BTC')).toBe(true);
+    expect(res.scenario.initialPositions.map((p) => p.symbol)).toEqual(['BTC-PERP']);
+    // 2. All candidates were compared and the -$810 window beat the older -$15 dip.
+    expect(res.scenario.startMs).toBe(bigStartMs);
+    // 3. The 10-hour coarse step's unsearched middle (>8h) is disclosed honestly in `gaps`.
+    expect(res.scenario.gaps.join(' ')).toContain('exceeded eight hours');
+  });
+
   // Catches: synthetic replay book depth capping large low-price closes (e.g. 1.26M DOGE) and leaving positions open after close_all.
   it('closes a 1,268,195-unit low-price position 100% flat on close_all', async () => {
     const startMs = Date.parse('2026-12-24T18:15:00.000Z');

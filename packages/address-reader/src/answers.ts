@@ -234,33 +234,36 @@ function totalOf(data: Json): RealTotal {
   return { worth: last('day', 'accountValueHistory'), futures: last('perpAllTime', 'pnlHistory') };
 }
 
-/** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
-/** `address`: whose they are. The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
-export const fillsOf = (data: Json, address: string): RealFill[] =>
-  arr(data, 'the fills')
-    .map((raw) => {
-      const line = obj(raw, 'a fill');
-      const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
-      const opens = str(fill.dir, 'what a fill did').startsWith('Open');
-      const forced = fill.liquidation == null ? null : obj(fill.liquidation, 'a fill’s liquidation').liquidatedUser;
-      return {
-        id: String(int(fill.tid, 'a fill’s number')),
-        orderId: String(int(fill.oid, 'the number of a fill’s order')),
-        coin: str(fill.coin, 'a fill’s market'),
-        side: sideOf(fill.side),
-        price: amountOf(fill.px, 'a fill’s price'),
-        size: amountOf(fill.sz, 'a fill’s size'),
-        before: amountOf(fill.startPosition, 'what was held before a fill'),
-        made: opens ? null : amountOf(fill.closedPnl, 'what a fill made'),
-        taker: fill.crossed === true,
-        fee: amountOf(fill.fee, 'a fill’s fee'),
-        feeCoin: str(fill.feeToken, 'what a fee was paid in'),
-        liquidates:
-          fill.liquidation != null && (forced === undefined || str(forced, 'who was liquidated').toLowerCase() === address.toLowerCase()),
-        atMs: int(fill.time, 'a fill’s time'),
-      };
-    })
-    .reverse();
+/**
+ * Fills returned oldest-first. `userFills` / `userTwapSliceFills` arrive newest-first and are reversed;
+ * `userFillsByTime` / `userTwapSliceFillsByTime` already arrive oldest-first and keep their upstream order.
+ * `address`: whose they are. The other side of somebody's liquidation carries the same mark, with the name of who was liquidated.
+ */
+export const fillsOf = (data: Json, address: string, order: 'newest-first' | 'oldest-first' = 'newest-first'): RealFill[] => {
+  const rows = arr(data, 'the fills').map((raw) => {
+    const line = obj(raw, 'a fill');
+    const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
+    const opens = str(fill.dir, 'what a fill did').startsWith('Open');
+    const forced = fill.liquidation == null ? null : obj(fill.liquidation, 'a fill’s liquidation').liquidatedUser;
+    return {
+      id: String(int(fill.tid, 'a fill’s number')),
+      orderId: String(int(fill.oid, 'the number of a fill’s order')),
+      coin: str(fill.coin, 'a fill’s market'),
+      side: sideOf(fill.side),
+      price: amountOf(fill.px, 'a fill’s price'),
+      size: amountOf(fill.sz, 'a fill’s size'),
+      before: amountOf(fill.startPosition, 'what was held before a fill'),
+      made: opens ? null : amountOf(fill.closedPnl, 'what a fill made'),
+      taker: fill.crossed === true,
+      fee: amountOf(fill.fee, 'a fill’s fee'),
+      feeCoin: str(fill.feeToken, 'what a fee was paid in'),
+      liquidates:
+        fill.liquidation != null && (forced === undefined || str(forced, 'who was liquidated').toLowerCase() === address.toLowerCase()),
+      atMs: int(fill.time, 'a fill’s time'),
+    };
+  });
+  return order === 'newest-first' ? rows.reverse() : rows;
+};
 
 export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
