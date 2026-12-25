@@ -6,7 +6,7 @@ import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
 import { setAccountStreamLive } from './account-moves';
-import { liveMarks } from './live-updates';
+import { liveBook, liveMarks } from './live-updates';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { venueRead } from './venue-reads';
 import {
@@ -1434,6 +1434,160 @@ describe('visibility pause and adaptive account polling', () => {
       c.drop();
       globalThis.requestAnimationFrame = origRaf;
       globalThis.cancelAnimationFrame = origCancel;
+    }
+  });
+
+  // Catches: first Desk visit waiting 380ms for a heavy HTTP /venue/book batch while the live WS book arrived in 3ms, or seeding from a stale post-sleep frame.
+  it('seeds a live book immediately from an open WS snapshot, skips redundant HTTP, falls back on down(), and refuses stale frames', async () => {
+    vi.setSystemTime(Date.parse('2026-12-25T12:00:00.000Z'));
+    let open = true;
+    const watchers = new Map<string, Set<LiveWatcher>>();
+    const prevMarket = setLiveMarketForTests({
+      isOpen: () => open,
+      watch(channel: LiveChannel, watcher: LiveWatcher) {
+        const key = `${channel.ch}:${'market' in channel ? channel.market : '*'}`;
+        let set = watchers.get(key);
+        if (!set) watchers.set(key, (set = new Set()));
+        set.add(watcher);
+        return () => void set?.delete(watcher);
+      },
+    });
+    try {
+      const httpBook = vi.fn(async () => ({
+        ok: true as const,
+        data: {
+          venueId: 'practice',
+          asOf: new Date(Date.now()).toISOString(),
+          test: true,
+          value: { symbol: 'BTC-PERP', bids: [{ price: '59000', amount: '1' }], asks: [{ price: '61000', amount: '1' }] },
+        },
+      }));
+      const read = venueRead('venue-book:SEED-BTC', httpBook, VENUE_POLL_MS, liveBook('BTC-PERP', 20), VENUE_POLL_MS, true);
+      const stop = read.subscribe(() => undefined);
+      // Open WS gets a brief head start before redundant HTTP fires.
+      expect(httpBook).toHaveBeenCalledTimes(0);
+
+      // A stale frame (>= 15s old) is refused and never seeds as live.
+      const wsSet = watchers.get('book:BTC-PERP')!;
+      for (const w of wsSet) {
+        w.update({ ch: 'book', bids: [['50000', '1']], asks: [['50001', '1']], at: Date.now() - 60_000 });
+      }
+      expect(read.getSnapshot().data).toBeNull();
+
+      // Fresh WS snapshot seeds immediately (0ms, no 100ms pacedPaint delay) and parks HTTP.
+      for (const w of wsSet) {
+        w.update({ ch: 'book', bids: [['60000', '2']], asks: [['60001', '3']], at: Date.now() });
+      }
+      expect(read.getSnapshot().data?.value.bids[0]).toEqual({ price: '60000', amount: '2' });
+      expect(read.getSnapshot().live).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(httpBook).toHaveBeenCalledTimes(0);
+      stop();
+
+      // When WS fails with down() before delivering, HTTP fallback runs immediately without waiting 150ms.
+      const httpFallback = vi.fn(async () => ({
+        ok: true as const,
+        data: {
+          venueId: 'practice',
+          asOf: new Date(Date.now()).toISOString(),
+          test: true,
+          value: { symbol: 'ETH-PERP', bids: [{ price: '3000', amount: '1' }], asks: [{ price: '3001', amount: '1' }] },
+        },
+      }));
+      const eth = venueRead('venue-book:SEED-ETH', httpFallback, VENUE_POLL_MS, liveBook('ETH-PERP', 20), VENUE_POLL_MS, true);
+      const stopEth = eth.subscribe(() => undefined);
+      expect(httpFallback).toHaveBeenCalledTimes(0);
+      for (const w of watchers.get('book:ETH-PERP')!) w.down();
+      await Promise.resolve();
+      expect(httpFallback).toHaveBeenCalledTimes(1);
+      expect(eth.getSnapshot().data?.value.bids[0]).toEqual({ price: '3000', amount: '1' });
+      stopEth();
+
+      // When WS is closed at attach time, HTTP runs immediately and is not allowed to regress a newer WS snapshot.
+      open = false;
+      let resolveHttp!: (v: unknown) => void;
+      const slowHttp = vi.fn(
+        () =>
+          new Promise<ApiResult<import('../venue-api').VenueBookRead>>((resolve) => {
+            resolveHttp = resolve as (v: unknown) => void;
+          }),
+      );
+      const sol = venueRead('venue-book:SEED-SOL', slowHttp, VENUE_POLL_MS, liveBook('SOL-PERP', 20), VENUE_POLL_MS, true);
+      const stopSol = sol.subscribe(() => undefined);
+      expect(slowHttp).toHaveBeenCalledTimes(1);
+      const olderIso = new Date(Date.now() - 500).toISOString();
+      for (const w of watchers.get('book:SOL-PERP')!) {
+        w.update({ ch: 'book', bids: [['155', '4']], asks: [['156', '4']], at: Date.now() });
+      }
+      expect(sol.getSnapshot().data?.value.bids[0]).toEqual({ price: '155', amount: '4' });
+      resolveHttp({
+        ok: true,
+        data: {
+          venueId: 'practice',
+          asOf: olderIso,
+          test: true,
+          value: { symbol: 'SOL-PERP', bids: [{ price: '140', amount: '1' }], asks: [{ price: '141', amount: '1' }] },
+        },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(sol.getSnapshot().data?.value.bids[0]).toEqual({ price: '155', amount: '4' });
+      stopSol();
+
+      // If WS stays open but sends nothing within WS_SEED_WAIT_MS (150ms), HTTP fallback fires automatically.
+      open = true;
+      const silentHttp = vi.fn(async () => ({
+        ok: true as const,
+        data: {
+          venueId: 'practice',
+          asOf: new Date(Date.now()).toISOString(),
+          test: true,
+          value: { symbol: 'AVAX-PERP', bids: [{ price: '35', amount: '10' }], asks: [{ price: '36', amount: '10' }] },
+        },
+      }));
+      const avax = venueRead('venue-book:SEED-AVAX', silentHttp, VENUE_POLL_MS, liveBook('AVAX-PERP', 20), VENUE_POLL_MS, true);
+      const stopAvax = avax.subscribe(() => undefined);
+      expect(silentHttp).toHaveBeenCalledTimes(0);
+      await vi.advanceTimersByTimeAsync(160);
+      expect(silentHttp).toHaveBeenCalledTimes(1);
+      expect(avax.getSnapshot().data?.value.bids[0]).toEqual({ price: '35', amount: '10' });
+      stopAvax();
+
+      // A synchronous cached replay from watch() seeds immediately, parks without HTTP, and ages from update.at (not Date.now()).
+      const replayAt = Date.now() - 10_000;
+      const prevSync = setLiveMarketForTests({
+        isOpen: () => true,
+        watch: (_ch, watcher) => {
+          watcher.update({ ch: 'book', bids: [['42', '5']], asks: [['43', '5']], at: replayAt });
+          return () => undefined;
+        },
+      });
+      try {
+        const linkHttp = vi.fn(async () => ({
+          ok: true as const,
+          data: {
+            venueId: 'practice',
+            asOf: new Date(Date.now()).toISOString(),
+            test: true,
+            value: { symbol: 'LINK-PERP', bids: [{ price: '44', amount: '5' }], asks: [{ price: '45', amount: '5' }] },
+          },
+        }));
+        const link = venueRead('venue-book:SEED-LINK', linkHttp, VENUE_POLL_MS, liveBook('LINK-PERP', 20), VENUE_POLL_MS, true);
+        const stopLink = link.subscribe(() => undefined);
+        expect(link.getSnapshot().data?.value.bids[0]).toEqual({ price: '42', amount: '5' });
+        expect(linkHttp).toHaveBeenCalledTimes(0);
+        // Replayed frame was 10s old, so QUIET_LIVE_MS (15s) expires after 5s — not a fresh 15s!
+        await vi.advanceTimersByTimeAsync(4_500);
+        expect(linkHttp).toHaveBeenCalledTimes(0);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(linkHttp).toHaveBeenCalledTimes(1);
+        stopLink();
+      } finally {
+        setLiveMarketForTests(prevSync);
+      }
+    } finally {
+      setLiveMarketForTests(prevMarket);
+      forgetLastAnswers();
     }
   });
 });

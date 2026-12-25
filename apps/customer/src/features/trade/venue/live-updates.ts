@@ -22,6 +22,19 @@ const level = ([price, amount]: readonly [string, string]) => ({ price, amount }
 export function liveBook(symbol: string, depth: number): LiveRead<VenueBookRead> {
   return {
     channel: { ch: 'book', market: symbol },
+    seed: (update) =>
+      update.ch === 'book' && (update.bids.length > 0 || update.asks.length > 0)
+        ? {
+            venueId: '',
+            asOf: new Date(update.at).toISOString(),
+            test: false,
+            value: {
+              symbol,
+              bids: update.bids.slice(0, depth).map(level),
+              asks: update.asks.slice(0, depth).map(level),
+            },
+          }
+        : undefined,
     apply: (read, update) =>
       update.ch === 'book'
         ? {

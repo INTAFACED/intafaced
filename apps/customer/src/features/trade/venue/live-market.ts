@@ -60,6 +60,7 @@ export interface LiveWatcher {
 
 export interface LiveMarket {
   watch(channel: LiveChannel, watcher: LiveWatcher): () => void;
+  readonly isOpen?: () => boolean;
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;
@@ -338,6 +339,7 @@ export function createLiveMarket(
   };
 
   return {
+    isOpen: () => send !== null,
     watch(channel, watcher) {
       clearTimeout(linger);
       const key = keyOf(channel);
@@ -358,7 +360,8 @@ export function createLiveMarket(
         }
       }
       sub.watchers.add(watcher);
-      if (sub.last) watcher.update(sub.last);
+      // Never replay a cached frame from a dead or quiet/sleeping socket as if it were fresh.
+      if (sub.last && send !== null && now() - sub.last.at < SILENT_MS) watcher.update(sub.last);
       if (stop === null) start();
       const own = sub;
       return () => {
