@@ -63,28 +63,43 @@ function buildPlantedSecrets() {
       exp: 1_798_173_600,
     }),
   ).toString('base64url');
-  const jwt = `${jwtHeader}.${jwtPayload}.dummy_signature_9876543210`;
-  const signerTicket = 'stkt_dummy_beta_rewind_9a8b7c6d5e4f3a2b1c0d';
-  const hexKey0x = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
-  const hexKeyBare = randomBytes(32).toString('hex');
+  const randHex = (bytes) => randomBytes(bytes).toString('hex');
+  const randBase32 = (len) => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bytes = randomBytes(len);
+    let out = '';
+    for (let i = 0; i < len; i += 1) out += alphabet[bytes[i] & 31];
+    return out;
+  };
+  const randConsonantWord = () => {
+    const letters = 'bcdfghjklmnpqrstvwxz';
+    const bytes = randomBytes(6);
+    let out = '';
+    for (let i = 0; i < 6; i += 1) out += letters[bytes[i] % letters.length];
+    return out;
+  };
+  const jwt = `${jwtHeader}.${jwtPayload}.${randomBytes(24).toString('base64url')}`;
+  const signerTicket = `stkt_${randHex(12)}`;
+  const hexKey0x = `0x${randHex(32)}`;
+  const hexKeyBare = randHex(32);
   const pemKey = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-  const ifcApiKey = 'ifc_dummy_beta_rewind_9f8e7d6c5b4a3210';
-  const refreshCookieVal = 'rt_dummy_cookie_778899aabbcc';
-  const cfAuthVal = 'cf_dummy_cookie_55667788';
-  const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.dummy_cfassert_1234`;
+  const ifcApiKey = `ifc_${randHex(12)}`;
+  const refreshCookieVal = `rt_${randHex(12)}`;
+  const cfAuthVal = `cf_${randHex(12)}`;
+  const cfAssertVal = `${jwtHeader}.${Buffer.from(JSON.stringify({ email: realEmail })).toString('base64url')}.${randomBytes(16).toString('base64url')}`;
   const bearerVal = `Bearer ${jwt}`;
-  const mailedCode = '847291';
-  const userPwd = 'ExampleBetaPass99!';
-  const tourPwd = 'ExampleTourPass77!';
-  const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=DUMMYEXAMPLEKEY23&issuer=Intafaced`;
-  const recoveryCode = 'A1B2C-D3E4F';
-  const recoveryPhrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
-  const mailLinkToken = 'mltok_dummy_abcdef123456';
-  const mailLinkAccess = 'mlacc_dummy_998877665544';
+  const mailedCode = String(100_000 + (randomBytes(3).readUIntBE(0, 3) % 900_000));
+  const userPwd = `U${randHex(6)}!9a`;
+  const tourPwd = `T${randHex(6)}!7z`;
+  const totpUri = `otpauth://totp/Intafaced:${realEmail}?secret=${randBase32(16)}&issuer=Intafaced`;
+  const recoveryCode = `A${randBase32(3)}1-B${randBase32(3)}2`;
+  const recoveryPhrase = Array.from({ length: 12 }, randConsonantWord).join(' ');
+  const mailLinkToken = `mltok_${randHex(10)}`;
+  const mailLinkAccess = `mlacc_${randHex(10)}`;
   const keptTradingKeyName = 'intafaced.kept-trading-key:user1';
-  const keptTradingKeyVal = 'kept_dummy_material_887766';
+  const keptTradingKeyVal = `kept_${randHex(10)}`;
   const supportGuestKey = 'support-guest-access';
-  const supportGuestVal = 'sga_dummy_value_445566';
+  const supportGuestVal = `sga_${randHex(10)}`;
 
   return {
     realEmail,
@@ -347,7 +362,7 @@ test('deep scrubber, URL scrubber, storage allowlist, and input masking strip al
   const canaryContext = { viewerEmail: s.realEmail, viewerToken: s.viewerSlug, testAddresses: [s.testEmail] };
 
   // URL allowlist strips origin, #hash, and every sensitive param, keeping only allowlisted params with scrubbed values.
-  const mailLink = `https://beta.intafaced.com/trade?symbol=BTC-PERP&token=${s.mailLinkToken}&code=${s.mailedCode}&email=${s.encodedEmail}&for=${s.realEmail}&redirect=/home&next=/desk&key=${s.ifcApiKey}&secret=xyz&tab=positions#access=${s.mailLinkAccess}`;
+  const mailLink = `https://beta.intafaced.com/trade?symbol=BTC-PERP&token=${s.mailLinkToken}&code=${s.mailedCode}&email=${s.encodedEmail}&for=${s.realEmail}&redirect=/home&next=/desk&key=${s.ifcApiKey}&secret=${s.mailLinkAccess}&tab=positions#access=${s.mailLinkAccess}`;
   const scrubbedUrl = scrubRoute(mailLink, { canaryContext });
   assert.equal(scrubbedUrl, '/trade?symbol=BTC-PERP&tab=positions');
 
