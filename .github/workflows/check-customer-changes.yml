@@ -1,0 +1,33 @@
+name: Check customer changes
+on:
+  push:
+    branches: ['never-again/check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Check the exact parent without the runner file
+        run: |
+          git switch --detach HEAD^
+          git rev-parse HEAD
+          git config user.name ci
+          git config user.email ci@invalid
+          pnpm install --frozen-lockfile
+          pnpm check
+          git diff --exit-code
+      - name: Focused customer tests
+        working-directory: apps/customer
+        run: node_modules/.bin/vitest run src/next/ui/market-navigation.test.tsx src/next/ui/fees-week.test.tsx src/next/ui/phone/rooms.test.tsx src/next/ui/phone/sheet.test.tsx src/next/ui/once.test.tsx src/next/base/command/command.test.ts src/next/ui/glass/way-back-activity.test.tsx src/next/ui/columns/kept.test.ts src/next/base/command/rows.test.ts src/next/ui/replay/replay-mount.test.tsx src/next/places.test.ts
