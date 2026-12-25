@@ -3512,8 +3512,8 @@ export class UserVenueDoor {
     }
     const asked = this.deps.now();
     const over = await this.cannotLand(row.prepared, asked);
-    const stands = await this.actionStands(row.prepared, over);
-    return stands === true || over;
+    if (over) return true;
+    return (await this.actionStands(row.prepared, false)) === true;
   }
 
   private async landBy(
@@ -3905,7 +3905,13 @@ export class UserVenueDoor {
       switch (intent.kind) {
         case 'replace_order':
         case 'place_orders': {
-          const orders = intent.kind === 'replace_order' ? [intent.order] : claimedOrders(intent);
+          const orders =
+            intent.kind === 'replace_order'
+              ? [intent.order]
+              : (() => {
+                  const claimed = claimedOrders(intent);
+                  return claimed.length > 0 ? claimed : intent.orders;
+                })();
           if (orders.length === 0) return null;
           for (const { clientOrderKey } of orders)
             if ((await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value !== null) return true;
@@ -3913,23 +3919,38 @@ export class UserVenueDoor {
         }
         case 'cancel_order': {
           const order = (await venue.orderByClientId(account, venueClientOrderId(venueId, intent.clientOrderKey))).value;
-          return order?.status === 'canceled';
+          if (order === null) return null;
+          return order.status === 'canceled';
         }
         case 'cancel_orders': {
           if (intent.orders.length === 0) return null;
           const orders = await Promise.all(intent.orders.map((o) => venue.orderByClientId(account, o.venueClientOrderId.toLowerCase())));
-          if (orders.every(({ value }) => value?.status === 'canceled')) return true;
-          return over && orders.some(({ value }) => value?.status === 'canceled');
+          const found = orders.map(({ value }) => value).filter((value): value is UserVenueOrder => value !== null);
+          if (found.length !== orders.length) return null;
+          const isResting = (status: UserVenueOrder['status']) => status === 'open' || status === 'partially_filled';
+          if (found.every((o) => o.status === 'canceled')) return true;
+          if (found.some((o) => isResting(o.status))) {
+            return over && found.some((o) => o.status === 'canceled') ? null : false;
+          }
+          return found.some((o) => o.status === 'canceled');
         }
         case 'amend_order': {
           const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
-          return order !== null && compare(order.price, intent.price) === 0 && compare(order.amount, intent.amount) === 0;
+          if (order === null) return null;
+          if (
+            compare(order.price, intent.price) === 0 &&
+            (compare(order.amount, intent.amount) === 0 || compare(order.remaining, intent.amount) === 0)
+          )
+            return true;
+          if (order.filled !== ZERO || (order.status !== 'open' && order.status !== 'partially_filled')) return null;
+          return false;
         }
         case 'move_trigger': {
           const order = (await venue.orderByClientId(account, intent.venueClientOrderId.toLowerCase())).value;
-          return (
-            order?.trigger != null && compare(order.trigger.price, intent.triggerPrice) === 0 && compare(order.price, intent.price) === 0
-          );
+          if (order?.trigger == null) return null;
+          if (compare(order.trigger.price, intent.triggerPrice) === 0 && compare(order.price, intent.price) === 0) return true;
+          if (order.trigger.state !== 'waiting') return null;
+          return false;
         }
         case 'update_isolated_margin': {
           if (!venue.marginChange) return null;
@@ -3943,7 +3964,7 @@ export class UserVenueDoor {
           return null;
       }
     } catch (err) {
-      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      if (err instanceof VenueRefusalError && (err.refusal.code === 'venue_down' || err.refusal.code === 'not_offered')) return null;
       throw err;
     }
   }
@@ -4810,7 +4831,7 @@ export class UserVenueDoor {
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
     const recordedFinal = accepted?.order && VENUE_ORDER_FINAL[accepted.order.status] ? accepted : null;
     if (recordedFinal?.order) {
-      if (open !== undefined) this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
+      this.keepFinished(doneKey, { value: recordedFinal.order, asOf: recordedFinal.asOf });
       return { ...base, state: 'accepted', order: recordedFinal.order, asOf: recordedFinal.asOf };
     }
     const resting = open && sameVenueAccount(p.account, open.account) ? open.byId.get(p.venueClientOrderId.toLowerCase()) : undefined;
@@ -4832,6 +4853,11 @@ export class UserVenueDoor {
       read = await (await this.venue()).orderByClientId(p.account, p.venueClientOrderId);
     } catch (err) {
       if (!(err instanceof VenueRefusalError && err.refusal.code === 'venue_down')) throw err;
+      return accepted
+        ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
+        : { ...base, state: 'unknown', reason: 'venue_down', order: null, asOf: null };
+    }
+    if (open?.generation && read.account !== open.generation) {
       return accepted
         ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
         : { ...base, state: 'unknown', reason: 'venue_down', order: null, asOf: null };
