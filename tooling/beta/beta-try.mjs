@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 import { buildCommand } from '../scripts/build-scope.mjs';
 import { PUBLIC_ORIGIN, TRY_DAYS, readTry } from './beta-front.mjs';
+import { depsHash } from './beta-host.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const LIVE = path.join(os.homedir(), '.intafaced', 'beta');
@@ -58,6 +59,25 @@ function pushedBranch(cwd) {
   return branch;
 }
 
+/** Runs `pnpm install` only when the dependency inputs changed or `node_modules` is missing. */
+export function installIfChanged(dir, { runInstall }) {
+  const lockStamp = path.join(dir, 'node_modules', '.beta-try-lock');
+  const modulesFile = path.join(dir, 'node_modules', '.modules.yaml');
+  const want = depsHash(dir);
+  if (want && fs.existsSync(modulesFile)) {
+    try {
+      if (fs.readFileSync(lockStamp, 'utf8').trim() === want) return false;
+    } catch {}
+  }
+  fs.rmSync(lockStamp, { force: true });
+  runInstall();
+  if (want && fs.existsSync(modulesFile)) {
+    fs.mkdirSync(path.dirname(lockStamp), { recursive: true });
+    fs.writeFileSync(lockStamp, `${want}\n`);
+  }
+  return true;
+}
+
 function build(branch, beta) {
   if (!fs.existsSync(path.join(BUILD, '.git')))
     run('git', ['worktree', 'add', '--force', '--detach', '--quiet', BUILD], { cwd: path.dirname(SELF) });
@@ -79,7 +99,10 @@ function build(branch, beta) {
 
   const stamp = path.join(BUILD, 'node_modules', '.beta-try');
   const packages = git('rev-parse', 'HEAD:packages', 'HEAD:pnpm-lock.yaml');
-  pnpm('install', '--prefer-offline', '--frozen-lockfile', '--ignore-scripts');
+  const installed = installIfChanged(BUILD, {
+    runInstall: () => pnpm('install', '--prefer-offline', '--frozen-lockfile', '--ignore-scripts'),
+  });
+  fs.appendFileSync(LOG, `# pnpm install ${installed ? 'ran' : 'skipped (dependencies unchanged)'}\n`);
   if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== packages) {
     fs.rmSync(stamp, { force: true });
     pnpm('--filter', '@intafaced/customer^...', 'build');
@@ -118,33 +141,36 @@ function publish(branch, sha) {
   return name;
 }
 
-const { values: asked, positionals } = parseArgs({
-  allowPositionals: true,
-  options: { locked: { type: 'boolean' } },
-});
-const [arg = process.cwd()] = positionals;
-if (!asked.locked) {
-  // One build at a time: a second one waits its turn, and the box keeps its breath.
-  fs.mkdirSync(TRIES, { recursive: true, mode: 0o700 });
-  process.exit(
-    spawnSync('flock', ['-w', '900', path.join(TRIES, '.lock'), process.execPath, SELF, arg, '--locked'], { stdio: 'inherit' }).status ?? 1,
-  );
-}
-try {
-  const began = Date.now();
-  fs.writeFileSync(LOG, '');
-  const beta = JSON.parse(fs.readFileSync(path.join(LIVE, 'status.json'), 'utf8')).sha;
-  const branch = path.isAbsolute(arg) ? pushedBranch(arg) : arg;
-  const { sha, notes } = build(branch, beta);
-  const name = publish(branch, sha);
-  const facts = [
-    `${branch} at ${sha.slice(0, 9)}`,
-    `made in ${Math.round((Date.now() - began) / 1000)} s`,
-    `gone in ${TRY_DAYS} days`,
-    ...notes,
-  ];
-  console.log(`${PUBLIC_ORIGIN}/?try=${name}  (${facts.join('; ')})`);
-} catch (err) {
-  console.error(`no preview: ${err.message}  (all of it: ${LOG}; the beta and older previews are untouched)`);
-  process.exitCode = 1;
+if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+  const { values: asked, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { locked: { type: 'boolean' } },
+  });
+  const [arg = process.cwd()] = positionals;
+  if (!asked.locked) {
+    // One build at a time: a second one waits its turn, and the box keeps its breath.
+    fs.mkdirSync(TRIES, { recursive: true, mode: 0o700 });
+    process.exit(
+      spawnSync('flock', ['-w', '900', path.join(TRIES, '.lock'), process.execPath, SELF, arg, '--locked'], { stdio: 'inherit' }).status ??
+        1,
+    );
+  }
+  try {
+    const began = Date.now();
+    fs.writeFileSync(LOG, '');
+    const beta = JSON.parse(fs.readFileSync(path.join(LIVE, 'status.json'), 'utf8')).sha;
+    const branch = path.isAbsolute(arg) ? pushedBranch(arg) : arg;
+    const { sha, notes } = build(branch, beta);
+    const name = publish(branch, sha);
+    const facts = [
+      `${branch} at ${sha.slice(0, 9)}`,
+      `made in ${Math.round((Date.now() - began) / 1000)} s`,
+      `gone in ${TRY_DAYS} days`,
+      ...notes,
+    ];
+    console.log(`${PUBLIC_ORIGIN}/?try=${name}  (${facts.join('; ')})`);
+  } catch (err) {
+    console.error(`no preview: ${err.message}  (all of it: ${LOG}; the beta and older previews are untouched)`);
+    process.exitCode = 1;
+  }
 }

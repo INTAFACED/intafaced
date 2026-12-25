@@ -1389,9 +1389,9 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-const OPEN_TAB_MS = 24 * 3600_000;
+const OPEN_TAB_MS = 60 * 60_000;
 
-/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for a day. */
+/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for an hour. */
 function keepOpenTabsFiles(dist, next) {
   const from = path.join(dist, 'assets');
   if (!fs.existsSync(from)) return;
