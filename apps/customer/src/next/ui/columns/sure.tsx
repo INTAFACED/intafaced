@@ -37,7 +37,7 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
-import { renew } from '../../base/use-hold.ts';
+import { renew, soonEnough } from '../../base/use-hold.ts';
 import { askReview, useOn, useWaits } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
@@ -91,6 +91,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     needsWake = useRef(false),
     [turn, next] = useState(0),
     /** The review that was on its way already. */ spent = useRef<string | null>(null),
+    /** How long the last answer took, in ms. */ took = useRef(0),
     key = JSON.stringify(draft),
     r = kept?.key === key ? kept.is : null,
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
@@ -104,8 +105,9 @@ export function useReview<D, R extends { until: number; id: string }>(
       return;
     }
     if (r && spent.current === r.id) over(true);
+    const from = Date.now();
     return askReview(
-      () => ask(draft),
+      () => ask(draft).finally(() => (took.current = Date.now() - from)),
       0,
       {
         got(x) {
@@ -141,7 +143,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
       gone = setTimeout(() => over(true), Math.max(0, r.until - Date.now())),
       // never under a hand that is already holding: that hold would end and send nothing
-      end = renew(r.until, () => next((n) => n + 1));
+      end = renew(r.until, () => next((n) => n + 1), undefined, soonEnough(took.current));
     return () => {
       clearTimeout(t);
       clearTimeout(gone);
