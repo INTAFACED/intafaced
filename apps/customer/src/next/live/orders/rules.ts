@@ -369,6 +369,26 @@ function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrd
   return { problems, order: null, preview: { ...judged.preview, problems } };
 }
 
+/** Also used just before sending, with the signed entry price and latest fees. */
+export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: string, stop: string | null, risk: string) {
+  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
+  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
+  const higher = maker === null || taker === null ? null : (dec(maker) ?? ZERO) > (dec(taker) ?? ZERO) ? maker : taker;
+  const sized = stop
+    ? sizeFromRisk({
+        risk,
+        entry,
+        stop,
+        side,
+        mark: market.mark.known ? market.mark.value : null,
+        lot: market.lotSize,
+        minNotional: market.minOrderNotional ?? null,
+        fees: { venueInBps: higher, venueOutBps: taker, builderBps: status.builder?.feeBps ?? null },
+      })
+    : null;
+  return { sized, higher };
+}
+
 /** The same, for a size that says how big it is by itself. */
 function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   const { market, best, status, summary } = f;
@@ -429,9 +449,11 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const mark = market.mark.known ? market.mark.value : null;
   const builderBps = status.builder?.feeBps ?? null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
   const target = draft.target === 'none' ? null : draft.target;
+  const buffered = draft.size.in === 'risk' && draft.size.atReach;
+  // Use the very same worst fill we report in Review. Only the sizing price moves, never the trigger.
+  const reach = stop && above(stop) && onStep(stop, priceStepOf(market, stop)) ? reachOf(side === 'buy' ? 'sell' : 'buy', stop, f) : null;
 
   const sizedAt = price === null ? null : sizingPrice(draft.kind, side, price, best?.bid ?? null);
   const worthAt = valuedAt(side, sizedAt, best?.ask ?? null);
@@ -458,22 +480,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (bought.ok) size = bought.size;
     else if (bought.reason === 'below_minimum') tooSmall(bought);
   } else if (price !== null && draft.size.in === 'risk') {
-    const higher = maker === null || taker === null ? null : (dec(maker) ?? ZERO) > (dec(taker) ?? ZERO) ? maker : taker;
-    const sized = stop
-      ? sizeFromRisk({
-          risk: draft.size.amount,
-          entry: price,
-          stop,
-          mark,
-          lot,
-          side,
-          fees: { venueInBps: higher, venueOutBps: taker, builderBps },
-          minNotional,
-        })
-      : null;
-    if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
+    const { sized, higher } = riskAt(f, side, price, buffered ? reach : stop, draft.size.amount);
+    if (buffered && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
+    else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
     else if (sized.ok) {
       size = sized.size;
+      if (buffered) {
+        const small = sizeBelowMinimum({ size, price: sizedAt, lot, minNotional, worthAt });
+        if (small) tooSmall(small);
+      }
       const fill = draft.kind === 'market' ? ((side === 'buy' ? best?.ask : best?.bid) ?? price) : price;
       const least = feesPerUnit({ entry: fill, stop: stop!, inBps: higher, outBps: taker, builderBps });
       const away = dec(fill)! > dec(stop)! ? sub(dec(fill)!, dec(stop)!) : sub(dec(stop)!, dec(fill)!);
@@ -487,9 +502,16 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         );
       }
     } else if (sized.reason === 'below_minimum')
-      stops('size', 'trade.risk_size.below_minimum', `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`);
+      stops(
+        'size',
+        'trade.risk_size.below_minimum',
+        buffered
+          ? `The smallest order needs ${shown(centsUp(sized.minLoss))} ${quote} for the loss, including fees and a worse fill.`
+          : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
+      );
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
       stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
+    else if (buffered) stops('stop', 'next.loss_stop_side', 'Put the stop on the losing side of the entry and current price.');
   }
 
   // The stop and the target.
@@ -629,8 +651,23 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     return onceAdded(held, { parts: [{ size: size!, price: price! }], inBps: basis.entryFeeBps }, exits, role, f, end);
   };
   const targets = grown('take_profit', null);
-  const reach = atStop && reachOf(side === 'buy' ? 'sell' : 'buy', exitAt('stop_loss')!, f);
-  const atReach = own(resultAt(reach));
+  const atReach = atStop && own(resultAt(reach));
+  if (buffered && !missing) {
+    if (liquidation === null && !never) stops('stop', 'next.loss_end_unread', 'We can’t check whether the stop comes before liquidation.');
+    // The more distant sizing price must never make an invalid trigger or incomplete fee estimate look safe.
+    const limit = dec(draft.size.amount)!;
+    const triggerResult = dec(own(atStop)),
+      fillResult = dec(atReach);
+    if (
+      !stop ||
+      !further(side, price, stop) ||
+      triggerResult === null ||
+      fillResult === null ||
+      triggerResult < -limit ||
+      fillResult < -limit
+    )
+      stops('stop', 'next.loss_not_covered', 'Check the stop and loss amount before you review.');
+  }
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const likely = filled?.average ?? fillAt ?? price;
   const ifThere = (kind: ExitLeg[0]) => {

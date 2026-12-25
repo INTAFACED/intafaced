@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import { act, type ContextType } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { NOT_YET, still } from '../../../base/known';
+import { ONE_LINE_STORAGE_KEY } from '../../../base/one-line';
+import type { Account, Market, Plug, Past, Preview, Quote } from '../../../plug';
+import { Engine, Shell } from '../core';
+import { TicketLink } from '../Link';
+import { Ticket } from './Ticket';
+
+const live = <T,>(value: T) => still({ is: 'known', value, at: 1 });
+const partial = <T,>(some: Partial<T>): T => some as T;
+const market: Market = {
+  name: null,
+  group: 'crypto',
+  closed: null,
+  id: 'SOL-PERP',
+  kind: 'perp',
+  base: 'SOL',
+  quote: 'USDC',
+  open: true,
+  sizeStep: '0.01',
+  priceStep: () => '0.01',
+  minValue: '10',
+  maxLeverage: 10,
+};
+
+// Catches: guessing a new trader from missing history, changing a size into a loss mid-edit,
+// dropping a stop on the way to Review, or overriding the unit the person picked.
+it('only offers loss first on a confirmed empty history and keeps the chosen unit', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  const review = vi.fn(),
+    send = vi.fn();
+  const quote = live(partial<Quote>({ mark: '100', ask: '100.01', bid: '99.99', low24h: '97', high24h: '103' }));
+  const saved = new Map<string, unknown>();
+  const plug = partial<Plug>({
+    mode: 'test',
+    who: live({ as: 'person', name: 'TEST', blocked: null }),
+    account: live(partial<Account>({ equity: '1000', free: '1000' })),
+    markets: live([market]),
+    quote: () => quote,
+    positions: live([]),
+    fills: live([]),
+    orders: live([]),
+    holds: live([]),
+    book: () => NOT_YET,
+    candles: () => ({ ...NOT_YET, older: async () => false }),
+    send,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        size: null,
+        value: null,
+        after: { equity: '1000', marginUsed: '0', free: '1000' },
+        before: { equity: '1000', marginUsed: '0', free: '1000' },
+        liquidation: { after: null, before: null },
+      }),
+    kept: <T,>(name: string, first: T) => ({
+      ...live((saved.get(name) as T | undefined) ?? first),
+      set: (value: T) => saved.set(name, value),
+    }),
+  });
+  const draw = (key: string, past: NonNullable<Plug['past']>, line?: string) =>
+    act(async () => {
+      root.render(
+        <Engine.Provider value={{ ...plug, past }}>
+          <Shell.Provider value={partial<NonNullable<ContextType<typeof Shell>>>({ market: market.id, review })}>
+            <TicketLink>
+              <Ticket key={key} m={market} orderLine={line} />
+            </TicketLink>
+          </Shell.Provider>
+        </Engine.Provider>,
+      );
+    });
+  const unit = () => box.querySelector('.unitNow')!.textContent;
+  const press = (selector: string) =>
+    act(async () => {
+      box.querySelector<HTMLButtonElement>(selector)!.click();
+    });
+  const type = (raw: string) =>
+    act(async () => {
+      const input = box.querySelector('.field:has(.unitNow) input')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, raw);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  try {
+    await draw('off', live([]));
+    expect(unit()).toBe('USDC');
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    await draw('old', still({ is: 'old', value: [], at: 1 }));
+    expect(unit()).toBe('USDC');
+    await draw('returning', live([{ ended: 'filled' } as Past]));
+    expect(unit()).toBe('USDC');
+    await draw('editing', NOT_YET);
+    await type('50');
+    await draw('editing', live([]));
+    expect(unit()).toBe('USDC');
+    await draw('new', live([]), 'Daily limit reached');
+    expect(unit()).toBe('Loss');
+    expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');
+    await draw('new', live([]));
+    expect(box.querySelector('.orderAction small')?.textContent).toContain('How much can you lose');
+    await type('50');
+    await press('.orderAction .cta');
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ size: { in: 'risk', amount: '50', atReach: true }, stop: '97' }));
+    expect(send).not.toHaveBeenCalled();
+    await press('.unitNow');
+    await press('[data-unit="base"]');
+    await draw('back', live([]));
+    expect(unit()).toBe('SOL');
+  } finally {
+    await act(async () => root.unmount());
+    box.remove();
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+    vi.unstubAllGlobals();
+  }
+});

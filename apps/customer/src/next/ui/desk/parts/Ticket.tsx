@@ -1,3 +1,4 @@
+import { LOSS_QUESTION } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -202,20 +203,23 @@ function ExitFields({
 }
 /** Shares of the account that a trade may lose, in percent. */
 const RISKS = ['0.25', '0.5', '1'];
-export function Ticket({ m }: { m: Market }) {
-  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} />;
+type TicketProps = { m: Market; orderLine?: ReactNode };
+export function Ticket({ m, orderLine }: TicketProps) {
+  return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
 }
 function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
 function focusSize(form: HTMLFormElement | null) {
-  const input = form?.querySelector<HTMLInputElement>('[data-label="Size"] input, [data-label="Risk $"] input');
+  const input = form?.querySelector<HTMLInputElement>(
+    '[data-label="Size"] input, [data-label="Risk $"] input, [data-label="Can lose $"] input',
+  );
   if (!input) return;
   input.focus();
   input.select();
 }
-function OrderTicket({ m }: { m: Market }) {
+function OrderTicket({ m, orderLine }: TicketProps) {
   const form = useRef<HTMLFormElement>(null);
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
@@ -309,12 +313,14 @@ function OrderTicket({ m }: { m: Market }) {
     },
     [link],
   );
-  const byRisk = !selected && t.unit === 'risk';
+  const byLoss = !selected && t.unit === 'loss';
+  const byRisk = byLoss || (!selected && t.unit === 'risk');
   const sizeUnits = [
     { unit: 'quote', words: m.quote },
     { unit: 'base', words: m.base },
     { unit: 'percent', words: '% free' },
     ...(m.kind === 'perp' ? [{ unit: 'risk', words: 'Risk' } as const] : []),
+    ...(t.offerLoss || byLoss ? [{ unit: 'loss', words: 'Loss' } as const] : []),
   ] satisfies UnitChoice<typeof t.unit>[];
   const rests = !selected && t.kind === 'limit' && t.when == null,
     // Post only has its tick. The list is there only for what the tick can't say.
@@ -459,6 +465,8 @@ function OrderTicket({ m }: { m: Market }) {
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
+  const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
+  const line = !t.next && !t.warning && (!t.issue || emptySize) ? orderLine : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   return (
     <section className="panel ticket" data-market={m.id}>
@@ -595,7 +603,7 @@ function OrderTicket({ m }: { m: Market }) {
           </label>
         )}
         <Field
-          label={selected ? 'Close' : byRisk ? 'Risk $' : 'Size'}
+          label={selected ? 'Close' : byLoss ? 'Can lose $' : byRisk ? 'Risk $' : 'Size'}
           value={t.sizeText}
           change={t.typeSize}
           step={t.sizeStep}
@@ -612,10 +620,10 @@ function OrderTicket({ m }: { m: Market }) {
               choices={sizeUnits}
               change={(unit) => {
                 const risk = unit === 'risk';
-                t.unitTo(unit);
+                t.chooseUnit(unit);
                 t.sizeTo('');
                 pick(risk);
-                if (risk) t.protectTo(true);
+                if (risk || unit === 'loss') t.protectTo(true);
               }}
             />
           )}
@@ -628,7 +636,10 @@ function OrderTicket({ m }: { m: Market }) {
                 key={n}
                 type="button"
                 disabled={!t.a}
-                onClick={() => t.sizeTo(round(mul(t.a!.equity, div(n, '100', 'floor'), 'floor'), 2, 'floor'))}
+                onClick={() => {
+                  t.unitTo(t.unit);
+                  t.sizeTo(round(mul(t.a!.equity, div(n, '100', 'floor'), 'floor'), 2, 'floor'));
+                }}
               >
                 {n}%
               </button>
@@ -876,20 +887,26 @@ function OrderTicket({ m }: { m: Market }) {
           <small
             role="status"
             className={
-              !t.next && (t.issue || t.warning)
+              !t.next && ((!emptySize && t.issue) || t.warning)
                 ? 'warn'
-                : !t.next && !t.issue && !t.warning && impactNotice
+                : !t.next && !t.issue && !t.warning && !line && impactNotice
                   ? impactNotice.warn
                     ? 'draftImpact'
                     : 'draftImpact unknown'
                   : ''
             }
           >
-            {t.sizeText === '' && t.issue === 'Enter a size above zero' ? (
-              ''
-            ) : (t.issue && dollars(t.issue)) ? (
+            {line != null ? (
+              line
+            ) : emptySize && !t.warning ? (
+              byLoss && !t.next ? (
+                LOSS_QUESTION
+              ) : (
+                ''
+              )
+            ) : !emptySize && t.issue && dollars(t.issue) ? (
               dollars(t.issue)
-            ) : (t.warning && dollars(t.warning)) ? (
+            ) : t.warning && dollars(t.warning) ? (
               dollars(t.warning)
             ) : !t.next && impactNotice ? (
               <>
@@ -910,6 +927,7 @@ function OrderTicket({ m }: { m: Market }) {
                       type="button"
                       className="impactCut"
                       onClick={() => {
+                        if (byLoss) t.stopTo(t.stopValue);
                         t.unitTo('base');
                         t.sizeTo(impactNotice.safeBase!);
                       }}
@@ -918,6 +936,10 @@ function OrderTicket({ m }: { m: Market }) {
                     </button>
                   </>
                 )}
+              </>
+            ) : byLoss && v?.size ? (
+              <>
+                {units(v.size)} {m.base} · Stop {price(t.stopValue, m)}
               </>
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
