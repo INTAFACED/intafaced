@@ -188,6 +188,36 @@ test('the page of a line says to the last digit what moved, as the list does', (
   }
 });
 
+// Catches: a failed withdrawal still saying “Leaves”, “Fee $1” and “Arrives $99” underneath “Nothing arrived”.
+test('both receipts drop an unspent quote and keep a network fee that was paid', async () => {
+  const { month, none, passed, cost, hash, NOW } = await import('../../live/money/month.testkit.ts');
+  const { movedOf } = await import('../../live/money/moved.ts');
+  const { moveOf } = await import('../../live/money/moves.ts');
+  const check = (lists: typeof none, fee: string, arrived?: string) => {
+    const m = moveOf(movedOf(lists)[0]!, NOW);
+    const plug = plugOf({ is: 'known', value: [m], at: NOW }, []);
+    for (const page of [<MoveCard key="mac" id={m.id} />, <MoveIs key="phone" id={m.id} />]) {
+      const words = draw(plug, page);
+      const facts = new Map(
+        Array.from(
+          box.querySelectorAll('.m-fact, .fact'),
+          (row) => [row.firstElementChild!.textContent, row.lastElementChild!.textContent] as const,
+        ),
+      );
+      expect(facts.has('Leaves')).toBe(false);
+      expect(facts.has('Arrives')).toBe(false);
+      expect(facts.get('Fee')).toBe(fee);
+      expect(facts.get('Arrived')).toBe(arrived);
+      if (m.also) expect(words).not.toContain('nothing was taken');
+    }
+  };
+  check({ ...none, left: month.left }, '$1.00', '$99.00');
+  check({ ...none, left: [{ ...month.left[0]!, status: 'failed' }] }, 'None');
+  const sent = passed('out', 'USDC', '25', 1, hash('d'), { failed: true });
+  const gas = cost(sent.hash, '0.00005183', 1, { failed: true });
+  check({ ...none, passed: [sent], costs: [gas] }, '0.00005183 ETH');
+});
+
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
 test.each<[readonly string[] | undefined, string]>([
   [undefined, 'No money has moved yet.'],
