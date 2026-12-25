@@ -6,7 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
-import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, fromPixel, mul, neg, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
@@ -30,10 +30,16 @@ const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
 type Line = Asked['lines'][number] & { good?: boolean };
 const MINE = 'From your own account, as it is now.';
-const usd = (v: number | Dec, plus = true): string => cash(Number(v).toFixed(2), plus);
-const gain = (words: string, v: number | Dec): Line => ({ words, text: usd(v), good: Number(Number(v).toFixed(2)) >= 0 });
+const usd = (v: number | Dec, plus = true): string => cash(typeof v === 'string' ? v : v.toFixed(2), plus);
+const gain = (words: string, v: number | Dec): Line => {
+  const text = usd(v);
+  return { words, text, good: !text.startsWith('−') };
+};
 /** The same of what was booked, in as many digits as let the lines come to their sum. */
-const made = (words: string, v: Dec, digits: number): Line => ({ ...gain(words, v), text: booked(v, true, digits) });
+const made = (words: string, v: Dec, digits: number): Line => {
+  const text = booked(v, true, digits);
+  return { words, text, good: !text.startsWith('−') };
+};
 const says = (words: string, text: string): Line => ({ words, text }),
   share = (words: string, v: Dec | null | undefined): Line =>
     v === null || v === undefined ? says(words, '–') : { words, text: pct(v), good: Number(v) >= 0 };
@@ -256,8 +262,8 @@ const mineOf = (plug: Plug, a: Asset) => {
     amount: all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     /** Null: he has it, and what it is worth isn't known now. */ value: all.some((h) => h.value === null)
       ? null
-      : sum(all.map((h) => h.value)),
-    day: all.length && all.every((h) => h.day) ? sum(all.map((h) => h.day)) : null,
+      : tot(all.map((h) => h.value!)),
+    day: all.length && all.every((h) => h.day) ? tot(all.map((h) => h.day!)) : null,
     ps,
   };
 };
@@ -312,15 +318,15 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const no = noCoins(plug) ?? noTrades(plug);
     if (no) return no;
     const x = mineOf(plug, a),
-      all = Number(known(plug.account.read())?.everything ?? 0);
+      everything = known(plug.account.read())?.everything;
     const trade = x.ps.map((p) => gain(`Your ${p.side} ${p.leverage}×, worth ${usd(p.value, false).split('.')[0]}`, p.profit));
     return x.own
       ? say(
           `You own ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
-            ...(all && x.value !== null && !x.all.some((h) => h.aside)
-              ? [says('Of everything you have', pct((x.value / all).toFixed(6), 1, false))]
+            ...(everything && cmp(everything, '0') !== 0 && x.value !== null && !x.all.some((h) => h.aside)
+              ? [says('Of everything you have', pct(div(x.value, everything, 'half-up'), 1, false))]
               : []),
             ...(x.day === null ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
@@ -344,7 +350,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       `${place.name}: ${place.read === 'unknown' ? NOT_READ : usd(place.value, false)}`,
       [
         ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(h.value!, false))),
-        ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(sum(all.slice(5).map((h) => h.value)), false))] : []),
+        ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => h.value!)), false))] : []),
         ...unpriced(dark),
       ],
       ['Open it', { k: 'place', where: place.where }],
@@ -373,7 +379,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (no) return no;
     const usdc = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === 'USDC');
     return say(
-      `You have ${usd(sum(countedIn(usdc).map((h) => h.amount)), false)} in dollars`,
+      `You have ${usd(tot(countedIn(usdc).map((h) => h.amount)), false)} in dollars`,
       usdc.map((h) => says(`${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`, usd(h.amount, false))),
       ['Open Money', { k: 'money' }],
     );
@@ -417,7 +423,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             coin(a),
           )
         : null,
-    made = (v: Dec): string => `${toPixel(v) < 0 ? 'lost' : 'made'} ${usd(v.replace('-', ''), false)}`;
+    made = (v: Dec): string => `${cmp(v, '0') < 0 ? 'lost' : 'made'} ${usd(abs(v), false)}`;
   if (s) {
     const gone = noPast(plug);
     if (gone) return gone;
@@ -441,13 +447,13 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (/\bcosts?\b/.test(t) && held.length && held.every((p) => p.paid)) {
     const fees = tot(held.map((p) => p.paid!.fees)),
       funded = tot(held.map((p) => p.paid!.funding)),
-      v = -toPixel(add(fees, funded)),
+      v = neg(add(fees, funded)),
       one = held.length === 1;
     return say(
-      `Your ${a.symbol} ${one ? held[0]!.side : 'trades'} ${one ? 'has' : 'have'} ${v > 0 ? 'brought' : 'cost'} you ${usd(Math.abs(v), false)} so far`,
+      `Your ${a.symbol} ${one ? held[0]!.side : 'trades'} ${one ? 'has' : 'have'} ${cmp(v, '0') > 0 ? 'brought' : 'cost'} you ${usd(abs(v), false)} so far`,
       [
-        gain('Fees', -toPixel(fees)),
-        gain('Funding', -toPixel(funded)),
+        gain('Fees', neg(fees)),
+        gain('Funding', neg(funded)),
         ...(held.every((p) => p.carry) ? [gain('Funding in a day, at the rate of now', tot(held.map((p) => p.carry!.day)))] : []),
       ],
       coin(a),
@@ -563,7 +569,7 @@ function lists(plug: Plug, t: string): Asked | null {
       BOOKED,
     );
   }
-  const open = [...(known(plug.positions.read()) ?? [])].sort((x, y) => Number(y.profit) - Number(x.profit));
+  const open = [...(known(plug.positions.read()) ?? [])].sort((x, y) => cmp(y.profit, x.profit));
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
     const no = noTrades(plug) ?? (open.length ? null : notSure('trades', plug.positions));
     if (no) return no;
@@ -591,8 +597,8 @@ function lists(plug: Plug, t: string): Asked | null {
     if (no) return no;
     const down = /\b(los\w+|worst|down|red|bad)\b/.test(t),
       up = /\b(winn?\w*|best|up|green|good|profit\w*)\b/.test(t),
-      of = down ? open.filter((p) => Number(p.profit) < 0).reverse() : up ? open.filter((p) => Number(p.profit) > 0) : open,
-      v = sum(of.map((p) => p.profit)),
+      of = down ? open.filter((p) => cmp(p.profit, '0') < 0).reverse() : up ? open.filter((p) => cmp(p.profit, '0') > 0) : open,
+      v = tot(of.map((p) => p.profit)),
       unsure = of.length ? null : notSure('trades', plug.positions);
     if (unsure) return unsure;
     return say(
@@ -603,7 +609,7 @@ function lists(plug: Plug, t: string): Asked | null {
         MOST,
         of,
         (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, p.profit),
-        (more, rest) => gain(`${more} trades`, sum(rest.map((p) => p.profit))),
+        (more, rest) => gain(`${more} trades`, tot(rest.map((p) => p.profit))),
       ),
       ['What comes next', { k: 'next' }],
     );
@@ -682,10 +688,15 @@ function days(plug: Plug, t: string): Asked | null {
     return null;
   const of = all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
-  const v = sum(of.map((d) => d.booked)),
+  const v = tot(of.map((d) => d.booked)),
     n = of.length;
   return {
-    ...say(`Your trades ${v < 0 ? 'lost' : 'made'} ${usd(Math.abs(v), false)} ${s.words}, costs inside`, linesOf(of), ACTIVITY, BOOKED),
+    ...say(
+      `Your trades ${cmp(v, '0') < 0 ? 'lost' : 'made'} ${usd(abs(v), false)} ${s.words}, costs inside`,
+      linesOf(of),
+      ACTIVITY,
+      BOOKED,
+    ),
     ...(n > 1 && n < 63
       ? {
           days: of.map((d) => ({
@@ -707,10 +718,10 @@ function everMade(plug: Plug, t: string): Asked | null {
   const r = known(plug.money?.results('ALL').read());
   if (!r) return null;
   return say(
-    `You ${toPixel(r.total) < 0 ? 'lost' : 'made'} ${usd(Math.abs(toPixel(r.total)), false)} since ${day(r.since)}`,
+    `You ${cmp(r.total, '0') < 0 ? 'lost' : 'made'} ${usd(abs(r.total), false)} since ${day(r.since)}`,
     [
       ...endedOf(r.won + r.lost, r.won, r.closed),
-      gain('Your open trades', Number(r.openNow) - Number(r.openBefore)),
+      gain('Your open trades', sub(r.openNow, r.openBefore)),
       gain('Your coins', r.coins),
       gain('Funding', r.funding),
       gain('Fees', r.fees),
@@ -736,16 +747,16 @@ function funding(plug: Plug, t: string): Asked | null {
     );
   const daily = /\bday\b/.test(t) && !/\bnext\b/.test(t),
     next = Math.min(...all.map((x) => x.c.next)),
-    v = sum(all.map((x) => (daily ? x.c.day : x.c.amount)));
+    v = tot(all.map((x) => (daily ? x.c.day : x.c.amount)));
   return say(
     daily
-      ? `Funding ${v < 0 ? 'costs' : 'brings'} you ${usd(Math.abs(v), false)} a day, at the rate of now`
+      ? `Funding ${cmp(v, '0') < 0 ? 'costs' : 'brings'} you ${usd(abs(v), false)} a day, at the rate of now`
       : `The next funding is in ${long(next - Date.now())}, ${usd(v)}`,
     upTo(
       MOST,
       all,
       (x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount),
-      (more, rest) => gain(`${more} trades`, sum(rest.map((x) => (daily ? x.c.day : x.c.amount)))),
+      (more, rest) => gain(`${more} trades`, tot(rest.map((x) => (daily ? x.c.day : x.c.amount)))),
     ),
     ['What comes next', { k: 'next' }],
   );
@@ -822,14 +833,14 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     /** The same figure as on Home: from the price of now, with the fee of leaving. */
     atStops = new Map(
       (known(plug.dangers?.read() ?? { is: 'loading' }) ?? []).flatMap((d) =>
-        d.kind === 'stop' && d.market && d.cost ? [[d.market, -toPixel(d.cost)] as const] : [],
+        d.kind === 'stop' && d.market && d.cost ? [[d.market, neg(d.cost)] as const] : [],
       ),
     ),
-    at = (p: (typeof all)[number]): number | null =>
+    at = (p: (typeof all)[number]): Dec | null =>
       p.stop && atStops.has(p.market)
         ? atStops.get(p.market)!
         : p.stop
-          ? (Number(p.stop.trigger) - toPixel(p.mark)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1)
+          ? mul(sub(p.stop.trigger, p.mark), p.side === 'long' ? p.size : neg(p.size), 'half-up')
           : null,
     /** Its stop closes all of it. `partly`: only a part, or nothing because it is closed by force before that, so no sum counts it as safe. */ held =
       all.filter((p) => coverOf(p).is === 'whole'),
@@ -840,13 +851,13 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     /** Its stop fired and still has a part to go, at no sure price. */ firing = all.flatMap((p) =>
       !p.stop && p.fired ? [{ p, goes: stillGoes({ side: p.side, fired: p.fired }, baseOf(plug, p.market), many) }] : [],
     ),
-    v = sum(held.map((p) => at(p))),
+    v = tot(held.map((p) => at(p)!)),
     lying = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && (!a || h.asset === a.symbol)),
     /** The coins in trading whose stop sells all of them. What lies elsewhere has none. */ guarded = (
       known(plug.owned?.read()) ?? []
     ).filter((x) => x.stop && x.stop.covers === undefined && x.value && (!a || x.asset === a.symbol)),
     owned = lying.filter((h) => h.where !== 'trading' || !guarded.some((x) => x.asset === h.asset)),
-    coins = sum(owned.map((h) => h.value)),
+    coins = tot(owned.map((h) => h.value ?? '0')),
     /** From now to the stop, as the line of each says it. */ toStop = (x: (typeof guarded)[number]): Dec =>
       sub(mul(x.stop!.trigger, x.size, 'half-up'), x.value ?? '0'),
     lost = guarded.reduce<Dec>((n, x) => add(n, toStop(x)), '0'),
@@ -858,10 +869,10 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
-        ? `From now, your ${theirs} can lose about ${usd(lost.replace('-', ''), false)} at ${guarded.length === 1 ? 'its stop' : 'their stops'}`
+        ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its stop' : 'their stops'}`
         : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
       : held.length
-        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(Math.abs(v), false)} at ${held.length === 1 ? 'the stop' : 'their stops'}`
+        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? 'the stop' : 'their stops'}`
         : dark.length
           ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
           : all.length === 1 && firing[0]
@@ -869,7 +880,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             : all.length === 1
               ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
               : `None of your trades has a stop${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
-  const lose = [...held].sort((x, y) => at(x)! - at(y)!),
+  const lose = [...held].sort((x, y) => cmp(at(x)!, at(y)!)),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
       ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'its stop can’t be read')),
       ...firing.map(({ p, goes }): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}, its stop fired`, text: goes, good: false })),
@@ -889,7 +900,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       })),
     ],
     last = [
-      ...(coins
+      ...(cmp(coins, '0') !== 0
         ? [
             says(
               a ? `The ${a.symbol} you own has no stop` : `Your ${guarded.length ? 'other ' : ''}coins have no stop, worth`,
@@ -913,14 +924,14 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         (p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!),
-        (more, rest) => gain(`${more} trades, to their stops`, sum(rest.map((p) => at(p)!))),
+        (more, rest) => gain(`${more} trades, to their stops`, tot(rest.map((p) => at(p)!))),
       ),
       ...upTo(
         room[2]!,
         guarded,
         (x) => {
           const name = `${x.asset} you own, to its stop`;
-          return x.value === null ? says(name, 'not known') : gain(name, toPixel(toStop(x)));
+          return x.value === null ? says(name, 'not known') : gain(name, toStop(x));
         },
         (more, rest) =>
           gain(
@@ -1130,7 +1141,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const ends = (e: string | null): string =>
     e === 'stop' ? ', ends at its stop' : e === 'target' ? ', ends at its target' : e === 'liquidation' ? ', closed by force' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
-  const out = (names: string, unsure: boolean, worst?: number | null): Line[] => [
+  const out = (names: string, unsure: boolean, worst?: number | Dec | null): Line[] => [
     ...(names || unsure ? [says('Closed by force', forced(names ? [names] : [], unsure))] : []),
     ...(worst == null ? [] : [gain('At worst', worst)]),
   ];
@@ -1200,10 +1211,10 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then closed by force' : ''}`
         : ends(q?.ends ?? null);
     },
-    trade = toPixel(w.trades ?? '0'),
-    bought = sum(buys.map((o) => o.makes)),
-    own = toPixel(w.coins) - bought,
-    all = trade + own + bought,
+    trade = w.trades ?? '0',
+    bought = tot(buys.map((o) => o.makes ?? '0')),
+    own = sub(w.coins, bought),
+    all = w.change ?? add(trade, w.coins),
     k = marketsBy(plug).get(a!.main) ?? null,
     p = zero ? 'at 0' : mark ? `at ${priced(k, String(at))}` : 'not known now';
   if ((x.own && x.value === null) || w.trades === null)
@@ -1220,7 +1231,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       LOOK,
     );
   return say(
-    `If ${nameOf(a!)} ${way}, you ${all < 0 ? 'lose' : 'make'} ${usd(Math.abs(all), false)}`,
+    `If ${nameOf(a!)} ${way}, you ${cmp(all, '0') < 0 ? 'lose' : 'make'} ${usd(abs(all), false)}`,
     [
       says('Its price would stand', p),
       ...(x.own ? [gain(`Your ${many(x.amount, 5)} ${a!.symbol}${ownEnds}`, own)] : []),
@@ -1242,7 +1253,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           .map((q) => baseOf(plug, q.market))
           .join(', '),
         w.unsure,
-        w.worst == null ? w.worst : toPixel(w.worst),
+        w.worst,
       ),
     ],
     coin(a!),

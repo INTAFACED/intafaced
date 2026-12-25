@@ -1,5 +1,5 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
-import { toPixel } from '../../base/dec.ts';
+import { neg, toPixel } from '../../base/dec.ts';
 import {
   memo,
   useCallback,
@@ -635,7 +635,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
       case 'like':
         return f?.like ? <span className="soft">{Math.round(Number(f.like) * 100)}</span> : '–';
       case 'carry':
-        return f?.carry ? <span className={tone(String(-Number(f.carry)))}>{cash(String(-Number(f.carry)), true)}</span> : '–';
+        return f?.carry ? <span className={tone(neg(f.carry))}>{cash(neg(f.carry), true)}</span> : '–';
       case 'interest':
         return f?.interest ? (
           <span className="soft" data-open>
