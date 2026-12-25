@@ -1,0 +1,209 @@
+# Empirical replay of the 7 one-line sentences, THE GUARDIAN vs. Plain Stop, YOUR LAST YEAR,
+# and all 100 ideas on up to 1,000+ real, public, hand-traded Hyperliquid accounts (project-state#5691).
+#
+# Fetches strictly from GitHub's free runners (never from the founder's Mac or Linux box).
+# Zero wallet addresses, raw fills, order IDs, or transaction hashes ever leave runner memory
+# or enter logs/artifacts. Every shard runs `assertAnonymizedForPublicRepo` before writing.
+name: One-Line Empirical Replay
+
+on:
+  push:
+    branches:
+      - 'one-line/replay-run/**'
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: 'Number of parallel runner shards (e.g. 4 for early Guardian, 20 for 1,000+ accounts)'
+        required: false
+        default: '4'
+        type: string
+      target_per_shard:
+        description: 'Target accepted hand-traded human accounts per shard'
+        required: false
+        default: '50'
+        type: string
+      max_minutes:
+        description: 'Soft time cap in minutes per shard before clean flush'
+        required: false
+        default: '18'
+        type: string
+      candle_coins:
+        description: 'Number of top Hyperliquid perp coins for multi-resolution candles'
+        required: false
+        default: '65'
+        type: string
+      train_count:
+        description: 'Training split size (300 for full 1,000-account run; scaled down on smaller runs)'
+        required: false
+        default: '300'
+        type: string
+      round_number:
+        description: 'Replay calibration round number (1, 2, 3...)'
+        required: false
+        default: '1'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-line-replay-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  prepare-and-candles:
+    name: Build readers, prove 10 planted accounts, fetch public candles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      shard_matrix: ${{ steps.plan.outputs.shard_matrix }}
+      shard_total: ${{ steps.plan.outputs.shard_total }}
+      target_per_shard: ${{ steps.plan.outputs.target_per_shard }}
+      max_minutes: ${{ steps.plan.outputs.max_minutes }}
+      train_count: ${{ steps.plan.outputs.train_count }}
+      round_number: ${{ steps.plan.outputs.round_number }}
+      run_salt: ${{ steps.plan.outputs.run_salt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Plan shard matrix
+        id: plan
+        env:
+          IN_SHARDS: ${{ inputs.shards }}
+          IN_TARGET: ${{ inputs.target_per_shard }}
+          IN_MAX_MIN: ${{ inputs.max_minutes }}
+          IN_TRAIN: ${{ inputs.train_count }}
+          IN_ROUND: ${{ inputs.round_number }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const ref = process.env.REF_NAME || "";
+            const isFull = ref.includes("full") || ref.includes("round");
+            const shards = Math.max(1, Math.min(24, Number(process.env.IN_SHARDS || (isFull ? "20" : "4"))));
+            const target = Math.max(5, Math.min(120, Number(process.env.IN_TARGET || (isFull ? "70" : "55"))));
+            const maxMin = Math.max(4, Math.min(35, Number(process.env.IN_MAX_MIN || (isFull ? "26" : "15"))));
+            const train = Math.max(10, Math.min(400, Number(process.env.IN_TRAIN || (isFull ? "300" : "60"))));
+            const round = Math.max(1, Number(process.env.IN_ROUND || (ref.match(/round(\d+)/)?.[1] || "1")));
+            const list = Array.from({ length: shards }, (_, i) => i + 1);
+            const salt = "run-" + (process.env.GITHUB_RUN_ID || Date.now()) + "-" + (process.env.GITHUB_RUN_ATTEMPT || "1");
+            const out = [
+              "shard_matrix=" + JSON.stringify(list),
+              "shard_total=" + shards,
+              "target_per_shard=" + target,
+              "max_minutes=" + maxMin,
+              "train_count=" + train,
+              "round_number=" + round,
+              "run_salt=" + salt,
+            ].join("\n") + "\n";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+            console.log(out);
+          '
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prove replay ruler on all 10 hand-worked planted accounts
+        run: node --test tooling/replay-lines/planted.test.mjs
+      - name: Build read-only practice & market readers
+        run: pnpm --filter @intafaced/venue-practice... build
+      - name: Pack built reader outputs
+        run: |
+          mkdir -p "$RUNNER_TEMP/replay-prep"
+          tar -cf "$RUNNER_TEMP/replay-prep/reader-dist.tar" \
+            packages/ledger-client/dist \
+            packages/venue-contracts/dist \
+            packages/venue-hyperliquid/dist \
+            packages/venue-sim/dist \
+            packages/market-reader/dist \
+            packages/address-reader/dist \
+            packages/venue-practice/dist
+      - name: Fetch shared public candles & margin tiers
+        env:
+          CANDLE_COINS: ${{ inputs.candle_coins || '65' }}
+        run: node tooling/replay-lines/fetch-candles.mjs "$RUNNER_TEMP/replay-prep/candles-bundle.json.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-lines-prep
+          path: ${{ runner.temp }}/replay-prep
+          retention-days: 2
+          compression-level: 1
+
+  replay-shard:
+    name: Replay shard ${{ matrix.shard }}
+    needs: [prepare-and-candles]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.prepare-and-candles.outputs.shard_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: replay-lines-prep
+          path: ${{ runner.temp }}/replay-prep
+      - name: Unpack reader dist
+        run: tar -xf "$RUNNER_TEMP/replay-prep/reader-dist.tar"
+      - name: Fetch & replay real hand-traded accounts in memory (anonymized output only)
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ needs.prepare-and-candles.outputs.shard_total }}
+          TARGET_PER_SHARD: ${{ needs.prepare-and-candles.outputs.target_per_shard }}
+          MAX_MINUTES: ${{ needs.prepare-and-candles.outputs.max_minutes }}
+          RUN_SALT: ${{ needs.prepare-and-candles.outputs.run_salt }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shard-out"
+          node tooling/replay-lines/fetch-shard.mjs \
+            "$RUNNER_TEMP/replay-prep/candles-bundle.json.gz" \
+            "$RUNNER_TEMP/shard-out/shard-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-lines-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-out
+          retention-days: 3
+
+  aggregate-report:
+    name: Aggregate, calibrate (train) & judge (unseen holdout)
+    needs: [prepare-and-candles, replay-shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: replay-lines-shard-*
+          path: ${{ runner.temp }}/all-shards
+      - name: Run stratified train/holdout aggregation & privacy gate
+        env:
+          TRAIN_COUNT: ${{ needs.prepare-and-candles.outputs.train_count }}
+          ROUND_NUMBER: ${{ needs.prepare-and-candles.outputs.round_number }}
+        run: node tooling/replay-lines/aggregate.mjs "$RUNNER_TEMP/all-shards" "$RUNNER_TEMP/replay-report"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-lines-report
+          path: ${{ runner.temp }}/replay-report
+          retention-days: 14
