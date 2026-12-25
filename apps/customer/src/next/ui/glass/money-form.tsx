@@ -8,7 +8,7 @@ import { did, type Did } from '../../base/command/did.ts';
 import { add, sub, toStep, isZero } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
-import type { Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Where, Way } from '../../plug/money.ts';
+import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
 import { PASTE, looksUpNames, placesOf, staysHome, waysOf } from '../columns/can.ts';
 import { exact } from '../columns/cents.ts';
@@ -65,10 +65,19 @@ const usd = (asset: string): boolean => asset === 'USDC';
 export const sumOf = (asset: string, x: Dec | null | undefined): string =>
   x === null || x === undefined ? '–' : usd(asset) ? cash(x) : `${many(x, 8)} ${asset}`;
 
-/** What stands in the form. A page that was opened from anywhere (a route, a person, the line at the top) fills it in. */
-export function useTill(page: Page | undefined): [Till, Set] {
+/** Is there nothing in their wallet? No answer while it, or a network or a coin in it, isn't read: that is no empty wallet. */
+export function isEmpty(places: readonly Place[] | null, gaps: readonly Gap[] | null): boolean | null {
+  const wallet = places?.find((p) => p.where === 'wallet');
+  return wallet?.read === 'known' && gaps && !gaps.some((g) => g.where === 'wallet' && g.amount === null) ? isZero(wallet.value) : null;
+}
+/**
+ * What stands in the form. A page that was opened from anywhere (a route, a person, the line at the top) fills it in.
+ * Nothing can be moved out of an empty wallet, so the form then begins with bringing money in, but never under the hand of somebody who began already.
+ */
+export function useTill(page: Page | undefined, empty: boolean | null = null): [Till, Set] {
   const [t, put] = useState(START),
     was = useRef<Page | undefined>(undefined),
+    begun = useRef(false),
     set = useMemo<Set>(() => (x) => put((o) => ({ ...o, ...x })), []);
   useOn([page], () => {
     if (page === was.current) return;
@@ -83,6 +92,12 @@ export function useTill(page: Page | undefined): [Till, Set] {
       set({ mode: 'send', who: { address: page.to, name: page.name }, asset: page.asset ?? 'USDC', text: page.amount ?? '' });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
     if (page?.k === 'send') toAmount();
+  });
+  useOn([page, t, empty], () => {
+    if (page || t !== START) begun.current = true;
+    if (begun.current || empty === null) return;
+    begun.current = true;
+    if (empty) set({ mode: 'add', from: 'trading', to: 'wallet' });
   });
   return [t, set];
 }

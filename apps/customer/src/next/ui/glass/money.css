@@ -1746,6 +1746,8 @@
 .money .mo-in {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
   padding: 0 18px 12px;
@@ -1795,11 +1797,21 @@
       font-weight: 570;
     }
   }
-  & i button {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    translate: 0 -50%;
+}
+/* Under the last line, so the button never lies over a figure. */
+.money .mo-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 6px;
+  & .words {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+  }
+  & button {
+    flex: none;
     --bh: 24px;
     --bp: 10px;
     --bf: 11px;

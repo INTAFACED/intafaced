@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
-/** The Mac's review of a withdrawal and the card that follows it. TEST figures. */
+/** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
-import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move } from '../../plug/money.ts';
+import type { Activity, Gap, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { MoveCard, Review } from './money-form.tsx';
+import { Months } from './money-lately.tsx';
+import { MoneyRoom } from './money.tsx';
+import type { RoomProps } from './stage.tsx';
+
+// The picture is drawn on a canvas, and nothing here is about it.
+vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -65,3 +71,94 @@ test.each([
     vi.useRealTimers();
   },
 );
+
+const wallet = (read: Place['read'], value = '0'): readonly Place[] => [partial<Place>({ where: 'wallet', read, value })],
+  unread: readonly Gap[] = [partial<Gap>({ where: 'wallet', words: 'Your wallet on Base couldn’t be read', amount: null })];
+
+// Catches: "Move" turning into "Add money" by itself because a wallet that couldn't be read counted as an empty one, also after the person chose "Move".
+test('only a wallet that was read and holds nothing begins with adding money, and never under a hand', () => {
+  const box = document.createElement('div');
+  let root = createRoot(box);
+  /** Which of "Move", "Send" and "Add money" is pressed in the room. */
+  const show = (places: readonly Place[], gaps: readonly Gap[] = []): string | null | undefined => {
+    const money = partial<Money>({
+        ways: live([]),
+        moves: live([]),
+        people: live([]),
+        statements: live([]),
+        years: live([]),
+        activity: () =>
+          Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0' }) })), {
+            older: async () => false,
+          }),
+        places: live(places),
+        gaps: live(gaps),
+      }),
+      plug = partial<Plug>({
+        money,
+        markets: live([]),
+        holdings: live([]),
+        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+      });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <MoneyRoom {...partial<RoomProps>({ trail: [] })} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return chosen()?.textContent;
+  };
+  const chosen = (): Element | null =>
+    box.querySelector('.m-hand [aria-pressed="true"], .m-hand [aria-selected="true"], .m-hand [aria-checked="true"]');
+  const anew = (): void => {
+    act(() => root.unmount());
+    root = createRoot(box);
+  };
+  expect(show(wallet('unknown'), unread)).toBe('Move');
+  // one of its networks answered, and another one didn't
+  expect(show(wallet('known'), unread)).toBe('Move');
+  expect(show(wallet('known'))).toBe('Add money');
+
+  anew();
+  expect(show(wallet('unknown'), unread)).toBe('Move');
+  act(() => chosen()?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(show(wallet('known'))).toBe('Move');
+
+  anew();
+  expect(show(wallet('known', '12'))).toBe('Move');
+  expect(show(wallet('known'))).toBe('Move');
+  act(() => root.unmount());
+});
+
+// Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).
+test('the file of a month has a row of its own under the figures', () => {
+  const month = partial<Statement>({
+      id: '2026-12',
+      name: 'December 2026',
+      running: true,
+      start: '100',
+      end: '95',
+      in: '0',
+      out: '0',
+      trading: '-5',
+      coins: '0',
+      funding: '0',
+      fees: '0',
+      note: 'TEST',
+    }),
+    plug = partial<Plug>({ money: partial<Money>({ statements: live([month]) }) }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Months />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(box.querySelectorAll('.mo-line')).toHaveLength(8);
+  expect(box.querySelector('.mo-line button')).toBeNull();
+  expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
+  act(() => root.unmount());
+});
