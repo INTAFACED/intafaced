@@ -1,0 +1,79 @@
+name: Count customer source lines
+on:
+  push:
+    branches: ['never-again/size-*']
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Count text and attribute net changes to merged PRs
+        shell: python
+        run: |
+          from collections import Counter
+          import subprocess as sp, io, tarfile, re
+          path='apps/customer/src/next/'
+          base='68e881379d9e4aa384bdcae667d469e223287ea1'
+          def git(*args): return sp.check_output(['git',*args])
+          head=git('rev-parse','HEAD^').decode().strip()
+          def group(name):
+              if name.endswith(('.ts','.tsx')):
+                  if '.test.' in name or '.spec.' in name: return 'tests'
+                  if '/testing/' in name: return 'testing'
+                  return 'typeScript'
+              if name.endswith('.css'): return 'css'
+              return 'other'
+          def count(sha):
+              lines=Counter()
+              files=Counter()
+              with tarfile.open(fileobj=io.BytesIO(git('archive',sha,path))) as tree:
+                  for f in tree:
+                      if not f.isfile(): continue
+                      data=tree.extractfile(f).read()
+                      if b'\x00' in data: continue
+                      category = group(f.name)
+                      files[category]+=1
+                      lines[category]+=data.count(b'\n')
+              print('SIZE',sha,dict(lines),sum(lines.values()),dict(files))
+              return lines
+          before=count(base)
+          after=count(head)
+          shas=git('log','--first-parent','--format=%H','--grep=project-state#5644',base+'..'+head,'--',path).decode().splitlines()
+          net=Counter()
+          touched=set()
+          fixed=set()
+          repairs=0
+          all_commits=git('log','--first-parent','--format=%H','--grep=project-state#5644',base+'..'+head).decode().splitlines()
+          print('ALL-PRS',len(all_commits))
+          batch=set([18662,18649,18652,18653,18562,18563,18645,18585,18589,18567,18573,18614,18636,18531,18543,18545,18564,18565,18569,18591,18612,18630,18642,18657,18658,18661,18666,18676,18678,18681,18682,18686,18687,18689,18435,18439,18506,18523,18551,18556,18613])
+          batchnet=Counter()
+          batchprs=set()
+          for sha in shas:
+              title=git('log','-1','--format=%s',sha).decode().strip()
+              matches=re.search(r'\(#(\d+)\)$',title)
+              pr=int(matches[1]) if matches else None
+              repair=title.startswith('fix(')
+              if repair: repairs+=1
+              one=Counter()
+              for line in git('diff','--no-renames','--numstat',sha+'^',sha,'--',path).decode().splitlines():
+                  a,b,n=line.split('\t')
+                  if a=='-': continue
+                  one[group(n)]+=int(a)-int(b)
+                  touched.add(n)
+                  if repair and group(n) in ('typeScript','css'): fixed.add(n)
+              if pr in batch:
+                  batchprs.add(pr)
+                  batchnet.update(one)
+              print('PR-CHANGE',sha[:10],dict(one),sum(one.values()))
+              net.update(one)
+          print('PR-TOTAL', len(shas), len(touched),dict(net),sum(net.values()))
+          print('FIX-SCOPE',repairs,len(fixed))
+          print('BATCH',len(batchprs),sorted(batch-batchprs),dict(batchnet),sum(batchnet.values()))
+          before.update(net)
+          print('ATTRIBUTED',dict(before),sum(before.values()))
