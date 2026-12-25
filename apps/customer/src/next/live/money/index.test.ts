@@ -303,8 +303,12 @@ describe('whose money it is', () => {
         { asset: 'PURR', amount: '2', value: '8' },
       ],
     });
+    expect(money.have.read()).toMatchObject({
+      value: { places: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]) },
+    });
+    // on a screen a place stands in whole cents
     expect(money.places.read()).toMatchObject({
-      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: total, mayLeave: '6' })]),
+      value: expect.arrayContaining([expect.objectContaining({ where: 'trading', value: '8', mayLeave: '6' })]),
     });
     expect(money.mayLeave.read()).toMatchObject({ value: '6' });
 

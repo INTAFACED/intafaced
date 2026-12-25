@@ -6,6 +6,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
@@ -253,7 +254,7 @@ export function Everything(): JSX.Element {
               <i className="l-bar" style={{ '--of': shadeOf(x.id, parts) } as CSSProperties}>
                 <b style={{ width: `${Math.max(0.8, (x.v / parts[0]!.v) * 100)}%` }} />
               </i>
-              <em>{cash(x.v.toFixed(2))}</em>
+              <em>{cash(x.cents)}</em>
               <small>{((x.v / sum) * 100).toFixed(1)}%</small>
             </button>
           ))}
@@ -347,7 +348,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               face={<Face of={h.asset} />}
               name={usd ? 'Dollars' : (h.name ?? h.asset)}
               more={usd ? '' : <span data-own>{many(h.amount)}</span>}
-              a={cash(h.value)}
+              a={cash(inCents(h))}
               {...(coins ? { b: usd ? '' : <OwnDay h={h} /> } : {})}
             />
           );

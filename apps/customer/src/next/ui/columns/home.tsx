@@ -8,7 +8,7 @@ import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
@@ -280,13 +280,21 @@ const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
 /** For drawing only: what everything is made of, the largest first. */
-export function sharesOf(plug: Plug): { id: string; v: number; name: string }[] {
-  const by = new Map<string, { id: string; v: number; name: string }>();
+export function sharesOf(plug: Plug): { id: string; v: number; name: string; /** As it is written. */ cents: Dec }[] {
+  const by = new Map<string, { id: string; v: number; name: string; cents: Dec }>();
   for (const h of countedIn(known(seenOf(plug).holdings.read()) ?? []))
     if (h.value) {
       const x = by.get(h.asset);
-      if (x) x.v += Number(h.value);
-      else by.set(h.asset, { id: h.asset, v: Number(h.value), name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset) });
+      if (x) {
+        x.v += Number(h.value);
+        x.cents = add(x.cents, inCents(h)!);
+      } else
+        by.set(h.asset, {
+          id: h.asset,
+          v: Number(h.value),
+          name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset),
+          cents: inCents(h)!,
+        });
     }
   return [...by.values()].filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }

@@ -150,6 +150,11 @@ export interface Account {
   forCoins?: { all: Dec; free: Dec };
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
+  /**
+   * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
+   * `Position.margin` is the exact figure, and what a form works with.
+   */
+  behind?: Readonly<Record<MarketId, Dec>>;
 }
 
 export type Side = 'long' | 'short';
@@ -379,6 +384,11 @@ export interface Holding {
   amount: Dec;
   price: Dec | null;
   value: Dec | null;
+  /**
+   * `value` as it is written: whole cents that come to the place's and to the total's (`inCents` in `base/total.ts`). Absent where nobody shared
+   * them out: a value without a price, and somebody else's account.
+   */
+  cents?: Dec;
   change24h: Dec | null;
   where: 'wallet' | 'trading' | 'spending';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */

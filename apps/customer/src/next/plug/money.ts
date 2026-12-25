@@ -49,7 +49,10 @@ export interface StuckPart {
   /** What would free it, one step before its own review: "Close it", "Cancel it". */
   free: { words: string; draft: Draft } | null;
 }
-/** One place, in dollars. `value` = `mayLeave` + the sum of `stuck`, always. */
+/**
+ * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, always, and the places come to
+ * `account.everything` to the cent, together with what is on its way.
+ */
 export interface Place {
   where: Where;
   name: string; // "Your wallet"
@@ -57,7 +60,7 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
-  /** The sum of the `holdings` that lie here and have arrived. */
+  /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];

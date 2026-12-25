@@ -14,7 +14,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { still as stillLive } from '../../base/known.ts';
@@ -716,7 +716,7 @@ const Have = memo(function Have({
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(x.value), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -726,7 +726,7 @@ const Have = memo(function Have({
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => x.value!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -822,14 +822,14 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter((h) => !h.aside && of.some(([a]) => a === h.asset))
-          .map((h) => h.asset + cash(h.value) + cash(h.day))
+          .map((h) => h.asset + cash(inCents(h)) + cash(h.day))
           .join(),
       ) ?? []
     ).filter((h) => !h.aside && of.some(([a]) => a === h.asset)),
-    sum = (k: 'value' | 'day'): Dec | null =>
-      mine.length && mine.every((h) => h[k]) ? mine.map((h) => h[k]!).reduce((a, b) => add(a, b)) : null,
-    worth = sum('value'),
-    did = sum('day');
+    sum = (of: (h: Holding) => Dec | null | undefined): Dec | null =>
+      mine.length && mine.every(of) ? mine.map((h) => of(h)!).reduce((a, b) => add(a, b)) : null,
+    worth = sum(inCents),
+    did = sum((h) => h.day);
   return (
     <Line
       className="have others"

@@ -10,7 +10,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, inCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import { Beside } from '../columns/beside.tsx';
@@ -828,7 +828,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       const all = countedIn(h).filter((x) => x.asset === asset),
         x = all[0],
         day = summed(all.map((y) => y.day)),
-        v = summed(all.map((y) => y.value));
+        v = summed(all.map(inCents));
       return x
         ? [
             many(summed(all.map((y) => y.amount))!, 5),
@@ -904,7 +904,10 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
 function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Element {
   const scenario = useScenario();
   const plug = usePlug(),
-    k = usePart(seenOf(plug).holdings, (h) => h.find((x) => x.asset === 'USDC' && x.where === where && !x.onItsWay)?.value ?? ''),
+    k = usePart(seenOf(plug).holdings, (h) => {
+      const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
+      return (x && inCents(x)) ?? '';
+    }),
     has = 'value' in k ? k.value : '',
     then = useWould((t) => t.cash.get(where));
   return (

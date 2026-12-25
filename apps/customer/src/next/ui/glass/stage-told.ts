@@ -9,7 +9,7 @@ import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { accountAmount, countedIn } from '../../base/total.ts';
+import { accountAmount, countedIn, inCents } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
@@ -266,7 +266,7 @@ const mineOf = (plug: Plug, a: Asset) => {
     amount: all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     /** Null: he has it, and what it is worth isn't known now. */ value: all.some((h) => h.value === null)
       ? null
-      : tot(all.map((h) => h.value!)),
+      : tot(all.map((h) => inCents(h)!)),
     day: all.length && all.every((h) => h.day) ? tot(all.map((h) => h.day!)) : null,
     ps,
   };
@@ -353,8 +353,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     return say(
       `${place.name}: ${place.read === 'unknown' ? NOT_READ : usd(place.value, false)}`,
       [
-        ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(h.value!, false))),
-        ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => h.value!)), false))] : []),
+        ...all.slice(0, 5).map((h) => says(h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), usd(inCents(h)!, false))),
+        ...(all.length > 5 ? [says(`${all.length - 5} more`, usd(tot(all.slice(5).map((h) => inCents(h)!)), false))] : []),
         ...unpriced(dark),
       ],
       ['Open it', { k: 'place', where: place.where }],
@@ -929,7 +929,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
     { guarded, loose: unconfirmed, bare: owned } = riskOfCoins(plug, lying),
-    priced = owned.flatMap((h) => (h.value === null ? [] : [h.value])),
+    priced = owned.flatMap((h) => inCents(h) ?? []),
     coins = priced.length ? tot(priced) : null,
     lost = tot(guarded.map((x) => x.change)),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';

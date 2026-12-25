@@ -8,6 +8,7 @@ import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
+import { inCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
 import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
 import {
@@ -262,7 +263,7 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
       const all = lying(h, where, asset),
         x = all[0],
         did = summed(all.map((y) => y.day)),
-        v = summed(all.map((y) => y.value));
+        v = summed(all.map(inCents));
       return x
         ? [
             x.name ?? asset,
