@@ -1073,19 +1073,20 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(/\b(?:at\s+(?:like\s+)?)?\d+\s+(?:in\s+the\s+morning|o'?clock)\b/gi, ' ')
     .replace(/\b(?:my\s+|the\s+)?(?:phone|battery|laptop|akku)(?:'?s|\s+is)?\s+(?:at|on)\s+(?:like\s+|about\s+)?\d+(?:\.\d+)?%/gi, ' ')
     // Commentary P&L / market-move percentages ("close everything, im down 5%", "close btc im up 5%", "btc is down 4% today, long ...")
-    // — NEVER strip conditional/stop clauses ("if it drops 5%", "stop 5% down") or explicit size reductions ("trim btc down by 25%")!
+    // — NEVER strip conditional/stop clauses ("if it drops 5%", "stop 5% down"), explicit size reductions ("trim btc down by 25%"),
+    // or portfolio P&L filters ("everything down 5%, close it", "all my positions down 5% close them")!
     .replace(
       /(?:\b(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is|already|currently|now)\s+)?\b(?:up|down|dropped|fell|rose|pumped|dumped|rallied|crashed|lost|made|gained|off\s+the\s+highs?|from\s+the\s+highs?)\s+(?:by\s+|like\s+|about\s+)?\d+(?:\.\d+)?%(?:\s+(?:today|on\s+the\s+day|so\s+far|already|this\s+week|since\s+[a-z]+))?/gi,
       (match, offset: number, str: string) => {
-        const before = str.slice(Math.max(0, offset - 40), offset);
+        const before = str.slice(Math.max(0, offset - 50), offset);
         const sameClause = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf('.')) + 1);
         if (/\b(?:if|when|wenn|falls|stopp?|sl|target|tp)\b/i.test(sameClause)) return match;
         const isExplicitSubjectCommentary = /^\s*(?:i'?m|im|i\s+am|we'?re|we\s+are|it'?s|its|it\s+is)\b/i.test(match);
-        // Never strip a percentage in the same clause as a closing/reducing verb ("cut my btc down 25%", "cut down 25% of my btc", "sell down 40% of my sol")
+        // Never strip a percentage in the same clause as a closing/reducing verb or a portfolio group noun
         // unless it has an explicit commentary subject ("I'm up 5%", "it's down 5%").
         if (
           !isExplicitSubjectCommentary &&
-          /\b(?:cut|trim|reduce|scale|pare|bring|size|knock|shave|chop|close|sell|exit|take|dump|pull|flatten|unwind|liquidate)\b/i.test(
+          /\b(?:cut|trim|reduce|scale|pare|bring|size|knock|shave|chop|close|sell|exit|take|dump|pull|flatten|unwind|liquidate|everything|all|every|each|positions?|positionen|trades?|perps?|ones?|losers?|winners?|longs|shorts|book|alles|alle)\b/i.test(
             sameClause,
           )
         ) {
@@ -1097,8 +1098,19 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
     .replace(
       /(?:\b(?:ich\s+)?bin\s+|\b(?:es\s+)?ist\s+)?\d+(?:\.\d+)?%\s+(?:im\s+(?:plus|minus|gewinn|verlust)|gefallen|gestiegen)\b/gi,
       (match, offset: number, str: string) => {
-        const before = str.slice(Math.max(0, offset - 25), offset);
-        return /\b(?:bei|wenn|falls|stopp?|sl)\b/i.test(before) ? match : ' ';
+        const before = str.slice(Math.max(0, offset - 50), offset);
+        const sameClause = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf('.')) + 1);
+        if (/\b(?:bei|wenn|falls|stopp?|sl)\b/i.test(sameClause)) return match;
+        const isExplicitSubject = /^\s*(?:(?:ich\s+)?bin|(?:es\s+)?ist)\b/i.test(match);
+        if (
+          !isExplicitSubject &&
+          /\b(?:schließ\w*|schliess\w*|mach\w*|verkauf\w*|glatt\w*|cut|trim|reduce|close|sell|exit|alles|alle|position\w*|trades?|perps?|longs|shorts|verlierer\w*|gewinner\w*)\b/i.test(
+            sameClause,
+          )
+        ) {
+          return match;
+        }
+        return ' ';
       },
     )
     .replace(

@@ -815,6 +815,11 @@ describe('spoken trades', () => {
       for (const line of [
         'close all positions down 5%',
         'close all positions up 5%',
+        'everything down five percent, close it',
+        'all my positions down 5% close them',
+        'every position up 5%, close it',
+        'alles 5% im minus, mach zu',
+        'alle meine positionen 5% im minus schließen',
         'close all positions older than a week',
         'close all positions worth over 1000',
         'close all my losers down more than 100 dollars',
