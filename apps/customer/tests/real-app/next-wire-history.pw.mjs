@@ -102,6 +102,8 @@ function buildSyntheticPast(basePrice, szDecimals, until, salt) {
   const fundingStart = Math.floor((until - (DAYS + 6) * DAY) / HOUR) * HOUR;
   const fundingCount = Math.round((until - fundingStart) / HOUR);
   const funding = Array.from({ length: fundingCount }, (_, i) => [fundingStart + i * HOUR + 40, i % 3 === 0 ? '-0.00001' : '0.0000125']);
+  // Replay stops exactly at the hour. Include its published test rate before copying the account.
+  funding.push([until, fundingCount % 3 === 0 ? '-0.00001' : '0.0000125']);
   return new Past(
     {
       candles: {
@@ -274,6 +276,7 @@ async function seedActiveAccountOffline(owner, userId) {
     });
     expect(out.warnings, `live() warnings: ${out.warnings.join('; ')}`).toEqual([]);
     expect(out.venue.mine.positions.size, 'seeded 7 open positions').toBe(7);
+    expect(out.venue.mine.owed, 'all test funding through the last replay hour is published and settled').toHaveLength(0);
     expect(out.venue.mine.coins.size, 'seeded 13 spot coins').toBe(13);
     expect(out.venue.mine.orders.size, 'seeded resting orders + exits').toBeGreaterThanOrEqual(4);
     await store.copyTo(lived);
@@ -1190,7 +1193,7 @@ test.afterAll(async () => {
 });
 
 test('look at the historical prices behind an active Home during the first minute', async ({browser}) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000);
   const { listed, owner, privateKey, chainId } = benchState;
   const recordVenue = async p => (await venueRecord(owner, p)).value;
   for(const phone of [false, true]){
@@ -1198,6 +1201,18 @@ test('look at the historical prices behind an active Home during the first minut
     const authCookies = await freshAuthCookies(browser, listed);
     const { ctx, page } = await prepareBenchContext(browser, {
       viewport: phone ? { width: 393, height: 852 } : { width: 1440, height: 900 }, authCookies, privateKey, chainId, phone,
+    });
+    if (phone) await page.addInitScript(() => {
+      const proto = CanvasRenderingContext2D.prototype;
+      const {clearRect, stroke} = proto;
+      proto.clearRect = function (...args) {
+        if(this.canvas.closest('.scrub')) this.canvas.dataset.past = 'no';
+        return clearRect.apply(this,args);
+      };
+      proto.stroke = function (...args) {
+        if(this.canvas.closest('.scrub') && this.strokeStyle instanceof CanvasGradient && Math.abs(this.lineWidth - 1.6) < .001) this.canvas.dataset.past = 'yes';
+        return stroke.apply(this,args);
+      };
     });
     const events = [];
     const start = Date.now();
@@ -1237,13 +1252,25 @@ test('look at the historical prices behind an active Home during the first minut
       await page.goto('/home');
       await (phone ? waitPhoneHomeLive(page):waitMacHomeLive(page));
       await checkHomeEquity(page, recordVenue, device, 'open');
-      for (const t of [5000,15000,30000,60000]) {
+      for (const t of [5000,15000,30000,60000,90000,120000]) {
         await dwell(Math.max(0, start+t-Date.now()));
         const slider = page.getByRole('slider',{name:'The time, or a move of every price'});
-        const line = await slider.evaluate(el=>({visible: el.clientWidth>0, state:el.getAttribute('data-is'), dot:!!el.querySelector('.line-dot,.s-dot'),missing:!!el.querySelector('.line-why')}));
+        const line = await slider.evaluate(el=>({visible: el.clientWidth>0, state:el.getAttribute('data-is'), dot:!!el.querySelector('.line-dot,.s-dot'),missing:el.matches('.scrub') ? el.querySelector('canvas')?.dataset.past !== 'yes' : !!el.querySelector('.line-why')}));
         console.log('CHART_PROBE '+JSON.stringify([device,t,line,events.splice(0)]));
       }
-      await checkHomeEquity(page, recordVenue, device, 'one minute');
+      await checkHomeEquity(page, recordVenue, device, 'two minutes');
+      for (const file of ['test-venue.log','host.log']) {
+        const log = path.join(STATE,'logs',file);
+        if (!fs.existsSync(log)) continue;
+        const entries = fs.readFileSync(log,'utf8').split('\n').flatMap(row=>{
+          if (!row.includes('"practice.minute"')) return [];
+          try {
+            const {line} = JSON.parse(row.slice(row.indexOf('{')));
+            return [['first','person','past','later'].map(k=>[line[k].asked,line[k].weight,line[k].waitedMs].map(Number)).concat([[Number(line.waiting)]])];
+          }catch{return []}
+        });
+        if(entries.length)console.log('BUDGET_PROBE '+JSON.stringify([device,entries.slice(-3)]));
+      }
       const slider = page.getByRole('slider',{name:'The time, or a move of every price'});
       if (!phone) {
         await slider.press('ArrowLeft');
