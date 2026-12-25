@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Feed } from '../ui/desk/chart/feed';
+import { startCandlesKept } from './candles-kept';
 import { CANDLES_LATE, candles } from './market';
 
 const reply = (status: number, body: object) =>
@@ -48,5 +49,56 @@ describe('a chart whose candles did not come', () => {
     expect(feed.state).toBe('known');
     expect(feed.list.length).toBeGreaterThanOrEqual(2);
     feed.end();
+  });
+
+  // Catches: the large chart of the desk on "Loading" for minutes after a reload, while the prices and the small charts beside it were long back
+  // (a walk on the beta, 25 Dec 2026).
+  it('draws the last candles after a reload, says that they are old, and takes the new ones as soon as they come', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    let away = false;
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(away ? reply(503, { code: 'edge.authority_unavailable', message: '' }) : drawn(Date.now())),
+    );
+    const stop = startCandlesKept();
+    const before = new Feed({ candles } as never, 'BBB-PERP', '1h', () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(before.state).toBe('known');
+    before.end();
+    stop();
+
+    away = true;
+    vi.resetModules();
+    const [{ Feed: Again }, market] = [await import('../ui/desk/chart/feed'), await import('./market')];
+    const after = new Again({ candles: market.candles } as never, 'BBB-PERP', '1h', () => undefined);
+    expect(after.state).toBe('old');
+    expect(after.list.length).toBeGreaterThanOrEqual(2);
+    // a line of minutes from then would say nothing of now
+    const minutes = new Again({ candles: market.candles } as never, 'BBB-PERP', '1m', () => undefined);
+    expect(minutes.list).toEqual([]);
+    away = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(after.state).toBe('known');
+    after.end();
+    minutes.end();
+  });
+
+  it('asks for the market in front at once, whoever else still waits for an answer', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: unknown) => {
+      asked.push(decodeURIComponent(String(url)));
+      return new Promise(() => undefined);
+    });
+    vi.resetModules();
+    const { candles, prints } = await import('./market');
+    const small = ['S1', 'S2', 'S3', 'S4', 'S5'].map((one) => candles(`${one}-PERP`, '15m').watch(() => undefined));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked.filter((url) => /S\d-PERP/.test(url))).toHaveLength(4);
+    prints('FRONT-PERP');
+    await vi.advanceTimersByTimeAsync(1);
+    const front = candles('FRONT-PERP', '1h').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked.some((url) => url.includes('FRONT-PERP') && url.includes('candles'))).toBe(true);
+    for (const end of [...small, front]) end();
   });
 });
