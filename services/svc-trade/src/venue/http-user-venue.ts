@@ -277,6 +277,17 @@ const LIST_END = '],"asOf":';
 const READ_AT = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
 const FILL_LIST = /^\{"venueId":"[^"\\]+","account":"[^"\\]+","value":\[\{/;
 
+/** Start only from a plain practice answer with one value array and no extra or repeated envelope keys. */
+function plainFillList(text: string, parsed: unknown): boolean {
+  return (
+    FILL_LIST.test(text) &&
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    Object.keys(parsed).join() === 'venueId,account,value,asOf,reportedAt' &&
+    JSON.stringify(parsed) === text
+  );
+}
+
 /** Where the list ends and only its times follow, or 0 for an answer laid out another way. */
 function endOfList(text: string): number {
   const end = text.lastIndexOf(LIST_END) + 1;
@@ -429,9 +440,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     try {
       const value = readVenueAnswer<T>(text, parsed);
       const fills =
-        path === '/fills' && this.venue.practice && text.length >= LONG_LIST && FILL_LIST.test(text) && JSON.stringify(parsed) === text
-          ? bodyJson
-          : undefined;
+        path === '/fills' && this.venue.practice && text.length >= LONG_LIST && plainFillList(text, parsed) ? bodyJson : undefined;
       this.keepList(path, text, value, fills);
       if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
@@ -489,13 +498,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       const n = list.length - 1;
       if (key !== request || n >= end || text[n] !== ',' || text.slice(0, n) !== list.slice(0, n)) continue;
       const before = this.longLists.get(list);
-      if (
-        !before ||
-        !('value' in before) ||
-        !Array.isArray(before.value) ||
-        Object.keys(before).join() !== 'venueId,account,value,asOf,reportedAt'
-      )
-        continue;
+      if (!before || !('value' in before) || !Array.isArray(before.value)) continue;
       try {
         const added: unknown = JSON.parse(`[${text.slice(n + 1, end)}`);
         if (!Array.isArray(added) || !added.length) return null;

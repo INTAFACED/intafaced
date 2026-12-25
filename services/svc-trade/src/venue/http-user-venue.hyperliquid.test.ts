@@ -137,6 +137,96 @@ describe('the long lists of accounts', () => {
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
   });
 
+  const practiceFills = async (body: () => string) => {
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) =>
+        new URL(String(url)).pathname === '/venue'
+          ? Response.json({
+              venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator', practice: true },
+              chainId: 1,
+              deposit: null,
+            })
+          : new Response(body()),
+    });
+    return (past = true, since = 0) => venue.fills({ venueId: 'practice', owner: '0x01', subAccount: null }, new Date(since), past);
+  };
+
+  // Catches: an old amount or time carried into a changed account, or a trade counted twice when a page repeats a fill.
+  it('keeps the unchanged part of a practice history across trades, including settled results, while reading the new times', async () => {
+    const rows = fillsOf('mine');
+    const next = { ...rows[0]!, fillId: 'tail],"asOf":"', amount: '0.000000000000000001', filledAt: new Date(600_000).toISOString() };
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: new Date(500) };
+    const read = await practiceFills(() => JSON.stringify(body));
+    const before = await read();
+    rows.push(next, next);
+    body.asOf = new Date(2_000);
+    body.reportedAt = new Date(1_500);
+    const after = await read();
+    expect(after.value[0]).toBe(before.value[0]);
+    expect(after.value[7]?.realisedPnl).toBe(before.value[7]?.settledPnl);
+    expect(after).toMatchObject({ account: '1', asOf: body.asOf, reportedAt: body.reportedAt });
+    expect(after.value).toHaveLength(601);
+    expect(after.value.at(-1)?.amount).toBe(1n);
+    expect((await read()).value).toBe(after.value);
+    rows.push({ ...next, fillId: 'next' });
+    expect((await read()).value.at(-2)).toBe(after.value.at(-1));
+    rows[0] = { ...rows[0]!, amount: '9' };
+    rows.push({ ...next, fillId: 'later' });
+    const changed = await read();
+    expect(formatAmount(changed.value[0]!.amount)).toBe('9');
+    expect(formatAmount(before.value[0]!.amount)).toBe('0.1');
+    body.account = '2';
+    rows.push({ ...next, fillId: 'replaced' });
+    const replaced = await read();
+    expect(replaced.account).toBe('2');
+    expect(replaced.value[0]).not.toBe(changed.value[0]);
+    rows.push({ ...next, fillId: 'past' });
+    expect((await read(false)).value[0]).not.toBe(replaced.value[0]);
+    rows.splice(0, 20);
+    expect((await read(true, 20_000)).value[0]?.fillId).toBe('mine-20');
+  });
+
+  // Catches: invalid appended amounts slipping past the wire reader, or metadata being mistaken for more fills.
+  it('checks appended amounts and falls back to the full reader if the new text changes the envelope', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(1_000), reportedAt: null };
+    let text = JSON.stringify(body);
+    const read = await practiceFills(() => text);
+    const before = await read();
+    const prefix = text.slice(0, text.lastIndexOf('],"asOf":'));
+    const times = text.slice(prefix.length);
+    const added = { ...rows[0]!, fillId: 'new' };
+    text = prefix + ',' + JSON.stringify({ ...added, amount: 2 }) + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + times;
+    await expect(read()).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    text = prefix + ',' + JSON.stringify(added) + '],"account":"2","value":[' + JSON.stringify(added) + times;
+    const replacement = await read();
+    expect(replacement.account).toBe('2');
+    expect(replacement.value.map((x) => x.fillId)).toEqual(['new']);
+    expect(before.value).toHaveLength(600);
+  });
+
+  // Catches: an appended page silently ending history, or its boundary fill counted a second time.
+  it('still asks for the following page when a longer practice reply says there is more', async () => {
+    const rows = fillsOf('mine');
+    const body = { venueId: 'practice', account: '1', value: rows, asOf: new Date(), reportedAt: null };
+    const next = { ...rows[0]!, fillId: 'new', filledAt: new Date(600_000).toISOString() };
+    const pages = [
+      JSON.stringify(body),
+      JSON.stringify({ ...body, value: [...rows, next], more: true }),
+      JSON.stringify({ ...body, value: [next, { ...next, fillId: 'last' }] }),
+    ];
+    const read = await practiceFills(() => pages.shift()!);
+    expect((await read()).value).toHaveLength(600);
+    const fills = (await read()).value;
+    expect(fills).toHaveLength(602);
+    expect(fills.at(-1)?.fillId).toBe('last');
+    expect(pages).toHaveLength(0);
+  });
+
   // Catches: small market-wide lists skipping sameList() because of LONG_LIST, forcing JSON.parse + decodeVenueWire on every read, or keeping stale prices after a change.
   it('reuses decoded /perpetual-prices, /spot-now, and /spot-days lists below LONG_LIST while updating asOf and reflecting changes at once', async () => {
     let now = 0;
