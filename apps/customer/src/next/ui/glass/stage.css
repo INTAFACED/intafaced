@@ -1109,9 +1109,7 @@
     font-weight: 600;
     color: var(--w1);
     /* What is chosen, like everywhere; closed, because it slides over the figures. */
-    background:
-      linear-gradient(var(--plate), var(--plate)),
-      rgb(var(--g1));
+    background: linear-gradient(var(--plate), var(--plate)), rgb(var(--g1));
     box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
     transition: left 0.2s cubic-bezier(0.3, 0, 0, 1);
   }
