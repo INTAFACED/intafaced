@@ -499,10 +499,34 @@ function endpoint(url) {
   return ['static', known ?? 'static-other'];
 }
 
+// Count the work the browser asks for even if it gets no answer, or later retries it.
+// Record only aggregate counts. No inputs or user data go into the log.
+function countQuestions(q,raw,method) {
+  const url=new URL(raw,UPSTREAM_ORIGIN);
+  const isTrade=url.pathname==='/api/v1/together';
+  const parts=isTrade?url.searchParams.getAll('ask'):[raw];
+  if(!parts.length)throw new Error('Empty group');
+  const api=url.pathname.startsWith('/api/');
+  q.http++;
+  if(isTrade){q.grouped++; q.parts+=parts.length}
+  if(!api){q.static++;return}
+  q.api++;
+  if(method==='GET')q.reads++;
+  for(const ask of parts) {
+    const part=new URL(ask,UPSTREAM_ORIGIN);
+    const batch=part.pathname.includes('/trpc/')&&part.searchParams.get('batch')==='1';
+    const calls=batch?decodeURIComponent(part.pathname.split('/').at(-1)).split(',').length:1;
+    if(batch){q.rpcGroups++; q.rpcCalls+=calls}
+    q.procedures+=calls;
+    if(method==='GET')q.readProcedures+=calls;
+  }
+}
+
 function freshPhase(name, startedAt) {
   return {
     name,
     startedAt,
+    questions: {http:0, static:0, api:0, reads:0, grouped:0, parts:0, rpcGroups:0, rpcCalls:0, procedures:0, readProcedures:0},
     http: { total: 0, static: 0, api: 0, coins: 0, fonts: 0 },
     upgrades: 0,
     endpoints: new Map(),
@@ -583,6 +607,7 @@ function measure(first) {
       if (res) {
         const [category, alias] = endpoint(req.url);
         cursor.alias = alias;
+        countQuestions(phase.questions,req.url,req.method);
         phase.http.total += 1;
         phase.http[category] += 1;
         const sock = req.socket;
@@ -634,6 +659,11 @@ function measure(first) {
       console.log(
         'WIRE_ENDPOINTS ' + JSON.stringify({ phase: name, columns: ['alias', 'requests', 'tcpSentBytes', 'tcpRecvBytes'], rows }),
       );
+      const q=current.questions;
+      expect(q.http).toEqual(http.total);
+      expect(q.api+q.static).toEqual(http.total);
+      expect(q.procedures).toEqual(q.api-q.grouped+q.parts-q.rpcGroups+q.rpcCalls);
+      console.log('WIRE_QUESTIONS '+JSON.stringify({name,...q,upgrades}));
       reportTogether(current);
       return {
         phase: name,
