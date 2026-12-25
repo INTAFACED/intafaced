@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scripts/journey-freeze-guard.mjs';
 import { makeFileContexts } from '../../../../tooling/scripts/journey-file-contexts.mjs';
+import { firstDocument } from '../../../../tooling/scripts/journey-first-page.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
@@ -91,6 +92,7 @@ const watched = new WeakSet();
 function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
+  if (context.browser()?.browserType().name() === 'webkit') context.on('page', firstDocument);
   noted(() => fileContexts.opened(context, runningFile()));
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
