@@ -1061,15 +1061,23 @@ export function resolveHistoryTrade(
   ) {
     return stopResult('account', 'Yesterday’s trade is already closed. Name an open position or order instead.');
   }
+  const targetsOpenPos =
+    /\b(?:set|put|move|change|adjust|update|raise|lower|bring|trail|place|remove|delete|clear|drop|pull|setz\w*|leg\w*|verschieb\w*|aender\w*|loesch\w*)\s+(?:(?:a|an|the|my|den|das|mein\w*)\s+)?(?:(?:[a-z0-9:-]+\s+)?(?:stop(?:[- ]?loss)?|sl|target|tp|take[- ]?profit|stopp?))\s+(?:on|for|of|auf|fuer)\s+(?:my|the|mein\w*)\b/.test(
+      lowForAction,
+    ) ||
+    /^(?:(?:uh+|um+|hey|so|okay|ok|yo|please|bitte|eh|also)\s*,?\s*)*(?:set|put|move|change|adjust|update|raise|lower|bring|trail|flip\w*|revers\w*|invert\w*|add\s+margin|remove\s+margin|(?:change|switch|set)\s+(?:my\s+|the\s+)?(?:[a-z0-9:-]+\s+)?leverage|(?:cut|chop|halve|trim|reduce|shave)\s+(?:my|the|half\s+of\s+my)\s+(?:current\s+|open\s+)?[a-z0-9:-]+\s+(?:position|long|short)|setz\w*|verschieb\w*|aender\w*|dreh\w*)\b/.test(
+      lowForAction,
+    );
   const hasExplicitRepeat =
-    /\b(?:same|repeat|again|back\s+on|back\s+into|run\s+(?:[a-z']+\s+){0,3}back|re-?enter|copy|nochmal|wie\s+gestern|gleiche\w*|noch\s+einmal)\b/.test(
+    /\b(?:same\s+(?:(?:trade|thing|one|long|short|position)\s+)?(?:as|from|i\s+did)\s+(?:yesterday|my\s+last|last)|same\s+trade\b|repeat|again|back\s+on|back\s+into|run\s+(?:[a-z']+\s+){0,3}back|re-?enter|copy|nochmal|wie\s+gestern|gleichen\s+trade|noch\s+einmal)\b/.test(
       low,
     );
   if (
-    !hasExplicitRepeat &&
-    /\b(?:flip\w*|revers\w*|invert\w*|dreh\w*|cut|chop|halve|trim|reduce|shave|move|raise|lower|tighten|widen|trail\w*|breakeven|break\s+even|remove|delete|clear|drop|pull|margin|leverage|hebel|take[- ]?profit|put\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit)|set\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit))\b/.test(
-      lowForAction,
-    )
+    targetsOpenPos ||
+    (!hasExplicitRepeat &&
+      /\b(?:flip\w*|revers\w*|invert\w*|dreh\w*|cut|chop|halve|trim|reduce|shave|move|raise|lower|tighten|widen|trail\w*|breakeven|break\s+even|remove|delete|clear|drop|pull|margin|leverage|hebel|take[- ]?profit|put\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit)|set\s+(?:a\s+|the\s+|my\s+)?(?:stop|target|take[- ]?profit))\b/.test(
+        lowForAction,
+      ))
   ) {
     return stopResult('account', 'Do you want to repeat yesterday’s trade, or change an open position?');
   }
