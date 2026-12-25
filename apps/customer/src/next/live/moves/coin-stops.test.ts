@@ -223,7 +223,10 @@ describe('a stop on a coin', () => {
       w.state.onRead = () => {
         if (code === 'next.other_wallet') w.state.owner = null;
         else if (code === 'next.review_old') clock.mockReturnValue(one.until);
-        else quit.abort();
+        else {
+          quit.abort();
+          w.rows[0] = w.row('changed', '65', '2');
+        }
       };
       try {
         const result = await tab.send(one, { stop: quit.signal, left });

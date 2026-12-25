@@ -335,6 +335,8 @@ export function createCoinStops(deps: CoinStopsDeps) {
       const before = staleReview(reviewed.until, owner, acting().owner, stop);
       if (before) return refused(before);
       const read = await answered(() => venue().spotOrders(owner));
+      const after = staleReview(reviewed.until, owner, acting().owner, stop);
+      if (after) return refused(after);
       if (!read.ok) return refused(refusedAs(read));
       const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
       if (old.some(tied))
@@ -351,8 +353,6 @@ export function createCoinStops(deps: CoinStopsDeps) {
         );
       if (!sameStops(judged.seen, old))
         return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
-      const after = staleReview(reviewed.until, owner, acting().owner, stop);
-      if (after) return refused(after);
       leaves();
       return judged.at === null ? takeAway({ owner, old, coin }) : set({ owner, market, coin, old, at: judged.at, size: judged.size });
     });

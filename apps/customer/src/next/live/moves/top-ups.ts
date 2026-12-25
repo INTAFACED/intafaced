@@ -310,6 +310,8 @@ export function createTopUps(deps: TopUpsDeps) {
       if (terms !== null) {
         // Another trade in this market is not the one that was looked at.
         const now = await deps.fresh(owner, market);
+        const after = staleReview(reviewed.until, owner, acting().owner, stop);
+        if (after) return refused(after);
         if (isRefusal(now)) return refused(now);
         const no =
           now.side !== side ? null : judge({ do: 'top up', market, set: terms }, now).problems.find((one) => one.weight === 'stops');
@@ -318,8 +320,6 @@ export function createTopUps(deps: TopUpsDeps) {
             refusal('next.changed', `${no?.words ?? 'This trade changed since you looked.'} Nothing was sent. Review it again.`),
           );
       }
-      const after = staleReview(reviewed.until, owner, acting().owner, stop);
-      if (after) return refused(after);
       leaves();
       const ask = () => (terms === null ? calls().off(owner, market) : calls().set(owner, market, terms));
       let doubt = false;
