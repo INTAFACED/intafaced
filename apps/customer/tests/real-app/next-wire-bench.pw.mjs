@@ -56,6 +56,7 @@ const MIN_DIST = path.join(os.homedir(), 'wire-bench-customer-dist');
 const SEED_WALLET_KEY = keccak256(toHex('intafaced wire-bench 5640 deterministic wallet v1'));
 const SESSION_DURATION_MS = 600_000;
 const DAYS = 90;
+let seededPositions;
 
 /**
  * The 20 coins that overlap between tooling/beta/active-account.mjs and tooling/scripts/local-test-real-market.mjs.
@@ -238,7 +239,8 @@ async function seedActiveAccountOffline(owner, userId) {
   const [practice, money] = await Promise.all([fromPkg('venue-practice/dist/index.js'), fromPkg('ledger-client/dist/money.js')]);
   const modules = { ...practice, ...money };
 
-  const until = Math.floor(Date.now() / MINUTE) * MINUTE;
+  // Pin both seed histories to the same hour, including the timing of partial fills.
+  const until = Math.floor(Date.now() / (60 * MINUTE)) * 60 * MINUTE;
   const from = until - DAYS * DAY;
   const coins = OVERLAP_COINS.map(([coin, , szDecimals, maxLeverage, dex]) => ({
     coin,
@@ -329,6 +331,16 @@ async function seedActiveAccountOffline(owner, userId) {
   ]);
   expect(livePositions.value.length, 'practice-test loaded all 7 open positions').toBe(7);
   expect(toUnits(liveSummary.value.equity)).toBeGreaterThan(0n);
+  // LINK's waiting order buys more before the first navigation. Check the original quantity
+  // plus that actual fill, then preserve every resulting size and entry for both devices.
+  for (const { coin, side, size } of BENCH_DESK) {
+    const symbol = coin + '-PERP';
+    const held = livePositions.value.find((p) => p.symbol === symbol);
+    expect(held?.side).toBe(side === 'buy' ? 'long' : 'short');
+    if (coin === 'LINK') expect(toUnits(held.size)).toBeGreaterThan(toUnits(String(size)));
+    else expect(sameDecimal(held.size, String(size))).toBe(true);
+  }
+  seededPositions = livePositions.value.map(({ symbol, side, size, entryPrice }) => ({ symbol, side, size, entryPrice }));
   expect(liveOrders.value.length, 'seeded orders and exits').toBe(16);
   expect(liveBalances.value.length, 'seeded balances').toBe(14);
 
@@ -432,6 +444,21 @@ const publicPaths = new Map([
   ['/home', 'home'],
   ['/trade/futures', 'desk'],
   ['/api/v1/together', 'together'],
+  ['/api/protocol/trpc/amm.pairs', 'market-pairs'],
+  ['/api/identity/trpc/auth.refresh', 'sign-in-refresh'],
+  ['/api/identity/trpc/preferences.get', 'preferences'],
+  ['/api/identity/trpc/kyc.status', 'verification'],
+  ['/api/identity/trpc/auth.selfFreezeStatus', 'freeze-status'],
+  ['/api/identity/trpc/accountClosure.status', 'closure-status'],
+  ['/api/notify/trpc/notify.list,notify.unreadCount', 'inbox-and-count'],
+  ['/api/notify/trpc/notify.list', 'inbox'],
+  ['/api/notify/trpc/notify.unreadCount', 'unread'],
+  ['/api/bank/trpc/ownMoves.list', 'own-moves-list'],
+  ['/api/bank/trpc/spaces.list', 'spaces'],
+  ['/api/bank/trpc/payYourself.summary', 'spending-summary'],
+  ['/api/protocol/trpc/embeddedWallet.status', 'wallet-status'],
+  ['/api/indexer/trpc/explorer.address.txs', 'address-transactions'],
+  ['/api/support/trpc/listMine', 'support-letters'],
   ['/api/notify/alerts', 'alerts'],
   ['/api/notify/trpc/notify.alerts', 'alerts'],
   ['/api/notify/trpc/notify.alertTriggers', 'alert-triggers'],
@@ -449,6 +476,9 @@ function endpoint(url) {
     if (path.startsWith('/api/trade/trpc/')) return ['api', 'trade-other'];
     if (path.startsWith('/api/v1/venue/')) return ['api', 'venue-other'];
     if (path.startsWith('/api/notify/')) return ['api', 'notify-other'];
+    for (const service of ['identity', 'protocol', 'bank', 'support', 'indexer', 'copy', 'wallet']) {
+      if (path.startsWith('/api/' + service + '/')) return ['api', service + '-other'];
+    }
     return ['api', 'api-other'];
   }
   if (path.startsWith('/coins/')) return ['coins', 'coins'];
@@ -956,14 +986,21 @@ async function phoneHeadline(page) {
 async function checkHomeEquity(page, recordVenue, device, tag) {
   let sample;
   const matchesVenue = async () => {
-    const [heading, shown, summary] = await Promise.all([
+    const [heading, shown, summary, deposits] = await Promise.all([
       page.locator(device === 'phone' ? '.t-head h1' : '.hero-sum h2').innerText(),
       device === 'phone' ? phoneHeadline(page) : page.locator('.hero-sum strong').innerText(),
       venueTotals(recordVenue),
+      recordVenue('/deposits'),
     ]);
-    const expected = heading === 'In your trading account' ? summary.equity : summary.total;
+    // active-account-money seeds an own-wallet deposit in flight for three days.
+    // It belongs to Home's total, but the exchange hasn't credited it to the Desk.
+    const onItsWay = deposits.filter((d) => d.status === 'confirming');
+    expect(onItsWay).toHaveLength(1);
+    expect(onItsWay[0].asset).toBe('USDC');
+    expect(toUnits(onItsWay[0].amount)).toBe(toUnits('500'));
+    const expected = heading === 'In your trading account' ? toUnits(summary.equity) : toUnits(summary.total) + toUnits(onItsWay[0].amount);
     const cent = toUnits('0.01');
-    const cents = (toUnits(expected) + cent / 2n) / cent;
+    const cents = (expected + cent / 2n) / cent;
     const matches =
       /^(Everything you have|What could be read|In your trading account)$/.test(heading) && positiveCash(shown) === cents * cent;
     sample = { matches };
@@ -1083,9 +1120,9 @@ async function checkPositions(page, recordVenue, phone) {
         const positions = await recordVenue('/positions');
         if (
           positions.length !== BENCH_DESK.length ||
-          !BENCH_DESK.every(({ coin, side, size }) =>
+          !seededPositions.every(({ symbol, side, size, entryPrice }) =>
             positions.some(
-              (p) => p.symbol === `${coin}-PERP` && p.side === (side === 'buy' ? 'long' : 'short') && sameDecimal(p.size, String(size)),
+              (p) => p.symbol === symbol && p.side === side && sameDecimal(p.size, size) && sameDecimal(p.entryPrice, entryPrice),
             ),
           )
         )
