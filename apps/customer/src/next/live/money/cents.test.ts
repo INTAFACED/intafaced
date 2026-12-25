@@ -1,6 +1,7 @@
+import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it } from 'vitest';
 import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import type { Account, Dec, Holding } from '../../plug';
+import type { Account, Dec } from '../../plug';
 import type { Place, Where } from '../../plug/money';
 import { inTrading } from '../../ui/desk/core';
 import { shared, written } from './cents';
@@ -84,7 +85,6 @@ function seenOf(seed: number): Seen & { readonly equity: Dec; readonly other: De
 const cents = (of: Scaled) => roundScaled(of, 2);
 const sum = (all: readonly (Dec | null | undefined)[]) => sumOf(all.map((one) => dec(one) ?? ZERO));
 const lies = (all: Pick<Have, 'holdings'>, where: Where) => all.holdings.filter((one) => one.where === where && !one.onItsWay);
-const isPar = (one: Holding) => one.asset === 'USDC';
 const apartBy = (a: Dec | null | undefined, b: Dec | null | undefined) => {
   const off = sub(dec(a)!, dec(b)!);
   return off < ZERO ? -off : off;
@@ -130,8 +130,13 @@ describe('what a person has, as it is written', () => {
     let split = 0;
     for (const { seed, seen, have, says } of accounts) {
       const { equity, other, apart } = seen;
-      const account = { equity, inTrading: have.places[0]!.value, ...(other === '0' ? {} : { forCoins: { all: other, free: other } }) };
-      const desk = inTrading({ ...account, ...(apart === '0' ? {} : { separateDollars: apart }) } as unknown as Account);
+      const account = partial<Account>({
+        equity,
+        inTrading: have.places[0]!.value,
+        ...(other === '0' ? {} : { forCoins: { all: other, free: other } }),
+        ...(apart === '0' ? {} : { separateDollars: apart }),
+      });
+      const desk = inTrading(account);
       const place = says.places[0]!;
       expect(apartBy(place.value, str(cents(dec(desk.all)!))) <= dec('0.01')!, `account ${seed}`).toBe(true);
       if (dec(place.value) !== cents(dec(desk.all)!)) continue;
