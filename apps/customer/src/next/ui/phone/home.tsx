@@ -1,3 +1,4 @@
+import { otherNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { whyFirst } from '../../base/who.ts';
 import { isWithout } from '../../base/fired.ts';
@@ -313,10 +314,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 
   useLines(plug);
   useLeft();
-  const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
-    has = known(plug.holdings.read()),
+  const has = known(plug.holdings.read()),
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
+    need = reading?.snapshot ? [] : otherNeeds(plug, positions),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(plug),
     stranger = useVisits(under),
@@ -382,12 +383,16 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <Scrub />
           {!first.previewing ? <Presses /> : null}
-          {!first.previewing ? <Needs all={need} trades={trades.length > 0} /> : null}
         </>
       )}
+      {!visits && !first.previewing && trades.length ? (
+        <Pane className="needs trade-risks" label="Risk by trade">
+          <TradeRisks />
+        </Pane>
+      ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {first.visible && need.length ? <Needs all={need} trades={trades.length > 0} /> : null}
+          {need.length || (!first.visible && !trades.length) ? <Needs all={need} trades={trades.length > 0} /> : null}
           <Received />
         </>
       ) : null}

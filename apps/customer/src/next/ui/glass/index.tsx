@@ -10,7 +10,7 @@ import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useArrives } from '../columns/taken.ts';
 import { Times } from '../columns/times.tsx';
-import { known, largest, houseRoom, type Page } from '../columns/trail.ts';
+import { known, houseRoom, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { GlassHome } from './home.tsx';
 import { Door } from './door.tsx';
@@ -22,7 +22,7 @@ import { MarketsRoom } from './markets.tsx';
 import { MoneyRoom } from './money.tsx';
 import { AccountRoom } from '../you/room.tsx';
 import { Me } from './me.tsx';
-import { Dock, Stage, useStageKeys, type RoomProps } from './stage.tsx';
+import { Stage, useStageKeys, type RoomProps } from './stage.tsx';
 import { Tuner, useTuner } from './tuner.tsx';
 import { useWake } from './wake.ts';
 import { standAt, useWayBack, visitOf } from './way-back.ts';
@@ -194,11 +194,9 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
             </Pane>
             <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
             {room === 'home' ? (
-              <main>
-                <Guard>
-                  <GlassHome under={under} />
-                </Guard>
-              </main>
+              <Guard>
+                <GlassHome under={under} dock={wide ? way : null} />
+              </Guard>
             ) : room === 'markets' ? (
               <Guard key="markets">
                 <MarketsRoom {...way} />
@@ -216,11 +214,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 <ActivityRoom {...way} />
               </Guard>
             )}
-            {room !== 'home' ? null : wide ? (
-              <Dock {...way} trail={trail.length ? trail : [{ k: 'coin', id: largest(plug) }]} />
-            ) : trail.length ? (
-              <Stage {...way} />
-            ) : null}
+            {room === 'home' && !wide && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>

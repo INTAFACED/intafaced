@@ -1,5 +1,6 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { against, byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
@@ -14,7 +15,7 @@ import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 
-export function FirstHome({ first, children }: { first: First; children: ReactNode }) {
+export function FirstHome({ first, children, onChoose }: { first: First; children: ReactNode; onChoose?: (() => void) | undefined }) {
   const plug = usePlug();
   const state = first.now;
   // Once all four reads belong to the copy, a late refresh must never take us back to the public snapshot.
@@ -38,13 +39,13 @@ export function FirstHome({ first, children }: { first: First; children: ReactNo
       </div>
     );
   return (
-    <Reading first={first} source={source}>
+    <Reading first={first} source={source} onChoose={onChoose}>
       {children}
     </Reading>
   );
 }
 
-function useAccount(first: First, source: Plug) {
+function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
   const positions = useKnown(source.positions),
@@ -59,14 +60,6 @@ function useAccount(first: First, source: Plug) {
   const bare = trades
     .filter((p) => !p.stop && !p.fired && p.guardsRead !== 'unknown' && p.guardsRead !== 'old')
     .sort((a, b) => cmp(b.value, a.value));
-  const part = trades.filter((p) => coverOf(p).is === 'part').sort((a, b) => cmp(b.value, a.value))[0];
-  const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
-  // What the account says first, from the same sums as "read my trading". It stays about the trade it names.
-  const told = useKnown(source.reading)?.first ?? null;
-  const lead = trades.find((p) => p.market === told?.market) ?? near ?? bare[0] ?? part ?? trades[0];
-  // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
-  const [asset, select] = useState(lead?.market);
-  const focus = trades.find((p) => p.market === asset) ?? lead;
   const state = first.now;
   const made = state?.at === 'copied' ? state.made : null;
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
@@ -75,11 +68,15 @@ function useAccount(first: First, source: Plug) {
   const move = scenario?.stage === stage ? scenario.value : null;
   const change = (value: number | null) => preview(value === null ? null : { stage, value });
   const [all, together] = useState(false);
+  const percent = Math.abs(move ?? DEFAULT_MOVE);
+  const ranked = useMemo(() => byLoss(source.whatIf, positions ?? [], percent), [source, positions, orders, account, percent]);
+  // Pin the trade once the account is readable. A tick may update its loss, never
+  // replace the sentence or the stop somebody is editing with another trade's.
+  const [asset, select] = useState<string>();
+  const focus = trades.find((p) => p.market === asset) ?? ranked[0]?.trade;
   const symbol = focus ? baseOf(source, focus.market) : null;
   const every = all || !focus;
-  const about = told && focus && told.market === focus.market ? told : null;
-  const hurts = about?.opens.to === 'what if' ? Number(about.opens.move) * 100 : focus?.side === 'short' ? 5 : -5;
-  const distance = scenario?.value ?? hurts;
+  const distance = move ?? (focus ? against(focus, DEFAULT_MOVE) : -DEFAULT_MOVE);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   const ready =
     (snapshot || first.copied) &&
@@ -89,11 +86,19 @@ function useAccount(first: First, source: Plug) {
     !!orders &&
     !coins.some((h) => h.value === null) &&
     source.positions.read().is === 'known' &&
-    source.holdings.read().is === 'known';
+    source.holdings.read().is === 'known' &&
+    source.account.read().is === 'known' &&
+    source.orders.read().is === 'known';
+  const market = focus?.market;
+  useEffect(() => {
+    if (ready && market !== asset) select(market);
+  }, [ready, market, asset]);
   const [editing, edit] = useState(false);
   const choose = (market: string) => {
+    onChoose?.();
     select(market);
-    change(null);
+    const trade = trades.find((p) => p.market === market);
+    change(trade && move !== null ? against(trade, percent) : null);
     together(false);
     edit(false);
     const node = document.querySelector('.ph .ft-finding');
@@ -129,17 +134,14 @@ function useAccount(first: First, source: Plug) {
   }, [ready, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
   const answer = calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
-  // Somebody who owns the coin as well gets both counted, as the sum above it does.
-  const held = !every && coins.some((h) => h.asset === symbol && h.value !== null && cmp(h.value, '1') >= 0);
+  // Keep owned coins in the balance chart and separate from the per-trade comparison.
+  const held = !every && answer && cmp(answer.coins, '0') !== 0;
   const project = move !== null && move !== 0 && !!answer?.change;
   const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
   const info = state?.at === 'read' ? state.found : made;
-  const says = about ? (about.stands ?? about.words) : null;
-  // Only the warning that is actually on screen. Another risk or an order on the same trade still needs its own row.
-  const warning = says ? about?.id : focus && focus === near ? 'near liquidation' : focus && bare.includes(focus) ? 'no stop' : null;
-  const spokenNeed = ready && !empty && focus && warning ? `need:${warning}:${focus.market}` : null;
   return {
     first,
+    beside: !!onChoose,
     original,
     snapshot,
     focus,
@@ -160,10 +162,9 @@ function useAccount(first: First, source: Plug) {
     ready,
     empty,
     account,
-    near,
+    ranked,
+    percent,
     bare,
-    says,
-    spokenNeed,
     held,
     symbol,
     state,
@@ -175,9 +176,19 @@ function useAccount(first: First, source: Plug) {
 const ReadingIs = createContext<(ReturnType<typeof useAccount> & { enter(part?: string): void }) | null>(null);
 export const useReading = () => useContext(ReadingIs);
 
-function Reading({ first, source, children }: { first: First; source: Plug; children: ReactNode }) {
+function Reading({
+  first,
+  source,
+  children,
+  onChoose,
+}: {
+  first: First;
+  source: Plug;
+  children: ReactNode;
+  onChoose: (() => void) | undefined;
+}) {
   const house = useContext(HouseIs),
-    r = { ...useAccount(first, source), enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }) };
+    r = { ...useAccount(first, source, onChoose), enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }) };
   const select = (id: string) => {
     const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
     if (trade) r.choose(trade.market);
@@ -581,9 +592,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     distance,
     set,
     change: rChange,
-    near,
     bare,
-    says,
     held,
     state,
     answer,
@@ -599,9 +608,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const books = useKnown(first.copy?.books);
   const exposed = focus && bare.includes(focus);
   const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
-  const urgent = focus && focus === near;
+  const urgent = focus?.room != null && cmp(focus.room, '0.10') <= 0;
   const cover = focus ? coverOf(focus) : null;
-  const amount = answer?.change;
+  const amount = every ? answer?.change : end ? answer?.trades : null;
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   return (
@@ -635,27 +644,23 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </div>
           ) : null}
           <h2>
-            {says ? (
-              says + ' '
-            ) : focus ? (
-              <>
-                {!urgent && cover?.is === 'part' ? (
-                  `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a stop, at ${priced(m, cover.at)}. `
-                ) : (
-                  <>
-                    {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
-                    {urgent
-                      ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
-                      : exposed
-                        ? ' has no stop. '
-                        : cover?.is === 'whole'
-                          ? ' has a stop at ' + priced(m, cover.at) + '. '
-                          : cover?.is === 'late'
-                            ? ' has a stop at ' + priced(m, cover.at) + ', after its liquidation. '
-                            : ' is open. '}
-                  </>
-                )}
-              </>
+            {focus && !every ? (
+              cover?.is === 'part' ? (
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a stop${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+              ) : (
+                <>
+                  {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
+                  {exposed
+                    ? ' has no stop. '
+                    : cover?.is === 'whole'
+                      ? ' has a stop at ' + priced(m, cover.at) + '. '
+                      : cover?.is === 'late'
+                        ? ' has a stop at ' + priced(m, cover.at) + ', after its liquidation. '
+                        : cover?.is === 'fired'
+                          ? ' has a stop still filling. '
+                          : ' is open. '}
+                </>
+              )
             ) : null}
             {every ? 'If every price' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}
             <Percent
@@ -666,7 +671,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             {amount != null ? (
               <>
                 {resultWords(amount, borrowed)} <b className={tone(amount)}>{cash(abs(amount))}</b>
-                {held ? ', including the ' + symbol + (borrowed ? ' held here' : ' you own') : ''}.
+                {held ? ' on this trade' : ''}.
               </>
             ) : (
               'the result is unknown.'
@@ -676,6 +681,13 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             From now · before fees
             {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
           </small>
+          {held ? (
+            <p>
+              Including {symbol} held in coins, the account changes by {cash(answer?.change, true)}.
+            </p>
+          ) : null}
+          {!every && urgent && !gone.length ? <p>Liquidation is about {pct(focus.room, 1, false)} away at current prices.</p> : null}
+          {!every && (focus?.guardsRead === 'unknown' || focus?.guardsRead === 'old') ? <p>Stops could not be verified.</p> : null}
           {gone.length ? (
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
@@ -690,7 +702,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 
 /** One useful action on the practice account. Remember only which tools were opened for this copy. */
 function Follow({ phone }: { phone: boolean }) {
-  const { original, made, focus, symbol, editing, edit, bare, ready } = useReading()!;
+  const { original, made, focus, symbol, editing, edit, bare, ready, beside } = useReading()!;
   const house = useContext(HouseIs);
   const open = useOpen();
   const market = useMarket(focus?.market);
@@ -722,7 +734,7 @@ function Follow({ phone }: { phone: boolean }) {
   }
   const query = 'close half of ' + symbol.toLowerCase();
   // The same first match as the search line. Don't suggest it for two markets with the same name.
-  const match = done.half ? null : formsOf(original, query)[0];
+  const match = done.half || beside ? null : formsOf(original, query)[0];
   const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
   if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
     const preview = original.preview(draft);
