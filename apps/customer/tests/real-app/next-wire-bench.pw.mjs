@@ -942,6 +942,21 @@ test.beforeAll(async ({ browser }) => {
   const owner = walletAccount.address.toLowerCase();
   const venue = await seedActiveAccountOffline(owner, userId);
 
+  // One-time setup: link the seeded wallet to the signed-up user account and grant trading/fee permissions
+  // on UPSTREAM_ORIGIN so our clean Cold Open contexts behave like a real returning active trader.
+  const linkCtx = await browser.newContext({ baseURL: UPSTREAM_ORIGIN, storageState: localTestDeviceState() });
+  try {
+    const linkPage = await linkCtx.newPage();
+    linkPage.setDefaultTimeout(30_000);
+    await installTestWallet(linkPage, { privateKey: SEED_WALLET_KEY, chainId: venue.chainId });
+    await signIn(linkPage, listed, '/verification');
+    await linkPage.goto('/trade/futures');
+    await expectFront(linkPage, 'next');
+    await readyToTrade(linkPage);
+  } finally {
+    await linkCtx.close();
+  }
+
   proxy = await startWireProxy();
   benchState = { listed, userId, owner, privateKey: SEED_WALLET_KEY, chainId: venue.chainId };
 });
