@@ -154,6 +154,12 @@ export function createWalletConnection(
     }
   }
 
+  function stop() {
+    running?.();
+    running = null;
+    watchProvider();
+  }
+
   return {
     getState: () => state,
     subscribe(listener: () => void) {
@@ -166,23 +172,31 @@ export function createWalletConnection(
       return () => void overtaken.delete(listener);
     },
     start,
-    stop() {
-      running?.();
-      running = null;
-      watchProvider();
+    stop,
+    /** Somebody else may sit here next: no wallet of this person stays, connected or in the list, and the browser is asked again for its own. */
+    startAfresh() {
+      const on = running !== null;
+      stop();
+      disconnect();
+      set({ wallets: [] });
+      if (on) start();
     },
     async connect(wallet: DiscoveredWallet) {
       turn += 1;
+      const at = turn;
       notComingBack = false;
       restoreStarted = true;
       set({ problem: null, status: 'connecting' });
       try {
         const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' });
         const chain = await wallet.provider.request({ method: 'eth_chainId' });
+        // Closed, or asked for another one, while this one was still answering.
+        if (turn !== at) return;
         adopt(wallet, accounts, chain);
         if (firstAddress(accounts)) remember(store, wallet.info.rdns);
         else set({ problem: 'connectNoAccount' });
       } catch (error) {
+        if (turn !== at) return;
         const rejected = typeof error === 'object' && error !== null && (error as { code?: number }).code === 4001;
         set({ status: 'disconnected', problem: rejected ? 'connectRejected' : 'connectFailed' });
       }
