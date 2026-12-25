@@ -52,7 +52,7 @@ export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 
 export interface WalletReader {
   readonly venueId: string;
-  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
+  read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery, fresh?: boolean): Promise<ApiResult<T>>;
   forgetOwnReads(actionType?: 'order'): void;
 }
 
@@ -138,7 +138,13 @@ export function walletReader(
       pendingLabels.clear();
       keptHistory.clear();
     },
-    async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
+    async read<T>(
+      read: WalletRead,
+      owner: string,
+      schema: ZodType<T>,
+      arg?: string | WalletHistoryQuery,
+      fresh?: boolean,
+    ): Promise<ApiResult<T>> {
       const account: UserVenueAccount = { venueId: target.venueId, owner: owner.trim().toLowerCase(), subAccount: null };
       let value: unknown;
       try {
@@ -165,7 +171,7 @@ export function walletReader(
           value = read === 'fills' ? await reads.fills(account, from) : await reads.fundingPayments(account, from);
         } else if (read === 'leverage' || read === 'openingRoom' || read === 'isolatedMargin') {
           if (typeof arg !== 'string' || arg === '') return refused('error', 'trade.venue_request_invalid', 'symbol is required', 400);
-          value = await reads[read](account, arg);
+          value = read === 'leverage' ? await reads.leverage(account, arg, { fresh: fresh === true }) : await reads[read](account, arg);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
         else if (read === 'accountSummary') value = await reads.accountSummary(account);
