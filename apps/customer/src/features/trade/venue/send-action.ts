@@ -461,7 +461,12 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const prepared = await whenConnected({ connect: now.connect, owner }, () =>
         now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
       );
-      if ('kind' in prepared) return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null });
+      if ('kind' in prepared) {
+        const before = lost.get(key);
+        if (!before && refusedBeforeSend.has(key))
+          return { kind: 'wallet_failed', message: prepared.detail ?? now.say('Connect declined') };
+        return noted(key, before ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) });
+      }
       if (!prepared.ok) {
         if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
           return noted(
@@ -476,7 +481,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if (sent.kind !== 'refused' || sent.code !== PREPARE_UNREAD || neverLeft) return noted(key, sent);
       // Only this second try went nowhere. The first may stand, also when it was sent before the page was loaded again.
       refusedBeforeSend.delete(key);
-      return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
+      const before = lost.get(key);
+      return noted(key, {
+        kind: 'unknown',
+        clientOrderId: before?.clientOrderId ?? clientOrderId,
+        nonce: before?.nonce ?? nonce,
+        ...(isCancel(intent) ? { cancel: true } : {}),
+      });
     })();
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
