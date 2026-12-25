@@ -36,8 +36,8 @@ const everywhere = () => '';
 /** Worked out again when what it is about changes, and otherwise at most once in `everyMs`: rows must not jump under a finger. */
 function paced<T>(everyMs: number, now: () => Time) {
   let made: { about: unknown; at: Time; value: T } | null = null;
-  return (about: unknown, work: (before: T | null) => T): T => {
-    if (made && made.about === about && now() - made.at < everyMs) return made.value;
+  return (about: unknown, work: (before: T | null) => T, refresh = false): T => {
+    if (!refresh && made && made.about === about && now() - made.at < everyMs) return made.value;
     made = { about, at: now(), value: work(made?.value ?? null) };
     return made.value;
   };
@@ -52,9 +52,19 @@ export function createMarkets(reads: MarketReads): MarketPart {
   };
 
   const grouped = paced<Asset[]>(MINUTE, reads.now);
+  let pending: MarketId[] = [];
   const assets: Live<readonly Asset[]> = live(everywhere, (get) =>
     all([asKnown(get(reads.markets)), quoted(get)], (markets, quotes) =>
-      grouped(markets, (before) => assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])))),
+      grouped(
+        markets,
+        (before) => {
+          const missing = new Set<MarketId>();
+          const list = assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])), missing);
+          pending = [...missing];
+          return list;
+        },
+        pending.some((id) => !!quotes[id]),
+      ),
     ),
   );
   const everything = (get: Get) => asKnown(get(assets));
