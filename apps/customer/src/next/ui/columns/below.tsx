@@ -3,28 +3,9 @@ import { type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import type { Dec, MarketId } from '../../plug.ts';
-import type { Alert } from '../../plug/markets.ts';
 import { listed } from './cents.ts';
 import { SoonRow, soon } from './home.tsx';
-import {
-  Away,
-  Fact,
-  Face,
-  Part,
-  Row,
-  Sign,
-  cash,
-  hour,
-  day,
-  marketsBy,
-  many,
-  priced,
-  tone,
-  useKnown,
-  usePlug,
-  when,
-  Left,
-} from './kit.tsx';
+import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
 import { outcomeOf } from './outcome.ts';
 import { baseOf, idOf, needs } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -186,74 +167,3 @@ export function Between({ to, name }: { to: string; name: string | null }): JSX.
     </>
   );
 }
-function alertStateWords(x: Pick<Alert, 'state' | 'why'>): string {
-  switch (x.state) {
-    case 'watching':
-      return '';
-    case 'blind':
-      return x.why ?? 'can’t watch now';
-    case 'rang':
-      return 'rang';
-    case 'paused':
-      return 'paused';
-    case 'stopped':
-      return 'stopped';
-    case 'ended':
-      return 'ended';
-    default: {
-      const neverState: never = x.state;
-      return neverState;
-    }
-  }
-}
-
-export function Bells(): JSX.Element | null {
-  const plug = usePlug(),
-    all = useKnown(plug.daily?.alerts)?.list ?? [];
-  return all.length ? (
-    <>
-      <Part name="Your alerts" a="at" c="away" />
-      {all.slice(0, 16).map((x) => {
-        const b = baseOf(plug, x.market),
-          m = marketsBy(plug).get(x.market) ?? null,
-          on = x.state === 'watching',
-          about = x.on
-            ? x.on.what === 'move'
-              ? 'a big day'
-              : x.on.what === 'funding'
-                ? 'dear to hold'
-                : 'near liquidation'
-            : x.note
-              ? `“${x.note}”`
-              : '',
-          state = alertStateWords(x);
-        return (
-          <Row
-            key={x.id}
-            id={`bell:${x.id}`}
-            press={() => void plug.daily!.alerts.remove(x.id)}
-            title="Take it away"
-            warn={x.state === 'blind'}
-            face={<Face of={b} share={m?.group === 'stock'} />}
-            name={b}
-            more={state ? (about ? `${about} · ${state}` : state) : about}
-            {...(x.on ? {} : { a: priced(m, x.price) })}
-            c={
-              x.on ? (
-                ''
-              ) : on ? (
-                <Away id={x.market} to={x.price} />
-              ) : x.state === 'rang' && x.rang ? (
-                <span className="old">{when(x.rang.at)}</span>
-              ) : (
-                ''
-              )
-            }
-          />
-        );
-      })}
-      <p className="empty">Press one to take it away.</p>
-    </>
-  ) : null;
-}
-export { Fact, hour, many };
