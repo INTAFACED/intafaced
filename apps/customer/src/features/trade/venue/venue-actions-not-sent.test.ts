@@ -46,6 +46,7 @@ const venue = {
   ),
 };
 const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0xownersig' }));
+const connect = vi.fn(async () => ({ ok: true }) as { ok: true } | { ok: false; detail: string | null });
 
 let actions: VenueActions;
 beforeEach(() => {
@@ -53,11 +54,13 @@ beforeEach(() => {
   venue.prepare.mockClear();
   venue.submit.mockClear();
   sign.mockClear();
+  connect.mockReset();
+  connect.mockResolvedValue({ ok: true });
   const acting: Acting = {
     owner: OWNER,
     venue: { ...venue, release: vi.fn() } as Acting['venue'],
     sign,
-    connect: async () => ({ ok: true }),
+    connect,
     session: () => null,
     say: (words: string) => words,
   };
@@ -172,6 +175,35 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     expect(await actions.run(order('order:reload-lost'))).toEqual(first);
     unreadPrepare(page(502));
     expect(await actions.resend(order('order:reload-lost'))).toEqual(first);
+
+    // When a subsequent resend() prepares cleanly and submit returns sent:false (edge.not_sent), preserve the real clientOrderId & nonce!
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const refined = await actions.resend(order('order:reload-lost'));
+    expect(refined).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+  });
+
+  // Catches: declined wallet connection during resend() after a proven-unsent refusal falsely recording unknown in lost.
+  it('resend() after a before-send submit refusal returns wallet_failed on declined connect without marking unknown (project-state#5683)', async () => {
+    replies.push(
+      json(503, { code: 'ExchangeNotAvailable', message: LIMIT_WORDS, intafacedCode: 'trade.daily_loss_unreadable', sent: false }),
+    );
+    const refused = await actions.run(order('order:unsent-connect-fail'));
+    expect(refused).toMatchObject({ kind: 'refused', code: 'trade.daily_loss_unreadable' });
+
+    // Wallet connection fails on resend: must report wallet_failed and NOT record unknown in lost!
+    unreadPrepare(
+      json(403, { code: 'WalletExpired', intafacedCode: 'trade.wallet_connection_expired', message: 'TEST connection expired' }),
+    );
+    connect.mockResolvedValueOnce({ ok: false, detail: 'TEST connect declined' });
+    const declined = await actions.resend(order('order:unsent-connect-fail'));
+    expect(declined).toEqual({ kind: 'wallet_failed', message: 'TEST connect declined' });
+
+    // A later unreadable prepare must still say PREPARE_UNREAD (not a false unknown from the declined connect).
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:unsent-connect-fail'))).toMatchObject({
+      kind: 'refused',
+      code: 'trade.venue_prepare_unread',
+    });
   });
 
   // Catches: sendPrepared() returning unknown without recording lost state so a later unreadable prepare downgrades it to refused.

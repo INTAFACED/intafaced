@@ -453,11 +453,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const prepared = await whenConnected({ connect: now.connect, owner }, () =>
       now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
     );
-    if ('kind' in prepared)
-      return noted(
-        key,
-        lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) },
-      );
+    if ('kind' in prepared) {
+      const before = lost.get(key);
+      if (!before && refusedBeforeSend.has(key)) return { kind: 'wallet_failed', message: prepared.detail ?? now.say('Connect declined') };
+      return noted(key, before ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) });
+    }
     if (!prepared.ok) {
       if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
         return noted(
@@ -472,7 +472,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if (sent.kind !== 'refused' || sent.code !== PREPARE_UNREAD || neverLeft) return noted(key, sent);
     // Only this second try went nowhere. The first may stand, also when it was sent before the page was loaded again.
     refusedBeforeSend.delete(key);
-    return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
+    const before = lost.get(key);
+    return noted(key, {
+      kind: 'unknown',
+      clientOrderId: before?.clientOrderId ?? clientOrderId,
+      nonce: before?.nonce ?? nonce,
+      ...(isCancel(intent) ? { cancel: true } : {}),
+    });
   };
 
   const sendPrepared: VenueActions['sendPrepared'] = async (
@@ -485,13 +491,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const again = kept?.digest === p.digest ? kept : undefined;
     if (answer.signed && !again) {
       const last = answer.lastOutcome;
-      if (!last?.definite)
-        return noted(actionKey, {
-          kind: 'unknown',
-          clientOrderId: p.venueClientOrderId,
-          nonce: p.nonce,
-          ...(isCancel(intent) ? { cancel: true } : {}),
-        });
+      if (!last?.definite) return noted(actionKey, { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce });
       memory.answered(actionKey);
       const reusedResult: ActionResult = {
         kind: 'outcome',
