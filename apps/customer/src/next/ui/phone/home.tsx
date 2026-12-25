@@ -970,7 +970,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const line = (
     <Line
       {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
-      className={'trade' + (p?.guardsRead === 'unknown' ? ' unread' : '') + (reading?.focus?.market === id ? ' ft-chosen' : '')}
+      className={
+        'trade' +
+        (p && (p.guardsRead === 'unknown' || p.guardsRead === 'old') ? ' unread' : '') +
+        (reading?.focus?.market === id ? ' ft-chosen' : '')
+      }
       face={<Face of={b} share={isShare(plug, id)} />}
       name={
         <>

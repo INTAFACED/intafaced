@@ -437,11 +437,10 @@ function containsAst(root: unknown, pred: (one: Syntax) => boolean): boolean {
 
 const UNMASKED_KNOWN = new Set(['known', 'unknown', 'old']);
 
-/** No inline fresh-object `Live<T>` stand-ins returning non-loading `Known<T>` literals in `ui/`, `live/`, `front.tsx`, or `boot.tsx`; must use `still(...)`. */
+/** No inline fresh-object `Live<T>` stand-ins returning non-loading `Known<T>` literals anywhere in `next/`; must use `still(...)`. */
 function freshLiveStandIns(src: string): string[] {
   const found: string[] = [];
   for (const { rel, program, lineAt } of parsedNext(src)) {
-    if (!rel.startsWith('ui/') && !rel.startsWith('live/') && rel !== 'front.tsx' && rel !== 'boot.tsx') continue;
     walkAst(program, (one) => {
       if (one.type !== 'ObjectExpression') return;
       const props = one.properties ?? [];
@@ -553,19 +552,10 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
   return (isGuards(one.left) && stringValue(one.right) === target) || (isGuards(one.right) && stringValue(one.left) === target);
 };
 
-/** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` in `base/`, `live/`, `ui/first/`, `ui/glass/`, `ui/sheet/`, or `ui/desk/`. */
+/** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
 function guardsReadOmittingOld(src: string): string[] {
   const found: string[] = [];
   for (const { rel, program, lineAt } of parsedNext(src)) {
-    if (
-      !rel.startsWith('base/') &&
-      !rel.startsWith('live/') &&
-      !rel.startsWith('ui/first/') &&
-      !rel.startsWith('ui/glass/') &&
-      !rel.startsWith('ui/sheet/') &&
-      !rel.startsWith('ui/desk/')
-    )
-      continue;
     walkAst(program, (one, ancestors) => {
       if (!isGuardsReadCompare(one, 'unknown')) return;
       if (
