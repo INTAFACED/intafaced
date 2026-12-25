@@ -99,7 +99,7 @@ case "${1:-}" in
   journeys)
     shift
     # Measurement only, on a disposable GitHub-hosted runner.
-    if [[ "$GITHUB_ACTIONS" == true && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/zero-flakes/slow-browsers-after-recovery ]]; then
+    if [[ "$GITHUB_ACTIONS" == true && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/zero-flakes/slow-after-replay ]]; then
       sudo -n tc qdisc add dev lo root handle 1: prio bands 3 priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
       sudo -n tc qdisc add dev lo parent 1:3 handle 30: netem delay 40ms
       for port in 3210 3100 3220 3260 8090; do
