@@ -1,7 +1,7 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
 import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -202,7 +202,11 @@ const bus = await JetStreamEventBus.connect({
 });
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: new LogController({ disableRequestLogging: true }),
+  maxParamLength: 5_000,
+});
 installRequestLane(app);
 installTradeErrorHandler(app);
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
