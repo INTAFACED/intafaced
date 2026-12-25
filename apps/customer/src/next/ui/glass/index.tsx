@@ -48,6 +48,7 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 const FORMS = new Set([
   'swap',
   'trade',
@@ -83,6 +84,16 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   useEffect(() => {
     setVisited((prev) => (prev.includes(room) ? prev : [...prev, room]));
   }, [room]);
+  // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
+  useEffect(
+    () => () => {
+      set((t) => {
+        const cut = t.findIndex((p) => REVIEW_PAGES.has(p.k));
+        return cut < 0 ? t : t.slice(0, cut);
+      });
+    },
+    [set],
+  );
   const mounted = visited.includes(room) ? visited : [...visited, room];
   const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
