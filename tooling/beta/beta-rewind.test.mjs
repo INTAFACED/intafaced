@@ -8,8 +8,10 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
+import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, assertZeroLeaks, syntheticUserId } from './beta-rewind-scrub.mjs';
 import { RewindStore } from './beta-rewind-store.mjs';
+import { createRewindWorker } from './beta-rewind-worker.mjs';
 import {
   generateThrowawayWallet,
   keccak256,
@@ -1324,4 +1326,76 @@ test('a hold moves out before the timer fires, receives a price and returns to i
     ['move', 210, 115, 800],
     ['up', 210, 115, 800],
   ]);
+});
+
+// Catches: a working replay of hand-written events hiding a broken browser-to-CLI handoff.
+test('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
+  const dir = makeTempDir('rewind-moment-cli-');
+  const commit = 'abcd1234';
+  const build = path.join(dir, 'builds', commit);
+  fs.mkdirSync(build, { recursive: true });
+  const html = `<!doctype html><html data-money-mode="test"><head></head><body>
+    <button disabled data-testid="review">Review</button><output></output>
+    <script>
+      const button = document.querySelector('button');
+      const output = document.querySelector('output');
+      fetch('/api/v1/venue/tickers').then(r => r.json()).then(({ bid }) => {
+        output.textContent = bid;
+        button.disabled = false;
+      });
+      button.onclick = () => { throw new Error('stale quote ' + output.textContent); };
+    </script></body></html>`;
+  fs.writeFileSync(path.join(build, 'index.html'), html);
+  const worker = createRewindWorker({ dir });
+  const page = await sharedBrowser.newPage();
+  t.after(async () => {
+    await page.close();
+    await worker.close();
+  });
+  const actor = actorHash(new RewindStore({ dir }).getSalt(), 'synthetic');
+  const arrival = Promise.withResolvers();
+  const bid = '42.0001';
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const rawUrl = new URL(req.url()).pathname;
+    if (rawUrl === '/desk') return route.fulfill({ contentType: 'text/html', body: withRewindProbe(html, true) });
+    if (rawUrl === REWIND_PROBE_PATH) return route.fulfill({ contentType: 'text/javascript', body: REWIND_PROBE_SCRIPT });
+    if (rawUrl === '/api/v1/venue/tickers') {
+      const rid = req.headers()['x-beta-rid'];
+      const body = JSON.stringify({ bid });
+      worker.storeHttpBody({ actor, sessionId: rid.split('.')[0], rid, rawUrl, status: 200, rawBodyBuffer: Buffer.from(body) });
+      return route.fulfill({ contentType: 'application/json', body });
+    }
+    if (rawUrl === REWIND_INGEST_PATH) {
+      const { header, events, sessionId } = req.postDataJSON();
+      worker.appendEvents({ actor, sessionId, events, header: header && { ...header, servedCommit: commit } });
+      if (events.some((ev) => ev.kind === 'fault')) arrival.resolve();
+      return route.fulfill({ status: 204 });
+    }
+    return route.abort();
+  });
+  await page.goto('http://127.0.0.1/desk');
+  const seen = page.waitForEvent('pageerror');
+  await page.getByTestId('review').click();
+  const fault = await seen;
+  assert.equal(fault.message, 'stale quote ' + bid);
+  const at = await page.evaluate(() => new Date().toISOString());
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const timeout = setTimeout(() => arrival.reject(new Error('missing browser fault upload')), 8000);
+  try {
+    await arrival.promise;
+  } finally {
+    clearTimeout(timeout);
+  }
+  assert.ok((await worker.flush()).ok);
+  const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
+  const report = JSON.parse(
+    execFileSync(process.execPath, [cli, '--dir', dir, '--at', at, '--json'], { encoding: 'utf8', timeout: 60_000 }),
+  );
+  assert.equal(report.servedCommit, commit);
+  assert.equal(report.distDir, build);
+  assert.equal(report.verdict.reproduced, true);
+  assert.ok(report.faults.some((f) => f.message.includes(fault.message)));
+  assert.deepEqual(report.divergences, []);
+  assert.ok(fs.existsSync(report.screenshots.fault));
 });
