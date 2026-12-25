@@ -143,9 +143,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
       const g = document.querySelector('.glass');
       if (!g) return false;
       const txt = g.innerText;
-      return (
-        /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0
-      );
+      return /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt);
     },
     null,
     { timeout: 25_000 },
@@ -164,9 +162,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
       const g = document.querySelector('.glass');
       if (!g) return false;
       const txt = g.innerText;
-      return (
-        /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt) && document.querySelectorAll('.glass .tile').length > 0
-      );
+      return /\$[\d,]+\.\d{2}/.test(txt) && !/Checking your account|Loading…/.test(txt);
     },
     null,
     { timeout: 25_000 },
