@@ -1,0 +1,57 @@
+name: Check customer changes
+on:
+  push:
+    branches: ['never-again/check-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Check the exact parent without the runner file
+        run: |
+          git switch --detach HEAD^
+          git rev-parse HEAD
+          git config user.name ci
+          git config user.email ci@invalid
+          pnpm install --frozen-lockfile
+          pnpm check
+          git diff --exit-code
+      - name: Compare the CSS Vite serves on both screens
+        working-directory: apps/customer
+        run: |
+          node --input-type=module <<'JS'
+          import {build} from 'vite';
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync, writeFileSync} from 'node:fs';
+          import {strictEqual} from 'node:assert';
+          for (const screen of ['phone', 'glass']) {
+            const name = 'src/next/ui/' + screen + '/press.css';
+            const original = execFileSync('git', ['show', 'HEAD^:apps/customer/' + name], {encoding:'utf8'});
+            const combined = readFileSync(name,'utf8').replace(/^@import [^;]+;\n/,()=>readFileSync('src/next/ui/press.css','utf8'));
+            strictEqual(combined, original);
+            const old = name.replace('press.css','before.css');
+            writeFileSync(old, original);
+            const css = async input => {
+              const result = await build({configFile:false,publicDir:false,logLevel:'error',build:{target:'es2022',write:false,rolldownOptions:{input}}});
+              const styles=result.output.filter(x=>x.type==='asset' && x.fileName.endsWith('.css'));
+              strictEqual(styles.length,1);
+              return styles[0].source.toString();
+            };
+            const before=await css(old), after=await css(name);
+            strictEqual(before.length>1000,true);
+            strictEqual(before,after);
+            console.log('COMPILED CSS MATCH',screen,before.length);
+          }
+          JS
