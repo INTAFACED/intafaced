@@ -7,7 +7,7 @@ import type { Move, Where } from '../../plug/money.ts';
 import { sharesOf } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { NOT_SAID, leavesOf, useAllLeaves } from '../columns/leaves.ts';
-import { Unread, Why, useGap, useUnread } from '../columns/state.tsx';
+import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -45,6 +45,7 @@ const FaceOf = ({ m }: { m: Move }): JSX.Element => (
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
+    none = useNoMoves(),
     open = useOpens();
   useLines(plug);
   useLook();
@@ -276,7 +277,7 @@ export function MoneyRoom(): JSX.Element {
                 b={<span className="dim">{when(e.at)}</span>}
               />
             ))}
-        {done.length || came(plug).length ? null : <Why what="What moved" of={[plug.money?.moves]} none="No money has moved yet." />}
+        {done.length || came(plug).length ? null : <p className="words">{none}</p>}
       </Pane>
       <div className="home-end" />
     </div>

@@ -53,6 +53,20 @@ export function Why({ what, of, none, long }: { what: string; of: readonly Sourc
   const w = useWhyOr(none ?? null, what, of, long);
   return w ? <p className="words">{w}</p> : null;
 }
+/** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. */
+export function useNoMoves(none = 'No money has moved yet.'): string | null {
+  const of = usePlug().money?.activity({ what: 'money' }),
+    coming = useKnown(of)?.coming ?? [];
+  return useWhyOr(
+    coming.some((x) => x.includes('couldn’t be read'))
+      ? 'What moved can’t be read right now.'
+      : coming.length
+        ? 'Still reading what moved…'
+        : none,
+    'What moved',
+    [of],
+  );
+}
 /**
  * One move under whichever name a line, a notice or a review has for it: what left from here is written down under another name than the one the
  * exchange lists it by, so a search in `money.moves` misses it. Answer it under `move.id`. `why`: what stands in its place while it isn't there.
