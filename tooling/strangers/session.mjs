@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits } from './money-units.mjs';
 import { inspectPage } from './page-diagnostics.mjs';
-import { STRANGERS_ROSTER } from './personas.mjs';
+import { buildStrangersRoster } from './personas.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubText, scrubValue } from './scrub.mjs';
 import { recordRunToLedger } from './scoreboard.mjs';
 
@@ -449,7 +449,7 @@ async function captureScreenFigures(page) {
     .evaluate(() => {
       const figures = {};
       const wallet = document.querySelector('section.wallet');
-      if (wallet) {
+      if (wallet && wallet.offsetParent !== null && !wallet.closest('[hidden],[inert]')) {
         const eq = wallet.querySelector('strong data');
         if (eq) figures.deskEquity = eq.getAttribute('value') || eq.innerText.trim();
         for (const pair of wallet.querySelectorAll('.pair')) {
@@ -471,7 +471,8 @@ async function captureScreenFigures(page) {
 
 async function serveSession(opts) {
   const { strangerId, sessionDir, ledgerDir, lockDir, foreignFile, entryOverride } = opts;
-  const persona = STRANGERS_ROSTER.find((p) => p.id === strangerId) ?? STRANGERS_ROSTER[0];
+  const roster = buildStrangersRoster(Math.max(100, Number(strangerId) || 1));
+  const persona = roster.find((p) => p.id === strangerId) ?? roster[0];
   const entryMode = entryOverride ?? persona.entryMode;
   const slot = await acquireBetaSlot(lockDir);
   fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });

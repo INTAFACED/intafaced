@@ -426,7 +426,11 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
       });
     }
     const eq = await page
-      .evaluate(() => document.querySelector('section.wallet strong data')?.getAttribute('value') ?? null)
+      .evaluate(() => {
+        const wallet = document.querySelector('section.wallet');
+        if (!wallet || wallet.offsetParent === null || wallet.closest('[hidden],[inert]')) return null;
+        return wallet.querySelector('strong data')?.getAttribute('value') ?? null;
+      })
       .catch(() => null);
     lastEquity = eq;
 
@@ -508,7 +512,14 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   const fontFallbacks = [...new Set(layoutHistory.flatMap((d) => d.fontFallbacks ?? []))];
   const allForeign = layoutHistory.flatMap((d) => d.foreignMatches ?? []);
   const allLeaks = [...layoutHistory.flatMap((d) => d.leaks ?? []), ...detectLeaks(JSON.stringify(tape), hidden)];
-  const moneyModes = [...new Set(layoutHistory.map((d) => d.moneyMode).filter(Boolean))];
+  const moneyModes = [
+    ...new Set(
+      layoutHistory
+        .filter((d) => String(d.url ?? '').startsWith('http'))
+        .map((d) => d.moneyMode)
+        .filter(Boolean),
+    ),
+  ];
   const moneyMode = moneyModes.every((m) => m === 'test') && moneyModes.length > 0 ? 'test' : moneyModes.join(',') || 'unknown';
 
   return gradeStrangerRun({
