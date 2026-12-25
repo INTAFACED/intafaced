@@ -1,5 +1,5 @@
 {
-  "$comment": "Every logo served from /coins/<file>, with its source and licence. A key that starts with a colon (\":STX\") is a share whose ticker is also a coin's. Regenerate coin-art.generated.ts with: pnpm --filter @intafaced/ui exec tsx src/components/coins/generate.ts",
+  "$comment": "Every logo served from /coins/<file>, with its source and licence. A key that starts with a colon (\":STX\") is a share whose ticker is also a coin's.",
   "assets": {
     ":STX": {
       "file": "share-stx.svg",

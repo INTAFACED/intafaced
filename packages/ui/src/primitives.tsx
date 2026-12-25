@@ -37,45 +37,6 @@ export function Panel({ title, actions, live = false, children, className, ...re
   );
 }
 
-export interface TickerProps extends HTMLAttributes<HTMLSpanElement> {
-  symbol: string;
-  price: string;
-  change?: number | string;
-  changeLabel?: string;
-}
-
-export function Ticker({ symbol, price, change, changeLabel, className, ...rest }: TickerProps) {
-  const direction = change === undefined ? 'flat' : directionOf(change);
-  const label = changeLabel ?? (change === undefined ? undefined : `${direction === 'up' ? '+' : ''}${change}%`);
-
-  return (
-    <span className={cx('if-ticker', className)} {...rest}>
-      <span className="if-ticker__symbol">{symbol}</span>
-      <span className="if-ticker__price">{price}</span>
-      {label && (
-        <span className="if-ticker__change" data-direction={direction}>
-          {label}
-        </span>
-      )}
-    </span>
-  );
-}
-
-export interface RankBadgeProps extends HTMLAttributes<HTMLSpanElement> {
-  rank: number;
-  title?: string;
-  tier?: 'standard' | 'elite';
-}
-
-export function RankBadge({ rank, title, tier = 'standard', className, ...rest }: RankBadgeProps) {
-  return (
-    <span className={cx('if-rank', className)} data-tier={tier} {...rest}>
-      <span className="if-rank__number">{rank}</span>
-      {title && <span>{title}</span>}
-    </span>
-  );
-}
-
 export interface StatBlockProps extends HTMLAttributes<HTMLDivElement> {
   label: ReactNode;
   value: ReactNode;
@@ -96,36 +57,5 @@ export function StatBlock({ label, value, delta, deltaLabel, className, ...rest 
         </span>
       )}
     </div>
-  );
-}
-
-export interface LobbyCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
-  title: ReactNode;
-  host?: ReactNode;
-  occupancy?: number;
-  capacity?: number | null;
-  live?: boolean;
-  access?: 'free' | 'staked' | 'invite';
-  footer?: ReactNode;
-}
-
-export function LobbyCard({ title, host, occupancy, capacity, live = false, access = 'free', footer, className, ...rest }: LobbyCardProps) {
-  return (
-    <article className={cx('if-lobby', className)} data-live={live} data-access={access} {...rest}>
-      <span className="if-lobby__status">
-        <span className="if-lobby__pulse" aria-hidden="true" />
-        {live ? 'Live' : 'Scheduled'}
-      </span>
-
-      <h3 className="if-lobby__title">{title}</h3>
-
-      <div className="if-lobby__meta">
-        {host && <span>{host}</span>}
-        {occupancy !== undefined && <span>{capacity ? `${occupancy}/${capacity}` : `${occupancy} in room`}</span>}
-        <span>{access}</span>
-      </div>
-
-      {footer}
-    </article>
   );
 }

@@ -15,7 +15,6 @@
       "services/svc-support",
       "services/svc-ws"
     ],
-    "packages/ui": ["apps/customer"],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
     "services/svc-p2p": ["services/svc-identity"],
     "services/svc-support": ["services/svc-edge"]

@@ -5,15 +5,11 @@ import { createRoot } from 'react-dom/client';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Input } from './input.js';
-import { DecimalInput } from '../lit/components/b2-basics.js';
-import { AmountField } from '../lit/components/amount-field.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Kind = 'Input' | 'DecimalInput' | 'labelled DecimalInput' | 'AmountField' | 'hero AmountField';
 type Mark = '.' | ',';
 interface Box {
-  kind: Kind;
   precision: number;
   mark: Mark;
 }
@@ -45,32 +41,14 @@ function draw(box: Box, given = ''): { host: HTMLElement; held: () => string; un
       setValue(next);
     };
     const { precision, mark } = box;
-    switch (box.kind) {
-      case 'Input':
-        return React.createElement(Input, {
-          kind: 'decimal',
-          'aria-label': 'Size',
-          value,
-          onValueChange: set,
-          precision,
-          decimalSeparator: mark,
-        });
-      case 'DecimalInput':
-        return React.createElement(DecimalInput, { 'aria-label': 'Size', value, onValueChange: set, precision });
-      case 'labelled DecimalInput':
-        return React.createElement(DecimalInput, { label: 'Size', value, onValueChange: set, precision });
-      case 'AmountField':
-        return React.createElement(AmountField, { label: 'Size', value, onChange: set, precision, decimalSeparator: mark });
-      case 'hero AmountField':
-        return React.createElement(AmountField, {
-          label: 'Size',
-          size: 'hero',
-          value,
-          onChange: set,
-          precision,
-          decimalSeparator: mark,
-        });
-    }
+    return React.createElement(Input, {
+      kind: 'decimal',
+      'aria-label': 'Size',
+      value,
+      onValueChange: set,
+      precision,
+      decimalSeparator: mark,
+    });
   }
   const host = document.createElement('div');
   document.body.append(host);
@@ -109,13 +87,7 @@ async function paste(input: HTMLInputElement, text: string) {
   });
 }
 
-const boxes: fc.Arbitrary<Box> = fc
-  .record({
-    kind: fc.constantFrom<Kind>('Input', 'DecimalInput', 'labelled DecimalInput', 'AmountField', 'hero AmountField'),
-    precision: fc.integer({ min: 0, max: 18 }),
-    mark: fc.constantFrom<Mark>('.', ','),
-  })
-  .map((b) => (b.kind === 'Input' || b.kind.endsWith('AmountField') ? b : { ...b, mark: '.' }));
+const boxes: fc.Arbitrary<Box> = fc.record({ precision: fc.integer({ min: 0, max: 18 }), mark: fc.constantFrom<Mark>('.', ',') });
 
 const digits = fc.constantFrom('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
 
@@ -206,7 +178,7 @@ describe('a decimal box holds only an amount the person entered, never a differe
   // join on (0,02 held as 2), or two pasted cells read as one amount (12\t34 held as 1234), or two numbers a space or
   // apostrophe joins read as one larger amount over the person's own (12 34 held as 1234). Types see
   // only a string, and example cases pin a few keys in one box at one precision.
-  it('typed key by key or pasted, or set from outside, in Input, DecimalInput and AmountField (#13397, #9955)', async () => {
+  it('typed key by key or pasted, or set from outside (#13397, #9955)', async () => {
     await fc.assert(
       fc.asyncProperty(cases, async ({ box, entry }) => {
         const page = draw(box, 'given' in entry ? entry.given : 'before' in entry ? entry.before : '');
@@ -250,7 +222,4 @@ describe('a decimal box holds only an amount the person entered, never a differe
       { includeErrorInReport: true },
     );
   });
-
-  // Catches: a box refusing the figure the app itself shows in the person's language (12,34,567.89 in Hindi), or
-  // reading that grouping in a language that never writes it. Only a rendered box shows its paste uses the language.
 });

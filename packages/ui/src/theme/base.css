@@ -1,24 +1,14 @@
 /**
- * Base styles for the redesigned customer app (UI-SPEC section 2.1).
- *
- * Everything is scoped to `.if-app` and sits in `@layer base`, so it never
- * touches legacy screens (those render inside `.legacy-room`) and Tailwind
- * utilities always win over it.
- *
- * Popups (menus, dialogs, tooltips) render in a portal outside `.if-app`, so
- * the components set their own font and colour; nothing here is needed for them.
- *
- * Fonts: Inter variable with the optical-size axis (pending founder decision D1;
- * Geist is a one-line swap of --if-font-ui). Mono is for IDs and addresses only.
+ * Base styles of the kit. Everything is scoped to `.if-app` and sits in `@layer base`, so Tailwind utilities always win over
+ * it. Popups render in a portal outside `.if-app`, so the components set their own font and colour.
  */
 @import '@fontsource-variable/inter/opsz.css';
 @import '@fontsource-variable/jetbrains-mono/index.css';
 
 @layer base {
   /*
-   * Mini preflight for the kit. The app imports Tailwind WITHOUT preflight (legacy
-   * screens would break), so native buttons and inputs would keep their browser
-   * chrome. This resets them for anything inside .if-app AND for any kit component,
+   * Mini preflight for the kit. The founder console imports Tailwind WITHOUT preflight,
+   * so native buttons and inputs would keep their browser chrome. This resets them for anything inside .if-app AND for any kit component,
    * including portalled popups, which carry a data-slot attribute and live outside .if-app.
    */
   :where(.if-app, .if-app *, [data-slot], [data-slot] *),

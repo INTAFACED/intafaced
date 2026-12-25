@@ -27,11 +27,7 @@ const NON_PRODUCTION_FILE_RE =
 const TEST_PILL_CLASS_RE = /\b(?:lt-test|lit-test|app-tag--test)\b/;
 const TEST_TAG_COMPONENT_RE = /^(?:Tag|AppTag)$/;
 
-const EXTRA_UI_FILES = [
-  'packages/contracts/src/protocol-blockers.ts',
-  'packages/ui/src/app/components/shell.tsx',
-  'packages/ui/src/app/components/sheet.tsx',
-];
+const EXTRA_UI_FILES = ['packages/contracts/src/protocol-blockers.ts'];
 
 /** The word the venue's own wallet signature must hold: compared with the bytes to sign, never drawn. */
 const NOT_DRAWN = new Map([['apps/customer/src/features/protocol/embedded-wallet/owner-action.ts', new Set(['Testnet'])]]);

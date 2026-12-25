@@ -13,84 +13,35 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./tokens": {
-      "types": "./dist/tokens.d.ts",
-      "default": "./dist/tokens.js"
-    },
-    "./a11y": {
-      "types": "./dist/a11y/index.d.ts",
-      "default": "./dist/a11y/index.js"
-    },
-    "./a11y/a11y.css": "./src/a11y/a11y.css",
     "./tokens.css": "./src/tokens.css",
-    "./brand.css": "./src/brand/brand.css",
     "./brand/*": "./brand/*",
     "./theme/tokens.css": "./src/theme/tokens.css",
-    "./theme/customer-legacy.css": "./src/theme/customer-legacy.css",
     "./theme/theme.css": "./src/theme/theme.css",
-    "./theme/base.css": "./src/theme/base.css",
-    "./theme/table-phone.css": "./src/theme/table-phone.css",
-    "./lit": {
-      "types": "./dist/lit/index.d.ts",
-      "default": "./dist/lit/index.js"
-    },
-    "./lit/lit.css": "./src/lit/lit.css",
-    "./lit/components.css": "./src/lit/components/components.css",
-    "./lit/fonts.css": "./src/lit/fonts.css",
-    "./lit/templates": {
-      "types": "./dist/lit/templates/index.d.ts",
-      "default": "./dist/lit/templates/index.js"
-    },
-    "./lit/templates.css": "./src/lit/templates/templates.css",
-    "./app": {
-      "types": "./dist/app/index.d.ts",
-      "default": "./dist/app/index.js"
-    },
-    "./product": {
-      "types": "./dist/product.d.ts",
-      "default": "./dist/product.js"
-    },
-    "./app/app.css": "./src/app/app.css",
-    "./app/parts.css": "./src/app/components/parts.css",
-    "./app/parts-shared.css": "./src/app/components/parts-shared.css",
-    "./app/parts-money.css": "./src/app/components/parts-money.css",
-    "./app/parts-home.css": "./src/app/components/parts-home.css",
-    "./app/parts-wayin.css": "./src/app/components/parts-wayin.css",
-    "./app/parts-account.css": "./src/app/components/parts-account.css",
-    "./app/parts-tools.css": "./src/app/components/parts-tools.css",
-    "./app/scale.css": "./src/app/components/scale.css",
-    "./app/rooms/*.css": "./src/app/desktop/rooms/*.css"
+    "./theme/base.css": "./src/theme/base.css"
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
     "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "clean": "rimraf dist .turbo",
-    "gallery": "vite --config gallery/vite.config.ts --host 127.0.0.1 --port 3290",
-    "gallery:build": "vite build --config gallery/vite.config.ts",
-    "gallery:shots": "node gallery/shots.mjs"
+    "clean": "rimraf dist .turbo"
   },
   "peerDependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.5",
-    "tailwindcss": "4.3.5",
     "typescript": "^7.0.2",
     "vite": "8.4.4",
     "vitest": "^4.1.12"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
