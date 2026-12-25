@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it, vi } from 'vitest';
 import { add, ZERO } from '@intafaced/ledger-client/money';
-import type { VenueLegOutcome, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import type { UserVenueFill, UserVenueFundingPayment, VenueLegOutcome, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { newAccount } from './account.js';
 import { AccountChange } from './change.js';
+import { KeptLists } from './kept-lists.js';
 import { a, BTC, f, fillsOf, key, market, money, openOf, order, person, positionOf, send, signed, world } from './practice.testkit.js';
 import { PracticeStore } from './store.js';
 
@@ -275,6 +278,324 @@ describe('single-hash signature verification and rollback safety', () => {
       expect(await openOf(w, ann)).toHaveLength(3);
     } finally {
       w.close();
+    }
+  });
+});
+
+describe('incremental KeptLists append on commit', () => {
+  const sampleFill = (id: string, atMs: number): UserVenueFill => ({
+    fillId: id,
+    venueClientOrderId: `cloid:${id}`,
+    symbol: BTC,
+    side: 'buy',
+    price: a('100000'),
+    amount: a('0.01'),
+    role: 'taker',
+    venueFee: a('0.35'),
+    builderFee: ZERO,
+    feeAsset: 'USDC',
+    realisedPnl: null,
+    filledAt: new Date(atMs),
+    positionBefore: ZERO,
+  });
+
+  const sampleFunding = (symbol: string, atMs: number): UserVenueFundingPayment => ({
+    paymentId: `funding:${symbol}:${atMs}`,
+    symbol,
+    side: 'long',
+    size: a('0.05'),
+    markPrice: a('100000'),
+    rate: a('0.0001'),
+    amount: a('-0.5'),
+    asset: 'USDC',
+    periodAt: new Date(atMs),
+  });
+
+  // Catches: KeptLists.append allocating for uncached accounts, keeping stale slices, mutating frozen references, or letting out-of-order rows corrupt binary search.
+  it('appends in-order items cleanly in KeptLists and drops cache on out-of-order or invalid rows', () => {
+    interface Row {
+      readonly id: string;
+      readonly at: Date;
+    }
+    const lists = new KeptLists<Row>();
+    const at = (r: Row) => r.at;
+    const ordered = (prev: Row, next: Row) =>
+      prev.at.getTime() < next.at.getTime() || (prev.at.getTime() === next.at.getTime() && prev.id < next.id);
+
+    // Uncached account: append is a strict no-op and must not allocate a cache entry.
+    lists.append(99, [{ id: 'a', at: new Date(1_000) }], ordered);
+    expect(lists.has(99)).toBe(false);
+
+    // Empty cached list -> append -> brand-new frozen reference without re-invoking loader.
+    const backing: Row[] = [];
+    const loader = vi.fn(() => [...backing]);
+    const empty = lists.since(1, 0, { at, all: loader });
+    expect(empty).toEqual([]);
+    expect(Object.isFrozen(empty)).toBe(true);
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    const r1: Row = { id: 'a', at: new Date(1_000) };
+    backing.push(r1);
+    lists.append(1, [r1], ordered);
+    const after1 = lists.since(1, 0, { at, all: loader });
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(Object.isFrozen(after1)).toBe(true);
+    expect(after1).not.toBe(empty);
+    expect(after1).toEqual([r1]);
+
+    // Prime derived slice (both hit and EMPTY past tail), then append more in-order rows.
+    const emptyPastTail = lists.since(1, 2_000, { at, all: loader });
+    expect(emptyPastTail).toEqual([]);
+    const r2: Row = { id: 'b', at: new Date(2_000) };
+    const r3: Row = { id: 'c', at: new Date(2_000) };
+    backing.push(r2, r3);
+    lists.append(1, [r2, r3], ordered);
+    const after3 = lists.since(1, 0, { at, all: loader });
+    const sliceFrom2000 = lists.since(1, 2_000, { at, all: loader });
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(Object.isFrozen(after3)).toBe(true);
+    expect(after3).not.toBe(after1);
+    expect(after3).toEqual([r1, r2, r3]);
+    expect(Object.isFrozen(sliceFrom2000)).toBe(true);
+    expect(sliceFrom2000).toEqual([r2, r3]);
+
+    // Empty append leaves frozen reference intact.
+    lists.append(1, [], ordered);
+    expect(lists.since(1, 0, { at, all: loader })).toBe(after3);
+
+    // Custom ordered predicate failure (same timestamp, id 'b' < 'c' violated) drops cache cleanly.
+    const r4: Row = { id: 'a', at: new Date(2_000) };
+    backing.push(r4);
+    lists.append(1, [r4], ordered);
+    expect(lists.has(1)).toBe(false);
+    expect(lists.since(1, 0, { at, all: loader })).toEqual([r1, r2, r3, r4]);
+    expect(loader).toHaveBeenCalledTimes(2);
+
+    // Invalid Date on empty list also drops cache instead of marking sorted: true.
+    const emptyLoader = vi.fn(() => [] as Row[]);
+    lists.since(2, 0, { at, all: emptyLoader });
+    lists.append(2, [{ id: 'bad', at: new Date(Number.NaN) }]);
+    expect(lists.has(2)).toBe(false);
+
+    // Already-unsorted list drops cache on append instead of falsely marking sorted: true.
+    const unsortedLoader = vi.fn((): Row[] => [
+      { id: 'late', at: new Date(2_000) },
+      { id: 'early', at: new Date(1_000) },
+    ]);
+    lists.since(3, 0, { at, all: unsortedLoader });
+    lists.append(3, [{ id: 'next', at: new Date(3_000) }]);
+    expect(lists.has(3)).toBe(false);
+
+    // Account with only a named list (no `all`) drops cache on append so stale named entries are cleared.
+    lists.list(4, 'only-named', () => [r1]);
+    expect(lists.has(4)).toBe(true);
+    lists.append(4, [r2]);
+    expect(lists.has(4)).toBe(false);
+  });
+
+  // Catches: PracticeStore re-querying SQLite fills/fundings on post-trade reads, serving stale slices/ETags, leaking rolled-back fills into cache, violating binary search on out-of-order fills, or skipping cache clears on replace/bringBack.
+  it('incrementally appends committed fills and fundings without re-reading SQLite, handles rollback, out-of-order fallback, and replace/bringBack', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'practice-kept-fills-'));
+    const dbPath = join(dir, 'practice.sqlite');
+    const fillsSql = 'SELECT body FROM fills WHERE account = ? ORDER BY seq';
+    const fundingsSql = 'SELECT body FROM fundings WHERE account = ? ORDER BY at, ref';
+    let fillsAllSpy: ReturnType<typeof vi.spyOn> | null = null;
+    let fundingsAllSpy: ReturnType<typeof vi.spyOn> | null = null;
+    const trackedDbs = new Set<DatabaseSync>();
+    const origPrepare = DatabaseSync.prototype.prepare;
+    const prepareSpy = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      const stmt = origPrepare.call(this, sql);
+      if (trackedDbs.size === 0) trackedDbs.add(this);
+      if (trackedDbs.has(this) && sql === fillsSql) fillsAllSpy = vi.spyOn(stmt, 'all');
+      if (trackedDbs.has(this) && sql === fundingsSql) fundingsAllSpy = vi.spyOn(stmt, 'all');
+      return stmt;
+    });
+    const store = new PracticeStore(dbPath);
+    try {
+      const countReads = (table: 'fills' | 'fundings') => (table === 'fills' ? fillsAllSpy : fundingsAllSpy)?.mock.calls.length ?? 0;
+
+      const t0 = Date.parse('2026-12-22T10:00:00Z');
+      let state = store.open(ann.wallet.address.toLowerCase(), new Date(t0));
+      const no = state.no;
+
+      // Seed fill 1 before priming cache (uncached commit must not query fills or allocate cache).
+      const c1 = new AccountChange(state, new Date(t0 + 1_000));
+      c1.fills.push(sampleFill('fill:1', t0 + 1_000));
+      store.commit(c1.written(null));
+      state = c1.state;
+      expect(countReads('fills')).toBe(0);
+
+      // Prime full fills cache and a derived slice past fill 1.
+      const primed = store.fills(no, 0);
+      const primedSlice = store.fills(no, t0 + 1_500);
+      expect(countReads('fills')).toBe(1);
+      expect(Object.isFrozen(primed)).toBe(true);
+      expect(primed.map((x) => x.fillId)).toEqual(['fill:1']);
+      expect(primedSlice).toEqual([]);
+
+      // Commit two more in-order fills (including equal timestamps, like a multi-level book fill).
+      const c2 = new AccountChange(state, new Date(t0 + 2_000));
+      c2.fills.push(sampleFill('fill:2', t0 + 2_000), sampleFill('fill:3', t0 + 2_000));
+      store.commit(c2.written(null));
+      state = c2.state;
+
+      const afterAppend = store.fills(no, 0);
+      const sliceAfterAppend = store.fills(no, t0 + 1_500);
+      const exactBoundarySlice = store.fills(no, t0 + 2_000);
+      expect(countReads('fills')).toBe(1);
+      expect(Object.isFrozen(afterAppend)).toBe(true);
+      expect(afterAppend).not.toBe(primed);
+      expect(afterAppend.map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3']);
+      expect(Object.isFrozen(sliceAfterAppend)).toBe(true);
+      expect(sliceAfterAppend).not.toBe(primedSlice);
+      expect(sliceAfterAppend.map((x) => x.fillId)).toEqual(['fill:2', 'fill:3']);
+      expect(exactBoundarySlice).toBe(sliceAfterAppend);
+
+      // Incrementally appended fills must match a cold SQLite read byte-for-byte.
+      const fillSnapPath = join(dir, 'fills-snap.sqlite');
+      await store.copyTo(fillSnapPath);
+      const fillSnap = new PracticeStore(fillSnapPath);
+      try {
+        expect(afterAppend).toStrictEqual(fillSnap.fills(no, 0));
+      } finally {
+        fillSnap.close();
+      }
+
+      // Failed/rolled-back commit AFTER INSERT INTO fills ran (duplicate action nonce fails later in the same SQLite transaction).
+      const seedAction = new AccountChange(state, new Date(t0 + 2_500));
+      seedAction.action = {
+        nonce: 'dup-nonce',
+        digest: '0x01',
+        outcome: {
+          definite: true,
+          accepted: false,
+          refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'seed' },
+          asOf: new Date(t0 + 2_500),
+        },
+      };
+      store.commit(seedAction.written(null));
+      state = seedAction.state;
+
+      const rolledBack = new AccountChange(state, new Date(t0 + 3_000));
+      rolledBack.fills.push(sampleFill('fill:rolled-back', t0 + 3_000));
+      rolledBack.action = {
+        nonce: 'dup-nonce',
+        digest: '0x02',
+        outcome: {
+          definite: true,
+          accepted: false,
+          refusal: { venueId: 'practice', code: 'venue_rejected', detail: 'dup' },
+          asOf: new Date(t0 + 3_000),
+        },
+      };
+      expect(() => store.commit(rolledBack.written(null))).toThrow();
+      const afterRollback = store.fills(no, 0);
+      expect(afterRollback.map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3']);
+      expect(Object.isFrozen(afterRollback)).toBe(true);
+
+      // Out-of-order fill (earlier filledAt than prior fill) must clear cache and re-read from SQLite without breaking since().
+      const readsBeforeOutOfOrder = countReads('fills');
+      const outOfOrder = new AccountChange(state, new Date(t0 + 1_500));
+      outOfOrder.fills.push(sampleFill('fill:4-early', t0 + 1_500));
+      store.commit(outOfOrder.written(null));
+      state = outOfOrder.state;
+
+      const reloadedFills = store.fills(no, 0);
+      expect(countReads('fills')).toBe(readsBeforeOutOfOrder + 1);
+      expect(Object.isFrozen(reloadedFills)).toBe(true);
+      expect(reloadedFills.map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3', 'fill:4-early']);
+      expect(store.fills(no, t0 + 1_500).map((x) => x.fillId)).toEqual(['fill:2', 'fill:3', 'fill:4-early']);
+
+      // Funding incremental append (strict (periodAt, paymentId) order) and out-of-order tie-breaker fallback.
+      const f1Change = new AccountChange(state, new Date(t0 + 3_600_000));
+      f1Change.fundings.push(sampleFunding('ETH-USD', t0 + 3_600_000));
+      store.commit(f1Change.written(null));
+      state = f1Change.state;
+
+      const fundings1 = store.fundings(no, 0);
+      expect(countReads('fundings')).toBe(1);
+      expect(Object.isFrozen(fundings1)).toBe(true);
+      expect(fundings1.map((x) => x.paymentId)).toEqual([`funding:ETH-USD:${t0 + 3_600_000}`]);
+
+      const f2Change = new AccountChange(state, new Date(t0 + 7_200_000));
+      f2Change.fundings.push(sampleFunding('ETH-USD', t0 + 7_200_000));
+      store.commit(f2Change.written(null));
+      state = f2Change.state;
+
+      const fundings2 = store.fundings(no, 0);
+      expect(countReads('fundings')).toBe(1);
+      expect(Object.isFrozen(fundings2)).toBe(true);
+      expect(fundings2).not.toBe(fundings1);
+      expect(fundings2.map((x) => x.paymentId)).toEqual([`funding:ETH-USD:${t0 + 3_600_000}`, `funding:ETH-USD:${t0 + 7_200_000}`]);
+
+      // Incrementally appended fundings must match a cold SQLite read byte-for-byte.
+      const fundingSnapPath = join(dir, 'fundings-snap.sqlite');
+      await store.copyTo(fundingSnapPath);
+      const fundingSnap = new PracticeStore(fundingSnapPath);
+      try {
+        expect(fundings2).toStrictEqual(fundingSnap.fundings(no, 0));
+      } finally {
+        fundingSnap.close();
+      }
+
+      // Same hour as previous funding, lexicographically earlier ref -> must fall back to SQLite ORDER BY at, ref.
+      const f3Change = new AccountChange(state, new Date(t0 + 7_200_500));
+      f3Change.fundings.push(sampleFunding('BTC-USD', t0 + 7_200_000));
+      store.commit(f3Change.written(null));
+      state = f3Change.state;
+
+      const fundings3 = store.fundings(no, 0);
+      expect(countReads('fundings')).toBe(2);
+      expect(fundings3.map((x) => x.paymentId)).toEqual([
+        `funding:ETH-USD:${t0 + 3_600_000}`,
+        `funding:BTC-USD:${t0 + 7_200_000}`,
+        `funding:ETH-USD:${t0 + 7_200_000}`,
+      ]);
+
+      // replace() and bringBack() clear cached lists cleanly for both accounts.
+      const copyNo = store.nextNo();
+      const copyInit = new AccountChange(newAccount(copyNo, state.owner, new Date(t0 + 8_000_000)), new Date(t0 + 8_000_000));
+      copyInit.fills.push(sampleFill('fill:copy:1', t0 + 8_000_000));
+      const readsBeforeReplace = countReads('fills');
+      store.replace(no, copyInit.written(null), { before: no, body: { address: null } });
+
+      expect(store.fills(copyNo, 0).map((x) => x.fillId)).toEqual(['fill:copy:1']);
+      expect(countReads('fills')).toBe(readsBeforeReplace + 1);
+      // Original account's cache was also cleared by replace().
+      expect(store.fills(no, 0).map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3', 'fill:4-early']);
+      expect(countReads('fills')).toBe(readsBeforeReplace + 2);
+
+      const restoredChange = new AccountChange(store.aside(no), new Date(t0 + 9_000_000));
+      restoredChange.fills.push(sampleFill('fill:5-restored', t0 + 9_000_000));
+      const readsBeforeBringBack = countReads('fills');
+      store.bringBack(copyNo, restoredChange.written(null));
+
+      const afterBringBack = store.fills(no, 0);
+      expect(countReads('fills')).toBe(readsBeforeBringBack + 1);
+      expect(afterBringBack.map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3', 'fill:4-early', 'fill:5-restored']);
+      expect(store.fills(copyNo, 0).map((x) => x.fillId)).toEqual(['fill:copy:1']);
+      expect(countReads('fills')).toBe(readsBeforeBringBack + 2);
+
+      // Live store's cached lists match a fresh cold SQLite read byte-for-byte.
+      const liveFills = store.fills(no, 0);
+      const liveFundings = store.fundings(no, 0);
+      store.close();
+
+      const fresh = new PracticeStore(dbPath);
+      try {
+        expect(liveFills).toStrictEqual(fresh.fills(no, 0));
+        expect(liveFundings).toStrictEqual(fresh.fundings(no, 0));
+      } finally {
+        fresh.close();
+      }
+    } finally {
+      prepareSpy.mockRestore();
+      try {
+        store.close();
+      } catch {
+        // already closed above
+      }
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
