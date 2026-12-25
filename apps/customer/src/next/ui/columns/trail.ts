@@ -3,7 +3,7 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { carried } from '../../base/carried.ts';
-import { coversRest } from '../../base/cover.ts';
+import { coversRest, currentPosition } from '../../base/cover.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
@@ -327,10 +327,7 @@ const COVER = 'Cover it';
 export function leadsTo(plug: Plug, market: MarketId, fix: Draft): { readonly page: Page; readonly covers: boolean } {
   if (fix.do !== 'protect' || fix.stop === 'keep' || fix.stop === 'none' || fix.stop === 'entry')
     return { page: { k: 'sure', draft: fix }, covers: false };
-  return coversRest(
-    known(plug.positions.read())?.find((x) => x.market === market),
-    fix,
-  )
+  return coversRest(currentPosition(plug.positions.read(), market), fix)
     ? { page: { k: 'sure', draft: fix }, covers: true }
     : { page: { k: 'exit', id: idOf(plug, market), market, what: 'stop', at: fix.stop }, covers: false };
 }
