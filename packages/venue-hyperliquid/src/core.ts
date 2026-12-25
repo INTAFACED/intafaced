@@ -112,6 +112,7 @@ const PER_ITEM_READS = new Set([
   'historicalOrders',
   'userFills',
   'userFillsByTime',
+  'userTwapSliceFillsByTime',
   'fundingHistory',
   'userFunding',
   'userNonFundingLedgerUpdates',

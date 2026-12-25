@@ -1411,13 +1411,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
     const user = this.user(account);
-    const seen = await this.fillsSince(account, since);
+    // External: Hyperliquid's `userFillsByTime` omits TWAP slice executions; merge `userTwapSliceFillsByTime` here
+    // so fill history and daily-loss position chains stay complete without adding weight to fillsSince() callers.
+    const [regular, twapSlices] = await Promise.all([this.fillsSince(account, since), this.twapSliceFillsSince(account, since)]);
+    const seen = new Map(regular);
+    for (const [fillId, f] of twapSlices) if (!seen.has(fillId)) seen.set(fillId, f);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
       const coin = str(f.coin, 'fill coin');
       const m = await this.marketOfCoin(coin);
       const totalFee = amt(f.fee, 'fill fee');
-      const builderFee = f.builderFee !== undefined ? amt(f.builderFee, 'fill builderFee') : ZERO;
+      const builderFee = f.builderFee != null ? amt(f.builderFee, 'fill builderFee') : ZERO;
       const dir = typeof f.dir === 'string' ? f.dir : '';
       const perp = m !== undefined ? m.kind === 'perpetual' : isUnlistedPerpFill(coin, dir);
       list.push({
@@ -1446,24 +1450,28 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
   }
 
-  private async fillsSince(
+  private async pagedFillsSince(
     account: UserVenueAccount,
     since: Date,
-    how: { readonly fresh?: boolean } = {},
+    query: {
+      readonly request: (user: string, startTime: number) => Record<string, Json>;
+      readonly unwrap: (entry: Json) => { [key: string]: Json };
+      readonly what: string;
+      readonly fresh?: boolean;
+    },
   ): Promise<Map<string, { [key: string]: Json }>> {
     const seen = new Map<string, { [key: string]: Json }>();
     const paged = new Set<string>();
     const sinceMs = since.getTime();
+    const user = this.user(account);
+    const how = query.fresh === undefined ? {} : { fresh: query.fresh };
     let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
     for (;;) {
-      const page = arr(
-        await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }, how),
-        'fills',
-      );
+      const page = arr(await this.info(query.request(user, startTime), how), query.what);
       let added = 0;
       let lastTime = startTime;
       for (const entry of page) {
-        const f = obj(entry, 'fill');
+        const f = query.unwrap(entry);
         const id = fillIdOf(f);
         const time = int(f.time, 'fill time');
         lastTime = Math.max(lastTime, time);
@@ -1475,11 +1483,37 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
       if (page.length < FILLS_PAGE_CAP || added === 0) break;
       if (lastTime === startTime) {
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
+        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${startTime}: cannot page past them`);
       }
       startTime = lastTime;
     }
     return seen;
+  }
+
+  private fillsSince(
+    account: UserVenueAccount,
+    since: Date,
+    how: { readonly fresh?: boolean } = {},
+  ): Promise<Map<string, { [key: string]: Json }>> {
+    return this.pagedFillsSince(account, since, {
+      request: (user, startTime) => ({ type: 'userFillsByTime', user, startTime, aggregateByTime: false }),
+      unwrap: (entry) => obj(entry, 'fill'),
+      what: 'fills',
+      ...how,
+    });
+  }
+
+  private twapSliceFillsSince(
+    account: UserVenueAccount,
+    since: Date,
+    how: { readonly fresh?: boolean } = {},
+  ): Promise<Map<string, { [key: string]: Json }>> {
+    return this.pagedFillsSince(account, since, {
+      request: (user, startTime) => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
+      unwrap: (entry) => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
+      what: 'twap slice fills',
+      ...how,
+    });
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
