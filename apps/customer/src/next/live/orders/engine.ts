@@ -28,6 +28,7 @@ import {
   type VenueOrder,
   type VenueUp,
 } from '../../../features/trade/plain';
+import { exitStands } from '../../../features/trade/screen/futures/exit-read-back';
 import { PREPARE_UNREAD } from '../../../features/trade/venue/send-action';
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
@@ -55,6 +56,7 @@ import {
   toldWords,
   nothingLeft,
   someArrived,
+  stillWaits,
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
@@ -106,6 +108,8 @@ const SHARED_MS = 2_500;
 const RATES_MS = 60_000;
 const RATES_AGAIN_MS = 10_000;
 const SUMS_AGAIN_MS = 15_000;
+/** After this long an exchange shows what it took, so a stop that it doesn't show then isn't there. */
+const LEG_SETTLES_MS = 60_000;
 /** What became of a lost order counts as heard once it stood on a screen for this long: time enough to read it. */
 const HEARD_MS = 3_000;
 
@@ -273,8 +277,12 @@ interface Way {
 }
 /** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
 interface Note {
-  (proof: Proof, asked?: Asked): void;
+  (proof: Proof, asked?: readonly Asked[]): void;
   readonly over: AbortSignal;
+  /** Another wallet or another account stands here than the one that pressed: nothing is signed for that one. */
+  readonly elsewhere: () => Refusal | null;
+  /** That, and for a ladder whether anything else was sent in its market. Asked before an order is made ready, each time, and once more right before it leaves. */
+  readonly stops: () => Refusal | null;
 }
 const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'That took too long. Nothing was sent.' };
 /**
@@ -1338,7 +1346,24 @@ export function createOrders(deps: OrdersDeps) {
     const went = () => parts.filter((part) => part.state === 'done').map((part) => sentence(part.words));
     const failed = () => parts.filter((part) => part.state !== 'done').map((part) => sentence(part.words));
     let at = 0;
-    const noted = (proof: Proof, asked?: Asked): void => {
+    const several = steps.some((step) => step.rung);
+    const elsewhere = (): Refusal | null => {
+      if (acting().owner !== mine.owner) return { refused: 'next.other_wallet', words: 'Another wallet is connected now.' };
+      return stands(mine.owner) === mine.stands ? null : { refused: ANOTHER_ACCOUNT.refused, words: 'Another account stands here now.' };
+    };
+    // It takes a while until all of a ladder has gone, and closing everything doesn't wait for that. What is still to come of it never opens again what was
+    // closed meanwhile: the market's count is where this press left it, or nothing more goes.
+    const stops = (): Refusal | null => {
+      const away = elsewhere();
+      if (away || !several) return away;
+      try {
+        if (holdsHere.turn(market) === mine.turn + 1) return null;
+        return { refused: passed.refused, words: `Something else was sent in ${coin} while these orders were going out.` };
+      } catch {
+        return UNREADABLE;
+      }
+    };
+    const noted = (proof: Proof, asked: readonly Asked[] = []): void => {
       way.leaves();
       const since = Date.now();
       const step = steps[at]!;
@@ -1356,7 +1381,7 @@ export function createOrders(deps: OrdersDeps) {
         since,
         words,
         sent: [...hold.sent, proof],
-        asked: asked ? [...hold.asked, asked] : hold.asked,
+        asked: [...hold.asked, ...asked],
         // Written down with it: after a reload nobody else knows that more was to come.
         after: neverSent(steps.slice(at + 1), market),
       };
@@ -1370,7 +1395,7 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over });
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -1378,10 +1403,11 @@ export function createOrders(deps: OrdersDeps) {
     let gone = false;
     const kept: string[] = [];
     /** One of a ladder that isn't there as it was reviewed ends the press: it is told, and so is each one after it, and none of those ever leaves. */
-    const endsLadder = (i: number, code: string, words: string) => {
+    const endsLadder = (i: number, code: string, words: string, placed: boolean) => {
       const later = neverSent(steps.slice(i + 1), market);
       stopped = { refused: code, words: [words, ...later].join(' ') };
-      parts.push(...[words, ...later].map((one): Part => ({ market, words: one, state: 'refused' })));
+      parts.push({ market, words, state: 'refused', placed });
+      parts.push(...later.map((one): Part => ({ market, words: one, state: 'refused', placed: false })));
     };
     let { facts } = now;
     let { judgedAt } = mine;
@@ -1482,10 +1508,9 @@ export function createOrders(deps: OrdersDeps) {
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
       // Nothing that was asked for is still to come: only what it leaves behind.
       const last = steps.slice(i).every((one) => one.do === 'sweep');
-      // It takes a while until all of a ladder has gone, and what was reviewed is for one account: what is left of it never goes out for another.
-      const elsewhere = step.rung && i > 0 && (acting().owner !== mine.owner || stands(mine.owner) !== mine.stands);
-      const sent = elsewhere
-        ? turnedDown(ANOTHER_ACCOUNT)
+      const not = several ? stops() : null;
+      const sent = not
+        ? turnedDown(not)
         : await sendStep(step, facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
             hold.sent.length > before
               ? { is: 'unanswered' }
@@ -1510,7 +1535,8 @@ export function createOrders(deps: OrdersDeps) {
       }
       if (sent.is === 'refused' && step.rung) {
         const { refused: code, words } = sent.refusal;
-        endsLadder(i, code, `${rungName(step.rung)} wasn't placed. ${sentence(words.replace(/\s*Nothing was sent\.$/, ''))}`);
+        const did = hold.sent.length > before ? 'placed' : 'sent';
+        endsLadder(i, code, `${rungName(step.rung)} wasn't ${did}. ${sentence(words.replace(/\s*Nothing was sent\.$/, ''))}`, false);
         break;
       }
       if (sent.is === 'refused' && moves) {
@@ -1581,10 +1607,10 @@ export function createOrders(deps: OrdersDeps) {
           ...(odd ? around.map((part) => sentence(part.words)) : []),
         ].join(' ');
         if (odd) {
-          endsLadder(i, 'next.ladder_stopped', words);
+          endsLadder(i, 'next.ladder_stopped', words, true);
           break;
         }
-        parts.push({ market, words, state: 'done' });
+        parts.push({ market, words, state: 'done', placed: true });
         continue;
       }
       parts.push(...(sent.parts ?? [{ market, words: step.words, state: 'done' as const }]));
@@ -1879,32 +1905,54 @@ export function createOrders(deps: OrdersDeps) {
       id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey),
       key: withExits?.intent.actionKey ?? intent.clientOrderKey,
     });
+    // Written down with it: an answer that never comes can't say either that the exchange took the order and turned its stop down.
+    const legs = (withExits?.exits ?? []).map(({ kind, trigger, id }): Asked => ({
+      kind: kind === 'stop_loss' ? 'stop' : 'target',
+      trigger,
+      covers: intent.amount,
+      id,
+    }));
+    let stopped = note.stops();
+    const halted = (): Sent | null => {
+      if (!stopped || step.rung || step.moves) return stopped && turnedDown(stopped);
+      return turnedDown({ ...stopped, words: `${stopped.words} ${UNSENT} Review it again.` });
+    };
     let signed = false;
     const run = () =>
       actions.run(withExits?.intent ?? intent, {
         ...(judgedAt ? { reviewedAt: judgedAt } : {}),
         givenUp: note.over,
         onSigned: () => {
+          // Making it ready takes as long as the exchange likes, so much can have changed since it was asked. What isn't written down never leaves (`planMemory`).
+          stopped = note.stops();
+          if (stopped) return;
           signed = true;
-          note(proof());
+          note(proof(), legs);
         },
       });
+    const early = halted();
+    if (early) return early;
     let result = await run();
     // Making it ready had no answer, and nothing was signed. Whoever pressed isn't sent back for that: the same order is made ready once more, under
     // the same key, for as long as a press may take. Where a step before it has left already, nothing else ends this.
     while (
       Date.now() - sentAt < SEND_MS &&
       !signed &&
+      !halted() &&
       !note.over.aborted &&
       result.kind === 'refused' &&
       result.beforeWallet &&
       result.code === PREPARE_UNREAD
     ) {
       await pause();
-      result = await run();
+      // Whoever is connected now would sign the next try, and that needn't be who pressed.
+      stopped = note.stops();
+      if (!stopped) result = await run();
     }
+    const not = halted();
+    if (not) return not;
     const answer = withExits ? entryAnswer(result) : result;
-    if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof());
+    if (!signed && answer.kind === 'refused' && answer.code === 'idempotency.in_progress') note(proof(), legs);
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
       return turnedDown(
@@ -1939,6 +1987,14 @@ export function createOrders(deps: OrdersDeps) {
     const stop = withExits.exits.find((one) => one.kind === 'stop_loss');
     if (!stop || stands('stop_loss'))
       return { ...answered, protected: stop !== undefined && !waits, parts: [part(words, 'done'), ...lines] };
+    // Taking it back, or setting its stop after all, is for the wallet that placed it.
+    const away = note.elsewhere();
+    if (away)
+      return {
+        ...answered,
+        protected: false,
+        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without a stop.`, 'refused')],
+      };
     if (waits) {
       // It rests without the stop that was asked for, and could fill at any moment: it is taken back.
       const key = keys.cancelBatch(owner, draftId(Date.now(), exitsMade++));
@@ -2019,7 +2075,7 @@ export function createOrders(deps: OrdersDeps) {
     const { actionKey, prepared } = created.data;
     const id = prepared.venueClientOrderId;
     const asked: Asked = { kind: step.role === 'stop_loss' ? 'stop' : 'target', trigger: step.at, covers: step.size, id: id ?? actionKey };
-    const onSigned = () => note(id ? { by: 'order', id, key: actionKey } : { by: 'answer', key: actionKey }, asked);
+    const onSigned = () => note(id ? { by: 'order', id, key: actionKey } : { by: 'answer', key: actionKey }, [asked]);
     return taken(await actions.sendPrepared(created.data, { intent: null, onSigned }));
   }
 
@@ -2058,7 +2114,7 @@ export function createOrders(deps: OrdersDeps) {
             : { by: 'trigger', id, price: at, key: actionKey };
       const kind = /stop/.test(order.trigger?.role ?? '') ? 'stop' : 'target';
       const covers = does === 'place' && size && compare(dec(size)!, dec(order.remaining)!) < 0 ? size : order.remaining;
-      const guard: Asked | undefined = does === 'cancel' ? undefined : { kind, trigger: at, covers, id };
+      const guard: Asked[] = does === 'cancel' ? [] : [{ kind, trigger: at, covers, id }];
       const sent = taken(await actions.sendPrepared(asked.data, { intent: null, onSigned: () => note(proof(), guard) }));
       // The same name goes out again, so no second one can come of it. In its place it is one order, whatever the answer was.
       if (sent.is === 'unanswered' && does !== 'move') {
@@ -2078,14 +2134,60 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** The order that a new stop or target was to take the place of, where it still rests beside it. */
-  async function stillBeside(held: Held): Promise<VenueOrder | null | 'unread'> {
+  async function stillBeside(held: Held, came: readonly Asked[]): Promise<VenueOrder | null | 'unread'> {
     const own = held.sent.flatMap((proof) => (proof.by === 'order' ? [proof.id] : []));
-    const places = held.asked.flatMap(({ id }) => (own.length > 0 && !own.includes(id) ? [id] : []));
+    const places = held.asked.flatMap((one) => (own.length > 0 && !own.includes(one.id) && !came.includes(one) ? [one.id] : []));
     if (places.length === 0) return null;
     const now = await read(held.market);
     if (!now.ok) return 'unread';
     return now.facts.orders.find((one) => one.trigger && places.includes(one.venueClientOrderId ?? '')) ?? null;
   }
+
+  /**
+   * What isn't there of the stop and the target that were signed together with an order that did reach the exchange. It can take an order and turn its stop
+   * down, and nobody heard that of an answer that never came. Null: that can't be said yet. `entry`: that order as it stands, where the exchange shows it.
+   */
+  async function lacks(owner: string, held: Held, came: readonly Asked[]): Promise<{ entry: VenueOrder | null; lines: string[] } | null> {
+    const own = held.sent.flatMap((proof) => (proof.by === 'order' ? [proof] : []));
+    const by = async (id: string): Promise<VenueOrder | null | 'unread'> => {
+      const back = await venue().orderByClientId(owner, id);
+      return back.ok ? back.data.value : 'unread';
+    };
+    // A list can be behind, so what it doesn't show counts as missing only after a while. What can't be read by then is said to be just that.
+    const settled = Date.now() - held.since >= LEG_SETTLES_MS;
+    const shows = await by(own.find(({ key }) => came.some(({ id }) => legIds(key).includes(id)))!.id);
+    const entry = shows === 'unread' ? null : shows;
+    if (didNothing(entry)) return { entry, lines: [] };
+    const lines: string[] = [];
+    for (const { kind, trigger } of came) {
+      // One that was set on its own after the first was turned down guards it just as well.
+      const those = held.asked.filter((one) => one.kind === kind && (came.includes(one) || own.some(({ id }) => id === one.id)));
+      const found = await Promise.all(those.map((one) => by(one.id)));
+      if (found.some((one) => one !== null && one !== 'unread' && exitStands(one))) continue;
+      if (!settled && found.some((one) => one === null || one === 'unread')) return null;
+      const name = `Its ${kind} at ${shown(trigger)}`;
+      if (found.includes('unread')) {
+        lines.push(`${name} can't be read right now. Check the protection of your ${coinOf(held.market)} yourself.`);
+        continue;
+      }
+      // It did stand, and went when the trade did: there is nothing left for it to guard.
+      if (entry && !stillWaits(entry) && found.some((one) => one !== null && one !== 'unread' && one.status === 'canceled')) {
+        const now = await read(held.market);
+        if (now.ok && !positionIn(now.facts)) continue;
+      }
+      lines.push(`${name} did not stand there.${kind === 'stop' ? ` Check the protection of your ${coinOf(held.market)}.` : ''}`);
+    }
+    return { entry, lines };
+  }
+  const legIds = (key: string): string[] => {
+    const on = status()?.venue.id;
+    return on ? (['stop_loss', 'take_profit'] as const).map((kind) => venueClientOrderId(on, `${key}:${kind}`)) : [];
+  };
+  /** What was signed together with an order goes by that order's own name. Everything else that was asked for has one of its own. */
+  const cameWith = ({ sent, asked }: Held): Asked[] => {
+    const ids = sent.flatMap((proof) => (proof.by === 'order' ? legIds(proof.key) : []));
+    return asked.filter(({ id }) => ids.includes(id));
+  };
 
   /**
    * Asks about one hold. It ends when everything that may have gone out is answered for, never because time passed. Only the account that sent it can
@@ -2097,13 +2199,19 @@ export function createOrders(deps: OrdersDeps) {
     if (found.is === 'waiting') return;
     const mine = holdBook(owner, box);
     if (stands(owner) !== stood || !mine.list().some((one) => one.review === held.review)) return;
-    const stays = found.is === 'reached' ? await stillBeside(held) : null;
+    // Which exchange it is says what its stop is called there: until that is known, nobody can say what became of that one.
+    if (found.is === 'reached' && held.asked.length > 0 && !status()) return;
+    const came = cameWith(held);
+    const stays = found.is === 'reached' ? await stillBeside(held, came) : null;
     if (stays === 'unread') return;
+    const bare = found.is === 'reached' && came.length > 0 ? await lacks(owner, held, came) : { entry: null, lines: [] };
+    if (!bare || stands(owner) !== stood || !mine.list().some((one) => one.review === held.review)) return;
+    const end = found.is === 'reached' ? { ...found, order: found.order ?? bare.entry } : found;
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
     mine.settle(held, null, {
-      reached: (found.is === 'reached' && !didNothing(found.order)) || someArrived(held),
-      ...became(held, found, stays),
-      whole: nothingLeft(held, found, stays),
+      reached: (end.is === 'reached' && !didNothing(end.order)) || someArrived(held),
+      ...became(held, end, stays, bare.lines),
+      whole: bare.lines.length === 0 && nothingLeft(held, end, stays),
     });
     tellHolds();
     moved?.(held.market);
@@ -2153,7 +2261,9 @@ export function createOrders(deps: OrdersDeps) {
     const position = positionIn(facts);
     let asked: readonly Asked[];
     try {
-      asked = book()?.of(market)?.asked ?? [];
+      const held = book()?.of(market);
+      const came = held ? cameWith(held) : [];
+      asked = held?.asked.filter((one) => !came.includes(one)) ?? [];
     } catch {
       return { is: 'unknown', why: UNREADABLE.words };
     }

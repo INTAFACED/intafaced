@@ -49,7 +49,7 @@ import {
   type Judged,
 } from './rules';
 import { nearStep, toStep, up } from './so-far';
-import { cents, coinOf, shown } from './words';
+import { cents, coinOf, shown, type Refusal } from './words';
 
 export type Ladder = Extract<Draft, { do: 'ladder' }>;
 type Open = Extract<Draft, { do: 'open' }>;
@@ -139,12 +139,13 @@ function byValue(value: Scaled, prices: readonly string[], lot: Scaled): Sizes {
   });
 }
 
-/** The smallest order that the exchange takes at every one of these prices. */
-function leastOf(prices: readonly string[], { market }: Pick<Facts, 'market'>): Scaled {
+/** The smallest order that the exchange takes at each of these prices: what is worth enough at one of them can be too little at a lower one. */
+function leastOf(prices: readonly string[], { market }: Pick<Facts, 'market'>): Sizes {
   const [lot, minNotional] = [market.lotSize, market.minOrderNotional ?? null];
-  const least = prices.map((price) => dec(sizeBelowMinimum({ size: lot, price, lot, minNotional })?.minSize ?? lot) ?? ZERO);
-  return least.reduce((most, one) => (one > most ? one : most), ZERO);
+  return prices.map((price) => dec(sizeBelowMinimum({ size: lot, price, lot, minNotional })?.minSize ?? lot) ?? ZERO);
 }
+const tooSmall = (sizes: Sizes, least: Sizes): boolean => sizes.some((size, i) => size < least[i]!);
+const largest = (all: Sizes): Scaled => all.reduce((most, one) => (one > most ? one : most), ZERO);
 
 /** What our fee is on top of the exchange's: `in` for one that waited, `most` for the dearer way in, `out` for a stop or a target. Null: not known. */
 function ratesOf({ market, status, best }: Facts, side: Side, price: string) {
@@ -225,7 +226,7 @@ const PARTS = 1n << 20n;
 
 /**
  * The share of the most that fits now, by its value: its margin and its fee together never pass what is free, no order is bigger than the exchange takes, and
- * the stop still comes before the liquidation. Where not even the smallest fits, that one is given, so its own words say why.
+ * the stop still comes before the liquidation. It is never made bigger than that share: where it is too little for the smallest orders, nothing goes.
  */
 function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Found {
   const share = dec(draft.size.amount)!;
@@ -238,11 +239,12 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
   // value × (1 ÷ leverage + fee) = free, both of them out of ten thousand. A little stays back for the last digits, which are rounded up.
   const [bps, room] = [10_000n, free - free / 1_000_000_000n - 100n];
   const top = room > ZERO ? (room * BigInt(leverage) * bps * SCALE) / (bps * bps * SCALE + fee * BigInt(leverage)) : ZERO;
-  const small = (sizes: Sizes) => sizes.some((size) => size < least);
   const fits = (value: Scaled) => {
     const sizes = byValue(value, prices, lot);
     const each = rungsOf(prices, sizes);
-    return small(sizes) || (each.every((one) => planSplitOrders(one.size, one.price, f.market) === null) && !pastStop(draft, each, f));
+    return (
+      tooSmall(sizes, least) || (each.every((one) => planSplitOrders(one.size, one.price, f.market) === null) && !pastStop(draft, each, f))
+    );
   };
   let most = top;
   if (!fits(top)) {
@@ -254,8 +256,12 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
     }
     most = (top * low) / PARTS;
   }
-  if (small(byValue(most, prices, lot))) return prices.map(() => least);
-  return byValue((most * share) / SCALE, prices, lot);
+  const sizes = byValue((most * share) / SCALE, prices, lot);
+  if (!tooSmall(sizes, least)) return sizes;
+  // The smallest are only judged here, never sent: where all that is free is too little for them, or their stop comes too late as well, that is why.
+  const smallest = judgeRungs(draft, rungsOf(prices, least), f).problems;
+  const why = smallest.find(({ code }) => code === PAST_END || (code === 'next.margin_short' && share === SCALE));
+  return why ?? sizes;
 }
 
 /** How big each one is. Never more together than what was asked for, and nothing that one of them can't be is quietly left out. */
@@ -273,21 +279,66 @@ function sizesOf(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
           ? byRisk(draft, prices, f)
           : byShare(draft, prices, f);
   if ('code' in sizes) return sizes;
-  const least = leastOf(prices, f);
-  if (sizes.every((size) => size >= least)) return sizes;
+  const each = leastOf(prices, f);
+  if (!tooSmall(sizes, each)) return sizes;
+  // What it names is always enough: coins are shared evenly, so for the one that takes the most of them, and a value is too, so for the dearest.
+  const [count, least] = [BigInt(prices.length), largest(each)];
   const all = rungsOf(
     prices,
     prices.map(() => least),
   );
-  const dearest = prices.reduce((most, one) => (dec(one)! > dec(most)! ? one : most));
-  const value = up(least * dec(dearest)! * BigInt(prices.length), SCALE);
+  const value = up(largest(prices.map((price, i) => dec(price)! * each[i]!)) * count, SCALE);
   const lost = draft.size.in === 'risk' && draft.stop !== 'none' ? makesAt(draft.stop, all, f, sideOf(draft), true).paid : null;
-  const each = `${shown(str(least))} ${coin}${market.minOrderNotional ? `, worth at least ${shown(market.minOrderNotional)} ${quote}` : ''}`;
+  const [coins, money] = [`${shown(str(least * count))} ${coin}`, `about ${shown(centsUp(str(value)))} ${quote}`];
+  const worth = market.minOrderNotional ? `worth at least ${shown(market.minOrderNotional)} ${quote}` : '';
+  const same = each.every((one) => one === least);
+  const has = same ? `at least ${[`${shown(str(least))} ${coin}`, ...(worth ? [worth] : [])].join(', ')}` : worth;
   return stopping(
     'size',
     'trade.below_min_notional',
-    `Each of these ${prices.length} orders has to be at least ${each}. Together that takes ${shown(str(least * BigInt(prices.length)))} ${coin}, about ${shown(centsUp(str(value)))} ${quote}${lost === null ? '' : `, and would lose ${shown(centsUp(str(-lost)))} ${quote} at that stop`}.`,
+    `Each of these ${prices.length} orders has to be ${has}. Together that takes ${same ? `${coins}, ${money}` : `${money}, or ${coins} in equal parts`}${lost === null ? '' : `, and would lose ${shown(centsUp(str(-lost)))} ${quote} at that stop`}.`,
   );
+}
+
+/** The leverage and the kind of margin they are judged with: those of the position they add to, or those that a new one gets. */
+const leverageOf = (draft: Ladder, f: Facts): Pick<NonNullable<Facts['leverage']>, 'leverageBps' | 'marginMode'> | null =>
+  positionIn(f) ?? leverageFor(draft, f).leverage;
+
+/**
+ * Whether what the review said of the leverage still holds. Its margin, its liquidation and its stop were all judged with one, and nothing that is sent sets
+ * that one unless the review said so.
+ */
+function otherLeverage(draft: Ladder, then: Facts, now: Facts): Refusal | null {
+  const [was, is] = [leverageOf(draft, then), leverageOf(draft, now)];
+  const coin = coinOf(now.market.symbol);
+  if (was && !is)
+    return {
+      refused: 'next.leverage_unread',
+      words: `Your leverage in ${coin} can't be read right now. Nothing was sent. Review it again.`,
+    };
+  const same = was?.leverageBps === is?.leverageBps && was?.marginMode === is?.marginMode;
+  if (same && (leverageFor(draft, then).changes || !leverageFor(draft, now).changes)) return null;
+  return {
+    refused: 'next.leverage_changed',
+    words: `Your leverage or margin in ${coin} has changed since your review. Nothing was sent. Review it again.`,
+  };
+}
+
+/** Whether these very orders still lose no more than the person said, with the fees of now: a size by risk is a promise about the money, not about the coins. */
+function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side: Side): Refusal | null {
+  if (size.in !== 'risk' || stop === 'none') return null;
+  const { paid } = makesAt(stop, rungs, f, side, true);
+  const { quoteAsset: quote } = f.market;
+  if (paid === null)
+    return {
+      refused: 'trade.risk_size.fee_unpublished',
+      words: "The fees aren't known right now, so what these orders may lose can't be worked out. Nothing was sent. Review it again.",
+    };
+  if (-paid <= dec(size.amount)!) return null;
+  return {
+    refused: 'next.risk_passed',
+    words: `With the fees of now these orders would lose ${shown(centsUp(str(-paid)))} ${quote} at their stop, more than the ${shown(size.amount)} ${quote} you risk. Nothing was sent. Review it again.`,
+  };
 }
 
 /* ---- what they come to ---- */
@@ -609,7 +660,8 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
         if (closed) return closed;
         const meets = meetsAt(side, now);
         if (meets === null) return first([noPrice(now)]);
-        return rungs.every(({ price }) => limitRests(side, 'GTC', price, meets)) ? first(found) : MOVED;
+        if (!rungs.every(({ price }) => limitRests(side, 'GTC', price, meets))) return MOVED;
+        return otherLeverage(fixed, f, now) ?? pastRisk(fixed, rungs, now, side) ?? first(found);
       },
     },
   };

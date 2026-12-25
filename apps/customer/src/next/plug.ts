@@ -924,6 +924,11 @@ export type Outcome =
         words: string;
         state: 'done' | 'refused' | 'unanswered';
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
+        /**
+         * Only of one order of a `ladder`: whether that order is there or has filled, whatever became of the stop and the target that came with it. Absent:
+         * this part is something else, such as the leverage that was set first.
+         */
+        placed?: boolean;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
