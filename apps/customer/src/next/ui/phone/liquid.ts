@@ -263,6 +263,7 @@ export class Liquid {
   }
   /** Somebody is here: it flows on for a while. */
   wake = (): void => {
+    if (document.hidden) this.lateFrames = 0;
     this.awake = performance.now() + 14_000;
     this.go();
   };
