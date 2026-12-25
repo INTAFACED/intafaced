@@ -46,7 +46,7 @@ const PositionRow = memo(function PositionRow({
 }: {
   row: Position;
   old?: boolean;
-  /** Its stop is on the way. */ coming: boolean;
+  /** Waiting for the current position or its stop. */ coming: boolean;
   stopKeys: ReturnType<typeof useStopKeys>;
 }) {
   const { market, go, popup, review } = useShell(),
@@ -457,7 +457,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
-                          coming={!os || (comingMarkets?.has(r.market) ?? false)}
+                          coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
                           row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />
